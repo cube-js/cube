@@ -103,17 +103,27 @@ describe('index.test', () => {
     process.env.CUBEJS_API_SECRET = 'api-secret';
   });
 
-  test('Should create instance of CubejsServerCore, dbType as string', () => {
-    expect(new CubejsServerCore({
-      dbType: 'mysql'
-    })).toBeInstanceOf(CubejsServerCore);
+  test('Should create instance of CubejsServerCore, dbType as string', async () => {
+    const cubejsServerCore = new CubejsServerCore({ dbType: 'mysql' });
+
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
-  test('Should create instance of CubejsServerCore, dbType as func', () => {
+  test('Should create instance of CubejsServerCore, dbType as func', async () => {
     const options = { dbType: () => <DatabaseType>'postgres' };
+    const cubejsServerCore = new CubejsServerCore(options);
 
-    expect(new CubejsServerCore(options))
-      .toBeInstanceOf(CubejsServerCore);
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
   test('Should throw error, unknown dbType', () => {
@@ -138,26 +148,38 @@ describe('index.test', () => {
       .toThrowError(/"compilerCacheSize" must be greater than or equal to 0/);
   });
 
-  test('Should create instance of CubejsServerCore, orchestratorOptions as func', () => {
+  test('Should create instance of CubejsServerCore, orchestratorOptions as func', async () => {
     const options = { dbType: <DatabaseType>'mysql', orchestratorOptions: () => <any>{} };
 
-    expect(new CubejsServerCore(options))
-      .toBeInstanceOf(CubejsServerCore);
+    const cubejsServerCore = new CubejsServerCore(options);
+
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
   const getCreateOrchestratorOptionsFromServer = async (options: CreateOptions) => {
     const cubejsServerCore = new CubejsServerCoreOpen(<any>options);
-    expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
 
-    const createOrchestratorApiSpy = jest.spyOn(cubejsServerCore, 'createOrchestratorApi');
-    await cubejsServerCore.getOrchestratorApi({
-      requestId: 'XXX',
-      authInfo: null,
-      securityContext: null,
-    });
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
 
-    expect(createOrchestratorApiSpy.mock.calls.length).toEqual(1);
-    return createOrchestratorApiSpy.mock.calls[0];
+      const createOrchestratorApiSpy = jest.spyOn(cubejsServerCore, 'createOrchestratorApi');
+      await cubejsServerCore.getOrchestratorApi({
+        requestId: 'XXX',
+        authInfo: null,
+        securityContext: null,
+      });
+
+      expect(createOrchestratorApiSpy.mock.calls.length).toEqual(1);
+      return createOrchestratorApiSpy.mock.calls[0];
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   };
 
   test('dbType should return string, failure', async () => {
@@ -191,15 +213,23 @@ describe('index.test', () => {
 
   test('externalDriverFactory should return driver, failure', async () => {
     const options: CreateOptions = { dbType: () => <any>'mongo', externalDriverFactory: () => <any>null, };
+    const expectedError = 'Unexpected return type, externalDriverFactory must return driver, actual: null';
 
-    const [_driverFactory, orchestratorOptions] = await getCreateOrchestratorOptionsFromServer(options);
-
+    const cubejsServerCore = new CubejsServerCoreOpen(<any>options);
     try {
-      await orchestratorOptions.externalDriverFactory();
+      const createOrchestratorApiSpy = jest.spyOn(cubejsServerCore, 'createOrchestratorApi');
+      await cubejsServerCore.getOrchestratorApi({
+        requestId: 'XXX',
+        authInfo: null,
+        securityContext: null,
+      });
 
-      throw new Error('driverFactory will call dbType and dbType must throw an exception');
-    } catch (e: any) {
-      expect(e.message).toEqual('Unexpected return type, externalDriverFactory must return driver, actual: null');
+      const [, orchestratorOptions] = createOrchestratorApiSpy.mock.calls[0];
+      await expect(orchestratorOptions.externalDriverFactory()).rejects.toThrow(expectedError);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      // Releasing the orchestrator asks the external driver factory for its driver again
+      await expect(cubejsServerCore.shutdown()).rejects.toThrow(expectedError);
     }
   });
 
@@ -552,11 +582,17 @@ describe('index.test', () => {
     });
   });
 
-  test('Should create instance of CubejsServerCore, dbType from process.env.CUBEJS_DB_TYPE', () => {
+  test('Should create instance of CubejsServerCore, dbType from process.env.CUBEJS_DB_TYPE', async () => {
     process.env.CUBEJS_DB_TYPE = 'mysql';
 
-    expect(new CubejsServerCore({}))
-      .toBeInstanceOf(CubejsServerCore);
+    const cubejsServerCore = new CubejsServerCore({});
+
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
   test('Should create instance of CubejsServerCore, on unsupported platform for Cube Store', async () => {
@@ -610,13 +646,20 @@ describe('index.test', () => {
       .toThrowError(/dbType is required/);
   });
 
-  test('Pass all required (dev mode) without apiSecret (should be autogenerated)', () => {
+  test('Pass all required (dev mode) without apiSecret (should be autogenerated)', async () => {
     delete process.env.CUBEJS_API_SECRET;
 
     process.env.CUBEJS_DEV_MODE = 'true';
     process.env.CUBEJS_DB_TYPE = 'mysql';
 
-    expect(new CubejsServerCore({ jwt: { jwkUrl: 'https://test.com/j.json' } })).toBeInstanceOf(CubejsServerCore);
+    const cubejsServerCore = new CubejsServerCore({ jwt: { jwkUrl: 'https://test.com/j.json' } });
+
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
   test('Should throw error, options are required (production mode)', () => {
@@ -644,23 +687,34 @@ describe('index.test', () => {
       .toThrowError('Either CUBEJS_DB_TYPE, CreateOptions.dbType or CreateOptions.driverFactory must be specified');
   });
 
-  test('Pass all required props (production mode with JWK URL)', () => {
+  test('Pass all required props (production mode with JWK URL)', async () => {
     delete process.env.CUBEJS_API_SECRET;
 
     process.env.NODE_ENV = 'production';
     process.env.CUBEJS_DB_TYPE = 'mysql';
 
-    expect(new CubejsServerCore({ jwt: { jwkUrl: 'https://test.com/j.json' } })).toBeInstanceOf(CubejsServerCore);
+    const cubejsServerCore = new CubejsServerCore({ jwt: { jwkUrl: 'https://test.com/j.json' } });
+
+    try {
+      expect(cubejsServerCore).toBeInstanceOf(CubejsServerCore);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+    }
   });
 
-  test('Should not throw when the required options are missing in dev mode and no config file exists', () => {
+  test('Should not throw when the required options are missing in dev mode and no config file exists', async () => {
+    let cubejsServerCore: CubejsServerCoreOpen | undefined;
+
     expect(() => {
       jest.spyOn(CubejsServerCoreOpen.prototype, 'isReadyForQueryProcessing').mockImplementation(() => false);
-      // eslint-disable-next-line
-      new CubejsServerCoreOpen({});
+      cubejsServerCore = new CubejsServerCoreOpen({});
       jest.restoreAllMocks();
     })
       .not.toThrow();
+
+    await cubejsServerCore?.beforeShutdown();
+    await cubejsServerCore?.shutdown();
   });
 
   const expectRefreshTimerOption = (input, output, setProduction: boolean = false) => {
