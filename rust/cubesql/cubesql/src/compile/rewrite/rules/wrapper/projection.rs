@@ -45,6 +45,7 @@ impl WrapperRules {
                 ),
                 "?projection_alias",
                 split,
+                "?projection_order",
             ),
             cube_scan_wrapper(
                 wrapped_select(
@@ -148,8 +149,8 @@ impl WrapperRules {
                     wrapped_select_having_expr_empty_tail(),
                     "WrappedSelectLimit:None",
                     "WrappedSelectOffset:None",
-                    wrapper_pullup_replacer(
-                        wrapped_select_order_expr_empty_tail(),
+                    wrapper_pushdown_replacer(
+                        "?projection_order",
                         wrapper_replacer_context(
                             "?alias_to_cube",
                             "?push_to_cube",
@@ -243,6 +244,7 @@ impl WrapperRules {
                 ),
                 "?projection_alias",
                 "ProjectionSplit:false",
+                "?projection_order",
             ),
             cube_scan_wrapper(
                 wrapped_select(
@@ -346,8 +348,8 @@ impl WrapperRules {
                     wrapped_select_having_expr_empty_tail(),
                     "WrappedSelectLimit:None",
                     "WrappedSelectOffset:None",
-                    wrapper_pullup_replacer(
-                        wrapped_select_order_expr_empty_tail(),
+                    wrapper_pushdown_replacer(
+                        "?projection_order",
                         wrapper_replacer_context(
                             "?alias_to_cube",
                             "?push_to_cube",
@@ -512,6 +514,7 @@ impl WrapperRules {
                 // TODO support merging projection with aliases
                 "ProjectionAlias:None",
                 "ProjectionSplit:false",
+                "?projection_order",
             ),
             cube_scan_wrapper(
                 wrapped_select(

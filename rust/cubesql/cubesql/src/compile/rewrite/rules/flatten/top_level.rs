@@ -20,6 +20,7 @@ impl FlattenRules {
                 "?inner_projection",
                 "?outer_projection_alias",
                 "ProjectionSplit:false",
+                "?outer_projection_order",
             ),
             vec![
                 (
@@ -29,6 +30,7 @@ impl FlattenRules {
                         "?cube_scan",
                         "?inner_projection_alias",
                         "ProjectionSplit:false",
+                        "?inner_projection_order",
                     ),
                 ),
                 (
@@ -70,6 +72,7 @@ impl FlattenRules {
                 ),
                 "?new_projection_alias",
                 "ProjectionSplit:false",
+                "?outer_projection_order",
             ),
             self.flatten_projection(
                 "?inner_projection",
@@ -100,6 +103,7 @@ impl FlattenRules {
                         "?cube_scan",
                         "?inner_projection_alias",
                         "ProjectionSplit:false",
+                        "?inner_projection_order",
                     ),
                 ),
                 (
@@ -176,6 +180,7 @@ impl FlattenRules {
                         "?cube_scan",
                         "?inner_projection_alias",
                         "ProjectionSplit:false",
+                        "?inner_projection_order",
                     ),
                 ),
                 (

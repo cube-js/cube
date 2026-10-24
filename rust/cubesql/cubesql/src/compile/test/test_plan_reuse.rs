@@ -472,7 +472,7 @@ async fn test_prepare_with_parameters_asks_sql_at_bind() {
     }
     let (context, client) = serve().await;
     let query = "SELECT DATE_TRUNC('month', order_date) AS m, SUM(sumPrice) * 0.0315 AS s \
-        FROM KibanaSampleDataEcommerce WHERE order_date >= $1 GROUP BY 1 ORDER BY 1";
+        FROM KibanaSampleDataEcommerce WHERE order_date >= $1 GROUP BY 1 ORDER BY 2";
 
     let statement = client.prepare(query).await.expect("Parse must succeed");
     assert_eq!(

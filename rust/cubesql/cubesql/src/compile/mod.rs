@@ -7526,12 +7526,8 @@ ORDER BY
                     .to_string()
                 ]),
                 segments: Some(vec![]),
-                order: Some(vec![
-                    vec!["dim2".to_string(), "asc".to_string(),],
-                    vec!["dim3".to_string(), "asc".to_string(),],
-                    vec!["dim4".to_string(), "asc".to_string(),],
-                    vec!["pivot_grouping".to_string(), "asc".to_string(),],
-                ]),
+                // The outermost select orders the rows, the Cube query has no order to keep
+                order: Some(vec![]),
                 filters: Some(vec![V1LoadRequestQueryFilterItem {
                     member: Some("WideCube.dim1".to_string()),
                     operator: Some("equals".to_string()),
@@ -7541,6 +7537,18 @@ ORDER BY
                 },]),
                 ..Default::default()
             }
+        );
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        assert!(
+            sql.ends_with(
+                "ORDER BY \"source\".\"dim2\" ASC, \"source\".\"dim3\" ASC, \"source\".\"dim4\" ASC, \"source\".\"pivot_grouping\" ASC\nLIMIT 50000"
+            ),
+            "{}",
+            sql
         );
     }
 
@@ -17945,7 +17953,7 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
             .unwrap()
             .captures(&sql)
             .expect("window expression with alias must be present in generated SQL")[1];
-        assert!(sql.contains(&format!(r#"ORDER BY "{window_alias}" DESC"#)));
+        assert!(sql.contains(&format!(r#"ORDER BY "monthly"."{window_alias}" DESC"#)));
 
         let physical_plan = query_plan.as_physical_plan().await.unwrap();
         println!(
@@ -18006,8 +18014,9 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
                     sql
                 )
             })[1];
-        let expected_order =
-            format!(r#"ORDER BY "{hour_slot_alias}" ASC, "{minute_slot_alias}" DESC"#);
+        let expected_order = format!(
+            r#"ORDER BY "with_rate"."{hour_slot_alias}" ASC, "with_rate"."{minute_slot_alias}" DESC"#
+        );
         assert!(
             sql.contains(&expected_order),
             "unexpected ORDER BY: {}",

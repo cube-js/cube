@@ -99,6 +99,7 @@ impl RewriteRules for OrderRules {
                         "?input",
                         "?projection_alias",
                         "?projection_split",
+                        "?projection_order",
                     ),
                 )],
                 projection(
@@ -113,12 +114,62 @@ impl RewriteRules for OrderRules {
                     ),
                     "?projection_alias",
                     "?projection_split",
+                    sort_projection_pushdown_replacer("?sort_expr", "?column_to_expr"),
                 ),
                 self.push_down_limit_sort_projection(
                     "?input",
                     "?projection_expr",
                     "?projection_alias",
                     "?column_to_expr",
+                ),
+            ),
+            // The projection keeps the order it was sorted by, over its input, to repeat it
+            // where SQL would not keep the order of its input
+            transforming_chain_rewrite(
+                "push-down-sort-projection",
+                sort("?sort_expr", "?projection"),
+                vec![(
+                    "?projection",
+                    projection(
+                        "?projection_expr",
+                        "?input",
+                        "?projection_alias",
+                        "?projection_split",
+                        "?projection_order",
+                    ),
+                )],
+                projection(
+                    "?projection_expr",
+                    sort(
+                        sort_projection_pushdown_replacer("?sort_expr", "?column_to_expr"),
+                        "?input",
+                    ),
+                    "?projection_alias",
+                    "?projection_split",
+                    sort_projection_pushdown_replacer("?sort_expr", "?column_to_expr"),
+                ),
+                self.push_down_limit_sort_projection(
+                    "?input",
+                    "?projection_expr",
+                    "?projection_alias",
+                    "?column_to_expr",
+                ),
+            ),
+            rewrite(
+                "sort-projection-replacer-pull-up-projection-order",
+                projection(
+                    "?projection_expr",
+                    "?input",
+                    "?projection_alias",
+                    "?projection_split",
+                    sort_projection_pullup_replacer("?expr"),
+                ),
+                projection(
+                    "?projection_expr",
+                    "?input",
+                    "?projection_alias",
+                    "?projection_split",
+                    "?expr",
                 ),
             ),
             rewrite(
@@ -318,6 +369,12 @@ impl OrderRules {
                 for (expr, alias, _) in expr_to_alias {
                     let column = Column::from_name(alias);
                     column_to_expr.push((column, expr.clone()));
+                    // A column passed through keeps its qualifier in the output
+                    if let Expr::Column(column) = expr {
+                        if projection_alias.is_none() && &column.name == alias {
+                            column_to_expr.push((column.clone(), expr.clone()));
+                        }
+                    }
                     if let Some(projection_alias) = projection_alias.as_deref() {
                         let column = Column {
                             relation: Some(projection_alias.to_string()),

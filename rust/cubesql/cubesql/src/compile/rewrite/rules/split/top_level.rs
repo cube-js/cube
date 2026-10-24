@@ -6,8 +6,9 @@ use crate::{
         projection_split_pushdown_replacer, rewrite,
         rewriter::{CubeEGraph, CubeRewrite},
         rules::split::SplitRules,
-        transforming_rewrite, AggregateSplitPushDownReplacerAliasToCube, CubeScanAliasToCube,
-        ListType, LogicalPlanLanguage, ProjectionAlias, ProjectionSplitPushDownReplacerAliasToCube,
+        sort_exp_empty_tail, transforming_rewrite, AggregateSplitPushDownReplacerAliasToCube,
+        CubeScanAliasToCube, ListType, LogicalPlanLanguage, ProjectionAlias,
+        ProjectionSplitPushDownReplacerAliasToCube,
     },
     var, var_iter,
 };
@@ -122,6 +123,7 @@ impl SplitRules {
                 ),
                 "?projection_alias",
                 "ProjectionSplit:true",
+                sort_exp_empty_tail(),
             ),
             self.transform_projection_aggregate_pull_up(
                 "?projection_alias",
@@ -259,6 +261,7 @@ impl SplitRules {
                 ),
                 "?projection_alias",
                 "ProjectionSplit:false",
+                "?projection_order",
             ),
             projection(
                 cube_scan(
@@ -281,6 +284,7 @@ impl SplitRules {
                 ),
                 "?projection_alias",
                 "ProjectionSplit:true",
+                "?projection_order",
             ),
             self.transform_projection_aggregate(
                 "?alias_to_cube",
@@ -315,6 +319,7 @@ impl SplitRules {
                 ),
                 "?top_alias",
                 "ProjectionSplit:true",
+                "?projection_order",
             ),
             projection(
                 "?outer_expr",
@@ -335,9 +340,11 @@ impl SplitRules {
                     ),
                     "?projection_alias",
                     "ProjectionSplit:true",
+                    sort_exp_empty_tail(),
                 ),
                 "?top_alias",
                 "ProjectionSplit:true",
+                "?projection_order",
             ),
             self.transform_projection_projection_ungrouped_pull_up("?projection_alias"),
         ));

@@ -92,6 +92,7 @@ impl RewriteRules for MemberRules {
                     ),
                     "ProjectionAlias:None",
                     "?projection_split",
+                    "?projection_order",
                 ),
                 cube_scan(
                     "?alias_to_cube",
@@ -119,6 +120,7 @@ impl RewriteRules for MemberRules {
                     cube_scan_wrapper("?wrapper_input", "CubeScanWrapperFinalized:false"),
                     "ProjectionAlias:None",
                     "?projection_split",
+                    "?projection_order",
                 ),
                 cube_scan_wrapper("?wrapper_input", "CubeScanWrapperFinalized:false"),
             ),
@@ -290,6 +292,7 @@ impl RewriteRules for MemberRules {
                     ),
                     "?alias",
                     "?projection_split",
+                    "?projection_order",
                 ),
                 cube_scan(
                     "?new_alias_to_cube",
