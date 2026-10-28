@@ -704,6 +704,7 @@ paths:
                             public: true
                             primaryKey: false
                             aliasMember: orders.status
+                            aliasMemberPath: orders.status
                         segments: []
                         hierarchies: []
                         folders: []
@@ -819,9 +820,19 @@ paths:
 
           them. Segments have no `type`. Like cubes and views, members have `public` and
 
-          `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
+          `isVisible`. A measure or dimension included in a view also has `aliasMember`, the cube
 
-          that:
+          member it comes from. An included dimension also has `aliasMemberPath`, the cube join path
+
+          it's included through, ending with the member (e.g., `orders.customers.city` for a `cubes`
+
+          entry with `join_path: orders.customers`). Neither is set for a `switch` or `geo`
+
+          dimension, or for a member included through a join alias. A view's own measure or
+
+          dimension whose `sql` only references a member has `aliasMember`, but no
+
+          `aliasMemberPath`. Beyond that:
 
 
           - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
@@ -3173,6 +3184,11 @@ components:
           type: string
         aliasMember:
           description: 'When dimension is defined in View, it keeps the original path: Cube.dimension'
+          type: string
+        aliasMemberPath:
+          description: >-
+            When dimension is included in View and has aliasMember, the join path to the original
+            member, starting at the root cube: Cube.dimension, Cube.JoinedCube.dimension, and so on
           type: string
         granularities:
           type: array
