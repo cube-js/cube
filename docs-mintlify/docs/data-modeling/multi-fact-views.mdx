@@ -440,6 +440,9 @@ This rewrite applies only when:
 - Both sides of the join condition resolve to the **same underlying cube
   member** (a shared dimension), and the join key is composed only of
   dimensions.
+- For an outer join, the nullable side has no filters in the `ON` clause or
+  in a subquery without `GROUP BY`, unless the other side has the same ones;
+  see [Filtering the join](#filtering-the-join).
 - The query is **grouped by the join key** — every grouped dimension is the
   shared join key. Ungrouped joins (such as `SELECT *`) and queries that group
   by a different dimension are not merged and fall back to standard join
@@ -462,6 +465,9 @@ FULL JOIN returns_view r ON r.name = o.name
 FULL JOIN payments_view p ON p.name = o.name
 GROUP BY 1
 ```
+
+A `RIGHT` or `FULL` join that follows any join other than `FULL` in the chain
+isn't merged, and the query raises an error.
 
 ### Joining on a time dimension
 
@@ -512,11 +518,22 @@ Filters on top of the join are pushed into the merged query:
 
 - A `WHERE` clause is pushed into the merged scan, becoming a filter on the
   member the predicate refers to.
-- A predicate in the `ON` clause that the planner can attach to a single side
-  (for example, a condition on the optional side of a `LEFT JOIN`) becomes a
-  filter on that fact. Predicates that the SQL planner can't push to one side
-  of an outer join (such as a left-table condition in a `LEFT JOIN ON`) aren't
-  supported by the planner and will raise an error.
+- A predicate in the `ON` clause of an `INNER JOIN` becomes a filter on the
+  merged query, like a `WHERE` clause.
+- A filter on the nullable side of an outer join (the right view of a
+  `LEFT JOIN`, the left view of a `RIGHT JOIN`, either view of a `FULL JOIN`),
+  in the `ON` clause or in a subquery without `GROUP BY`, raises an error
+  unless the other view has the same filter on a member with the same join
+  path (such as `orders.customers.city`), for example in a subquery
+  `FROM (SELECT * FROM orders_view WHERE customer_state = 'CA') c`: as a
+  filter on the merged query it would also drop rows of the other view. To
+  keep those rows, put the condition inside a
+  [per-view CTE][ref-sql-api-multi-fact] grouped by the join key; to drop
+  them, move it to a `WHERE` clause. Filters on view dimensions that reference
+  a member through `sql` rather than `includes` are never treated as shared.
+- A condition on the preserved side in an outer join's `ON` clause (such as a
+  left-view condition in a `LEFT JOIN ... ON`) isn't supported and raises an
+  error.
 
 Pushing the predicate in is only the first step: the merged query is then
 planned like any other multi-fact query, so the member it filters on must be
@@ -663,4 +680,5 @@ measures:
 [ref-recipe-aov-placement]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-multi-fact]: /reference/core-data-apis/sql-api/joins#multi-fact-queries-across-views
 [link-tesseract]: https://cube.dev/blog/introducing-tesseract
