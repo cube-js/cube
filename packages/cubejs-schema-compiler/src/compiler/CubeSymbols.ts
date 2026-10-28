@@ -1626,6 +1626,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...(resolvedMember.links ? { links: resolvedMember.links } : {}),
           ...(resolvedMember.synthetic ? { synthetic: true } : {}),
           ...(memberRef.dimensionRemap && { dimensionRemap: memberRef.dimensionRemap }),
+          // A member included through another view keeps the cube join path that view resolved
+          aliasMemberPath: resolvedMember.aliasMemberPath || memberRef.member,
         };
       } else if (type === 'segments') {
         memberDefinition = {
