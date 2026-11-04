@@ -10,7 +10,7 @@ use crate::{
         date_parser::parse_date_str,
         engine::df::{
             scan::CubeScanNode,
-            wrapper::{CubeScanWrappedSqlNode, CubeScanWrapperNode},
+            wrapper::{CubeScanWrappedSqlNode, CubeScanWrapperNode, WrappedSelectNode},
         },
     },
     transport::MetaContext,
@@ -181,6 +181,34 @@ pub fn extract_filters_from_plan(
         .collect())
 }
 
+/// Whether a query pushed down to Cube holds conditions in SQL. Only there is a WHERE
+/// split: a filter above an aggregate, a HAVING, leaves the one below it to Cube whole.
+pub(super) fn has_sql_filters(plan: &LogicalPlan) -> Result<bool, CubeError> {
+    struct FindSqlFilterVisitor(bool);
+
+    impl PlanVisitor for FindSqlFilterVisitor {
+        type Error = CubeError;
+
+        fn pre_visit(&mut self, plan: &LogicalPlan) -> Result<bool, Self::Error> {
+            if let LogicalPlan::Extension(ext) = plan {
+                let node = ext.node.as_any();
+                if let Some(select) = node.downcast_ref::<WrappedSelectNode>() {
+                    self.0 |= select.push_to_cube && !select.filter_expr.is_empty();
+                } else if let Some(wrapper) = node.downcast_ref::<CubeScanWrapperNode>() {
+                    wrapper.wrapped_plan.accept(self)?;
+                } else if let Some(wrapper) = node.downcast_ref::<CubeScanWrappedSqlNode>() {
+                    wrapper.wrapped_plan.accept(self)?;
+                }
+            }
+            Ok(!self.0)
+        }
+    }
+
+    let mut visitor = FindSqlFilterVisitor(false);
+    plan.accept(&mut visitor)?;
+    Ok(visitor.0)
+}
+
 /// The filters a query reports, which is what decides whether a filter this
 /// API cannot find by value in the query is one the query holds all the same.
 pub(super) struct ReportedFilters {
@@ -188,6 +216,8 @@ pub(super) struct ReportedFilters {
     /// How many of the reported filters stand on each member, a group
     /// counting once for every member it holds.
     per_member: HashMap<String, usize>,
+    /// The query holds conditions the plan keeps in SQL as well.
+    pub(super) beside_sql_filters: bool,
 }
 
 impl ReportedFilters {
@@ -197,6 +227,7 @@ impl ReportedFilters {
         Self {
             keys: HashSet::new(),
             per_member: HashMap::new(),
+            beside_sql_filters: false,
         }
     }
 
@@ -206,6 +237,7 @@ impl ReportedFilters {
         Self {
             keys: self.keys.clone(),
             per_member: HashMap::new(),
+            beside_sql_filters: self.beside_sql_filters,
         }
     }
 
@@ -222,6 +254,14 @@ impl ReportedFilters {
                 .map(|filter| exact_filter_key(filter, ctx))
                 .collect(),
             per_member,
+            beside_sql_filters: false,
+        }
+    }
+
+    pub(super) fn beside_sql_filters(self, beside_sql_filters: bool) -> Self {
+        Self {
+            beside_sql_filters,
+            ..self
         }
     }
 
@@ -313,7 +353,7 @@ pub(super) fn filters_only_time_members(
 }
 
 /// The members a filter stands on, those of a group included.
-pub(super) fn filter_members(filter: &V1LoadRequestQueryFilterItem) -> HashSet<String> {
+pub(crate) fn filter_members(filter: &V1LoadRequestQueryFilterItem) -> HashSet<String> {
     let mut members = HashSet::new();
     let mut pending = vec![normalized_filter_json(filter, None, true)];
     while let Some(item) = pending.pop() {

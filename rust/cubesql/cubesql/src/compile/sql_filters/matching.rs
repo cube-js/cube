@@ -303,6 +303,9 @@ pub(super) struct MatchContext {
     /// The plan reports the filter and nothing else on its member, so it may
     /// be matched by its column alone.
     pub(super) sole_reported: bool,
+    /// The filter stands on a dimension, and conditions of the WHERE stay in SQL, so
+    /// the plan reports only the shapes `is_split_filter` tells.
+    pub(super) beside_sql_filters: bool,
     /// The outermost FROM holds one relation, so a bare column is the same
     /// column as a qualified one.
     pub(super) ignore_qualifier: bool,
@@ -743,7 +746,11 @@ fn remove_reported_column_predicates(
         .into_iter()
         .filter(|conjunct| on_needle_column(conjunct))
         .collect::<Vec<_>>();
+    let is_kept = |conjunct: &ast::Expr| {
+        ctx.beside_sql_filters && !is_split_filter(conjunct, ctx.normalize_dates)
+    };
     let removable = match &on_column[..] {
+        _ if ctx.beside_sql_filters => !on_column.iter().all(|conjunct| is_kept(conjunct)),
         [] => false,
         [one] => is_filter_shaped(one) && !is_partial_date_part(one),
         many => {
@@ -761,7 +768,7 @@ fn remove_reported_column_predicates(
     let before = conjuncts.len();
     let kept = conjuncts
         .into_iter()
-        .filter(|conjunct| !on_needle_column(conjunct))
+        .filter(|conjunct| !on_needle_column(conjunct) || is_kept(conjunct))
         .collect::<Vec<_>>();
     let removed = before - kept.len();
     *option_clause = and_chain(kept);
@@ -783,6 +790,30 @@ fn is_bound(expr: &ast::Expr) -> bool {
     match unparenthesized(expr) {
         ast::Expr::BinaryOp { op, .. } => is_comparison_op(op),
         ast::Expr::Between { .. } => true,
+        _ => false,
+    }
+}
+
+/// A condition a query pushed down to Cube sends as a filter, over the column itself:
+/// an ordering comparison or a BETWEEN on a time dimension, `=` or IN on another.
+fn is_split_filter(expr: &ast::Expr, on_time: bool) -> bool {
+    let is_column = |expr: &ast::Expr| {
+        matches!(
+            unparenthesized(expr),
+            ast::Expr::Identifier(_) | ast::Expr::CompoundIdentifier(_)
+        )
+    };
+    match unparenthesized(expr) {
+        ast::Expr::BinaryOp { left, op, right } => match op {
+            ast::BinaryOperator::Lt
+            | ast::BinaryOperator::LtEq
+            | ast::BinaryOperator::Gt
+            | ast::BinaryOperator::GtEq => on_time && (is_column(left) || is_column(right)),
+            ast::BinaryOperator::Eq => !on_time && is_column(left),
+            _ => false,
+        },
+        ast::Expr::Between { expr, negated, .. } => on_time && !negated && is_column(expr),
+        ast::Expr::InList { expr, negated, .. } => !on_time && !negated && is_column(expr),
         _ => false,
     }
 }
