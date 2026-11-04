@@ -434,18 +434,16 @@ LIMIT 1000
         r#"${KibanaSampleDataEcommerce.customer_gender} = \"anon_1\".\"customer_gender_\""#
     ));
 
-    // Outer filter
-    assert_eq!(wrapped_sql_node.request.segments.as_ref().unwrap().len(), 1);
-    assert!(
-        wrapped_sql_node.request.segments.as_ref().unwrap()[0].contains(
-            r#"${KibanaSampleDataEcommerce.order_date} >= timestamptz '2022-09-16T00:00:00.000Z'"#
-        )
+    // Outer filter, as the date range of the outer time dimension
+    assert_eq!(
+        serde_json::json!(wrapped_sql_node.request.time_dimensions),
+        serde_json::json!([{
+            "dimension": "KibanaSampleDataEcommerce.order_date",
+            "granularity": "week",
+            "dateRange": ["2022-09-16T00:00:00.000Z", "2024-09-15T23:59:59.999Z"],
+        }])
     );
-    assert!(
-        wrapped_sql_node.request.segments.as_ref().unwrap()[0].contains(
-            r#"${KibanaSampleDataEcommerce.order_date} < timestamptz '2024-09-16T00:00:00.000Z'"#
-        )
-    );
+    assert_eq!(wrapped_sql_node.request.segments, Some(vec![]));
 
     // Measure from top aggregation
     assert!(wrapped_sql_node
@@ -958,4 +956,57 @@ LIMIT 1
     // Outer filter
     assert_eq!(request.segments.as_ref().unwrap().len(), 1);
     assert!(request.segments.as_ref().unwrap()[0].contains(r#"\"t0\".\"measure\" IS NULL"#));
+}
+
+/// A filter above a join splits too: Cube takes the bounds and the equality, SQL the rest
+#[tokio::test]
+async fn test_join_grouped_split_filter() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+    let query_plan = convert_select_to_query_plan(
+        r#"
+SELECT DATE_TRUNC('week', order_date) AS __timestamp,
+       MEASURE(KibanaSampleDataEcommerce.avgPrice) AS avgPrice
+FROM KibanaSampleDataEcommerce
+JOIN
+  (SELECT customer_gender AS customer_gender__,
+          MEASURE(KibanaSampleDataEcommerce.avgPrice) AS mme_inner__
+   FROM KibanaSampleDataEcommerce
+   GROUP BY customer_gender
+   ORDER BY mme_inner__ DESC
+   LIMIT 20) AS anon_1 ON customer_gender = customer_gender__
+WHERE order_date >= TO_TIMESTAMP('2022-09-16 00:00:00.000000', 'YYYY-MM-DD HH24:MI:SS.US')
+  AND order_date < TO_TIMESTAMP('2024-09-16 00:00:00.000000', 'YYYY-MM-DD HH24:MI:SS.US')
+  AND customer_gender = 'female' AND LOWER(notes) <> 'x'
+GROUP BY DATE_TRUNC('week', order_date)
+"#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+    let request = query_plan
+        .as_logical_plan()
+        .find_cube_scan_wrapped_sql()
+        .request;
+    assert_eq!(
+        serde_json::json!(request.filters),
+        serde_json::json!([{
+            "member": "KibanaSampleDataEcommerce.customer_gender",
+            "operator": "equals",
+            "values": ["female"],
+        }])
+    );
+    assert_eq!(
+        serde_json::json!(request.time_dimensions),
+        serde_json::json!([{
+            "dimension": "KibanaSampleDataEcommerce.order_date",
+            "granularity": "week",
+            "dateRange": ["2022-09-16T00:00:00.000Z", "2024-09-15T23:59:59.999Z"],
+        }])
+    );
+    let segments = request.segments.unwrap();
+    assert_eq!(segments.len(), 1);
+    assert!(segments[0].contains("LOWER(${KibanaSampleDataEcommerce.notes})"));
 }
