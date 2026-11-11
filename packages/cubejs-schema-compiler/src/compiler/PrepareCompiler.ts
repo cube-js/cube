@@ -7,6 +7,7 @@ import vm from 'vm';
 import { CubeValidator } from './CubeValidator';
 import type { AbstractDataSchemaCompiler, DataSchemaCompilerOptions } from './AbstractDataSchemaCompiler';
 import { NativeDataSchemaCompiler } from './NativeDataSchemaCompiler';
+import { DrillQueryEvaluator } from './DrillQueryEvaluator';
 import { Funnels, RefreshKeys, Reflection } from '../extensions';
 import { CubeSymbols } from './CubeSymbols';
 import { CubeDictionary } from './CubeDictionary';
@@ -126,6 +127,7 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
   const contextEvaluator = new ContextEvaluator(cubeEvaluator);
   const viewGroupEvaluator = new ViewGroupEvaluator(cubeEvaluator, cubeValidator);
   const joinGraph = new JoinGraph(cubeValidator, cubeEvaluator);
+  const drillQueryEvaluator = new DrillQueryEvaluator(cubeValidator, cubeEvaluator, joinGraph);
   const metaTransformer = new CubeToMetaTransformer(
     cubeValidator,
     cubeEvaluator,
@@ -133,6 +135,7 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
     viewGroupEvaluator,
     joinGraph,
     { internStrings },
+    drillQueryEvaluator,
   );
   const { maxQueryCacheSize, maxQueryCacheAge } = options;
   const compilerCache = new CompilerCache({ maxQueryCacheSize, maxQueryCacheAge });
@@ -152,7 +155,7 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
     compiledYamlCache,
     compiledJinjaCache,
     viewCompilers: [viewCompiler],
-    cubeCompilers: [cubeEvaluator, joinGraph],
+    cubeCompilers: [cubeEvaluator, joinGraph, drillQueryEvaluator],
     contextCompilers: [contextEvaluator],
     viewGroupCompilers: [viewGroupEvaluator],
     metaCompilers: [metaTransformer],
