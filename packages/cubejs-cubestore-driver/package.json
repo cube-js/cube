@@ -34,7 +34,6 @@
     "flatbuffers": "25.9.23",
     "fs-extra": "^9.1.0",
     "node-fetch": "^2.6.1",
-    "sqlstring": "^2.3.3",
     "tempy": "^1.0.1",
     "uuid": "^8.3.2",
     "ws": "^7.4.3"
