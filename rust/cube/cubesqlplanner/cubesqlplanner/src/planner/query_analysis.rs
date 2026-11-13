@@ -5,7 +5,8 @@ use crate::logical_plan::{FilterPlacement, LogicalFilter};
 use crate::planner::collectors::has_multi_stage_members;
 use crate::planner::dimension_remap::{self, partition_by_dimension_remap};
 use crate::planner::filter::{FilterGroupOperator, FilterItem};
-use crate::planner::measure_groups::MeasureGroups;
+use crate::planner::join_hints::JoinHints;
+use crate::planner::measure_groups::{Grouping, MeasureGroups};
 use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
 use crate::planner::symbols::transforms;
 use crate::planner::JoinTree;
@@ -22,11 +23,10 @@ pub struct QueryAnalysis {
     // The request specialized against its own filters; everything below is
     // derived from it.
     query: Rc<QueryProperties>,
-    // Lazy: a query whose measures are all multi-stage may have no valid join
-    // of its own, and its planning never asks for one.
+    // Lazy: a query without aggregated measures may have no valid join of its
+    // own, and its planning never asks for one.
     join_groups: OnceCell<MultiFactJoinGroups>,
-    // Lazy: only a non-simple query plans them.
-    measure_groups: OnceCell<MeasureGroups>,
+    measure_groups: MeasureGroups,
     classification: SymbolClassification,
     select_measures: Vec<Rc<MemberSymbol>>,
     is_simple: bool,
@@ -78,40 +78,15 @@ impl QueryAnalysis {
         } else {
             query.leg_for_measures(vec![])
         };
-        let join_groups = OnceCell::new();
-        let leg_join_groups = remapped_legs.iter().map(|_| OnceCell::new()).collect_vec();
-        let mut classification = SymbolClassification::try_new(&classified, |measure| {
-            let groups = match remapped_legs
-                .iter()
-                .position(|leg| leg.measures().iter().any(|m| m.id() == measure.id()))
-            {
-                Some(leg) => Self::join_groups_in(&remapped_legs[leg], &leg_join_groups[leg])?,
-                None => Self::join_groups_in(&query, &join_groups)?,
-            };
-            groups
-                .for_measures(std::slice::from_ref(measure))?
-                .single_join()?
-                .ok_or_else(|| {
-                    CubeError::internal(format!(
-                        "No join groups returned for measure {}",
-                        measure.full_name()
-                    ))
-                })
-        })?;
-        let measures = classification.measures();
-        let select_measures = query
-            .measures()
-            .iter()
-            .map(|m| measures.render(m))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut classification = SymbolClassification::try_new(&classified)?;
+        let mut measure_groups = Self::group_measures(&classified, &classification)?;
         let mut has_multi_stage_dimensions = false;
         for dim in query.dimensions().iter().chain(query.time_dimensions()) {
             has_multi_stage_dimensions |= classification.has_multi_stage(dim, true)?;
         }
         let is_simple = remapped_legs.is_empty()
-            && measures.multiplied_measures.is_empty()
-            && (measures.multi_stage_measures.is_empty() || !query.allow_multi_stage())
-            && !Self::join_groups_in(&query, &join_groups)?.is_multi_fact()
+            && measure_groups.is_single_regular_join()
+            && (classification.multi_stage_measures().is_empty() || !query.allow_multi_stage())
             && (!has_multi_stage_dimensions || !query.allow_multi_stage());
         // Rolling windows left as plain leaves (a rollup build) are computed
         // as stages once the query is not simple, so they are not leaves too.
@@ -122,13 +97,20 @@ impl QueryAnalysis {
                     stages.push(measure);
                 }
             }
-            classification.compute_as_stages(&stages);
+            if classification.compute_as_stages(&stages) {
+                measure_groups = Self::group_measures(&classified, &classification)?;
+            }
         }
+        let select_measures = query
+            .measures()
+            .iter()
+            .map(|m| measure_groups.render(m))
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Rc::new(Self {
             request,
             query,
-            join_groups,
-            measure_groups: OnceCell::new(),
+            join_groups: OnceCell::new(),
+            measure_groups,
             classification,
             select_measures,
             is_simple,
@@ -286,20 +268,9 @@ impl QueryAnalysis {
         }))
     }
 
-    /// The groups a non-simple query aggregates its measures in.
-    pub fn measure_groups(&self) -> Result<&MeasureGroups, CubeError> {
-        if let Some(groups) = self.measure_groups.get() {
-            return Ok(groups);
-        }
-        let measures = self.classification.measures();
-        let computed =
-            if measures.regular_measures.is_empty() && measures.multiplied_measures.is_empty() {
-                MeasureGroups::default()
-            } else {
-                let join_groups = Self::join_groups_in(&self.query, &self.join_groups)?;
-                MeasureGroups::try_new(measures, join_groups)?
-            };
-        Ok(self.measure_groups.get_or_init(move || computed))
+    /// The groups the query aggregates its measures in.
+    pub fn measure_groups(&self) -> &MeasureGroups {
+        &self.measure_groups
     }
 
     /// The filters every measure group applies to its rows; the measure
@@ -314,7 +285,24 @@ impl QueryAnalysis {
     }
 
     pub fn simple_query_join(&self) -> Result<Option<Rc<JoinTree>>, CubeError> {
+        if let Some(group) = self.measure_groups.regular().first() {
+            return Ok(Some(group.join().clone()));
+        }
         Self::join_groups_in(&self.query, &self.join_groups)?.single_join()
+    }
+
+    fn group_measures(
+        query: &QueryProperties,
+        classification: &SymbolClassification,
+    ) -> Result<MeasureGroups, CubeError> {
+        if classification.aggregated().is_empty() {
+            return Ok(MeasureGroups::default());
+        }
+        let hints = Self::join_hints(query)?;
+        MeasureGroups::try_new(classification, &hints, |hints, grouping| match grouping {
+            Grouping::MergingNested => Self::build_join_groups(query, hints),
+            Grouping::ByJoin => MultiFactJoinGroups::try_new(query.query_tools().clone(), hints),
+        })
     }
 
     fn join_groups_in<'a>(
@@ -334,16 +322,21 @@ impl QueryAnalysis {
         query: &QueryProperties,
         measures: &[Rc<MemberSymbol>],
     ) -> Result<bool, CubeError> {
-        let hints = Self::measures_join_hints(query)?;
+        let hints = Self::join_hints(query)?;
         let Ok(groups) =
             MultiFactJoinGroups::try_new_if_joinable(query.query_tools().clone(), hints)?
         else {
             return Ok(false);
         };
-        // A measure without groups computes its leaves as stages, which need
-        // no join of their own.
+        // A measure computing its leaves as stages needs no join of its own.
         for measure in measures {
-            let measure_groups = groups.for_measures(std::slice::from_ref(measure))?;
+            if has_multi_stage_members(measure, true)? {
+                continue;
+            }
+            let leaf = (measure.clone(), JoinHints::new(), measure.clone());
+            let measure_hints = groups.measures_join_hints().for_leaves(&[leaf])?;
+            let measure_groups =
+                MultiFactJoinGroups::try_new(query.query_tools().clone(), measure_hints)?;
             if measure_groups.single_join().is_err() {
                 return Ok(false);
             }
@@ -351,7 +344,11 @@ impl QueryAnalysis {
         Ok(true)
     }
 
-    fn measures_join_hints(query: &QueryProperties) -> Result<MeasuresJoinHints, CubeError> {
+    fn compute_join_groups(query: &QueryProperties) -> Result<MultiFactJoinGroups, CubeError> {
+        Self::build_join_groups(query, Self::join_hints(query)?)
+    }
+
+    fn join_hints(query: &QueryProperties) -> Result<MeasuresJoinHints, CubeError> {
         MeasuresJoinHints::builder(query.query_join_hints())
             .add_dimensions(query.dimensions())
             .add_dimensions(&query.extract_dimensions_from_order())
@@ -362,8 +359,10 @@ impl QueryAnalysis {
             .build(&query.all_used_measures()?)
     }
 
-    fn compute_join_groups(query: &QueryProperties) -> Result<MultiFactJoinGroups, CubeError> {
-        let measures_join_hints = Self::measures_join_hints(query)?;
+    fn build_join_groups(
+        query: &QueryProperties,
+        measures_join_hints: MeasuresJoinHints,
+    ) -> Result<MultiFactJoinGroups, CubeError> {
         let query_tools = query.query_tools().clone();
         // A pre-aggregation query describes the rollup to build, and matching
         // compares its groups against the query's, so both sides have to be
