@@ -3649,6 +3649,18 @@ CSV imports. `0` turns them off.
 | ---------------------- | ------- |
 | A non-negative integer | `1`     |
 
+### `CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`
+
+The memory that a Cube Store process may spend at once on building index chunks
+during data insertion. Each index of an inserted batch takes a share of the
+budget sized by the batch's data and column count; the rest wait. Set it to
+bound the memory of inserts into tables with many indexes or many columns, at
+the cost of building fewer indexes in parallel. `0` disables the budget.
+
+| Possible values                          | Default |
+| ---------------------------------------- | ------- |
+| A size in bytes, e.g., `512MiB`, `2GiB`  | `0`     |
+
 ### `CUBESTORE_IMPORT_JOB_TIMEOUT`
 
 How long, in seconds, a job, such as an import, a compaction or a
