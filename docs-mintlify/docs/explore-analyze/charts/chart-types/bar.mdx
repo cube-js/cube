@@ -161,6 +161,36 @@ To pick the top values separately for each bar, open the Top N field's **⋮** m
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac713144-7f54-4deb-97ac-f9cefaa900fb/-/format/auto/-/quality/smart/bar-top-n-dialog-dark.png" alt="Top N panel for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
 </Frame>
 
+## Show a distribution as a histogram {#histogram}
+
+A histogram shows how the values of a number dimension are spread, such as how many orders come
+from each age band. You build it from a
+[bin field](/docs/explore-analyze/workbooks/calculated-fields#bins):
+
+1. Add a measure that counts rows, such as `Count`, to the query. Leave the number dimension
+   itself out, because its values would split each bin into several rows.
+2. In the data pane, open the **⋮** menu of the number dimension, such as `Users Age`, and choose
+   **Create bins…**. Pick **Bin size** to set the width of a bin, for example 10, or **Bin count**
+   to set the number of bins. Then choose **Create**.
+3. On the **Chart** tab, pick **Bar**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6fbee8ad-057e-49ca-8d53-de7461c3936d/-/format/auto/-/quality/smart/bar-histogram-light.png" alt="Bar chart of order count by user age in bins of 10, from Under 20 to 80 or more, beside the Fields tab with the bin field as the dimension and Sort set to None" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6abfe901-d041-4e27-ab8b-82760360ba2c/-/format/auto/-/quality/smart/bar-histogram-dark.png" alt="Bar chart of order count by user age in bins of 10, from Under 20 to 80 or more, beside the Fields tab with the bin field as the dimension and Sort set to None" />
+</Frame>
+
+The bars run from the lowest bin to the highest. If they're out of order, set **Sort** under
+**Dimension** on the **Fields** tab to **None**, its default for a bin field, and clear any sort
+of the results by another field. The other **Sort** options order the bars by the text of their
+labels or by the measure.
+
+A bin with no rows has no bar. To keep its place on the axis, open the menu of the bin field's
+column on the **Results** tab and pick **Fill in missing rows**. This also adds the bin for `NULL`
+values, labeled `Unknown` by default.
+
+To see what makes up each bin, add another dimension to the query, such as `Status`, and pick it in
+the measure's **Break down by**. See [stacking](#stacking).
+
 ## Label the bars
 
 To read exact numbers without reading them off the axis, print each bar's value on the chart:
@@ -189,7 +219,9 @@ time dimension with a granularity, such as month, stay in time order and have no
 </Frame>
 
 By default, **Sort** is **Ascending**, which orders the bars by the dimension's values. For a
-[Top N field](#top-n-with-other), it's **None**. See
+[Top N field](#top-n-with-other) or a
+[bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups), it's
+**None**. See
 [choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
 for every order.
 

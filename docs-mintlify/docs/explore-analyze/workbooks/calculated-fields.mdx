@@ -137,7 +137,9 @@ pin at each boundary. Choose how to define the bins:
   last bins are open-ended and count toward the number, so 5 bins over 0 to 100
   gives `Under 20`, `20 to under 40`, `40 to under 60`, `60 to under 80` and
   `80 or more`.
-- **Bin size:** split a range into bins of a fixed width.
+- **Bin size:** split a range into bins of a fixed width. The boundaries are
+  multiples of the size, so bins of 10 over 19 to 85 give `Under 20`,
+  `20 to under 30` and so on, up to `80 or more`.
 
 <Frame>
   <img
@@ -162,6 +164,9 @@ The panel lists the bins with the number of rows in each. To rename a bin, type
 over its label. Rows where the dimension is `NULL` get a bin of their own,
 listed last and labeled `Unknown` unless you rename it. Choose **Create** to
 add the field to the report.
+
+To chart how the values are spread, put the bins on a
+[histogram](/docs/explore-analyze/charts/chart-types/bar#histogram).
 
 #### Value groups
 
