@@ -118,23 +118,29 @@ time between two time dimensions, see [durations](#durations-between-dates).
 
 <Frame>
   <img
-    src="https://ucarecdn.com/b9890dd7-d82c-4126-a2e5-2f3948eafa72/772aa0f9-light.png"
-    alt="The Create bins panel on a number dimension, showing typed boundaries, the label styles, a preview of the five buckets, and the generated Semantic SQL"
+    src="https://static.cube.dev/docs/explore-analyze/calculated-fields/create-bins-panel.png"
+    alt="The Create bins panel on Users Age, on the Bin size tab with bins of 10 from 19 to 85: the distribution preview, the seven bins with their labels and row counts, and the Unknown bin for empty values"
   />
 </Frame>
 
-**Bins** take their boundaries either as a list (**Custom ranges**) or from a
-**Range start** and **Range end** (**Equal intervals**), which are prefilled
-from the column's own minimum and maximum. For equal intervals, choose whether
-the range is split by **Number of bins** or by a fixed **Bin size**. Each
-boundary opens a bucket that includes its lower bound and excludes the upper
-one, and two open-ended buckets are added at the edges—so `0, 18, 25` yields
-`< 0`, `[0, 18)`, `[18, 25)`, `>= 25`, and no row is dropped. **Label style**
-renders a bucket as `[10, 20)`, `>= 10 and < 20`, `10 to 19` (offered only while
-every boundary is a whole number), or **Custom**, which lets you type your own
-label for each bucket. Turn off **Label empty values separately** to fold rows
-where the dimension is `NULL` into the last bucket instead of reporting them
-under their own label (`Unknown` by default).
+**Bins** are defined on one of three tabs. On **Boundaries**, type the cut
+points, such as `0, 18, 25`. **Bin count** splits a range into that many bins of
+equal width, and **Bin size** splits it into bins of a fixed width. Their range is
+prefilled from the column's own minimum and maximum, as is, without rounding.
+A preview shows how the column's values are distributed and how many rows fall
+into each bin.
+
+Each bin includes its lower bound and excludes the upper one. The first and last
+bins are open-ended, so no row is dropped: `0, 18, 25` yields `Under 0`,
+`0 to under 18`, `18 to under 25`, and `25 or more`. **Bin count** and
+**Bin size** make the same open-ended bins at the edges of the range: bins of
+`10` from `19` to `85` yield `Under 29`, `29 to under 39`, and so on, up to
+`79 or more`. To rename a bin, edit its label in the list. Rows where the
+dimension is `NULL` get a bin of their own, labeled `Unknown` unless you type
+another label.
+
+To chart the distribution of a number dimension, put its bins on a bar chart.
+See [Histogram](/docs/explore-analyze/charts/chart-types/bar#histogram).
 
 **Value groups** collect the dimension's values into named sets. A group is
 defined either by the values you pick or by a rule, chosen with the operator in
@@ -163,10 +169,9 @@ rule first. By default, whatever matches no group—including `NULL` values—fa
 under **Everything else**, which defaults to `Other`; turn off **Group remaining
 values** to have those rows return `NULL` instead.
 
-Bucket labels carry their position as a prefix (`1.`, `2.`, zero-padded past nine
-buckets) so that sorting the column sorts it by value rather than alphabetically,
-which would put `>= 25` before `[0, 18)`. The prefix is visible in results, chart
-legends, and axes.
+Bins and groups keep their own order, the one shown in the panel, in results,
+chart axes, and legends. Sorting the field keeps that order too, rather than
+sorting the labels alphabetically.
 
 <Frame>
   <img
@@ -179,9 +184,9 @@ The panel previews the Semantic SQL it generates as you build:
 
 ```sql
 CASE WHEN orders_view.age IS NULL THEN 'Unknown'
-  WHEN orders_view.age < 0 THEN '1. < 0'
-  WHEN orders_view.age < 18 THEN '2. [0, 18)'
-  ELSE '3. >= 18' END
+  WHEN orders_view.age < 0 THEN 'Under 0'
+  WHEN orders_view.age < 18 THEN '0 to under 18'
+  ELSE '18 or more' END
 ```
 
 Value groups render each group as a branch: picked values as `IN`, text rules as
@@ -195,9 +200,9 @@ CASE WHEN orders_view.status IN ('new', 'processing') THEN 'Open'
 
 <Info>
 
-**Equal intervals** ranges are resolved into boundaries when the field is created, not
-recomputed from the data. Values arriving later outside the range join the first
-and last buckets instead of extending them.
+With **Bin count** and **Bin size**, the range is resolved into boundaries when
+the field is created, not recomputed from the data. Values arriving later outside
+the range join the first and last bins instead of extending them.
 
 </Info>
 
