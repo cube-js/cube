@@ -117,11 +117,16 @@ to filter by" and the field's title, as for a
 A granularity outside the switcher's allowed list is ignored, as is a member
 the field switcher doesn't offer — its
 [**Alternatives**](/docs/explore-analyze/dashboards/widgets/controls#field-switcher),
-plus the member it replaces. An `f_` is also ignored for a filter whose
-[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is
-**Disabled**, which opens on the value it would have without the link (a
-published dashboard also shows "Unable to filter by" for it); a switcher set to
-**Disabled** still takes its `tg_` or `ms_`.
+plus the member it replaces. An `f_` is also ignored when every filter for its
+member has its
+[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) set
+to **Disabled** (in the dashboard builder, when the first filter for it is):
+the filters open on the values they would have without the link, and a
+published dashboard also shows "Unable to filter by" for it. A
+switcher set to **Disabled** still takes its `tg_` or `ms_`. When a member has
+more than one filter, an `f_` applies to the enabled filters with its
+condition; see [Several filters on one
+field](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field).
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 is the exception: it has no controls, so it ignores `tg_`, `ms_`, `dc_` and
