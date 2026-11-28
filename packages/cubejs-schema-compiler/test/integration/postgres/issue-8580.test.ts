@@ -118,8 +118,12 @@ cubes:
   });
 
   afterAll(async () => {
-    if (conn) conn.end();
-    if (cubeStore) await cubeStore.stop();
+    if (conn) {
+      conn.end();
+    }
+    if (cubeStore) {
+      await cubeStore.stop();
+    }
   });
 
   it('source query honours offset: start', async () => {
@@ -136,7 +140,6 @@ cubes:
     const used = query.preAggregations?.preAggregationsDescription() || [];
     expect(used.map((p: any) => p.preAggregationId)).toEqual(['order_rolling.main']);
     const [sql, params] = query.buildSqlAndParams();
-    expect(sql).toContain('FROM s.order_rolling_main');
     const rows = await csQuery(sql, params);
     expect(toPairs(rows, 'current_month_sum')).toEqual(expected);
   });

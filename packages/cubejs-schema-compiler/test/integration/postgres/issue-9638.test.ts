@@ -23,6 +23,7 @@ const ROWS = [
 
 const fixture = (rows: string[][]) => async (tx: any) => {
   await tx.query('CREATE TEMPORARY TABLE issue_9638_test ("createdAt" timestamp(3), id text) ON COMMIT DROP');
+
   for (const [createdAt, id] of rows) {
     await tx.query('INSERT INTO issue_9638_test VALUES ($1, $2)', [createdAt, id]);
   }
