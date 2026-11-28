@@ -123,12 +123,12 @@ The panel holds, from left to right:
 - **Autoplay**, off at first. While it is on, **Play** moves to the next chart
   by itself.
 - The interval of **Autoplay**, a whole number of seconds from 5 to 3600. It
-  starts at 10.
+  starts at 10, and like **Loop** it is disabled while **Autoplay** is off.
 - **Loop**, on at first: after the last chart, **Autoplay** starts again at
   the first. With **Loop** off, it stops on the last chart.
 - **Copy TV link**, which copies a [link](#presentation-link) that opens this
   presentation.
-- **Exit presentation** (`✕`).
+- **Exit**, which leaves presentation mode.
 
 **Play** steps through every chart on the dashboard, KPIs included, in the
 order you read it: top to bottom, then left to right. When it reaches a
@@ -171,14 +171,16 @@ On **Pause** these keys do nothing.
 The panel hides after 3 seconds without a mouse move. Moving the mouse,
 clicking or scrolling shows it again, and so does **Tab**, which puts the focus
 on the **Pause** and **Play** switch. It stays while the pointer is over it or
-you use it from the keyboard.
+you use it from the keyboard. Over a KPI that opens no
+[value menu](/docs/explore-analyze/charts#clicking-a-value) on a click, the
+panel can hide while the mouse moves; the next move shows it again.
 
-Click **Exit presentation** or press **Esc** to leave. After you entered from
-the menu, the browser's **Back** button leaves too, which is the way out on a
-device with no Esc key. The dashboard comes back as you left it: your control
-selections and tabs are kept, and a panel that was open is open again.
-**Present** opens on **Pause** again, with the **Autoplay**, interval and
-**Loop** you last set; reloading the page sets them back.
+Click **Exit** or press **Esc** to leave. After you entered from the menu, the
+browser's **Back** button leaves too, which is the way out on a device with no
+Esc key. The dashboard comes back as you left it: your control selections and
+tabs are kept, and a panel that was open is open again. **Present** opens on
+**Pause** again, with the **Autoplay**, interval and **Loop** you last set;
+reloading the page sets them back.
 
 If the browser doesn't allow full screen, the dashboard still fills the browser
 window, without the sidebar, header and panels. Whenever it fills only the
