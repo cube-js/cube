@@ -111,7 +111,7 @@ refreshes or agent panel, and the floating chat button are hidden. A panel
 floats at the bottom of the screen to run the presentation. Controls, tabs and
 a chart's **Explore** keep working.
 
-{/* TODO: video — dashboard presentation mode: Play, Autoplay and Copy TV link (GTM-345) */}
+{/* TODO: video — dashboard presentation mode: Play, Autoplay and the TV link (GTM-345) */}
 
 The panel holds, from left to right:
 
@@ -128,8 +128,18 @@ The panel holds, from left to right:
   starts at 10, and like **Loop** it is disabled while **Autoplay** is off.
 - **Loop**, on at first: after the last chart, **Autoplay** starts again at
   the first. With **Loop** off, it stops on the last chart.
-- **Copy TV link**, which copies a [link](#presentation-link) that opens this
-  presentation.
+- **Auto-refresh**, a switch that is on while [auto-refresh](#auto-refresh)
+  runs. Turning it on or off starts or stops the refreshes, as the **More
+  actions** menu's **Auto-refresh** and **Stop auto-refresh** do. On a
+  dashboard published with auto-refresh off it is off and disabled, with the
+  hint "Auto-refresh is off for this dashboard. Enable it in the dashboard
+  settings." The exception is an `autoRefresh=<minutes>`
+  [link](#auto-refresh-link), which runs auto-refresh there: the switch is on,
+  and turning it off disables it.
+- A Copy link icon like the header's **Copy link**, with the hint "Copy the
+  link to present this dashboard on another device, with these autoplay and
+  auto-refresh settings". Unlike the header's, it copies a
+  [link](#presentation-link) that opens this presentation.
 - **Exit**, which leaves presentation mode.
 
 <Frame>
@@ -186,7 +196,9 @@ it, the panel can hide while the mouse moves; the next move shows it again.
 Click **Exit** or press **Esc** to leave. After you entered from the menu, the
 browser's **Back** button leaves too, which is the way out on a device with no
 Esc key. The dashboard comes back as you left it: your control selections and
-tabs are kept, and a panel that was open is open again. **Present** opens on
+tabs are kept, a panel that was open is open again, and auto-refresh runs or
+stays off as the panel's **Auto-refresh** left it, so the **More actions** menu
+reads **Stop auto-refresh** while it runs. **Present** opens on
 **Pause** again, with the **Autoplay**, interval and **Loop** you last set;
 reloading the page sets them back.
 
@@ -221,13 +233,23 @@ after the last:
 `autoplay` takes a whole number of seconds from 5 to 3600; any other value
 plays every 10 seconds. Without `fullscreen=true` it does nothing.
 
-**Copy TV link** in the panel copies such a link: the dashboard's address with
+The panel's Copy link icon copies such a link: the dashboard's address with
 your control selections, cross-filters and tabs, as the header's **Copy link**
-has them, plus `fullscreen=true`, and `autoplay` with the interval while
-**Autoplay** is on. **Pause** or **Play** and **Loop** don't change it, so a
-link with `autoplay` always plays and loops. The notice after copying says how
-the link opens. While you present, the page's own address carries the same
-`autoplay`, so a reload opens the way the copied link does.
+has them, plus `fullscreen=true`, `autoplay` with the interval while
+**Autoplay** is on, and [`autoRefresh`](#auto-refresh-link) while auto-refresh
+runs. That is `autoRefresh=true` after you turned it on, or the
+`autoRefresh=<minutes>` of the link the page was opened with, so the TV
+refreshes as often as the page does:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=10&autoRefresh=true
+```
+
+**Pause** or **Play** and **Loop** don't change the link, so a link with
+`autoplay` always plays and loops. The notice after copying says whether the
+link opens playing or paused. While you present, the page's own address carries
+the same `autoplay` and `autoRefresh`, so a reload opens the way the copied link
+does.
 
 The link doesn't switch the browser itself to full screen: on a desktop, use
 the browser's own full-screen mode to hide its toolbar too. The panel stays
@@ -244,8 +266,7 @@ header with `showDashboardHeader=false` instead. Ask the [Dashboard
 Agent][ref-dashboard-agent] for a link to show the dashboard on a TV, and it
 answers with this link; ask it to cycle through the charts, and the link
 carries `autoplay`; ask it to keep the dashboard refreshing too, and the link
-also carries [`autoRefresh`](#auto-refresh-link), which **Copy TV link** leaves
-out.
+also carries [`autoRefresh`](#auto-refresh-link).
 
 ## Auto-refresh
 
@@ -270,7 +291,8 @@ auto-refresh on with an interval, tell you how it is set, or turn it off.
 
 Publishing the setting doesn't start any refreshes: a viewer opens the
 dashboard with auto-refresh off and turns it on from the **More actions** menu
-(`⋮`).
+(`⋮`), or with the **Auto-refresh** switch in
+[presentation mode](#presentation).
 
 </Info>
 
@@ -309,11 +331,13 @@ While auto-refresh runs:
   dashboard** when a chart's query failed, or **Couldn't load filter values**
   when only a [filter's value list][ref-filter-values-failed] failed. The
   chart or filter that failed shows its error.
-- It keeps running in [presentation mode](#presentation), where it refreshes
-  the chart on screen while **Play** steps, and after a reload, since it is
-  kept in the page's address as an [`autoRefresh`](#auto-refresh-link)
-  parameter: **Auto-refresh** adds `autoRefresh=true`, and a link's own
-  value stays as it was. A link copied with **Copy link** leaves it out.
+- It keeps running in [presentation mode](#presentation), where the panel's
+  **Auto-refresh** switch shows it on and it refreshes the chart on screen
+  while **Play** steps, and after a reload, since it is kept in the page's
+  address as an [`autoRefresh`](#auto-refresh-link) parameter:
+  **Auto-refresh** adds `autoRefresh=true`, and a link's own value stays as it
+  was. A link copied with the header's **Copy link** leaves it out; one copied
+  with the presentation panel's Copy link icon [keeps it](#presentation-link).
 
 ### Open a dashboard with auto-refresh from a link {#auto-refresh-link}
 
@@ -325,9 +349,10 @@ Add `autoRefresh` to a published dashboard's address to open it with auto-refres
   many minutes, whatever the dashboard was published with.
 
 Any other value is ignored, and the dashboard opens with auto-refresh off. Either
-form shows **Stop auto-refresh** in the **More actions** menu (`⋮`) while it runs,
-and combines with `fullscreen=true` and the [control][ref-sharing-selection]
-and [tab][ref-tabs-url] parameters, so a link for a TV can read:
+form shows **Stop auto-refresh** in the **More actions** menu (`⋮`) and turns on
+the presentation panel's **Auto-refresh** switch while it runs, and combines
+with `fullscreen=true` and the [control][ref-sharing-selection] and
+[tab][ref-tabs-url] parameters, so a link for a TV can read:
 
 ```text
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoRefresh=10
