@@ -551,9 +551,11 @@ Two indicators next to each result describe the data behind it.
 - **Freshness** — a leaf icon shows how recently the underlying data was refreshed. Hover over it to see the last refresh time (for example, "Refreshed 5 minutes ago"); its color shifts as the data ages, so you can tell fresh from stale results at a glance. If the refresh time can't be determined, the leaf turns gray with a "Data age unknown" label. When you have access to [Query History](/admin/monitoring/query-history), clicking the leaf opens the underlying request for that result.
 - **Pre-aggregation** — for those same users, a lightning-bolt icon appears next to the leaf with a "Served from a pre-aggregation" label whenever the result was served from a [pre-aggregation](/docs/pre-aggregations). If no icon is shown, the query ran directly against your data source.
 
-## Downloading results as CSV {#download-as-csv}
+## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
-Click the download button (**Download as CSV**) in the report's toolbar. A dialog opens where you choose how the file is written, and a preview shows its first 5 rows. The preview updates as soon as you change a choice, and the file matches it.
+Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The dialog opens on **CSV** every time. The button is disabled until the report has rows to write.
+
+With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows. The preview updates as soon as you change a choice, and the file matches it.
 
 <iframe
   width="100%"
@@ -567,12 +569,22 @@ Click the download button (**Download as CSV**) in the report's toolbar. A dialo
 
 - **Headers** — **Column titles** (the default) or **Member names**.
   - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane does not change the headers, so the same report gives the same file in every browser.
-  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the toggle next to the choice.
+  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. The switch applies to member names only, so it is disabled while **Column titles** is picked, and when no column has a granularity.
 - **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes the values as the query returns them, for example `2026-09-01T00:00:00.000`.
 
 If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
 
 The file holds the rows already loaded in the report, so a [row limit](#limiting) also limits the file. Columns hidden in the chart are not written.
+
+### PNG and PDF of a report {#download-as-png-or-pdf}
+
+With **PNG** or **PDF** picked, the file is a picture of what the report shows when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table. It holds the rows already loaded, under the column titles and in the value formats the report shows, and uses your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
+
+On a table chart, and on the **Results** tab, **PNG** and **PDF** add a **Layout** row: **Snapshot** (the default) is the table as on your screen, and **Print version** prints every loaded row on A4 pages, with the column headers repeated at the top of each page. Print version is PDF only: while **PNG** is picked, the option reads **Print version (PDF only)** and can't be picked, and **Snapshot** is selected. Other charts have no **Layout** row.
+
+Cube renders PNG and PDF files on the server, so a progress notice (`Preparing PNG…`) stays up until the file arrives. If the report's rows reload while the dialog is open, the dialog's **Download** is disabled with the reason "The data is still loading", and, if that run returns no rows, "There is no data to download"; it is enabled again once rows arrive, with your picks unchanged. A report too large to send for rendering isn't downloaded as PNG or PDF: a notice suggests downloading it as CSV instead. A print version larger than the export limit asks you to lower the report's row limit.
+
+PNG and PDF follow the same permission as CSV: the **Download** button is shown only to users who may [download data][ref-data-download-controls].
 
 ## Editing Semantic SQL by hand
 
@@ -733,4 +745,5 @@ behaves as intended.
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
 [ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 

@@ -472,15 +472,6 @@ in progress".
   allowFullScreen
 />
 
-To export a **single chart** instead of the whole dashboard, hover the chart
-widget, click its **Download** button (the download icon at the widget's top
-right), and choose **Download as PNG** or **Download as PDF** — the same menu
-also offers **Download as CSV** for the chart's underlying data. The image
-captures just that chart, named after the chart's title. On a table, the menu
-also offers [**Download print version**](#print-a-single-table), directly under
-**Download as PDF**. The widget's **⋮** menu holds its other actions, not the
-downloads.
-
 PNG and PDF downloads are rendered on the server: Cube re-opens the dashboard
 (or, for a single chart, that chart on its own), waits for rendering to finish,
 and captures the result. This can take up to a couple of minutes for large
@@ -492,11 +483,6 @@ values its **Control values** row picks. A scheduled notification has no browser
 session, so its attachment renders the dashboard's own defaults, unless that
 notification carries selections of its own.
 
-The CSV file is generated from the data already loaded in the chart. **Download
-as CSV** opens a dialog where you choose the headers and the value format, with a
-preview of the file. See [Downloading results as
-CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv).
-
 To download the whole dashboard or export a single chart, you need the
 **Download data** permission. Both are hidden entirely when an admin turns off
 the account-wide [data download controls][ref-data-download-controls]. The same
@@ -505,10 +491,54 @@ screenshot mechanism powers PNG/PDF attachments on
 delivery][ref-scheduled-refreshes], and is also available programmatically — see
 the [Control Plane API][ref-control-plane-api].
 
+### Download a single chart {#download-a-single-chart}
+
+To download a **single chart** instead of the whole dashboard, hover the chart
+widget and click its **Download** button (the download icon at the widget's top
+right, beside **⋮**). It opens a **Download settings** dialog for that chart:
+
+- **Format**: **CSV**, **PNG** or **PDF**. With **CSV** picked, the dialog shows
+  the **CSV settings** and a preview of the file (see [CSV of a
+  chart](#csv-of-a-chart)).
+- **Layout**, on a table with **PNG** or **PDF** picked: **Snapshot** is the
+  table as on your screen, with the rows it shows. **Print version** is the
+  [print version of that table](#print-a-single-table): every row of the table,
+  on printable pages, with the control values listed at the top. Print version
+  is PDF only: while **PNG** is picked, the option reads **Print version (PDF
+  only)** and can't be picked, and **Snapshot** is selected. Other charts and
+  KPIs have no **Layout** row.
+
+The dialog has no **Control values** row: a chart's file always carries your
+current control selections and [cross-filters][ref-cross-filtering]. Click
+**Download** to start. The dialog opens on **CSV** every time, whatever you
+picked at the last download. PNG and PDF capture just that chart, named after
+the chart's title. The widget's **⋮** menu holds its other actions, not the
+downloads.
+
+While a PNG, PDF or print download of the dashboard is still being prepared,
+from this chart, another chart or the dashboard header, **Download** is disabled
+for **PNG** and **PDF** with the reason "A download is already in progress";
+**CSV** stays available. A draft preview and a version in version history
+aren't published pages, so their charts' dialogs offer **CSV** only: **PNG** and
+**PDF** are disabled, with the line "PNG and PDF are available on the published
+dashboard page only".
+
+#### CSV of a chart {#csv-of-a-chart}
+
+The CSV file is generated from the data already loaded in the chart, so it holds
+the rows on your screen. With **CSV** picked, the dialog's **CSV settings**
+choose the headers and the value format, with a preview of the file. See
+[Downloading results as
+CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv). While the
+chart is loading or reloading its rows, for example on an auto-refresh, the
+preview and **Download** say "The data is still loading", and when the chart has
+no rows, "There is no data to download". **Download** enables by itself once the
+rows arrive.
+
 ### Control values in a download {#control-values-in-a-download}
 
-The **Control values** row of the **Download settings** dialog picks the values
-the dashboard's controls take in the file:
+The **Control values** row of the dashboard's **Download settings** dialog
+picks the values the dashboard's controls take in the file:
 
 - **Current** (the default): the selections you have applied in your browser,
   for filters, time granularity switchers and [field switchers][ref-controls]
@@ -602,22 +632,20 @@ dashboard export.
 #### Print a single table {#print-a-single-table}
 
 To print one table rather than the whole dashboard, hover the table widget,
-click its **Download** button, and choose **Download print version**, directly
-under **Download as PDF**. The file is the same A4 document with that table
-alone: page 1 opens with the dashboard's title and the line stating the control
-selections, then the table prints every row as described above, and no other
-widget of the dashboard is in the file. The table and the line follow your
-current control selections, and a default [resolved from the
-data][ref-control-data-defaults], as the whole-dashboard print version does. It
-is named after the table's title.
+click its **Download** button, pick **PDF**, and pick **Print version** under
+**Layout**. The file is the same A4 document with that table alone: page 1 opens
+with the dashboard's title and the line stating the control selections, then the
+table prints every row as described above, and no other widget of the dashboard
+is in the file. The table and the line follow your current control selections,
+and a default [resolved from the data][ref-control-data-defaults], as the
+whole-dashboard print version does. It is named after the table's title.
 
-The item appears on table widgets only, including a table inside a [layout
-container][ref-layout]; other charts and KPIs keep **Download as PNG** and
-**Download as PDF**. It is shown to the same viewers as the chart's **Download
-as PDF**, under the **Download data** permission, and, like **Download as PNG**
-and **Download as PDF**, it is unavailable while a chart's PNG, PDF or print
-download on the dashboard is still being prepared. Notifications and the Control
-Plane API print the whole dashboard only.
+**Print version** is offered on table widgets only, including a table inside a
+[layout container][ref-layout]; other charts and KPIs have no **Layout** row.
+It is shown to the same viewers as the chart's other downloads, under the
+**Download data** permission, and, like **PNG** and **PDF**, it is unavailable
+while a PNG, PDF or print download of the dashboard is still being prepared.
+Notifications and the Control Plane API print the whole dashboard only.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
