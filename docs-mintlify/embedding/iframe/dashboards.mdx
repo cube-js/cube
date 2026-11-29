@@ -189,9 +189,12 @@ table](/docs/explore-analyze/dashboards#print-a-single-table)).
 to allow one format while blocking another. It also grants the **Download**
 button in the Creator Mode report builder; see [Show and hide
 features](/embedding/iframe/feature-visibility). In an embed with [AI
-features](/embedding/iframe/feature-visibility#ai) off, every **Download
-settings** dialog lists **PNG** and **PDF** disabled, with the reason "PNG and
-PDF are unavailable while AI features are turned off"; **CSV** stays available.
+features](/embedding/iframe/feature-visibility#ai) off, a chart's and a
+report's **Download settings** dialog lists **PNG** and **PDF** disabled, with
+the reason "PNG and PDF are unavailable while AI features are turned off";
+**CSV** stays available. The whole dashboard's dialog, which offers only **PNG**
+and **PDF**, shows both disabled with the same reason, so nothing downloads from
+it.
 Only the exact literal string `true` opts in: `allowExport=1`,
 `allowExport=TRUE`, a bare `?allowExport`, and omitting the parameter (the
 default) all leave every download action hidden.
