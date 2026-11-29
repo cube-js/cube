@@ -784,6 +784,32 @@ a widget resolves its report from its *own* workbook's report list, so changing 
 `workbookId` empties the tiles on the old workbook's dashboard. Call `readWorkbook` and
 re-point those widgets with `updateDashboard` first.
 
+### Downloads in the interactive views {#downloads-in-the-views}
+
+Clients that render Cube's interactive views show a published dashboard you ask for, for
+example "show me the Sales dashboard", and an exploration you open in Cube's view. The
+files come from each view's own **Download**: you pick the file in the view, and the agent
+can't start a download.
+
+- **A chart of a dashboard.** In the chart-by-chart view, the **Download** beside the
+  chart stepper lists the files of the chart on screen: **CSV** (every row of the chart's
+  query), **PNG image**, **PDF** and, on a table, **Print version**, a PDF laid out on
+  printable pages. Each KPI tile has a **Download** of its own. The files are made with
+  the control values the view shows. PNG and PDF hold that one chart.
+- **An exploration.** The exploration's page shows the same **Download** for its chart,
+  **CSV** first. When the view can't render the chart as an image, **PNG image**, **PDF**
+  and **Print version** are listed disabled with the reason "This chart can only be
+  downloaded as an image from Cube."
+
+**CSV** re-runs the chart's query on the server, on the deployment and branch the view
+shows, and writes every row the query returns, up to 50,000. Its header row uses the
+member titles the view shows, so a column you renamed in Cube is headed by its member
+title here. **CSV** is disabled with the reason "The data is still loading" while the view
+loads the chart's rows, and "There is no data to download" when there are none.
+
+The **Download** buttons are shown only to users who may download data, and hidden when an
+admin turns off the account-wide [data download controls][ref-data-download-controls].
+
 ### Data model editing
 
 These tools read and edit the semantic model **source** files. They are registered only
@@ -1033,3 +1059,4 @@ and friends) are set.
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
