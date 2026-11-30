@@ -1312,7 +1312,7 @@ A member's SQL has no Metric View form. The issue names the member and the case:
 
 - A dimension with a subquery or a lambda that also reads another cube (one of its members, a
   `{cube}.column`, or a column qualified by another cube's name or alias): read the same value from
-  the cube's own columns.
+  the cube's own columns, or join it into the cube's `sql` and read it as a column.
 - A dimension with a subquery or a lambda that, outside any subquery, aggregates, windows,
   generates rows (`explode`) or calls a function Preview doesn't recognize: compute it in the
   cube's `sql`.
