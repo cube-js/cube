@@ -809,8 +809,8 @@ Preview publishes these as Cube compiles them, within the limits each one lists:
   The dimension, and every measure, dimension or join that reads it, reads that column, which is
   not published as a member of its own. Preview blocks such a dimension as
   [`CUBE_MEMBER_SQL_UNSUPPORTED`](#cube-member-sql-unsupported) when it also reads another cube,
-  or when it aggregates, windows, generates rows (`explode`) or calls a function Preview doesn't
-  recognize outside its subquery, and as [`CUBE_MEMBER_UNSUPPORTED`](#cube-member-unsupported)
+  or when, outside any subquery, it aggregates, windows, generates rows (`explode`) or calls a
+  function Preview doesn't recognize, and as [`CUBE_MEMBER_UNSUPPORTED`](#cube-member-unsupported)
   when it reads a measure or a `geo` or `switch` dimension.
 
 ### Jinja templates
@@ -1313,10 +1313,11 @@ views:
 A member's SQL has no Metric View form. The issue names the member and the case:
 
 - A dimension with a subquery or a lambda that also reads another cube (one of its members, a
-  `{cube}.column`, or a column qualified by another cube's name or alias), or that aggregates,
-  windows, generates rows (`explode`) or calls a function Preview doesn't recognize outside the
-  subquery. Such a dimension is published only when it reads its own
-  cube alone: read the same value from the cube's own columns, or compute it in the cube's `sql`.
+  `{cube}.column`, or a column qualified by another cube's name or alias): read the same value from
+  the cube's own columns.
+- A dimension with a subquery or a lambda that, outside any subquery, aggregates, windows,
+  generates rows (`explode`) or calls a function Preview doesn't recognize: compute it in the
+  cube's `sql`.
 - An aggregate of a measure that itself aggregates, such as a `count_distinct` of
   `{users.score_max}`: aggregate a dimension instead, such as `{CUBE.users.score}`.
 - A measure that reads a column outside any aggregate, such as
@@ -1363,6 +1364,9 @@ cubes:
 ```
 
 </CodeGroup>
+
+The two give the same value while every `owner_id` has a row in `owners`. For an account whose
+`owner_id` has none, Before gives 0 and After counts the entitlements with that `owner_id`.
 
 ### `CUBE_MEMBER_NAME_CONFLICT` {#cube-member-name-conflict}
 
