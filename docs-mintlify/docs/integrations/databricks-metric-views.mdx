@@ -698,12 +698,13 @@ Cube:
 
 - **A join on a join path:** a `cubes` entry whose `join_path` crosses a `one_to_many` join, or a
   join whose condition, or an `OR` branch of it, reads no column of the joined cube, such as
-  `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`. Preview drops the entry, withholding its members, and withholds every
-  member of the view whose SQL reads a cube behind that join, such as a root-cube measure that
-  reads the joined cube. The other members keep Cube's numbers, because Cube joins a cube only for
-  a query that reads one of its members. For a `one_to_many` join, publish the withheld members
-  from a view rooted at the many-side cube. For a condition or branch that reads no column of the
-  joined cube, add one to it, such as `{settings}.id = 1` for a single-row cube.
+  `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`. Preview drops the
+  entry, withholding its members, and withholds every member of the view whose SQL reads a cube
+  behind that join, such as a root-cube measure that reads the joined cube. The other members keep
+  Cube's numbers, because Cube joins a cube only for a query that reads one of its members. For a
+  `one_to_many` join, publish the withheld members from a view rooted at the many-side cube. For a
+  condition or branch that reads no column of the joined cube, add one to it, such as
+  `{settings}.id = 1` for a single-row cube.
 - **A second root cube:** a `cubes` entry whose `join_path` starts at another cube than the first
   entry's. Preview drops the entry, withholding its members, and withholds every member that reads
   its cubes. Start that `join_path` at the view's root cube, such as `deals.employees` instead of
@@ -712,10 +713,8 @@ Cube:
   includes.
 
 A view's joins also include any joins that member SQL reaches, such as `{CUBE.users.country}`,
-including the SQL of a member the view doesn't list but one of its members references. A
-one-to-many join that member SQL reaches blocks the view only when a dimension reads a cube behind
-it; otherwise it can withhold some of the view's measures, as the paragraphs after this list
-describe. These block the view:
+including the SQL of a member the view doesn't list but one of its members references. These
+block the view:
 
 - A `one_to_many` join that only member SQL reaches, when a dimension reads a cube behind it
   ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
@@ -756,8 +755,8 @@ published, and a time dimension with custom `granularities` publishes without th
 the view complete.
 
 Preview lists each withheld member, with its reason, as a `CUBE_MEMBER_WITHHELD` warning and
-under **Members not published**. In the
-Preview result, each entry in `withheldMembers` names the member and its code:
+under **Members not published**. In the Preview result, each entry in `withheldMembers` names the
+member and its code:
 
 - `FANOUT_UNSAFE_METRIC`: a measure that would over-count.
 - `MULTI_STAGE_UNSUPPORTED`: a multi-stage or `rolling_window` measure.
@@ -1122,13 +1121,13 @@ cubes:
 
 ### `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
 
-A Metric View has one source and joins each cube once, along one path. The view reaches a cube
-along two paths, has a cyclic path, or its members read a cube along a path its joins don't follow.
-Two paths to a cube can come from two of the view's own `join_path` entries, or from an entry
-Preview drops and one it keeps: a dropped entry crosses a `one_to_many` join or one whose
-condition, or an `OR` branch of it, reads no column of the joined cube, or starts at a second
-root cube (see [Withheld members](#withheld-measures)). When two of the view's entries reach one
-cube, keep one of the paths. When members reach a cube that several declared joins lead to, add an explicit
+A Metric View has one source and joins each cube once, along one path. The view reaches a cube along
+two paths, has a cyclic path, or its members read a cube along a path its joins don't follow. Two
+paths to a cube can come from two of the view's own `join_path` entries, or from an entry Preview
+drops and one it keeps: a dropped entry crosses a `one_to_many` join or one whose condition, or an
+`OR` branch of it, reads no column of the joined cube, or starts at a second root cube (see
+[Withheld members](#withheld-measures)). When two of the view's entries reach one cube, keep one of
+the paths. When members reach a cube that several declared joins lead to, add an explicit
 `join_path` entry for it (`includes: []` is enough). An entry that starts at a second root cube
 doesn't block the view on its own: its members are withheld.
 
@@ -1169,7 +1168,8 @@ no such form, and the issue names the join:
 - A join whose condition, or an `OR` branch of it, reads no column of the joined cube, such as
   `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`, when the view reaches
   that cube only through member SQL: Cube keeps every row it matches. Add a condition on a column
-  of the joined cube to it, such as `{settings}.id = 1` for a single-row cube, or leave the members that read that cube out of the view.
+  of the joined cube to it, such as `{settings}.id = 1` for a single-row cube, or leave the
+  members that read that cube out of the view.
 - A join condition that reads a measure, or a cube other than the two it joins, including a
   `table.column` whose table is neither (except a join nested as described under
   [What can be published](#what-can-be-published)), or a context variable such as
@@ -1190,6 +1190,8 @@ cubes:
         sql: "1 = 1"
         relationship: many_to_one
     measures:
+      - name: count
+        type: count
       - name: first_slot_revenue
         sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
         type: sum
@@ -1209,6 +1211,8 @@ cubes:
         sql: "{CUBE}.layout_id = {layout}.id"
         relationship: many_to_one
     measures:
+      - name: count
+        type: count
       - name: first_slot_revenue
         sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
         type: sum
