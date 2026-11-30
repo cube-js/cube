@@ -771,8 +771,8 @@ describe('SubscriptionServer', () => {
       const { server, store, mockApiGateway, sentMessages } = createServer();
 
       await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
-      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
-      await store.subscribe('conn-1', 'sub-2', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-2', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ method: 'unsubscribe', messageId: 'sub-1' }));
 
@@ -786,7 +786,7 @@ describe('SubscriptionServer', () => {
       const { server, store, sentMessages } = createServer();
 
       store.connect('conn-1');
-      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ method: 'unsubscribe', messageId: 'sub-1' }));
 
@@ -802,8 +802,8 @@ describe('SubscriptionServer', () => {
       const { server, store, mockApiGateway, sentMessages } = createServer();
 
       await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
-      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
-      await store.subscribe('conn-1', 'sub-2', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-2', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 'sub-1' }));
 
@@ -818,7 +818,7 @@ describe('SubscriptionServer', () => {
       const { server, store, sentMessages } = createServer();
 
       await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
-      await store.subscribe('conn-1', '123', { message: {}, state: {} });
+      store.subscribe('conn-1', '123', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 123 }));
 
@@ -834,7 +834,7 @@ describe('SubscriptionServer', () => {
       const { server, store, mockApiGateway } = createServer();
 
       await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
-      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify(message));
 
@@ -847,7 +847,7 @@ describe('SubscriptionServer', () => {
       const { server, store, sentMessages } = createServer();
 
       store.connect('conn-1');
-      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 'sub-1' }));
 
