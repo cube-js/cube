@@ -3818,6 +3818,17 @@ async fn test_introspection_disabled() -> Result<(), CubeError> {
 
     // Everything that isn't a catalog table stays available
     context.execute_query("SELECT 1".to_string()).await?;
+    // SHOW reads the settings of the session, however it is planned
+    insta::assert_snapshot!(
+        "introspection_disabled_show_variable",
+        context
+            .execute_query("SHOW max_identifier_length".to_string())
+            .await?
+    );
+    assert!(context
+        .execute_query("SHOW ALL".to_string())
+        .await?
+        .contains("max_identifier_length"));
     context
         .execute_query("SELECT current_schema(), version()".to_string())
         .await?;

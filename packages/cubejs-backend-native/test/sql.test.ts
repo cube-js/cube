@@ -1068,9 +1068,12 @@ describe('SQLInterface', () => {
         }
       }
 
-      const lines = await exec('SELECT 1 AS a');
-      expect(lines.find((l) => l.error)).toBeUndefined();
-      expect(lines.find((l) => l.schema)).toBeDefined();
+      // SHOW reads the settings of the session, which are not introspection
+      for (const sql of ['SELECT 1 AS a', 'SHOW max_identifier_length', 'SHOW ALL']) {
+        const lines = await exec(sql);
+        expect(lines.find((l) => l.error)).toBeUndefined();
+        expect(lines.find((l) => l.schema)).toBeDefined();
+      }
     } finally {
       await native.shutdownInterface(instance, 'fast');
     }

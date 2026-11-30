@@ -12,7 +12,7 @@ use std::{
 use crate::{
     compile::{
         copy::CopyOptions,
-        engine::df::scan::CacheMode,
+        engine::{df::scan::CacheMode, information_schema::postgres::PgCatalogSettingsProvider},
         error::{CompilationError, CompilationResult},
         parser::parse_sql_to_statement,
         CopyFromPlan, CreateEmptyTempTablePlan, DatabaseVariable, DatabaseVariablesToUpdate,
@@ -33,13 +33,13 @@ use crate::{
 use datafusion::{
     arrow::datatypes::{DataType, Field, Schema, TimeUnit},
     logical_plan::{
+        col, lit,
         plan::{Analyze, Explain, ToStringifiedPlan},
-        LogicalPlan, PlanType, ToDFSchema,
+        LogicalPlan, LogicalPlanBuilder, PlanType, ToDFSchema,
     },
     scalar::ScalarValue,
 };
 use itertools::Itertools;
-use sqlparser::ast::escape_quoted_string;
 
 #[derive(Clone)]
 pub struct QueryRouter {
@@ -138,7 +138,7 @@ impl QueryRouter {
                 self.set_time_zone_to_plan(value, *local).await
             }
             (ast::Statement::ShowVariable { variable }, _) => {
-                self.show_variable_to_plan(variable, span_id.clone()).await
+                self.show_variable_to_plan(variable).await
             }
             (ast::Statement::StartTransaction { .. }, DatabaseProtocol::PostgreSQL) => {
                 // TODO: Real support
@@ -286,7 +286,6 @@ impl QueryRouter {
     async fn show_variable_to_plan(
         &self,
         variable: &Vec<ast::Ident>,
-        span_id: Option<Arc<SpanId>>,
     ) -> CompilationResult<QueryPlan> {
         let full_variable = variable.iter().map(|v| v.value.to_lowercase()).join("_");
         let full_variable = match full_variable.as_str() {
@@ -294,28 +293,38 @@ impl QueryRouter {
             x => x,
         };
 
-        let name = variable.to_vec()[0].value.clone();
-        let stmt = if name.eq_ignore_ascii_case("all") {
-            parse_sql_to_statement(
-                &"SELECT name, setting, short_desc as description FROM pg_catalog.pg_settings"
-                    .to_string(),
-                self.state.protocol.clone(),
-                &mut None,
-            )?
-        } else {
-            parse_sql_to_statement(
-                // TODO: column name might be expected to match variable name
-                &format!(
-                    "SELECT setting FROM pg_catalog.pg_settings where name = '{}'",
-                    escape_quoted_string(full_variable, '\''),
-                ),
-                self.state.protocol.clone(),
-                &mut None,
-            )?
-        };
+        self.reauthenticate_if_needed().await?;
 
-        self.create_df_logical_plan(stmt, &mut None, span_id.clone())
-            .await
+        let show_all = variable.to_vec()[0].value.eq_ignore_ascii_case("all");
+
+        // The scan is built over the provider itself: the settings of a session are not
+        // introspection, so SHOW has to work where catalog tables are not resolved
+        let plan = LogicalPlanBuilder::scan(
+            "pg_settings",
+            Arc::new(PgCatalogSettingsProvider::new(self.state.all_variables())),
+            None,
+        )
+        .and_then(|settings| {
+            if show_all {
+                settings.project(vec![
+                    col("name"),
+                    col("setting"),
+                    col("short_desc").alias("description"),
+                ])
+            } else {
+                // TODO: column name might be expected to match variable name
+                settings
+                    .filter(col("name").eq(lit(full_variable)))?
+                    .project(vec![col("setting")])
+            }
+        })
+        .and_then(|builder| builder.build())
+        .map_err(|err| CompilationError::internal(err.to_string()))?;
+
+        let ctx = SqlQueryEngine::new(self.session_manager.clone())
+            .create_session_ctx(self.state.clone())?;
+
+        Ok(QueryPlan::DataFusionSelect(plan, ctx))
     }
 
     async fn explain_to_plan(
