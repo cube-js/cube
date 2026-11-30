@@ -847,7 +847,9 @@ export class DataSchemaCompiler {
         originalJsFiles.length = 0;
         jinjaTemplatedFiles.length = 0;
         yamlFiles.length = 0;
-
+      })
+      // A failed compile mustn't keep the fetched data or the transpiler resources either
+      .finally(() => {
         if (transpilationNative) {
           // Clean up cache
           const dummyFile = {
@@ -861,11 +863,11 @@ export class DataSchemaCompiler {
             { cubeNames: [], cubeSymbols: {}, transpilerNames: [], contextSymbols: {}, compilerId: this.compilerId, stage: 0 }
           ).then(() => undefined);
         } else if (this.workerPool) {
+          // Otherwise its worker threads outlive the failed compile
           this.workerPool.terminate();
+          this.workerPool = null;
         }
-      })
-      // A failed compile mustn't keep the fetched data either
-      .finally(() => {
+
         memoStage = -1;
         memoResults.clear();
         memoCallSiteStages.clear();
