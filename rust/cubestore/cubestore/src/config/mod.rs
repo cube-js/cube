@@ -2424,7 +2424,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
-                deferred_table_build_enabled: env_flag("CUBESTORE_DEFERRED_TABLE_BUILD", false),
+                deferred_table_build_enabled: env_flag("CUBESTORE_DEFERRED_TABLE_BUILD", true),
                 // A merge of fewer than two chunks makes no progress.
                 deferred_table_build_max_fanin: env_parse_lenient(
                     "CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN",
@@ -2435,7 +2435,7 @@ impl Config {
                     "CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS",
                     250_000_000,
                 ) as u64,
-                job_order_by_table_enabled: env_flag("CUBESTORE_JOB_ORDER_BY_TABLE", false),
+                job_order_by_table_enabled: env_flag("CUBESTORE_JOB_ORDER_BY_TABLE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
