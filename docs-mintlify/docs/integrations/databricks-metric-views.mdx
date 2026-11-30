@@ -702,9 +702,9 @@ Cube:
   entry, withholding its members, and withholds every member of the view whose SQL reads a cube
   behind that join, such as a root-cube measure that reads the joined cube. The other members keep
   Cube's numbers, because Cube joins a cube only for a query that reads one of its members. For a
-  `one_to_many` join, publish the withheld members from a view rooted at the many-side cube. For a
-  condition or branch that reads no column of the joined cube, add one to it, such as
-  `{settings}.id = 1` for a single-row cube.
+  `one_to_many` join, publish the withheld members from a view rooted at the many-side cube. Drop
+  an `OR` branch that reads no column of the joined cube; for a condition that reads none, add one,
+  such as `{settings}.id = 1` for a single-row cube.
 - **A second root cube:** a `cubes` entry whose `join_path` starts at another cube than the first
   entry's. Preview drops the entry, withholding its members, and withholds every member that reads
   its cubes. Start that `join_path` at the view's root cube, such as `deals.employees` instead of
@@ -1167,9 +1167,9 @@ no such form, and the issue names the join:
   publish it from a view rooted at the many-side cube.
 - A join whose condition, or an `OR` branch of it, reads no column of the joined cube, such as
   `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`, when the view reaches
-  that cube only through member SQL: Cube keeps every row it matches. Add a condition on a column
-  of the joined cube to it, such as `{settings}.id = 1` for a single-row cube, or leave the
-  members that read that cube out of the view.
+  that cube only through member SQL: Cube keeps every row it matches. Drop such an `OR` branch, or
+  add a condition on a column of the joined cube, such as `{settings}.id = 1` for a single-row
+  cube, or leave the members that read that cube out of the view.
 - A join condition that reads a measure, or a cube other than the two it joins, including a
   `table.column` whose table is neither (except a join nested as described under
   [What can be published](#what-can-be-published)), or a context variable such as
