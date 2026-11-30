@@ -485,11 +485,13 @@ A `cube.ts` configuration file is no longer supported. Please use `cube.js` or
 
 **Removed in Release: v1.8.36**
 
-The legacy `cubejs` CLI (the `cubejs-cli` npm package) is removed and no longer
-published. Please use the native [Cube CLI](https://docs.cube.dev/reference/cli)
-(`cube`) instead: use `cube login` instead of `cubejs auth` and
-`cube deploy <deployment-id>` instead of `cubejs deploy`. The `create`, `generate`,
-`token`, `typegen` and `validate` commands are removed with it.
+The legacy `cubejs` CLI (the `cubejs-cli` npm package) is removed from the repository
+and no new versions of it are published. Versions already published stay available on
+npm, but they are not maintained. Please use the native
+[Cube CLI](https://docs.cube.dev/reference/cli) (`cube`) instead: use `cube login`
+instead of `cubejs auth` and `cube deploy <deployment-id>` instead of `cubejs deploy`.
+The `create`, `generate`, `token`, `typegen` and `validate` commands have no
+counterpart in the new releases.
 
 The official Docker images no longer ship the `cubejs` binary. They now start with
 `cubejs-server` instead of `cubejs server`. If you override the container command,
