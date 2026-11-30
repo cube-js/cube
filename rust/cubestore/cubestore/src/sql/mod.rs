@@ -1567,12 +1567,20 @@ impl SqlService for SqlServiceImpl {
         file_path: &Path,
     ) -> Result<(), CubeError> {
         // TODO persist file size
+        let remote_path = LocationHelper::temp_upload_remote_path(&name)?;
         self.remote_fs
-            .upload_file(
-                file_path.to_string_lossy().to_string(),
-                LocationHelper::temp_upload_remote_path(&name)?,
-            )
+            .upload_file(file_path.to_string_lossy().to_string(), remote_path.clone())
             .await?;
+        // `upload_file` leaves a local copy at `temp-uploads/<name>`. With workers, the import job
+        // runs on one of them: it downloads the file and, once imported, deletes the remote file
+        // and its own copy, never this one. Drop it now so it doesn't pile up on a router whose
+        // data dir persists. An import that does run on this node downloads the file again.
+        if self.config_obj.upload_to_remote() && !self.config_obj.select_workers().is_empty() {
+            let local_path = self.remote_fs.local_file(remote_path).await?;
+            if let Err(e) = tokio::fs::remove_file(&local_path).await {
+                log::warn!("Could not delete local temp upload {}: {}", local_path, e);
+            }
+        }
         Ok(())
     }
 
@@ -5871,6 +5879,141 @@ LIMIT 10000"#,
                         Ok::<(), CubeError>(())
                     })
                     .await;
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    /// Writes a small gzipped CSV into the uploads dir, where `/upload-temp-file` stages request
+    /// bodies before calling `upload_temp_file`.
+    async fn write_temp_upload(service: &dyn SqlService, name: &str) -> Result<PathBuf, CubeError> {
+        let dir = service.temp_uploads_dir(SqlQueryContext::default()).await?;
+        let path = Path::new(&dir).join(name);
+        let mut file = GzipEncoder::new(BufWriter::new(tokio::fs::File::create(&path).await?));
+        file.write_all("id,city\n1,San Francisco\n2,New York\n3,Paris\n".as_bytes())
+            .await?;
+        file.shutdown().await?;
+        Ok(path)
+    }
+
+    #[tokio::test]
+    async fn upload_temp_file_router_drops_local_copy() -> Result<(), CubeError> {
+        Config::test("upload_temp_file_router")
+            .update_config(|mut c| {
+                c.select_workers = vec!["127.0.0.1:24316".to_string()];
+                c.metastore_bind_address = Some("127.0.0.1:25316".to_string());
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+
+                Config::test("upload_temp_file_router_worker_1")
+                    .update_config(|mut c| {
+                        c.worker_bind_address = Some("127.0.0.1:24316".to_string());
+                        c.server_name = "127.0.0.1:24316".to_string();
+                        c.metastore_remote_address = Some("127.0.0.1:25316".to_string());
+                        c.store_provider = FileStoreProvider::Filesystem {
+                            remote_dir: Some(Config::test_remote_dir_path(
+                                &env::current_dir().unwrap(),
+                                "upload_temp_file_router",
+                            )),
+                        };
+                        c
+                    })
+                    .start_test_worker(async move |_| {
+                        let name = "cities.csv.gz";
+                        let remote_path = format!("temp-uploads/{}", name);
+                        let local_copy =
+                            PathBuf::from(remote_fs.local_path().await?).join(&remote_path);
+
+                        let upload = write_temp_upload(service.as_ref(), name).await?;
+                        service
+                            .upload_temp_file(SqlQueryContext::default(), name.to_string(), &upload)
+                            .await?;
+
+                        // The import runs on the worker, so the router doesn't keep a copy.
+                        assert!(!local_copy.exists(), "router kept {:?}", local_copy);
+                        assert_eq!(
+                            remote_fs.list(remote_path.clone()).await?,
+                            vec![remote_path.clone()]
+                        );
+
+                        service
+                            .exec_query("CREATE SCHEMA foo")
+                            .await?
+                            .collect()
+                            .await?;
+                        service
+                            .exec_query(&format!(
+                                "CREATE TABLE foo.cities (id int, city text) LOCATION 'temp://{}'",
+                                name
+                            ))
+                            .await?
+                            .collect()
+                            .await?;
+                        let result = service
+                            .exec_query("SELECT count(*) FROM foo.cities")
+                            .await?
+                            .collect()
+                            .await?;
+                        assert_eq!(result.get_rows(), &vec![Row::new(vec![TableValue::Int(3)])]);
+
+                        // The worker imported the file from the remote, then deleted it there.
+                        assert!(remote_fs.list(remote_path).await?.is_empty());
+                        assert!(!local_copy.exists(), "router recreated {:?}", local_copy);
+                        Ok::<(), CubeError>(())
+                    })
+                    .await;
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn upload_temp_file_single_node_keeps_local_copy() -> Result<(), CubeError> {
+        Config::test("upload_temp_file_single_node")
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+
+                let name = "cities.csv.gz";
+                let remote_path = format!("temp-uploads/{}", name);
+                let local_copy = PathBuf::from(remote_fs.local_path().await?).join(&remote_path);
+
+                let upload = write_temp_upload(service.as_ref(), name).await?;
+                service
+                    .upload_temp_file(SqlQueryContext::default(), name.to_string(), &upload)
+                    .await?;
+
+                // Without workers the import runs on this node, which reads its local copy.
+                assert!(local_copy.exists(), "missing {:?}", local_copy);
+
+                service
+                    .exec_query("CREATE SCHEMA foo")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query(&format!(
+                        "CREATE TABLE foo.cities (id int, city text) LOCATION 'temp://{}'",
+                        name
+                    ))
+                    .await?
+                    .collect()
+                    .await?;
+                let result = service
+                    .exec_query("SELECT count(*) FROM foo.cities")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(result.get_rows(), &vec![Row::new(vec![TableValue::Int(3)])]);
+
+                // The import deleted both copies.
+                assert!(!local_copy.exists(), "import kept {:?}", local_copy);
+                assert!(remote_fs.list(remote_path).await?.is_empty());
                 Ok::<(), CubeError>(())
             })
             .await;
