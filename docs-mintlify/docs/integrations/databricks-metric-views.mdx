@@ -219,7 +219,7 @@ the retry runs out. Databricks then keeps the Metric Views of an earlier build, 
 [warns that Databricks is behind](#databricks-behind-the-deployed-model).
 
 A run that completes sends no notification. A run that fails, ends **Partial**, or withholds a
-measure notifies its user in the [Inbox](/docs/inbox).
+member notifies its user in the [Inbox](/docs/inbox).
 
 ## Trigger publication from CI
 
@@ -388,7 +388,7 @@ that a blocked destination should belong to this publication target, a CI job ca
 data source [moved to another metastore](#move-to-another-metastore) during the run; start
 another run.
 `incompleteViewCount` counts `created`, `updated`, and `unchanged` views whose `withheldMembers`
-list is nonempty; requiring zero rejects definitions missing measures.
+list is nonempty; requiring zero rejects definitions missing members.
 
 Failed checks do not roll back writes. Inspect `views[]` for errors or `withheldMembers`. List
 older runs with
@@ -555,7 +555,7 @@ response, and cannot be synced.
 To find regressions, preview the pull request's files and the deployment, then compare the two
 results view by view. A view regressed when it converts in the deployment but no longer converts
 in the pull request (`eligibleForPublication` turned `false`), or when its `withheldMembers` gained
-a measure. A view the pull request removes isn't compared.
+a member. A view the pull request removes isn't compared.
 
 Files sent with the request aren't rendered, so a file with [Jinja templates](#jinja-templates)
 fails the preview with `400`, and the step below stops on a `.yml.jinja` or `.yaml.jinja` file.
@@ -681,25 +681,47 @@ run a new **Preview** after a Cube upgrade.
 
 - **Supported** — a view with a clear root source and representable dimensions, measures,
   and joins. Review the generated YAML, then test access and sync.
-- **Warning** — behavior-neutral metadata Databricks cannot represent, or a measure
-  [withheld](#withheld-measures) as [`CUBE_MEMBER_WITHHELD`](#cube-member-withheld): a
-  fan-out-unsafe joined measure, or a multi-stage or `rolling_window` measure a Metric View cannot
-  represent. Review
+- **Warning** — behavior-neutral metadata Databricks cannot represent, such as a hierarchy, or a
+  member [withheld](#withheld-measures) as [`CUBE_MEMBER_WITHHELD`](#cube-member-withheld). Review
   the exact difference before accepting publication.
 
 Preview **blocks** a view it can't publish faithfully, and each blocking issue says what to
 change in the model. [Fix a blocked view](#fix-a-blocked-view) has a section for each issue
 code, with a before-and-after example.
 
-### Withheld measures
+### Withheld members {#withheld-measures}
 
-A view's joins are the joins on its join path plus any joins that member SQL reaches, such as
-`{CUBE.users.country}`. That includes the SQL of a member the view doesn't list but one of its
-members references. A one-to-many join on the join path blocks the view, and so does a dimension
-that reads a cube behind one
-([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)). Otherwise, a
+A Metric View has one source, the root cube of the view's first `cubes` entry, and a join on the
+view's join path must keep at most one row of the joined cube for each source row. When some of a
+view's members don't fit, Preview publishes the view without them, and they stay queryable in
+Cube:
+
+- **A join on a join path:** a `cubes` entry whose `join_path` crosses a `one_to_many` join, or a
+  join whose condition reads no column of the joined cube, such as `1 = 1` or
+  `{CUBE}.status = 'open'`. Preview drops the entry, withholding its members, and withholds every
+  member of the view whose SQL reads a cube behind that join, such as a root-cube measure that
+  reads the joined cube. The other members keep Cube's numbers, because Cube joins a cube only for
+  a query that reads one of its members. For a `one_to_many` join, publish the withheld members
+  from a view rooted at the many-side cube. For a condition that reads no column of the joined
+  cube, add one, such as `{settings}.id = 1` for a single-row cube.
+- **A second root cube:** a `cubes` entry whose `join_path` starts at another cube than the first
+  entry's. Preview drops the entry, withholding its members, and withholds every member that reads
+  its cubes. Start that `join_path` at the view's root cube, such as `deals.employees` instead of
+  `employees`.
+- **A segment:** a Metric View has no segments, so Preview withholds each segment the view
+  includes.
+
+A view's joins also include any joins that member SQL reaches, such as `{CUBE.users.country}`,
+including the SQL of a member the view doesn't list but one of its members references. A
 one-to-many join that member SQL reaches doesn't block the view, but it can withhold some of the
-view's measures.
+view's measures, as described below. These still block the view:
+
+- A `one_to_many` join that only member SQL reaches, when a dimension reads a cube behind it
+  ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
+- A join whose condition reads no column of the joined cube, when only member SQL reaches it
+  ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
+- A cube that both a dropped entry and a kept one reach
+  ([`CUBE_VIEW_JOIN_PATH_UNSUPPORTED`](#cube-view-join-path-unsupported)).
 
 A measure of the view's root cube that reads a joined cube, such as
 `SUM(CASE WHEN {products.family} = 'CX' THEN {CUBE}.events END)`, publishes when all of the
@@ -722,20 +744,33 @@ one of a type other than `number`, such as `rank`. So is a
 [`rolling_window`](/reference/data-modeling/measures#rolling_window) measure, and any measure that
 references one of these. These measures stay queryable in Cube. For a `time_shift` measure, you
 can compute the prior period in Databricks with a window function, such as `LAG`, over `MEASURE()`
-results. A view left with no measure to publish is blocked instead, as
-[`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld) or, when it also includes a dimension, as
-`OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED` under [Fix a blocked view](#fix-a-blocked-view).
+results.
 
-Preview lists each withheld measure, with its reason, under **Measures not published** and as a
-`CUBE_MEMBER_WITHHELD` warning. In the Preview result, each entry in `withheldMembers` names the
-member and its code:
-`FANOUT_UNSAFE_METRIC` for a measure that would over-count, `MULTI_STAGE_UNSUPPORTED` for a
-multi-stage or `rolling_window` measure. In a sync run, `withheldMembers` lists only the members,
-as `cube.member`.
+A view that includes measures and has every one withheld, or has none of its members left, is
+blocked instead, as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
-A view with a withheld measure is **still published without it**. That view may show
+Some model features are dropped rather than withheld: a hierarchy the view includes isn't
+published, and a time dimension with custom `granularities` publishes without them. Each one is a
+[`CUBE_PRESENTATION_METADATA_IGNORED`](#cube-presentation-metadata-ignored) warning, and leaves
+the view complete.
+
+Preview lists each withheld member, with its reason, as a `CUBE_MEMBER_WITHHELD` warning and
+under **Measures not published**, which also lists withheld dimensions and segments. In the
+Preview result, each entry in `withheldMembers` names the member and its code:
+
+- `FANOUT_UNSAFE_METRIC`: a measure that would over-count.
+- `MULTI_STAGE_UNSUPPORTED`: a multi-stage or `rolling_window` measure.
+- `JOIN_NOT_REPRESENTABLE`: a member behind a `one_to_many` join or a join whose condition reads
+  no column of the joined cube.
+- `JOIN_PATH_UNSUPPORTED`: a member of an entry that starts at a second root cube, or one that
+  reads its cubes.
+- `SEGMENT_UNSUPPORTED`: a segment.
+
+In a sync run, `withheldMembers` lists only the members, as `cube.member`.
+
+A view with a withheld member is **still published without it**. That view may show
 **Created**, **Updated**, or **Unchanged**, and the run may show **Completed**, even though some
-measures are missing in Databricks. Check **Measures not published** in Preview and beside each
+members are missing in Databricks. Check **Measures not published** in Preview and beside each
 view in run history before treating a run as complete. Such a view counts toward the run's
 `incompleteViewCount`. There is no opt-in gate for incomplete publication yet.
 
@@ -792,12 +827,18 @@ converted from a mix of the two. Try again once the rollout finishes.
 
 Each issue in **Preview** names its code, the view, cube or member it applies to, and ends with
 the change that fixes it. An issue whose code starts with `CUBE_` has a **How to fix** link to its
-section below. Other codes come from the converters, and two of them block a view only when none
-of its measures can publish: for `OSSIE_CUBE_FANOUT_UNSAFE_METRIC`, fix a measure as described
-under [Withheld measures](#withheld-measures); for `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED`, include
-a measure that publishes, or keep the view in Cube. If any other converter code, such as `DBX_*`
-or `DATABRICKS_CONVERTER_WARNING`, blocks a view, contact the
-[Cube support team](/admin/account-billing/support).
+section below. Other codes come from the converters.
+
+Five of them name a member Preview can [withhold](#withheld-measures):
+`OSSIE_CUBE_FANOUT_UNSAFE_METRIC`, `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED`,
+`BRIDGE_JOIN_NOT_REPRESENTABLE`, `BRIDGE_JOIN_PATH_UNSUPPORTED`, and `BRIDGE_SEGMENT_UNSUPPORTED`.
+Preview withholds a view's members only when every blocking issue of the view is one of these. So
+when another issue also blocks the view, these show as blocking too: fix that issue, and the member
+is withheld instead. If one of them blocks a view on its own, leave the member it names out of the
+view.
+
+If any other converter code, such as `DBX_*` or `DATABRICKS_CONVERTER_WARNING`, blocks a view,
+contact the [Cube support team](/admin/account-billing/support).
 
 ### `CUBE_VIEW_NOT_FOUND` {#cube-view-not-found}
 
@@ -1080,12 +1121,15 @@ cubes:
 
 ### `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
 
-A Metric View has one source and joins each cube once, along one path. The view starts its
-`join_path` entries at more than one cube, reaches a cube along two paths, has a cyclic path, or
-its members read a cube along a path its joins don't follow. Start every `join_path` at the same
-cube. When two of the view's own entries reach one cube, keep one of the paths. When members reach
-a cube that several declared joins lead to, add an explicit `join_path` entry for it
-(`includes: []` is enough).
+A Metric View has one source and joins each cube once, along one path. The view reaches a cube
+along two paths, has a cyclic path, or its members read a cube along a path its joins don't follow.
+Two paths to a cube can come from two of the view's own `join_path` entries, or from an entry
+Preview drops and one it keeps: a dropped entry crosses a `one_to_many` join or one whose
+condition reads no column of the joined cube, or starts at a second root cube (see
+[Withheld members](#withheld-measures)). When two of the view's entries reach one cube, keep one
+of the paths. When members reach a cube that several declared joins lead to, add an explicit
+`join_path` entry for it (`includes: []` is enough). An entry that starts at a second root cube
+doesn't block the view on its own: its members are withheld.
 
 <CodeGroup>
 
@@ -1095,8 +1139,10 @@ views:
     cubes:
       - join_path: deals
         includes: [amount]
-      - join_path: employees
+      - join_path: deals.employees
         includes: [name]
+      - join_path: deals.accounts.employees
+        includes: [email]
 ```
 
 ```yaml title="After"
@@ -1116,92 +1162,110 @@ views:
 A Metric View join keeps at most one row of the joined cube for each source row. These joins have
 no such form, and the issue names the join:
 
-- A `one_to_many` join on the view's join path, or a dimension that reads a cube behind one: root
-  the view at the many-side cube.
+- A `one_to_many` join that a dimension reads through member SQL, such as `{line_items.sku}` on
+  `orders`, when no `join_path` entry of the view crosses that join: leave the dimension out, or
+  publish it from a view rooted at the many-side cube.
 - A join whose condition reads no column of the joined cube, such as `1 = 1` or
-  `{CUBE}.status = 'open'`, including a cube the view reaches only through member SQL: Cube keeps
+  `{CUBE}.status = 'open'`, when the view reaches that cube only through member SQL: Cube keeps
   every row it matches. Add a condition on a column of the joined cube, such as `{settings}.id = 1`
-  for a single-row cube, or leave that cube and the members that read it out of the view.
+  for a single-row cube, or leave the members that read that cube out of the view.
 - A join condition that reads a measure, or a cube other than the two it joins, including a
   `table.column` whose table is neither (except a join nested as described under
   [What can be published](#what-can-be-published)), or a context variable such as
   `{SECURITY_CONTEXT…}`, which reads as another cube: rewrite the condition on columns of the two
   cubes.
 
+A `one_to_many` join, or a join whose condition reads no column of the joined cube, on a view's
+`join_path` doesn't block the view: the members behind it are
+[withheld](#withheld-measures).
+
 <CodeGroup>
 
 ```yaml title="Before"
-joins:
-  - name: layout
-    sql: "1 = 1"
-    relationship: many_to_one
+cubes:
+  - name: orders
+    joins:
+      - name: layout
+        sql: "1 = 1"
+        relationship: many_to_one
+    measures:
+      - name: first_slot_revenue
+        sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
+        type: sum
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [count, first_slot_revenue]
 ```
 
 ```yaml title="After"
-joins:
-  - name: layout
-    sql: "{CUBE}.layout_id = {layout}.id"
-    relationship: many_to_one
+cubes:
+  - name: orders
+    joins:
+      - name: layout
+        sql: "{CUBE}.layout_id = {layout}.id"
+        relationship: many_to_one
+    measures:
+      - name: first_slot_revenue
+        sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
+        type: sum
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [count, first_slot_revenue]
 ```
 
 </CodeGroup>
 
 ### `CUBE_MEMBER_UNSUPPORTED` {#cube-member-unsupported}
 
-The view includes a member with no Metric View form: a segment, a hierarchy, a `geo` or `switch`
-dimension, a `sub_query` dimension, a dimension that references a measure, or a time dimension
-with custom `granularities`. Leave it out of the view with `excludes`, or drop it from `includes`.
-For a time dimension with custom granularities, include a dimension with the same `sql` and no
-`granularities` instead.
+The view includes a member with no Metric View form: a `geo` or `switch` dimension, a `sub_query`
+dimension, or a dimension that references a measure. Leave it out of the view with `excludes`, or
+drop it from `includes`. A segment doesn't block the view: it is
+[withheld](#withheld-measures). Neither does a hierarchy, or a time dimension with custom
+`granularities`: the hierarchy isn't published, and the dimension publishes without them.
 
 <CodeGroup>
 
 ```yaml title="Before"
 cubes:
-  - name: usage
+  - name: stores
     dimensions:
-      - name: created_at
-        sql: created_at
-        type: time
-        granularities:
-          - name: fiscal_year
-            interval: 1 year
-            offset: 3 months
-    segments:
-      - name: paid_only
-        sql: "{CUBE}.plan = 'paid'"
+      - name: location
+        type: geo
+        latitude:
+          sql: "{CUBE}.lat"
+        longitude:
+          sql: "{CUBE}.lng"
 
 views:
-  - name: usage_view
+  - name: stores_view
     cubes:
-      - join_path: usage
+      - join_path: stores
         includes: "*"
 ```
 
 ```yaml title="After"
 cubes:
-  - name: usage
+  - name: stores
     dimensions:
-      - name: created_at
-        sql: created_at
-        type: time
-        granularities:
-          - name: fiscal_year
-            interval: 1 year
-            offset: 3 months
-      - name: created_at_time
-        sql: created_at
-        type: time
-    segments:
-      - name: paid_only
-        sql: "{CUBE}.plan = 'paid'"
+      - name: location
+        type: geo
+        latitude:
+          sql: "{CUBE}.lat"
+        longitude:
+          sql: "{CUBE}.lng"
 
 views:
-  - name: usage_view
+  - name: stores_view
     cubes:
-      - join_path: usage
+      - join_path: stores
         includes: "*"
-        excludes: [created_at, paid_only]
+        excludes: [location]
 ```
 
 </CodeGroup>
@@ -1323,24 +1387,33 @@ measures:
 
 ### `CUBE_VIEW_FULLY_WITHHELD` {#cube-view-fully-withheld}
 
-Every member the view includes is a measure with no Metric View form, such as a multi-stage,
-`rolling_window`, or ranking measure, so a Metric View would have nothing to query. The message
-lists each one. Include a measure that publishes, or keep the view in Cube. A view that also
-includes a dimension is blocked as `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED` instead, as described
-under [Fix a blocked view](#fix-a-blocked-view).
+The view includes measures and every one is [withheld](#withheld-measures), or none of its members
+is left to publish, so a Metric View would have nothing to query. The issues name each withheld
+member and why: as `CUBE_MEMBER_WITHHELD` warnings, or in this issue's message. Fix the withheld
+members as described for their case, include a measure that publishes, or keep the view in Cube.
+A view that includes no measure publishes as long as one of its members is left.
 
 ### `CUBE_MEMBER_WITHHELD` {#cube-member-withheld}
 
-A warning: the view publishes without a measure that would over-count, or that has no Metric View
-form, such as a multi-stage, `rolling_window`, or ranking measure. The measure stays queryable in Cube. For
-an over-counting measure, apply the fix for its case under [Withheld measures](#withheld-measures);
-otherwise, keep that measure in Cube.
+A warning: the view publishes without a member a Metric View can't hold, and the member stays
+queryable in Cube. The member is one of these:
+
+- A measure that would over-count.
+- A measure with no Metric View form, such as a multi-stage, `rolling_window`, or ranking measure.
+- A member of an entry whose `join_path` crosses a `one_to_many` join, or a join whose condition
+  reads no column of the joined cube, or a member that reads a cube behind such a join.
+- A member of an entry that starts at a second root cube, or a member that reads its cubes.
+- A segment.
+
+Apply the fix for its case under [Withheld members](#withheld-measures), or keep that member in
+Cube.
 
 ### `CUBE_PRESENTATION_METADATA_IGNORED` {#cube-presentation-metadata-ignored}
 
 A warning: Databricks has no place for presentation settings, such as `format`, `currency`,
-`drill_members`, `meta`, `folders`, or `view_groups`, so they aren't published. Query results don't
-change, and nothing in the model needs to change.
+`drill_members`, `meta`, `folders`, or `view_groups`, so they aren't published. Neither is a
+hierarchy the view includes, and a time dimension with custom `granularities` publishes without
+them. The published members keep Cube's values, and nothing in the model needs to change.
 
 ### `CUBE_EXECUTION_METADATA_IGNORED` {#cube-execution-metadata-ignored}
 
