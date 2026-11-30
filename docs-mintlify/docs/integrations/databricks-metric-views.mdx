@@ -1190,6 +1190,11 @@ cubes:
       - name: layout
         sql: "1 = 1"
         relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
     measures:
       - name: count
         type: count
@@ -1211,6 +1216,11 @@ cubes:
       - name: layout
         sql: "{CUBE}.layout_id = {layout}.id"
         relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
     measures:
       - name: count
         type: count
