@@ -37,7 +37,6 @@ const splitFilesToChunks = (files: FileContent[], chunksCount: number): FileCont
     chunks = [];
 
     for (let i = 0; i < chunksCount; i++) {
-      // For the last part, we take the remaining files so we don't lose the extra ones.
       const start = i * baseSize;
       const end = (i === chunksCount - 1) ? files.length : start + baseSize;
       chunks.push(files.slice(start, end));
@@ -72,9 +71,7 @@ export class NativeDataSchemaCompiler extends AbstractDataSchemaCompiler {
 
     super(repository, options);
 
-    this.transpilerNames = options.transpilers
-      ? options.transpilers.map(t => t.constructor.name)
-      : transpilerNames;
+    this.transpilerNames = transpilerNames;
   }
 
   protected startTranspiler(): void {
@@ -82,7 +79,7 @@ export class NativeDataSchemaCompiler extends AbstractDataSchemaCompiler {
   }
 
   protected stopTranspiler(errorsReport: ErrorReporter): void {
-    // Clean up cache
+    // Empty cube symbols replace the ones the native side caches for this compilerId, freeing them
     const dummyFile = {
       fileName: 'terminate.js',
       content: ';',

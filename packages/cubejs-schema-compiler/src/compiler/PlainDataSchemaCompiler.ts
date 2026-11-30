@@ -18,6 +18,15 @@ import {
   MemoKeyTranspiler,
   ValidationTranspiler,
 } from './transpilers';
+import type { TranspilerInterface } from './transpilers/transpiler.interface';
+
+export type PlainDataSchemaCompilerOptions = DataSchemaCompilerOptions & {
+  /**
+   * Replaces the default list. Only the class names are read: the worker threads look their
+   * transpilers up by them.
+   */
+  transpilers?: TranspilerInterface[];
+};
 
 /**
  * Transpiles the data model with Babel, in a pool of worker threads
@@ -27,7 +36,7 @@ export class PlainDataSchemaCompiler extends AbstractDataSchemaCompiler {
 
   protected readonly transpilerNames: string[];
 
-  public constructor(repository: SchemaFileRepository, options: DataSchemaCompilerOptions) {
+  public constructor(repository: SchemaFileRepository, options: PlainDataSchemaCompilerOptions) {
     // The worker threads hold the instances and look them up by class name
     const transpilers: { name: string }[] = [
       ValidationTranspiler,
