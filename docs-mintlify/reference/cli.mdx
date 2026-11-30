@@ -494,11 +494,12 @@ the version and channel currently in effect.
 Dev-mode branches don't take this setting: they run the head of the update
 channel, so a branch can run a newer Cube version than production. `cubeVersion`
 in `build-status` is the version a branch runs, in the same form as the
-deployment's `cubeImageVersion`. It is `null` while the branch has no dev-mode
-worker. To fail a CI job when the two differ:
+deployment's `cubeImageVersion` (`v1.7.33`); it is `null` when the version is
+unknown, for example while the branch has no dev-mode worker. To fail a CI job
+when a branch runs a different version than the deploy branch (`main` here):
 
 ```bash
-PROD=$(cube deployments settings "$DEPLOYMENT_ID" --json | jq -r .cubeImageVersion)
+PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
 BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
 [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
 ```
