@@ -725,8 +725,9 @@ block the view:
 
 A measure of the view's root cube that reads a joined cube, such as
 `SUM(CASE WHEN {products.family} = 'CX' THEN {CUBE}.events END)`, publishes when all of the
-view's joins are many-to-one or one-to-one and the view has no root-source override: such joins
-can't repeat a row of the root cube, so each row counts once, as in Cube.
+joins the view keeps are many-to-one or one-to-one and the view has no root-source override: such
+joins can't repeat a row of the root cube, so each row counts once, as in Cube. A dropped entry's
+joins don't count.
 
 A measure that can over-count is withheld: a non-idempotent aggregate, such as `sum`, `avg`, or a
 `count` of an expression, or a calculated measure built on one. It is withheld in these cases:
