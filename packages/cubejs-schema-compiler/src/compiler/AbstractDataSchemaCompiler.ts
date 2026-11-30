@@ -2,23 +2,21 @@ import { AsyncLocalStorage } from 'async_hooks';
 import crypto from 'crypto';
 import vm from 'vm';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import syntaxCheck from 'syntax-error';
 import R from 'ramda';
-import workerpool from 'workerpool';
 import { LRUCache } from 'lru-cache';
 
-import { FileContent, getEnv, isNativeSupported, SchemaFileRepository } from '@cubejs-backend/shared';
-import { NativeInstance, newModelContext, PythonCtx, transpileJs, transpileYaml } from '@cubejs-backend/native';
+import { FileContent, isNativeSupported, SchemaFileRepository } from '@cubejs-backend/shared';
+import { NativeInstance, newModelContext, PythonCtx } from '@cubejs-backend/native';
 import type { ModelContext } from '@cubejs-backend/native';
 import { UserError } from './UserError';
 import { ErrorReporter, ErrorReporterOptions, SyntaxErrorInterface } from './ErrorReporter';
-import { CONTEXT_SYMBOLS, CubeDefinition, CubeSymbols } from './CubeSymbols';
+import { CubeDefinition, CubeSymbols } from './CubeSymbols';
 import { ViewCompilationGate } from './ViewCompilationGate';
-import { MemoKeyTranspiler, TranspilerInterface } from './transpilers';
-import { CompilerInterface } from './PrepareCompiler';
-import { YamlCompiler } from './YamlCompiler';
+import { memoCallSiteOf } from './transpilers/memoCallSite';
+import type { CompilerInterface } from './PrepareCompiler';
+import type { JinjaTemplateRenderer } from './JinjaTemplateRenderer';
 import { CubeDictionary } from './CubeDictionary';
 import { CompilerCache } from './CompilerCache';
 import type { BaseQuery } from '../adapter/BaseQuery';
@@ -238,40 +236,6 @@ const moduleFileCache: Record<string, any> = {};
 const JINJA_SYNTAX = /{%|%}|{{|}}/ig;
 const JINJA_MACRO_DEFINITION = /{%[-+]?\s*macro\s/;
 
-const getThreadsCount = () => {
-  const envThreads = getEnv('transpilationWorkerThreadsCount');
-  if (envThreads > 0) {
-    return envThreads;
-  }
-
-  const cpuCount = os.cpus()?.length;
-  if (cpuCount) {
-    // there's no practical boost above 5 threads even if you have more cores.
-    return Math.min(Math.max(1, cpuCount - 1), 5);
-  }
-
-  return 3; // Default (like the workerpool do)
-};
-
-const splitFilesToChunks = (files: FileContent[], chunksCount: number): FileContent[][] => {
-  let chunks: FileContent[][];
-  if (files.length < chunksCount * chunksCount) {
-    chunks = [files];
-  } else {
-    const baseSize = Math.floor(files.length / chunksCount);
-    chunks = [];
-
-    for (let i = 0; i < chunksCount; i++) {
-      // For the last part, we take the remaining files so we don't lose the extra ones.
-      const start = i * baseSize;
-      const end = (i === chunksCount - 1) ? files.length : start + baseSize;
-      chunks.push(files.slice(start, end));
-    }
-  }
-
-  return chunks;
-};
-
 export type DataSchemaCompilerOptions = {
   compilerCache: CompilerCache;
   omitErrors?: boolean;
@@ -286,12 +250,16 @@ export type DataSchemaCompilerOptions = {
   contextCompilers?: CompilerInterface[];
   viewGroupCompilers?: CompilerInterface[];
   metaCompilers?: CompilerInterface[];
-  transpilers?: TranspilerInterface[];
+  /**
+   * Names the transpilation backend looks its transpilers up by, instead of the compiler's own list
+   */
+  transpilerNames?: string[];
+  allowJsDuplicatePropsInSchema?: boolean;
   viewCompilers?: CompilerInterface[];
   viewCompilationGate: ViewCompilationGate;
   cubeNameCompilers?: CompilerInterface[];
   preTranspileCubeCompilers?: CompilerInterface[];
-  yamlCompiler: YamlCompiler;
+  jinjaRenderer: JinjaTemplateRenderer;
   errorReport?: ErrorReporterOptions;
   compilerId?: string;
   standalone?: boolean;
@@ -328,84 +296,91 @@ type CompileCubeFilesCompilers = {
 
 export type CompileContext = any;
 
-export class DataSchemaCompiler {
-  private readonly repository: SchemaFileRepository;
+export type TranspiledYaml = {
+  content: string;
+  errors?: unknown[];
+};
 
-  private readonly cubeCompilers: CompilerInterface[];
+export type FirstPhaseFiles = {
+  jsFiles: FileContent[];
+  yamlFiles: FileContent[];
+  jinjaFiles: FileContent[];
+};
 
-  private readonly contextCompilers: CompilerInterface[];
+export abstract class AbstractDataSchemaCompiler {
+  protected readonly repository: SchemaFileRepository;
 
-  private readonly viewGroupCompilers: CompilerInterface[];
+  protected readonly cubeCompilers: CompilerInterface[];
 
-  private readonly metaCompilers: CompilerInterface[];
+  protected readonly contextCompilers: CompilerInterface[];
 
-  private readonly transpilers: TranspilerInterface[];
+  protected readonly viewGroupCompilers: CompilerInterface[];
 
-  private readonly viewCompilers: CompilerInterface[];
+  protected readonly metaCompilers: CompilerInterface[];
 
-  private readonly preTranspileCubeCompilers: CompilerInterface[];
+  protected readonly viewCompilers: CompilerInterface[];
 
-  private readonly viewCompilationGate: ViewCompilationGate;
+  protected readonly preTranspileCubeCompilers: CompilerInterface[];
 
-  private readonly cubeNameCompilers: CompilerInterface[];
+  protected readonly viewCompilationGate: ViewCompilationGate;
 
-  private readonly extensions: Record<string, any>;
+  protected readonly cubeNameCompilers: CompilerInterface[];
 
-  private readonly cubeDictionary: CubeDictionary;
+  protected readonly extensions: Record<string, any>;
 
-  private readonly cubeOnlySymbols: CubeSymbols;
+  protected readonly cubeDictionary: CubeDictionary;
 
-  private readonly cubeAndViewSymbols: CubeSymbols;
+  protected readonly cubeOnlySymbols: CubeSymbols;
+
+  protected readonly cubeAndViewSymbols: CubeSymbols;
 
   // Actually should be something like
   // createCube(cubeDefinition: CubeDefinition): CubeDefinitionExtended
-  private readonly cubeFactory: CallableFunction;
+  protected readonly cubeFactory: CallableFunction;
 
-  private readonly filesToCompile: string[];
+  protected readonly filesToCompile: string[];
 
-  private readonly omitErrors: boolean;
+  protected readonly omitErrors: boolean;
 
-  private readonly allowNodeRequire: boolean;
+  protected readonly allowNodeRequire: boolean;
 
   public readonly compilerCache: CompilerCache;
 
   protected modelContextInstance: ModelContext | undefined;
 
-  private readonly compileContext: CompileContext;
+  protected readonly compileContext: CompileContext;
 
-  private errorReportOptions: ErrorReporterOptions | undefined;
+  protected errorReportOptions: ErrorReporterOptions | undefined;
 
-  private errorsReporter: ErrorReporter | undefined;
+  protected errorsReporter: ErrorReporter | undefined;
 
-  private readonly standalone: boolean;
+  protected readonly standalone: boolean;
 
-  private readonly nativeInstance: NativeInstance;
+  protected readonly nativeInstance: NativeInstance;
 
-  private readonly yamlCompiler: YamlCompiler;
+  protected readonly jinjaRenderer: JinjaTemplateRenderer;
 
-  private pythonContext: PythonCtx | null;
+  protected pythonContext: PythonCtx | null;
 
-  private workerPool: workerpool.Pool | null;
+  protected readonly compilerId: string;
 
-  private readonly compilerId: string;
+  protected readonly compiledScriptCache: LRUCache<string, vm.Script>;
 
-  private readonly compiledScriptCache: LRUCache<string, vm.Script>;
+  protected readonly compiledYamlCache: LRUCache<string, string>;
 
-  private readonly compiledYamlCache: LRUCache<string, string>;
+  protected readonly compiledJinjaCache: LRUCache<string, string>;
 
-  private readonly compiledJinjaCache: LRUCache<string, string>;
+  protected compileV8ContextCache: vm.Context | null = null;
 
-  private compileV8ContextCache: vm.Context | null = null;
-
-  private readonly sharedVmContext: boolean;
+  protected readonly sharedVmContext: boolean;
 
   // Flag on: per-compile `with` scope evaluated inside the shared realm.
-  private compileScope: SharedCompileScope | null = null;
+  protected compileScope: SharedCompileScope | null = null;
 
   // FIXME: Is public only because of tests, should be private
   public compilePromise: any;
 
-  private currentQuery: any;
+  protected currentQuery: any;
 
   public constructor(repository: SchemaFileRepository, options: DataSchemaCompilerOptions) {
     this.repository = repository;
@@ -413,7 +388,6 @@ export class DataSchemaCompiler {
     this.contextCompilers = options.contextCompilers || [];
     this.viewGroupCompilers = options.viewGroupCompilers || [];
     this.metaCompilers = options.metaCompilers || [];
-    this.transpilers = options.transpilers || [];
     this.viewCompilers = options.viewCompilers || [];
     this.preTranspileCubeCompilers = options.preTranspileCubeCompilers || [];
     this.viewCompilationGate = options.viewCompilationGate;
@@ -431,9 +405,8 @@ export class DataSchemaCompiler {
     this.errorReportOptions = options.errorReport;
     this.standalone = options.standalone || false;
     this.nativeInstance = options.nativeInstance;
-    this.yamlCompiler = options.yamlCompiler;
+    this.jinjaRenderer = options.jinjaRenderer;
     this.pythonContext = null;
-    this.workerPool = null;
     this.compilerId = options.compilerId || 'default';
     this.compiledScriptCache = options.compiledScriptCache;
     this.compiledYamlCache = options.compiledYamlCache;
@@ -476,7 +449,7 @@ export class DataSchemaCompiler {
     const files = await this.repository.dataSchemaFiles();
 
     this.pythonContext = await this.loadPythonContext(files, 'globals.py');
-    this.yamlCompiler.initFromPythonContext(this.pythonContext);
+    this.jinjaRenderer.initFromPythonContext(this.pythonContext);
 
     const originalJsFiles: FileContent[] = [];
     const jinjaTemplatedFiles: FileContent[] = [];
@@ -503,97 +476,30 @@ export class DataSchemaCompiler {
       this.loadJinjaTemplates(jinjaTemplatedFiles);
     }
 
-    const jinjaMacrosFingerprint = DataSchemaCompiler.computeJinjaMacrosFingerprint(jinjaTemplatedFiles);
+    const jinjaMacrosFingerprint = AbstractDataSchemaCompiler.computeJinjaMacrosFingerprint(jinjaTemplatedFiles);
 
     const errorsReport = new ErrorReporter(null, [], this.errorReportOptions);
     this.errorsReporter = errorsReport;
 
-    const transpilationNative = getEnv('transpilationNative');
-    const transpilationNativeThreadsCount = getThreadsCount();
-    const { compilerId } = this;
-
-    if (!transpilationNative) {
-      const wc = getEnv('transpilationWorkerThreadsCount');
-      this.workerPool = workerpool.pool(
-        path.join(__dirname, 'transpilers/transpiler_worker'),
-        wc > 0 ? { maxWorkers: wc } : undefined,
-      );
-    }
+    this.startTranspiler();
 
     const transpilePhaseFirst = async (stage: CompileStage): Promise<FileContent[]> => {
-      let cubeNames: string[] = [];
-      let cubeSymbols: Record<string, Record<string, boolean>> = {};
-      let transpilerNames: string[] = [];
-
-      ({ cubeNames, cubeSymbols, transpilerNames } = this.prepareTranspileSymbols());
-
-      let results: (FileContent | undefined)[];
-
-      if (transpilationNative) {
-        const jsFiles = originalJsFiles;
-        let jsFilesTasks: Promise<(FileContent | undefined)[]>[] = [];
-        let yamlFilesTasks: Promise<(FileContent | undefined)[]>[] = [];
-
-        if (jsFiles.length > 0) {
-          // Warming up swc compiler cache
-          const dummyFile = {
-            fileName: 'dummy.js',
-            content: ';',
-          };
-
-          await this.transpileJsFile(dummyFile, errorsReport, { cubeNames, cubeSymbols, transpilerNames, contextSymbols: CONTEXT_SYMBOLS, compilerId, stage });
-
-          const jsChunks = splitFilesToChunks(jsFiles, transpilationNativeThreadsCount);
-          jsFilesTasks = jsChunks.map(chunk => this.transpileJsFilesNativeBulk(chunk, errorsReport, { transpilerNames, compilerId }));
-        }
-
-        if (yamlFiles.length > 0) {
-          const yamlChunks = splitFilesToChunks(yamlFiles, transpilationNativeThreadsCount);
-          yamlFilesTasks = yamlChunks.map(chunk => this.transpileYamlFilesNativeBulk(chunk, errorsReport, { transpilerNames, compilerId }));
-        }
-
-        const jinjaFilesTasks = jinjaTemplatedFiles
-          .map(f => this.transpileJinjaFile(f, errorsReport, { cubeNames, cubeSymbols, transpilerNames, jinjaMacrosFingerprint }));
-
-        results = (await Promise.all([...jsFilesTasks, ...yamlFilesTasks, ...jinjaFilesTasks])).flat();
-      } else {
-        results = await Promise.all(toCompile.map(f => this.transpileFile(f, errorsReport, { cubeNames, cubeSymbols, transpilerNames, jinjaMacrosFingerprint })));
-      }
+      const results = await this.transpileFirstPhase(
+        { jsFiles: originalJsFiles, yamlFiles, jinjaFiles: jinjaTemplatedFiles },
+        errorsReport,
+        { ...this.prepareTranspileSymbols(), jinjaMacrosFingerprint, stage }
+      );
 
       return results.filter(f => !!f) as FileContent[];
     };
 
     const transpilePhase = async (stage: CompileStage): Promise<FileContent[]> => {
-      let results: (FileContent | undefined)[];
-
       if (toCompile.length === 0) {
         return [];
       }
 
-      let cubeNames: string[] = [];
-      let cubeSymbols: Record<string, Record<string, boolean>> = {};
-      let transpilerNames: string[] = [];
-
-      ({ cubeNames, cubeSymbols, transpilerNames } = this.prepareTranspileSymbols());
-
       // After the first phase all files are with JS source code: original or transpiled
-
-      if (transpilationNative) {
-        // Warming up swc compiler cache
-        const dummyFile = {
-          fileName: 'dummy.js',
-          content: ';',
-        };
-
-        await this.transpileJsFile(dummyFile, errorsReport, { cubeNames, cubeSymbols, transpilerNames, contextSymbols: CONTEXT_SYMBOLS, compilerId, stage });
-
-        const jsChunks = splitFilesToChunks(toCompile, transpilationNativeThreadsCount);
-        const jsFilesTasks = jsChunks.map(chunk => this.transpileJsFilesNativeBulk(chunk, errorsReport, { transpilerNames, compilerId }));
-
-        results = (await Promise.all(jsFilesTasks)).flat();
-      } else {
-        results = await this.transpileJsFilesWorkerBulk(toCompile, errorsReport, { cubeNames, cubeSymbols, transpilerNames });
-      }
+      const results = await this.transpileNextPhase(toCompile, errorsReport, { ...this.prepareTranspileSymbols(), stage });
 
       return results.filter(f => !!f) as FileContent[];
     };
@@ -727,7 +633,7 @@ export class DataSchemaCompiler {
         if (typeof cacheKey !== 'string') {
           throw new Error('memo() expects a string or a JSON-serializable key as its first argument');
         }
-        const callSite = MemoKeyTranspiler.callSiteOf(key);
+        const callSite = memoCallSiteOf(key);
         // For errors: the key as the code would write it
         const label = callSite !== undefined ? `memo() at ${callSite}` : `memo(${cacheKey})`;
         if (memoStage < 0 || !ctxFileStorage.getStore()) {
@@ -850,29 +756,14 @@ export class DataSchemaCompiler {
       })
       // A failed compile mustn't keep the fetched data or the transpiler resources either
       .finally(() => {
-        if (transpilationNative) {
-          // Clean up cache
-          const dummyFile = {
-            fileName: 'terminate.js',
-            content: ';',
-          };
-
-          this.transpileJsFile(
-            dummyFile,
-            errorsReport,
-            { cubeNames: [], cubeSymbols: {}, transpilerNames: [], contextSymbols: {}, compilerId: this.compilerId, stage: 0 }
-          ).then(() => undefined);
-        } else if (this.workerPool) {
-          this.workerPool.terminate();
-          this.workerPool = null;
-        }
+        this.stopTranspiler(errorsReport);
 
         memoStage = -1;
         memoResults.clear();
         memoCallSiteStages.clear();
         // These hold the globals.py TemplateContext, where the Python @memo caches live
         this.pythonContext = null;
-        this.yamlCompiler.free();
+        this.jinjaRenderer.free();
       });
 
     // Every continuation of the compile (asyncModule callbacks included) sees its scope
@@ -893,7 +784,7 @@ export class DataSchemaCompiler {
         this.cubeDictionary.free();
         this.cubeOnlySymbols.free();
         this.cubeAndViewSymbols.free();
-        this.yamlCompiler.free();
+        this.jinjaRenderer.free();
 
         return res;
       });
@@ -902,7 +793,7 @@ export class DataSchemaCompiler {
     return this.compilePromise;
   }
 
-  private loadJinjaTemplates(files: FileContent[]): void {
+  protected loadJinjaTemplates(files: FileContent[]): void {
     if (NATIVE_IS_SUPPORTED !== true) {
       throw new Error(
         `Native extension is required to process jinja files. ${NATIVE_IS_SUPPORTED.reason}. Read more: ` +
@@ -910,7 +801,7 @@ export class DataSchemaCompiler {
       );
     }
 
-    const jinjaEngine = this.yamlCompiler.getJinjaEngine();
+    const jinjaEngine = this.jinjaRenderer.getJinjaEngine();
 
     files.forEach((file) => {
       jinjaEngine.loadTemplate(file.fileName, file.content);
@@ -925,7 +816,7 @@ export class DataSchemaCompiler {
    * imports keeps the implementation simple at the cost of over-invalidating
    * when macro edits happen (which is rare). CUB-2357.
    */
-  private static computeJinjaMacrosFingerprint(files: FileContent[]): string {
+  protected static computeJinjaMacrosFingerprint(files: FileContent[]): string {
     const macroFiles = files
       .filter((f) => JINJA_MACRO_DEFINITION.test(f.content))
       .sort((a, b) => a.fileName.localeCompare(b.fileName));
@@ -945,7 +836,7 @@ export class DataSchemaCompiler {
     return hash.digest('hex');
   }
 
-  private prepareTranspileSymbols() {
+  protected prepareTranspileSymbols() {
     const joinAliases = (symbols: Record<string, any>): string[] => {
       const joins = symbols.cubeObj?.()?.joins;
       return Array.isArray(joins) ? joins.map(join => join.alias).filter(Boolean) : [];
@@ -972,13 +863,10 @@ export class DataSchemaCompiler {
         ),
     );
 
-    // Transpilers are the same for all files within phase.
-    const transpilerNames: string[] = this.transpilers.map(t => t.constructor.name);
-
-    return { cubeNames, cubeSymbols, transpilerNames };
+    return { cubeNames, cubeSymbols };
   }
 
-  private async transpileFile(
+  protected async transpileFile(
     file: FileContent,
     errorsReport: ErrorReporter,
     options: TranspileOptions = {
@@ -999,188 +887,61 @@ export class DataSchemaCompiler {
     }
   }
 
-  private async transpileJsFilesNativeBulk(
-    files: FileContent[],
-    errorsReport: ErrorReporter,
-    { cubeNames, cubeSymbols, contextSymbols, transpilerNames, compilerId, stage }: TranspileOptions
-  ): Promise<(FileContent | undefined)[]> {
-    // for bulk processing this data may be optimized even more by passing transpilerNames, compilerId only once for a bulk
-    // but this requires more complex logic to be implemented in the native side.
-    // And comparing to the file content sizes, a few bytes of JSON data is not a big deal here
-    const reqDataArr = files.map(file => ({
-      fileName: file.fileName,
-      fileContent: file.content,
-      transpilers: transpilerNames || [],
-      compilerId: compilerId || '',
-      ...(cubeNames && {
-        metaData: {
-          cubeNames,
-          cubeSymbols: cubeSymbols || {},
-          contextSymbols: contextSymbols || {},
-          stage: stage || 0 as CompileStage,
-        },
-      }),
-    }));
-    const res = await transpileJs(reqDataArr);
-
-    return files.map((file, index) => {
-      errorsReport.inFile(file);
-      if (!res[index]) { // This should not happen in theory but just to be safe
-        errorsReport.error('No transpilation result received for the file.');
-        return undefined;
-      }
-      errorsReport.addErrors(res[index].errors, file.fileName);
-      errorsReport.addWarnings(res[index].warnings as unknown as SyntaxErrorInterface[]);
-      errorsReport.exitFile();
-
-      return { ...file, content: res[index].code };
-    });
-  }
+  /**
+   * Called once per compile, before the first phase
+   */
+  protected abstract startTranspiler(): void;
 
   /**
-   * Worker pool counterpart of transpileJsFilesNativeBulk: files go to the workers in chunks
-   * because every message carries all cube symbols, and cloning them for each file costs
-   * files x members.
+   * Called once per compile, whether it succeeded or failed
    */
-  private async transpileJsFilesWorkerBulk(
+  protected abstract stopTranspiler(errorsReport: ErrorReporter): void;
+
+  /**
+   * Model files as the repository gave them: JS, YAML and Jinja
+   */
+  protected abstract transpileFirstPhase(
+    files: FirstPhaseFiles,
+    errorsReport: ErrorReporter,
+    options: TranspileOptions
+  ): Promise<(FileContent | undefined)[]>;
+
+  /**
+   * The same files, now all JS: YAML and Jinja are converted once, by the first phase
+   */
+  protected abstract transpileNextPhase(
     files: FileContent[],
     errorsReport: ErrorReporter,
     options: TranspileOptions
-  ): Promise<(FileContent | undefined)[]> {
-    const { cubeNames, cubeSymbols, transpilerNames } = options;
-    if (!files.length) {
-      return [];
-    }
+  ): Promise<(FileContent | undefined)[]>;
 
-    // More chunks than workers, so one chunk of large files doesn't hold up the rest
-    const chunkCount = Math.min(files.length, (this.workerPool!.maxWorkers || 1) * 4);
-    const chunkSize = Math.ceil(files.length / chunkCount);
-    const chunks: FileContent[][] = [];
-
-    for (let i = 0; i < files.length; i += chunkSize) {
-      chunks.push(files.slice(i, i + chunkSize));
-    }
-
-    const results = await Promise.all(chunks.map(async (chunk) => {
-      let res: ({ content: string; errors: any[]; warnings: any[] } | null)[];
-
-      try {
-        res = await this.workerPool!.exec('transpileJsBulk', [{
-          files: chunk.map(({ fileName, content }) => ({ fileName, content })),
-          transpilers: transpilerNames,
-          cubeNames,
-          cubeSymbols,
-        }]);
-      } catch {
-        // The whole chunk failed (the worker died, say): the per-file path reports it file by file
-        res = chunk.map(() => null);
-      }
-
-      return Promise.all(chunk.map(async (file, i) => {
-        const fileRes = res[i];
-        if (!fileRes) {
-          return this.transpileJsFile(file, errorsReport, options);
-        }
-
-        errorsReport.addErrors(fileRes.errors, file.fileName);
-        errorsReport.addWarnings(fileRes.warnings);
-
-        return { ...file, content: fileRes.content };
-      }));
-    }));
-
-    return results.flat();
-  }
-
-  private async transpileYamlFilesNativeBulk(
-    files: FileContent[],
-    errorsReport: ErrorReporter,
-    { compilerId, jinjaUsed }: TranspileOptions
-  ): Promise<(FileContent | undefined)[]> {
-    const reqDataArr = files.map(file => ({
-      fileName: file.fileName,
-      fileContent: file.content,
-      transpilers: [],
-      compilerId: compilerId || '',
-      jinjaUsed: jinjaUsed || false,
-    }));
-    const res = await transpileYaml(reqDataArr);
-
-    return files.map((file, index) => {
-      errorsReport.inFile(file);
-      if (!res[index]) { // This should not happen in theory but just to be safe
-        errorsReport.error('No transpilation result received for the file.');
-        return undefined;
-      }
-      errorsReport.addErrors(res[index].errors, file.fileName);
-      errorsReport.addWarnings(res[index].warnings as unknown as SyntaxErrorInterface[]);
-      errorsReport.exitFile();
-
-      return { ...file, content: res[index].code };
-    });
-  }
-
-  private async transpileJsFile(
+  protected abstract transpileJsFile(
     file: FileContent,
     errorsReport: ErrorReporter,
-    { cubeNames, cubeSymbols, contextSymbols, transpilerNames, compilerId, stage }: TranspileOptions
-  ): Promise<(FileContent | undefined)> {
-    try {
-      if (getEnv('transpilationNative')) {
-        const reqData = {
-          fileName: file.fileName,
-          fileContent: file.content,
-          transpilers: transpilerNames || [],
-          compilerId: compilerId || '',
-          ...(cubeNames && {
-            metaData: {
-              cubeNames,
-              cubeSymbols: cubeSymbols || {},
-              contextSymbols: contextSymbols || {},
-              stage: stage || 0 as CompileStage,
-            },
-          }),
-        };
+    options: TranspileOptions
+  ): Promise<(FileContent | undefined)>;
 
-        errorsReport.inFile(file);
-        const res = await transpileJs([reqData]);
-        errorsReport.addErrors(res[0].errors, file.fileName);
-        errorsReport.addWarnings(res[0].warnings as unknown as SyntaxErrorInterface[]);
-        errorsReport.exitFile();
-
-        return { ...file, content: res[0].code };
-      } else {
-        const data = {
-          fileName: file.fileName,
-          content: file.content,
-          transpilers: transpilerNames,
-          cubeNames,
-          cubeSymbols,
-        };
-
-        const res = await this.workerPool!.exec('transpileJs', [data]);
-        errorsReport.addErrors(res.errors, file.fileName);
-        errorsReport.addWarnings(res.warnings);
-
-        return { ...file, content: res.content };
-      }
-    } catch (e: any) {
-      if (e.toString().indexOf('SyntaxError') !== -1) {
-        const err = e as SyntaxErrorInterface;
-        const line = file.content.split('\n')[(err.loc?.start?.line || 1) - 1];
-        const spaces = Array(err.loc?.start?.column).fill(' ').join('') || '';
-        errorsReport.error(`Syntax error during parsing: ${err.message}:\n${line}\n${spaces}^`, file.fileName);
-      } else {
-        errorsReport.error(e);
-      }
-    }
-    return undefined;
-  }
-
-  private async transpileYamlFile(
+  protected abstract transpileYamlContent(
     file: FileContent,
     errorsReport: ErrorReporter,
-    { cubeNames, cubeSymbols, compilerId, jinjaUsed }: TranspileOptions
+    options: TranspileOptions
+  ): Promise<TranspiledYaml>;
+
+  protected reportTranspileError(e: any, file: FileContent, errorsReport: ErrorReporter): void {
+    if (e.toString().indexOf('SyntaxError') !== -1) {
+      const err = e as SyntaxErrorInterface;
+      const line = file.content.split('\n')[(err.loc?.start?.line || 1) - 1];
+      const spaces = Array(err.loc?.start?.column).fill(' ').join('') || '';
+      errorsReport.error(`Syntax error during parsing: ${err.message}:\n${line}\n${spaces}^`, file.fileName);
+    } else {
+      errorsReport.error(e);
+    }
+  }
+
+  protected async transpileYamlFile(
+    file: FileContent,
+    errorsReport: ErrorReporter,
+    options: TranspileOptions
   ): Promise<(FileContent | undefined)> {
     // The YAML to JS output only depends on the content: YAML is transpiled once, in the
     // first phase, before any cube symbols are known. So the key is safe to share between apps.
@@ -1192,50 +953,17 @@ export class DataSchemaCompiler {
       return { ...file, content };
     }
 
-    if (getEnv('transpilationNative')) {
-      const reqData = {
-        fileName: file.fileName,
-        fileContent: file.content,
-        transpilers: [],
-        compilerId: compilerId || '',
-        jinjaUsed: jinjaUsed || false,
-      };
+    const res = await this.transpileYamlContent(file, errorsReport, options);
 
-      errorsReport.inFile(file);
-      const res = await transpileYaml([reqData]);
-      errorsReport.addErrors(res[0].errors, file.fileName);
-      errorsReport.addWarnings(res[0].warnings as unknown as SyntaxErrorInterface[]);
-      errorsReport.exitFile();
-
-      // A hit doesn't replay errors, so a failed transpilation must not be cached
-      if (!res[0].errors?.length) {
-        this.compiledYamlCache.set(cacheKey, res[0].code);
-      }
-
-      return { ...file, content: res[0].code };
-    } else {
-      const data = {
-        fileName: file.fileName,
-        content: file.content,
-        transpilers: [],
-        jinjaUsed: jinjaUsed || false,
-        cubeNames,
-        cubeSymbols,
-      };
-
-      const res = await this.workerPool!.exec('transpileYaml', [data]);
-      errorsReport.addErrors(res.errors, file.fileName);
-      errorsReport.addWarnings(res.warnings);
-
-      if (!res.errors?.length) {
-        this.compiledYamlCache.set(cacheKey, res.content);
-      }
-
-      return { ...file, content: res.content };
+    // A hit doesn't replay errors, so a failed transpilation must not be cached
+    if (!res.errors?.length) {
+      this.compiledYamlCache.set(cacheKey, res.content);
     }
+
+    return { ...file, content: res.content };
   }
 
-  private async transpileJinjaFile(
+  protected async transpileJinjaFile(
     file: FileContent,
     errorsReport: ErrorReporter,
     options: TranspileOptions
@@ -1251,7 +979,7 @@ export class DataSchemaCompiler {
     if (this.compiledJinjaCache.has(cacheKey)) {
       renderedFileContent = this.compiledJinjaCache.get(cacheKey)!;
     } else {
-      const renderedFile = await this.yamlCompiler.renderTemplate(
+      const renderedFile = await this.jinjaRenderer.renderTemplate(
         file,
         this.standalone ? {} : this.cloneCompileContextWithGetterAlias(this.compileContext),
         this.pythonContext!
@@ -1289,7 +1017,7 @@ export class DataSchemaCompiler {
     return this.currentQuery;
   }
 
-  private async compileCubeFiles(
+  protected async compileCubeFiles(
     cubes: CubeDefinition[],
     contexts: Record<string, any>[],
     viewGroups: Record<string, any>[],
@@ -1318,7 +1046,7 @@ export class DataSchemaCompiler {
     this.errorsReporter?.throwIfAny();
   }
 
-  private compileFile(
+  protected compileFile(
     file: FileContent,
     errorsReport: ErrorReporter,
     compiledFiles: Record<string, boolean>,
@@ -1335,7 +1063,7 @@ export class DataSchemaCompiler {
     this.compileJsFile(file, errorsReport, { doSyntaxCheck });
   }
 
-  private getJsScript(file: FileContent): vm.Script {
+  protected getJsScript(file: FileContent): vm.Script {
     // The script carries its file name (stack traces), and the cache may be shared between apps
     const cacheKey = crypto.createHash('md5')
       .update(file.fileName)
@@ -1352,7 +1080,7 @@ export class DataSchemaCompiler {
     return script;
   }
 
-  private getSharedJsScript(file: FileContent): vm.Script {
+  protected getSharedJsScript(file: FileContent): vm.Script {
     // Not the source getJsScript compiles (the wrapper), hence the prefix
     const cacheKey = `shared:${crypto.createHash('md5')
       .update(file.fileName)
@@ -1416,14 +1144,14 @@ export class DataSchemaCompiler {
 
   // Alias "securityContext" with "security_context" (snake case version)
   // to support snake case based data models
-  private cloneCompileContextWithGetterAlias(compileContext: Record<string, unknown> | undefined) {
+  protected cloneCompileContextWithGetterAlias(compileContext: Record<string, unknown> | undefined) {
     const ctx = compileContext || {};
     const clone = R.clone(ctx);
     clone.security_context = ctx.securityContext;
     return clone;
   }
 
-  private standaloneCompileContextProxy() {
+  protected standaloneCompileContextProxy() {
     return new Proxy({}, {
       get: () => {
         throw new UserError('COMPILE_CONTEXT can\'t be used unless contextToAppId is defined. Please see https://docs.cube.dev/reference/configuration/config#context_to_app_id.');
@@ -1431,7 +1159,7 @@ export class DataSchemaCompiler {
     });
   }
 
-  private resolveModuleFile(currentFile: FileContent, modulePath: string, toCompile: FileContent[], errorsReport: ErrorReporter) {
+  protected resolveModuleFile(currentFile: FileContent, modulePath: string, toCompile: FileContent[], errorsReport: ErrorReporter) {
     const localImport = modulePath.match(/^\.\/(.*)$/);
 
     if (!currentFile.isModule && localImport) {
@@ -1485,7 +1213,7 @@ export class DataSchemaCompiler {
     return this.readModuleFile(absPath, errorsReport);
   }
 
-  private readModuleFile(absPath: string, errorsReport: ErrorReporter) {
+  protected readModuleFile(absPath: string, errorsReport: ErrorReporter) {
     const nodeModulesPath = path.resolve('node_modules');
     if (!moduleFileCache[absPath]) {
       const content = fs.readFileSync(absPath, 'utf-8');
@@ -1503,7 +1231,7 @@ export class DataSchemaCompiler {
     return moduleFileCache[absPath];
   }
 
-  private isWhiteListedPackage(packagePath: string): boolean {
+  protected isWhiteListedPackage(packagePath: string): boolean {
     return packagePath.indexOf('-schema') !== -1 &&
       (packagePath.indexOf('-schema') === packagePath.length - '-schema'.length);
   }

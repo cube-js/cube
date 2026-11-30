@@ -5,16 +5,8 @@ import { LRUCache } from 'lru-cache';
 import vm from 'vm';
 
 import { CubeValidator } from './CubeValidator';
-import { DataSchemaCompiler } from './AbstractDataSchemaCompiler';
-import {
-  CubeCheckDuplicatePropTranspiler,
-  CubePropContextTranspiler,
-  IIFETranspiler,
-  ImportExportTranspiler,
-  MemoKeyTranspiler,
-  TranspilerInterface,
-  ValidationTranspiler,
-} from './transpilers';
+import type { AbstractDataSchemaCompiler, DataSchemaCompilerOptions } from './AbstractDataSchemaCompiler';
+import { NativeDataSchemaCompiler } from './NativeDataSchemaCompiler';
 import { Funnels, RefreshKeys, Reflection } from '../extensions';
 import { CubeSymbols } from './CubeSymbols';
 import { CubeDictionary } from './CubeDictionary';
@@ -24,7 +16,7 @@ import { ViewGroupEvaluator } from './ViewGroupEvaluator';
 import { JoinGraph } from './JoinGraph';
 import { CubeToMetaTransformer } from './CubeToMetaTransformer';
 import { CompilerCache } from './CompilerCache';
-import { YamlCompiler } from './YamlCompiler';
+import { JinjaTemplateRenderer } from './JinjaTemplateRenderer';
 import { ViewCompilationGate } from './ViewCompilationGate';
 import type { ErrorReporter } from './ErrorReporter';
 import type { BaseQuery, BaseQueryOptions } from '../adapter/BaseQuery';
@@ -56,7 +48,7 @@ export interface CompilerInterface {
 }
 
 export type CompilersParts = {
-  compiler: DataSchemaCompiler;
+  compiler: AbstractDataSchemaCompiler;
   metaTransformer: CubeToMetaTransformer;
   cubeEvaluator: CubeEvaluator;
   contextEvaluator: ContextEvaluator;
@@ -70,7 +62,7 @@ export type CompilersParts = {
 export type DialectClass<T extends BaseQuery = BaseQuery> = new (compilers: Compilers, options: BaseQueryOptions) => T;
 
 export class Compilers {
-  public readonly compiler: DataSchemaCompiler;
+  public readonly compiler: AbstractDataSchemaCompiler;
 
   public readonly metaTransformer: CubeToMetaTransformer;
 
@@ -109,6 +101,18 @@ export class Compilers {
   }
 }
 
+const createDataSchemaCompiler = (repo: SchemaFileRepository, options: DataSchemaCompilerOptions): AbstractDataSchemaCompiler => {
+  if (getEnv('transpilationNative')) {
+    return new NativeDataSchemaCompiler(repo, options);
+  }
+
+  // Required on demand: the Babel compiler starts worker threads and isn't needed with native transpilation
+  // eslint-disable-next-line global-require,@typescript-eslint/no-require-imports
+  const { PlainDataSchemaCompiler } = require('./PlainDataSchemaCompiler') as typeof import('./PlainDataSchemaCompiler');
+
+  return new PlainDataSchemaCompiler(repo, options);
+};
+
 export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareCompilerOptions = {}): Compilers => {
   const nativeInstance = options.nativeInstance || new NativeInstance();
   const multiTenantSharing = options.multiTenantSharing ?? getEnv('compilerMultiTenantSharing');
@@ -132,30 +136,17 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
   );
   const { maxQueryCacheSize, maxQueryCacheAge } = options;
   const compilerCache = new CompilerCache({ maxQueryCacheSize, maxQueryCacheAge });
-  const yamlCompiler = new YamlCompiler(cubeSymbols, cubeDictionary, nativeInstance, viewCompiler);
+  const jinjaRenderer = new JinjaTemplateRenderer(nativeInstance);
 
   const compiledScriptCache = options.compiledScriptCache || new LRUCache<string, vm.Script>({ max: 250 });
   const compiledYamlCache = options.compiledYamlCache || new LRUCache<string, string>({ max: 250 });
   const compiledJinjaCache = options.compiledJinjaCache || new LRUCache<string, string>({ max: 250 });
 
-  const transpilers: TranspilerInterface[] = [
-    new ValidationTranspiler(),
-    new ImportExportTranspiler(),
-    new CubePropContextTranspiler(cubeSymbols, cubeDictionary, viewCompiler),
-    new MemoKeyTranspiler(),
-    new IIFETranspiler(),
-  ];
-
-  if (!options.allowJsDuplicatePropsInSchema) {
-    transpilers.push(new CubeCheckDuplicatePropTranspiler());
-  }
-
   const compilerId = uuidv4();
 
-  const compiler = new DataSchemaCompiler(repo, {
+  const compiler = createDataSchemaCompiler(repo, {
     cubeNameCompilers: [cubeDictionary],
     preTranspileCubeCompilers: [cubeSymbols, cubeValidator],
-    transpilers,
     viewCompilationGate,
     compiledScriptCache,
     compiledYamlCache,
@@ -178,7 +169,7 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
     compileContext: options.compileContext,
     standalone: options.standalone,
     nativeInstance,
-    yamlCompiler,
+    jinjaRenderer,
     compilerId,
     ...options,
     sharedVmContext: options.sharedVmContext ?? multiTenantSharing,

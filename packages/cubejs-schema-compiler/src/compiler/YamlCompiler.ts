@@ -3,11 +3,9 @@ import * as t from '@babel/types';
 import { parse } from '@babel/parser';
 import babelGenerator from '@babel/generator';
 import babelTraverse, { NodePath } from '@babel/traverse';
-import { JinjaEngine, NativeInstance, PythonCtx } from '@cubejs-backend/native';
 
 import type { FileContent } from '@cubejs-backend/shared';
 
-import { getEnv } from '@cubejs-backend/shared';
 import {
   CubePropContextTranspiler,
   transpiledFields,
@@ -18,7 +16,6 @@ import { PythonParser, transpileSimpleFString } from '../parser/PythonParser';
 import { nonStringFields } from './CubeValidator';
 import { ErrorReporter } from './ErrorReporter';
 import { camelizeCube } from './utils';
-import { CompileContext } from './AbstractDataSchemaCompiler';
 
 type EscapeStateStack = {
   inFormattedStr?: boolean;
@@ -28,55 +25,11 @@ type EscapeStateStack = {
 };
 
 export class YamlCompiler {
-  protected jinjaEngine: JinjaEngine | null = null;
-
   public constructor(
-    private readonly cubeSymbols: TranspilerSymbolResolver,
-    private readonly cubeDictionary: TranspilerCubeResolver,
-    private readonly nativeInstance: NativeInstance,
-    private readonly viewCompiler: TranspilerSymbolResolver,
+    protected readonly cubeSymbols: TranspilerSymbolResolver,
+    protected readonly cubeDictionary: TranspilerCubeResolver,
+    protected readonly viewCompiler: TranspilerSymbolResolver,
   ) {
-  }
-
-  public free() {
-    this.jinjaEngine = null;
-  }
-
-  public getJinjaEngine(): JinjaEngine {
-    if (this.jinjaEngine) {
-      return this.jinjaEngine;
-    }
-
-    throw new Error('Jinja engine was not initialized');
-  }
-
-  public initFromPythonContext(ctx: PythonCtx) {
-    this.jinjaEngine = this.nativeInstance.newJinjaEngine({
-      debugInfo: getEnv('devMode'),
-      filters: ctx.filters,
-      workers: 1,
-    });
-  }
-
-  public async renderTemplate(file: FileContent, compileContext: CompileContext, pythonContext: PythonCtx): Promise<FileContent> {
-    return {
-      fileName: file.fileName,
-      content: await this.getJinjaEngine().renderTemplate(file.fileName, compileContext, {
-        ...pythonContext.functions,
-        ...pythonContext.variables
-      }),
-    };
-  }
-
-  public async compileYamlWithJinjaFile(
-    file: FileContent,
-    errorsReport: ErrorReporter,
-    compileContext: CompileContext,
-    pythonContext: PythonCtx
-  ): Promise<FileContent | undefined> {
-    const renderedFile = await this.renderTemplate(file, compileContext, pythonContext);
-
-    return this.transpileYamlFile(renderedFile, errorsReport);
   }
 
   public transpileYamlFile(

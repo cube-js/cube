@@ -1,7 +1,6 @@
 import vm from 'vm';
 import { LRUCache } from 'lru-cache';
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
-import { CubePropContextTranspiler, ImportExportTranspiler, ValidationTranspiler } from '../../src/compiler/transpilers';
 import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareCompiler } from './PrepareCompiler';
 
@@ -540,13 +539,8 @@ describe('Shared VM context realm', () => {
 
   it('keeps declarations per compile without the IIFE transpiler', async () => {
     // The shared-realm wrapper must scope declarations by itself, not rely on IIFETranspiler.
-    // Only the names reach the transpiler workers.
-    const transpilers = [
-      new ValidationTranspiler(),
-      new ImportExportTranspiler(),
-      Object.create(CubePropContextTranspiler.prototype),
-    ];
-    const withoutIife = { sharedVmContext: true, transpilers };
+    const transpilerNames = ['ValidationTranspiler', 'ImportExportTranspiler', 'CubePropContextTranspiler'];
+    const withoutIife = { sharedVmContext: true, transpilerNames };
     const compilers = await compileTenant('warmup', tenantFiles(), withoutIife);
     const realmFunction = compilers.cubeEvaluator.cubeFromPath('orders_warmup').dimensions.tenant.sql.constructor;
     const before = Reflect.ownKeys(realmFunction('return globalThis')());

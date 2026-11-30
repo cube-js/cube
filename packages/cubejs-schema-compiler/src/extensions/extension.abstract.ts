@@ -1,9 +1,9 @@
-import type { DataSchemaCompiler } from '../compiler/AbstractDataSchemaCompiler';
+import type { AbstractDataSchemaCompiler } from '../compiler/AbstractDataSchemaCompiler';
 
 export abstract class AbstractExtension {
   protected constructor(
     protected readonly cubeFactory: any,
-    protected readonly compiler: DataSchemaCompiler,
+    protected readonly compiler: AbstractDataSchemaCompiler,
     protected readonly cubes: any[],
   ) {
   }
