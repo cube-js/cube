@@ -106,8 +106,8 @@ pub struct SessionState {
 /// What a session is created with and keeps for its whole life
 #[derive(Debug, Clone, Default)]
 pub struct SessionOptions {
-    /// Catalog tables exist for Postgres clients; other entry points can turn them off
-    pub introspection_disabled: bool,
+    /// `pg_catalog` tables exist for Postgres clients; other entry points can turn them off
+    pub pg_catalog_disabled: bool,
     /// Whether a data load that is still queued surfaces as a `Continue wait` error
     /// instead of being waited for
     pub throw_continue_wait: bool,
@@ -173,8 +173,8 @@ impl SessionState {
         }
     }
 
-    pub fn introspection_disabled(&self) -> bool {
-        self.options.introspection_disabled
+    pub fn pg_catalog_disabled(&self) -> bool {
+        self.options.pg_catalog_disabled
     }
 
     pub fn throw_continue_wait(&self) -> bool {

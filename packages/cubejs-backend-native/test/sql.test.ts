@@ -1027,8 +1027,8 @@ describe('SQLInterface', () => {
 
   // Jest keeps its own copy of process.env, so the addon only sees the variable when the
   // whole run is started with it
-  test('introspection tables are resolved only with CUBESQL_REST_INTROSPECTION', async () => {
-    const enabled = process.env.CUBESQL_REST_INTROSPECTION === 'true';
+  test('pg_catalog tables are resolved only with CUBESQL_REST_PG_CATALOG', async () => {
+    const enabled = process.env.CUBESQL_REST_PG_CATALOG === 'true';
 
     const instance = await native.registerInterface({
       ...interfaceMethods(),
@@ -1049,10 +1049,8 @@ describe('SQLInterface', () => {
 
     try {
       for (const sql of [
-        'SELECT table_name FROM information_schema.tables',
         'SELECT relname FROM pg_catalog.pg_class',
         'SELECT typname FROM pg_type',
-        'SELECT table_name FROM svv_tables',
       ]) {
         const lines = await exec(sql);
         const described = await native.describeSqlParams(instance, sql, { foo: 'bar' });
@@ -1068,8 +1066,13 @@ describe('SQLInterface', () => {
         }
       }
 
-      // SHOW reads the settings of the session, which are not introspection
-      for (const sql of ['SELECT 1 AS a', 'SHOW max_identifier_length', 'SHOW ALL']) {
+      // SHOW reads the settings of the session, however it is planned
+      for (const sql of [
+        'SELECT 1 AS a',
+        'SELECT table_name FROM information_schema.tables',
+        'SHOW max_identifier_length',
+        'SHOW ALL',
+      ]) {
         const lines = await exec(sql);
         expect(lines.find((l) => l.error)).toBeUndefined();
         expect(lines.find((l) => l.schema)).toBeDefined();

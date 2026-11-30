@@ -297,8 +297,8 @@ impl QueryRouter {
 
         let show_all = variable.to_vec()[0].value.eq_ignore_ascii_case("all");
 
-        // The scan is built over the provider itself: the settings of a session are not
-        // introspection, so SHOW has to work where catalog tables are not resolved
+        // The scan is built over the provider itself: SHOW has to work in a session that
+        // does not resolve `pg_catalog` tables
         let plan = LogicalPlanBuilder::scan(
             "pg_settings",
             Arc::new(PgCatalogSettingsProvider::new(self.state.all_variables())),

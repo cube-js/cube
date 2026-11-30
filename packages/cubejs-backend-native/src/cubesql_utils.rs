@@ -73,7 +73,7 @@ pub async fn rest_session_options(services: &NodeCubeServices) -> SessionOptions
         .await;
 
     SessionOptions {
-        introspection_disabled: !config.rest_introspection(),
+        pg_catalog_disabled: !config.rest_pg_catalog(),
         ..SessionOptions::default()
     }
 }

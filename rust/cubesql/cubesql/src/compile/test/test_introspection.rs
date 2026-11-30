@@ -3774,39 +3774,40 @@ mod pg_stat_activity {
 }
 
 #[tokio::test]
-async fn test_introspection_disabled() -> Result<(), CubeError> {
+async fn test_pg_catalog_disabled() -> Result<(), CubeError> {
     init_testing_logger();
 
-    let introspection_queries = [
-        "SELECT table_name FROM information_schema.tables",
-        "SELECT column_name FROM information_schema.columns",
+    let pg_catalog_queries = [
         "SELECT relname FROM pg_catalog.pg_class",
         "SELECT typname FROM pg_type",
         "SELECT name FROM pg_catalog.pg_settings",
-        "SELECT table_name FROM svv_tables",
-        "SELECT table_name FROM public.svv_tables",
-        "SELECT * FROM information_schema.testing_dataset",
         "SELECT * FROM (SELECT relname FROM pg_class) t",
         "SELECT 1 WHERE EXISTS (SELECT 1 FROM pg_namespace)",
+        "SELECT table_name FROM information_schema.tables WHERE table_schema IN (SELECT nspname FROM pg_namespace)",
+    ];
+    let other_queries = [
+        "SELECT table_name FROM information_schema.tables",
+        "SELECT column_name FROM information_schema.columns",
+        "SELECT table_name FROM svv_tables",
     ];
 
     let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
-    for query in introspection_queries {
+    for query in pg_catalog_queries.iter().chain(other_queries.iter()) {
         context.execute_query(query.to_string()).await?;
     }
 
     let context = TestContext::with_session_options(
         DatabaseProtocol::PostgreSQL,
         SessionOptions {
-            introspection_disabled: true,
+            pg_catalog_disabled: true,
             ..SessionOptions::default()
         },
     )
     .await;
 
-    for query in introspection_queries {
+    for query in pg_catalog_queries {
         let Err(err) = context.execute_query(query.to_string()).await else {
-            panic!("{} must not resolve an introspection table", query);
+            panic!("{} must not resolve a pg_catalog table", query);
         };
         assert!(
             err.to_string().contains("not found"),
@@ -3816,11 +3817,14 @@ async fn test_introspection_disabled() -> Result<(), CubeError> {
         );
     }
 
-    // Everything that isn't a catalog table stays available
+    // Everything outside of pg_catalog stays available
+    for query in other_queries {
+        context.execute_query(query.to_string()).await?;
+    }
     context.execute_query("SELECT 1".to_string()).await?;
     // SHOW reads the settings of the session, however it is planned
     insta::assert_snapshot!(
-        "introspection_disabled_show_variable",
+        "pg_catalog_disabled_show_variable",
         context
             .execute_query("SHOW max_identifier_length".to_string())
             .await?

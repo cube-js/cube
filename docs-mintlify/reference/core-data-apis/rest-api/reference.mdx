@@ -583,10 +583,10 @@ This endpoint is part of the [SQL API][ref-sql-api].
 
 <Note>
 
-Introspection tables (`information_schema.*`, `pg_catalog.*`) can't be queried through
-this endpoint unless
-[`CUBESQL_REST_INTROSPECTION`](/reference/configuration/environment-variables#cubesql_rest_introspection)
-is set. Use [`/v1/meta`](#base_path/v1/meta) to inspect the data model.
+`pg_catalog.*` tables can't be queried through this endpoint unless
+[`CUBESQL_REST_PG_CATALOG`](/reference/configuration/environment-variables#cubesql_rest_pg_catalog)
+is set. Use `information_schema.*` tables or [`/v1/meta`](#base_path/v1/meta) to inspect
+the data model.
 
 </Note>
 
