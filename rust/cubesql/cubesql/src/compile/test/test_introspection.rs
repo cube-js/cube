@@ -3,7 +3,7 @@ use crate::{
         test::{execute_query, init_testing_logger, TestContext},
         DatabaseProtocol,
     },
-    sql::temp_tables::TempTable,
+    sql::{temp_tables::TempTable, SessionOptions},
     CubeError,
 };
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
@@ -3795,8 +3795,14 @@ async fn test_introspection_disabled() -> Result<(), CubeError> {
         context.execute_query(query.to_string()).await?;
     }
 
-    let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
-    context.session.state.set_introspection_disabled(true);
+    let context = TestContext::with_session_options(
+        DatabaseProtocol::PostgreSQL,
+        SessionOptions {
+            introspection_disabled: true,
+            ..SessionOptions::default()
+        },
+    )
+    .await;
 
     for query in introspection_queries {
         let Err(err) = context.execute_query(query.to_string()).await else {

@@ -6,7 +6,9 @@ use cubesql::config::processing_loop::ShutdownMode;
 use cubesql::config::ConfigObj;
 use cubesql::sql::dataframe::arrow_to_column_type;
 use cubesql::sql::ColumnType;
-use cubesql::sql::{redact_error_message, redact_sql_literals, redacted_query_key, Session};
+use cubesql::sql::{
+    redact_error_message, redact_sql_literals, redacted_query_key, Session, SessionOptions,
+};
 use cubesql::transport::{SpanId, TransportService};
 use futures::StreamExt;
 
@@ -18,7 +20,7 @@ use crate::auth::{NativeSQLAuthContext, NodeBridgeAuthService, NodeBridgeAuthSer
 use crate::channel::call_js_fn;
 use crate::config::{NodeConfiguration, NodeConfigurationFactoryOptions, NodeCubeServices};
 use crate::cross::CLRepr;
-use crate::cubesql_utils::with_session;
+use crate::cubesql_utils::{rest_session_options, with_session_options};
 use crate::describe_sql_params::describe_sql_params;
 use crate::logger::NodeBridgeLogger;
 use crate::rest4sql::rest4sql;
@@ -371,335 +373,278 @@ async fn handle_sql_query(
         .get_service_typed::<dyn TransportService>()
         .await;
 
-    with_session(&services, native_auth_ctx.clone(), |session| async move {
-        if let Some(auth_context) = session.state.auth_context() {
-            session
-                .session_manager
-                .server
-                .transport
-                .log_load_state(
-                    Some(span_id.clone()),
-                    auth_context,
-                    session.state.get_load_request_meta("sql"),
-                    "Load Request".to_string(),
-                    serde_json::json!({
-                        "query": span_id.query_key,
-                    }),
-                )
-                .await?;
-        }
+    let options = SessionOptions {
+        throw_continue_wait,
+        ..rest_session_options(&services).await
+    };
 
-        session
-            .state
-            .set_introspection_disabled(!config.rest_introspection());
-
-        {
-            let mut cm = session
-                .state
-                .query_timezone
-                .write()
-                .expect("failed to unlock session query_timezone for change");
-            *cm = timezone;
-        }
-
-        let cache_enum = cache_mode.parse().map_err(CubeError::user)?;
-
-        {
-            let mut cm = session
-                .state
-                .cache_mode
-                .write()
-                .expect("failed to unlock session cache_mode for change");
-            *cm = Some(cache_enum);
-        }
-
-        {
-            let mut cm = session
-                .state
-                .throw_continue_wait
-                .write()
-                .expect("failed to unlock session throw_continue_wait for change");
-            *cm = throw_continue_wait;
-        }
-
-        let session_clone = Arc::clone(&session);
-        let span_id_clone = span_id.clone();
-        let span_id_for_schema = span_id.clone();
-
-        let (close_tx, close_rx) = oneshot::channel::<()>();
-        let close_handler =
-            OnCloseHandler::new(channel.clone(), stream_methods.stream.clone(), close_tx);
-        close_handler.handle(stream_methods.on.clone()).await?;
-
-        let params_for_log = params.clone();
-        let execute = || async move {
-            // todo: can we use compiler_cache?
-            let meta_context = transport_service.meta(native_auth_ctx).await?;
-
-            let mut stmt =
-                parse_sql_to_statement(sql_query, session.state.protocol.clone(), &mut None)?;
-            bind_parameters(&mut stmt, &params)?;
-            let query_plan = convert_statement_to_cube_query(
-                stmt,
-                meta_context.clone(),
-                session,
-                &mut None,
-                Some(span_id_clone),
-            )
-            .await?;
-
-            let mut stream = get_df_batches(&query_plan).await?;
-
-            let semaphore = Arc::new(Semaphore::new(0));
-
-            let drain_handler = OnDrainHandler::new(
-                channel.clone(),
-                stream_methods.stream.clone(),
-                semaphore.clone(),
-            );
-
-            drain_handler.handle(stream_methods.on.clone()).await?;
-
-            // Get schema from stream and convert to schema columns with format
-            let mut columns = Vec::with_capacity(stream.schema().fields().len());
-
-            for field in stream.schema().fields().iter() {
-                let (format, currency) = field
-                    .metadata()
-                    .get("member_name")
-                    .and_then(|member_name| {
-                        meta_context
-                            .find_measure_with_name(member_name)
-                            .map(|m| (m.format.as_ref(), m.currency.as_ref()))
-                            .or_else(|| {
-                                meta_context
-                                    .find_dimension_with_name(member_name)
-                                    .map(|d| (d.format.as_ref(), d.currency.as_ref()))
-                            })
-                    })
-                    .map(|(fmt, cur)| {
-                        (
-                            fmt.and_then(|f| serde_json::to_value(f.as_ref()).ok()),
-                            cur.cloned(),
-                        )
-                    })
-                    .unwrap_or((None, None));
-
-                columns.push(SchemaColumn {
-                    name: field.name().clone(),
-                    column_type: arrow_to_column_type(field.data_type().clone())?,
-                    format,
-                    currency,
-                });
-            }
-
-            // Send schema first
-            let mut schema_response = Map::new();
-            schema_response.insert("schema".into(), serde_json::to_value(&columns)?);
-
-            // Result freshness metadata is recorded on the span by `load_data`,
-            // so it survives post-processing nodes (a calculated projection over
-            // MEASURE(), a sort, a filter) that rebuild the schema and drop its
-            // metadata. The stream schema is only a fallback for plans with no
-            // span.
-            //
-            // Reading it here, before the first `stream.next()`, relies on
-            // `ExecutionPlan::execute` being async in this DataFusion fork with
-            // every parent awaiting its children's `execute()` before returning
-            // a stream — that is what has already run `load_data` by now. A node
-            // that deferred child execution to first poll would silently empty
-            // this header again, and the tests would not catch it.
-            //
-            // Not covered: stream mode, where `execute` takes the `load_stream`
-            // branch and never calls `load_data`, so neither the span nor the
-            // stream schema carries the metadata and the header omits it.
-            //
-            // Every value takes the same precedence: whatever the span reported
-            // wins outright, and the schema is consulted only when the span was
-            // silent. `external` must not be OR-ed with the schema — a span that
-            // folded to `false` because only some of its loads were external
-            // would then be overridden back to `true`, undoing the conservative
-            // fold in `SpanId::set_external`.
-            let (span_last_refresh_time, span_external, span_used_pre_aggregations) = (
-                span_id_for_schema.last_refresh_time().await,
-                span_id_for_schema.external().await,
-                span_id_for_schema.used_pre_aggregations().await,
-            );
-
-            let last_refresh_time = span_last_refresh_time.or_else(|| {
-                stream
-                    .schema()
-                    .metadata()
-                    .get("lastRefreshTime")
-                    .map(|t| t.to_string())
-            });
-            if let Some(last_refresh_time) = last_refresh_time {
-                schema_response.insert(
-                    "lastRefreshTime".into(),
-                    serde_json::Value::String(last_refresh_time),
-                );
-            }
-
-            let external = span_external.unwrap_or_else(|| {
-                stream
-                    .schema()
-                    .metadata()
-                    .get("external")
-                    .map(|v| v == "true")
-                    .unwrap_or(false)
-            });
-            if external {
-                schema_response.insert("external".into(), serde_json::Value::Bool(true));
-            }
-
-            // Names the pre-aggregations behind the result so a client can join
-            // it to the build it is watching. Same precedence as above; the
-            // span already holds the union across every scan of the plan, while
-            // the stream schema only ever describes the last one.
-            let used_pre_aggregations = span_used_pre_aggregations.or_else(|| {
-                stream
-                    .schema()
-                    .metadata()
-                    .get("usedPreAggregations")
-                    .map(String::as_str)
-                    .and_then(parse_used_pre_aggregations)
-            });
-            if let Some(used_pre_aggregations) = used_pre_aggregations {
-                schema_response.insert("usedPreAggregations".into(), used_pre_aggregations);
-            }
-
-            write_jsonl_message(
-                channel.clone(),
-                stream_methods.write.clone(),
-                stream_methods.stream.clone(),
-                &serde_json::Value::Object(schema_response),
-            )
-            .await?;
-
-            let write_chunk = |batch: RecordBatch| {
-                let channel = channel.clone();
-                let write = stream_methods.write.clone();
-                let stream = stream_methods.stream.clone();
-                async move {
-                    match response_format {
-                        SqlResponseFormat::Default => {
-                            let data_frame = batch_to_dataframe(batch)?;
-                            let chunk = DataChunk {
-                                data: data_frame.get_rows(),
-                            };
-                            write_jsonl_message(channel, write, stream, &chunk).await
-                        }
-                        SqlResponseFormat::Columnar => {
-                            let chunk = ColumnarDataChunk {
-                                data: batch.columns(),
-                            };
-                            write_jsonl_message(channel, write, stream, &chunk).await
-                        }
-                    }
-                }
-            };
-
-            // Process all batches
-            let mut has_data = false;
-            while let Some(batch) = stream.next().await {
-                has_data = true;
-
-                let should_pause = !write_chunk(batch?).await?;
-
-                if should_pause {
-                    let permit = semaphore.acquire().await?;
-                    permit.forget();
-                }
-            }
-
-            // If no data was processed, send empty data
-            if !has_data {
-                write_chunk(RecordBatch::new_empty(stream.schema())).await?;
-            }
-
-            Ok::<(), CubeError>(())
-        };
-
-        let result = tokio::select! {
-            // Dropping the `execute()` future here cancels the query stream,
-            // which is exactly what we want: there is no consumer left for it.
-            _ = close_rx => {
-                Ok(SqlQueryOutcome::ClientDisconnected)
-            }
-            res = execute() => res.map(|_| SqlQueryOutcome::Completed),
-        };
-
-        match &result {
-            Ok(SqlQueryOutcome::ClientDisconnected) => {
-                log::debug!(
-                    "Client disconnected before the result was fully written, span id: {}",
-                    span_id.span_id
-                );
-
-                // Usually nothing else reports this outcome, so without this
-                // the attempt ends unrecorded and the time it spent cannot be
-                // attributed. `Continue wait` is the name query history already
-                // reads for an attempt that produced no result, rather than a
-                // new one it would log and drop. See
-                // `SqlQueryOutcome::ClientDisconnected` for why it is not gated
-                // on `throw_continue_wait`, and the `Err` arm below for why a
-                // real continue wait deliberately does not log here.
-                log_continue_wait(&session_clone, &span_id).await?;
-            }
-            Ok(SqlQueryOutcome::Completed) => {
-                session_clone
+    with_session_options(
+        &services,
+        native_auth_ctx.clone(),
+        options,
+        |session| async move {
+            if let Some(auth_context) = session.state.auth_context() {
+                session
                     .session_manager
                     .server
                     .transport
                     .log_load_state(
                         Some(span_id.clone()),
-                        session_clone.state.auth_context().unwrap(),
-                        session_clone.state.get_load_request_meta("sql"),
-                        "Load Request Success".to_string(),
+                        auth_context,
+                        session.state.get_load_request_meta("sql"),
+                        "Load Request".to_string(),
                         serde_json::json!({
-                            "query": span_id.query_key.clone(),
-                            "apiType": "sql",
-                            "duration": span_id.duration(),
-                            "isDataQuery": span_id.is_data_query().await,
-                            "lastRefreshTime": span_id.last_refresh_time().await,
+                            "query": span_id.query_key,
                         }),
                     )
                     .await?;
             }
-            Err(err) => {
-                // A `Continue wait` that reaches this arm was produced by the
-                // JS side, which already reports it: `OrchestratorApi` logs it
-                // on `ContinueWaitError` and the gateway's `handleError` logs
-                // it again, both into the sink `logLoadEvent` writes to. #10649
-                // stopped this arm reporting it as a `Cube SQL Error`; logging
-                // it as anything from here would just be a third copy. The
-                // disconnect arm usually has no such JS-side counterpart -
-                // the promise it was awaiting is abandoned rather than
-                // cancelled, and only reports if it later rejects - which is
-                // why that one does log.
-                // Matched on the error's cause, falling back to the message split
-                // into its `:`- and newline-delimited parts: a continue wait that
-                // came back through a `RepartitionExec` has been flattened to a
-                // string and reads `Execution error: Continue wait`, so the
-                // equality check this replaces let it through and reported the
-                // queue signal as a failed request in query history.
-                if !err.is_continue_wait() {
-                    // A compilation error can quote the statement whole; its
-                    // redacted twin travels beside it for the log sink
-                    let mut properties = serde_json::json!({
-                        "query": span_id.query_key.clone(),
-                        "apiType": "sql",
-                        "duration": span_id.duration(),
-                        "error": err.message,
+
+            {
+                let mut cm = session
+                    .state
+                    .query_timezone
+                    .write()
+                    .expect("failed to unlock session query_timezone for change");
+                *cm = timezone;
+            }
+
+            let cache_enum = cache_mode.parse().map_err(CubeError::user)?;
+
+            {
+                let mut cm = session
+                    .state
+                    .cache_mode
+                    .write()
+                    .expect("failed to unlock session cache_mode for change");
+                *cm = Some(cache_enum);
+            }
+
+            let session_clone = Arc::clone(&session);
+            let span_id_clone = span_id.clone();
+            let span_id_for_schema = span_id.clone();
+
+            let (close_tx, close_rx) = oneshot::channel::<()>();
+            let close_handler =
+                OnCloseHandler::new(channel.clone(), stream_methods.stream.clone(), close_tx);
+            close_handler.handle(stream_methods.on.clone()).await?;
+
+            let params_for_log = params.clone();
+            let execute = || async move {
+                // todo: can we use compiler_cache?
+                let meta_context = transport_service.meta(native_auth_ctx).await?;
+
+                let mut stmt =
+                    parse_sql_to_statement(sql_query, session.state.protocol.clone(), &mut None)?;
+                bind_parameters(&mut stmt, &params)?;
+                let query_plan = convert_statement_to_cube_query(
+                    stmt,
+                    meta_context.clone(),
+                    session,
+                    &mut None,
+                    Some(span_id_clone),
+                )
+                .await?;
+
+                let mut stream = get_df_batches(&query_plan).await?;
+
+                let semaphore = Arc::new(Semaphore::new(0));
+
+                let drain_handler = OnDrainHandler::new(
+                    channel.clone(),
+                    stream_methods.stream.clone(),
+                    semaphore.clone(),
+                );
+
+                drain_handler.handle(stream_methods.on.clone()).await?;
+
+                // Get schema from stream and convert to schema columns with format
+                let mut columns = Vec::with_capacity(stream.schema().fields().len());
+
+                for field in stream.schema().fields().iter() {
+                    let (format, currency) = field
+                        .metadata()
+                        .get("member_name")
+                        .and_then(|member_name| {
+                            meta_context
+                                .find_measure_with_name(member_name)
+                                .map(|m| (m.format.as_ref(), m.currency.as_ref()))
+                                .or_else(|| {
+                                    meta_context
+                                        .find_dimension_with_name(member_name)
+                                        .map(|d| (d.format.as_ref(), d.currency.as_ref()))
+                                })
+                        })
+                        .map(|(fmt, cur)| {
+                            (
+                                fmt.and_then(|f| serde_json::to_value(f.as_ref()).ok()),
+                                cur.cloned(),
+                            )
+                        })
+                        .unwrap_or((None, None));
+
+                    columns.push(SchemaColumn {
+                        name: field.name().clone(),
+                        column_type: arrow_to_column_type(field.data_type().clone())?,
+                        format,
+                        currency,
                     });
-                    if config.log_redaction() {
-                        let mut redacted = redact_error_message(&err.message, sql_query);
-                        // An error can also quote the statement with its parameters bound
-                        if let Some(bound) = bound_sql_query(sql_query, &params_for_log) {
-                            redacted = redact_error_message(&redacted, &bound);
+                }
+
+                // Send schema first
+                let mut schema_response = Map::new();
+                schema_response.insert("schema".into(), serde_json::to_value(&columns)?);
+
+                // Result freshness metadata is recorded on the span by `load_data`,
+                // so it survives post-processing nodes (a calculated projection over
+                // MEASURE(), a sort, a filter) that rebuild the schema and drop its
+                // metadata. The stream schema is only a fallback for plans with no
+                // span.
+                //
+                // Reading it here, before the first `stream.next()`, relies on
+                // `ExecutionPlan::execute` being async in this DataFusion fork with
+                // every parent awaiting its children's `execute()` before returning
+                // a stream — that is what has already run `load_data` by now. A node
+                // that deferred child execution to first poll would silently empty
+                // this header again, and the tests would not catch it.
+                //
+                // Not covered: stream mode, where `execute` takes the `load_stream`
+                // branch and never calls `load_data`, so neither the span nor the
+                // stream schema carries the metadata and the header omits it.
+                //
+                // Every value takes the same precedence: whatever the span reported
+                // wins outright, and the schema is consulted only when the span was
+                // silent. `external` must not be OR-ed with the schema — a span that
+                // folded to `false` because only some of its loads were external
+                // would then be overridden back to `true`, undoing the conservative
+                // fold in `SpanId::set_external`.
+                let (span_last_refresh_time, span_external, span_used_pre_aggregations) = (
+                    span_id_for_schema.last_refresh_time().await,
+                    span_id_for_schema.external().await,
+                    span_id_for_schema.used_pre_aggregations().await,
+                );
+
+                let last_refresh_time = span_last_refresh_time.or_else(|| {
+                    stream
+                        .schema()
+                        .metadata()
+                        .get("lastRefreshTime")
+                        .map(|t| t.to_string())
+                });
+                if let Some(last_refresh_time) = last_refresh_time {
+                    schema_response.insert(
+                        "lastRefreshTime".into(),
+                        serde_json::Value::String(last_refresh_time),
+                    );
+                }
+
+                let external = span_external.unwrap_or_else(|| {
+                    stream
+                        .schema()
+                        .metadata()
+                        .get("external")
+                        .map(|v| v == "true")
+                        .unwrap_or(false)
+                });
+                if external {
+                    schema_response.insert("external".into(), serde_json::Value::Bool(true));
+                }
+
+                // Names the pre-aggregations behind the result so a client can join
+                // it to the build it is watching. Same precedence as above; the
+                // span already holds the union across every scan of the plan, while
+                // the stream schema only ever describes the last one.
+                let used_pre_aggregations = span_used_pre_aggregations.or_else(|| {
+                    stream
+                        .schema()
+                        .metadata()
+                        .get("usedPreAggregations")
+                        .map(String::as_str)
+                        .and_then(parse_used_pre_aggregations)
+                });
+                if let Some(used_pre_aggregations) = used_pre_aggregations {
+                    schema_response.insert("usedPreAggregations".into(), used_pre_aggregations);
+                }
+
+                write_jsonl_message(
+                    channel.clone(),
+                    stream_methods.write.clone(),
+                    stream_methods.stream.clone(),
+                    &serde_json::Value::Object(schema_response),
+                )
+                .await?;
+
+                let write_chunk = |batch: RecordBatch| {
+                    let channel = channel.clone();
+                    let write = stream_methods.write.clone();
+                    let stream = stream_methods.stream.clone();
+                    async move {
+                        match response_format {
+                            SqlResponseFormat::Default => {
+                                let data_frame = batch_to_dataframe(batch)?;
+                                let chunk = DataChunk {
+                                    data: data_frame.get_rows(),
+                                };
+                                write_jsonl_message(channel, write, stream, &chunk).await
+                            }
+                            SqlResponseFormat::Columnar => {
+                                let chunk = ColumnarDataChunk {
+                                    data: batch.columns(),
+                                };
+                                write_jsonl_message(channel, write, stream, &chunk).await
+                            }
                         }
-                        properties["redactedError"] = serde_json::json!(redacted);
                     }
+                };
+
+                // Process all batches
+                let mut has_data = false;
+                while let Some(batch) = stream.next().await {
+                    has_data = true;
+
+                    let should_pause = !write_chunk(batch?).await?;
+
+                    if should_pause {
+                        let permit = semaphore.acquire().await?;
+                        permit.forget();
+                    }
+                }
+
+                // If no data was processed, send empty data
+                if !has_data {
+                    write_chunk(RecordBatch::new_empty(stream.schema())).await?;
+                }
+
+                Ok::<(), CubeError>(())
+            };
+
+            let result = tokio::select! {
+                // Dropping the `execute()` future here cancels the query stream,
+                // which is exactly what we want: there is no consumer left for it.
+                _ = close_rx => {
+                    Ok(SqlQueryOutcome::ClientDisconnected)
+                }
+                res = execute() => res.map(|_| SqlQueryOutcome::Completed),
+            };
+
+            match &result {
+                Ok(SqlQueryOutcome::ClientDisconnected) => {
+                    log::debug!(
+                        "Client disconnected before the result was fully written, span id: {}",
+                        span_id.span_id
+                    );
+
+                    // Usually nothing else reports this outcome, so without this
+                    // the attempt ends unrecorded and the time it spent cannot be
+                    // attributed. `Continue wait` is the name query history already
+                    // reads for an attempt that produced no result, rather than a
+                    // new one it would log and drop. See
+                    // `SqlQueryOutcome::ClientDisconnected` for why it is not gated
+                    // on `throw_continue_wait`, and the `Err` arm below for why a
+                    // real continue wait deliberately does not log here.
+                    log_continue_wait(&session_clone, &span_id).await?;
+                }
+                Ok(SqlQueryOutcome::Completed) => {
                     session_clone
                         .session_manager
                         .server
@@ -708,16 +653,70 @@ async fn handle_sql_query(
                             Some(span_id.clone()),
                             session_clone.state.auth_context().unwrap(),
                             session_clone.state.get_load_request_meta("sql"),
-                            "Cube SQL Error".to_string(),
-                            properties,
+                            "Load Request Success".to_string(),
+                            serde_json::json!({
+                                "query": span_id.query_key.clone(),
+                                "apiType": "sql",
+                                "duration": span_id.duration(),
+                                "isDataQuery": span_id.is_data_query().await,
+                                "lastRefreshTime": span_id.last_refresh_time().await,
+                            }),
                         )
                         .await?;
                 }
+                Err(err) => {
+                    // A `Continue wait` that reaches this arm was produced by the
+                    // JS side, which already reports it: `OrchestratorApi` logs it
+                    // on `ContinueWaitError` and the gateway's `handleError` logs
+                    // it again, both into the sink `logLoadEvent` writes to. #10649
+                    // stopped this arm reporting it as a `Cube SQL Error`; logging
+                    // it as anything from here would just be a third copy. The
+                    // disconnect arm usually has no such JS-side counterpart -
+                    // the promise it was awaiting is abandoned rather than
+                    // cancelled, and only reports if it later rejects - which is
+                    // why that one does log.
+                    // Matched on the error's cause, falling back to the message split
+                    // into its `:`- and newline-delimited parts: a continue wait that
+                    // came back through a `RepartitionExec` has been flattened to a
+                    // string and reads `Execution error: Continue wait`, so the
+                    // equality check this replaces let it through and reported the
+                    // queue signal as a failed request in query history.
+                    if !err.is_continue_wait() {
+                        // A compilation error can quote the statement whole; its
+                        // redacted twin travels beside it for the log sink
+                        let mut properties = serde_json::json!({
+                            "query": span_id.query_key.clone(),
+                            "apiType": "sql",
+                            "duration": span_id.duration(),
+                            "error": err.message,
+                        });
+                        if config.log_redaction() {
+                            let mut redacted = redact_error_message(&err.message, sql_query);
+                            // An error can also quote the statement with its parameters bound
+                            if let Some(bound) = bound_sql_query(sql_query, &params_for_log) {
+                                redacted = redact_error_message(&redacted, &bound);
+                            }
+                            properties["redactedError"] = serde_json::json!(redacted);
+                        }
+                        session_clone
+                            .session_manager
+                            .server
+                            .transport
+                            .log_load_state(
+                                Some(span_id.clone()),
+                                session_clone.state.auth_context().unwrap(),
+                                session_clone.state.get_load_request_meta("sql"),
+                                "Cube SQL Error".to_string(),
+                                properties,
+                            )
+                            .await?;
+                    }
+                }
             }
-        }
 
-        result
-    })
+            result
+        },
+    )
     .await
 }
 

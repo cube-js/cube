@@ -4,7 +4,7 @@ use rand::Rng;
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
         Arc, LazyLock, RwLock as RwLockSync, Weak,
     },
     time::{Duration, SystemTime},
@@ -100,10 +100,17 @@ pub struct SessionState {
 
     pub query_timezone: RwLockSync<Option<String>>,
 
-    pub throw_continue_wait: RwLockSync<bool>,
+    options: SessionOptions,
+}
 
-    // Catalog tables exist for Postgres clients; other entry points can turn them off
-    introspection_disabled: AtomicBool,
+/// What a session is created with and keeps for its whole life
+#[derive(Debug, Clone, Default)]
+pub struct SessionOptions {
+    /// Catalog tables exist for Postgres clients; other entry points can turn them off
+    pub introspection_disabled: bool,
+    /// Whether a data load that is still queued surfaces as a `Continue wait` error
+    /// instead of being waited for
+    pub throw_continue_wait: bool,
 }
 
 impl SessionState {
@@ -116,6 +123,30 @@ impl SessionState {
         auth_context: Option<AuthContextRef>,
         auth_context_expiration: Duration,
         session_manager: Weak<SessionManager>,
+    ) -> Self {
+        Self::new_with_options(
+            connection_id,
+            extra_id,
+            client_ip,
+            client_port,
+            protocol,
+            auth_context,
+            auth_context_expiration,
+            session_manager,
+            SessionOptions::default(),
+        )
+    }
+
+    pub fn new_with_options(
+        connection_id: u32,
+        extra_id: Option<SessionExtraId>,
+        client_ip: String,
+        client_port: u16,
+        protocol: DatabaseProtocol,
+        auth_context: Option<AuthContextRef>,
+        auth_context_expiration: Duration,
+        session_manager: Weak<SessionManager>,
+        options: SessionOptions,
     ) -> Self {
         let mut rng = rand::thread_rng();
 
@@ -138,18 +169,16 @@ impl SessionState {
             auth_context_expiration,
             cache_mode: RwLockSync::new(None),
             query_timezone: RwLockSync::new(None),
-            throw_continue_wait: RwLockSync::new(false),
-            introspection_disabled: AtomicBool::new(false),
+            options,
         }
     }
 
     pub fn introspection_disabled(&self) -> bool {
-        self.introspection_disabled.load(Ordering::Relaxed)
+        self.options.introspection_disabled
     }
 
-    pub fn set_introspection_disabled(&self, disabled: bool) {
-        self.introspection_disabled
-            .store(disabled, Ordering::Relaxed);
+    pub fn throw_continue_wait(&self) -> bool {
+        self.options.throw_continue_wait
     }
 
     pub fn is_in_transaction(&self) -> bool {

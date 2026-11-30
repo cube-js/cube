@@ -2272,12 +2272,7 @@ impl LanguageToLogicalPlanConverter {
                     .read()
                     .expect("failed to read lock for session cache_mode");
 
-                let throw_continue_wait = *self
-                    .cube_context
-                    .session_state
-                    .throw_continue_wait
-                    .read()
-                    .expect("failed to read lock for session throw_continue_wait");
+                let throw_continue_wait = self.cube_context.session_state.throw_continue_wait();
 
                 let node = Arc::new(CubeScanNode::new(
                     Arc::new(DFSchema::new_with_metadata(
