@@ -7,7 +7,7 @@ import { ExtendedRequestContext, ContextAcceptorFn } from '../interfaces';
 import { CubejsHandlerError } from '../cubejs-handler-error';
 import {
   authMessageSchema,
-  unsubscribeMessageSchema,
+  legacyUnsubscribeMessageSchema,
   methodMessageSchema,
   validateMessageId,
   WsMessage,
@@ -95,7 +95,7 @@ export class SubscriptionServer {
     }
 
     if ('unsubscribe' in message) {
-      const result = unsubscribeMessageSchema.safeParse(message);
+      const result = legacyUnsubscribeMessageSchema.safeParse(message);
       if (!result.success) {
         throw new CubejsHandlerError(400, 'Invalid unsubscribe message format', this.mapZodError(result.error));
       }
@@ -157,11 +157,6 @@ export class SubscriptionServer {
           await this.sendMessage(connectionId, { handshake: true });
         });
 
-        return;
-      }
-
-      if ('unsubscribe' in message) {
-        await this.subscriptionStore.unsubscribe(connectionId, message.unsubscribe);
         return;
       }
 

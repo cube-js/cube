@@ -14,9 +14,13 @@ export const authMessageSchema = z.object({
   authorization: z.string(),
 }).strict();
 
-export const unsubscribeMessageSchema = z.object({
+// Legacy unsubscribe format, rewritten to the `unsubscribe` method so both formats share one code path
+export const legacyUnsubscribeMessageSchema = z.object({
   unsubscribe: messageId,
-}).strict();
+}).strict().transform(({ unsubscribe }) => ({
+  method: 'unsubscribe' as const,
+  messageId: unsubscribe,
+}));
 
 const queryParams = z.object({
   query: z.unknown(),
@@ -72,6 +76,5 @@ export const methodMessageSchema = z.discriminatedUnion('method', [
 
 // Export types
 export type AuthMessage = z.infer<typeof authMessageSchema>;
-export type UnsubscribeMessage = z.infer<typeof unsubscribeMessageSchema>;
 export type MethodMessage = z.infer<typeof methodMessageSchema>;
-export type WsMessage = AuthMessage | UnsubscribeMessage | MethodMessage;
+export type WsMessage = AuthMessage | MethodMessage;

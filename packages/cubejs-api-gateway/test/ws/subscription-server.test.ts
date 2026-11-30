@@ -186,26 +186,6 @@ describe('SubscriptionServer', () => {
       expect(sentMessages).toContainEqual({ handshake: true });
     });
 
-    it('should accept valid unsubscribe message', async () => {
-      const { mockApiGateway, mockSubscriptionStore, mockSendMessage, mockContextAcceptor } = createMocks();
-      const server = new SubscriptionServer(mockApiGateway, mockSendMessage, mockSubscriptionStore, mockContextAcceptor);
-
-      await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 'msg-1' }));
-
-      expect(mockSubscriptionStore.unsubscribe).toHaveBeenCalledWith('conn-1', 'msg-1');
-    });
-
-    it('should convert numeric unsubscribe id to string', async () => {
-      const { mockApiGateway, mockSubscriptionStore, mockSendMessage, mockContextAcceptor } = createMocks();
-      const server = new SubscriptionServer(mockApiGateway, mockSendMessage, mockSubscriptionStore, mockContextAcceptor);
-
-      await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 123 }));
-
-      const callArgs = mockSubscriptionStore.unsubscribe.mock.calls[0];
-      expect(typeof callArgs[1]).toBe('string');
-      expect(callArgs[1]).toBe('123');
-    });
-
     it('should accept valid load message', async () => {
       const { mockApiGateway, mockSubscriptionStore, mockSendMessage, mockContextAcceptor, sentMessages } = createMocks();
       const server = new SubscriptionServer(mockApiGateway, mockSendMessage, mockSubscriptionStore, mockContextAcceptor);
@@ -678,6 +658,50 @@ describe('SubscriptionServer', () => {
       await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
 
       await server.processMessage('conn-1', JSON.stringify({ method: 'unsubscribe', messageId: 'sub-1' }));
+
+      expect(await store.getSubscription('conn-1', 'sub-1')).toBeDefined();
+      expect(sentMessages).toContainEqual({
+        messageId: 'sub-1',
+        message: { error: 'Not authorized' },
+        status: 403,
+      });
+    });
+
+    it('should handle the legacy format as the unsubscribe method', async () => {
+      const { server, store, mockApiGateway, sentMessages } = createServer();
+
+      await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
+      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+      await store.subscribe('conn-1', 'sub-2', { message: {}, state: {} });
+
+      await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 'sub-1' }));
+
+      expect(await store.getSubscription('conn-1', 'sub-1')).toBeUndefined();
+      expect(await store.getSubscription('conn-1', 'sub-2')).toBeDefined();
+      expect(sentMessages).toContainEqual({ messageProcessedId: 'sub-1' });
+      expect(mockApiGateway.log).toHaveBeenCalledWith({ type: 'Unsubscribe' }, expect.anything());
+      expect(mockApiGateway.handleError).not.toHaveBeenCalled();
+    });
+
+    it('should convert a numeric legacy unsubscribe id to string', async () => {
+      const { server, store, sentMessages } = createServer();
+
+      await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
+      await store.subscribe('conn-1', '123', { message: {}, state: {} });
+
+      await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 123 }));
+
+      expect(await store.getSubscription('conn-1', '123')).toBeUndefined();
+      expect(sentMessages).toContainEqual({ messageProcessedId: '123' });
+    });
+
+    it('should require authorization for the legacy format', async () => {
+      const { server, store, sentMessages } = createServer();
+
+      store.connect('conn-1');
+      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+
+      await server.processMessage('conn-1', JSON.stringify({ unsubscribe: 'sub-1' }));
 
       expect(await store.getSubscription('conn-1', 'sub-1')).toBeDefined();
       expect(sentMessages).toContainEqual({
