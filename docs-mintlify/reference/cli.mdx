@@ -248,7 +248,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch |
+| `deployments build-status` | Show the latest build status for a branch and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -490,6 +490,18 @@ cube deployments update DEPLOYMENT_ID --release-channel release  # move to a cha
 
 `cube deployments settings DEPLOYMENT_ID` reads back every setting, including
 the version and channel currently in effect.
+
+Dev-mode branches don't take this setting: they run the head of the update
+channel, so a branch can run a newer Cube version than production. `cubeVersion`
+in `build-status` is the version a branch runs, in the same form as the
+deployment's `cubeImageVersion`. It is `null` while the branch has no dev-mode
+worker. To fail a CI job when the two differ:
+
+```bash
+PROD=$(cube deployments settings "$DEPLOYMENT_ID" --json | jq -r .cubeImageVersion)
+BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
+[ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+```
 
 ## Discovering the API
 
