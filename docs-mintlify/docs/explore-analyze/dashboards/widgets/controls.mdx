@@ -801,7 +801,7 @@ The [Dashboard Agent][ref-dashboard-agent] promotes the controls too, the same w
 ### Where added controls apply {#where-added-controls-apply}
 
 <Info>
-An added control is kept in the page URL only, and saved to the dashboard only when an editor [promotes it](#promoting-added-controls) into the draft and publishes it. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](#where-viewer-parent-controls-appear), if they have any, and the add button.
+An added control is kept in the page URL only, and saved to the dashboard only when an editor [promotes it](#promoting-added-controls) into the draft and publishes it, or on a copy when you [duplicate the dashboard][ref-duplicate-added-controls] with the controls you added placed. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](#where-viewer-parent-controls-appear), if they have any, and the add button.
 </Info>
 
 Elsewhere, an added control counts as follows:
@@ -811,6 +811,7 @@ Elsewhere, an added control counts as follows:
 - **Dashboard deliveries.** A [dashboard delivery or alert][ref-schedule-added-controls] opened from the page lists each added control under **Control values**, after the placed controls, starting on **Set to** with its value on the page, and a value you set there keeps the control in the schedule along with its settings, so every run adds it again. A schedule runs without an added control once a published version of the dashboard no longer allows it.
 - **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one. Asked to, it also [promotes the added controls](#promoting-added-controls) into the draft.
 - **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), **Promote to dashboard** shows to a viewer who can edit the dashboard's workbook, unless the dashboard is shared from the main workspace or the embed sets `showDashboardEditButton=false`, and opens the Creator Mode dashboard builder. A dashboard embedded on its own never shows it.
+- **Duplicates.** [Duplicating][ref-duplicate-added-controls] the dashboard from its published page can keep the controls you added: the copy holds them as controls of its own, right below its Dynamic controls widget, with the settings you gave them.
 
 ## Clearing and resetting
 
@@ -1022,6 +1023,7 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-schedule-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through-landing]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values

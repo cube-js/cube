@@ -204,8 +204,14 @@ the original inherits from a folder is not copied — the duplicate derives
 it from the folder it is created in, like any other new content there.
 
 The option requires **Full access** to the original, since copying its
-sharing means granting that access again. With **Can edit** or
-**Can view**, duplicating still works and the copy starts unshared.
+sharing means granting that access again. With **Can edit**, or with
+**Can view** and the Explorer [role][ref-roles] or higher, duplicating
+still works and the copy starts unshared, with signed embedding off. A
+Viewer with **Can view** can't duplicate.
+
+On a published dashboard where you added controls, the duplicate dialog
+asks whether the copy places them, above the sharing option when that
+shows too; see [Keeping the controls you added][ref-duplicate-added-controls].
 
 ## Sharing folders
 
@@ -305,6 +311,7 @@ interface.
 [ref-folders]: /docs/organize-content/folders
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-signed-embedding]: /embedding/iframe/auth/signed

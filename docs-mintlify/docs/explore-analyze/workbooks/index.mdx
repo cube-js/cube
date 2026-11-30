@@ -180,7 +180,14 @@ You can duplicate a workbook by selecting **Duplicate** from the row
 actions menu on the workspace page, from the workbook menu while the
 workbook is open, or from a published dashboard's options menu. This
 creates a full copy of the workbook, including all its tabs, reports, and
-any published dashboard.
+any published dashboard, which the copy has published too. From the
+workspace page you stay on the list; from the workbook menu the copy's
+workbook opens, and from a published dashboard the copy's published
+dashboard.
+
+**Duplicate** is offered to anyone who can edit the workbook, and to anyone
+with **Can view** access whose [role][ref-roles] is Explorer or higher. A
+Viewer doesn't see it. The copy is yours, whoever owns the original.
 
 A duplicate does not carry the original's sharing over by default. The
 copy is visible only to you, plus anyone with access to the folder it is
@@ -192,6 +199,52 @@ organization, or through signed embedding — the duplicate dialog offers
 same audience. The option appears only if you have **Full access** to the
 original, since copying its sharing means granting that access again. See
 [Duplicates][ref-sharing-duplicates] for what does and doesn't carry over.
+
+### Keeping the controls you added {#duplicating-with-added-controls}
+
+On a published dashboard where you [added controls][ref-added-controls] to
+its Dynamic controls widget, **Duplicate** in the options menu opens the
+duplicate dialog with **Place the controls you added on the copy**,
+checked. When the original is shared and you have **Full access**, the
+dialog asks it above **Copy sharing and embedding settings**. Without added
+controls the dialog doesn't ask it.
+
+With the option checked, each control you added becomes a control of the
+copy's own, in its draft and its published dashboard alike, with the
+title, operator and multiple selection you gave it. A time granularity
+switcher keeps the granularities it offered, and a field switcher the
+options it offered: one added from a link or by the Dashboard Agent with
+no list of its own offers Day, Week, Month, Quarter and Year, or only its
+own field, on the copy as on the original. The controls go in the row
+right below the Dynamic controls widget, after the controls already there,
+each a quarter of the dashboard's width, a new row starting when one is
+full, and the widgets below move down to make room. On a phone they stack
+one per line, below the widget. The copy keeps its Dynamic controls
+widget, which no longer offers a control of that type on those fields,
+since the copy now has one. The original dashboard doesn't change.
+
+The copy opens with the values you had picked on its controls, carried in
+its link.
+
+<Info>
+The values you had picked are not saved to the copy. Opening its own link
+later shows the placed controls empty, on their defaults; to keep a value,
+give its control a [default value][ref-control-defaults] in the copy's
+dashboard builder.
+</Info>
+
+With the option cleared, the copy has no new control, and it opens with the
+controls you added still added to its Dynamic controls widget, with their
+values, carried in its link as they are on the original. Either way, tabs
+open on their default tab, and cross-filters aren't carried, since the
+copy's widgets are new.
+
+In [Creator Mode](/embedding/iframe/creator-mode), the published
+dashboard's **Duplicate** button asks the same question when you added
+controls, and makes the copy at once when you didn't; the copy's workbook
+then opens, with your values in its link. You can also ask the
+[Dashboard Agent][ref-dashboard-agent-copy] for a copy that keeps the
+controls you added.
 
 ## Promoting workbooks to another deployment
 
@@ -240,6 +293,10 @@ has not been published will be lost.
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-sharing-duplicates]: /docs/organize-content/sharing#duplicates
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#adding-a-dynamic-control
+[ref-control-defaults]: /docs/explore-analyze/dashboards/widgets/controls#default-values
+[ref-dashboard-agent-copy]: /docs/explore-analyze/dashboards/dashboard-agent#changing-the-dashboard
 [ref-promotions-api]: /api-reference/workbook-promotions/promote-and-publish-a-workbook
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 
