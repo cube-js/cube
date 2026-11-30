@@ -125,8 +125,11 @@ to **Disabled** (in the dashboard builder, when the first filter for it is):
 the filters open on the values they would have without the link, and a
 published dashboard also shows "Unable to filter by" for it. A
 switcher set to **Disabled** still takes its `tg_` or `ms_`. When a member has
-more than one filter, an `f_` applies to the enabled filters with its
-condition; see [Several filters on one
+more than one filter, an `f_` with a `type` applies to the enabled filters with
+that condition, and one without a `type` applies to every enabled filter, each
+under its own condition. When no enabled filter has the link's condition, the
+value goes to the first enabled filter. In the dashboard builder, an `f_`
+applies to the first filter for its member alone. See [Several filters on one
 field](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field).
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
