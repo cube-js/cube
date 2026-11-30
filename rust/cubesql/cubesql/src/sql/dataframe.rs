@@ -8,12 +8,17 @@ use datafusion::arrow::{
         ListArray, StringArray, TimestampMicrosecondArray, TimestampMillisecondArray,
         TimestampNanosecondArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
     },
-    datatypes::{DataType, IntervalDayTime, IntervalMonthDayNano, IntervalUnit, Schema, TimeUnit},
+    datatypes::{
+        DataType, Field, IntervalDayTime, IntervalMonthDayNano, IntervalUnit, Schema, TimeUnit,
+    },
     record_batch::RecordBatch,
 };
 use rust_decimal::prelude::*;
 use serde::{Serialize, Serializer};
-use std::fmt::{self, Debug};
+use std::{
+    fmt::{self, Debug},
+    sync::Arc,
+};
 
 use super::{ColumnFlags, ColumnType};
 use crate::CubeError;
@@ -302,7 +307,16 @@ impl ToString for ListValue {
             DataType::Boolean => write_native_array_as_text!(self.v, BooleanArray),
             DataType::Utf8 => write_native_array_as_text!(self.v, StringArray),
             DataType::LargeUtf8 => write_native_array_as_text!(self.v, LargeStringArray),
-            dt => unimplemented!("Unable to convert List of {} to string", dt),
+            dt => {
+                let schema = Schema::new(vec![Field::new("", dt.clone(), true)]);
+                let batch =
+                    RecordBatch::try_new(Arc::new(schema.clone()), vec![self.v.clone()]).unwrap();
+                let frame = batches_to_dataframe(&schema, vec![batch]).unwrap();
+
+                for row in frame.get_rows().iter() {
+                    values.push(row.values()[0].to_string());
+                }
+            }
         }
 
         "{".to_string() + &values.join(",") + "}"
@@ -779,6 +793,44 @@ mod tests {
             Decimal128Value::new(-1, 100).to_string(),
             format!("-0.{}1", "0".repeat(99))
         );
+    }
+
+    #[test]
+    fn test_list_value_to_string() {
+        let cases: Vec<(ArrayRef, &str)> = vec![
+            (
+                Arc::new(Int64Array::from(vec![Some(1), None, Some(3)])),
+                "{1,NULL,3}",
+            ),
+            (
+                Arc::new(Date32Array::from(vec![Some(8541), None])),
+                "{1993-05-21,NULL}",
+            ),
+            (
+                Arc::new(TimestampNanosecondArray::from(vec![
+                    737942400 * 1_000_000_000,
+                ])),
+                "{1993-05-21T00:00:00.000}",
+            ),
+            (
+                Arc::new(
+                    Decimal128Array::from(vec![123456789, -1])
+                        .with_precision_and_scale(38, 2)
+                        .unwrap(),
+                ),
+                "{1234567.89,-0.01}",
+            ),
+            (
+                Arc::new(IntervalMonthDayNanoArray::from(vec![
+                    IntervalMonthDayNano::new(1, 2, 0),
+                ])),
+                "{0 years 1 mons 2 days 0 hours 0 mins 0.00 secs}",
+            ),
+        ];
+
+        for (array, expected) in cases {
+            assert_eq!(ListValue::new(array).to_string(), expected);
+        }
     }
 
     #[test]
