@@ -15931,6 +15931,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage
@@ -17642,6 +17645,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage
