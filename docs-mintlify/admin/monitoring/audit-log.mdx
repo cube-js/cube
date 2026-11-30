@@ -75,10 +75,21 @@ with external log aggregation or SIEM tools.
 
 ## Event types
 
-Audit Log collects the following types of events. Changes to users, custom roles,
-account settings, OIDC token configs, OAuth integrations, and deployment environment
-variables made through the [Control Plane API][ref-control-plane-api] with an API key
-are recorded under the same event types as changes made in the UI.
+Audit Log collects the following types of events. Changes to the following, made
+through the [Platform API][ref-platform-api] with an API key or an OAuth access token,
+are recorded under the same event types as changes made in the UI:
+
+- Users, custom roles, and account settings
+- OIDC token configs and OAuth integrations
+- Deployments and their environment variables
+- Git branches and dev mode
+- Data model commits, pulls, and file uploads
+- GitHub connections
+
+Comments that embed users post, edit, delete, and resolve through the
+[Dashboard Comments API][ref-embed-comments] are recorded under the same event types
+as comments in the UI, too. Their event-specific attributes include `embedTenantName`,
+the [embed tenant][ref-embed-tenant] the commenting user belongs to.
 
 | Category | Event type |
 | --- | --- |
@@ -97,4 +108,7 @@ are recorded under the same event types as changes made in the UI.
 | [Dashboard comments](/docs/explore-analyze/dashboards/comments) | `Posted a dashboard comment`<br/>`Edited a dashboard comment`<br/>`Deleted a dashboard comment`<br/>`Resolved or re-opened a dashboard comment thread` |
 
 [ref-control-plane-api]: /reference/control-plane-api
+[ref-platform-api]: /api-reference/introduction#platform-api
+[ref-embed-comments]: /reference/embed-apis/dashboard-comments
+[ref-embed-tenant]: /reference/embed-apis/dashboard-comments#a-conversation-lives-inside-a-single-embed-tenant
 [ref-audit-log-api]: /reference/control-plane-api#%2Fapi%2Fv1%2Faudit-logs%2Fexport
