@@ -501,7 +501,7 @@ when a branch runs a different version than the deploy branch (`main` here):
 ```bash
 PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
 BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
-[ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
 ```
 
 ## Discovering the API
