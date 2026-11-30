@@ -695,6 +695,23 @@ describe('SubscriptionServer', () => {
       expect(sentMessages).toContainEqual({ messageProcessedId: '123' });
     });
 
+    it.each([
+      ['an extra key', { unsubscribe: 'sub-1', foo: 1 }],
+      ['a too long id', { unsubscribe: 'x'.repeat(17) }],
+      ['a method', { unsubscribe: 'sub-1', method: 'load', messageId: 'sub-2', params: { query: {} } }],
+    ])('should reject the legacy format with %s', async (_name, message) => {
+      const { server, store, mockApiGateway } = createServer();
+
+      await server.processMessage('conn-1', JSON.stringify({ authorization: 'token' }));
+      await store.subscribe('conn-1', 'sub-1', { message: {}, state: {} });
+
+      await server.processMessage('conn-1', JSON.stringify(message));
+
+      expect(await store.getSubscription('conn-1', 'sub-1')).toBeDefined();
+      expect(mockApiGateway.handleError).toHaveBeenCalledTimes(1);
+      expect(mockApiGateway.handleError.mock.calls[0][0].e).toMatchObject({ status: 400, type: 'Invalid message format' });
+    });
+
     it('should require authorization for the legacy format', async () => {
       const { server, store, sentMessages } = createServer();
 

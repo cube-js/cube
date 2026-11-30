@@ -7,7 +7,7 @@ import { ExtendedRequestContext, ContextAcceptorFn } from '../interfaces';
 import { CubejsHandlerError } from '../cubejs-handler-error';
 import {
   authMessageSchema,
-  legacyUnsubscribeMessageSchema,
+  rewriteLegacyUnsubscribe,
   methodMessageSchema,
   validateMessageId,
   WsMessage,
@@ -94,16 +94,7 @@ export class SubscriptionServer {
       return result.data;
     }
 
-    if ('unsubscribe' in message) {
-      const result = legacyUnsubscribeMessageSchema.safeParse(message);
-      if (!result.success) {
-        throw new CubejsHandlerError(400, 'Invalid unsubscribe message format', this.mapZodError(result.error));
-      }
-
-      return result.data;
-    }
-
-    const result = methodMessageSchema.safeParse(message);
+    const result = methodMessageSchema.safeParse(rewriteLegacyUnsubscribe(message));
     if (!result.success) {
       throw new CubejsHandlerError(400, 'Invalid message format', this.mapZodError(result.error));
     }
