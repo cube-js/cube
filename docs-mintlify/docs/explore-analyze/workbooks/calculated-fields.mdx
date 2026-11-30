@@ -368,10 +368,53 @@ workbook, and reports continue to use it. To move a report to the data model
 member, replace the field in the report, then delete the workbook field if no
 report uses it.
 
+### Writing an expression
+
+The editor of a query field and the **Expression** field of the **Update
+calculated field** dialog help you write the expression: they complete
+functions and members as you type, and they list every SQL function a
+calculated field can use.
+
+{/* TODO: video — the function reference in calculated-field editors: completion, argument hints and Insert function (GTM-346) */}
+
+As you type, completion offers:
+
+- **Functions**, each with its signature and a short description. The
+  description links to the function's category in the
+  [SQL API reference][ref-sql-functions].
+- **Members** of the field's semantic view. Inside `MEASURE(`, only measures
+  are offered.
+- **Keywords** that an expression is built from, such as `CASE`, `WHEN`, `AND`,
+  `IS NULL` and `CAST`.
+
+Picking a function inserts its call with a placeholder for each argument.
+Press **Tab** to move to the next argument. While the cursor is inside a call,
+a hint shows the function's signature with the current argument in bold.
+
+To browse the functions instead, choose **Insert function** next to the
+**Expression** label. The list groups the functions by category, such as
+**Mathematical**, **String**, **Date and time**, **Conditional** and
+**Aggregate**. Search it by a function's name or by what the function does,
+for example `round` or `average`, and pick a function to insert its call at the
+cursor.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/insert-function-date-and-time.png"
+    alt="Update calculated field dialog with the Insert function list open on Date and time functions"
+  />
+</Frame>
+
+Completion and the list cover only what a calculated field can use: they offer
+no statement keywords such as `SELECT` or `INSERT`, and no window functions. In a read-only report, the dialog shows the expression without
+**Insert function**, and you cannot change it.
+
 ### Editing a calculated field
 
 Select a query field in the sidebar to open the editor. You can change its
-**SQL expression**, then choose **Update** to apply.
+**Expression**, then choose **Update** to apply. See
+[Writing an expression](#writing-an-expression) for completion and the list of
+functions.
 
 Select a workbook field in the sidebar to open the **Update calculated field**
 dialog. You can change its **Title**, **Description**, **Format**,
@@ -407,3 +450,4 @@ it; publish again to show your edits to viewers.
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators
