@@ -536,7 +536,8 @@ change what the SQL does, so you can still run it.
 
 ## Result freshness and provenance
 
-Two indicators next to each result describe the data behind it.
+A freshness indicator, a refresh icon, sits next to each result and describes the
+data behind it.
 
 <iframe
   width="100%"
@@ -548,8 +549,13 @@ Two indicators next to each result describe the data behind it.
   allowFullScreen
 />
 
-- **Freshness** — a leaf icon shows how recently the underlying data was refreshed. Hover over it to see the last refresh time (for example, "Refreshed 5 minutes ago"); its color shifts as the data ages, so you can tell fresh from stale results at a glance. If the refresh time can't be determined, the leaf turns gray with a "Data age unknown" label. When you have access to [Query History](/admin/monitoring/query-history), clicking the leaf opens the underlying request for that result.
-- **Pre-aggregation** — for those same users, a lightning-bolt icon appears next to the leaf with a "Served from a pre-aggregation" label whenever the result was served from a [pre-aggregation](/docs/pre-aggregations). If no icon is shown, the query ran directly against your data source.
+- **Freshness** — the icon's color shifts as the data ages, so you can tell fresh from stale results at a glance. Hover over it to see the last refresh time, for example "Refreshed 5 minutes ago". If the refresh time can't be determined, the icon turns gray and reads "Data age unknown". If the query failed, it turns red and reads "Query failed".
+- **Provenance** — when you have access to [Query History](/admin/monitoring/query-history), the tooltip also says where the result came from: "Served from a pre-aggregation" when it came from a [pre-aggregation](/docs/pre-aggregations), "Served from cache", or "Queried your database directly". The first two carry a lightning-bolt icon.
+- **Actions** — click the icon to open its menu. **Refresh** runs the query again for the freshest data. When you have access to Query History, **Open in Query History** opens the underlying request for that result.
+
+Where a result can't be refreshed, for example on an embedded dashboard, the icon
+has no button outline and no menu. When you have access to Query History, clicking
+it opens the underlying request.
 
 ## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 

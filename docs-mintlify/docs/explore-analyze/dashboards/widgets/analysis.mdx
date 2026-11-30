@@ -24,23 +24,23 @@ Write the prompt as if you were briefing an analyst — describe the audience, t
 
 ## Editing and refreshing
 
-Once an analysis has run, the widget shows a freshness leaf and a settings menu with **Edit analysis** and **Delete analysis**:
+Once an analysis has run, the widget shows a freshness indicator and a settings menu with **Edit analysis** and **Delete analysis**:
 
 - **Edit analysis** reopens the prompt box. **Run** saves the edited prompt and runs it; **Cancel** keeps the prompt and the analysis as they were.
-- The leaf's color shows how long ago the analysis ran, as on chart widgets, and its tooltip says when, for example _Refreshed 5 minutes ago_. Its popover holds **Refresh**, which runs the saved prompt again against the dashboard as it is now.
+- The freshness indicator's color shows how long ago the analysis ran, as on chart widgets, and its tooltip says when, for example _Refreshed 5 minutes ago_. Its popover holds **Refresh**, which runs the saved prompt again against the dashboard as it is now.
 
-In the builder, the leaf is always shown and a run is saved to the dashboard's draft: viewers see it once you publish. On a published dashboard, the leaf appears when you hover the widget.
+In the builder, the freshness indicator is always shown and a run is saved to the dashboard's draft: viewers see it once you publish. On a published dashboard, the indicator appears when you hover the widget.
 
 ### What re-runs an analysis
 
-An analysis runs again only when someone clicks **Refresh** on the widget's own leaf or **Run** in its prompt box, or on a published dashboard with [auto-refresh][ref-auto-refresh] on:
+An analysis runs again only when someone clicks **Refresh** on the widget's own freshness indicator or **Run** in its prompt box, or on a published dashboard with [auto-refresh][ref-auto-refresh] on:
 
-- **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf refreshes the charts and leaves every Analysis widget as it is.
+- **Refresh all charts** on the dashboard's [freshness indicator][ref-freshness] refreshes the charts and leaves every Analysis widget as it is.
 - Each refresh that auto-refresh runs also re-runs every Analysis widget that has already run. The new analysis stays in that browser tab and is not published. A widget that has never run is not run by auto-refresh.
 
 ## Outdated warning
 
-When the dashboard's control values, SQL parameters, or charts differ from the state the analysis ran against, a warning icon appears beside the leaf; on a published dashboard, it shows with the leaf when you hover the widget. Its tooltip reads _This analysis may not reflect the current filters, parameters, or charts. Refresh to update it._ The analysis stays on screen; click **Refresh** to run it against the dashboard as it is now.
+When the dashboard's control values, SQL parameters, or charts differ from the state the analysis ran against, a warning icon appears beside the freshness indicator; on a published dashboard, it shows with the indicator when you hover the widget. Its tooltip reads _This analysis may not reflect the current filters, parameters, or charts. Refresh to update it._ The analysis stays on screen; click **Refresh** to run it against the dashboard as it is now.
 
 ## Choosing the agent
 

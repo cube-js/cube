@@ -301,7 +301,7 @@ also carries [`autoRefresh`](#auto-refresh-link).
 
 Auto-refresh keeps a published dashboard current while it is open, for example on
 a wall display: every few minutes it refreshes the whole dashboard, as
-**Refresh all charts** on the dashboard's [freshness](#data-freshness) leaf
+**Refresh all charts** on the dashboard's [freshness indicator](#data-freshness)
 does, and also re-runs every [Analysis widget][ref-analysis] that has already
 run. It runs only in a browser tab that has the dashboard open. [Refreshes,
 deliveries and alerts][ref-scheduled-refreshes] run on Cube's servers whether
@@ -344,7 +344,7 @@ While auto-refresh runs:
 
 - The interval counts from the end of the last refresh of the whole dashboard,
   including one started with **Refresh all charts** on the dashboard's
-  freshness leaf. Refreshing a single chart doesn't restart it. A refresh still
+  freshness indicator. Refreshing a single chart doesn't restart it. A refresh still
   running when the next one comes due is never doubled: the interval starts
   again when it ends.
 - Your control selections, cross-filters and open tabs are kept, and every
@@ -394,7 +394,7 @@ in its iframe `src`.
 
 ## Data freshness
 
-Each widget shows a [freshness](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance) leaf indicating how recently its data was refreshed. The dashboard's own leaf reflects its least-recently-refreshed widget, so you can see at a glance whether everything on the dashboard is up to date.
+Each widget shows a [freshness indicator](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance), a refresh icon whose color shows how recently its data was refreshed. The dashboard's own indicator reflects its least-recently-refreshed widget, so you can see at a glance whether everything on the dashboard is up to date.
 
 <iframe
   width="100%"
