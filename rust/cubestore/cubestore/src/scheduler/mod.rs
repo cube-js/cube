@@ -1605,22 +1605,29 @@ impl SchedulerImpl {
             // Dropped meanwhile.
             Err(_) => return Ok(()),
         };
-        if table.get_row().is_ready()
-            || table.get_row().is_streaming()
+        let ready = table.get_row().is_ready();
+        if table.get_row().is_streaming()
             || multi_part.is_some()
             || !partition.get_row().is_active()
-            || table_imports_pending(self.meta_store.as_ref(), &table).await?
+            || !ready && table_imports_pending(self.meta_store.as_ref(), &table).await?
         {
             return Ok(());
         }
         // Compaction skips in-memory chunks, so rescheduling for them alone would loop.
-        if self
+        if !self
             .meta_store
             .get_chunks_by_partition(partition_id, false)
             .await?
             .iter()
             .any(|c| !c.get_row().in_memory())
         {
+            return Ok(());
+        }
+        if ready {
+            // A build under the row cap can leave chunks behind once the table is ready. Their
+            // chunk events fired while compaction was still deferred, so check them again here.
+            self.schedule_compaction_if_needed(&partition).await?;
+        } else {
             self.schedule_partition_to_compact(&partition).await?;
         }
         Ok(())
@@ -2047,7 +2054,21 @@ mod tests {
         assert!(
             compaction_after_racing_last_import(
                 "deferred_build_survives_compaction_racing_last_import",
+                false,
                 false
+            )
+            .await
+        );
+    }
+
+    // A build under the row cap can leave chunks behind after the table turns ready.
+    #[tokio::test]
+    async fn deferred_build_compacts_leftover_chunks_of_ready_table() {
+        assert!(
+            compaction_after_racing_last_import(
+                "deferred_build_compacts_leftover_chunks_of_ready_table",
+                false,
+                true
             )
             .await
         );
@@ -2057,14 +2078,22 @@ mod tests {
     #[tokio::test]
     async fn deferred_build_ignores_in_memory_chunks() {
         assert!(
-            !compaction_after_racing_last_import("deferred_build_ignores_in_memory_chunks", true)
-                .await
+            !compaction_after_racing_last_import(
+                "deferred_build_ignores_in_memory_chunks",
+                true,
+                false
+            )
+            .await
         );
     }
 
     // Whether a compaction is scheduled after the last import ends while a compaction that saw
     // it running is still in flight.
-    async fn compaction_after_racing_last_import(name: &str, in_memory_chunk: bool) -> bool {
+    async fn compaction_after_racing_last_import(
+        name: &str,
+        in_memory_chunk: bool,
+        ready_before_compaction_ends: bool,
+    ) -> bool {
         use crate::metastore::{Column, ColumnType};
         let config = Config::test(name).update_config(|mut c| {
             c.compaction_readiness_chunks_threshold = Some(1);
@@ -2106,7 +2135,7 @@ mod tests {
             .unwrap()[0]
             .get_id();
         let chunk = meta_store
-            .create_chunk(partition, 10, None, None, in_memory_chunk)
+            .create_chunk(partition, 20, None, None, in_memory_chunk)
             .await
             .unwrap();
         meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
@@ -2136,6 +2165,9 @@ mod tests {
             .process_event(MetaStoreEvent::DeleteJob(import))
             .await
             .unwrap();
+        if ready_before_compaction_ends {
+            meta_store.table_ready(table.get_id(), true).await.unwrap();
+        }
         let compaction = meta_store.delete_job(compaction.get_id()).await.unwrap();
         scheduler
             .process_event(MetaStoreEvent::DeleteJob(compaction))
