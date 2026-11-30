@@ -241,6 +241,8 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions',
   'GET /api/v1/deployments/{deploymentId}/automation-triggers',
   'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
+  'PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check',
+  'GET /api/v1/deployments/{deploymentId}/automation-capabilities',
   // Change requests are what automation runs propose: preview with the rest of automations.
   'GET /api/v1/deployments/{deploymentId}/change-requests',
   'GET /api/v1/deployments/{deploymentId}/change-requests/count',
