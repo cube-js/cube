@@ -550,7 +550,7 @@ data behind it.
 />
 
 - **Freshness** — the icon's color shifts as the data ages, so you can tell fresh from stale results at a glance. Hover over it to see the last refresh time, for example "Refreshed 5 minutes ago". If the refresh time can't be determined, the icon turns gray and reads "Data age unknown". If the query failed, it turns red, shows an alert mark, and reads "Query failed".
-- **Provenance** — when you have access to [Query History](/admin/monitoring/query-history), the tooltip also says where the result came from: "Served from a pre-aggregation" (with a lightning-bolt icon) when it came from a [pre-aggregation](/docs/pre-aggregations), "Served from cache", or "Queried your database directly".
+- **Provenance** — when you have access to [Query History](/admin/monitoring/query-history), the tooltip also says where the result came from: "Served from a pre-aggregation" when it came from a [pre-aggregation](/docs/pre-aggregations), "Served from cache", or "Queried your database directly". The first two carry a lightning-bolt icon.
 - **Actions** — click the icon to open its menu. **Refresh** runs the query again for the freshest data. When you have access to Query History, **Open in Query History** opens the underlying request for that result.
 
 Where a result can't be refreshed, for example on an embedded dashboard, the icon
