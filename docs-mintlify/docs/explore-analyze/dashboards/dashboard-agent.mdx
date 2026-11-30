@@ -181,8 +181,10 @@ How it works and what to expect:
 
 This works the same way on both published dashboards and
 [embedded][ref-embedding] dashboards, except your own presets, which only
-published dashboards have, and promoting the controls you added, which an
-embedded dashboard doesn't offer.
+published dashboards have, and promoting the controls you added, which a
+dashboard embedded on its own doesn't offer. In [Creator
+Mode][ref-creator-mode], the agent promotes them wherever **Promote to
+dashboard** shows.
 
 ### Your own presets {#your-own-presets}
 
@@ -252,7 +254,10 @@ controls — depends on your access to the dashboard's
   allowFullScreen
 />
 
-The agent on an [embedded][ref-embedding] dashboard is always read-only.
+The agent on an [embedded][ref-embedding] dashboard is read-only: it can't
+edit or duplicate the dashboard. In [Creator Mode][ref-creator-mode], it can
+still [promote the controls you added](#promoting-the-controls-you-added)
+wherever **Promote to dashboard** shows.
 
 ## Attachments
 
@@ -339,6 +344,7 @@ read-only.
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls
 [ref-embedding]: /embedding/iframe/dashboards
+[ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-multi-agent]: /admin/ai/multi-agent
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
