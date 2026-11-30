@@ -863,7 +863,6 @@ export class DataSchemaCompiler {
             { cubeNames: [], cubeSymbols: {}, transpilerNames: [], contextSymbols: {}, compilerId: this.compilerId, stage: 0 }
           ).then(() => undefined);
         } else if (this.workerPool) {
-          // Otherwise its worker threads outlive the failed compile
           this.workerPool.terminate();
           this.workerPool = null;
         }
