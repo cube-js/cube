@@ -1,4 +1,4 @@
-import type { DataSchemaCompiler } from '../compiler/DataSchemaCompiler';
+import type { DataSchemaCompiler } from '../compiler/AbstractDataSchemaCompiler';
 
 export abstract class AbstractExtension {
   protected constructor(

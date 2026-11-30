@@ -5,7 +5,7 @@ import { LRUCache } from 'lru-cache';
 import vm from 'vm';
 
 import { CubeValidator } from './CubeValidator';
-import { DataSchemaCompiler } from './DataSchemaCompiler';
+import { DataSchemaCompiler } from './AbstractDataSchemaCompiler';
 import {
   CubeCheckDuplicatePropTranspiler,
   CubePropContextTranspiler,

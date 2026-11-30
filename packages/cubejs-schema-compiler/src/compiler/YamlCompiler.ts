@@ -18,7 +18,7 @@ import { PythonParser, transpileSimpleFString } from '../parser/PythonParser';
 import { nonStringFields } from './CubeValidator';
 import { ErrorReporter } from './ErrorReporter';
 import { camelizeCube } from './utils';
-import { CompileContext } from './DataSchemaCompiler';
+import { CompileContext } from './AbstractDataSchemaCompiler';
 
 type EscapeStateStack = {
   inFormattedStr?: boolean;
