@@ -1,0 +1,51 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+[package]
+name = "arrow-integration-testing"
+description = "Binaries used in the Arrow integration tests (NOT PUBLISHED TO crates.io)"
+version = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+publish = false
+rust-version = { workspace = true }
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[features]
+logging = ["tracing-subscriber"]
+
+[dependencies]
+arrow = { path = "../arrow", default-features = false, features = ["test_utils", "ipc", "ipc_compression", "json", "ffi"] }
+arrow-data = { workspace = true }
+arrow-flight = { path = "../arrow-flight", default-features = false }
+arrow-integration-test = { path = "../arrow-integration-test", default-features = false }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "error-context", "usage"] }
+futures = { version = "0.3", default-features = false }
+prost = { version = "0.14.1", default-features = false }
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+tokio = { version = "1.0", default-features = false, features = [ "rt-multi-thread"] }
+tonic = { version = "0.14.1", default-features = false }
+tracing-subscriber = { version = "0.3.1", default-features = false, features = ["fmt"], optional = true }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+arrow-buffer = { path = "../arrow-buffer", default-features = false }
+tempfile = { version = "3", default-features = false }
