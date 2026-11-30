@@ -749,6 +749,15 @@ references one of these. These measures stay queryable in Cube. For a `time_shif
 can compute the prior period in Databricks with a window function, such as `LAG`, over `MEASURE()`
 results.
 
+A member hidden on its cube, with [`public: false`](/reference/data-modeling/measures#public) or
+the deprecated `visible: false` or `shown: false`, is withheld too. A Metric View has no hidden
+members, so Preview doesn't publish one, even though a view that lists it in `includes` makes it
+[queryable in Cube](/reference/data-modeling/view#includes-and-excludes). To publish the member,
+make it public on its cube. A view with `includes: "*"` leaves such members out of the Metric
+View without a warning. A hidden member that the view includes under a
+[`prefix`](/reference/data-modeling/view#prefix) or an [`alias`](/reference/data-modeling/view#alias)
+can't be withheld, and blocks the view as [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public).
+
 A view that includes measures and has every one withheld, or has none of its members left, is
 blocked instead, as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
@@ -768,6 +777,7 @@ member and its code:
 - `JOIN_PATH_UNSUPPORTED`: a member of an entry that starts at a second root cube, or one that
   reads its cubes.
 - `SEGMENT_UNSUPPORTED`: a segment.
+- `MEMBER_NOT_PUBLIC`: a member hidden on its cube.
 
 In a sync run, `withheldMembers` lists only the members, as `cube.member`.
 
@@ -844,7 +854,8 @@ Each issue in **Preview** names its code, the view, cube or member it applies to
 the change that fixes it. An issue whose code starts with `CUBE_` has a **How to fix** link to its
 section below. Other codes come from the converters.
 
-Five of them name a member Preview can [withhold](#withheld-measures):
+Six codes name a member Preview can [withhold](#withheld-measures):
+[`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), and the converter codes
 `OSSIE_CUBE_FANOUT_UNSAFE_METRIC`, `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED`,
 `BRIDGE_JOIN_NOT_REPRESENTABLE`, `BRIDGE_JOIN_PATH_UNSUPPORTED`, and `BRIDGE_SEGMENT_UNSUPPORTED`.
 Preview withholds a view's members only when every blocking issue of the view is one of these. So
@@ -1401,6 +1412,62 @@ views:
 
 </CodeGroup>
 
+### `CUBE_MEMBER_NOT_PUBLIC` {#cube-member-not-public}
+
+The view includes a member hidden on its cube with `public: false`, or the deprecated
+`visible: false` or `shown: false`, and a Metric View has no hidden members. Preview
+[withholds](#withheld-measures) such a member by name, so this issue blocks the view when the
+view includes the member under a `prefix` or an `alias`: the published name matches no member of
+the cube. It also blocks when another issue blocks the view; fix that issue, and the member is
+withheld instead. Include the member without the prefix or alias, make it public on its cube, or
+leave it out of the view.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+          - name: cost_total
+            alias: total_cost
+```
+
+```yaml title="After"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+```
+
+</CodeGroup>
+
 ### `CUBE_PRIMARY_KEY_REQUIRED` {#cube-primary-key-required}
 
 A bare `type: count` measure counts rows of its cube, and the conversion needs the cube's primary
@@ -1451,6 +1518,8 @@ queryable in Cube. The member is one of these:
   behind such a join.
 - A member of an entry that starts at a second root cube, or a member that reads its cubes.
 - A segment.
+- A member hidden on its cube with `public: false`, or the deprecated `visible: false` or
+  `shown: false`.
 
 Apply the fix for its case under [Withheld members](#withheld-measures), or keep that member in
 Cube.
