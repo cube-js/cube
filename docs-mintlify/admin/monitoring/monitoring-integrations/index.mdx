@@ -98,6 +98,25 @@ next to your `cube.js` file. This file is used to keep sinks configuration. You
 have to commit this file to the main branch of your deployment for Vector
 configuration to take effect.
 
+### Sink options
+
+Each sink in `vector.toml` is passed to Vector as you write it, so any option
+listed in [Vector's reference][vector-docs-sinks] for that sink type works:
+encoding codecs, `compression`, batching, buffering, and so on. Deployments run
+Vector 0.56; options added in later Vector releases are not available yet.
+
+Cube handles only a few options itself:
+
+- `inputs` takes the Cube input names listed in [inputs for
+  logs](#inputs-for-logs) and [inputs for metrics](#inputs-for-metrics),
+  not names of Vector components.
+- The `cubestore`, `cubejs_server`, and `metrics` tables of a sink filter the
+  records that reach it, e.g. by [Cube Store log level](#inputs-for-logs).
+  Cube removes them before passing the sink to Vector.
+- `credentials_base64` is specific to Cube, see [credentials
+  files](#credentials-files).
+- On a `prometheus_exporter` sink, Cube sets `address` and `auth`.
+
 ### Environment variables
 
 You can use environment variables prefixed with `CUBE_CLOUD_MONITORING_` to
@@ -465,6 +484,11 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
+The format of exported records is set by the sink, like for any other input
+(see [sink options](#sink-options)). For example, a sink writing to object
+storage can use any of its Vector codecs and compression algorithms, or write
+Parquet files instead of JSON; see [Integration with Amazon S3][ref-s3-file-format].
+
 Exported data includes the following fields:
 
 | Field | Description |
@@ -483,6 +507,7 @@ Exported data includes the following fields:
 | `end_time_unix_ms` | End time of the execution, Unix timestamp in milliseconds. |
 | `api_response_duration_ms` | Duration of the execution in milliseconds. |
 | `cache_type` | [Cache type][ref-cache-type]: `no_cache`, `pre_aggregations_in_cube_store`, etc. |
+| `request_source` | Source of the request, the same values as the `request_source` label on [exported metrics](#labels-on-exported-metrics), e.g. `ai-engineer` for AI features. `NULL` if the request carries no source. |
 
 Unlike other logs, Query History records don't carry the
 [fields listed above](#fields-in-exported-logs), except for `origin`. On sinks of
@@ -639,5 +664,6 @@ is set to `error` for failed turns and `info` for others.
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-evals]: /admin/ai/evals
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs
+[ref-s3-file-format]: /admin/monitoring/monitoring-integrations/s3#file-format
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
