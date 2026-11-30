@@ -663,9 +663,7 @@ calculated measures, and many-to-one and one-to-one joins. Beyond that:
 - **Dimensions:** a dimension can read a cube joined through many-to-one or one-to-one joins, such
   as `sql: "{users.name}"` on `orders`, a `{users}.name` column, or `coalesce({users.score}, 0)`.
   It is published through its join path, as `users.name`, or `a.b.column` for nested joins.
-  A dimension whose SQL has a subquery or a lambda, such as
-  `(SELECT count(*) FROM main.crm.entitlements e WHERE e.account_id = {CUBE}.id)`, is published
-  when it reads only its own cube: it is computed as a column of that cube's Metric View source
+  A dimension whose SQL has a subquery or a lambda is published when it reads only its own cube
   (see [References and subqueries in SQL](#references-and-subqueries-in-sql)).
 - **Measures:** a measure can read a joined cube through a join path from its own cube, such as
   `{CUBE.users.tier}` on `orders`, and is published with that cube joined along the path. Measure
