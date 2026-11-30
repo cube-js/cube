@@ -1,0 +1,317 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+[package]
+name = "datafusion"
+description = "DataFusion is an in-memory query engine that uses Apache Arrow as the memory model"
+keywords = ["arrow", "query", "sql"]
+include = ["benches/*.rs", "src/**/*.md", "src/**/*.rs", "Cargo.toml", "LICENSE.txt", "NOTICE.txt"]
+readme = "../../README.md"
+version = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+repository = { workspace = true }
+license = { workspace = true }
+authors = { workspace = true }
+rust-version = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+
+# Note: add additional linter rules in lib.rs.
+# Rust does not support workspace + new linter rules in subcrates yet
+# https://github.com/rust-lang/cargo/issues/13157
+[lints]
+workspace = true
+
+[features]
+nested_expressions = ["datafusion-functions-nested"]
+# This feature is deprecated. Use the `nested_expressions` feature instead.
+array_expressions = ["nested_expressions"]
+# Used to enable the avro format
+avro = ["datafusion-datasource-avro"]
+backtrace = ["datafusion-common/backtrace"]
+compression = [
+    "liblzma",
+    "bzip2",
+    "flate2",
+    "zstd",
+    "datafusion-datasource-arrow/compression",
+    "datafusion-datasource/compression",
+]
+crypto_expressions = ["datafusion-functions/crypto_expressions"]
+datetime_expressions = ["datafusion-functions/datetime_expressions"]
+default = [
+    "nested_expressions",
+    "crypto_expressions",
+    "datetime_expressions",
+    "encoding_expressions",
+    "regex_expressions",
+    "string_expressions",
+    "unicode_expressions",
+    "compression",
+    "parquet",
+    "recursive_protection",
+    "sql",
+]
+encoding_expressions = ["datafusion-functions/encoding_expressions"]
+# Used for testing ONLY: causes all values to hash to the same value (test for collisions)
+force_hash_collisions = ["datafusion-physical-plan/force_hash_collisions", "datafusion-common/force_hash_collisions"]
+math_expressions = ["datafusion-functions/math_expressions"]
+parquet = ["datafusion-common/parquet", "dep:parquet", "datafusion-datasource-parquet"]
+parquet_encryption = [
+    "parquet",
+    "parquet/encryption",
+    "datafusion-common/parquet_encryption",
+    "datafusion-datasource-parquet/parquet_encryption",
+]
+regex_expressions = [
+    "datafusion-functions/regex_expressions",
+]
+recursive_protection = [
+    "datafusion-common/recursive_protection",
+    "datafusion-expr/recursive_protection",
+    "datafusion-optimizer/recursive_protection",
+    "datafusion-physical-optimizer/recursive_protection",
+    "datafusion-physical-expr/recursive_protection",
+    "datafusion-sql?/recursive_protection",
+    "sqlparser?/recursive-protection",
+]
+serde = [
+    "dep:serde",
+    # Enable `#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]`
+    # statements in `arrow-schema` crate
+    "arrow-schema/serde",
+]
+sql = [
+    "datafusion-common/sql",
+    "datafusion-functions-nested?/sql",
+    "datafusion-sql",
+    "sqlparser",
+]
+string_expressions = ["datafusion-functions/string_expressions"]
+unicode_expressions = [
+    "datafusion-sql?/unicode_expressions",
+    "datafusion-functions/unicode_expressions",
+]
+extended_tests = []
+
+[dependencies]
+arrow = { workspace = true }
+arrow-schema = { workspace = true, features = ["canonical_extension_types"] }
+async-trait = { workspace = true }
+bzip2 = { workspace = true, optional = true }
+chrono = { workspace = true }
+datafusion-catalog = { workspace = true }
+datafusion-catalog-listing = { workspace = true }
+datafusion-common = { workspace = true, features = ["object_store"] }
+datafusion-common-runtime = { workspace = true }
+datafusion-datasource = { workspace = true }
+datafusion-datasource-arrow = { workspace = true }
+datafusion-datasource-avro = { workspace = true, optional = true }
+datafusion-datasource-csv = { workspace = true }
+datafusion-datasource-json = { workspace = true }
+datafusion-datasource-parquet = { workspace = true, optional = true }
+datafusion-execution = { workspace = true }
+datafusion-expr = { workspace = true, default-features = false }
+datafusion-expr-common = { workspace = true }
+datafusion-functions = { workspace = true }
+datafusion-functions-aggregate = { workspace = true }
+datafusion-functions-nested = { workspace = true, default-features = false, optional = true }
+datafusion-functions-table = { workspace = true }
+datafusion-functions-window = { workspace = true }
+datafusion-optimizer = { workspace = true }
+datafusion-physical-expr = { workspace = true }
+datafusion-physical-expr-adapter = { workspace = true }
+datafusion-physical-expr-common = { workspace = true }
+datafusion-physical-optimizer = { workspace = true }
+datafusion-physical-plan = { workspace = true }
+datafusion-session = { workspace = true }
+datafusion-sql = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+futures = { workspace = true }
+indexmap = { workspace = true }
+itertools = { workspace = true }
+liblzma = { workspace = true, optional = true }
+log = { workspace = true }
+object_store = { workspace = true }
+parking_lot = { workspace = true }
+parquet = { workspace = true, optional = true, default-features = true }
+serde = { version = "1.0", default-features = false, features = ["derive"], optional = true }
+sqlparser = { workspace = true, optional = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4", "js"] }
+zstd = { workspace = true, optional = true }
+tracing = { workspace = true }
+tracing-futures = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+criterion = { workspace = true, features = ["async_tokio", "async_futures"] }
+ctor = { workspace = true }
+dashmap = "6.2.1"
+datafusion-doc = { workspace = true }
+datafusion-functions-window-common = { workspace = true }
+datafusion-macros = { workspace = true }
+datafusion-physical-optimizer = { workspace = true }
+doc-comment = { workspace = true }
+bytes = { workspace = true }
+env_logger = { workspace = true }
+glob = { workspace = true }
+insta = { workspace = true }
+half = { workspace = true }
+rand = { workspace = true, features = ["small_rng"] }
+rand_distr = "0.5"
+recursive = { workspace = true }
+regex = { workspace = true }
+rstest = { workspace = true }
+serde_json = { workspace = true }
+sysinfo = "0.39.3"
+test-utils = { path = "../../test-utils" }
+tokio = { workspace = true, features = ["rt-multi-thread", "parking_lot", "fs"] }
+
+[package.metadata.cargo-machete]
+ignored = ["datafusion-doc", "datafusion-macros", "dashmap"]
+
+[target.'cfg(not(target_os = "windows"))'.dev-dependencies]
+nix = { version = "0.31.3", features = ["fs"] }
+
+[[bench]]
+harness = false
+name = "aggregate_query_sql"
+
+[[bench]]
+harness = false
+name = "csv_load"
+
+[[bench]]
+harness = false
+name = "distinct_query_sql"
+
+[[bench]]
+harness = false
+name = "push_down_filter"
+
+[[bench]]
+harness = false
+name = "sort_limit_query_sql"
+
+[[bench]]
+harness = false
+name = "math_query_sql"
+
+[[bench]]
+harness = false
+name = "filter_query_sql"
+
+[[bench]]
+harness = false
+name = "struct_query_sql"
+
+[[bench]]
+harness = false
+name = "window_query_sql"
+
+[[bench]]
+harness = false
+name = "topk_repartition"
+
+[[bench]]
+harness = false
+name = "scalar"
+
+[[bench]]
+harness = false
+name = "physical_plan"
+
+[[bench]]
+harness = false
+name = "parquet_query_sql"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "parquet_struct_query"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "parquet_nested_schema_pruning"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "parquet_struct_projection"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "parquet_struct_shared_prefix_pushdown"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "cse_projection_pushdown"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "range_and_generate_series"
+
+[[bench]]
+harness = false
+name = "sql_planner"
+
+[[bench]]
+harness = false
+name = "sql_planner_extended"
+
+[[bench]]
+harness = false
+name = "sql_query_with_io"
+
+[[bench]]
+harness = false
+name = "sort"
+
+[[bench]]
+harness = false
+name = "topk_aggregate"
+
+[[bench]]
+harness = false
+name = "map_query_sql"
+required-features = ["nested_expressions"]
+
+[[bench]]
+harness = false
+name = "dataframe"
+
+[[bench]]
+harness = false
+name = "spm"
+
+[[bench]]
+harness = false
+name = "preserve_file_partitioning"
+required-features = ["parquet"]
+
+[[bench]]
+harness = false
+name = "reset_plan_states"
