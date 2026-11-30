@@ -1,7 +1,10 @@
 use crate::{
     compile::{
         engine::{
-            df::scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            df::{
+                optimizers::utils::split_predicates,
+                scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            },
             udf::{MEASURE_UDAF_NAME, PATCH_MEASURE_UDAF_NAME},
         },
         rewrite::{
@@ -2386,7 +2389,15 @@ impl WrappedSelectNode {
 
         let (filter, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.filter_expr.clone(), &input_schema),
+            Self::rewrite_int_divisions(
+                // One segment per conjunct lets the planner match each one to its members
+                if push_to_cube_context.is_some() {
+                    self.filter_expr.iter().flat_map(split_predicates).collect()
+                } else {
+                    self.filter_expr.clone()
+                },
+                &input_schema,
+            ),
             sql,
             generator.clone(),
             column_remapping,
