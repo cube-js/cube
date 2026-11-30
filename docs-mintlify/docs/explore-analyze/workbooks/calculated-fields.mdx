@@ -296,7 +296,7 @@ first. When the end date is earlier than the start date, the value is negative,
 and when either date is empty, the value is empty.
 
 The generated field is a regular calculated field, with no **Edit duration…**
-action: to switch the unit, [edit its SQL expression](#editing-a-calculated-field).
+action: to switch the unit, [edit its expression](#editing-a-calculated-field).
 Like any calculated dimension, you can [promote][ref-promote] it to a workbook field.
 
 <Warning>
@@ -406,8 +406,10 @@ cursor.
 </Frame>
 
 Completion and the list cover only what a calculated field can use: they offer
-no statement keywords such as `SELECT` or `INSERT`, and no window functions. In a read-only report, the dialog shows the expression without
-**Insert function**, and you cannot change it.
+no statement keywords such as `SELECT` or `INSERT`, and no window functions.
+
+In a read-only report, the dialog shows the expression without **Insert
+function**, and you cannot change it.
 
 ### Editing a calculated field
 
