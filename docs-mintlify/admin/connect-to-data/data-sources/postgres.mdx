@@ -40,9 +40,10 @@ Paste it into **Hostname**. When you leave the field, Cube fills in
 **Hostname**, **Port**, **Database**, **Username**, **Password**, and **SSL**
 from it and shows "We filled in the other fields from the connection string."
 Pressing Enter in **Hostname** does the same, then tests the connection.
-`sslmode=require`, `sslmode=verify-ca`, and `sslmode=verify-full` turn **SSL**
-on; `sslmode=disable` turns it off. Only the PostgreSQL form splits a
-connection string; the MySQL form and the other data source forms don't.
+`sslmode=require`, `sslmode=verify-ca`, `sslmode=verify-full`, and `ssl=true`
+turn **SSL** on, and `sslmode=disable` turns it off. Otherwise, **SSL** stays
+as it was. Other data source forms, including MySQL, don't split a connection
+string.
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/postgres/connection-string-filled.png" alt="PostgreSQL form after pasting a connection string into Hostname: Hostname, Port, Database, Username, and Password filled in, SSL checked, and the hint under Hostname" />
