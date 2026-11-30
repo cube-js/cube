@@ -72,7 +72,9 @@ export class NativeDataSchemaCompiler extends AbstractDataSchemaCompiler {
 
     super(repository, options);
 
-    this.transpilerNames = options.transpilerNames || transpilerNames;
+    this.transpilerNames = options.transpilers
+      ? options.transpilers.map(t => t.constructor.name)
+      : transpilerNames;
   }
 
   protected startTranspiler(): void {

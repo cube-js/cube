@@ -15,6 +15,7 @@ import { ErrorReporter, ErrorReporterOptions, SyntaxErrorInterface } from './Err
 import { CubeDefinition, CubeSymbols } from './CubeSymbols';
 import { ViewCompilationGate } from './ViewCompilationGate';
 import { memoCallSiteOf } from './transpilers/memoCallSite';
+import type { TranspilerInterface } from './transpilers/transpiler.interface';
 import type { CompilerInterface } from './PrepareCompiler';
 import type { JinjaTemplateRenderer } from './JinjaTemplateRenderer';
 import { CubeDictionary } from './CubeDictionary';
@@ -251,9 +252,10 @@ export type DataSchemaCompilerOptions = {
   viewGroupCompilers?: CompilerInterface[];
   metaCompilers?: CompilerInterface[];
   /**
-   * Names the transpilation backend looks its transpilers up by, instead of the compiler's own list
+   * Replaces the compiler's own list. Only the class names are read: the transpilation backend
+   * looks its transpilers up by them.
    */
-  transpilerNames?: string[];
+  transpilers?: TranspilerInterface[];
   allowJsDuplicatePropsInSchema?: boolean;
   viewCompilers?: CompilerInterface[];
   viewCompilationGate: ViewCompilationGate;

@@ -43,7 +43,9 @@ export class PlainDataSchemaCompiler extends AbstractDataSchemaCompiler {
 
     super(repository, options);
 
-    this.transpilerNames = options.transpilerNames || transpilers.map(t => t.name);
+    this.transpilerNames = options.transpilers
+      ? options.transpilers.map(t => t.constructor.name)
+      : transpilers.map(t => t.name);
   }
 
   protected startTranspiler(): void {
