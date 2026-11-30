@@ -106,7 +106,7 @@ const createDataSchemaCompiler = (repo: SchemaFileRepository, options: DataSchem
     return new NativeDataSchemaCompiler(repo, options);
   }
 
-  // Required on demand: the Babel compiler starts worker threads and isn't needed with native transpilation
+  // Required on demand: it imports Babel and workerpool, which the native path must not load
   // eslint-disable-next-line global-require,@typescript-eslint/no-require-imports
   const { PlainDataSchemaCompiler } = require('./PlainDataSchemaCompiler') as typeof import('./PlainDataSchemaCompiler');
 
