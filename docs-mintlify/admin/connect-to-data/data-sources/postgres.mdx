@@ -42,8 +42,9 @@ from it and shows "We filled in the other fields from the connection string."
 Pressing Enter in **Hostname** does the same, then tests the connection.
 `sslmode=require`, `sslmode=verify-ca`, `sslmode=verify-full`, and `ssl=true`
 turn **SSL** on, and `sslmode=disable` turns it off. Otherwise, **SSL** stays
-as it was. Other data source forms, including MySQL, don't split a connection
-string.
+as it was. Heroku connection strings don't include `sslmode`, and Heroku
+requires SSL, so check **SSL** yourself. Other data source forms, including
+MySQL, don't split a connection string.
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/postgres/connection-string-filled.png" alt="PostgreSQL form after pasting a connection string into Hostname: Hostname, Port, Database, Username, and Password filled in, SSL checked, and the hint under Hostname" />
