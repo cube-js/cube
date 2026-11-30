@@ -7,6 +7,7 @@ import workerpool from 'workerpool';
 import { prepareJsCompiler } from './PrepareCompiler';
 import { ImportExportTranspiler, MemoKeyTranspiler } from '../../src/compiler/transpilers';
 import { ErrorReporter } from '../../src/compiler/ErrorReporter';
+import * as TranspilerWorkerPool from '../../src/compiler/transpilers/TranspilerWorkerPool';
 import { PostgresQuery } from '../../src';
 
 describe('Transpilers', () => {
@@ -126,21 +127,22 @@ describe('Transpilers', () => {
       })
     `;
 
-    // Pools the compiler creates answer transpileJsBulk with `bulk`; other calls reach the worker
+    // The pool the compiler acquires answers transpileJsBulk with `bulk`; other calls reach the worker.
+    // The pool is shared across compiles, so its exec is a spy that restoreAllMocks puts back.
     const stubBulk = (bulk: (files: unknown[]) => Promise<unknown>) => {
       const calls: number[] = [];
-      const { pool } = workerpool;
-      jest.spyOn(workerpool, 'pool').mockImplementation((...args: Parameters<typeof pool>) => {
-        const p = pool(...args);
-        const { exec } = p;
-        p.exec = ((method: string, params: any[]) => {
+      const acquire = TranspilerWorkerPool.acquireTranspilerPool;
+      jest.spyOn(TranspilerWorkerPool, 'acquireTranspilerPool').mockImplementation((maxWorkers) => {
+        const p = acquire(maxWorkers);
+        const exec = p.exec.bind(p);
+        jest.spyOn(p, 'exec').mockImplementation(((method: string, params: any[]) => {
           if (method !== 'transpileJsBulk') {
-            return exec.call(p, method, params);
+            return exec(method, params);
           }
 
           calls.push(params[0].files.length);
           return bulk(params[0].files);
-        }) as typeof p.exec;
+        }) as typeof p.exec);
         return p;
       });
 

@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import syntaxCheck from 'syntax-error';
 import R from 'ramda';
-import workerpool from 'workerpool';
+import type workerpool from 'workerpool';
 import { LRUCache } from 'lru-cache';
 
 import { FileContent, getEnv, isNativeSupported, SchemaFileRepository } from '@cubejs-backend/shared';
@@ -17,6 +17,7 @@ import { ErrorReporter, ErrorReporterOptions, SyntaxErrorInterface } from './Err
 import { CONTEXT_SYMBOLS, CubeDefinition, CubeSymbols } from './CubeSymbols';
 import { ViewCompilationGate } from './ViewCompilationGate';
 import { MemoKeyTranspiler, TranspilerInterface } from './transpilers';
+import { acquireTranspilerPool, releaseTranspilerPool } from './transpilers/TranspilerWorkerPool';
 import { CompilerInterface } from './PrepareCompiler';
 import { YamlCompiler } from './YamlCompiler';
 import { CubeDictionary } from './CubeDictionary';
@@ -512,14 +513,6 @@ export class DataSchemaCompiler {
     const transpilationNativeThreadsCount = getThreadsCount();
     const { compilerId } = this;
 
-    if (!transpilationNative) {
-      const wc = getEnv('transpilationWorkerThreadsCount');
-      this.workerPool = workerpool.pool(
-        path.join(__dirname, 'transpilers/transpiler_worker'),
-        wc > 0 ? { maxWorkers: wc } : undefined,
-      );
-    }
-
     const transpilePhaseFirst = async (stage: CompileStage): Promise<FileContent[]> => {
       let cubeNames: string[] = [];
       let cubeSymbols: Record<string, Record<string, boolean>> = {};
@@ -862,9 +855,6 @@ export class DataSchemaCompiler {
             errorsReport,
             { cubeNames: [], cubeSymbols: {}, transpilerNames: [], contextSymbols: {}, compilerId: this.compilerId, stage: 0 }
           ).then(() => undefined);
-        } else if (this.workerPool) {
-          this.workerPool.terminate();
-          this.workerPool = null;
         }
 
         memoStage = -1;
@@ -881,7 +871,18 @@ export class DataSchemaCompiler {
 
   public compile() {
     if (!this.compilePromise) {
-      this.compilePromise = this.doCompile().then((res) => {
+      // Taken before doCompile's first await, so a compile that starts as soon as another
+      // finishes still finds the pool alive
+      if (!getEnv('transpilationNative')) {
+        this.workerPool = acquireTranspilerPool(getEnv('transpilationWorkerThreadsCount'));
+      }
+
+      this.compilePromise = this.doCompile().finally(() => {
+        if (this.workerPool) {
+          releaseTranspilerPool(this.workerPool);
+          this.workerPool = null;
+        }
+      }).then((res) => {
         if (!this.omitErrors) {
           this.throwIfAnyErrors();
         }

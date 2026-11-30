@@ -26,7 +26,6 @@ type TransferContent = {
 
 const cubeDictionary = new LightweightNodeCubeDictionary();
 const cubeSymbols = new LightweightSymbolResolver();
-const errorsReport = new ErrorReporter(null, []);
 const yamlCompiler = new YamlCompiler(cubeSymbols, cubeDictionary, new NativeInstance(), cubeSymbols);
 
 const transpilers: Record<string, TranspilerInterface> = {
@@ -38,10 +37,9 @@ const transpilers: Record<string, TranspilerInterface> = {
   IIFETranspiler: new IIFETranspiler(),
 };
 
-// The reporter accumulates across calls, so each file gets only the errors and warnings it added
+// A reporter per call: the pool outlives compiles, so a shared one would grow for the life of the process
 const transpileJs = (data: TransferContent) => {
-  const errorsBefore = errorsReport.getErrors().length;
-  const warningsBefore = errorsReport.getWarnings().length;
+  const errorsReport = new ErrorReporter(null, []);
 
   cubeDictionary.setCubeNames(data.cubeNames);
   cubeSymbols.setSymbols(data.cubeSymbols);
@@ -69,14 +67,13 @@ const transpileJs = (data: TransferContent) => {
 
   return {
     content,
-    errors: errorsReport.getErrors().slice(errorsBefore),
-    warnings: errorsReport.getWarnings().slice(warningsBefore)
+    errors: errorsReport.getErrors(),
+    warnings: errorsReport.getWarnings()
   };
 };
 
 const transpileYaml = (data: TransferContent) => {
-  const errorsBefore = errorsReport.getErrors().length;
-  const warningsBefore = errorsReport.getWarnings().length;
+  const errorsReport = new ErrorReporter(null, []);
 
   cubeDictionary.setCubeNames(data.cubeNames);
   cubeSymbols.setSymbols(data.cubeSymbols);
@@ -87,8 +84,8 @@ const transpileYaml = (data: TransferContent) => {
 
   return {
     content: transpiledFile?.content || '',
-    errors: errorsReport.getErrors().slice(errorsBefore),
-    warnings: errorsReport.getWarnings().slice(warningsBefore)
+    errors: errorsReport.getErrors(),
+    warnings: errorsReport.getWarnings()
   };
 };
 
