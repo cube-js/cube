@@ -697,13 +697,13 @@ view's members don't fit, Preview publishes the view without them, and they stay
 Cube:
 
 - **A join on a join path:** a `cubes` entry whose `join_path` crosses a `one_to_many` join, or a
-  join whose condition reads no column of the joined cube, such as `1 = 1` or
-  `{CUBE}.status = 'open'`. Preview drops the entry, withholding its members, and withholds every
+  join whose condition, or an `OR` branch of it, reads no column of the joined cube, such as
+  `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`. Preview drops the entry, withholding its members, and withholds every
   member of the view whose SQL reads a cube behind that join, such as a root-cube measure that
   reads the joined cube. The other members keep Cube's numbers, because Cube joins a cube only for
   a query that reads one of its members. For a `one_to_many` join, publish the withheld members
-  from a view rooted at the many-side cube. For a condition that reads no column of the joined
-  cube, add one, such as `{settings}.id = 1` for a single-row cube.
+  from a view rooted at the many-side cube. For a condition or branch that reads no column of the
+  joined cube, add one to it, such as `{settings}.id = 1` for a single-row cube.
 - **A second root cube:** a `cubes` entry whose `join_path` starts at another cube than the first
   entry's. Preview drops the entry, withholding its members, and withholds every member that reads
   its cubes. Start that `join_path` at the view's root cube, such as `deals.employees` instead of
@@ -713,13 +713,14 @@ Cube:
 
 A view's joins also include any joins that member SQL reaches, such as `{CUBE.users.country}`,
 including the SQL of a member the view doesn't list but one of its members references. A
-one-to-many join that member SQL reaches doesn't block the view, but it can withhold some of the
-view's measures, as described below. These still block the view:
+one-to-many join that member SQL reaches blocks the view only when a dimension reads a cube behind
+it; otherwise it can withhold some of the view's measures, as the paragraphs after this list
+describe. These block the view:
 
 - A `one_to_many` join that only member SQL reaches, when a dimension reads a cube behind it
   ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
-- A join whose condition reads no column of the joined cube, when only member SQL reaches it
-  ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
+- A join whose condition, or an `OR` branch of it, reads no column of the joined cube, when only
+  member SQL reaches it ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable)).
 - A cube that both a dropped entry and a kept one reach
   ([`CUBE_VIEW_JOIN_PATH_UNSUPPORTED`](#cube-view-join-path-unsupported)).
 
@@ -755,13 +756,13 @@ published, and a time dimension with custom `granularities` publishes without th
 the view complete.
 
 Preview lists each withheld member, with its reason, as a `CUBE_MEMBER_WITHHELD` warning and
-under **Measures not published**, which also lists withheld dimensions and segments. In the
+under **Members not published**. In the
 Preview result, each entry in `withheldMembers` names the member and its code:
 
 - `FANOUT_UNSAFE_METRIC`: a measure that would over-count.
 - `MULTI_STAGE_UNSUPPORTED`: a multi-stage or `rolling_window` measure.
-- `JOIN_NOT_REPRESENTABLE`: a member behind a `one_to_many` join or a join whose condition reads
-  no column of the joined cube.
+- `JOIN_NOT_REPRESENTABLE`: a member behind a `one_to_many` join or a join whose condition, or an
+  `OR` branch of it, reads no column of the joined cube.
 - `JOIN_PATH_UNSUPPORTED`: a member of an entry that starts at a second root cube, or one that
   reads its cubes.
 - `SEGMENT_UNSUPPORTED`: a segment.
@@ -770,7 +771,7 @@ In a sync run, `withheldMembers` lists only the members, as `cube.member`.
 
 A view with a withheld member is **still published without it**. That view may show
 **Created**, **Updated**, or **Unchanged**, and the run may show **Completed**, even though some
-members are missing in Databricks. Check **Measures not published** in Preview and beside each
+members are missing in Databricks. Check **Members not published** in Preview and beside each
 view in run history before treating a run as complete. Such a view counts toward the run's
 `incompleteViewCount`. There is no opt-in gate for incomplete publication yet.
 
@@ -834,8 +835,8 @@ Five of them name a member Preview can [withhold](#withheld-measures):
 `BRIDGE_JOIN_NOT_REPRESENTABLE`, `BRIDGE_JOIN_PATH_UNSUPPORTED`, and `BRIDGE_SEGMENT_UNSUPPORTED`.
 Preview withholds a view's members only when every blocking issue of the view is one of these. So
 when another issue also blocks the view, these show as blocking too: fix that issue, and the member
-is withheld instead. If one of them blocks a view on its own, leave the member it names out of the
-view.
+is withheld instead. A view that withholding would leave without its measures, or without any
+member, is blocked as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
 If any other converter code, such as `DBX_*` or `DATABRICKS_CONVERTER_WARNING`, blocks a view,
 contact the [Cube support team](/admin/account-billing/support).
@@ -1125,9 +1126,9 @@ A Metric View has one source and joins each cube once, along one path. The view 
 along two paths, has a cyclic path, or its members read a cube along a path its joins don't follow.
 Two paths to a cube can come from two of the view's own `join_path` entries, or from an entry
 Preview drops and one it keeps: a dropped entry crosses a `one_to_many` join or one whose
-condition reads no column of the joined cube, or starts at a second root cube (see
-[Withheld members](#withheld-measures)). When two of the view's entries reach one cube, keep one
-of the paths. When members reach a cube that several declared joins lead to, add an explicit
+condition, or an `OR` branch of it, reads no column of the joined cube, or starts at a second
+root cube (see [Withheld members](#withheld-measures)). When two of the view's entries reach one
+cube, keep one of the paths. When members reach a cube that several declared joins lead to, add an explicit
 `join_path` entry for it (`includes: []` is enough). An entry that starts at a second root cube
 doesn't block the view on its own: its members are withheld.
 
@@ -1165,18 +1166,18 @@ no such form, and the issue names the join:
 - A `one_to_many` join that a dimension reads through member SQL, such as `{line_items.sku}` on
   `orders`, when no `join_path` entry of the view crosses that join: leave the dimension out, or
   publish it from a view rooted at the many-side cube.
-- A join whose condition reads no column of the joined cube, such as `1 = 1` or
-  `{CUBE}.status = 'open'`, when the view reaches that cube only through member SQL: Cube keeps
-  every row it matches. Add a condition on a column of the joined cube, such as `{settings}.id = 1`
-  for a single-row cube, or leave the members that read that cube out of the view.
+- A join whose condition, or an `OR` branch of it, reads no column of the joined cube, such as
+  `1 = 1`, `{CUBE}.status = 'open'`, or `{CUBE}.id = {settings}.id OR 1 = 1`, when the view reaches
+  that cube only through member SQL: Cube keeps every row it matches. Add a condition on a column
+  of the joined cube to it, such as `{settings}.id = 1` for a single-row cube, or leave the members that read that cube out of the view.
 - A join condition that reads a measure, or a cube other than the two it joins, including a
   `table.column` whose table is neither (except a join nested as described under
   [What can be published](#what-can-be-published)), or a context variable such as
   `{SECURITY_CONTEXT…}`, which reads as another cube: rewrite the condition on columns of the two
   cubes.
 
-A `one_to_many` join, or a join whose condition reads no column of the joined cube, on a view's
-`join_path` doesn't block the view: the members behind it are
+A `one_to_many` join, or a join whose condition or one of its `OR` branches reads no column of
+the joined cube, on a view's `join_path` doesn't block the view: the members behind it are
 [withheld](#withheld-measures).
 
 <CodeGroup>
@@ -1235,6 +1236,9 @@ drop it from `includes`. A segment doesn't block the view: it is
 cubes:
   - name: stores
     dimensions:
+      - name: name
+        sql: name
+        type: string
       - name: location
         type: geo
         latitude:
@@ -1253,6 +1257,9 @@ views:
 cubes:
   - name: stores
     dimensions:
+      - name: name
+        sql: name
+        type: string
       - name: location
         type: geo
         latitude:
@@ -1400,8 +1407,9 @@ queryable in Cube. The member is one of these:
 
 - A measure that would over-count.
 - A measure with no Metric View form, such as a multi-stage, `rolling_window`, or ranking measure.
-- A member of an entry whose `join_path` crosses a `one_to_many` join, or a join whose condition
-  reads no column of the joined cube, or a member that reads a cube behind such a join.
+- A member of an entry whose `join_path` crosses a `one_to_many` join, or a join whose condition,
+  or an `OR` branch of it, reads no column of the joined cube, or a member that reads a cube
+  behind such a join.
 - A member of an entry that starts at a second root cube, or a member that reads its cubes.
 - A segment.
 
