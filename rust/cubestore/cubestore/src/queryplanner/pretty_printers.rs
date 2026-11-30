@@ -678,6 +678,10 @@ fn pp_phys_plan_indented(p: &dyn ExecutionPlan, indent: usize, o: &PPOptions, ou
             if o.show_filters {
                 *out += &format!(", predicate: {}", f.predicate())
             }
+            // DataFusion's limit pushdown folds a limit above a filter into the filter's fetch.
+            if let Some(fetch) = f.fetch() {
+                *out += &format!(", fetch: {}", fetch);
+            }
         } else if let Some(s) = a.downcast_ref::<SortExec>() {
             *out += "Sort";
 
