@@ -4,14 +4,18 @@ import { prepareJsCompiler } from './PrepareCompiler';
 
 describe('Transpiler worker pool', () => {
   let terminated: boolean[];
+  // Force-terminated after each test: a pool the compile leaks would keep Jest from exiting
+  let forceTerminates: (() => ReturnType<workerpool.Pool['terminate']>)[];
 
   beforeEach(() => {
     terminated = [];
+    forceTerminates = [];
     const createPool = workerpool.pool;
     jest.spyOn(workerpool, 'pool').mockImplementation((...args: Parameters<typeof workerpool.pool>) => {
       const pool = createPool(...args);
       const index = terminated.push(false) - 1;
       const terminate = pool.terminate.bind(pool);
+      forceTerminates.push(() => terminate(true));
       pool.terminate = (...terminateArgs: Parameters<typeof pool.terminate>) => {
         terminated[index] = true;
         return terminate(...terminateArgs);
@@ -20,8 +24,9 @@ describe('Transpiler worker pool', () => {
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     jest.restoreAllMocks();
+    await Promise.all(forceTerminates.map(forceTerminate => forceTerminate()));
   });
 
   it('is terminated after a successful compile', async () => {
