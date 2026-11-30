@@ -54,21 +54,36 @@ version.
 
 The revision history lists every published version alongside the current draft.
 Each row shows the version number, when it was published, by whom, and one line
-on what the version changed. Cube writes that line in each viewer's language. A
-few seconds after publishing, AI may replace it with a line that names the
-change inside a widget, written in the publisher's language. Older versions may
-have no line. Select a version to preview it, then **Restore** to make it your
-current draft — publish again to make it the live version. The history also
-lists the revisions of each [review][ref-reviews]: select one to preview it, or
-click its **Open review** button to open the review.
+on what the version changed: the widgets it added, updated or removed, a
+rearranged layout, a new title or description, and each dashboard setting it
+changed with its new value, for example
+`Added Revenue by month · Cross-filtering turned on`. The settings named this
+way are cross-filtering, auto-refresh, the time zone, the agent and the theme;
+a change to any other setting reads **Updated dashboard settings**. Cube writes
+that line in each viewer's language. A few seconds after publishing, AI may
+replace it with a line that names the change in more detail, such as the edit
+inside a widget, written in the publisher's language. Older versions may have
+no line, and an older version whose only change was a setting may read
+**Updated dashboard settings**.
+
+The current draft's row says, in the same words, what publishing the draft
+would change in the live version. While Cube works that out, or if it can't,
+the row reads **Unsaved changes**.
+
+Select a version to preview it, then **Restore** to make it your current draft —
+publish again to make it the live version. The history also lists the revisions
+of each [review][ref-reviews]: select one to preview it, or click its **Open
+review** button to open the review.
 
 ### What viewers see
 
 When someone opens a published dashboard, a version chip in the header shows the
 live version (e.g. `v3`). Opening it reveals when that version was published and
 a summary of what changed since the previous version — added, updated, or removed
-widgets — so viewers can see which version they're looking at and what changed in
-it. (The chip is in-app only; it doesn't appear on [embedded
+widgets, a rearranged layout, and each changed dashboard setting with its new
+value, such as `Auto-refresh turned on, every 10 minutes` — so viewers can see
+which version they're looking at and what changed in it. (The chip is in-app
+only; it doesn't appear on [embedded
 dashboards](/embedding/iframe/dashboards).)
 
 ## Live updates
