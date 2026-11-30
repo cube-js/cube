@@ -15,6 +15,7 @@ export const authMessageSchema = z.object({
 }).strict();
 
 // Legacy unsubscribe format, rewritten to the `unsubscribe` method so both formats share one code path
+// TODO: Remove once clients sending `{ unsubscribe: messageId }` (@cubejs-client/ws-transport) are out of support
 export const legacyUnsubscribeMessageSchema = z.object({
   unsubscribe: messageId,
 }).strict().transform(({ unsubscribe }) => ({
