@@ -769,7 +769,7 @@ On the published dashboard, the widget shows **Add control**. Click it for a men
 
 An added control works like the placed control of its type, so a filter narrows every chart on its semantic view, a time granularity switcher changes their granularity, and a field switcher swaps their member. Hover an added control to reveal its ⚙ menu, with **Edit control** and **Delete control**. **Delete control** removes the control and its value, and the charts go back to what they showed without it. Editing a control onto a different field, or a filter onto a different condition, drops the value it held.
 
-Each added control takes a quarter of the widget's width, but no less than 200 pixels, and the widget's whole width where two such cells don't fit on one line, as on a phone. The add button follows the last one. When they no longer fit on one line they wrap, and the widget grows by 2 rows for each new line, moving the widgets below it down by as much; removing controls shrinks it back. Adding or removing a control leaves the values of the other controls on the dashboard as they were.
+Each added control takes a quarter of the widget's width, but no less than 200 pixels, and the widget's whole width where two such cells don't fit on one line, as on a phone. The add button follows the last one, and [**Promote to dashboard**](#promoting-added-controls), where it shows, follows the add button. When they no longer fit on one line they wrap, and the widget grows by 2 rows for each new line, moving the widgets below it down by as much; removing controls shrinks it back. Adding or removing a control leaves the values of the other controls on the dashboard as they were.
 
 The add button is greyed out, with its reason as a tooltip, when there is nothing to add:
 
@@ -779,19 +779,38 @@ The add button is greyed out, with its reason as a tooltip, when there is nothin
 | **No fields to add** | None of the fields you allowed is available to the viewer. |
 | **Every allowed field already has a control** | Every allowed field of every type you allowed already has a control of that type. While only some types are in that state, those types are greyed out in the menu with the same reason. |
 
+### Promoting added controls to the dashboard {#promoting-added-controls}
+
+A viewer who can edit the dashboard's [workbook][ref-workbooks] — one the dashboard header shows **Edit** to — also sees **Promote to dashboard** after the add button, once they have added at least one control. It turns the controls they tried out on the published dashboard into controls of the dashboard itself. A viewer who can only view the dashboard never sees it, and neither does a download, a print or a scheduled capture.
+
+Pressing it places every control the viewer added into the dashboard's draft, as a placed control of the same type, and opens the dashboard builder on that draft:
+
+- **Their values become defaults.** A filter keeps its condition and value as its [default value](#default-values), along with its title and selection mode; a filter the viewer cleared, or never gave a value, has no default. A time granularity switcher keeps the granularities it offered, and opens on the one the viewer picked, as its [default granularity](#default-granularity). A field switcher keeps the options it offered, and opens on the one the viewer picked, as its [default option](#field-switcher-default-option); one left on the field it replaces has no default.
+- **They land under the Dynamic controls widget.** They go into the row right below the widget, left to right in the order the widget shows them, beside any control already in that row, or into the next row of controls when that one is full. A widget in their way moves down, so nothing overlaps. A draft with no Dynamic controls widget gets them among the controls at the top of the dashboard, where **Filter** in the **Controls** menu adds one.
+- **The draft keeps what it has.** Changes already in the draft and not yet published stay as they are, and a workbook with no draft yet starts one from the published dashboard. A field that already has a control of that type in the draft keeps the draft's control, and no second one is added. As the builder opens, a toast names each control kept this way, by its title: *Already on the draft, kept as it is: Status*. When every added control is kept, the draft doesn't change, and the builder still opens with that toast.
+- **Only the added controls move.** The viewer's [own parent controls](#viewer-parent-controls) and [cross-filters][ref-cross-filtering] are not promoted, and going back to the published dashboard shows them as they were.
+
+<Info>
+Promoting publishes nothing. The published dashboard, and what every other viewer sees, stay as they are until you [publish][ref-publishing] the draft from the builder.
+</Info>
+
+While the promotion is being saved, the button shows a spinner and can't be pressed. If the draft changes meanwhile, for example in the builder in another tab, the promotion reads it again and adds the controls to the new version. If the save still fails, or takes longer than 30 seconds, the toast *Couldn't promote the controls to the dashboard* appears, the published dashboard stays open, and the button can be pressed again.
+
+The [Dashboard Agent][ref-dashboard-agent] promotes the controls too, the same way, when you ask it to, for example *"Promote the controls I added to the dashboard"*. It can only where the button shows.
+
 ### Where added controls apply {#where-added-controls-apply}
 
 <Info>
-An added control is kept in the page URL only, never saved to the dashboard. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](#where-viewer-parent-controls-appear), if they have any, and the add button.
+An added control is kept in the page URL only, and saved to the dashboard only when an editor [promotes it](#promoting-added-controls) into the draft and publishes it. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](#where-viewer-parent-controls-appear), if they have any, and the add button.
 </Info>
 
 Elsewhere, an added control counts as follows:
 
-- **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
+- **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button, **Promote to dashboard** or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
 - **Edit in workbook.** A chart's [**Edit in workbook**](/docs/explore-analyze/dashboards/widgets/charts) carries an added filter into the workbook like a placed one.
 - **Dashboard deliveries.** A [dashboard delivery or alert][ref-schedule-added-controls] opened from the page lists each added control under **Control values**, after the placed controls, starting on **Set to** with its value on the page, and a value you set there keeps the control in the schedule along with its settings, so every run adds it again. A schedule runs without an added control once a published version of the dashboard no longer allows it.
-- **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one.
-- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way.
+- **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one. Asked to, it also [promotes the added controls](#promoting-added-controls) into the draft.
+- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), **Promote to dashboard** shows to a viewer who can edit the dashboard's workbook, unless the dashboard is shared from the main workspace or the embed sets `showDashboardEditButton=false`, and opens the Creator Mode dashboard builder. A dashboard embedded on its own never shows it.
 
 ## Clearing and resetting
 
