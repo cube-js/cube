@@ -155,6 +155,15 @@ export class SubscriptionServer {
         throw new UserError('messageId is required');
       }
 
+      // Stored synchronously, before the first await, so that an unsubscribe sent right after always finds it.
+      // The client sends a subscription again on every heartbeat, which must not reset the stored one.
+      if (
+        !isSubscription && message.method === 'subscribe' && connection.authContext &&
+        !connection.subscriptions.has(message.messageId)
+      ) {
+        this.subscriptionStore.subscribe(connectionId, message.messageId, { message, state: undefined, isActive: false });
+      }
+
       authContext = await this.subscriptionStore.getAuthContext(connectionId);
       if (!authContext) {
         await this.sendMessage(
@@ -228,11 +237,12 @@ export class SubscriptionServer {
           const subscription = await this.subscriptionStore.getSubscription(connectionId, subscriptionId);
           return subscription && subscription.state;
         },
-        subscribe: async (state) => this.subscriptionStore.subscribe(connectionId, subscriptionId, {
-          message,
-          state
-        }),
-        unsubscribe: async () => this.subscriptionStore.unsubscribe(connectionId, subscriptionId)
+        subscribe: async (state) => {
+          this.subscriptionStore.updateSubscription(connectionId, subscriptionId, state);
+        },
+        unsubscribe: async () => {
+          this.subscriptionStore.unsubscribe(connectionId, subscriptionId);
+        },
       });
 
       await this.sendMessage(connectionId, { messageProcessedId: message.messageId });
