@@ -67,6 +67,9 @@ impl ColumnType {
                 DataType::UInt16 => PgTypeId::ARRAYINT2,
                 DataType::UInt32 => PgTypeId::ARRAYINT4,
                 DataType::UInt64 => PgTypeId::ARRAYINT8,
+                DataType::Timestamp(_, None) => PgTypeId::ARRAYTIMESTAMP,
+                DataType::Timestamp(_, Some(_)) => PgTypeId::ARRAYTIMESTAMPTZ,
+                DataType::Interval(_) => PgTypeId::ARRAYINTERVAL,
                 dt => unimplemented!("Unsupported data type for List: {}", dt),
             },
         }

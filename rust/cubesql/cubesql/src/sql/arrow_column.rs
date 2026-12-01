@@ -8,7 +8,7 @@ use datafusion::arrow::{
         Float64Array, Int16Array, Int32Array, Int64Array, IntervalDayTimeArray,
         IntervalMonthDayNanoArray, IntervalYearMonthArray, ListArray, PrimitiveArray, StringArray,
         TimestampMicrosecondArray, TimestampMillisecondArray, TimestampNanosecondArray,
-        UInt16Array, UInt32Array, UInt64Array,
+        TimestampSecondArray, UInt16Array, UInt32Array, UInt64Array,
     },
     datatypes::{ArrowPrimitiveType, DataType, IntervalUnit, TimeUnit},
 };
@@ -248,6 +248,14 @@ impl Serialize for ArrowColumn<'_> {
                         .expect("value_as_date must return Option with NaiveDate for Date64Array"),
                 )
             }),
+            DataType::Timestamp(TimeUnit::Second, _) => TimestampColumn {
+                array: array
+                    .as_any()
+                    .downcast_ref::<TimestampSecondArray>()
+                    .unwrap(),
+                nanos_per_unit: 1_000_000_000,
+            }
+            .serialize(serializer),
             DataType::Timestamp(TimeUnit::Millisecond, _) => TimestampColumn {
                 array: array
                     .as_any()
@@ -319,7 +327,10 @@ mod tests {
     fn test_arrow_column_matches_dataframe_rows() -> Result<(), CubeError> {
         use datafusion::arrow::{
             array::Decimal128Builder,
-            datatypes::{Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType},
+            datatypes::{
+                Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType,
+                IntervalYearMonthType, TimestampMillisecondType,
+            },
         };
         use std::sync::Arc;
 
@@ -341,6 +352,7 @@ mod tests {
             Arc::new(StringArray::from(vec![Some("a\"b\n"), None])),
             Arc::new(Date32Array::from(vec![Some(8541), None])),
             Arc::new(Date64Array::from(vec![Some(737942400000), None])),
+            Arc::new(TimestampSecondArray::from(vec![Some(737942400), None])),
             Arc::new(TimestampMillisecondArray::from(vec![
                 Some(737942400123),
                 None,
@@ -371,6 +383,20 @@ mod tests {
                 Some(vec![Some(1), None]),
                 None,
             ])),
+            Arc::new(ListArray::from_iter_primitive::<
+                TimestampMillisecondType,
+                _,
+                _,
+            >(vec![
+                Some(vec![Some(737942400123), None]),
+                None,
+            ])),
+            Arc::new(
+                ListArray::from_iter_primitive::<IntervalYearMonthType, _, _>(vec![
+                    Some(vec![Some(14), None]),
+                    None,
+                ]),
+            ),
             Arc::new(datafusion::arrow::array::NullArray::new(2)),
         ];
         // Edge values of the types `ArrowColumn` formats by hand rather than through
@@ -442,6 +468,24 @@ mod tests {
         }
 
         Ok(())
+    }
+
+    #[test]
+    fn test_arrow_column_list_unsupported_element_type_is_error() {
+        use datafusion::arrow::datatypes::Date32Type;
+
+        let list: ArrayRef =
+            std::sync::Arc::new(ListArray::from_iter_primitive::<Date32Type, _, _>(vec![
+                Some(vec![Some(1), None]),
+            ]));
+
+        let err = serde_json::to_string(&ArrowColumn(&list)).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("Unsupported list element type: Date32"),
+            "{}",
+            err
+        );
     }
 
     #[test]

@@ -1,7 +1,10 @@
-use crate::sql::{
-    dataframe::{Decimal128Value, ListValue},
-    df_type_to_pg_tid,
-    postgres::extended::ResultFormat,
+use crate::{
+    sql::{
+        dataframe::{interval_values, timestamp_values, Decimal128Value, ListValue},
+        df_type_to_pg_tid,
+        postgres::extended::ResultFormat,
+    },
+    CubeError,
 };
 use bytes::{BufMut, BytesMut};
 use datafusion::arrow::{
@@ -46,6 +49,10 @@ impl ToProtocolValue for Decimal128Value {
     }
 }
 
+fn list_error(err: CubeError) -> ProtocolError {
+    ErrorResponse::error(ErrorCode::InternalError, err.message).into()
+}
+
 impl ToProtocolValue for ListValue {
     fn to_text(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
         let mut values: Vec<String> = Vec::with_capacity(self.v.len());
@@ -80,6 +87,28 @@ impl ToProtocolValue for ListValue {
             DataType::UInt64 => write_native_array_to_buffer!(self.v, values, UInt64Array),
             DataType::Boolean => write_native_array_to_buffer!(self.v, values, BooleanArray),
             DataType::Utf8 => write_native_array_to_buffer!(self.v, values, StringArray),
+            DataType::Timestamp(_, _) => {
+                let mut element = BytesMut::new();
+                for value in timestamp_values(&self.v).map_err(list_error)? {
+                    match value {
+                        Some(value) => {
+                            element.clear();
+                            value.to_text(&mut element)?;
+                            // Without the length prefix; quoted, as the text has a space
+                            values.push(format!("\"{}\"", String::from_utf8_lossy(&element[4..])));
+                        }
+                        None => values.push("NULL".to_string()),
+                    }
+                }
+            }
+            DataType::Interval(_) => {
+                for value in interval_values(&self.v).map_err(list_error)? {
+                    values.push(match value {
+                        Some(value) => format!("\"{}\"", value),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
             dt => {
                 return Err(protocol::ErrorResponse::error(
                     protocol::ErrorCode::InternalError,
@@ -154,6 +183,16 @@ impl ToProtocolValue for ListValue {
                     } else {
                         arr.value(i).to_string().to_binary(&mut column_data)?
                     }
+                }
+            }
+            DataType::Timestamp(_, _) => {
+                for value in timestamp_values(&self.v).map_err(list_error)? {
+                    value.to_binary(&mut column_data)?
+                }
+            }
+            DataType::Interval(_) => {
+                for value in interval_values(&self.v).map_err(list_error)? {
+                    value.to_binary(&mut column_data)?
                 }
             }
             dt => {
@@ -367,6 +406,80 @@ mod tests {
                 68, 0, 0, 0, 20, 0, 2, 0, 0, 0, 5, 116, 101, 115, 116, 49, 0, 0, 0, 1, 1,
                 // row
                 68, 0, 0, 0, 20, 0, 2, 0, 0, 0, 5, 116, 101, 115, 116, 50, 0, 0, 0, 1, 1
+            ]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_of_timestamps_and_intervals() -> Result<(), ConnectionError> {
+        use datafusion::arrow::{
+            array::{IntervalYearMonthArray, ListArray, TimestampSecondArray},
+            datatypes::{IntervalYearMonthType, TimestampMillisecondType},
+        };
+
+        fn element(list: ListArray) -> ListValue {
+            ListValue::new(list.value(0))
+        }
+        fn text(value: &ListValue) -> Result<String, ConnectionError> {
+            let mut buf = BytesMut::new();
+            value.to_text(&mut buf)?;
+            Ok(String::from_utf8_lossy(&buf[4..]).to_string())
+        }
+
+        let timestamps = element(ListArray::from_iter_primitive::<
+            TimestampMillisecondType,
+            _,
+            _,
+        >(vec![Some(vec![Some(946684800123), None])]));
+        assert_eq!(text(&timestamps)?, r#"{"2000-01-01 00:00:00.123000",NULL}"#);
+
+        let mut buf = BytesMut::new();
+        timestamps.to_binary(&mut buf)?;
+        assert_eq!(
+            buf[..],
+            [
+                0, 0, 0, 36, // length
+                0, 0, 0, 1, // dimensions
+                0, 0, 0, 1, // has nulls
+                0, 0, 4, 90, // timestamp oid (1114)
+                0, 0, 0, 2, // elements
+                0, 0, 0, 1, // lower bound
+                0, 0, 0, 8, 0, 0, 0, 0, 0, 1, 224, 120, // 123000 usecs since 2000-01-01
+                255, 255, 255, 255, // null
+            ]
+        );
+
+        let with_tz = ListValue::new(Arc::new(
+            TimestampSecondArray::from(vec![Some(946684800)]).with_timezone("UTC"),
+        ) as ArrayRef);
+        assert_eq!(text(&with_tz)?, r#"{"2000-01-01 00:00:00.000000+00"}"#);
+
+        let intervals = element(
+            ListArray::from_iter_primitive::<IntervalYearMonthType, _, _>(vec![Some(vec![
+                Some(14),
+                None,
+            ])]),
+        );
+        assert_eq!(
+            text(&intervals)?,
+            r#"{"1 years 2 mons 0 days 0 hours 0 mins 0.00 secs",NULL}"#
+        );
+
+        let mut buf = BytesMut::new();
+        ListValue::new(Arc::new(IntervalYearMonthArray::from(vec![Some(14)])) as ArrayRef)
+            .to_binary(&mut buf)?;
+        assert_eq!(
+            buf[..],
+            [
+                0, 0, 0, 40, // length
+                0, 0, 0, 1, // dimensions
+                0, 0, 0, 0, // has nulls
+                0, 0, 4, 162, // interval oid (1186)
+                0, 0, 0, 1, // elements
+                0, 0, 0, 1, // lower bound
+                0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14,
             ]
         );
 

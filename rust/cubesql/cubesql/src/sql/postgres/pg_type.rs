@@ -36,6 +36,9 @@ pub fn df_type_to_pg_tid(dt: &DataType) -> Result<PgTypeId, ProtocolError> {
             DataType::Float64 => Ok(PgTypeId::ARRAYFLOAT8),
             DataType::Binary => Ok(PgTypeId::ARRAYBYTEA),
             DataType::Utf8 => Ok(PgTypeId::ARRAYTEXT),
+            DataType::Timestamp(_, None) => Ok(PgTypeId::ARRAYTIMESTAMP),
+            DataType::Timestamp(_, Some(_)) => Ok(PgTypeId::ARRAYTIMESTAMPTZ),
+            DataType::Interval(_) => Ok(PgTypeId::ARRAYINTERVAL),
             dt => Err(protocol::ErrorResponse::error(
                 protocol::ErrorCode::FeatureNotSupported,
                 format!("Unsupported data type in List for pg-wire: {:?}", dt),
