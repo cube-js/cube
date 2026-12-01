@@ -14,6 +14,7 @@ export * from './CubeStoreQuery';
 
 // Base queries that can be re-used across different drivers
 export * from './MysqlQuery';
+export * from './MysqlAuroraServerlessQuery';
 export * from './PostgresQuery';
 export * from './MssqlQuery';
 export * from './PrestodbQuery';

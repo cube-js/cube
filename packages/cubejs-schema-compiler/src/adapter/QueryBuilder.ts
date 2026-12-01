@@ -1,5 +1,6 @@
 import { PostgresQuery } from './PostgresQuery';
 import { MysqlQuery } from './MysqlQuery';
+import { MysqlAuroraServerlessQuery } from './MysqlAuroraServerlessQuery';
 import { MongoBiQuery } from './MongoBiQuery';
 import { MssqlQuery } from './MssqlQuery';
 import { BigqueryQuery } from './BigqueryQuery';
@@ -22,7 +23,7 @@ const ADAPTERS = {
   postgres: PostgresQuery,
   redshift: RedshiftQuery,
   mysql: MysqlQuery,
-  mysqlauroraserverless: MysqlQuery,
+  mysqlauroraserverless: MysqlAuroraServerlessQuery,
   mongobi: MongoBiQuery,
   mssql: MssqlQuery,
   bigquery: BigqueryQuery,
