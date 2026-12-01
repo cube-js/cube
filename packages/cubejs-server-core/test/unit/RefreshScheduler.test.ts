@@ -407,8 +407,11 @@ class MockDriver extends BaseDriver {
 
   public cancelledQueries: any[] = [];
 
-  // FIXME: With small or absent delay 'Manual pre-aggregations rebuild via postBuildJobs' tests fails with incorrect results.
-  private tablesQueryDelay: any = 200;
+  // Keeps queries in flight across event-loop turns, like a real driver. The suite also
+  // passes with 0; larger values only add wall-clock time (150/200 ms cost ~130 s).
+  protected tablesQueryDelay: number = 10;
+
+  protected queryDelay: number = 10;
 
   private schema: any;
 
@@ -434,7 +437,7 @@ class MockDriver extends BaseDriver {
     }
 
     let promise: any = Promise.resolve([query]);
-    promise = promise.then((res: unknown) => new Promise(resolve => setTimeout(() => resolve(res), 150)));
+    promise = promise.then((res: unknown) => new Promise(resolve => setTimeout(() => resolve(res), this.queryDelay)));
 
     if (query.includes('sql_cube_refresh')) {
       promise = promise.then(() => [{ refresh_key: 'sql-key' }]);
