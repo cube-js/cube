@@ -103,9 +103,13 @@ Global permissions are org-wide. Check any number of them on the **Global permis
 | Integrations and network             | Manage MCP server and connectors    | Set up the [MCP server][ref-mcp-server] and [MCP Connectors][ref-mcp-connectors]. Choosing which deployments MCP clients can reach stays with admins. |
 | Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account.           |
 | AI                                   | Send email to yourself              | Have the agent send email to the address on your Cube account only. |
-| AI                                   | Send email to workspace members     | Have the agent send email to yourself and to other active members of the workspace. |
+| AI                                   | Send email to workspace members     | Have the agent send email to yourself, to other active members of the workspace, and to user groups. |
 
 The email permissions decide who the agent can email, in chats and in [scheduled runs][ref-scheduled-tasks-agent], and who you can email with `POST /api/v1/email` in the [Platform API][ref-platform-api]. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
+
+**Send email to workspace members** also reaches [user groups][ref-user-groups], named by name. Each active member of a group gets their own copy, and a person named twice or in several groups gets one copy. An unknown or ambiguous group name, or an address that isn't an active workspace member, fails the request, and nothing is sent.
+
+**Send email to yourself** sends your copy when you name yourself or belong to a group you name. Every other address and group is skipped, and the agent, or the `skipped` field in the API response, says who was skipped. If you aren't among the recipients, nothing is sent.
 
 <Note>
 
@@ -198,6 +202,7 @@ A custom role saved before the automation actions existed holds none of them, so
 [ref-private-embedding]: /embedding/iframe/auth/private
 [ref-scheduled-tasks-agent]: /docs/explore-analyze/scheduled-tasks#what-the-agent-can-do-in-a-scheduled-run
 [ref-platform-api]: /api-reference/introduction#platform-api
+[ref-user-groups]: /admin/users-and-permissions/user-groups
 
 ## Walkthroughs
 

@@ -60,6 +60,7 @@ tags:
   - name: Audit Log
   - name: Chat History
   - name: Data Model History
+  - name: Email
   - name: Ossie Conversion
   - name: Query History
   - name: Report Deliveries
@@ -5335,6 +5336,31 @@ paths:
         content: >-
           Move a workbook, report, or folder to folderId (null for root). Source and destination
           permissions are checked, and a report's destination must be in the route deployment.
+  /api/v1/email:
+    post:
+      operationId: sendEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentEmailRequest'
+        description: AgentEmailRequest
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEmailResponse'
+          description: ''
+      summary: Send email to yourself, workspace members or user groups
+      tags:
+        - Email
+      x-mint:
+        content: >-
+          Sends a plain-text email from Cube, a separate copy to each person. Omit recipients and
+          groups to email yourself. Your email permissions determine who you can send to. OAuth
+          requires the `email.send` scope.
   /api/v1/embed-tenants:
     get:
       operationId: listEmbedTenants
@@ -8560,6 +8586,149 @@ components:
       required:
         - autoAgentEnabled
       type: object
+    AgentEmailAttachment:
+      properties:
+        content:
+          description: File contents encoded as base64.
+          format: base64
+          minLength: 1
+          type: string
+        contentType:
+          $ref: '#/components/schemas/AgentEmailAttachmentContentType'
+        filename:
+          maxLength: 255
+          type: string
+      required:
+        - filename
+        - content
+        - contentType
+      type: object
+    AgentEmailAttachmentContentType:
+      enum:
+        - application/pdf
+        - image/png
+        - text/csv
+      type: string
+    AgentEmailGroup:
+      properties:
+        name:
+          description: The user group name, matched case-insensitively.
+          maxLength: 255
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
+    AgentEmailRecipient:
+      properties:
+        email:
+          format: email
+          type: string
+      required:
+        - email
+      type: object
+    AgentEmailRequest:
+      properties:
+        attachments:
+          description: PDF, PNG, or CSV files. Total decoded size at most 20 MiB.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/AgentEmailAttachment'
+              type: array
+              maxItems: 5
+            - type: 'null'
+        body:
+          description: Plain text. Line breaks are preserved.
+          maxLength: 10000
+          minLength: 1
+          type: string
+        groups:
+          description: >-
+            User groups, named by name. Every active member gets their own copy; a person in several
+            groups or also listed in recipients gets it once. Large sends go out in the background
+            (see `queued`). Always tell the user about anyone in `skipped`.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/AgentEmailGroup'
+              type: array
+              maxItems: 50
+              minItems: 1
+            - type: 'null'
+        recipients:
+          description: >-
+            Workspace-member email addresses. Omit both recipients and groups to send to the
+            authenticated user.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/AgentEmailRecipient'
+              type: array
+              maxItems: 1000
+              minItems: 1
+            - type: 'null'
+        subject:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - subject
+        - body
+      type: object
+    AgentEmailResponse:
+      properties:
+        queued:
+          description: >-
+            True when the email was accepted and is still being sent in the background: do not say
+            it was delivered.
+          type: boolean
+        recipientCount:
+          description: How many people the email is being sent to, each separately.
+          type: integer
+        sent:
+          type: boolean
+        skipped:
+          description: >-
+            Requested emails and groups not sent to, with the reason. Tell the user; never resend to
+            a listed group.
+          items:
+            $ref: '#/components/schemas/AgentEmailSkipped'
+          type: array
+      required:
+        - sent
+        - recipientCount
+        - queued
+        - skipped
+      type: object
+    AgentEmailSkipped:
+      properties:
+        count:
+          description: How many members of the group were not sent to.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        email:
+          description: A requested email address that was not sent to.
+          oneOf:
+            - type: string
+            - type: 'null'
+        group:
+          description: A requested group with members that were not sent to.
+          oneOf:
+            - type: string
+            - type: 'null'
+        reason:
+          $ref: '#/components/schemas/AgentEmailSkippedReason'
+          description: >-
+            `noPermission`: you may only email yourself. `deliveryFailed`: that copy failed and the
+            rest went out. Retry only failed emails; for a group, tell the user how many members
+            were missed and never resend to the group.
+      required:
+        - reason
+      type: object
+    AgentEmailSkippedReason:
+      enum:
+        - noPermission
+        - deliveryFailed
+      type: string
     AgentSuggestionsListResponse:
       properties:
         items:

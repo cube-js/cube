@@ -1234,6 +1234,13 @@
                 ]
               },
               {
+                "group": "Email",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /api/v1/email"
+                ]
+              },
+              {
                 "group": "Ossie Conversion",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
