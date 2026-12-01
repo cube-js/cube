@@ -28,8 +28,9 @@ Auto-suspension is not avaiable for [Multi-cluster deployments][ref-prod-multi-c
 </Info>
 
 Auto-suspension will hibernate the deployment when **no** API
-requests are received after a period of time, and automatically resume the
-deployment when API requests start coming in again:
+requests that [count as activity](#what-counts-as-activity) are received after
+a period of time, and automatically resume the deployment when API requests
+start coming in again:
 
 ```mermaid actions={false}
 flowchart TB
@@ -47,11 +48,39 @@ flowchart TB
 [Shared deployments][ref-deployment-dev-instance] are auto-suspended
 automatically when not in use for 30 minutes, whereas [Dedicated
 deployments][ref-deployment-prod-cluster] can auto-suspend after no API
-requests were received within a configurable time period.
+requests that count as activity were received within a configurable time period.
 
 During auto-suspension, resources are monitored in 5 minute intervals. This
 means that if a deployment was suspended 4 minutes ago, and a request comes in,
 the deployment will resume immediately and 5 minute of CCU usage will be billed.
+
+## What counts as activity
+
+Only these requests count as activity and reset the idle timer:
+
+- Data queries through any API: [REST (JSON) API][ref-rest-api] load and
+subscribe requests, [GraphQL API][ref-graphql-api], [SQL API][ref-sql-api],
+[DAX API][ref-dax-api], and [MDX API][ref-mdx-api]. A query counts whether its
+result comes from cache or the query fails.
+- Pre-aggregation build jobs submitted or polled through the
+[Orchestration API][ref-orchestration-api] (`/v1/pre-aggregations/jobs`).
+
+These requests do **not** count as activity:
+
+- Metadata requests (`/v1/meta`).
+- SQL generation (`/v1/sql`), dry runs, and other requests that don't run a
+query.
+- Pre-aggregation refreshes by the [refresh worker][ref-refresh-worker] on
+their schedule.
+
+<Tip>
+
+To keep a deployment awake during work that sends no data queries, send a
+lightweight data query periodically, raise **Auto-suspension threshold**, or
+turn auto-suspension off. An orchestrator that drives pre-aggregation builds
+through the Orchestration API keeps the deployment awake while it polls.
+
+</Tip>
 
 ## Effects on experience
 
@@ -155,3 +184,9 @@ response times to be significantly longer than usual.
 [self-effects]: #effects-on-experience
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
 [ref-cube-version]: /admin/deployment#cube-version
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-orchestration-api]: /reference/orchestration-api
