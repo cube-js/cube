@@ -43,8 +43,8 @@ You can click on any event to view extended information:
 #### Sanitization
 
 Audit Log uses heuristics to detect sensitive values (e.g., passwords and tokens)
-and sanitize them, i.e., replace them with `[HIDDEN]` in event-specific
-attributes. You can see that a password was sanitized on the screenshot above.
+in event-specific attributes and sanitize them, i.e., hide or mask them as described
+below. You can see that a password was sanitized on the screenshot above.
 
 Values of environment variables and encryption keys are never stored in Audit Log,
 whatever their names. They are shown as `[REDACTED]`, or as `[HIDDEN]` when the
