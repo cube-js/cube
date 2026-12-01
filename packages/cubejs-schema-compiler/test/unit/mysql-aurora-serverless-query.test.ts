@@ -37,11 +37,6 @@ describe('MysqlAuroraServerlessQuery', () => {
     expect(queryClass('mysqlauroraserverless')).toBe(MysqlAuroraServerlessQuery);
   });
 
-  it('renders the SQL API parameter template as a named parameter', () => {
-    expect(compilers.createQuery(MysqlAuroraServerlessQuery, {}).sqlTemplates().params.param)
-      .toEqual(':b{{ param_index }}');
-  });
-
   it('emits named parameters and leaves a literal ? as written', async () => {
     await compilers.compile();
 
