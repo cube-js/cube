@@ -935,6 +935,18 @@ When a control is added to a dashboard, it's automatically wired up to every [ch
 
 Adding a chart built on a different semantic view is the case where this needs attention. If at least one control has a [mapping suggestion](#controls-mapping) on the new chart's view, a prompt appears with **Review…**, which opens the chart's [Controls mapping](#controls-mapping) with the suggestions pre-selected, and **Dismiss**, which leaves the mappings as they are. If no control has a suggestion, no prompt appears, and you map controls to the chart by hand.
 
+### Seeing which charts a control changes {#seeing-which-charts-a-control-changes}
+
+Rest the pointer on a control, or move keyboard focus into it, and the charts it changes are outlined while the other charts fade. Text and other non-chart widgets stay as they are. This works on a published dashboard and in the dashboard builder, for filters, time granularity switchers and field switchers.
+
+- A filter outlines the charts it's wired up to, including those reached through a [Controls mapping](#controls-mapping), and fades a chart that's opted out of it.
+- A time granularity switcher outlines the charts that hold its time dimension, or the member a chart maps it to. On its own semantic view, it also outlines charts with another time dimension that already has a granularity.
+- A field switcher outlines the charts that hold the member it swaps.
+- Only charts you can see count. A chart on another tab of a [tabs container](/docs/explore-analyze/dashboards/widgets/layout#tabs) doesn't, so a control that changes nothing on the current tab leaves the dashboard as it is.
+- Opening a control's list clears the outline while you pick. When the list closes, the outline returns until you move on.
+
+A tap on a touch screen opens the control without outlining anything.
+
 ### Incompatible controls
 
 If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A [`top` or `bottom` filter](#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](#field-switcher) that can't be applied says so [on the chart itself](#when-a-chart-cant-take-the-switch) rather than through the icons below.
