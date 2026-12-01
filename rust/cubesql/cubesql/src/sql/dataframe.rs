@@ -8,12 +8,17 @@ use datafusion::arrow::{
         ListArray, StringArray, TimestampMicrosecondArray, TimestampMillisecondArray,
         TimestampNanosecondArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
     },
-    datatypes::{DataType, IntervalDayTime, IntervalMonthDayNano, IntervalUnit, Schema, TimeUnit},
+    datatypes::{
+        DataType, Field, IntervalDayTime, IntervalMonthDayNano, IntervalUnit, Schema, TimeUnit,
+    },
     record_batch::RecordBatch,
 };
 use rust_decimal::prelude::*;
 use serde::{Serialize, Serializer};
-use std::fmt::{self, Debug};
+use std::{
+    fmt::{self, Debug},
+    sync::Arc,
+};
 
 use super::{ColumnFlags, ColumnType};
 use crate::CubeError;
@@ -114,7 +119,11 @@ impl Serialize for TableValue {
             TableValue::Timestamp(ref val) => serializer.collect_str(val),
             TableValue::Interval(ref val) => serializer.collect_str(val),
             TableValue::Date(ref val) => serializer.collect_str(val),
-            TableValue::List(ref val) => serializer.serialize_str(val.to_string().as_str()),
+            TableValue::List(ref val) => serializer.serialize_str(
+                val.try_to_string()
+                    .map_err(serde::ser::Error::custom)?
+                    .as_str(),
+            ),
         }
     }
 }
@@ -134,7 +143,7 @@ impl ToString for TableValue {
             TableValue::Timestamp(v) => v.to_string(),
             TableValue::Decimal128(v) => v.to_string(),
             TableValue::Interval(v) => v.to_string(),
-            TableValue::List(v) => v.to_string(),
+            TableValue::List(v) => v.try_to_string().unwrap_or_else(|e| e.to_string()),
         }
     }
 }
@@ -267,10 +276,8 @@ impl ListValue {
     pub fn new(v: ArrayRef) -> Self {
         Self { v }
     }
-}
 
-impl ToString for ListValue {
-    fn to_string(&self) -> String {
+    pub fn try_to_string(&self) -> Result<String, CubeError> {
         let mut values: Vec<String> = Vec::with_capacity(self.v.len());
 
         macro_rules! write_native_array_as_text {
@@ -302,10 +309,20 @@ impl ToString for ListValue {
             DataType::Boolean => write_native_array_as_text!(self.v, BooleanArray),
             DataType::Utf8 => write_native_array_as_text!(self.v, StringArray),
             DataType::LargeUtf8 => write_native_array_as_text!(self.v, LargeStringArray),
-            dt => unimplemented!("Unable to convert List of {} to string", dt),
+            dt => {
+                let schema = Schema::new(vec![Field::new("item", dt.clone(), true)]);
+                let batch = RecordBatch::try_new(Arc::new(schema.clone()), vec![self.v.clone()])?;
+                for row in batches_to_dataframe(&schema, vec![batch])?.into_rows() {
+                    values.push(match row.values().first() {
+                        Some(TableValue::List(v)) => v.try_to_string()?,
+                        Some(v) => v.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
         }
 
-        "{".to_string() + &values.join(",") + "}"
+        Ok("{".to_string() + &values.join(",") + "}")
     }
 }
 
@@ -596,7 +613,12 @@ pub fn batches_to_dataframe(
                         rows[i].push(TableValue::Null)
                     }
                 }
-                x => panic!("Unsupported data type: {:?}", x),
+                x => {
+                    return Err(CubeError::unsupported(format!(
+                        "Unsupported data type: {:?}",
+                        x
+                    )))
+                }
             }
         }
         all_rows.append(&mut rows);
@@ -816,5 +838,58 @@ mod tests {
             let result = arrow_to_column_type(arrow_type.clone()).unwrap();
             assert_eq!(result, expected_column_type, "Failed for {:?}", arrow_type);
         }
+    }
+
+    #[test]
+    fn test_list_value_try_to_string() {
+        use datafusion::arrow::{
+            array::{BinaryArray, NullArray},
+            datatypes::Int64Type,
+        };
+
+        let cases: Vec<(ArrayRef, &str)> = vec![
+            (
+                Arc::new(TimestampNanosecondArray::from(vec![
+                    Some(1_704_067_200_000_000_000),
+                    None,
+                ])),
+                "{2024-01-01T00:00:00.000,NULL}",
+            ),
+            (
+                Arc::new(Date32Array::from(vec![Some(19723), None])),
+                "{2024-01-01,NULL}",
+            ),
+            (
+                Arc::new(
+                    Decimal128Array::from(vec![Some(1050), None])
+                        .with_precision_and_scale(38, 2)
+                        .unwrap(),
+                ),
+                "{10.50,NULL}",
+            ),
+            (
+                Arc::new(IntervalMonthDayNanoArray::from(vec![
+                    IntervalMonthDayNano::new(1, 2, 3_000_000_000),
+                ])),
+                "{0 years 1 mons 2 days 0 hours 0 mins 3.00 secs}",
+            ),
+            (Arc::new(NullArray::new(2)), "{NULL,NULL}"),
+            (
+                Arc::new(ListArray::from_iter_primitive::<Int64Type, _, _>(vec![
+                    Some(vec![Some(1), Some(2)]),
+                    None,
+                ])),
+                "{{1,2},NULL}",
+            ),
+        ];
+
+        for (array, expected) in cases {
+            let data_type = array.data_type().clone();
+            let actual = ListValue::new(array).try_to_string().unwrap();
+            assert_eq!(actual, expected, "Failed for {:?}", data_type);
+        }
+
+        let binary = ListValue::new(Arc::new(BinaryArray::from(vec![b"a".as_ref()])));
+        assert!(binary.try_to_string().is_err());
     }
 }
