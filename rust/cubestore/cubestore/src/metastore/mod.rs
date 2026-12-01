@@ -5552,10 +5552,13 @@ fn pick_job_by_arrival(jobs: Vec<(Arrival, IdRow<Job>)>) -> Option<IdRow<Job>> {
         Arrival::Plain(t) | Arrival::Streaming(t) => *t,
     };
     let enqueued = |j: &IdRow<Job>| *j.get_row().last_heart_beat();
+    // Jobs of one not-ready table share its arrival. Its compactions go before its remaining
+    // imports, so a deferred build merges chunks while the imports still run.
     let key = |(a, j): &&(Arrival, IdRow<Job>)| {
         (
             std::cmp::Reverse(j.get_row().priority()),
             time(a),
+            matches!(j.get_row().job_type(), JobType::TableImportCSV(_)),
             j.get_id(),
         )
     };
@@ -8485,6 +8488,31 @@ mod tests {
             ]
         );
         Ok(())
+    }
+
+    #[test]
+    fn pick_job_by_arrival_runs_table_compaction_before_its_imports() {
+        let table_created = Utc::now();
+        let job = |id: u64, job_type: JobType| {
+            (
+                Arrival::Plain(table_created),
+                IdRow::new(
+                    id,
+                    Job::new(
+                        RowKey::Table(TableId::Tables, 1),
+                        job_type,
+                        "node1".to_string(),
+                    ),
+                ),
+            )
+        };
+        let picked = pick_job_by_arrival(vec![
+            job(1, JobType::TableImportCSV("a.csv".to_string())),
+            job(2, JobType::TableImportCSV("b.csv".to_string())),
+            job(3, JobType::PartitionCompaction),
+        ])
+        .unwrap();
+        assert_eq!(picked.get_id(), 3);
     }
 
     #[tokio::test]
