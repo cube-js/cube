@@ -252,7 +252,7 @@ const EXCLUDE_OPERATIONS = new Set([
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
-  // Email: refused unless the tenant has the useAgentSendEmailTool flag. Remove once it ships.
+  // Email: flag-gated. Remove once it ships.
   'POST /api/v1/email',
   // Named Databricks Metric View publication targets: their descriptions say
   // "This is currently in preview". Remove once they ship.
@@ -429,7 +429,7 @@ const DROPPED_PARAMS = [
   // Named Databricks Metric View publication targets.
   { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
 ];
-// Enum values of flag-gated features. Email permissions need the useAgentSendEmailTool flag.
+// Enum values of flag-gated features (email permissions). Remove once they ship.
 const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMembers']);
 {
   const sch = src.components.schemas;
