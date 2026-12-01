@@ -619,16 +619,28 @@ impl CompactionService for CompactionServiceImpl {
             if table_imports_pending(self.meta_store.as_ref(), &table).await? {
                 return Ok(());
             }
-        } else if after_import
-            && parent_repartition_pending(self.meta_store.as_ref(), &partition).await?
-        {
-            // Compacting now would rewrite the partition again for every piece still to come.
-            return Ok(());
         }
         let mut all_pending_chunks = self
             .meta_store
             .get_chunks_by_partition(partition_id, false)
             .await?;
+        if !first_split && after_import {
+            let oldest_chunk_age = all_pending_chunks
+                .iter()
+                .filter(|c| !c.get_row().in_memory())
+                .filter_map(|c| *c.get_row().created_at())
+                .min()
+                .map(|t| Utc::now().signed_duration_since(t).num_seconds());
+            // Compacting now would rewrite the partition again for every piece still to come.
+            // The wait lapses with the chunk lifetime, in case the parent never drains.
+            let outlived = oldest_chunk_age.map_or(false, |age| {
+                age > self.config.compaction_chunks_max_lifetime_threshold() as i64
+            });
+            if !outlived && parent_repartition_pending(self.meta_store.as_ref(), &partition).await?
+            {
+                return Ok(());
+            }
+        }
         all_pending_chunks.sort_by_key(|c| c.get_row().get_row_count());
         let chunks = if first_split {
             chunks_spread_over_keys(

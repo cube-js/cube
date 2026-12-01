@@ -1413,6 +1413,9 @@ impl SchedulerImpl {
         locations: &[&String],
     ) -> Result<(), CubeError> {
         let empty = HashMap::new();
+        // All jobs exist before any runs, so an early import can't see the table's imports as
+        // done while later ones are still unscheduled.
+        let mut nodes_to_notify = Vec::new();
         for &l in locations {
             let node = pick_import_worker(self.config.as_ref(), table_id, l, &empty);
             let job = self
@@ -1424,9 +1427,12 @@ impl SchedulerImpl {
                 ))
                 .await?;
             if job.is_some() {
-                // TODO queue failover
-                self.cluster.notify_job_runner(node).await?;
+                nodes_to_notify.push(node);
             }
+        }
+        for node in nodes_to_notify {
+            // TODO queue failover
+            self.cluster.notify_job_runner(node).await?;
         }
         Ok(())
     }

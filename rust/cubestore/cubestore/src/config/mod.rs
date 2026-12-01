@@ -653,11 +653,11 @@ pub trait ConfigObj: DIService {
     /// by default; kept as a flag for rollout/rollback.
     fn compaction_split_by_total_file_size_enabled(&self) -> bool;
 
-    /// Whether a not-ready table splits its partitions only after its imports finish, into as
+    /// Whether a table built from imports splits its partitions only after its imports finish, into as
     /// many partitions as its full size needs, instead of re-splitting as data arrives.
     fn split_after_import_enabled(&self) -> bool;
 
-    /// Cap on the partitions a not-ready table's first split creates at once.
+    /// Cap on the partitions the first split of a table built from imports creates at once.
     fn split_after_import_max_partitions(&self) -> usize;
 
     /// When enabled, the worker trims in-memory chunks by the dedup-safe pushable predicate
