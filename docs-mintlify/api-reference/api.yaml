@@ -11468,6 +11468,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardFilterOperator'
             - type: 'null'
+        rankMeasure:
+          oneOf:
+            - type: string
+            - type: 'null'
         startInclusive:
           oneOf:
             - {}
@@ -11507,6 +11511,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardFilterInputOperator'
             - type: 'null'
+        rankMeasure:
+          description: >-
+            For top_n / bottom_n: the measure to rank by, a name on the member's own view with no
+            view prefix, e.g. "revenue". Applied only when the control offers that measure to
+            viewers; otherwise, or when omitted, the control ranks by its own measure.
+          oneOf:
+            - type: string
+            - type: 'null'
         startInclusive:
           description: 'For between filters: whether the start bound is inclusive'
           oneOf:
@@ -11516,9 +11528,9 @@ components:
           description: >-
             Filter value. Omit for is_null / is_not_null / is_empty / is_not_empty; provide a
             2-element [start, end] array for between; a whole number of members of at least 1 for
-            top_n / bottom_n, which set a Top N control and rank by the measure it is configured
-            with. An empty array or empty string with no operator renders the filter cleared; with
-            an operator, the filter keeps that operator.
+            top_n / bottom_n, which set a Top N control and rank by rankMeasure, or by the measure
+            the control is configured with. An empty array or empty string with no operator renders
+            the filter cleared; with an operator, the filter keeps that operator.
           oneOf:
             - oneOf:
                 - type: string
