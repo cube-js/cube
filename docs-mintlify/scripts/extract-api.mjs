@@ -121,8 +121,10 @@ function writeOrCheck(file, content) {
 
 // Mintlify's route slug for a tag group / operation page — its own slugifier, so
 // the intro-table links resolve to the generated pages (see SLUGIFY_PATH above).
+// The slugifier percent-encodes a comma (`%2C`), but the routes Mintlify serves
+// drop it, so strip commas first.
 function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()));
+  return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
 }
 // Longest shared path prefix (by segment) across a tag's paths — the "Resource"
 // column value. Falls back to the single path when a tag has just one. A `/*`
