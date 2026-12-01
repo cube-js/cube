@@ -2346,6 +2346,9 @@ class ApiGateway {
   private async getSqlQueriesInternal(
     context: RequestContext,
     normalizedQueries: (NormalizedQuery)[],
+    // Set when the executed SQL is built over several cube queries: the rollups the
+    // others read, so the logged and returned query describe what actually runs
+    extraPreAggregations?: any[],
   ): Promise<Array<any>> {
     const sqlQueries = await Promise.all(
       normalizedQueries.map(
@@ -2357,7 +2360,12 @@ class ApiGateway {
               // Only the dev/Playground load response returns the transformed query.
               { includeTransformedQuery: this.devServer || !!context.signedWithPlaygroundAuthSecret }
             );
-          const sqlQuery = this.sanitizeSqlQuery(sqlQueryRaw);
+          const sanitized = this.sanitizeSqlQuery(sqlQueryRaw);
+          // Merged into a copy, as the compiled query is shared through the SQL cache
+          const sqlQuery = extraPreAggregations ? {
+            ...sanitized,
+            preAggregations: mergePreAggregationDescriptions(sanitized.preAggregations, extraPreAggregations),
+          } : sanitized;
 
           this.log({
             type: 'Load Request SQL',
@@ -2763,7 +2771,10 @@ class ApiGateway {
       const sqlQueries = await this
         .getSqlQueriesInternal(
           context,
-          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations }))
+          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations })),
+          // The SQL can be built over several cube queries, and the compiled one describes
+          // one of them: the rollups the others read come along with the request
+          external ? (request.preAggregations || []) : undefined,
         );
 
       let results: any[];
@@ -2799,15 +2810,7 @@ class ApiGateway {
           ...sqlQueries[0],
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
-          // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
-          // one of them: the rollups the others read come along with the request
-          ...(external ? {
-            external: true,
-            preAggregations: mergePreAggregationDescriptions(
-              sqlQueries[0].preAggregations,
-              request.preAggregations,
-            ),
-          } : {}),
+          ...(external ? { external: true } : {}),
         };
 
         if (request.streaming) {
