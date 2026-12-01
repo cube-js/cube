@@ -747,6 +747,8 @@ The [Dashboard Agent][ref-dashboard-agent] can pick a viewer's presets, save the
 
 A Dynamic controls widget lets viewers add their own controls on the published dashboard. You choose which control types they can add, and on which fields; each viewer then adds the filters, time granularity switchers and field switchers they need, for their own view only. A dashboard holds at most one Dynamic controls widget.
 
+{/* TODO: video — dynamic controls: adding controls on a published dashboard and promoting them (GTM-347) */}
+
 ### Setting up the widget {#setting-up-dynamic-controls}
 
 In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and click **Dynamic controls**, the last item in the menu. The widget is added across the full width of the dashboard, below the controls at its top and above the first other widget, and its settings sidebar opens. Like the other items in the menu, you can also drag it onto the canvas: it lands across the full width of the dashboard at the row you drop it on, and its settings sidebar opens. While the dashboard has one, the menu item is greyed out with the reason *This dashboard already has a Dynamic controls widget*. You can also click an [empty spot of the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas) and pick **Dynamic controls** in the menu that opens, after **Parent**: the widget lands across the full width of the dashboard, covering the clicked row, and its settings sidebar opens. That menu greys it out with the same reason while the dashboard has one, and in an empty cell of a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) with the reason *Dynamic controls can't be placed inside a container.*
@@ -782,6 +784,13 @@ The add button is greyed out, with its reason as a tooltip, when there is nothin
 ### Promoting added controls to the dashboard {#promoting-added-controls}
 
 A viewer who can edit the dashboard's [workbook][ref-workbooks] — one the dashboard header shows **Edit** to — also sees **Promote to dashboard** after the add button, once they have added at least one control. It turns the controls they tried out on the published dashboard into controls of the dashboard itself. A viewer who can only view the dashboard never sees it, and neither does a download, a print or a scheduled capture.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-promote.png"
+    alt="Dynamic controls widget on a published dashboard with an added Status filter and Time granularity switcher, the Add control button and the Promote to dashboard button"
+  />
+</Frame>
 
 Pressing it places every control the viewer added into the dashboard's draft, as a placed control of the same type, and opens the dashboard builder on that draft:
 
