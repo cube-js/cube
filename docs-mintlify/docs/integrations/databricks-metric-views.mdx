@@ -753,10 +753,16 @@ A member hidden on its cube, with [`public: false`](/reference/data-modeling/mea
 the deprecated `visible: false` or `shown: false`, is withheld too. A Metric View has no hidden
 members, so Preview doesn't publish one, even though a view that lists it in `includes` makes it
 [queryable in Cube](/reference/data-modeling/view#includes-and-excludes). To publish the member,
-make it public on its cube. A view with `includes: "*"` leaves such members out of the Metric
-View without a warning. A hidden member that the view includes under a
+make it public on its cube. A hidden member that the view includes under a
 [`prefix`](/reference/data-modeling/view#prefix) or an [`alias`](/reference/data-modeling/view#alias)
 can't be withheld, and blocks the view as [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public).
+
+A view with `includes: "*"` leaves every `public: false` member of that cube out of the Metric
+View, with or without a `prefix`, while the Cube view includes them. These members aren't
+withheld: Preview shows no warning for them, `withheldMembers` doesn't list them, and they don't
+make the view count toward the run's `incompleteViewCount`. `includes: "*"` takes a member hidden
+with the deprecated `visible: false` or `shown: false`, and Preview withholds it, or blocks the
+view under a `prefix`, as it does for a member the view lists by name.
 
 A view that includes measures and has every one withheld, or has none of its members left, is
 blocked instead, as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
@@ -855,7 +861,8 @@ the change that fixes it. An issue whose code starts with `CUBE_` has a **How to
 section below. Other codes come from the converters.
 
 Six codes name a member Preview can [withhold](#withheld-measures):
-[`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), and the converter codes
+[`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), unless the view includes that member under a
+`prefix` or an `alias`, and the converter codes
 `OSSIE_CUBE_FANOUT_UNSAFE_METRIC`, `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED`,
 `BRIDGE_JOIN_NOT_REPRESENTABLE`, `BRIDGE_JOIN_PATH_UNSUPPORTED`, and `BRIDGE_SEGMENT_UNSUPPORTED`.
 Preview withholds a view's members only when every blocking issue of the view is one of these. So
