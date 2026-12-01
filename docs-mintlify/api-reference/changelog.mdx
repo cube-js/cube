@@ -7,6 +7,17 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-01" description="v0.30.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `cubeVersion` on `BuildStatusResponse` (`GET /api/v1/deployments/{deploymentId}/build-status`): the Cube version the branch runs, in the form of the deployment's `cubeImageVersion` (`v1.7.33`). The deploy branch reports the version the deployment runs, and a dev-mode branch reports its dev-mode worker's own version, so CI can tell when a branch runs a different Cube version than production. `null` when the version is unknown, for example while a dev-mode branch has no running worker.
+  - `dashboard` on `ChatHistoryThread` (`GET /api/v1/deployments/{deploymentId}/chat-history/threads`): the published or embedded dashboard a thread was started on, with its `publicId` and current `title`; `null` for other threads and for threads started before it was recorded. The new `dashboardPublicId` query parameter lists only the threads started on the given dashboards; repeat it for up to 100. New schema: `ChatHistoryDashboard`.
+
+  ### Changed
+
+  - `Report.userId` and `Report.user` can be `null`, for a report whose author was deleted. Read `null` as "no owner".
+</Update>
+
 <Update label="2026-11-22" description="v0.29.0" tags={["Added"]}>
   ### Added
 
