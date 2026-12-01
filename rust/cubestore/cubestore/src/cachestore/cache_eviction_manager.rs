@@ -332,6 +332,10 @@ fn calc_percentage(v: u64, percentage: u8) -> u64 {
 }
 
 impl CacheEvictionManager {
+    pub fn delete_batch_size(&self) -> usize {
+        self.eviction_batch_size
+    }
+
     pub fn get_stats_total_keys(&self) -> u32 {
         self.stats_total_keys.load(Ordering::SeqCst)
     }
