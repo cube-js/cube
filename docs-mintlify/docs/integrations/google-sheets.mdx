@@ -61,7 +61,9 @@ You need to authenticate Cube for Sheets to retrieve data from Cube.
 To do so, open the sidebar by going to the **Extensions** menu and choosing
 **Cube Cloud for Sheets → Show Sidebar**. Then, click **Log in to Cube**.
 
-{/* TODO: screenshot — sign-in screen redesign, headline "Log in to continue" and a "Log in to Cube" button */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/sign-in.png" alt="Cube for Google Sheets pane before sign-in with the Log in to continue headline and the Log in to Cube button" />
+</Frame>
 
 A modal window with an authentication prompt will appear. Choose the deployments
 that you want to work with in Google Sheets and click **Authorize**.
@@ -150,7 +152,13 @@ and a `season` dimension on Columns:
   Units, Net Sales]`
 - **Before columns**: `Sales Units: [Q1, Q2] | Net Sales: [Q1, Q2]`
 
-{/* TODO: screenshot — side-by-side of the two output layouts (After columns vs Before columns) */}
+<Frame caption="After columns">
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/measure-position-after-columns.png" alt="Display tab of the Cube for Google Sheets pane with Measure position set to After columns, next to a sheet where each status heads its Count and Completed Count columns" />
+</Frame>
+
+<Frame caption="Before columns">
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/measure-position-before-columns.png" alt="Display tab of the Cube for Google Sheets pane with Measure position set to Before columns, next to a sheet where each measure heads its status columns" />
+</Frame>
 
 The same choice applies when measures are placed on **Rows** instead (set
 with **Measures on**, in the same tab) — there it's labeled **After rows** /
@@ -186,7 +194,9 @@ Column totals are saved with the exploration and survive **Refresh**; with
 auto-run off, toggling the switch waits for **Run** like any other display
 change.
 
-{/* TODO: screenshot — a pivoted exploration with the Total row on the sheet */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/column-totals.png" alt="Display tab of the Cube for Google Sheets pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
+</Frame>
 
 ### Row totals
 
@@ -210,7 +220,9 @@ Row totals are saved with the exploration and survive **Refresh** too; with
 auto-run off, toggling the switch waits for **Run** like any other display
 change.
 
-{/* TODO: screenshot — a pivoted exploration with the Total column on the sheet */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/row-totals.png" alt="Display tab of the Cube for Google Sheets pane with Row totals on, next to a pivot of orders by status and gender with a bold Total column on the right" />
+</Frame>
 
 When your exploration is ready, click **Save** to add it to your workspace. You
 can then [work with the exploration](#work-with-explorations) from the add-on.
@@ -254,11 +266,14 @@ failed. The run keeps going if you navigate away and back; refreshes are
 written one sheet at a time, so a spreadsheet with many sheets refreshes
 noticeably slower than a single placement.
 
-If you've edited a placement's cells by hand since it last refreshed, a
-banner names the affected rows and warns that the next **Refresh** will
-overwrite them — its **Locate** button jumps straight to them.
+If you've edited a placement's cells by hand since it last refreshed, its
+range turns red and shows a pencil icon on the spreadsheet home and in the
+exploration picker. Hover over the range to see why: the cells no longer
+match the last run, and the next **Refresh** overwrites your edits.
 
-{/* TODO: screenshot — the hand-edit overwrite banner with its Locate button */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/typed-over-range.png" alt="Spreadsheet home of the Cube for Google Sheets pane with a placed exploration whose range is red with a pencil icon, and its tooltip: Someone typed over these cells" />
+</Frame>
 
 If someone shares a spreadsheet with you that has a placement you don't have
 access to, placing your cursor in it shows a note that names the owner so you
@@ -337,7 +352,9 @@ admins and anyone with the **Access chat history** permission under
 in the add-on — they don't appear in **History** in the
 [Cube workspace](/docs/explore-analyze/analytics-chat#history).
 
-{/* TODO: screenshot — the chat pane open in the add-on sidebar */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/chat-pane.png" alt="Chat pane of the Cube for Google Sheets sidebar with a question about the cities with the most completed orders and the agent answering with a table" />
+</Frame>
 
 
 [link-google-sheets]: https://workspace.google.com/products/sheets/
