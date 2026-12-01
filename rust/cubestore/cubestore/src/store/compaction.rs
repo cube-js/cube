@@ -550,6 +550,7 @@ fn chunks_spread_over_keys(
     mut chunks: Vec<IdRow<Chunk>>,
     key_size: usize,
     max_rows: u64,
+    max_file_bytes: u64,
 ) -> Vec<IdRow<Chunk>> {
     if chunks.is_empty() {
         return chunks;
@@ -561,15 +562,22 @@ fn chunks_spread_over_keys(
             b.get_row().min().as_ref(),
         )
     });
-    let total = chunks
+    let len = chunks.len() as u64;
+    let rows = chunks
         .iter()
         .map(|c| c.get_row().get_row_count())
         .sum::<u64>();
-    if total <= max_rows {
+    let bytes = chunks
+        .iter()
+        .map(|c| c.get_row().file_size().unwrap_or(0))
+        .sum::<u64>();
+    // The merge stops at the file-size cap, so a sample past it would lose its high keys.
+    let take_by_rows = max_rows / (rows / len).max(1);
+    let take_by_bytes = max_file_bytes / (bytes / len).max(1);
+    let take = (take_by_rows.min(take_by_bytes) as usize).clamp(1, chunks.len());
+    if take == chunks.len() {
         return chunks;
     }
-    let avg = (total / chunks.len() as u64).max(1);
-    let take = ((max_rows / avg) as usize).clamp(1, chunks.len());
     (0..take)
         .map(|i| chunks[i * chunks.len() / take].clone())
         .collect()
@@ -631,6 +639,7 @@ impl CompactionService for CompactionServiceImpl {
                     .collect(),
                 index.get_row().sort_key_size() as usize,
                 self.config.compaction_chunks_total_size_threshold(),
+                self.config.compaction_chunks_in_memory_size_threshold(),
             )
         } else {
             let mut size = 0;
@@ -1925,6 +1934,28 @@ mod tests {
     use datafusion::physical_plan::collect;
     use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn spread_sample_fits_file_size_cap() {
+        let chunks = (0..10)
+            .map(|i| {
+                let min = Row::new(vec![TableValue::Int(i * 10)]);
+                let chunk = Chunk::new(1, 100, Some(min.clone()), Some(min), false)
+                    .set_file_size(1000)
+                    .unwrap();
+                IdRow::new(i as u64, chunk)
+            })
+            .collect::<Vec<_>>();
+        let sample = chunks_spread_over_keys(chunks, 1, 1_000_000, 3000);
+        let mins = sample
+            .iter()
+            .map(|c| c.get_row().min().as_ref().unwrap().values()[0].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mins,
+            vec![TableValue::Int(0), TableValue::Int(30), TableValue::Int(60)]
+        );
+    }
 
     #[tokio::test]
     async fn split_after_import_waits_for_imports_then_splits_once() {
