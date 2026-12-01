@@ -2035,9 +2035,10 @@ Number of seconds before session's SQL API security context will be invalidated.
 ## `CUBESQL_PG_AUTH_TIMEOUT`
 
 The maximum time, in seconds, that a new [SQL API][ref-sql-api] connection has
-to complete startup and authentication. Connections that take longer are
+to send its startup message and password. Connections that take longer are
 closed, so idle unauthenticated connections don't hold [session
-slots](#cubejs_max_sessions).
+slots](#cubejs_max_sessions). The time spent in [`check_sql_auth`](/reference/configuration/config#check_sql_auth)
+is not counted.
 
 | Possible Values             | Default in Development | Default in Production |
 | --------------------------- | ---------------------- | --------------------- |

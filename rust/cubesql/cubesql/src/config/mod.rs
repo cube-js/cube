@@ -98,8 +98,8 @@ pub trait ConfigObj: DIService + Debug {
 
     fn auth_expire_secs(&self) -> u64;
 
-    /// How long a new connection has to finish startup and authentication before
-    /// it is closed, in seconds
+    /// How long a new connection has to send its startup message and password before
+    /// it is closed, in seconds. The credentials check itself is not limited
     fn pg_auth_timeout_secs(&self) -> u64;
 
     fn compiler_cache_size(&self) -> usize;

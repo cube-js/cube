@@ -217,16 +217,25 @@ impl AsyncPostgresShim {
         )
     }
 
-    /// Startup and authentication. Returns `false` when the connection must be closed
-    /// without entering the message loop.
-    async fn handshake(&mut self) -> Result<bool, ConnectionError> {
+    /// Everything the client has to send before it can be authenticated. Returns `None`
+    /// when the connection must be closed without entering the message loop.
+    async fn receive_credentials(
+        &mut self,
+    ) -> Result<
+        Option<(
+            HashMap<String, String>,
+            AuthenticationRequest,
+            protocol::FrontendMessage,
+        )>,
+        ConnectionError,
+    > {
         let (initial_parameters, auth_method) = match self.process_initial_message().await? {
             StartupState::Success(parameters, auth_method) => (parameters, auth_method),
             StartupState::SslRequested => match self.process_initial_message().await? {
                 StartupState::Success(parameters, auth_method) => (parameters, auth_method),
-                _ => return Ok(false),
+                _ => return Ok(None),
             },
-            StartupState::Denied | StartupState::CancelRequest => return Ok(false),
+            StartupState::Denied | StartupState::CancelRequest => return Ok(None),
         };
 
         let message_tag_parser = self.session.server.pg_auth.get_pg_message_tag_parser();
@@ -237,21 +246,19 @@ impl AsyncPostgresShim {
         )
         .await?;
 
-        self.authenticate(auth_method, auth_secret, initial_parameters)
-            .await
+        Ok(Some((initial_parameters, auth_method, auth_secret)))
     }
 
     pub async fn run(&mut self) -> Result<(), ConnectionError> {
         // An unauthenticated connection already holds a slot of the session limit, so a
-        // client that never completes the handshake must not keep it forever
+        // client that never completes the handshake must not keep it forever. Only the
+        // wait for the client is limited: the credentials check below is user code that
+        // may legitimately take long
         let auth_timeout =
             Duration::from_secs(self.session.server.config_obj.pg_auth_timeout_secs());
-        match tokio::time::timeout(auth_timeout, self.handshake()).await {
-            Ok(authenticated) => {
-                if !authenticated? {
-                    return Ok(());
-                }
-            }
+        let credentials = match tokio::time::timeout(auth_timeout, self.receive_credentials()).await
+        {
+            Ok(credentials) => credentials?,
             Err(_) => {
                 trace!(
                     "[pg] Closing connection {}: authentication timeout",
@@ -262,6 +269,16 @@ impl AsyncPostgresShim {
                 // through a message, and the peer is not reading anyway
                 return Ok(());
             }
+        };
+        let Some((initial_parameters, auth_method, auth_secret)) = credentials else {
+            return Ok(());
+        };
+
+        if !self
+            .authenticate(auth_method, auth_secret, initial_parameters)
+            .await?
+        {
+            return Ok(());
         }
 
         let message_tag_parser = self.session.server.pg_auth.get_pg_message_tag_parser();
@@ -2214,21 +2231,37 @@ impl AsyncPostgresShim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compile::test::get_test_auth;
 
     #[test]
     fn test_connection_error_mem_size() {
         assert_eq!(std::mem::size_of::<ConnectionError>(), 136)
     }
 
+    /// StartupMessage: protocol 3.0, user=ovr
+    fn startup_packet() -> Vec<u8> {
+        let mut body = vec![0, 3, 0, 0];
+        body.extend_from_slice(b"user\0ovr\0\0");
+        let mut packet = ((body.len() + 4) as u32).to_be_bytes().to_vec();
+        packet.extend_from_slice(&body);
+        packet
+    }
+
     async fn run_shim_with_auth_timeout(
         pg_auth_timeout_secs: u64,
+        auth: Arc<dyn crate::sql::SqlAuthService>,
     ) -> (
         TcpStream,
         tokio::task::JoinHandle<Result<(), ConnectionError>>,
     ) {
         use crate::{
-            compile::test::{get_test_session_with_config, get_test_tenant_ctx},
+            compile::test::{get_test_tenant_ctx, get_test_transport},
             config::ConfigObjImpl,
+            sql::{
+                compiler_cache::CompilerCacheImpl,
+                postgres::pg_auth_service::PostgresAuthServiceDefaultImpl, ServerManager,
+                SessionManager,
+            },
             telemetry::SessionLogger,
         };
 
@@ -2236,12 +2269,24 @@ mod tests {
             pg_auth_timeout_secs,
             ..ConfigObjImpl::default()
         });
-        let session = get_test_session_with_config(
-            DatabaseProtocol::PostgreSQL,
+        let transport = get_test_transport(get_test_tenant_ctx());
+        let server = Arc::new(ServerManager::new(
+            auth,
+            transport.clone(),
+            Arc::new(PostgresAuthServiceDefaultImpl::new()),
+            Arc::new(CompilerCacheImpl::new(config_obj.clone(), transport)),
+            None,
             config_obj,
-            get_test_tenant_ctx(),
-        )
-        .await;
+        ));
+        let session = Arc::new(SessionManager::new(server))
+            .create_session(
+                DatabaseProtocol::PostgreSQL,
+                "127.0.0.1".to_string(),
+                1234,
+                None,
+            )
+            .await
+            .unwrap();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let client = TcpStream::connect(listener.local_addr().unwrap())
@@ -2265,7 +2310,7 @@ mod tests {
     async fn test_auth_timeout_closes_silent_connection() {
         use tokio::io::AsyncReadExt;
 
-        let (mut client, handle) = run_shim_with_auth_timeout(1).await;
+        let (mut client, handle) = run_shim_with_auth_timeout(1, get_test_auth()).await;
 
         // The client sends nothing: the server has to give up on its own
         let mut buf = [0u8; 16];
@@ -2282,14 +2327,10 @@ mod tests {
     async fn test_auth_timeout_closes_connection_stuck_before_password() {
         use tokio::io::AsyncReadExt;
 
-        let (mut client, handle) = run_shim_with_auth_timeout(1).await;
+        let (mut client, handle) = run_shim_with_auth_timeout(1, get_test_auth()).await;
 
-        // StartupMessage (protocol 3.0, user=ovr) with no password message after it
-        let mut body = vec![0, 3, 0, 0];
-        body.extend_from_slice(b"user\0ovr\0\0");
-        let mut packet = ((body.len() + 4) as u32).to_be_bytes().to_vec();
-        packet.extend_from_slice(&body);
-        client.write_all(&packet).await.unwrap();
+        // No password message follows
+        client.write_all(&startup_packet()).await.unwrap();
 
         let mut response = vec![];
         tokio::time::timeout(Duration::from_secs(10), client.read_to_end(&mut response))
@@ -2299,6 +2340,69 @@ mod tests {
         // Only the authentication request was sent
         assert_eq!(response.first(), Some(&b'R'));
 
+        handle.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_auth_timeout_does_not_limit_credentials_check() {
+        use crate::sql::{
+            AuthenticateResponse, HttpAuthContext, SqlAuthService,
+            SqlAuthServiceAuthenticateRequest,
+        };
+        use tokio::io::AsyncReadExt;
+
+        #[derive(Debug)]
+        struct SlowSqlAuth {}
+
+        #[async_trait::async_trait]
+        impl SqlAuthService for SlowSqlAuth {
+            async fn authenticate(
+                &self,
+                _request: SqlAuthServiceAuthenticateRequest,
+                _user: Option<String>,
+                password: Option<String>,
+            ) -> Result<AuthenticateResponse, CubeError> {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+
+                Ok(AuthenticateResponse {
+                    context: Arc::new(HttpAuthContext {
+                        access_token: "fake".to_string(),
+                        base_path: "fake".to_string(),
+                    }),
+                    password,
+                    skip_password_check: false,
+                })
+            }
+        }
+
+        let (mut client, handle) = run_shim_with_auth_timeout(1, Arc::new(SlowSqlAuth {})).await;
+
+        client.write_all(&startup_packet()).await.unwrap();
+        // PasswordMessage
+        let password = b"pass\0";
+        let mut packet = vec![b'p'];
+        packet.extend_from_slice(&((password.len() + 4) as u32).to_be_bytes());
+        packet.extend_from_slice(password);
+        client.write_all(&packet).await.unwrap();
+
+        // ReadyForQuery, idle: the check outlived the timeout and the session is open
+        let ready_for_query = [b'Z', 0, 0, 0, 5, b'I'];
+        let mut response = vec![];
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !response.ends_with(&ready_for_query) {
+                let mut buf = [0u8; 1024];
+                let read = client.read(&mut buf).await.unwrap();
+                assert_ne!(
+                    read, 0,
+                    "server closed the connection during authentication"
+                );
+                response.extend_from_slice(&buf[..read]);
+            }
+        })
+        .await
+        .expect("server must finish authentication");
+
+        drop(client);
         handle.await.unwrap().unwrap();
     }
 }
