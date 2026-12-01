@@ -62,14 +62,15 @@ Only these requests count as activity and reset the idle timer:
 subscribe requests, [GraphQL API][ref-graphql-api], [SQL API][ref-sql-api],
 [DAX API][ref-dax-api], and [MDX API][ref-mdx-api]. A query counts whether its
 result comes from cache or the query fails.
-- Pre-aggregation build jobs submitted or polled through the
-[Orchestration API][ref-orchestration-api] (`/v1/pre-aggregations/jobs`).
+- Any request to the [Orchestration API][ref-orchestration-api] jobs endpoint
+(`/v1/pre-aggregations/jobs`), such as submitting or polling pre-aggregation
+build jobs.
 
 These requests do **not** count as activity:
 
 - Metadata requests (`/v1/meta`).
-- SQL generation (`/v1/sql`), dry runs, and other requests that don't run a
-query.
+- SQL generation (`/v1/sql`), dry runs (`/v1/dry-run`), and other requests
+that don't run a query.
 - Pre-aggregation refreshes by the [refresh worker][ref-refresh-worker] on
 their schedule.
 
@@ -77,8 +78,7 @@ their schedule.
 
 To keep a deployment awake during work that sends no data queries, send a
 lightweight data query periodically, raise **Auto-suspension threshold**, or
-turn auto-suspension off. An orchestrator that drives pre-aggregation builds
-through the Orchestration API keeps the deployment awake while it polls.
+turn auto-suspension off.
 
 </Tip>
 
