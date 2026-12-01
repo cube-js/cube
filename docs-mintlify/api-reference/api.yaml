@@ -3997,7 +3997,135 @@ paths:
           Accepts the same `folderId`, `types`, `search`, sorting, and cursor-pagination parameters
           as `GET /workspace`. Folders reachable only because a nested item inside them was shared
           are surfaced as navigation, but their unshared siblings stay hidden.
+  /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test:
+    post:
+      operationId: testSnowflakeSemanticViewAccess
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestSnowflakeSemanticViewAccessInput'
+        description: TestSnowflakeSemanticViewAccessInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewAccessTestResponse'
+          description: ''
+      summary: Test Snowflake access for a Semantic View push
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Checks that SQL DDL is enabled, then creates a uniquely named view and a Semantic View
+          over it in the schema with the data source credentials a push uses, and drops both. It
+          never changes an existing object. Requires an API key or OAuth deployment.write token and
+          SQL runner access. This is currently in preview — reach out to the Cube support team to
+          activate it for your account.
+  /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews:
+    post:
+      operationId: startSnowflakeSemanticViewPreview
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSnowflakeSemanticViewPreviewInput'
+        description: StartSnowflakeSemanticViewPreviewInput
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewPreviewStartResponse'
+          description: ''
+      summary: Preview a Snowflake Semantic View push
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Converts the selected Cube views as a push would, without writing to Snowflake, and
+          returns a previewId for polling. Each view is reported as convertible, with its DDL, or
+          blocked, with the issues that block it. Requires an API key or OAuth token and SQL runner
+          access. This is currently in preview — reach out to the Cube support team to activate it
+          for your account.
+  /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}:
+    get:
+      operationId: getSnowflakeSemanticViewPreview
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: previewId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewPreviewResponse'
+          description: ''
+      summary: Get a Snowflake Semantic View push preview
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Poll the previewId returned by the preview start request. COMPLETED and FAILED are
+          terminal; a 404 means the preview is not visible to this deployment. This is currently in
+          preview — reach out to the Cube support team to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls:
+    get:
+      operationId: listSnowflakeSemanticViewPullRuns
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunListResponse'
+          description: ''
+      summary: List Snowflake Semantic View pull runs
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: The deployment's pull runs, newest first. A run stays listed after it finishes.
     post:
       operationId: startSnowflakeSemanticViewPull
       parameters:
@@ -4029,6 +4157,34 @@ paths:
           files are committed to the branch. Requires an API key or OAuth deployment.write token,
           SQL runner access, and preview enablement.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}:
+    delete:
+      operationId: cancelSnowflakeSemanticViewPull
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: syncJobId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncCancelResponse'
+          description: ''
+      summary: Cancel a Snowflake Semantic View pull
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Requests cancellation of a running pull; poll it until `run.status` is CANCELLED, or
+          another terminal status if it ended first. Files already committed stay on the branch.
+          Returns 409 when the run has already ended.
     get:
       operationId: getSnowflakeSemanticViewPullStatus
       parameters:
@@ -4085,6 +4241,39 @@ paths:
           Returns the generated file paths committed to the Cube branch, view count, and duration.
           Poll status first; this endpoint returns 404 until the pull completes.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs:
+    get:
+      operationId: listSnowflakeSemanticViewPushRuns
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunListResponse'
+          description: ''
+      summary: List Snowflake Semantic View push runs
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: The deployment's push runs, newest first. A run stays listed after it finishes.
     post:
       operationId: startSnowflakeSemanticViewPush
       parameters:
@@ -4116,6 +4305,34 @@ paths:
           Requires an API key or OAuth deployment.write token, Semantic View sync, SQL DDL access,
           and preview enablement.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}:
+    delete:
+      operationId: cancelSnowflakeSemanticViewPush
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: syncJobId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncCancelResponse'
+          description: ''
+      summary: Cancel a Snowflake Semantic View push
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Requests cancellation of a running push; poll it until `run.status` is CANCELLED, or
+          another terminal status if it ended first. Semantic views already pushed stay in
+          Snowflake. Returns 409 when the run has already ended.
     get:
       operationId: getSnowflakeSemanticViewPushStatus
       parameters:
@@ -18279,6 +18496,39 @@ components:
             - type: boolean
             - type: 'null'
       type: object
+    SnowflakeSemanticViewAccessCheckResponse:
+      properties:
+        check:
+          $ref: '#/components/schemas/SnowflakeSemanticViewAccessCheckResponseCheck'
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncIssueResponse'
+            - type: 'null'
+        ok:
+          type: boolean
+      required:
+        - check
+        - ok
+      type: object
+    SnowflakeSemanticViewAccessCheckResponseCheck:
+      enum:
+        - sql_ddl_enabled
+        - create_view
+        - create_semantic_view
+        - drop
+      type: string
+    SnowflakeSemanticViewAccessTestResponse:
+      properties:
+        checks:
+          description: >-
+            The checks that ran, in order. A failed check ends the test, so later checks are absent;
+            drop runs whenever something was created.
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewAccessCheckResponse'
+          type: array
+      required:
+        - checks
+      type: object
     SnowflakeSemanticViewGeneratedFileResponse:
       properties:
         hash:
@@ -18290,6 +18540,64 @@ components:
       required:
         - path
       type: object
+    SnowflakeSemanticViewPreviewResponse:
+      properties:
+        error:
+          description: Why a FAILED preview stopped.
+          oneOf:
+            - type: string
+            - type: 'null'
+        previewId:
+          type: string
+        status:
+          description: COMPLETED and FAILED are terminal. Treat other values as in progress.
+          type: string
+        views:
+          description: >-
+            Each view appears once its conversion finishes; every requested view is present when
+            status is COMPLETED.
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewPreviewViewResponse'
+          type: array
+      required:
+        - previewId
+        - status
+        - views
+      type: object
+    SnowflakeSemanticViewPreviewStartResponse:
+      properties:
+        previewId:
+          format: uuid
+          type: string
+      required:
+        - previewId
+      type: object
+    SnowflakeSemanticViewPreviewViewResponse:
+      properties:
+        ddl:
+          description: The semantic view DDL a push would run. Null for a blocked view.
+          oneOf:
+            - type: string
+            - type: 'null'
+        issues:
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewSyncIssueResponse'
+          type: array
+        outcome:
+          $ref: '#/components/schemas/SnowflakeSemanticViewPreviewViewResponseOutcome'
+          description: 'convertible: the push can create this semantic view. blocked: it cannot; see issues.'
+        viewName:
+          type: string
+      required:
+        - viewName
+        - outcome
+        - issues
+      type: object
+    SnowflakeSemanticViewPreviewViewResponseOutcome:
+      enum:
+        - convertible
+        - blocked
+      type: string
     SnowflakeSemanticViewPullResultResponse:
       properties:
         completedAt:
@@ -18327,6 +18635,27 @@ components:
         - completedAt
         - durationMs
       type: object
+    SnowflakeSemanticViewSyncCancelResponse:
+      properties:
+        syncJobId:
+          type: string
+      required:
+        - syncJobId
+      type: object
+    SnowflakeSemanticViewSyncIssueResponse:
+      properties:
+        code:
+          type: string
+        hint:
+          oneOf:
+            - type: string
+            - type: 'null'
+        message:
+          type: string
+      required:
+        - code
+        - message
+      type: object
     SnowflakeSemanticViewSyncProgressResponse:
       properties:
         message:
@@ -18341,6 +18670,131 @@ components:
         - stage
         - percentComplete
       type: object
+    SnowflakeSemanticViewSyncRunErrorResponse:
+      properties:
+        code:
+          description: >-
+            Why the run failed, from a fixed set: TIMEOUT, UNSUPPORTED_MODEL, NO_SEMANTIC_VIEWS,
+            VIEW_NOT_MATCHED, DESCRIBE_FAILED, NOT_FOUND_OR_UNAUTHORIZED, INSUFFICIENT_PRIVILEGES,
+            AUTH_FAILED or UNKNOWN.
+          type: string
+        hint:
+          description: A next step for the code, or null when there is none.
+          oneOf:
+            - type: string
+            - type: 'null'
+        message:
+          type: string
+      required:
+        - code
+        - message
+      type: object
+    SnowflakeSemanticViewSyncRunListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
+    SnowflakeSemanticViewSyncRunResponse:
+      properties:
+        cancelRequestedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        client:
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseClient'
+            - type: 'null'
+        completedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        createdAt:
+          type: string
+        durationMs:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        error:
+          description: Set when the run FAILED.
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunErrorResponse'
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseStatus'
+          description: >-
+            QUEUED, RUNNING and CANCELLING are active. COMPLETED, PARTIAL (a whole-schema pull that
+            left out views it could not describe), FAILED and CANCELLED are terminal.
+        syncJobId:
+          type: string
+        trigger:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseTrigger'
+          description: '`manual` for a run started in the Cube Cloud IDE.'
+        views:
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunViewResponse'
+          type: array
+      required:
+        - syncJobId
+        - status
+        - trigger
+        - createdAt
+        - views
+      type: object
+    SnowflakeSemanticViewSyncRunResponseClient:
+      enum:
+        - ide
+        - api
+        - cli
+      type: string
+    SnowflakeSemanticViewSyncRunResponseStatus:
+      enum:
+        - QUEUED
+        - RUNNING
+        - CANCELLING
+        - COMPLETED
+        - PARTIAL
+        - FAILED
+        - CANCELLED
+      type: string
+    SnowflakeSemanticViewSyncRunResponseTrigger:
+      enum:
+        - manual
+        - api
+      type: string
+    SnowflakeSemanticViewSyncRunViewResponse:
+      properties:
+        ddlSha256:
+          description: >-
+            SHA-256 of the semantic view DDL a push ran, to tell whether a view changed between
+            runs. Null for a pull.
+          oneOf:
+            - type: string
+            - type: 'null'
+        outcome:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunViewResponseOutcome'
+        viewName:
+          type: string
+      required:
+        - viewName
+        - outcome
+      type: object
+    SnowflakeSemanticViewSyncRunViewResponseOutcome:
+      enum:
+        - pushed
+        - pulled
+        - skipped
+      type: string
     SnowflakeSemanticViewSyncStartResponse:
       properties:
         syncJobId:
@@ -18360,6 +18814,15 @@ components:
             - type: 'null'
         progress:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncProgressResponse'
+        run:
+          description: >-
+            The run's durable record, with its run status, views and error. It outlives Temporal's
+            retention of the run; null for a run started before run records existed. Once Temporal
+            has forgotten the run, the fields above come from it: COMPLETED and PARTIAL read
+            COMPLETED, every other run status FAILED.
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponse'
+            - type: 'null'
         status:
           description: COMPLETED and FAILED are terminal. Treat other values as in progress.
           type: string
@@ -18590,6 +19053,37 @@ components:
       required:
         - runId
       type: object
+    StartSnowflakeSemanticViewPreviewInput:
+      properties:
+        branchName:
+          description: Cube branch to preview. Defaults to the deployment's deploy branch when omitted.
+          oneOf:
+            - type: string
+            - type: 'null'
+        dataSource:
+          oneOf:
+            - type: string
+            - type: 'null'
+        prefix:
+          minLength: 1
+          type: string
+        schema:
+          minLength: 1
+          type: string
+        schemaPath:
+          oneOf:
+            - type: string
+            - type: 'null'
+        viewNames:
+          items:
+            type: string
+          minItems: 1
+          type: array
+      required:
+        - schema
+        - prefix
+        - viewNames
+      type: object
     StartSnowflakeSemanticViewPullInput:
       properties:
         branchName:
@@ -18778,6 +19272,26 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+      type: object
+    TestSnowflakeSemanticViewAccessInput:
+      properties:
+        branchName:
+          description: >-
+            Cube branch whose SQL runner to test, as a push to that branch would use it. Defaults to
+            the deployment's deploy branch.
+          oneOf:
+            - type: string
+            - type: 'null'
+        dataSource:
+          oneOf:
+            - type: string
+            - type: 'null'
+        schema:
+          description: The Snowflake schema a push would write to.
+          minLength: 1
+          type: string
+      required:
+        - schema
       type: object
     TextReplacementInput:
       properties:

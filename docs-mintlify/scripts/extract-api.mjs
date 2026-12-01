@@ -148,8 +148,8 @@ function commonPathPrefix(pathList) {
 const SNOWFLAKE_RESOURCE_ROOT = '/api/v1/deployments/{deploymentId}/snowflake-semantic-view-';
 const RESOURCE_PATH_OVERRIDES = {
   'Snowflake Semantic View Sync': {
-    display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
-    prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
+    display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs,previews,access-test}`,
+    prefixes: ['pulls', 'syncs', 'previews', 'access-test'].map((s) => `${SNOWFLAKE_RESOURCE_ROOT}${s}`),
   },
 };
 
@@ -260,17 +260,6 @@ const EXCLUDE_OPERATIONS = new Set([
   // "This is currently in preview". Remove once they ship.
   'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
   'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
-  // Snowflake Semantic View run listing and cancellation: the sync requires preview
-  // enablement. Remove once it ships.
-  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls',
-  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}',
-  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs',
-  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}',
-  // Snowflake Semantic View push preview and access test: their descriptions say
-  // "This is currently in preview". Remove once they ship.
-  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
-  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}',
-  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,
@@ -431,8 +420,6 @@ const DROPPED_PROPS = {
   SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
   DatabricksMetricViewSyncStartResponse: ['targetName'],
   StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
-  // Snowflake Semantic View run records come with run listing and cancellation, which are preview.
-  SnowflakeSemanticViewSyncStatusResponse: ['run'],
 };
 // Query and path parameters of preview features, by path fragment. Remove once they ship.
 const DROPPED_PARAMS = [
@@ -455,9 +442,6 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
   for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
-  }
-  for (const name of Object.keys(sch)) {
-    if (name.startsWith('SnowflakeSemanticViewSyncRun')) delete sch[name];
   }
   for (const name of Object.keys(sch)) {
     if (/^Databricks.*AccessPolicyMode$|^SaveDatabricks.*AccessPolicyMode$/.test(name)) delete sch[name];
@@ -795,8 +779,8 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
     /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
-    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|run\.status|`CLASSIC` or `APP`/,
-    /SendEmailTo|SnowflakeSemanticViewSyncRun|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
+    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
+    /SendEmailTo|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
   for (const { pathIncludes, name } of DROPPED_PARAMS) {

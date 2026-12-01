@@ -86,7 +86,7 @@ semantic views, ensure the following:
 
 If a push fails with a permissions error, verify that **Enable DDL operations in SQL** is
 turned on in the deployment's **Settings** → **Configuration** and that the configured role has the
-required privileges listed above. See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
+required privileges listed above. To check both before a push, [test Snowflake access](#test-snowflake-access). See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
 for the full list of relevant environment variables.
 
 ### Limitations
@@ -126,13 +126,15 @@ Views evolves.
 
 ## Use the Platform API
 
-You can start a push or pull through the [Platform API](/api-reference/introduction) and poll its progress. Use your tenant URL (`https://<tenant>.cubecloud.dev`), deployment ID, and an API key in the `Authorization: Api-Key <key>` header. You can also use `Authorization: Bearer <oauth-token>` with the `deployment.write` scope. Starting a push or pull requires schema-update and SQL Runner read access to the deployment; checking progress requires schema-read or schema-update access. Push additionally requires [DDL operations](#prerequisites) to be enabled.
+You can start a push or pull through the [Platform API](/api-reference/introduction) and poll its progress. Use your tenant URL (`https://<tenant>.cubecloud.dev`), deployment ID, and an API key in the `Authorization: Api-Key <key>` header. You can also use `Authorization: Bearer <oauth-token>` with the `deployment.write` scope. Starting a push or pull requires schema-update and SQL Runner read access to the deployment; checking progress and listing runs require schema-read or schema-update access; cancelling a run requires schema-update access. Push additionally requires [DDL operations](#prerequisites) to be enabled.
 
 | Action | Push | Pull |
 | --- | --- | --- |
 | Start | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
 | Check progress | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
 | Get result | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result` |
+| List runs | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
+| Cancel | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
 
 Set the start-request fields for the direction you need:
 
@@ -160,6 +162,66 @@ curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/s
 ```
 
 Each start request returns HTTP `202` with a `syncJobId` and `workflowId`. Use the `syncJobId` on the corresponding status endpoint above. Its `progress` object contains `stage` and `percentComplete`; `COMPLETED` and `FAILED` are terminal statuses. If a job fails, inspect its `error`. After `COMPLETED`, request the result endpoint. The result returns `viewCount`, `completedAt`, and `durationMs`; pull results also include `generatedFiles` with their paths.
+
+### Run history
+
+Every push and pull is recorded as a run, including runs started from the IDE. The status endpoint returns it as `run` (`null` for runs started before run history was available), and the list endpoints return the deployment's runs newest first as `items` with `pageInfo`. Page through them with the `first` (default `25`, maximum `100`) and `after` query parameters, passing the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
+
+- `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
+- `trigger`: `manual` for a run started in the IDE, `api` otherwise; `client`: `ide`, `api`, or `cli` for the Cube CLI.
+- `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt`, and `durationMs`.
+- `views`: each view's `viewName` and `outcome` (`pushed`, `pulled`, or `skipped`). Pushed views include `ddlSha256`, a hash of the DDL that ran, so you can tell whether a view changed between runs.
+- `error`: set when the run failed, as `code`, `message`, and a `hint` with the next step (`null` for `UNKNOWN`).
+
+| Error code | Meaning |
+| --- | --- |
+| `TIMEOUT` | The run ran out of time. Retry it, or sync fewer views at once. |
+| `UNSUPPORTED_MODEL` | A selected view uses something a Snowflake semantic view cannot express. See [Limitations](#limitations). |
+| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema. |
+| `VIEW_NOT_MATCHED` | A requested view name matched no semantic view in the schema. |
+| `DESCRIBE_FAILED` | Snowflake could not describe a semantic view the pull selected. |
+| `NOT_FOUND_OR_UNAUTHORIZED` | The schema does not exist, or the data source's Snowflake role cannot use it. |
+| `INSUFFICIENT_PRIVILEGES` | The Snowflake role lacks a privilege the run needs. See [Prerequisites](#prerequisites). |
+| `AUTH_FAILED` | Snowflake rejected the data source's credentials. |
+| `UNKNOWN` | Any other failure; `message` has the details. |
+
+To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
+
+### Preview a push
+
+A preview converts Cube views as a push would and returns the semantic view DDL, without writing anything to Snowflake. It requires schema-read or schema-update and SQL Runner read access to the deployment. Send the same body as a push start (`schema`, `prefix`, `viewNames`, and optionally `branchName`, `dataSource`, and `schemaPath`):
+
+```bash
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-previews" \
+  -H "Authorization: Api-Key <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"schema":"ECOMMERCE","prefix":"CUBE_","viewNames":["orders_view"]}'
+```
+
+It returns HTTP `202` with a `previewId`. Poll `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}` until `status` is `COMPLETED` or `FAILED`; a `FAILED` preview explains why in `error`, and a preview that is not this deployment's returns HTTP `404`. Each view appears in `views` once converted, with one of these outcomes:
+
+- `convertible`: `ddl` holds the semantic view DDL a push would run.
+- `blocked`: `ddl` is `null`, and `issues` lists what blocks it, each with `code`, `message`, and `hint`. A view that uses something Snowflake cannot express has the code `UNSUPPORTED_MODEL` (see [Limitations](#limitations)); any other issue has `UNKNOWN`.
+
+### Test Snowflake access
+
+Before the first push to a schema, test whether Cube can create semantic views there. It requires the same access as starting a push. Send the bare `schema` name, as a push takes it, and optionally `branchName` and `dataSource`:
+
+```bash
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-access-test" \
+  -H "Authorization: Api-Key <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"schema":"ECOMMERCE"}'
+```
+
+The test creates a uniquely named `CUBE_SV_ACCESS_TEST_<id>` view and a `CUBE_SV_ACCESS_TEST_<id>_SV` semantic view over it with the data source's credentials, then drops both. It never changes an existing object. It returns HTTP `200` with `checks`, in order, each with `check`, `ok`, and an `error` (`code`, `message`, `hint`) when it failed:
+
+- `sql_ddl_enabled`: [DDL operations](#prerequisites) are enabled for the deployment. When they are not (`SQL_DDL_DISABLED`), no other check runs.
+- `create_view`: the role can create a view in the schema.
+- `create_semantic_view`: the role can create a semantic view in the schema.
+- `drop`: the role can drop what the test created.
+
+A refused create skips the checks after it, except `drop`, which runs whenever the test created a view. A refusal has the code `INSUFFICIENT_PRIVILEGES`, `NOT_FOUND_OR_UNAUTHORIZED`, `AUTH_FAILED`, or `UNKNOWN`, as listed in [Run history](#run-history).
 
 See the [Snowflake Semantic View Sync API reference](/api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views) for request and response schemas, including optional fields.
 
