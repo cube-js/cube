@@ -111,6 +111,9 @@ Each person you share with, including each member of a group, gets an
 [inbox][ref-inbox] notification and an email that links to the item, unless
 they turned off **Shared with you** under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
+Unless they turned off [Skip email if already read][ref-skip-email], the email
+waits 5 minutes and isn't sent if they read or delete the notification in their
+inbox by then.
 
 ### Changing access for existing collaborators
 
@@ -201,8 +204,14 @@ the original inherits from a folder is not copied — the duplicate derives
 it from the folder it is created in, like any other new content there.
 
 The option requires **Full access** to the original, since copying its
-sharing means granting that access again. With **Can edit** or
-**Can view**, duplicating still works and the copy starts unshared.
+sharing means granting that access again. With **Can edit**, or with
+**Can view** and the Explorer [role][ref-roles] or higher, duplicating
+still works and the copy starts unshared, with signed embedding off. A
+Viewer with **Can view** can't duplicate.
+
+On a published dashboard where you added controls, the duplicate dialog
+asks whether the copy places them, above the sharing option when that
+shows too; see [Keeping the controls you added][ref-duplicate-added-controls].
 
 ## Sharing folders
 
@@ -258,6 +267,9 @@ owner gets one. Click **Open** in the notification to open the item with
 its **Share** dialog open. They also get an email with the same link,
 unless they turned off **Access requests** under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
+Unless they turned off [Skip email if already read][ref-skip-email], the email
+waits 5 minutes and isn't sent if they read or delete the notification in their
+inbox by then.
 
 ### Approving or declining
 
@@ -273,7 +285,10 @@ Only users who can change who the item is shared with see them.
 
 The requester also gets an email about the approval or the decline, unless
 they turned off **Shared with you** (approval) or **Access requests** (decline)
-under [Notifications][ref-preferences-notifications].
+under [Notifications][ref-preferences-notifications]. Like the other emails,
+unless they turned off [Skip email if already read][ref-skip-email], it waits
+5 minutes and isn't sent if they read or delete the notification in their inbox
+by then.
 
 Sharing the item with the requester in any other way, for example from
 the **Share** dialog or through a group or a folder, also resolves the
@@ -296,6 +311,7 @@ interface.
 [ref-folders]: /docs/organize-content/folders
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-signed-embedding]: /embedding/iframe/auth/signed
@@ -305,3 +321,4 @@ interface.
 [ref-comments-toggle]: /docs/explore-analyze/dashboards/comments#turn-it-on
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-skip-email]: /docs/preferences#skip-email-if-already-read

@@ -3412,14 +3412,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cubejs-backend/api-gateway@npm:1.8.34, @cubejs-backend/api-gateway@workspace:packages/cubejs-api-gateway":
+"@cubejs-backend/api-gateway@npm:1.8.35, @cubejs-backend/api-gateway@workspace:packages/cubejs-api-gateway":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/api-gateway@workspace:packages/cubejs-api-gateway"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/native": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/native": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/express": "npm:^4.17.21"
     "@types/jest": "npm:^29"
     "@types/jsonwebtoken": "npm:^9.0.2"
@@ -3458,16 +3458,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/athena-driver@npm:1.8.34, @cubejs-backend/athena-driver@workspace:packages/cubejs-athena-driver":
+"@cubejs-backend/athena-driver@npm:1.8.35, @cubejs-backend/athena-driver@workspace:packages/cubejs-athena-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/athena-driver@workspace:packages/cubejs-athena-driver"
   dependencies:
     "@aws-sdk/client-athena": "npm:^3.22.0"
     "@aws-sdk/credential-providers": "npm:^3.22.0"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3475,7 +3475,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/base-driver@npm:1.8.34, @cubejs-backend/base-driver@workspace:packages/cubejs-base-driver":
+"@cubejs-backend/base-driver@npm:1.8.35, @cubejs-backend/base-driver@workspace:packages/cubejs-base-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/base-driver@workspace:packages/cubejs-base-driver"
   dependencies:
@@ -3483,8 +3483,8 @@ __metadata:
     "@aws-sdk/s3-request-presigner": "npm:^3.49.0"
     "@azure/identity": "npm:^4.4.1"
     "@azure/storage-blob": "npm:^12.9.0"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@google-cloud/storage": "npm:^8.1.0"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -3494,14 +3494,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/bigquery-driver@npm:1.8.34, @cubejs-backend/bigquery-driver@workspace:packages/cubejs-bigquery-driver":
+"@cubejs-backend/bigquery-driver@npm:1.8.35, @cubejs-backend/bigquery-driver@workspace:packages/cubejs-bigquery-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/bigquery-driver@workspace:packages/cubejs-bigquery-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@google-cloud/bigquery": "npm:^7.7.0"
     "@google-cloud/storage": "npm:^8.1.0"
     "@types/big.js": "npm:^6.2.2"
@@ -3515,16 +3515,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/clickhouse-driver@npm:1.8.34, @cubejs-backend/clickhouse-driver@workspace:packages/cubejs-clickhouse-driver":
+"@cubejs-backend/clickhouse-driver@npm:1.8.35, @cubejs-backend/clickhouse-driver@workspace:packages/cubejs-clickhouse-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/clickhouse-driver@workspace:packages/cubejs-clickhouse-driver"
   dependencies:
     "@aws-sdk/credential-provider-web-identity": "npm:^3.972.77"
     "@clickhouse/client": "npm:^1.23.1"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3534,15 +3534,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/cloud@npm:1.8.34, @cubejs-backend/cloud@workspace:packages/cubejs-backend-cloud":
+"@cubejs-backend/cloud@npm:1.8.35, @cubejs-backend/cloud@workspace:packages/cubejs-backend-cloud":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/cloud@workspace:packages/cubejs-backend-cloud"
   dependencies:
     "@babel/core": "npm:^7.24.5"
     "@babel/preset-env": "npm:^7.24.5"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/fs-extra": "npm:^11.0.4"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -3557,14 +3557,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/crate-driver@npm:1.8.34, @cubejs-backend/crate-driver@workspace:packages/cubejs-crate-driver":
+"@cubejs-backend/crate-driver@npm:1.8.35, @cubejs-backend/crate-driver@workspace:packages/cubejs-crate-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/crate-driver@workspace:packages/cubejs-crate-driver"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3573,21 +3573,21 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/cubesql@npm:1.8.34, @cubejs-backend/cubesql@workspace:rust/cubesql":
+"@cubejs-backend/cubesql@npm:1.8.35, @cubejs-backend/cubesql@workspace:rust/cubesql":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/cubesql@workspace:rust/cubesql"
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/cubestore-driver@npm:1.8.34, @cubejs-backend/cubestore-driver@workspace:packages/cubejs-cubestore-driver":
+"@cubejs-backend/cubestore-driver@npm:1.8.35, @cubejs-backend/cubestore-driver@workspace:packages/cubejs-cubestore-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/cubestore-driver@workspace:packages/cubejs-cubestore-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/cubestore": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/native": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/cubestore": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/native": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/csv-write-stream": "npm:^2.0.0"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -3604,12 +3604,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/cubestore@npm:1.8.34, @cubejs-backend/cubestore@workspace:rust/cubestore":
+"@cubejs-backend/cubestore@npm:1.8.35, @cubejs-backend/cubestore@workspace:rust/cubestore":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/cubestore@workspace:rust/cubestore"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@octokit/core": "npm:^5.2.2"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -3621,15 +3621,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/databricks-jdbc-driver@npm:1.8.34, @cubejs-backend/databricks-jdbc-driver@workspace:packages/cubejs-databricks-jdbc-driver":
+"@cubejs-backend/databricks-jdbc-driver@npm:1.8.35, @cubejs-backend/databricks-jdbc-driver@workspace:packages/cubejs-databricks-jdbc-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/databricks-jdbc-driver@workspace:packages/cubejs-databricks-jdbc-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/jdbc-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/jdbc-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     "@types/ramda": "npm:^0.32.0"
@@ -3642,13 +3642,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/dbt-schema-extension@npm:1.8.34, @cubejs-backend/dbt-schema-extension@workspace:packages/cubejs-dbt-schema-extension":
+"@cubejs-backend/dbt-schema-extension@npm:1.8.35, @cubejs-backend/dbt-schema-extension@workspace:packages/cubejs-dbt-schema-extension":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/dbt-schema-extension@workspace:packages/cubejs-dbt-schema-extension"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/testing": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/testing": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     fs-extra: "npm:^11.1.1"
@@ -3664,34 +3664,33 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/docker@workspace:packages/cubejs-docker"
   dependencies:
-    "@cubejs-backend/athena-driver": "npm:1.8.34"
-    "@cubejs-backend/bigquery-driver": "npm:1.8.34"
-    "@cubejs-backend/clickhouse-driver": "npm:1.8.34"
-    "@cubejs-backend/crate-driver": "npm:1.8.34"
-    "@cubejs-backend/databricks-jdbc-driver": "npm:1.8.34"
-    "@cubejs-backend/dbt-schema-extension": "npm:1.8.34"
-    "@cubejs-backend/dremio-driver": "npm:1.8.34"
-    "@cubejs-backend/druid-driver": "npm:1.8.34"
-    "@cubejs-backend/duckdb-driver": "npm:1.8.34"
-    "@cubejs-backend/firebolt-driver": "npm:1.8.34"
-    "@cubejs-backend/hive-driver": "npm:1.8.34"
-    "@cubejs-backend/ksql-driver": "npm:1.8.34"
-    "@cubejs-backend/materialize-driver": "npm:1.8.34"
-    "@cubejs-backend/mongobi-driver": "npm:1.8.34"
-    "@cubejs-backend/mssql-driver": "npm:1.8.34"
-    "@cubejs-backend/mysql-driver": "npm:1.8.34"
-    "@cubejs-backend/oracle-driver": "npm:1.8.34"
-    "@cubejs-backend/pinot-driver": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/prestodb-driver": "npm:1.8.34"
-    "@cubejs-backend/questdb-driver": "npm:1.8.34"
-    "@cubejs-backend/redshift-driver": "npm:1.8.34"
-    "@cubejs-backend/server": "npm:1.8.34"
-    "@cubejs-backend/snowflake-driver": "npm:1.8.34"
-    "@cubejs-backend/sqlite-driver": "npm:1.8.34"
-    "@cubejs-backend/trino-driver": "npm:1.8.34"
-    "@cubejs-backend/vertica-driver": "npm:1.8.34"
-    cubejs-cli: "npm:1.8.34"
+    "@cubejs-backend/athena-driver": "npm:1.8.35"
+    "@cubejs-backend/bigquery-driver": "npm:1.8.35"
+    "@cubejs-backend/clickhouse-driver": "npm:1.8.35"
+    "@cubejs-backend/crate-driver": "npm:1.8.35"
+    "@cubejs-backend/databricks-jdbc-driver": "npm:1.8.35"
+    "@cubejs-backend/dbt-schema-extension": "npm:1.8.35"
+    "@cubejs-backend/dremio-driver": "npm:1.8.35"
+    "@cubejs-backend/druid-driver": "npm:1.8.35"
+    "@cubejs-backend/duckdb-driver": "npm:1.8.35"
+    "@cubejs-backend/firebolt-driver": "npm:1.8.35"
+    "@cubejs-backend/hive-driver": "npm:1.8.35"
+    "@cubejs-backend/ksql-driver": "npm:1.8.35"
+    "@cubejs-backend/materialize-driver": "npm:1.8.35"
+    "@cubejs-backend/mongobi-driver": "npm:1.8.35"
+    "@cubejs-backend/mssql-driver": "npm:1.8.35"
+    "@cubejs-backend/mysql-driver": "npm:1.8.35"
+    "@cubejs-backend/oracle-driver": "npm:1.8.35"
+    "@cubejs-backend/pinot-driver": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/prestodb-driver": "npm:1.8.35"
+    "@cubejs-backend/questdb-driver": "npm:1.8.35"
+    "@cubejs-backend/redshift-driver": "npm:1.8.35"
+    "@cubejs-backend/server": "npm:1.8.35"
+    "@cubejs-backend/snowflake-driver": "npm:1.8.35"
+    "@cubejs-backend/sqlite-driver": "npm:1.8.35"
+    "@cubejs-backend/trino-driver": "npm:1.8.35"
+    "@cubejs-backend/vertica-driver": "npm:1.8.35"
   languageName: unknown
   linkType: soft
 
@@ -3702,15 +3701,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cubejs-backend/dremio-driver@npm:1.8.34, @cubejs-backend/dremio-driver@workspace:packages/cubejs-dremio-driver":
+"@cubejs-backend/dremio-driver@npm:1.8.35, @cubejs-backend/dremio-driver@workspace:packages/cubejs-dremio-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/dremio-driver@workspace:packages/cubejs-dremio-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     axios: "npm:^1.8.3"
@@ -3719,14 +3718,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/druid-driver@npm:1.8.34, @cubejs-backend/druid-driver@workspace:packages/cubejs-druid-driver":
+"@cubejs-backend/druid-driver@npm:1.8.35, @cubejs-backend/druid-driver@workspace:packages/cubejs-druid-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/druid-driver@workspace:packages/cubejs-druid-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     axios: "npm:^1.8.3"
@@ -3736,15 +3735,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/duckdb-driver@npm:1.8.34, @cubejs-backend/duckdb-driver@workspace:packages/cubejs-duckdb-driver":
+"@cubejs-backend/duckdb-driver@npm:1.8.35, @cubejs-backend/duckdb-driver@workspace:packages/cubejs-duckdb-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/duckdb-driver@workspace:packages/cubejs-duckdb-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@duckdb/node-api": "npm:1.5.6-r.2"
     "@types/jest": "npm:^29"
     "@types/luxon": "npm:^3.4.2"
@@ -3755,15 +3754,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/firebolt-driver@npm:1.8.34, @cubejs-backend/firebolt-driver@workspace:packages/cubejs-firebolt-driver":
+"@cubejs-backend/firebolt-driver@npm:1.8.35, @cubejs-backend/firebolt-driver@workspace:packages/cubejs-firebolt-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/firebolt-driver@workspace:packages/cubejs-firebolt-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     firebolt-sdk: "npm:1.10.0"
@@ -3772,13 +3771,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/hive-driver@npm:1.8.34, @cubejs-backend/hive-driver@workspace:packages/cubejs-hive-driver":
+"@cubejs-backend/hive-driver@npm:1.8.35, @cubejs-backend/hive-driver@workspace:packages/cubejs-hive-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/hive-driver@workspace:packages/cubejs-hive-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     jshs2: "npm:^0.4.4"
     sasl-plain: "npm:^0.1.0"
     saslmechanisms: "npm:^0.1.1"
@@ -3786,15 +3785,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/jdbc-driver@npm:1.8.34, @cubejs-backend/jdbc-driver@workspace:packages/cubejs-jdbc-driver":
+"@cubejs-backend/jdbc-driver@npm:1.8.35, @cubejs-backend/jdbc-driver@workspace:packages/cubejs-jdbc-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/jdbc-driver@workspace:packages/cubejs-jdbc-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
     "@cubejs-backend/jdbc": "npm:^0.10.0"
-    "@cubejs-backend/linter": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
     "@cubejs-backend/node-java-maven": "npm:^0.1.3"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     java: "npm:^0.18.0"
@@ -3820,14 +3819,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cubejs-backend/ksql-driver@npm:1.8.34, @cubejs-backend/ksql-driver@workspace:packages/cubejs-ksql-driver":
+"@cubejs-backend/ksql-driver@npm:1.8.35, @cubejs-backend/ksql-driver@workspace:packages/cubejs-ksql-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/ksql-driver@workspace:packages/cubejs-ksql-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     async-mutex: "npm:0.3.2"
@@ -3838,7 +3837,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/linter@npm:1.8.34, @cubejs-backend/linter@workspace:packages/cubejs-linter":
+"@cubejs-backend/linter@npm:1.8.35, @cubejs-backend/linter@workspace:packages/cubejs-linter":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/linter@workspace:packages/cubejs-linter"
   dependencies:
@@ -3847,15 +3846,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/materialize-driver@npm:1.8.34, @cubejs-backend/materialize-driver@workspace:packages/cubejs-materialize-driver":
+"@cubejs-backend/materialize-driver@npm:1.8.35, @cubejs-backend/materialize-driver@workspace:packages/cubejs-materialize-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/materialize-driver@workspace:packages/cubejs-materialize-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3868,8 +3867,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/maven@workspace:packages/cubejs-backend-maven"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3885,8 +3884,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/model-schema@workspace:packages/cubejs-model-schema"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/js-yaml": "npm:^4.0.9"
     "@types/node": "npm:^22"
@@ -3898,13 +3897,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/mongobi-driver@npm:1.8.34, @cubejs-backend/mongobi-driver@workspace:packages/cubejs-mongobi-driver":
+"@cubejs-backend/mongobi-driver@npm:1.8.35, @cubejs-backend/mongobi-driver@workspace:packages/cubejs-mongobi-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/mongobi-driver@workspace:packages/cubejs-mongobi-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3915,12 +3914,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/mssql-driver@npm:1.8.34, @cubejs-backend/mssql-driver@workspace:packages/cubejs-mssql-driver":
+"@cubejs-backend/mssql-driver@npm:1.8.35, @cubejs-backend/mssql-driver@workspace:packages/cubejs-mssql-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/mssql-driver@workspace:packages/cubejs-mssql-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/mssql": "npm:^9.1.7"
     "@types/node": "npm:^22"
     mssql: "npm:^11.0.1"
@@ -3933,9 +3932,9 @@ __metadata:
   resolution: "@cubejs-backend/mysql-aurora-serverless-driver@workspace:packages/cubejs-mysql-aurora-serverless-driver"
   dependencies:
     "@aws-sdk/client-rds-data": "npm:^3.1048.0"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/mysql": "npm:^2.15.19"
     data-api-client: "npm:^2.4.1"
@@ -3944,14 +3943,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/mysql-driver@npm:1.8.34, @cubejs-backend/mysql-driver@workspace:packages/cubejs-mysql-driver":
+"@cubejs-backend/mysql-driver@npm:1.8.35, @cubejs-backend/mysql-driver@workspace:packages/cubejs-mysql-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/mysql-driver@workspace:packages/cubejs-mysql-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -3962,13 +3961,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/native@npm:1.8.34, @cubejs-backend/native@workspace:packages/cubejs-backend-native":
+"@cubejs-backend/native@npm:1.8.35, @cubejs-backend/native@workspace:packages/cubejs-backend-native":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/native@workspace:packages/cubejs-backend-native"
   dependencies:
-    "@cubejs-backend/cubesql": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/cubesql": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@cubejs-infra/post-installer": "npm:^0.2.0"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -3995,12 +3994,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cubejs-backend/oracle-driver@npm:1.8.34, @cubejs-backend/oracle-driver@workspace:packages/cubejs-oracle-driver":
+"@cubejs-backend/oracle-driver@npm:1.8.35, @cubejs-backend/oracle-driver@workspace:packages/cubejs-oracle-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/oracle-driver@workspace:packages/cubejs-oracle-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/oracledb": "npm:^6.2.3"
     oracledb: "npm:^6.2.0"
     ramda: "npm:^0.32.0"
@@ -4010,33 +4009,32 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/pinot-driver@npm:1.8.34, @cubejs-backend/pinot-driver@workspace:packages/cubejs-pinot-driver":
+"@cubejs-backend/pinot-driver@npm:1.8.35, @cubejs-backend/pinot-driver@workspace:packages/cubejs-pinot-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/pinot-driver@workspace:packages/cubejs-pinot-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
     node-fetch: "npm:^2.7.0"
-    ramda: "npm:^0.32.0"
     should: "npm:^13.2.3"
     testcontainers: "npm:^12.1.0"
     typescript: "npm:~6.0.3"
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/postgres-driver@npm:1.8.34, @cubejs-backend/postgres-driver@workspace:packages/cubejs-postgres-driver":
+"@cubejs-backend/postgres-driver@npm:1.8.35, @cubejs-backend/postgres-driver@workspace:packages/cubejs-postgres-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/postgres-driver@workspace:packages/cubejs-postgres-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     "@types/pg": "npm:^8.16.0"
@@ -4049,13 +4047,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/prestodb-driver@npm:1.8.34, @cubejs-backend/prestodb-driver@workspace:packages/cubejs-prestodb-driver":
+"@cubejs-backend/prestodb-driver@npm:1.8.35, @cubejs-backend/prestodb-driver@workspace:packages/cubejs-prestodb-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/prestodb-driver@workspace:packages/cubejs-prestodb-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -4067,14 +4065,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/query-orchestrator@npm:1.8.34, @cubejs-backend/query-orchestrator@workspace:packages/cubejs-query-orchestrator":
+"@cubejs-backend/query-orchestrator@npm:1.8.35, @cubejs-backend/query-orchestrator@workspace:packages/cubejs-query-orchestrator":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/query-orchestrator@workspace:packages/cubejs-query-orchestrator"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/cubestore-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/cubestore-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     "@types/ramda": "npm:^0.32.0"
@@ -4089,15 +4087,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/questdb-driver@npm:1.8.34, @cubejs-backend/questdb-driver@workspace:packages/cubejs-questdb-driver":
+"@cubejs-backend/questdb-driver@npm:1.8.35, @cubejs-backend/questdb-driver@workspace:packages/cubejs-questdb-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/questdb-driver@workspace:packages/cubejs-questdb-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     "@types/pg": "npm:^8.16.0"
@@ -4110,22 +4108,22 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/redshift-driver@npm:1.8.34, @cubejs-backend/redshift-driver@workspace:packages/cubejs-redshift-driver":
+"@cubejs-backend/redshift-driver@npm:1.8.35, @cubejs-backend/redshift-driver@workspace:packages/cubejs-redshift-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/redshift-driver@workspace:packages/cubejs-redshift-driver"
   dependencies:
     "@aws-sdk/client-redshift": "npm:^3.22.0"
     "@aws-sdk/credential-providers": "npm:^3.22.0"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/node": "npm:^22"
     typescript: "npm:~6.0.3"
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/schema-compiler@npm:1.8.34, @cubejs-backend/schema-compiler@workspace:packages/cubejs-schema-compiler":
+"@cubejs-backend/schema-compiler@npm:1.8.35, @cubejs-backend/schema-compiler@workspace:packages/cubejs-schema-compiler":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/schema-compiler@workspace:packages/cubejs-schema-compiler"
   dependencies:
@@ -4138,11 +4136,11 @@ __metadata:
     "@babel/traverse": "npm:^7.24"
     "@babel/types": "npm:^7.24"
     "@clickhouse/client": "npm:^1.23.1"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/mssql-driver": "npm:1.8.34"
-    "@cubejs-backend/native": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/mssql-driver": "npm:1.8.35"
+    "@cubejs-backend/native": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/babel__code-frame": "npm:^7.0.6"
     "@types/babel__generator": "npm:^7.6.8"
     "@types/babel__traverse": "npm:^7.20.5"
@@ -4179,22 +4177,22 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/server-core@npm:1.8.34, @cubejs-backend/server-core@workspace:packages/cubejs-server-core":
+"@cubejs-backend/server-core@npm:1.8.35, @cubejs-backend/server-core@workspace:packages/cubejs-server-core":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/server-core@workspace:packages/cubejs-server-core"
   dependencies:
-    "@cubejs-backend/api-gateway": "npm:1.8.34"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/cloud": "npm:1.8.34"
-    "@cubejs-backend/cubestore-driver": "npm:1.8.34"
+    "@cubejs-backend/api-gateway": "npm:1.8.35"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/cloud": "npm:1.8.35"
+    "@cubejs-backend/cubestore-driver": "npm:1.8.35"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/native": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/templates": "npm:1.8.34"
-    "@cubejs-client/playground": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/native": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/templates": "npm:1.8.35"
+    "@cubejs-client/playground": "npm:1.8.35"
     "@types/cross-spawn": "npm:^6.0.2"
     "@types/express": "npm:^4.17.21"
     "@types/fs-extra": "npm:^11.0.4"
@@ -4229,18 +4227,18 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/server@npm:1.8.34, @cubejs-backend/server@workspace:packages/cubejs-server":
+"@cubejs-backend/server@npm:1.8.35, @cubejs-backend/server@workspace:packages/cubejs-server":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/server@workspace:packages/cubejs-server"
   dependencies:
-    "@cubejs-backend/api-gateway": "npm:1.8.34"
-    "@cubejs-backend/cubestore-driver": "npm:1.8.34"
+    "@cubejs-backend/api-gateway": "npm:1.8.35"
+    "@cubejs-backend/cubestore-driver": "npm:1.8.35"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/native": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/server-core": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/native": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/server-core": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@oclif/color": "npm:^1.0.0"
     "@oclif/command": "npm:^1.8.13"
     "@oclif/config": "npm:^1.18.2"
@@ -4296,11 +4294,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cubejs-backend/shared@npm:1.8.34, @cubejs-backend/shared@workspace:packages/cubejs-backend-shared":
+"@cubejs-backend/shared@npm:1.8.35, @cubejs-backend/shared@workspace:packages/cubejs-backend-shared":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/shared@workspace:packages/cubejs-backend-shared"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
     "@oclif/color": "npm:^1.0.0"
     "@types/bytes": "npm:^3.1.5"
     "@types/cli-progress": "npm:^3.9.1"
@@ -4331,14 +4329,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/snowflake-driver@npm:1.8.34, @cubejs-backend/snowflake-driver@workspace:packages/cubejs-snowflake-driver":
+"@cubejs-backend/snowflake-driver@npm:1.8.35, @cubejs-backend/snowflake-driver@workspace:packages/cubejs-snowflake-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/snowflake-driver@workspace:packages/cubejs-snowflake-driver"
   dependencies:
     "@aws-sdk/client-s3": "npm:^3.726.0"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/node": "npm:^22"
     snowflake-sdk: "npm:^3.3.0"
     typescript: "npm:~6.0.3"
@@ -4346,24 +4344,24 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/sqlite-driver@npm:1.8.34, @cubejs-backend/sqlite-driver@workspace:packages/cubejs-sqlite-driver":
+"@cubejs-backend/sqlite-driver@npm:1.8.35, @cubejs-backend/sqlite-driver@workspace:packages/cubejs-sqlite-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/sqlite-driver@workspace:packages/cubejs-sqlite-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     jest: "npm:^29"
     sqlite3: "npm:^6.0.1"
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/templates@npm:1.8.34, @cubejs-backend/templates@workspace:packages/cubejs-templates":
+"@cubejs-backend/templates@npm:1.8.35, @cubejs-backend/templates@workspace:packages/cubejs-templates":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/templates@workspace:packages/cubejs-templates"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/node": "npm:^22"
     cross-spawn: "npm:^7.0.3"
     fs-extra: "npm:^11.1.1"
@@ -4379,29 +4377,29 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/testing-drivers@workspace:packages/cubejs-testing-drivers"
   dependencies:
-    "@cubejs-backend/athena-driver": "npm:1.8.34"
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/bigquery-driver": "npm:1.8.34"
-    "@cubejs-backend/clickhouse-driver": "npm:1.8.34"
-    "@cubejs-backend/crate-driver": "npm:1.8.34"
-    "@cubejs-backend/cubestore-driver": "npm:1.8.34"
-    "@cubejs-backend/databricks-jdbc-driver": "npm:1.8.34"
+    "@cubejs-backend/athena-driver": "npm:1.8.35"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/bigquery-driver": "npm:1.8.35"
+    "@cubejs-backend/clickhouse-driver": "npm:1.8.35"
+    "@cubejs-backend/crate-driver": "npm:1.8.35"
+    "@cubejs-backend/cubestore-driver": "npm:1.8.35"
+    "@cubejs-backend/databricks-jdbc-driver": "npm:1.8.35"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/mssql-driver": "npm:1.8.34"
-    "@cubejs-backend/mysql-driver": "npm:1.8.34"
-    "@cubejs-backend/oracle-driver": "npm:1.8.34"
-    "@cubejs-backend/pinot-driver": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/questdb-driver": "npm:1.8.34"
-    "@cubejs-backend/server-core": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/snowflake-driver": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
-    "@cubejs-backend/trino-driver": "npm:1.8.34"
-    "@cubejs-client/core": "npm:1.8.34"
-    "@cubejs-client/ws-transport": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/mssql-driver": "npm:1.8.35"
+    "@cubejs-backend/mysql-driver": "npm:1.8.35"
+    "@cubejs-backend/oracle-driver": "npm:1.8.35"
+    "@cubejs-backend/pinot-driver": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/questdb-driver": "npm:1.8.35"
+    "@cubejs-backend/server-core": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/snowflake-driver": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
+    "@cubejs-backend/trino-driver": "npm:1.8.35"
+    "@cubejs-client/core": "npm:1.8.35"
+    "@cubejs-client/ws-transport": "npm:1.8.35"
     "@jest/globals": "npm:^29"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
@@ -4418,15 +4416,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/testing-shared@npm:1.8.34, @cubejs-backend/testing-shared@workspace:packages/cubejs-testing-shared":
+"@cubejs-backend/testing-shared@npm:1.8.35, @cubejs-backend/testing-shared@workspace:packages/cubejs-testing-shared":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/testing-shared@workspace:packages/cubejs-testing-shared"
   dependencies:
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@jest/globals": "npm:^29"
     "@testcontainers/kafka": "npm:~12.1.0"
     "@types/dedent": "npm:^0.7.0"
@@ -4440,29 +4438,29 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/testing@npm:1.8.34, @cubejs-backend/testing@workspace:packages/cubejs-testing":
+"@cubejs-backend/testing@npm:1.8.35, @cubejs-backend/testing@workspace:packages/cubejs-testing":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/testing@workspace:packages/cubejs-testing"
   dependencies:
     "@4tw/cypress-drag-drop": "npm:^1.6.0"
-    "@cubejs-backend/cubestore-driver": "npm:1.8.34"
+    "@cubejs-backend/cubestore-driver": "npm:1.8.35"
     "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/ksql-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/postgres-driver": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
-    "@cubejs-client/core": "npm:1.8.34"
-    "@cubejs-client/ws-transport": "npm:1.8.34"
+    "@cubejs-backend/ksql-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/postgres-driver": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
+    "@cubejs-client/core": "npm:1.8.35"
+    "@cubejs-client/ws-transport": "npm:1.8.35"
     "@jest/globals": "npm:^29"
     "@simonsmith/cypress-image-snapshot": "npm:^11.0.0"
     "@types/dedent": "npm:^0.7.0"
     "@types/http-proxy": "npm:^1.17.5"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
-    cypress: "npm:15.21.1"
+    cypress: "npm:15.21.2"
     cypress-localstorage-commands: "npm:^1.4.5"
     cypress-wait-until: "npm:^1.7.2"
     dedent: "npm:^0.7.0"
@@ -4482,15 +4480,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/trino-driver@npm:1.8.34, @cubejs-backend/trino-driver@workspace:packages/cubejs-trino-driver":
+"@cubejs-backend/trino-driver@npm:1.8.35, @cubejs-backend/trino-driver@workspace:packages/cubejs-trino-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/trino-driver@workspace:packages/cubejs-trino-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/prestodb-driver": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/prestodb-driver": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
@@ -4501,16 +4499,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-backend/vertica-driver@npm:1.8.34, @cubejs-backend/vertica-driver@workspace:packages/cubejs-vertica-driver":
+"@cubejs-backend/vertica-driver@npm:1.8.35, @cubejs-backend/vertica-driver@workspace:packages/cubejs-vertica-driver":
   version: 0.0.0-use.local
   resolution: "@cubejs-backend/vertica-driver@workspace:packages/cubejs-vertica-driver"
   dependencies:
-    "@cubejs-backend/base-driver": "npm:1.8.34"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/query-orchestrator": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@cubejs-backend/testing-shared": "npm:1.8.34"
+    "@cubejs-backend/base-driver": "npm:1.8.35"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-backend/query-orchestrator": "npm:1.8.35"
+    "@cubejs-backend/schema-compiler": "npm:1.8.35"
+    "@cubejs-backend/shared": "npm:1.8.35"
+    "@cubejs-backend/testing-shared": "npm:1.8.35"
     "@types/jest": "npm:^29"
     jest: "npm:^29"
     testcontainers: "npm:^12.1.0"
@@ -4518,11 +4516,11 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-client/core@npm:1.8.34, @cubejs-client/core@workspace:packages/cubejs-client-core":
+"@cubejs-client/core@npm:1.8.35, @cubejs-client/core@workspace:packages/cubejs-client-core":
   version: 0.0.0-use.local
   resolution: "@cubejs-client/core@workspace:packages/cubejs-client-core"
   dependencies:
-    "@cubejs-backend/linter": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
     "@types/d3-format": "npm:^3"
     "@types/d3-time-format": "npm:^4"
     "@types/moment-range": "npm:^4.0.0"
@@ -4581,15 +4579,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-client/playground@npm:1.8.34, @cubejs-client/playground@workspace:packages/cubejs-playground":
+"@cubejs-client/playground@npm:1.8.35, @cubejs-client/playground@workspace:packages/cubejs-playground":
   version: 0.0.0-use.local
   resolution: "@cubejs-client/playground@workspace:packages/cubejs-playground"
   dependencies:
     "@ant-design/icons": "npm:^5.3.5"
     "@apollo/client": "npm:^3.11.4"
     "@cube-dev/ui-kit": "npm:0.52.3"
-    "@cubejs-client/core": "npm:1.8.34"
-    "@cubejs-client/react": "npm:1.8.34"
+    "@cubejs-client/core": "npm:1.8.35"
+    "@cubejs-client/react": "npm:1.8.35"
     "@graphiql/toolkit": "npm:^0.4.3"
     "@types/flexsearch": "npm:^0.7.3"
     "@types/node": "npm:^22"
@@ -4654,7 +4652,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-client/react@npm:1.8.34, @cubejs-client/react@workspace:packages/cubejs-client-react":
+"@cubejs-client/react@npm:1.8.35, @cubejs-client/react@workspace:packages/cubejs-client-react":
   version: 0.0.0-use.local
   resolution: "@cubejs-client/react@workspace:packages/cubejs-client-react"
   dependencies:
@@ -4663,7 +4661,7 @@ __metadata:
     "@babel/preset-react": "npm:^7.12.13"
     "@babel/preset-typescript": "npm:^7.13.0"
     "@babel/runtime": "npm:^7.13.9"
-    "@cubejs-client/core": "npm:1.8.34"
+    "@cubejs-client/core": "npm:1.8.35"
     "@types/jest": "npm:^29"
     "@types/ramda": "npm:^0.32.0"
     "@types/react": "npm:^18.3.0"
@@ -4687,7 +4685,7 @@ __metadata:
   dependencies:
     "@babel/core": "npm:^7.24.5"
     "@babel/preset-env": "npm:^7.24.5"
-    "@cubejs-client/core": "npm:1.8.34"
+    "@cubejs-client/core": "npm:1.8.35"
     "@vue/test-utils": "npm:^2.4"
     babel-jest: "npm:^29"
     jest: "npm:^29"
@@ -4699,7 +4697,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@cubejs-client/ws-transport@npm:1.8.34, @cubejs-client/ws-transport@workspace:packages/cubejs-client-ws-transport":
+"@cubejs-client/ws-transport@npm:1.8.35, @cubejs-client/ws-transport@workspace:packages/cubejs-client-ws-transport":
   version: 0.0.0-use.local
   resolution: "@cubejs-client/ws-transport@workspace:packages/cubejs-client-ws-transport"
   dependencies:
@@ -4707,8 +4705,8 @@ __metadata:
     "@babel/preset-env": "npm:^7.24.5"
     "@babel/preset-typescript": "npm:^7.13.0"
     "@babel/runtime": "npm:^7.13.9"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-client/core": "npm:1.8.34"
+    "@cubejs-backend/linter": "npm:1.8.35"
+    "@cubejs-client/core": "npm:1.8.35"
     "@types/node": "npm:^22"
     "@types/ws": "npm:^7.4.0"
     core-js: "npm:^3.34.0"
@@ -11668,16 +11666,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/inquirer@npm:^7.3.1":
-  version: 7.3.3
-  resolution: "@types/inquirer@npm:7.3.3"
-  dependencies:
-    "@types/through": "npm:*"
-    rxjs: "npm:^6.4.0"
-  checksum: 10c0/f79a333a1b2f08f5c16da88e2a0afbad95ba24e9cadddec069947489836aeae59f7ea8c9484979c71c2adc475bba57d6763e461f3355720d0836ca152f7f2ca4
-  languageName: node
-  linkType: hard
-
 "@types/istanbul-lib-coverage@npm:*, @types/istanbul-lib-coverage@npm:^2.0.0, @types/istanbul-lib-coverage@npm:^2.0.1":
   version: 2.0.3
   resolution: "@types/istanbul-lib-coverage@npm:2.0.3"
@@ -12173,15 +12161,6 @@ __metadata:
   version: 2.1.0
   resolution: "@types/throttle-debounce@npm:2.1.0"
   checksum: 10c0/815b59dfe74e62b7df14dc7daafbb9ab994204a5d716c3db5ce5a2f5144baecf29fe30babe07a8600b63a7a9a59c9e9cf61779a8a0a8812c8b4e921fc6f4cd97
-  languageName: node
-  linkType: hard
-
-"@types/through@npm:*":
-  version: 0.0.30
-  resolution: "@types/through@npm:0.0.30"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/f78ead4bb253d9ce7e173fb3895a61d3bfc7c368246e886cfc79e16c65ed88b3acfe7812c06e72bfde54d6a25b9b1af4fc09072ee9353627093159d403003d59
   languageName: node
   linkType: hard
 
@@ -14124,7 +14103,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chalk@npm:^2.4.1, chalk@npm:^2.4.2":
+"chalk@npm:^2.4.1":
   version: 2.4.2
   resolution: "chalk@npm:2.4.2"
   dependencies:
@@ -14146,13 +14125,6 @@ __metadata:
   version: 1.0.2
   resolution: "char-regex@npm:1.0.2"
   checksum: 10c0/57a09a86371331e0be35d9083ba429e86c4f4648ecbe27455dbfb343037c16ee6fdc7f6b61f433a57cc5ded5561d71c56a150e018f40c2ffb7bc93a26dae341e
-  languageName: node
-  linkType: hard
-
-"chardet@npm:^0.7.0":
-  version: 0.7.0
-  resolution: "chardet@npm:0.7.0"
-  checksum: 10c0/96e4731b9ec8050cbb56ab684e8c48d6c33f7826b755802d14e3ebfdc51c57afeece3ea39bc6b09acc359e4363525388b915e16640c1378053820f5e70d0f27d
   languageName: node
   linkType: hard
 
@@ -14394,13 +14366,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cli-width@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "cli-width@npm:3.0.0"
-  checksum: 10c0/125a62810e59a2564268c80fdff56c23159a7690c003e34aeb2e68497dccff26911998ff49c33916fcfdf71e824322cc3953e3f7b48b27267c7a062c81348a9a
-  languageName: node
-  linkType: hard
-
 "cli-width@npm:^4.1.0":
   version: 4.1.0
   resolution: "cli-width@npm:4.1.0"
@@ -14630,13 +14595,6 @@ __metadata:
   version: 14.0.3
   resolution: "commander@npm:14.0.3"
   checksum: 10c0/755652564bbf56ff2ff083313912b326450d3f8d8c85f4b71416539c9a05c3c67dbd206821ca72635bf6b160e2afdefcb458e86b317827d5cb333b69ce7f1a24
-  languageName: node
-  linkType: hard
-
-"commander@npm:^2.19.0":
-  version: 2.20.3
-  resolution: "commander@npm:2.20.3"
-  checksum: 10c0/74c781a5248c2402a0a3e966a0a2bba3c054aad144f5c023364be83265e796b20565aa9feff624132ff629aa64e16999fa40a743c10c12f7c61e96a794b99288
   languageName: node
   linkType: hard
 
@@ -15221,43 +15179,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cubejs-cli@npm:1.8.34, cubejs-cli@workspace:packages/cubejs-cli":
-  version: 0.0.0-use.local
-  resolution: "cubejs-cli@workspace:packages/cubejs-cli"
-  dependencies:
-    "@cubejs-backend/cloud": "npm:1.8.34"
-    "@cubejs-backend/dotenv": "npm:^9.0.2"
-    "@cubejs-backend/linter": "npm:1.8.34"
-    "@cubejs-backend/schema-compiler": "npm:1.8.34"
-    "@cubejs-backend/server": "npm:1.8.34"
-    "@cubejs-backend/shared": "npm:1.8.34"
-    "@oclif/command": "npm:^1.8.13"
-    "@types/cli-progress": "npm:^3.9.1"
-    "@types/cross-spawn": "npm:^6.0.2"
-    "@types/fs-extra": "npm:^11.0.4"
-    "@types/inquirer": "npm:^7.3.1"
-    "@types/jest": "npm:^29"
-    "@types/jsonwebtoken": "npm:^9.0.2"
-    "@types/node": "npm:^22"
-    "@types/semver": "npm:^7.5.8"
-    chalk: "npm:^2.4.2"
-    cli-progress: "npm:^3.10.0"
-    commander: "npm:^2.19.0"
-    cross-spawn: "npm:^7.0.3"
-    form-data: "npm:^4.0.0"
-    fs-extra: "npm:^11.1.1"
-    inquirer: "npm:^7.1.0"
-    jest: "npm:^29"
-    jsonwebtoken: "npm:^9.0.2"
-    node-fetch: "npm:^2.7.0"
-    semver: "npm:^7.6.3"
-    source-map-support: "npm:^0.5.19"
-    typescript: "npm:~6.0.3"
-  bin:
-    cubejs: dist/src/index.js
-  languageName: unknown
-  linkType: soft
-
 "cubejs@workspace:.":
   version: 0.0.0-use.local
   resolution: "cubejs@workspace:."
@@ -15316,9 +15237,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cypress@npm:15.21.1":
-  version: 15.21.1
-  resolution: "cypress@npm:15.21.1"
+"cypress@npm:15.21.2":
+  version: 15.21.2
+  resolution: "cypress@npm:15.21.2"
   dependencies:
     "@cypress/request": "npm:^4.0.0"
     "@cypress/xvfb": "npm:^1.2.4"
@@ -15361,7 +15282,7 @@ __metadata:
     yauzl: "npm:^3.3.1"
   bin:
     cypress: bin/cypress
-  checksum: 10c0/4d3d58a7482c04b3c4a1b2cbcf13925a58122a3bf1c55a97253a0de464e49af2c473a125e0cc7e35a44acda671319181acbe2f0010be503a773d7e78d22ec72a
+  checksum: 10c0/6083534b8c22d680336f8d8c4950866b107ab19e515fbbc947ec948811ff9555d1b46252881d97605a2dc43a10182a67378e4a44fe20c566b01f543336996b63
   languageName: node
   linkType: hard
 
@@ -17030,17 +16951,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"external-editor@npm:^3.0.3":
-  version: 3.1.0
-  resolution: "external-editor@npm:3.1.0"
-  dependencies:
-    chardet: "npm:^0.7.0"
-    iconv-lite: "npm:^0.4.24"
-    tmp: "npm:^0.0.33"
-  checksum: 10c0/c98f1ba3efdfa3c561db4447ff366a6adb5c1e2581462522c56a18bf90dfe4da382f9cd1feee3e330108c3595a854b218272539f311ba1b3298f841eb0fbf339
-  languageName: node
-  linkType: hard
-
 "extract-stack@npm:^2.0.0":
   version: 2.0.0
   resolution: "extract-stack@npm:2.0.0"
@@ -17231,7 +17141,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"figures@npm:3.2.0, figures@npm:^3.0.0":
+"figures@npm:3.2.0":
   version: 3.2.0
   resolution: "figures@npm:3.2.0"
   dependencies:
@@ -18532,21 +18442,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"iconv-lite@npm:^0.4.24, iconv-lite@npm:~0.4.24":
-  version: 0.4.24
-  resolution: "iconv-lite@npm:0.4.24"
-  dependencies:
-    safer-buffer: "npm:>= 2.1.2 < 3"
-  checksum: 10c0/c6886a24cc00f2a059767440ec1bc00d334a89f250db8e0f7feb4961c8727118457e27c495ba94d082e51d3baca378726cd110aaf7ded8b9bbfd6a44760cf1d4
-  languageName: node
-  linkType: hard
-
 "iconv-lite@npm:^0.7.0, iconv-lite@npm:^0.7.2, iconv-lite@npm:^0.7.3, iconv-lite@npm:~0.7.0":
   version: 0.7.3
   resolution: "iconv-lite@npm:0.7.3"
   dependencies:
     safer-buffer: "npm:>= 2.1.2 < 3.0.0"
   checksum: 10c0/be2fd2414f7e94be3a63063fa0ad5919c16bc7b6e00c77eea0765ced6db405739f38dd51016583058fba25cc1d0106ba30b83fbb7a7e32f824d4db76f23d8d33
+  languageName: node
+  linkType: hard
+
+"iconv-lite@npm:~0.4.24":
+  version: 0.4.24
+  resolution: "iconv-lite@npm:0.4.24"
+  dependencies:
+    safer-buffer: "npm:>= 2.1.2 < 3"
+  checksum: 10c0/c6886a24cc00f2a059767440ec1bc00d334a89f250db8e0f7feb4961c8727118457e27c495ba94d082e51d3baca378726cd110aaf7ded8b9bbfd6a44760cf1d4
   languageName: node
   linkType: hard
 
@@ -18751,27 +18661,6 @@ __metadata:
     "@types/node":
       optional: true
   checksum: 10c0/f5bdf32687eff178de13c31155258950600a4aacace4e9d79f01488e02f22c6a3aa4b221b22efc59c17dc141df264e56e8a6b410e3e83d4cb0a6687cadadcf50
-  languageName: node
-  linkType: hard
-
-"inquirer@npm:^7.1.0":
-  version: 7.3.3
-  resolution: "inquirer@npm:7.3.3"
-  dependencies:
-    ansi-escapes: "npm:^4.2.1"
-    chalk: "npm:^4.1.0"
-    cli-cursor: "npm:^3.1.0"
-    cli-width: "npm:^3.0.0"
-    external-editor: "npm:^3.0.3"
-    figures: "npm:^3.0.0"
-    lodash: "npm:^4.17.19"
-    mute-stream: "npm:0.0.8"
-    run-async: "npm:^2.4.0"
-    rxjs: "npm:^6.6.0"
-    string-width: "npm:^4.1.0"
-    strip-ansi: "npm:^6.0.0"
-    through: "npm:^2.3.6"
-  checksum: 10c0/96e75974cfd863fe6653c075e41fa5f1a290896df141189816db945debabcd92d3277145f11aef8d2cfca5409ab003ccdd18a099744814057b52a2f27aeb8c94
   languageName: node
   linkType: hard
 
@@ -21656,13 +21545,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mute-stream@npm:0.0.8":
-  version: 0.0.8
-  resolution: "mute-stream@npm:0.0.8"
-  checksum: 10c0/18d06d92e5d6d45e2b63c0e1b8f25376af71748ac36f53c059baa8b76ffac31c5ab225480494e7d35d30215ecdb18fed26ec23cafcd2f7733f2f14406bcd19e2
-  languageName: node
-  linkType: hard
-
 "mute-stream@npm:^2.0.0":
   version: 2.0.0
   resolution: "mute-stream@npm:2.0.0"
@@ -22721,13 +22603,6 @@ __metadata:
   version: 1.6.1
   resolution: "ordered-binary@npm:1.6.1"
   checksum: 10c0/27aca7a681b859acdc3607784288462662a4a0575b1c727ef8710c3e81e3a7703d2d64e4401dbba049c50d4ec4d89acbe198fdf5ca975a4709962ecfc42f2bbf
-  languageName: node
-  linkType: hard
-
-"os-tmpdir@npm:~1.0.2":
-  version: 1.0.2
-  resolution: "os-tmpdir@npm:1.0.2"
-  checksum: 10c0/f438450224f8e2687605a8dd318f0db694b6293c5d835ae509a69e97c8de38b6994645337e5577f5001115470414638978cc49da1cdcc25106dad8738dc69990
   languageName: node
   linkType: hard
 
@@ -25744,13 +25619,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"run-async@npm:^2.4.0":
-  version: 2.4.1
-  resolution: "run-async@npm:2.4.1"
-  checksum: 10c0/35a68c8f1d9664f6c7c2e153877ca1d6e4f886e5ca067c25cdd895a6891ff3a1466ee07c63d6a9be306e9619ff7d509494e6d9c129516a36b9fd82263d579ee1
-  languageName: node
-  linkType: hard
-
 "run-async@npm:^4.0.6":
   version: 4.0.6
   resolution: "run-async@npm:4.0.6"
@@ -25773,15 +25641,6 @@ __metadata:
   dependencies:
     tslib: "npm:^2.1.0"
   checksum: 10c0/1fcd33d2066ada98ba8f21fcbbcaee9f0b271de1d38dc7f4e256bfbc6ffcdde68c8bfb69093de7eeb46f24b1fb820620bf0223706cff26b4ab99a7ff7b2e2c45
-  languageName: node
-  linkType: hard
-
-"rxjs@npm:^6.4.0, rxjs@npm:^6.6.0":
-  version: 6.6.7
-  resolution: "rxjs@npm:6.6.7"
-  dependencies:
-    tslib: "npm:^1.9.0"
-  checksum: 10c0/e556a13a9aa89395e5c9d825eabcfa325568d9c9990af720f3f29f04a888a3b854f25845c2b55875d875381abcae2d8100af9cacdc57576e7ed6be030a01d2fe
   languageName: node
   linkType: hard
 
@@ -27382,13 +27241,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"through@npm:^2.3.6":
-  version: 2.3.8
-  resolution: "through@npm:2.3.8"
-  checksum: 10c0/4b09f3774099de0d4df26d95c5821a62faee32c7e96fb1f4ebd54a2d7c11c57fe88b0a0d49cf375de5fee5ae6bf4eb56dbbf29d07366864e2ee805349970d3cc
-  languageName: node
-  linkType: hard
-
 "tiny-invariant@npm:^1.0.2, tiny-invariant@npm:^1.0.6, tiny-invariant@npm:^1.3.1, tiny-invariant@npm:^1.3.3":
   version: 1.3.3
   resolution: "tiny-invariant@npm:1.3.3"
@@ -27476,15 +27328,6 @@ __metadata:
   version: 0.2.7
   resolution: "tmp@npm:0.2.7"
   checksum: 10c0/59eb55584f2f07210d3231b6a1f6b5c2b9794d8a7b509c8ee867ed2acad6d2245ee2448b7937b676ffbff3155a70077edde8a69f9d7cf0f90c86a62e8910c357
-  languageName: node
-  linkType: hard
-
-"tmp@npm:^0.0.33":
-  version: 0.0.33
-  resolution: "tmp@npm:0.0.33"
-  dependencies:
-    os-tmpdir: "npm:~1.0.2"
-  checksum: 10c0/69863947b8c29cabad43fe0ce65cec5bb4b481d15d4b4b21e036b060b3edbf3bc7a5541de1bacb437bb3f7c4538f669752627fdf9b4aaf034cebd172ba373408
   languageName: node
   linkType: hard
 
@@ -27688,13 +27531,6 @@ __metadata:
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
   checksum: 10c0/9c4759110a19c53f992d9aae23aac5ced636e99887b51b9e61def52611732872ff7668757d4e4c61f19691e36f4da981cd9485e869b4a7408d689f6bf1f14e62
-  languageName: node
-  linkType: hard
-
-"tslib@npm:^1.9.0":
-  version: 1.14.1
-  resolution: "tslib@npm:1.14.1"
-  checksum: 10c0/69ae09c49eea644bc5ebe1bca4fa4cc2c82b7b3e02f43b84bd891504edf66dbc6b2ec0eef31a957042de2269139e4acff911e6d186a258fb14069cd7f6febce2
   languageName: node
   linkType: hard
 

@@ -26,9 +26,22 @@ Under the hood, Cube Cloud uses [Vector][vector], an open-source tool for
 collecting and delivering monitoring data. It supports a [wide range of
 destinations][vector-docs-sinks], also known as _sinks_.
 
-<Frame>
-  <img src="https://ucarecdn.com/17dbc263-2be4-4b7d-9f34-270cd66e878b/" />
-</Frame>
+```mermaid actions={false}
+flowchart LR
+  accTitle: Monitoring integrations
+  accDescr: Cube sends logs and metrics to Vector, which forwards them to Prometheus, Grafana Cloud, Datadog and other sinks.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::hub
+  V["<img src='https://static.cube.dev/icons/vector.svg' /><b>Vector</b>"]:::hub
+  P["<img src='https://static.cube.dev/icons/prometheus.svg' /><b>Prometheus</b>"]:::tile
+  G["<img src='https://static.cube.dev/icons/grafana.svg' /><b>Grafana Cloud</b>"]:::tile
+  D["<img src='https://static.cube.dev/icons/datadog.svg' /><b>Datadog</b>"]:::tile
+  O["<b>Other sinks</b>"]:::tile
+  C -->|Logs and metrics| V
+  V --> P
+  V --> G
+  V --> D
+  V --> O
+```
 
 <iframe
   width="100%"
@@ -69,11 +82,11 @@ following guides and configuration examples to get tool-specific instructions:
 ## Configuration
 
 To enable monitoring integrations, navigate to **Settings → Monitoring
-Integrations** and click **Enable Vector** to add a Vector agent to
+integrations** and turn on **Enable Vector** to add a Vector agent to
 your deployment.
 
 <Frame>
-  <img src="https://ucarecdn.com/bf05182f-bbb0-4c20-a95e-ca7aeb03829e/" />
+  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-v2.png" alt="Configuration card of the Monitoring integrations page with Enable Vector turned on and the tier picker" />
 </Frame>
 
 Under **Metrics export**, you will see credentials for the
@@ -388,11 +401,11 @@ inputs = [
 ]
 ```
 
-Navigate to **Settings → Monitoring Integrations** to take the
+Navigate to **Settings → Monitoring integrations** to take the
 credentials `prometheus_exporter` under **Metrics export**:
 
 <Frame>
-  <img src="https://ucarecdn.com/7db3949b-83b9-48ae-b4b6-bd2afeda5001/" />
+  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/metrics-export-v2.png" alt="Metrics export card with the URL, user and password for the prometheus_exporter sink" />
 </Frame>
 
 You can also customize the user name and password for `prometheus_exporter` by
@@ -418,7 +431,7 @@ Query History export is part of Monitoring Integrations, available on the
 
 Query History export requires the M [Monitoring Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers) of your
 deployment, shown as **Medium (Up to 50 GB/mo)**. You can find it under
-**Settings → Monitoring Integrations**; deployments default to **X-Small (Up to 10
+**Settings → Monitoring integrations**; deployments default to **X-Small (Up to 10
 GB/mo)**.
 
 On **X-Small** or **Small**, Query History export fails silently: no events reach
@@ -515,7 +528,7 @@ Reach out to the [Cube support team][ref-support] to activate it for your accoun
 
 To configure chat history export:
 
-1. Under **Settings → Monitoring Integrations**, set the **Monitoring Integrations
+1. Under **Settings → Monitoring integrations**, set the **Monitoring Integrations
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
    export](#query-history-export), and turn on **Export chat history**. Without
    both, no chat records reach any sink.

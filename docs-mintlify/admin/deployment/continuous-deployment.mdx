@@ -22,6 +22,28 @@ repository](#deploy-with-github) to the deployment. Non-production branches
 already added to Cube sync when pushed to GitHub. Production deployment follows
 the deploy mode: it auto-deploys in Git mode and stays manual in CLI mode.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Continuous deployment triggers
+  accDescr: A push or UI merge to the production branch builds and deploys production if the deploy mode is Deploy with Git. Otherwise, production is unchanged. Running cube deploy in CLI mode builds from the uploaded project and deploys production. A push to another branch already added to Cube syncs that branch and leaves production unchanged.
+  P(["<b>Push or UI merge to<br/>the production branch</b>"]):::start
+  B(["<b>Push to another branch<br/>already added to Cube</b>"]):::start
+  C(["<b>Run <code>cube deploy</code></b><br/>in CLI mode"]):::start
+  Q{{"Is the deploy mode<br/>Deploy with Git?"}}:::ask
+  G["<b>Build from the<br/>production branch</b>"]:::tile
+  U["<b>Build from the<br/>uploaded project</b>"]:::tile
+  N["<b>Production is unchanged</b>"]:::out
+  D["<b>Production is deployed</b>"]:::out
+  S["<b>The branch syncs,<br/>production is unchanged</b>"]:::out
+  P -.-> Q
+  Q -.->|<b class=yes>Yes</b>| G
+  Q -.->|<b class=no>No</b>| N
+  C -.-> U
+  G -.-> D
+  U -.-> D
+  B -.-> S
+```
+
 ## Deploy with Git
 
 Continuous deployment works by connecting a Git repository to a Cube Cloud
@@ -33,7 +55,7 @@ can pick the production branch, connect a Git repository, and copy the
 commands that set up Cube Cloud as a Git remote:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab.png" alt="Build & Deploy settings tab with Deploy with Git selected" />
+  <img src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-v2.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
 </Frame>
 
 Click **Generate Git credentials** to obtain Git credentials. The instructions
@@ -183,14 +205,6 @@ Run `cube deployments list` to find the deployment ID. In CI, authenticate
 with an [API key][ref-api-keys]: set the `CUBE_API_URL` and `CUBE_API_KEY`
 environment variables, or run `cube login --api-key <API_KEY> --url <URL>`.
 See [authentication][ref-cli-auth] for details.
-
-<Note>
-
-The `cubejs-cli deploy` command is deprecated. It authenticates with the
-Deploy Token from the **Build & deploy** tab of the **Settings** screen:
-`npx cubejs-cli deploy --token <TOKEN>`. Use `cube deploy` instead.
-
-</Note>
 
 <Note>
 

@@ -25,7 +25,12 @@ deliveries and alerts][ref-dashboard-deliveries].
 
 </Info>
 
-{/* TODO: screenshot — the Inbox page with rows under Today and Yesterday, one row selected and shown in the right pane */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/inbox/inbox-page-v2.png"
+    alt="Inbox with notifications grouped by day and a selected scheduled task notification shown in the right pane with a Go to chat button"
+  />
+</Frame>
 
 ## Opening the inbox
 
@@ -53,18 +58,19 @@ New notifications appear as they arrive. You don't need to reload the page.
 | Budget | Usage crosses a [budget][ref-budgets] threshold | Users who get the budget's notifications and have a Cube account | No **Open** button |
 | Scheduled task run | A run of a [scheduled task][ref-scheduled-tasks] finishes or fails, if the task notifies by **Inbox** | The task's [recipients][ref-scheduled-task-notifications] who can view the task and read its deployment. For a failed run, only its creator, if they are a recipient | The run's chat thread. If the run failed before it started a thread, the task's page. |
 | New Cube version | A deployment runs an older version than the latest one on its [update channel][ref-update-channels] | Admins | The deployment's **Settings** page |
-| End of support | A deployment runs a Cube version that is about to reach end of support. You get a notification with each end-of-support email, and each one replaces the earlier one for the same deployment and version. | Admins | The deployment's **Settings** page |
+| End of support | A deployment runs a Cube version that is about to reach end of support. Each notice replaces the earlier one for the same deployment and version. | Admins | The deployment's **Settings** page |
 | Production build failed | A build of a deployment's production branch fails | The user who started the build. If no user started it, for example a Git push, or that user is deactivated: admins | The build and its logs |
 | Dashboard review | Someone requests a [review][ref-reviews] of a dashboard or a new revision of it, comments on the review, approves, requests changes, or publishes the review | Everyone taking part in the review, except the person who acted: the requester, the reviewers, and anyone who commented. Only those who can still view the dashboard. | The review page. For a published review, the published dashboard. |
 | Dashboard schedule failed | A [refresh, dashboard delivery, or alert][ref-dashboard-deliveries] of a dashboard fails, or its notification doesn't reach some or all of its recipients or Slack channels | The schedule's owner, the user who created it | The dashboard |
 | Access request | Someone [requests access][ref-request-access] to a workbook, a dashboard, a folder, or a chat | The owner and up to 9 users with direct **Full access**, 10 at most. For a chat, only its owner | The item, with its **Share** dialog open on the request |
 | Access request declined | Someone declines your [access request][ref-request-access] | The requester | The item's no-access page, where you can request access again |
 | Shared with you | Someone shares a workbook, a folder, or a chat with you, or gives you more access to one, directly or through a group | The user, or each member of the group, except the person who shared it | The workbook, or its dashboard if it is published. The folder or the chat. |
-| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails | The user who started the sync. For an automated dbt sync, the users whose email addresses are on its notification list. Otherwise: admins | The [IDE][ref-ide]. If the sync made a branch to review, the changes on that branch. |
+| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails | The user who started the sync. For an automated dbt sync, the users whose email addresses are on its notification list. Otherwise: admins. When a dbt sync that a webhook started [starts failing][ref-dbt-review], the users on the list, or the admins when there is no list, also get an email | The [IDE][ref-ide]. If the sync made a branch to review, the changes on that branch. |
 | dbt sync ready to review | A [dbt sync][ref-dbt-review] that a webhook started produces a branch that's ready to review, and the dbt project has no notification list | Admins. They get it alongside the **Model sync** notification for the same sync. With a notification list, nobody gets this notification. Every address on the list gets an email instead, and users on the list still get **Model sync** | The changes on the sync's branch in the [IDE][ref-ide] |
 | AI tokens | The account runs out of [AI tokens][ref-ai-tokens], or an automatic AI tokens top-up fails | Admins | The **Billing** page |
 | Invite accepted | A user [accepts your invite][ref-invites] and joins the account | The admin who sent the invite | The new user's page |
-| Report delivery | A [report delivery][ref-report-deliveries] fails or starts working again | The owner of the delivery, if the delivery has **Inbox** notifications on. While the owner's Google account can't open the spreadsheet, also admins, at most once a day, whatever the delivery's settings | The delivery |
+| Report delivery | A [report delivery][ref-report-deliveries] fails or starts working again | The owner of the delivery, if the delivery has **Inbox** or **Email** notifications on. While the owner's Google account can't open the spreadsheet, also admins, at most once a day, whatever the delivery's settings | The delivery |
+| Automation | An automation fails, is paused after failed runs in a row, or works again after failing, if its failure settings notify by **Inbox** or **Email**. The notice that it works again comes only when those settings ask for it | The users chosen in the automation's failure settings who can still open it | The automation |
 | Changelog | Cube publishes a new changelog entry | All users | Usually no **Open** button, since the entry shows in full in the right pane. If the entry is no longer in Cube, **Open** goes to the public Cube changelog. |
 
 A scheduled task run notification has the task name in the title, for
@@ -86,15 +92,22 @@ alert check failed** when the run itself failed, **Sales: alert was not
 delivered**, or the same partial titles ending in "did not get the alert". For
 a refresh, it reads **Sales refresh failed**.
 
-Mentions and replies in comments, shared items, access requests, dashboard
-reviews, and dbt syncs ready to review also arrive by email, unless you turn that off under
+[Monitoring alerts][ref-alerts] and budgets, mentions and replies in comments,
+report deliveries (for the owner, when the delivery has **Email**
+notifications on, and for admins, while the owner's Google account can't open
+the spreadsheet), automations that fail, are paused or work again (when the
+automation's failure settings email you), shared items, access requests,
+dashboard reviews, dbt syncs ready to review, the first failure in a row of a
+webhook dbt sync, end-of-support notices, and failed automatic AI tokens
+top-ups also arrive by email, unless you turn that off under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
-The inbox does not send other notifications by email or Slack. Alerts and
-budgets send their own email, as set up on the alert or budget, and
-end-of-support notices come with their own email. A scheduled task can also
-notify by email or Slack, as set up on the task. A report
-delivery can also notify its owner by email or Slack, and emails admins while
-the owner's Google account can't open the spreadsheet.
+Cube waits 5 minutes before sending a mention, reply, share or access-request
+email and skips it if you read or delete the notification in the inbox by then.
+To get it at once, turn off [Skip email if already read][ref-preferences-skip-email].
+Other emails, report deliveries included, go out at once.
+The inbox does not send other notifications by email or Slack. A scheduled
+task can also notify by email or Slack, as set up on the task. A report
+delivery can also post to Slack, as set up on the delivery.
 
 ## Read and unread
 
@@ -108,7 +121,12 @@ menu shows when you hover over a notification, and it is always visible on a
 touch screen. To mark all notifications read, open the `⋯` menu in the header
 and choose **Mark all read**.
 
-{/* TODO: screenshot — the ⋮ menu of a row, open, with Mark read and Delete */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/inbox/row-menu-v2.png"
+    alt="Inbox with the ⋮ menu of a notification open, offering Mark read and Delete"
+  />
+</Frame>
 
 ## Deleting notifications
 
@@ -149,6 +167,7 @@ Notifications about finished runs, finished syncs, and recovered deliveries
 stay.
 
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-preferences-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-comments]: /docs/explore-analyze/dashboards/comments#mentions
 [ref-comment-replies]: /docs/explore-analyze/dashboards/comments#reply-notifications
 [ref-alerts]: /admin/monitoring/alerts

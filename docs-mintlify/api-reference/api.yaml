@@ -4755,6 +4755,13 @@ paths:
           published dashboard (`400` otherwise); `403` for non-creator-mode callers.
 
 
+          Pass `addedControls` to place the controls a viewer added through the published
+          dashboard's Dynamic controls widget on the copy, as controls of its own right below that
+          widget, in both its draft and its published dashboard. Each must name a field the source's
+          published Dynamic controls widget allows, else the request is rejected with `400` and no
+          copy is made.
+
+
           If the deployment's plan enforces a workbook limit and it has been reached, the request is
           rejected with `400`. Returns `404` if the workbook does not exist or belongs to a
           different deployment.
@@ -13646,6 +13653,19 @@ components:
       type: object
     DuplicateWorkbookInput:
       properties:
+        addedControls:
+          description: >-
+            Controls the viewer added through the published dashboard's Dynamic controls widget,
+            each placed on the copy as a control of its own right below that widget, in the order
+            given. A control the viewer added is a widget of the dashboard whose id is
+            `dynamic_<key>`: send that key with the widget's own type and config. Each needs a field
+            that widget allows (`400` otherwise).
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/DashboardAddedControlInput'
+              type: array
+              maxItems: 50
+            - type: 'null'
         shared:
           oneOf:
             - type: boolean
@@ -15911,6 +15931,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage
@@ -17622,6 +17645,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage

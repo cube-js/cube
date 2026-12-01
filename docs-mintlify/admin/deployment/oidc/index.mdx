@@ -153,7 +153,7 @@ Outside of placeholders, the template may contain only the characters
 `[A-Za-z0-9:_-]`. Anything else is rejected at save time.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-v2.png" alt="Create OIDC token config dialog in Cube Cloud, showing the Audience Type, Name, Subject Claim Format field with a Common templates picker, and a live preview of the rendered sub claim." />
+  <img src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-v3.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
 </Frame>
 
 <Warning>
@@ -219,7 +219,7 @@ authorization) and a **Target env var** of `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH
 The [Snowflake data source page][ref-oidc-snowflake] walks through the full setup.
 
 <Frame>
-  <img src="/images/admin/deployment/oidc/snowflake-token-config-dialog.png" alt="Edit OIDC token config dialog in Cube Cloud for a custom Snowflake audience: Custom audience type, the Snowflake account URL as the custom audience, a Target Env Var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
+  <img src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-v2.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
 </Frame>
 
 ### Per-user tokens
@@ -375,7 +375,7 @@ config per integration target.
     and Azure federation guides.
 
     <Frame>
-      <img src="https://static.cube.dev/docs/admin/deployment/oidc/admin-page-v3.png" alt="Admin → OIDC page showing the enable toggle, the collapsed Issuer and federation setup section, and the token configs table." />
+      <img src="https://static.cube.dev/docs/admin/deployment/oidc/admin-page-v4.png" alt="OIDC token configs page with the issuance toggle, the Create OIDC token config button and AWS and Azure configs" />
     </Frame>
   </Step>
   <Step title="Add token configs">
@@ -468,7 +468,7 @@ deployment. The trust policy (AWS IAM role / Azure federated credential) pins
 the `sub` claim to `cube:deployment:<deployment-id>:component:cube_store`,
 giving Cube Store its own identity that's distinct from the Cube API.
 
-CSPS is configured under **Settings → Pre-Aggregation Storage** on the
+CSPS is configured under **Settings → Pre-aggregation storage** on the
 deployment. See
 [AWS](/admin/deployment/oidc/aws#cube-store-csps-bucket),
 [GCP](/admin/deployment/oidc/gcp#cube-store-csps-bucket), and

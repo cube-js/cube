@@ -12,7 +12,7 @@ export class ViewCompilationGate implements CompilerInterface {
     // This gate check whether the data model contains views with access policies,
     // and only then allows the additional compilation pass.
     //
-    // Check out the DataSchemaCompiler.ts to see how this gate is used.
+    // Check out the AbstractDataSchemaCompiler.ts to see how this gate is used.
     if (this.viewsHaveAccessPolicies(cubes)) {
       this.shouldCompile = true;
     }

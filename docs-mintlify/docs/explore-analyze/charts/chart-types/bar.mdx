@@ -22,7 +22,10 @@ Bar charts compare values across discrete categories. Use them when the magnitud
 One dimension on the X axis, one measure on the Y axis. Each category gets a single bar.
 
 <Frame>
-  <img src="https://ucarecdn.com/4181db03-8959-4753-a09d-12aa182d5309/" />
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/basic-bar-v2.png"
+    alt="Bar chart of order count by month, beside the Fields tab with Count as the measure and Created at (Month) as the dimension"
+  />
 </Frame>
 
 ### Grouped
@@ -73,13 +76,13 @@ Stacking can also be set independently per Y-axis series — enabling grouped cl
 
 ## Data labels
 
-Bar charts support totals labels on stacked charts — showing the aggregate value above each full stack. Enable **Data labels** in the Fields tab, then configure:
+Bar charts support totals labels on stacked charts — showing the aggregate value above each full stack. Enable **Data labels** in the Style tab, then configure:
 
-- **Format** — number format applied to the label value
+- **Format** — **Auto** by default, which uses the measure's format from the data model; pick **Number**, **Percentage** or **Currency** to override it. See [Data labels](/docs/explore-analyze/charts/configuration/data-labels)
 - **Font size** — size of the label text
 - **Position** — Outside end, Inside end, Inside center, or Inside base
 
-{/* Screenshot: stacked bar with total labels above each stack, Fields tab open showing Data Labels toggle enabled and Position set to "Outside end". Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+{/* Screenshot: stacked bar with total labels above each stack, Style tab open showing Data labels toggle enabled and Position set to "Outside end". Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
 
 ## Axis behavior
 

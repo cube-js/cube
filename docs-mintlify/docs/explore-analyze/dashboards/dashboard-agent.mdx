@@ -32,8 +32,8 @@ never saved to the dashboard — see
 
 <Frame>
   <img
-    src="https://lgo0ecceic.ucarecd.net/a50f87dd-126d-44ad-87e9-6c9a0af81c1a/"
-    alt="Dashboard Agent panel docked alongside a published dashboard"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel.png"
+    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about revenue by category"
   />
 </Frame>
 
@@ -153,13 +153,18 @@ How it works and what to expect:
   **Disabled** also can't be changed.
 - **Time granularity stays within the control's allowed granularities.** If a
   time-granularity control restricts which granularities viewers can pick, the
-  agent only chooses from that set.
+  agent only chooses from that set, the
+  [custom granularities][ref-allowed-granularities] it allows included: asked
+  to *"show it by fiscal year"*, it sets the control to **Fiscal Year**. It
+  never applies a granularity the data model
+  [no longer defines][ref-granularities-no-longer-defined].
 - **A field switcher can only be set to one of its offered
   members.** The agent picks from the same
   [**Alternatives**][ref-field-switcher] a viewer could pick from by hand.
 - **A parent control can only be set to one of its defined presets** — the
-  agent can't invent a new preset, only choose among the ones the dashboard's
-  author configured.
+  agent can't invent a preset for a parent control the dashboard's author
+  placed, only choose among its presets. On a published dashboard it can also
+  save presets of [your own](#your-own-presets).
 - **Cross-filters need cross-filtering on.** The agent can set or remove a
   chart's [cross-filter][ref-cross-filtering], or remove every cross-filter,
   only on a dashboard with cross-filtering on; otherwise it tells you it's off.
@@ -169,10 +174,52 @@ How it works and what to expect:
   changing a control by hand: reflected in the dashboard's URL — so you can
   share or bookmark the filtered view — but **not** saved to the dashboard. They
   don't affect what other viewers see, and the author's saved defaults are left
-  untouched.
+  untouched. A preset you ask it to save is kept, for you alone; see [Your own
+  presets](#your-own-presets). The controls you added can also be moved into
+  the dashboard's draft; see [Promoting the controls you
+  added](#promoting-the-controls-you-added).
 
 This works the same way on both published dashboards and
-[embedded][ref-embedding] dashboards.
+[embedded][ref-embedding] dashboards, except your own presets, which only
+published dashboards have, and promoting the controls you added, which a
+dashboard embedded on its own doesn't offer. In [Creator
+Mode][ref-creator-mode], the agent promotes them wherever **Promote to
+dashboard** shows.
+
+### Your own presets {#your-own-presets}
+
+On a published dashboard, the agent sees your own [parent
+controls][ref-viewer-parent-controls] beside the dashboard's, and picks their
+presets the same way. It can also save and rename them:
+
+- _"Save these filters as a preset."_ The agent adds the values on screen as a
+  preset, to the parent control of yours you name, or else to a new one, with
+  the name you ask for, numbered when that name is taken. The parent control
+  shows the new preset as picked, and its settings don't open. When there is nothing to save, a toast says why:
+  _These values are already the defaults. Nothing to save._, or _These values
+  are already saved in_ and the name of your parent control that holds them.
+- _"Rename my Presets to EMEA views."_ or _"Rename Preset 2 to Q3."_ The agent
+  renames your parent control or one of its presets, as **Save** in its
+  settings would, and a reload shows the new name.
+
+It can't delete a preset or a parent control, since that can't be undone: use
+the parent control's ⚙ menu. Asked to save to or rename a parent control the
+dashboard's author placed, it changes nothing and tells you only your own
+presets can be changed.
+
+### Promoting the controls you added {#promoting-the-controls-you-added}
+
+If you can edit the dashboard's [workbook][ref-workbooks] and have added
+controls to its [Dynamic controls][ref-dynamic-controls] widget, ask the agent
+to _"Promote the controls I added to the dashboard"_. It does what the
+widget's [**Promote to dashboard**][ref-promote-added-controls] button does:
+the controls go into the dashboard's draft as placed controls, each with the
+value it holds on screen as its default, and the page opens the dashboard
+builder on that draft. The chat shows _Asked to promote the added controls_.
+Nothing is published.
+
+The agent promotes only where that button shows. Elsewhere it changes nothing
+and tells you it can't promote the controls there.
 
 ## Changing the dashboard
 
@@ -192,7 +239,10 @@ controls — depends on your access to the dashboard's
   your own copy of the dashboard, named _Copy of …_, and changes the copy. The
   original dashboard stays as it is. The chat shows **Copy created** with an
   **Open copy in builder** button. In the same chat, later changes go to the
-  same copy.
+  same copy. You can also ask for a copy that keeps the controls you added
+  to the [Dynamic controls][ref-dynamic-controls] widget: the copy holds
+  them as controls of its own, placed as
+  [Duplicate][ref-duplicate-added-controls] places them.
 - **You can do neither.** The agent is read-only: it answers questions and
   changes your own view of the controls, and it tells you that it can't change
   the dashboard.
@@ -207,7 +257,10 @@ controls — depends on your access to the dashboard's
   allowFullScreen
 />
 
-The agent on an [embedded][ref-embedding] dashboard is always read-only.
+The agent on an [embedded][ref-embedding] dashboard is read-only: it can't
+edit or duplicate the dashboard. In [Creator Mode][ref-creator-mode], it can
+still [promote the controls you added](#promoting-the-controls-you-added)
+wherever **Promote to dashboard** shows.
 
 ## Attachments
 
@@ -233,6 +286,12 @@ contents — text, PDF, ZIP, and image files are supported.
   controls][ref-dynamic-controls] widget lets you add, and set or remove
   [cross-filters][ref-cross-filtering] (your session only — see [Changing
   filters and controls](#changing-filters-and-time-granularity))
+- Save the values on screen as a preset of your own parent control, and rename
+  your own parent controls and presets (see [Your own
+  presets](#your-own-presets))
+- Move the controls you added into the dashboard's draft, when you can edit
+  the dashboard (see [Promoting the controls you
+  added](#promoting-the-controls-you-added))
 - Explain how a metric or dimension is defined
 - Look up the values available for a dimension
 - Read the contents of [attachments](#attachments) you add to the chat
@@ -240,7 +299,10 @@ contents — text, PDF, ZIP, and image files are supported.
 **It can't:**
 
 - Save its control changes to the dashboard — they apply to your session only
-  and never change what other viewers see
+  and never change what other viewers see; controls it
+  [promotes](#promoting-the-controls-you-added) reach them only once you
+  publish the draft
+- Delete your own presets or parent controls
 - Send email, set up scheduled tasks, search the web, or run Python analysis
 
 **If the agent is read-only, it also can't:**
@@ -260,9 +322,10 @@ read-only.
   on the dashboard, or add a filter, time granularity switcher or field switcher
   where the dashboard's [Dynamic controls][ref-dynamic-controls] widget allows
   it. Either way, the change applies to your session only — it is never saved to
-  the dashboard. If you ask it to change something with no control on the
-  dashboard, and none it can add, it tells you it couldn't make that change
-  instead of applying it.
+  the dashboard, short of [promoting](#promoting-the-controls-you-added) the
+  controls you added into its draft. If you ask it to change something with no
+  control on the dashboard, and none it can add, it tells you it couldn't make
+  that change instead of applying it.
 - **Read-only agent: no authoring.** For a viewer who can neither edit the
   dashboard's workbook nor create workbooks, and on embedded dashboards, the
   agent can't create reports, edit the saved dashboard, or change the data
@@ -279,11 +342,17 @@ read-only.
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
+[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-embedding]: /embedding/iframe/dashboards
+[ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-multi-agent]: /admin/ai/multi-agent
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/controls#allowed-granularities
+[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/controls#granularities-no-longer-defined

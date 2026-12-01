@@ -4,7 +4,7 @@ description: In the Semantic Query tab, you can query the semantic layer. On the
 ---
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/935959a9-1ce5-430f-8af4-c6aea1a13289/" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
 </Frame>
 
 On the left side, you can select a semantic view you would like to query. Inside the semantic view, you can see the measures and dimensions grouped either by cubes or folders. You can search within your semantic view to find the relevant member.
@@ -120,7 +120,12 @@ On a number member the comparisons appear on the chip as `=`, `≠`, `>`, `≥`,
   substring, prefix or suffix, ignoring case.
 - **between** includes both bounds. A range from `start of …` or `now` to the
   start of a period, such as **Last month**, stops just before that period; see
-  [`default_ui_filters`][ref-default-ui-filters] for the exact rule.
+  [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
+  that leaves out its end, such as the one a dashboard drill-down opens Explore
+  with, or one carried from a dashboard, is named on the filter by the days it
+  includes, for example **Jan 1 – Jan 2**, and with a time where an end falls
+  inside a day, for example **Jan 1, 12:00 PM – 1:00 PM** for an hour drilled
+  down to minutes. The value's editor still shows the stored bounds.
 - **is null**, **is not null**, **is empty** and **is not empty** take no value.
   Empty means the empty string, which is not the same as null.
 - The period operators take any date inside the period — **in the year** with
@@ -142,6 +147,10 @@ On a number member the comparisons appear on the chip as `=`, `≠`, `>`, `≥`,
 - With a range set, the chip shows **is** and the range's name, for example
   *Created at* **is** *last month*, with the dates in a tooltip. A single date
   reads like *Created at* **before** *start of last month*.
+
+Instead of a fixed value, a filter can take a workbook [SQL
+parameter][ref-sql-parameters-filter], so a dashboard filter or the report's
+parameter chip sets it.
 
 ### Top N and Bottom N
 
@@ -192,6 +201,12 @@ groups, or inside a filter group.
 To show the top N members and group the rest under one label, use a
 [Top N field][ref-calculated-fields-top-n] instead. A data model author can
 also seed a ranking with [`default_ui_filters`][ref-default-ui-filters].
+
+A report can rank several dimensions with several filters. Next to a
+[Top N field][ref-calculated-fields-top-n], though, a filter can rank only the
+field's dimension, within the same **Ranked within** dimensions as the field.
+For any other ranking, **Apply** is disabled and the popover says which
+ranking is in the way.
 
 ### Combining filters
 
@@ -280,7 +295,7 @@ query changes so the pivot no longer qualifies, subtotals switch off
 automatically.
 
 <Frame>
-  <img src="https://ucarecdn.com/61d36ecc-020f-4d04-b449-b7c983e269ea/92a1bd7f-light.png" alt="Pivoted results table with subtotal columns" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/totals-menu-subtotals.png" alt="Totals menu with Subtotals checked over a table pivoted by year and status, with a bold Total for 2019 column" />
 </Frame>
 
 Subtotal values are computed by the database — one extra query per pivot
@@ -337,12 +352,12 @@ If a column has sorting applied, a chevron icon on the header indicates the curr
 
 ### Sorting control
 
-The sorting control, available via the **Sort** button, lists all query members and their current state:
+The sorting control, available via the **Order & limit** button, lists all query members and their current state:
 unsorted, sorted ascending, or sorted descending. Use it to apply or
 change the sort order for any member. Drag and drop members within the sorting control to change their priority in the sort order.
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/3a0454cb-56e3-41c9-9adf-62f325648e76/" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/order-and-limit-popover.png" alt="Order & limit popover with None, ASC and DESC for each member, the pivot dimensions in their own section, and the Row limit field" />
 </Frame>
 
 When a [pivot](#pivoting) is applied, an additional section with pivot dimensions appears.
@@ -371,7 +386,7 @@ it off, select **Stop filling missing rows** from the same menu. While the
 fill is active, an icon on the column header indicates it.
 
 <Frame>
-  <img src="https://ucarecdn.com/f32deed8-ae99-4582-820e-6d5742330a9e/55f9deba-light.png" alt="Results table column menu with the Fill in missing rows action" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-fill-missing-rows.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
 </Frame>
 
 The fill works on time dimensions with a year, quarter, month, week, or day
@@ -420,7 +435,7 @@ the comparison to all measures at once.
 />
 
 <Frame>
-  <img src="https://ucarecdn.com/b54e66aa-4435-466e-945e-7df4100774ee/68dc2dc0-light.png" alt="Results table with period comparison columns" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/column-menu-compare-periods.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
 </Frame>
 
 The menu is available when the query includes a time dimension with a year,
@@ -470,13 +485,13 @@ and the [MCP server][ref-mcp-period-comparisons] return these columns too.
 Every query in the Semantic Query tab can be inspected as code. Open the SQL panel via the **SQL** button in the toolbar, next to the Results and Chart tabs, to see the query that the workbook generates, switch between representations, and copy it for use elsewhere.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-v2.png" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-v3.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
 </Frame>
 
 The panel exposes two top-level tabs:
 
 - **Semantic SQL** — the query expressed against the Semantic Model (semantic views, measures, dimensions, and `MEASURE()` calls). This is the source of truth for the query and what the workbook stores.
-- **Generated SQL** — the SQL that Cube compiles from the Semantic SQL and sends to your data warehouse. Use it to understand exactly what runs against your database, debug performance, or share with a database administrator.
+- **Generated SQL** — the SQL that Cube compiles from the Semantic SQL and runs in your data sources, in Cube Store, or in its own post-processing; see [where each part runs](#where-each-part-runs). Use it to understand exactly what runs where, debug performance, or share with a database administrator.
 
 The **Semantic SQL** tab also has a dropdown for viewing the same query in the formats accepted by Cube's [Core Data APIs][ref-core-data-apis]:
 
@@ -484,6 +499,40 @@ The **Semantic SQL** tab also has a dropdown for viewing the same query in the f
 - **Semantic GraphQL** — the [GraphQL API][ref-graphql-api] query format
 
 These views are convenient when you want to take a query you've built interactively in a workbook and reuse it directly through one of the Core Data APIs from your own application.
+
+### Where each part runs
+
+A query can run in more than one place: part of it in a data source, part in
+[Cube Store][ref-cube-store] when a pre-aggregation serves it, and the rest in
+Cube's own post-processing. The **Generated SQL** tab shows where each part runs.
+
+{/* TODO: video — where each part of Generated SQL runs (GTM-333) */}
+
+<Frame>
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-v2.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+</Frame>
+
+- A legend under the SQL names each place: a data source by its name, or
+  **Cube Store**. A data source shows its logo only to users with the
+  [**Access SQL Runner**][ref-custom-roles-deployment] permission. In workbooks,
+  chat, and dashboards, the tab itself needs that permission. Playground and
+  embedded apps can show the tab without it, with a generic database icon in place
+  of the logo. Hover over or focus an item to see the pre-aggregations that serve it.
+- When a query runs in more than one place, each part is tinted in the color of
+  its place, and the parts Cube post-processes stay untinted. `default` is always
+  green and Cube Store always amber. Other data sources get one of four more
+  colors, in name order. In one query, each data source gets a different color
+  until there are more than four, and then the colors repeat.
+- A query that runs entirely in one place is not tinted. The legend still names
+  the place.
+- On Cube versions that don't report where a pushed-down SQL query runs, that
+  part is tinted gray and listed as **Unknown data source**. When Cube can't name
+  any place in the query, there is no legend.
+
+**Copy** keeps a comment line around each part that names its place, such as
+`-- <executed in data source: default>` or
+`-- <executed in Cube Store; pre-aggregation: orders.main>`. The comments don't
+change what the SQL does, so you can still run it.
 
 ## Result freshness and provenance
 
@@ -502,9 +551,11 @@ Two indicators next to each result describe the data behind it.
 - **Freshness** — a leaf icon shows how recently the underlying data was refreshed. Hover over it to see the last refresh time (for example, "Refreshed 5 minutes ago"); its color shifts as the data ages, so you can tell fresh from stale results at a glance. If the refresh time can't be determined, the leaf turns gray with a "Data age unknown" label. When you have access to [Query History](/admin/monitoring/query-history), clicking the leaf opens the underlying request for that result.
 - **Pre-aggregation** — for those same users, a lightning-bolt icon appears next to the leaf with a "Served from a pre-aggregation" label whenever the result was served from a [pre-aggregation](/docs/pre-aggregations). If no icon is shown, the query ran directly against your data source.
 
-## Downloading results as CSV {#download-as-csv}
+## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
-Click the download button (**Download as CSV**) in the report's toolbar. A dialog opens where you choose how the file is written, and a preview shows its first 5 rows. The preview updates as soon as you change a choice, and the file matches it.
+Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The dialog opens on **CSV** every time. The button is disabled until the report has rows to write.
+
+With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows. The preview updates as soon as you change a choice, and the file matches it.
 
 <iframe
   width="100%"
@@ -518,16 +569,28 @@ Click the download button (**Download as CSV**) in the report's toolbar. A dialo
 
 - **Headers** — **Column titles** (the default) or **Member names**.
   - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane does not change the headers, so the same report gives the same file in every browser.
-  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the toggle next to the choice.
+  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. The switch applies to member names only, so it is disabled while **Column titles** is picked, and when no column has a granularity.
 - **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes the values as the query returns them, for example `2026-09-01T00:00:00.000`.
 
 If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
 
 The file holds the rows already loaded in the report, so a [row limit](#limiting) also limits the file. Columns hidden in the chart are not written.
 
+### PNG and PDF of a report {#download-as-png-or-pdf}
+
+With **PNG** or **PDF** picked, the file is a picture of what the report shows when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table. It holds the rows already loaded, under the column titles and in the value formats the report shows, and uses your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
+
+On a table chart, and on the **Results** tab, **PNG** and **PDF** add a **Layout** row: **Snapshot** (the default) is the table as on your screen, and **Print version** prints every loaded row on A4 pages, with the column headers repeated at the top of each page. Print version is PDF only: while **PNG** is picked, the option reads **Print version (PDF only)** and can't be picked, and **Snapshot** is selected. Other charts have no **Layout** row.
+
+Cube renders PNG and PDF files on the server, so a progress notice (`Preparing PNG…`) stays up until the file arrives. If the report's rows reload while the dialog is open, the dialog's **Download** is disabled with the reason "The data is still loading", and, if that run returns no rows, "There is no data to download"; it is enabled again once rows arrive, with your picks unchanged. A report too large to send for rendering isn't downloaded as PNG or PDF: a notice suggests downloading it as CSV instead. A print version larger than the export limit asks you to lower the report's row limit.
+
+PNG and PDF follow the same permission as CSV: the **Download** button is shown only to users who may [download data][ref-data-download-controls].
+
 ## Editing Semantic SQL by hand
 
 You can edit the Semantic SQL directly in the editor to refine a query — for example, to add a `WHERE` clause, change `GROUP BY` order, or apply a different sort. After making changes, click **Save and run** to apply them to the query and refresh the results, or **Discard** to revert.
+
+The SQL can use the workbook's [SQL parameters][ref-sql-parameters] as `:name` placeholders.
 
 <iframe
   width="100%"
@@ -540,7 +603,7 @@ You can edit the Semantic SQL directly in the editor to refine a query — for e
 />
 
 <Frame>
-  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-v2.png" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-v3.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
 </Frame>
 
 When you save a hand-edited query, the workbook keeps the Semantic SQL as the source of truth, and the visual controls (members panel, sort, pivot) stay in sync with what's expressible in the UI. Anything that goes beyond the interactive controls — see [Advanced semantic queries](#advanced-semantic-queries) below — disables the affected UI controls but keeps the rest of the workbook fully functional.
@@ -550,12 +613,12 @@ When you save a hand-edited query, the workbook keeps the Semantic SQL as the so
 Advanced semantic queries typically can contain CTEs (Common Table Expressions) and unions, and can contain multiple semantic views. In many cases for advanced semantic queries, the interactive components of the UI would be disabled—not the whole UI—as these complex queries require manual SQL editing.
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/5ad155f8-fcf8-49c6-bf61-1552cbf7f8f0/" />
+  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
 </Frame>
 
 <Info>
 
-Currently, advanced semantic queries can be placed on dashboards, but only [dashboard filters that fill a parameter](/docs/explore-analyze/dashboards/widgets/controls#parameter-filters) apply to them.
+Advanced semantic queries can be placed on dashboards. Dashboard filters apply to a chart built on one when its query names a single semantic view; see [Charts on advanced queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries) for which controls apply.
 
 </Info>
 
@@ -646,7 +709,7 @@ behaves as intended.
   loop
   playsInline
   className="w-full h-auto rounded-xl block dark:hidden"
-  src="https://ucarecdn.com/0b8ed4a8-9072-4db6-95bb-8f4a40ebeff9/c67da299-light.mp4"
+  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/0b8ed4a8.mp4"
 ></video>
 <video
   autoPlay
@@ -654,7 +717,7 @@ behaves as intended.
   loop
   playsInline
   className="w-full h-auto rounded-xl hidden dark:block"
-  src="https://ucarecdn.com/172af2cd-920d-4443-aa17-41ff3f15bffb/103430ef-dark.mp4"
+  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/172af2cd.mp4"
 ></video>
 
 [ref-core-data-apis]: /reference/core-data-apis
@@ -675,7 +738,12 @@ behaves as intended.
 [ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
 [ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-auto-run]: /reference/data-modeling/view#auto_run
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
+[ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
+[ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 

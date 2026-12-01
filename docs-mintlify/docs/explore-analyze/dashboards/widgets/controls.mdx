@@ -10,7 +10,7 @@ Controls are widgets that let dashboard viewers change what's shown without leav
 - [Field switcher](#field-switcher) — Swap which dimension or measure the charts are built on
 - [Parent](#parent) — Re-point several other controls at once from a single dropdown
 
-A [Dynamic controls](#dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard.
+A [Dynamic controls](#dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](#viewer-parent-controls).
 
 The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view. Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
 
@@ -63,7 +63,7 @@ A phrase with two common meanings gives two rows: "last 3 months" reads as **Pas
 When neither these rules nor the presets read the text, and AI features are available for your account, Cube asks the Auto agent's [small LLM][ref-small-llm], or the [default agent][ref-default-agent]'s when Auto is turned off. It reads phrases such as "Q3", "H1 2026", "since Black Friday" or "same 30 days last year", and gives at most two readings. They are rows like any other reading, with their dates, and Enter or a click applies one. While Cube is asking, the list reads "Reading “…”…". A named period, such as a quarter, a month or a holiday, is stored as specific dates, so "Q3" typed in 2026 stays Q3 2026 after the year turns. Without AI features, the search field reads only the phrases above, and no text is sent to a model.
 
 <Frame>
-![Date range popover with "Q3" typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025, above the Up to now box](https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings.png)
+![Date range popover with "Q3" typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025](https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-v2.png)
 </Frame>
 
 Text that nothing reads, the small LLM included, shows "Can't read … as dates." with examples to try; click one to type it.
@@ -89,6 +89,8 @@ No tab offers a list of values: each field takes one, and a `between` filter's t
 />
 
 In the filter's edit sidebar, **Viewers can rank by** lists the measures of the view the filter may rank by. At least one must stay checked. The filter itself has two settings: **Number of values** and, when more than one measure is allowed, **Ranked by**. It reads like "10 by Count". With a single allowed measure, viewers set only the number.
+
+On a chart with a [Top N field][ref-top-n-field], a `top` or `bottom` filter applies only when it ranks the field's dimension and the field ranks across the whole report. Otherwise, the chart leaves that filter out and keeps every other filter. In the dashboard builder, the chart's [filter icon](#incompatible-controls) says why; on a published dashboard, the chart shows a notice that its Top N filter couldn't be applied.
 
 A [parent control](#parent)'s **Set to** can set a filter to `top` or `bottom`, with a number and a measure. When a filter ranks by a measure that is no longer in the semantic view, it says so; pick another measure in the filter.
 
@@ -221,7 +223,7 @@ When the next values fail to load, the ones already listed stay, and the bottom 
 
 ### When the value list fails to load
 
-When the query behind a filter's value list fails, a warning sign appears inside the filter, left of its value. Hover it, or open the filter, to read *Couldn't load this filter's values:* followed by the reason; the open list shows that message instead of values. This applies whether the list failed when the dashboard opened or during a refresh, on a published dashboard and in the dashboard builder alike, and the sign goes away once the list loads. A dashboard refresh — with **Refresh** on the dashboard's [freshness][ref-data-freshness] leaf or in [live mode][ref-live-mode] — in which only filter value lists failed reads **Couldn't load filter values** and points to the filter marked with the warning; when a chart's query fails too, it reads **Failed to refresh dashboard**.
+When the query behind a filter's value list fails, a warning sign appears inside the filter, left of its value. Hover it, or open the filter, to read *Couldn't load this filter's values:* followed by the reason; the open list shows that message instead of values. This applies whether the list failed when the dashboard opened or during a refresh, on a published dashboard and in the dashboard builder alike, and the sign goes away once the list loads. A dashboard refresh — with **Refresh** on the dashboard's [freshness][ref-data-freshness] leaf or by [auto-refresh][ref-auto-refresh] — in which only filter value lists failed reads **Couldn't load filter values** and points to the filter marked with the warning; when a chart's query fails too, it reads **Failed to refresh dashboard**.
 
 ### Faceted filters
 
@@ -309,6 +311,43 @@ A [field switcher](#choosing-what-it-switches) with an alternative that became T
 
 Until you save each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to save. A dashboard published through the API or by the [agent][ref-dashboard-agent], or copied along with its workbook, keeps such a control as it was saved, with the field's previous expression and type, so it runs as before the change.
 
+### Filling a SQL parameter
+
+A filter can fill a workbook [SQL parameter][ref-sql-parameters] instead of
+targeting a member. In **Configure filter**, switch from **Member** to
+**Parameter**, then pick the **Parameter**. If the workbook has none, the tab
+says *This workbook has no parameters yet. Create one in the data pane.*
+
+- For a **Date** parameter, **End of range** picks a second **Date** parameter.
+  It appears when the workbook has one. The filter then becomes a date range
+  that fills the first parameter with the range's start and the second with
+  its end. Cube fills **End of range** for you when the names pair up, such as
+  `start_date` and `end_date`, or `date_from` and `date_to`.
+- **Title** defaults to the parameter's title. For a range, it defaults to the
+  part the two titles share, such as *Date* for *Start date* and *End date*.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields, next to a date range filter on the dashboard"
+  />
+</Frame>
+
+The filter looks like a member filter of the same type: a date or date range
+picker, a true/false select, or a text or number field. It fills every chart
+whose SQL uses the parameter, with no mapping. A chart can opt out in
+[Controls mapping](#parameter-filters).
+
+On those charts, the filter's value wins over the report's own value. Until a
+viewer picks a value, the filter fills the value you picked in the builder, or
+the parameter's default. On a published dashboard, a viewer's pick lasts for the
+session, and the URL carries it as `?p_<name>=<value>`, so a link opens the
+dashboard with the same values (see
+[Sharing the current selection](#sharing-the-current-selection) for the
+format). A `p_` value applies only to a parameter that a filter fills.
+Publishing saves the parameters' defaults with the dashboard, so republish it
+after you change a default.
+
 ### Switch dimensions
 
 A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the data model declares, in the order it declares them, rather than alphabetically. The list doesn't depend on the data, so [faceting](#faceted-filters) doesn't narrow it, and under the **Database** order the first and last values are the first and last declared ones. This needs Cube v1.8.19 or later; on an older version, the values are listed alphabetically.
@@ -316,6 +355,8 @@ A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the d
 ## Time granularity switcher
 
 Time granularity switchers let viewers change the granularity of time-based dimensions on the dashboard — for example, switching a revenue chart from daily to weekly or monthly. The widget targets a single time dimension and applies the chosen [granularity][ref-granularities] to every chart that groups by that dimension.
+
+{/* TODO: video — custom time granularities on dashboards (GTM-344) */}
 
 In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and choose **Time granularity**. The new switcher is added in an unconfigured state — open its settings to pick a semantic view and a time dimension.
 
@@ -325,7 +366,29 @@ By default, viewers can choose between **day**, **week**, **month**, **quarter**
 
 For time dimensions backed by a `TIMESTAMP` or `DATETIME` column, sub-day granularities (**second**, **minute**, **hour**) are also available. `DATE`-typed columns don't expose sub-day granularities, since they would bucket the entire day into a single point.
 
-Custom granularities defined in the [data model][ref-granularities] aren't offered in this list yet — the widget's settings list the built-in granularities only. A custom granularity already saved on the switcher, such as one written through the API, stays allowed when you check or uncheck built-in ones, and the settings show it by its name, for example `fiscal_year`.
+[Custom granularities][ref-custom-granularities] that the data model defines on the time dimension, such as a fiscal year, are listed too. They come first, by their titles in the data model and in the model's order, followed by the built-in granularities, shortest first. A new switcher starts with **Day** through **Year** checked and every custom granularity unchecked: check the ones viewers should get. Pointing the switcher at another time dimension keeps the checked granularities that dimension offers, so a custom granularity it doesn't define is unchecked, and switching back offers it again, unchecked. A granularity the data model defines under a built-in name, such as a calendar cube's `month`, is listed once, as the built-in. A viewer [adding their own](#adding-a-dynamic-control) time granularity switcher gets the same list.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-allowed-granularities.png"
+    alt="Allowed granularities list in the time granularity switcher's settings, with Fiscal Year listed first and checked, Second, Minute and Hour unchecked, and Day through Year checked"
+  />
+</Frame>
+
+Viewers see a custom granularity by its title, such as **Fiscal Year**, in the switcher's dropdown, and picking it re-buckets every chart on the dimension by that granularity. Wherever a chart names the granularity, it uses the same title: a table's column header, an axis, legend or tooltip title, and the header of a CSV or Excel download read, for example, **Created at (Fiscal Year)**. So do a [parent control](#parent)'s **Set to**, a [dashboard delivery][ref-schedule-control-values]'s **Control values**, and the dashboard's [print version][ref-print-version].
+
+#### Granularities the data model no longer defines {#granularities-no-longer-defined}
+
+A switcher keeps the granularities it was saved with, even after the data model stops defining one of them, for example once `fiscal_year` is removed from the dimension. Cube never removes such a granularity from the switcher for you. The switcher's dropdown lists it under its name, **Fiscal_year**, greyed out, with "This time granularity is no longer defined in the data model." under it, and it can't be picked. The same holds in a [parent control](#parent)'s and a [dashboard delivery][ref-schedule-control-values]'s **Set to**. A switcher whose [default granularity](#default-granularity) is such a granularity still opens on it, and its charts show the error the data source returns for it instead of data.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-granularities-no-longer-defined.png"
+    alt="Time granularity switcher's dropdown on a published dashboard, with Fiscal_year greyed out above Month, Quarter and Year, and the line This time granularity is no longer defined in the data model under it"
+  />
+</Frame>
+
+The switcher's settings list such a granularity after the dimension's own custom granularities, checked, with the same line under it. Uncheck it and **Save** to remove it from the switcher; if it was the default granularity, the switcher then has none.
 
 ### Default granularity
 
@@ -351,7 +414,7 @@ To configure it:
  </Step>
 </Steps>
 
-The attribute value is matched against the **granularity names** the switcher [allows](#allowed-granularities) — `day`, `week`, `month`, `quarter`, `year`, and `second`, `minute`, `hour` where the dimension exposes them — ignoring case and surrounding spaces, so an attribute reading `Week` resolves to `week`. The names are matched, not the labels the control displays, so one attribute works the same for viewers in every language.
+The attribute value is matched against the **granularity names** the switcher [allows](#allowed-granularities) — `day`, `week`, `month`, `quarter`, `year`, `second`, `minute`, `hour` where the dimension exposes them, and the name of each custom granularity it allows, such as `fiscal_year` — ignoring case and surrounding spaces, so an attribute reading `Week` resolves to `week`. The names are matched, not the labels the control displays, so one attribute works the same for viewers in every language.
 
 | Attribute type | How it's applied |
 |---|---|
@@ -374,8 +437,8 @@ Not every preset exists at every granularity. When the granularity a viewer pick
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week.png"
-    alt="Table chart switched to Week with a Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week-v2.png"
+    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
   />
 </Frame>
 
@@ -426,6 +489,8 @@ When a dimension switcher offers **time** dimensions, each of them can carry its
 This exists because a swap otherwise inherits whatever granularity the chart already had. A viewer moving from **Created at** to a **Completed at** that only makes sense monthly would get the replaced dimension's daily buckets, and the author would have no way to say otherwise.
 
 Each time option is either pinned to a granularity or left at **Inherit from the chart**, which is the default and the behavior of every control configured before this setting existed. Non-time options don't have the setting, and a measure switcher has no granularities to speak of.
+
+An option's list offers the [custom granularities][ref-custom-granularities] its dimension defines first, by their titles, then the built-in granularities its column type allows, as a [time granularity switcher](#allowed-granularities) does. A custom granularity the option's dimension [no longer defines](#granularities-no-longer-defined) stays selected under its name, such as **Fiscal_year**, greyed out with "This time granularity is no longer defined in the data model." under it; pick **Inherit from the chart** or another granularity and **Save** to replace it.
 
 If the dashboard also has a [time granularity switcher](#time-granularity-switcher) pointed at the swapped-in dimension, the viewer's own pick wins over the per-option granularity — a granularity a viewer actively chose outranks one the author set as a starting point. A granularity control nobody has touched does not.
 
@@ -589,11 +654,11 @@ If the value matches no preset — or is empty, `null`, or unresolvable — the 
 The attribute is resolved for the viewer, not baked into the dashboard. Editing the attribute's value changes what that viewer opens on the next time the dashboard loads; it never rewrites the published dashboard, so the default you picked in the builder stays intact for everyone else.
 </Note>
 
-Viewers can still switch to another preset unless the control's [visibility](#visibility) is set to **Disabled**, and their own pick outranks the attribute for the rest of the session. A shared link never changes which preset the recipient opens on: a parent control has no parameter of its own, so they resolve their own attribute, or the [default preset](#default-option), exactly as they would without a link. What a link does carry is the children of a preset the sharer picked **by hand** — the values of the ones it **Set to** — and [those win at load](#sharing-the-current-selection) over what the recipient's own preset would have set. A preset that resolved from the sharer's own attribute puts [nothing in the link](#sharing-the-current-selection), children included, so the recipient's own preset decides every child it drives. A control the sharer set by hand still travels by the ordinary rules.
+Viewers can still switch to another preset unless the control's [visibility](#visibility) is set to **Disabled**, and their own pick outranks the attribute for the rest of the session. A shared link never changes which preset the recipient opens on: a parent control has no parameter of its own, so they resolve their own attribute, or the [default preset](#default-option), exactly as they would without a link. What a link does carry is the children of a preset the sharer picked **by hand** — the values of the ones it **Set to**, and a clear for the ones it **Clear**s — and [those win at load](#sharing-the-current-selection) over what the recipient's own preset would have set. A preset that resolved from the sharer's own attribute puts [nothing in the link](#sharing-the-current-selection), children included, so the recipient's own preset decides every child it drives. A control the sharer set by hand still travels by the ordinary rules.
 
 ### Adding the controls' values as a preset {#save-preset}
 
-Instead of mapping a preset row by row, you can set the controls on the dashboard itself and add what they hold to a parent control. In the [dashboard builder][ref-workbooks] of a published dashboard, pick values in its filters, time granularity switchers and field switchers. As soon as a control holds a value other than the one it was published with — a value you cleared, or one a parent control's preset moved, counts too — a warning-colored icon button appears in the toolbar, right after the **Controls** menu; its tooltip names it **Control values changed**. Picking another preset in a parent control counts as well, except that, in a parent that drives at least one control, a preset resetting every control it drives counts the same as no preset picked, since both leave the controls on their published values. The button follows the control values only: adding, moving or editing a widget neither shows nor hides it, and a control added since the last publish has no published value to differ from. Before the dashboard's first publish it never shows.
+Instead of mapping a preset row by row, you can set the controls on the dashboard itself and add what they hold to a parent control. In the [dashboard builder][ref-workbooks] of a published dashboard, pick values in its filters, time granularity switchers and field switchers. As soon as a control holds a value other than the one it was published with — a value you cleared, or one a parent control's preset moved, counts too — a warning-colored icon button appears in the toolbar, right after the **Controls** menu; its tooltip names it **Control values changed**. Picking another preset in a parent control counts as well, except that, in a parent that drives at least one control, a preset resetting every control it drives counts the same as no preset picked, since both leave the controls on their published values. The button follows the control values only: adding, moving or editing a widget neither shows nor hides it, and a control added since the last publish has no published value to differ from. Before the dashboard's first publish it never shows. Viewers get the same button on the published dashboard, for [parent controls of their own](#viewer-parent-controls).
 
 Its menu lists **Reset to published defaults**, then one **Add to** *parent name* item for each parent control on the dashboard, in the order they sit on it, then **Add to new Parent control**. Every item closes the menu and puts every control back on its published value, so the button goes away:
 
@@ -626,6 +691,58 @@ One **Undo** reverses any of these actions and gives the controls back the value
 
 So the dashboard still opens on its published values, and the preset is one pick away: once you publish, viewers choose **Preset** in the parent control to switch to the values you saved. The parent's settings open on the new preset's tab, so you can [rename it](#presets) and check its rows. The preset is already part of the draft: **Cancel** closes the settings and keeps it.
 
+### Viewers' own parent controls {#viewer-parent-controls}
+
+On a published dashboard, viewers can keep the control values they pick as presets of their own, in parent controls that only they see. Every viewer of the dashboard can do this, and it can't be turned off for a dashboard. [Embedded](/embedding/iframe/dashboards) dashboards don't offer it.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/wbQ4hpuOpXY"
+  title="Saving control values for viewers of Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+#### Saving the values a viewer picks {#saving-viewer-presets}
+
+As soon as a filter, time granularity switcher or field switcher holds a value other than the one it opens on for that viewer, a warning-colored icon button appears in the dashboard header, first among the buttons on its right; its tooltip names it **Control values changed**. A control you placed and one the viewer [added](#adding-a-dynamic-control) count alike, and so does a value they cleared. The value a control opens on is the viewer's own, so a value their [user attribute](#user-attribute-default) seeds, directly or through a parent control's [user attribute default](#parent-user-attribute-default), is no change. The button stays hidden while a preset of one of the viewer's own parent controls holds the values the controls hold, as right after they save or pick one; a preset of a parent control you placed doesn't hide it. It shows only once the viewer's parent controls have loaded, and never in a download or a print.
+
+Its menu lists:
+
+- **Reset to published defaults**, which puts every control back on the value it opens on for that viewer. A control the viewer added stays in the [Dynamic controls](#dynamic-controls) widget, empty.
+- **Add to** *parent name* for each of the viewer's own parent controls, oldest first, unless one of its presets already holds the values. It adds them as a new preset of that parent control.
+- **Add to new Parent control**, which adds them as a preset of a new parent control of the viewer's own.
+
+An add names and fills its presets as [the builder's](#save-preset) does, but writes nothing to the dashboard: no draft change and no new version. A new parent control is titled **Presets**, or **Presets 2** and so on when a parent control on the dashboard already has that title, and holds **Default**, which resets every control, and **Preset**. Adding to an existing one adds **Preset 2** and so on, with **Default** before it when none of its presets resets every control. Unlike in the builder, the controls keep the values the viewer picked, the parent control shows the new preset as picked, and the button goes away. The parent control's settings open on the new preset's tab: each control the viewer changed is **Set to** the value it holds (**Clear**, for one they cleared), and every other control is **Reset to default**. **Cancel** closes the settings and keeps the preset.
+
+While an add is being saved, the button shows a spinner and can't be pressed. If the save fails, the toast *Couldn't save your preset* appears, nothing is added, and the controls keep their values, so the viewer can try again. If the viewer's parent controls can't be loaded, the toast *Couldn't load your presets* appears, the menu lists no **Add to** items, and **Add to new Parent control** is greyed out with the same words under it.
+
+A [cross-filter][ref-cross-filtering] is not a control value. It doesn't show the button and is never stored in a preset, and resetting, picking a preset or picking **Default** leaves it applied.
+
+#### Where they appear {#where-viewer-parent-controls-appear}
+
+On a dashboard with a [Dynamic controls](#dynamic-controls) widget, the viewer's parent controls are its first cells, oldest first, followed by the controls they added and the add button. A widget that lets viewers add no control type shows them too, with no add button. On a dashboard without one, a strip across the full width of the dashboard appears at its very top, above every other widget, once the viewer has a parent control of their own, and the other widgets move down to make room. The strip is 2 rows tall and grows by 2 rows for each further line of cells. Deleting the viewer's last parent control removes it, and the widgets move back up. Nothing is reserved while the viewer's parent controls load, so the strip, or the cells in the widget, appear a moment after the dashboard does.
+
+#### Picking, editing and deleting {#using-viewer-parent-controls}
+
+A viewer's parent control works like one you place: picking a preset applies its values to the controls, and **Default** puts every control back on its default, leaving each control the viewer added in place, empty. Each preset drives every control on the dashboard, the viewer's added controls included. A preset saved while an added control held a value also keeps that control's settings, so picking it later adds the control back with its value, unless the Dynamic controls widget no longer allows that field, in which case the rest of the preset applies. The parent controls you placed keep their presets and keep driving their controls; where one shares a control with a viewer's parent control, the two follow each other as described in [Several parents on one control](#several-parents-on-one-control).
+
+Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. If the save fails, the toast *Couldn't save your changes* appears, and the settings stay open with the changes in them.
+
+<Warning>
+**Cancel** in the confirmation dialog keeps the parent control and its presets. **Delete control** first opens that dialog, titled **Delete Parent control?**, whose text names the parent control and counts its presets, such as *Presets and its preset will be deleted for you. This can't be undone.* Its **Delete** button removes them for good, and the controls keep the values they hold. If the delete fails, the toast *Couldn't delete your Parent control* appears, and the parent control stays.
+</Warning>
+
+#### What's kept, and for whom {#viewer-parent-controls-storage}
+
+A viewer's parent controls are stored in Cube for that viewer and that dashboard, so they come back on any device or browser the viewer signs in from. No other viewer sees them, and you don't see them in the dashboard builder. They need read access to the dashboard's workbook: a viewer who loses it can no longer see or change them, and deleting the workbook deletes them.
+
+The values a preset sets go in the URL like any control's, and the viewer's parent control itself does not, so reloading the page keeps the values and each parent control shows the preset they match. A link the viewer copies after picking one of their presets carries its values, and whoever opens it sees those values, without the viewer's parent control. The dashboard's own link, without those parameters, opens on the published values, with the viewer's parent controls on **Default**.
+
+The [Dashboard Agent][ref-dashboard-agent] can pick a viewer's presets, save the values on screen as a new one, and rename a viewer's parent control or its presets; see [its page](/docs/explore-analyze/dashboards/dashboard-agent#your-own-presets).
+
 ## Dynamic controls
 
 A Dynamic controls widget lets viewers add their own controls on the published dashboard. You choose which control types they can add, and on which fields; each viewer then adds the filters, time granularity switchers and field switchers they need, for their own view only. A dashboard holds at most one Dynamic controls widget.
@@ -642,7 +759,7 @@ While every field of a type is checked — through **All fields** or one by one 
 
 A chart's [drill-through](/docs/explore-analyze/dashboards/drill-through#adding-a-drill-through) dialog can also allow filters on the dashboard the chart opens: it adds the fields it needs to the filters the widget allows, adds the widget at the top of that dashboard when it has none, and publishes that change at once.
 
-Until at least one type allows a field — no type is checked, or every checked type has no field checked in its dropdown, which then reads *Select fields* — the widget is unconfigured. The builder shows it as it shows any unconfigured control, with a **Configure dynamic controls** button that reopens the sidebar, and the published dashboard shows nothing in its place. Once configured, the builder shows **Dynamic controls** and a line naming what viewers can add, such as `Viewers can add: Filter (all fields) · Field switcher (2 fields)`, beside an **Add control** button that is greyed out there, since viewers add controls on the published dashboard. Where only one type allows a field, the button is named after it — **Add filter**, **Add time granularity** or **Add field switcher** — here and on the published dashboard. The widget's settings menu offers **Edit control** and **Delete control**.
+Until at least one type allows a field — no type is checked, or every checked type has no field checked in its dropdown, which then reads *Select fields* — the widget is unconfigured. The builder shows it as it shows any unconfigured control, with a **Configure dynamic controls** button that reopens the sidebar, and the published dashboard shows nothing in its place but the viewer's [own parent controls](#where-viewer-parent-controls-appear). Once configured, the builder shows **Dynamic controls** and a line naming what viewers can add, such as `Viewers can add: Filter (all fields) · Field switcher (2 fields)`, beside an **Add control** button that is greyed out there, since viewers add controls on the published dashboard. Where only one type allows a field, the button is named after it — **Add filter**, **Add time granularity** or **Add field switcher** — here and on the published dashboard. The widget's settings menu offers **Edit control** and **Delete control**.
 
 The widget is 12 columns wide and 2 rows tall, and can't be resized. You can drag it to another spot on the dashboard, but it stays on the dashboard itself: a stack, grid or tab doesn't take it. Released over one, whether dragged from the toolbar or moved from its spot, the widget is [added to the dashboard below instead](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget), with the warning *Dynamic controls can't be placed inside a container.*, and it stays the dashboard's only Dynamic controls widget.
 
@@ -652,7 +769,7 @@ On the published dashboard, the widget shows **Add control**. Click it for a men
 
 An added control works like the placed control of its type, so a filter narrows every chart on its semantic view, a time granularity switcher changes their granularity, and a field switcher swaps their member. Hover an added control to reveal its ⚙ menu, with **Edit control** and **Delete control**. **Delete control** removes the control and its value, and the charts go back to what they showed without it. Editing a control onto a different field, or a filter onto a different condition, drops the value it held.
 
-Each added control takes a quarter of the widget's width, and the add button follows the last one. When they no longer fit on one line they wrap, and the widget grows by 2 rows for each new line, moving the widgets below it down by as much; removing controls shrinks it back. Adding or removing a control leaves the values of the other controls on the dashboard as they were.
+Each added control takes a quarter of the widget's width, but no less than 200 pixels, and the widget's whole width where two such cells don't fit on one line, as on a phone. The add button follows the last one, and [**Promote to dashboard**](#promoting-added-controls), where it shows, follows the add button. When they no longer fit on one line they wrap, and the widget grows by 2 rows for each new line, moving the widgets below it down by as much; removing controls shrinks it back. Adding or removing a control leaves the values of the other controls on the dashboard as they were.
 
 The add button is greyed out, with its reason as a tooltip, when there is nothing to add:
 
@@ -662,19 +779,39 @@ The add button is greyed out, with its reason as a tooltip, when there is nothin
 | **No fields to add** | None of the fields you allowed is available to the viewer. |
 | **Every allowed field already has a control** | Every allowed field of every type you allowed already has a control of that type. While only some types are in that state, those types are greyed out in the menu with the same reason. |
 
+### Promoting added controls to the dashboard {#promoting-added-controls}
+
+A viewer who can edit the dashboard's [workbook][ref-workbooks] — one the dashboard header shows **Edit** to — also sees **Promote to dashboard** after the add button, once they have added at least one control. It turns the controls they tried out on the published dashboard into controls of the dashboard itself. A viewer who can only view the dashboard never sees it, and neither does a download, a print or a scheduled capture.
+
+Pressing it places every control the viewer added into the dashboard's draft, as a placed control of the same type, and opens the dashboard builder on that draft:
+
+- **Their values become defaults.** A filter keeps its condition and value as its [default value](#default-values), along with its title and selection mode; a filter the viewer cleared, or never gave a value, has no default. A time granularity switcher keeps the granularities it offered, and opens on the one the viewer picked, as its [default granularity](#default-granularity). A field switcher keeps the options it offered, and opens on the one the viewer picked, as its [default option](#field-switcher-default-option); one left on the field it replaces has no default.
+- **They land under the Dynamic controls widget.** They go into the row right below the widget, left to right in the order the widget shows them, beside any control already in that row, or into the next row of controls when that one is full. A widget in their way moves down, so nothing overlaps. A draft with no Dynamic controls widget gets them among the controls at the top of the dashboard, where **Filter** in the **Controls** menu adds one.
+- **The draft keeps what it has.** Changes already in the draft and not yet published stay as they are, and a workbook with no draft yet starts one from the published dashboard. A field that already has a control of that type in the draft keeps the draft's control, and no second one is added. As the builder opens, a toast names each control kept this way, by its title: *Already on the draft, kept as it is: Status*. When every added control is kept, the draft doesn't change, and the builder still opens with that toast.
+- **Only the added controls move.** The viewer's [own parent controls](#viewer-parent-controls) and [cross-filters][ref-cross-filtering] are not promoted, and going back to the published dashboard shows them as they were.
+
+<Info>
+Promoting publishes nothing. The published dashboard, and what every other viewer sees, stay as they are until you [publish][ref-publishing] the draft from the builder.
+</Info>
+
+While the promotion is being saved, the button shows a spinner and can't be pressed. If the draft changes meanwhile, for example in the builder in another tab, the promotion reads it again and adds the controls to the new version. If the save still fails, or takes longer than 30 seconds, the toast *Couldn't promote the controls to the dashboard* appears, the published dashboard stays open, and the button can be pressed again.
+
+The [Dashboard Agent][ref-dashboard-agent] promotes the controls too, the same way, when you ask it to, for example *"Promote the controls I added to the dashboard"*. It can only where the button shows.
+
 ### Where added controls apply {#where-added-controls-apply}
 
 <Info>
-An added control is kept in the page URL only, never saved to the dashboard. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with only its add button, for you and every other viewer alike.
+An added control is kept in the page URL only, and saved to the dashboard only when an editor [promotes it](#promoting-added-controls) into the draft and publishes it, or on a copy when you [duplicate the dashboard][ref-duplicate-added-controls] with the controls you added placed. Reloading the page or sharing its link keeps it — see [Sharing the current selection](#sharing-the-current-selection). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](#where-viewer-parent-controls-appear), if they have any, and the add button.
 </Info>
 
 Elsewhere, an added control counts as follows:
 
-- **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
+- **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button, **Promote to dashboard** or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
 - **Edit in workbook.** A chart's [**Edit in workbook**](/docs/explore-analyze/dashboards/widgets/charts) carries an added filter into the workbook like a placed one.
 - **Dashboard deliveries.** A [dashboard delivery or alert][ref-schedule-added-controls] opened from the page lists each added control under **Control values**, after the placed controls, starting on **Set to** with its value on the page, and a value you set there keeps the control in the schedule along with its settings, so every run adds it again. A schedule runs without an added control once a published version of the dashboard no longer allows it.
-- **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one.
-- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way.
+- **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one. Asked to, it also [promotes the added controls](#promoting-added-controls) into the draft.
+- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), **Promote to dashboard** shows to a viewer who can edit the dashboard's workbook, unless the dashboard is shared from the main workspace or the embed sets `showDashboardEditButton=false`, and opens the Creator Mode dashboard builder. A dashboard embedded on its own never shows it.
+- **Duplicates.** [Duplicating][ref-duplicate-added-controls] the dashboard from its published page can keep the controls you added: the copy holds them as controls of its own, right below its Dynamic controls widget, with the settings you gave them.
 
 ## Clearing and resetting
 
@@ -691,7 +828,7 @@ This is the control's *own* published value, which is not always what a [parent 
 
 **Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown.
 
-On a published dashboard, clearing or resetting changes only what that viewer sees, and writes nothing back to the dashboard. [Neither action is recorded in the URL](#sharing-the-current-selection), so a reload reopens the control on whatever it opens on for that viewer. A control whose [visibility](#visibility) is **Disabled** greys out whichever action it shows, so a viewer can see the state without changing it.
+On a published dashboard, clearing or resetting changes only what that viewer sees, and writes nothing back to the dashboard. A clear is [recorded in the URL](#sharing-the-current-selection), so a reload keeps the control cleared; a reset is not, so a reload reopens the control on whatever it opens on for that viewer. On a field with more than one filter, a clear or a reset on one filter also changes the other filters that share its value, as described in [Several filters on one field](#several-filters-on-one-field). A control whose [visibility](#visibility) is **Disabled** greys out whichever action it shows, so a viewer can see the state without changing it.
 
 In the [dashboard builder][ref-workbooks] both write the draft. **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish; clearing a [parent control](#parent) removes the preset saved as its default and leaves the children's saved defaults alone.
 
@@ -704,15 +841,18 @@ Each control type has its own parameter:
 | Control | Parameter | Example |
 |---|---|---|
 | [Filter](#filter) | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders.status={"value":"shipped"}` |
+| [Filter](#filling-a-sql-parameter) that fills a SQL parameter | `p_<parameter>=<value>` | `p_min_orders=100` |
 | [Time granularity switcher](#time-granularity-switcher) | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders.created_at=week` |
 | [Field switcher](#field-switcher) | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders.status=users_city` |
 | A control added to the [Dynamic controls](#dynamic-controls) widget | `dc_<key>=<JSON>`, beside the parameter of its type | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders.status"}}` |
 
-The semantic view and member are the **internal names** configured on the control — not the display titles you see in the picker. A view shown as `Orders` is usually `orders` in the parameter. The same goes for the member on the right-hand side of `ms_`: it is the internal name of the member to switch to, and it is a measure rather than a dimension when the switcher's **Field type** is **Measure**. Granularities are lowercase and must be one of the switcher's [allowed granularities](#allowed-granularities) — `day`, `week`, `month`, `quarter`, `year`, plus `second`, `minute`, and `hour` for time dimensions that expose them.
+The semantic view and member are the **internal names** configured on the control — not the display titles you see in the picker. A view shown as `Orders` is usually `orders` in the parameter. The same goes for the member on the right-hand side of `ms_`: it is the internal name of the member to switch to, and it is a measure rather than a dimension when the switcher's **Field type** is **Measure**. Granularities are lowercase and must be one of the switcher's [allowed granularities](#allowed-granularities) — `day`, `week`, `month`, `quarter`, `year`, plus `second`, `minute`, and `hour` for time dimensions that expose them. A custom granularity is written by its name in the data model, such as `tg_orders.created_at=fiscal_year`, not by its title.
+
+A `p_` parameter is named after the SQL parameter's identifier, not a member, and its value is plain text rather than JSON, written the way the parameter's [type][ref-sql-parameter-types] takes it: any text for a **String**, a number such as `100`, `true` or `false`, a date such as `2026-01-31` for a **Date**, or a date and time such as `2026-01-31 08:30` for a **Date and time**. A date also takes a [relative date value][ref-relative-date-values] such as `7 days ago`, resolved each time the charts run. A filter that fills a range writes one `p_` parameter for each end, such as `p_start_date=2026-01-01&p_end_date=2026-01-31`.
 
 You can also write these parameters by hand to open a dashboard in a particular state — see [Pre-set dashboard filters, granularities, and tabs via URL][ref-embed-url-filters] for the embedded case, which uses the same format.
 
-A filter's JSON carries the condition in its `type` key, alongside the `value`. Omitted, it is `equals`, which is why the example above writes only a value. The strings for the conditions in [Operators by dimension type](#operators-by-dimension-type):
+A filter's JSON carries the condition in its `type` key, alongside the `value`. Omitted, the value applies under the filter's own condition, which is why the example above writes only a value: `{"value":"shipped"}` gives `is shipped` on a filter set to `is`, and `contains shipped` on one set to `contains`. The strings for the conditions in [Operators by dimension type](#operators-by-dimension-type):
 
 | Condition | `type` |
 |---|---|
@@ -734,20 +874,33 @@ A substring condition takes `caseSensitive` the same way: with `true` the match 
 
 Outside `between`, a `value` may still be a list, and what a condition makes of one differs. `is` and `is not` read its entries as alternatives — `f_orders.status={"value":["shipped","processing"]}` — on a time dimension as much as a string or number one. A substring condition matches the entries joined with commas into one term, so `{"type":"contains","value":["ship","proc"]}` matches `%ship,proc%` and neither entry on its own. Every other condition reads exactly one value — the comparisons, and the `in the …` and `not in the …` family — and a list in their `value` leaves the widget unable to build its query at all.
 
-A parameter can also clear a control. A filter whose JSON has an empty `value` (`[]` or `""`) and no `type`, such as `f_orders.status={"value":[]}`, opens that filter cleared, and so does an empty granularity, `tg_orders.created_at=`. The control's default does not fill it back in. Only a missing `type` clears. With any `type` written out, `equals` included, the filter opens on that condition: one that reads a `value`, such as `{"type":"equals","value":[]}` or `{"type":"contains","value":""}`, then has none, so it filters nothing and the default stays out as it does for a clear, with that condition picked; one that takes no value applies as usual, so `{"type":"is_null","value":""}` is `is null`. A viewer's own clear still drops the parameter, as described below; this form comes from a hand-written link, or from the link a [dashboard delivery or alert][ref-schedule-control-values] sends for a control it clears.
+A parameter can also clear a control. A filter whose JSON has an empty `value` (`[]` or `""`) and no `type`, such as `f_orders.status={"value":[]}`, opens every enabled filter on that field cleared, and so does an empty granularity, `tg_orders.created_at=`. The control's default does not fill it back in. Only a missing `type` clears. With any `type` written out, `equals` included, the filter opens on that condition: one that reads a `value`, such as `{"type":"equals","value":[]}` or `{"type":"contains","value":""}`, then has none, so it filters nothing and the default stays out as it does for a clear, with that condition picked; one that takes no value applies as usual, so `{"type":"is_null","value":""}` is `is null`. This is also the form a viewer's own clear writes, as described below, and the link a [dashboard delivery or alert][ref-schedule-control-values] sends for a control it clears.
 
 What travels in the link, and what wins when a link value arrives:
 
 - **Only what the viewer chose.** Values that came from the control's own configuration — a static default, a [default granularity](#default-granularity), a filter default [resolved from the data](#defaults-resolved-from-the-data) — are not written into the URL. Every viewer already gets those from the dashboard itself, and leaving them out means a link stays correct after the dashboard's defaults change.
 - **Never a personalized default.** A value resolved from a [user attribute](#user-attribute-default) stays out of the link — whether it seeded a filter, a [time granularity switcher](#time-granularity-user-attribute-default) or a [field switcher](#field-switcher-user-attribute-default) directly, or reached one through a [parent control](#parent) opening on the viewer's own preset. Sharing a dashboard never pins your attribute value onto the recipient; they see it through their own attributes.
-- **Every control's pick, together.** Picking in several controls puts them all in the link, including when a [parent control](#parent) sets several children at once — filters, time granularity switchers and [field switchers](#field-switcher) alike. A parent control isn't serialized itself — the link carries the values the **Set to** children of a preset the sharer *picked* ended up with, while the parent dropdown opens on whatever default it resolves for the recipient, which may not be that preset. A preset the sharer never picked, resolved from the default or their own attribute, seeds its children as defaults and puts nothing in the link. What happens to children the preset cleared or reset is the bullet below.
-- **Neither a clear nor a reset.** [Clearing or resetting](#clearing-and-resetting) a control drops its parameter rather than recording the result, so the control is indistinguishable in the link from one nobody touched and the recipient opens it on whatever it opens on for them. The same holds for [what a parent preset did](#children) to its children: of the four states, only **Set to** puts a value in the link by way of the preset. **Clear** leaves the child empty, and **Reset to default** lands it on a configuration or attribute value — or clears it where the child has no default — none of which go in the URL, by **Only what the viewer chose** and **Never a personalized default** above. So for either state the link carries nothing for that child. A child left **Keep as-is** is untouched by the preset, so it travels or not by the rules above: the viewer's own earlier pick is in the link, a default is not.
-- **A link value wins at load.** A parent opening on its own resolved preset leaves alone any control the link claimed, so the recipient sees the shared value rather than what that preset maps. For a child the link carries nothing for, their own preset decides: the same preset as the sharer's re-applies that clear or reset, a different one does whatever it maps, and a parent resolving no preset leaves the control on its own default. Picking a preset by hand afterwards applies it, link or no link.
+- **Every control's pick, together.** Picking in several controls puts them all in the link, including when a [parent control](#parent) sets several children at once — filters, time granularity switchers and [field switchers](#field-switcher) alike. A parent control isn't serialized itself — the link carries the values the **Set to** children of a preset the sharer *picked* ended up with, and a clear for its **Clear** children, while the parent dropdown opens on whatever default it resolves for the recipient, which may not be that preset. A preset the sharer never picked, resolved from the default or their own attribute, seeds its children as defaults and puts nothing in the link. What happens to children the preset reset is the bullet below.
+- **A clear, but not a reset.** [Clearing](#clearing-and-resetting) a control writes the clear form described above, `{"value":[]}` for a filter or an empty `tg_` for a time granularity switcher, so the recipient opens it cleared too. On a field that has [several filters](#several-filters-on-one-field), a filter's clear can carry its condition instead, or drop the field from the link. [Resetting](#clearing-and-resetting) it drops its parameter rather than recording the result, so the control is indistinguishable in the link from one nobody touched and the recipient opens it on whatever it opens on for them. Of [what a parent preset the viewer picked does](#children) to its children, **Set to** puts the value in the link and **Clear** puts the clear form there. **Reset to default** lands the child on what it opens on for that viewer, and a value from their user attribute stays out of the link, by **Never a personalized default** above. A child left **Keep as-is** is untouched by the preset, so it travels or not by the rules above: the viewer's own earlier pick is in the link, a default is not.
+- **A link value wins at load.** A parent opening on its own resolved preset leaves alone any control the link claimed, so the recipient sees the shared value rather than what that preset maps. For a child the link carries nothing for, their own preset decides: the same preset as the sharer's re-applies that reset, a different one does whatever it maps, and a parent resolving no preset leaves the control on its own default. Picking a preset by hand afterwards applies it, link or no link.
 - **Written out on published dashboards only.** Reading these parameters works anywhere, including [embedded][ref-embed-url-filters] dashboards; it's the writing that is published-only. In the dashboard builder the URL is left to the editing session, so changing a control there doesn't rewrite it.
 
 A control a viewer [added](#adding-a-dynamic-control) writes a `dc_` parameter carrying its settings, beside the value parameter its type writes for a placed control. The key after `dc_` is a short id the page picks. The JSON holds the control's `type` — `FILTER`, `TIME_GRAIN` or `FIELD` — and its settings under `config`: `dimension`, the `<semantic_view>.<member>` it is on, and `title` for every type; `filterType` and `isMultipleSelectionAllowed` for a filter; `allowedGrains` for a time granularity switcher; and `memberKind`, `options` and `optionGrains` for a field switcher. Any other key is dropped, so a link can't give an added control a visibility or a default. The control is added only where the dashboard's Dynamic controls widget allows its type on that field and no placed control of that type is on it. A field switcher's options the widget doesn't allow are dropped, and two `dc_` parameters with the same key add one control, from the first. A `tg_` or `ms_` has no effect without a control to apply it to, so one for a field with no placed control and no `dc_` parameter adds nothing. An `f_` for such a field is placed by the published dashboard itself, as a [drill-through][ref-drill-through-landing] arrival is, except in a download or a scheduled capture: on a placed filter on the same cube dimension in another semantic view, else on a filter the Dynamic controls widget allows, which the page adds with a `dc_` parameter of its own. When neither takes it, the page drops the `f_` and shows "Unable to filter by" and the field's title.
 
-When a dashboard opens with these parameters, they are applied on top of whatever defaults the controls carry. A parameter is ignored when nothing on the dashboard can honor it — there is no matching control for that member (for an `f_`, none that the previous paragraph finds), the requested granularity isn't in the switcher's [allowed granularities](#allowed-granularities), or the selected member is one the field switcher doesn't offer — its **Alternatives**, plus the replaced member. An `f_` parameter is also ignored when its filter's [visibility](#visibility) is **Disabled**: the filter opens on the value it would have without the link, and on a published dashboard the page drops the `f_` and shows "Unable to filter by" and the field's title. A time granularity switcher or field switcher set to **Disabled** still takes its `tg_` or `ms_` value.
+When a dashboard opens with these parameters, they are applied on top of whatever defaults the controls carry. A parameter is ignored when nothing on the dashboard can honor it — there is no matching control for that member (for an `f_`, none that the previous paragraph finds), the requested granularity isn't in the switcher's [allowed granularities](#allowed-granularities), or the selected member is one the field switcher doesn't offer — its **Alternatives**, plus the replaced member. An `f_` parameter is also ignored when every filter on its field has its [visibility](#visibility) set to **Disabled**, or, in the dashboard builder, when the first filter on the field is **Disabled**: the filters open on the values they would have without the link, and on a published dashboard the page drops the `f_` and shows "Unable to filter by" and the field's title. A Disabled filter beside an enabled one on the same field doesn't stop the link: the value lands on the enabled filters, as described in [Several filters on one field](#several-filters-on-one-field). A time granularity switcher or field switcher set to **Disabled** still takes its `tg_` or `ms_` value.
+
+### Several filters on one field {#several-filters-on-one-field}
+
+A dashboard can have more than one filter on the same field, such as two `Status` filters set to `is` and a third set to `contains`. These filters share one `f_` parameter, so on a published dashboard they change together:
+
+- **A pick or a clear applies to every filter with the same condition.** When a viewer picks or clears a value in one filter, every other enabled filter on the field with the same condition takes the change. A filter with another condition, such as the `contains` one, keeps its value. So does a filter whose [visibility](#visibility) is **Disabled**. The condition that counts is the one each filter has at that moment, including one the viewer picked.
+- **A link applies to the filters with its condition.** An incoming `f_` applies to the enabled filters on the field whose condition matches the link's `type`. A link without a `type` applies to every enabled filter on the field, each under its own condition: `{"value":"processing"}` gives `is processing` on the two `is` filters and `contains processing` on the `contains` one. When no enabled filter on the field has the link's condition, the value goes to the first enabled filter on the field. The same applies to a value sent with [`cube:action:set-filter`][ref-action-set-filter] or set by the [Dashboard Agent][ref-dashboard-agent].
+- **A clear names its condition while another filter keeps a value.** When a viewer clears one filter and another enabled filter on the field still holds a value, the link records the clear with the cleared filter's condition: `{"type":"equals","value":[]}`, or `{"type":"between","value":["",""]}` for a range. A reload then clears only the filters with that condition. A cleared [Top N or Bottom N](#top-n-and-bottom-n) filter, or a cleared filter whose condition takes no value, such as `is null`, drops the field from the link instead; a reload opens it on its published value again. When no other filter on the field holds a value, the clear is `{"value":[]}`.
+- **A reset returns each filter to its own value.** Resetting a value that several filters share drops the field from the link. Every other filter that shared the value returns to the value it opens on for that viewer: its own published value, or the value its default [resolves from the data](#defaults-resolved-from-the-data). It doesn't take the value of the filter you reset. A reload of the page shows the same values.
+
+When a link lands on several filters, the page judges whether the value applies on those filters alone. If none of them can take it, the page shows "Unable to filter by", even when a filter on the field with another condition could take the value.
+
+In the [dashboard builder][ref-workbooks], the URL carries no control values, so each filter on a field changes on its own, and an `f_` you open the builder with applies to the first filter on the field alone.
 
 ## Visibility
 
@@ -775,16 +928,16 @@ Adding a chart built on a different semantic view is the case where this needs a
 
 ### Incompatible controls
 
-If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](#field-switcher) that can't be applied says so [on the chart itself](#when-a-chart-cant-take-the-switch) rather than through the icons below.
+If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A [`top` or `bottom` filter](#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](#field-switcher) that can't be applied says so [on the chart itself](#when-a-chart-cant-take-the-switch) rather than through the icons below.
 
 The chart displays a warning icon to indicate the problem:
 
 | Icon | Meaning |
 |---|---|
-| Crossed-out filter | Filters were skipped for this chart |
+| Crossed-out filter | Filters, or a `top` or `bottom` filter, were skipped for this chart |
 | Crossed-out clock | Time granularity override was skipped for this chart |
 
-Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible dimension or disable it for this chart.
+Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible dimension or disable it for this chart. For a skipped `top` or `bottom` filter, remap it to the dimension of the chart's Top N field if that field ranks across the whole report. Otherwise, disable the filter for this chart, or change the Top N field so it [can run beside the filter](#top-n-and-bottom-n).
 
 ### Controls mapping
 
@@ -819,13 +972,28 @@ For filter, time granularity, and field switcher controls — the three that map
 
 #### Filters that fill a parameter {#parameter-filters}
 
-A [filter](#filter) with **Parameter** picked under **Filter by** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
+A [filter](#filling-a-sql-parameter) set to **Parameter** in **Configure filter** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
 
 The card has no member picker. To opt the chart out, open the card's ⋮ menu and choose **Disable**: the chart runs with its own value of the parameter, and the card shows **Disabled**. **Enable** in the same menu brings the filter back. **Edit** opens the filter's settings.
 
-On a chart built on an [advanced semantic query][ref-advanced-queries], member controls don't apply, and their cards are greyed out under the notice *Member filters are currently not supported for advanced query. Parameter filters still apply.* Cards of filters that fill a parameter stay usable there.
-
 The controls icon on a chart counts these filters along with the other controls, as in *1 of 2 controls apply to this report*. Clicking it opens the chart's **Controls mapping**.
+
+#### Charts on advanced queries {#advanced-queries}
+
+A chart built on an [advanced semantic query][ref-advanced-queries] takes filters when its query names exactly one semantic view. A [filter](#filter) reaches the chart under the same rules as on any other chart: it's mapped automatically when its member is on that view, you can map it onto another dimension of the view, and you can turn it off for the chart. This works in the dashboard builder and on published and embedded dashboards.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-v3.png" alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically and the chart showing only the selected statuses" />
+</Frame>
+
+Some controls don't apply to such a chart, and the controls icon counts them as not applied:
+
+- [Time granularity switchers](#time-granularity-switcher) and [field switchers](#field-switcher)
+- Filters on a [calculated dimension](#calculated-dimensions)
+
+A query that names several semantic views, or none, takes no filters that target a member. Those filters' cards are greyed out under the notice *Member filters are currently not supported for advanced query. Parameter filters still apply.* [Filters that fill a parameter](#parameter-filters) apply to any advanced query that uses the parameter.
+
+Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the deployment. On an older version, the chart runs without its member filters, with the notice *Applying dashboard filters to an advanced query requires Cube Core 1.8.9 or newer.* If the member filters can't be added to the query, the chart also runs without them, with the notice *Dashboard filters couldn't be applied to this chart's query. It shows unfiltered results.* A single filter that can't be added is enough for this: the chart then runs without any of its member filters. In both cases, filters that fill a parameter still apply.
 
 [ref-embed-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
@@ -833,6 +1001,8 @@ The controls icon on a chart counts these filters along with the other controls,
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
 [ref-print-version]: /docs/explore-analyze/dashboards#print-version
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
@@ -843,16 +1013,20 @@ The controls icon on a chart counts these filters along with the other controls,
 [ref-calculated-fields-editing]: /docs/explore-analyze/workbooks/calculated-fields#editing-a-calculated-field
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-pre-aggregations]: /docs/pre-aggregations
 [ref-switch-dimensions]: /reference/data-modeling/dimensions#type
 [ref-granularities]: /docs/data-modeling/dimensions
+[ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-schedule-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through-landing]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-cross-filters-combine]: /docs/explore-analyze/dashboards/cross-filtering#how-cross-filters-combine
 [ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
-[ref-live-mode]: /docs/explore-analyze/dashboards#live-mode
+[ref-auto-refresh]: /docs/explore-analyze/dashboards#auto-refresh

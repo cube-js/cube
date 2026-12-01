@@ -53,6 +53,7 @@
                 "pages": [
                   "docs/explore-analyze/workbooks/querying-data",
                   "docs/explore-analyze/workbooks/calculated-fields",
+                  "docs/explore-analyze/workbooks/sql-parameters",
                   "docs/explore-analyze/workbooks/source-sql-tabs",
                   "docs/explore-analyze/workbooks/python-analysis",
                   "docs/explore-analyze/workbooks/workbook-agent"
@@ -78,6 +79,7 @@
                       "docs/explore-analyze/charts/chart-types/boxplot",
                       "docs/explore-analyze/charts/chart-types/table",
                       "docs/explore-analyze/charts/chart-types/kpi",
+                      "docs/explore-analyze/charts/chart-types/bullet",
                       "docs/explore-analyze/charts/chart-types/map",
                       "docs/explore-analyze/charts/chart-types/html"
                     ]
@@ -632,6 +634,7 @@
             "pages": [
               "cube-core/architecture",
               "cube-core/deployment",
+              "cube-core/verifying-images",
               "cube-core/running-in-production"
             ]
           }
@@ -1353,6 +1356,26 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/cube-core/migrate-from-core/import-github-repository",
+      "destination": "/docs/getting-started/migrate-from-core/import-github-repository"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-git-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-git-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-bitbucket-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-gitlab-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/upload-with-cli",
+      "destination": "/docs/getting-started/migrate-from-core/upload-with-cli"
+    },
     {
       "source": "/docs/explore-analyze/dashboards/widgets/ai-summary",
       "destination": "/docs/explore-analyze/dashboards/widgets/analysis"

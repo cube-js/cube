@@ -31,9 +31,18 @@ Auto-suspension will hibernate the deployment when **no** API
 requests are received after a period of time, and automatically resume the
 deployment when API requests start coming in again:
 
-<Frame caption="Cube Cloud auto-suspend flowchart">
-  <img src="https://ucarecdn.com/e9a22d59-e0af-40c5-b590-02f2566663d1/" alt="Cube Cloud auto-suspend flowchart" />
-</Frame>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Auto-suspension flowchart
+  accDescr: If the deployment received no API requests within the threshold period, it is suspended. Otherwise, nothing changes.
+  A(["<b>Begin auto-suspension check</b>"]):::start
+  Q{{"Has the deployment received<br/>any API requests within the<br/>threshold period?"}}:::ask
+  Y["<b>No change to deployment</b>"]:::out
+  N["<b>Deployment is suspended</b>"]:::out
+  A -.-> Q
+  Q -.->|<b class=yes>Yes</b>| Y
+  Q -.->|<b class=no>No</b>| N
+```
 
 [Shared deployments][ref-deployment-dev-instance] are auto-suspended
 automatically when not in use for 30 minutes, whereas [Dedicated
@@ -74,15 +83,15 @@ on-demand API instances with limited performance. There are no guarantees for th
 ## Configuration
 
 To enable auto-suspension, navigate to **Settings → Configuration**
-of your Cube Cloud deployment and ensure that **Enable auto-suspend**
+of your Cube Cloud deployment and ensure that **Enable auto-suspension**
 is turned on:
 
 <Frame>
-  <img src="https://ucarecdn.com/b0a3f38d-6631-47a8-b952-45747cf5255c/" />
+  <img src="https://static.cube.dev/docs/admin/deployment/auto-suspension/configuration-flags.png" alt="Configuration flags in Settings → Configuration with Enable auto-suspension turned on and the Auto-suspension threshold drop-down" />
 </Frame>
 
 To configure how long Cube Cloud should wait before suspending
-the deployment, adjust **Auto-suspend threshold**. For best experience,
+the deployment, adjust **Auto-suspension threshold**. For best experience,
 it's not recommended to choose anything below 1 hour.
 
 The deployment will temporarily become unavailable for reconfiguration; this

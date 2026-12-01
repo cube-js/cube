@@ -70,7 +70,7 @@ for which addresses apply to your infrastructure.
 The following fields are required when creating a Snowflake connection:
 
 <Frame>
-  <img src="https://ucarecdn.com/2a113d20-33ca-4634-b6fa-8886df4d215c/" alt="Cube Cloud Snowflake Configuration Screen" />
+  <img src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-v2.png" alt="Set up a database connection step of the deployment wizard with the Snowflake form: account URL, database, authentication method, role and warehouse" />
 </Frame>
 
 #### OIDC workload identity
@@ -101,7 +101,7 @@ tenant, then:
     | **Target env var**       | `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`                                                           |
 
     <Frame>
-      <img src="/images/admin/deployment/oidc/snowflake-token-config-dialog.png" alt="Edit OIDC token config dialog in Cube Cloud for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target Env Var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
+      <img src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-v2.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
     </Frame>
 
     The `scp` claim is the part that's easy to miss: Snowflake grants
@@ -227,6 +227,12 @@ Cube Cloud also supports connecting to data sources within private VPCs
 if [single-tenant infrastructure][ref-dedicated-infra] is used. Check out the
 [VPC connectivity guide][ref-cloud-conf-vpc] for details.
 
+#### Per-user OAuth
+
+To run each user's queries under their own Snowflake identity, register an
+OAuth app with the **Snowflake** provider and route its tokens through
+`driver_factory`. See [Set up per-user OAuth][ref-per-user-oauth].
+
 ### Query tagging
 
 Set a [query tag][snowflake-docs-query-tag] on the connection so that queries
@@ -245,11 +251,25 @@ module.exports = {
 };
 ```
 
-The tag is set once per connection, not per query — all queries issued over
-that connection carry the same tag. Without `queryTag`, queries Cube runs on
-behalf of an API request are tagged with that request's ID, so they can be
-matched to the request in `QUERY_HISTORY`. A statement-level tag takes
-precedence over a `QUERY_TAG` set on the Snowflake user or account.
+A string tag is set once per connection, not per query — all queries issued
+over that connection carry the same tag. Without `queryTag`, queries Cube runs
+on behalf of an API request are tagged with that request's ID, so they can be
+matched to the request in `QUERY_HISTORY`.
+
+To keep your own tags and the request's ID, set `queryTag` to an object. Cube
+sends it as JSON and adds the ID under `requestId`, unless the object already
+has that key:
+
+```javascript
+new SnowflakeDriver({
+  queryTag: { app: 'cube', team: 'analytics' },
+});
+// QUERY_TAG: {"requestId":"3f2e1b8a-…","app":"cube","team":"analytics"}
+```
+
+The JSON, including the request's ID, has to fit into Snowflake's limit of
+2,000 characters. A statement-level tag takes precedence over a `QUERY_TAG`
+set on the Snowflake user or account.
 To tag the query text itself, use [query tracing][ref-query-tracing].
 
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
@@ -421,6 +441,7 @@ connections are made over HTTPS.
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-per-user-oauth]: /admin/connect-to-data/oauth-authentication
 [self-preaggs-batching]: #batching
 [snowflake]: https://www.snowflake.com/
 [snowflake-docs-account-id]:

@@ -20,7 +20,7 @@ To embed a dashboard for internal users:
 2. Click **Share** → **Embed**
 3. Copy the generated iframe code
 
-<img src="https://lgo0ecceic.ucarecd.net/24999bd4-1a7a-4c15-999a-848e6ec3fbe4/" alt="Share embed dialog" />
+<img src="https://static.cube.dev/docs/embedding/iframe/dashboards/share-embed-code.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Copy button" />
 
 Then paste the iframe code into your application:
 
@@ -80,11 +80,13 @@ URL parameters:
 The semantic view and member must match the internal names (not display titles)
 configured on the widget — as must the member on the right-hand side of `ms_`,
 which is a measure rather than a dimension when the field switcher's **Field
-Type** is **Measure**. For filters, an omitted filter type defaults to `equals`.
+Type** is **Measure**. For filters, a value without a `type` applies under the
+filter's own condition.
 Granularities are lowercase and must be one of the switcher's [allowed
 granularities](/docs/explore-analyze/dashboards/widgets/controls#allowed-granularities) —
 `day`, `week`, `month`, `quarter`, `year`, plus `second`, `minute`, and `hour`
-for time dimensions that expose them.
+for time dimensions that expose them. A custom granularity is written by its
+name in the data model, such as `fiscal_year`, not by its title.
 
 A `tab_` parameter is read on a published dashboard only, embedded or not — in
 the dashboard builder it is ignored. It takes internal ids rather than tab
@@ -116,11 +118,19 @@ to filter by" and the field's title, as for a
 A granularity outside the switcher's allowed list is ignored, as is a member
 the field switcher doesn't offer — its
 [**Alternatives**](/docs/explore-analyze/dashboards/widgets/controls#field-switcher),
-plus the member it replaces. An `f_` is also ignored for a filter whose
-[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is
-**Disabled**, which opens on the value it would have without the link (a
-published dashboard also shows "Unable to filter by" for it); a switcher set to
-**Disabled** still takes its `tg_` or `ms_`.
+plus the member it replaces. An `f_` is also ignored when every filter for its
+member has its
+[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) set
+to **Disabled** (in the dashboard builder, when the first filter for it is):
+the filters open on the values they would have without the link, and a
+published dashboard also shows "Unable to filter by" for it. A
+switcher set to **Disabled** still takes its `tg_` or `ms_`. When a member has
+more than one filter, an `f_` with a `type` applies to the enabled filters with
+that condition, and one without a `type` applies to every enabled filter, each
+under its own condition. When no enabled filter has the link's condition, the
+value goes to the first enabled filter. In the dashboard builder, an `f_`
+applies to the first filter for its member alone. See [Several filters on one
+field](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field).
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 is the exception: it has no controls, so it ignores `tg_`, `ms_`, `dc_` and
@@ -164,8 +174,10 @@ https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sessi
 ```
 
 When enabled, each chart widget shows a **Download** button (the download icon)
-whose menu lists **Download as CSV**, **Download as PNG**, and **Download as
-PDF**, and a dashboard-level **Download** button appears — docked in the
+that opens the chart's **Download settings** dialog, offering **CSV**, **PNG**,
+and **PDF** (see [Download a single
+chart](/docs/explore-analyze/dashboards#download-a-single-chart)), and a
+dashboard-level **Download** button appears — docked in the
 header in [Creator Mode](/embedding/iframe/creator-mode),
 floating over the dashboard in the published-dashboard embed. It opens the
 same **Download settings** dialog as a published dashboard in Cube (see
@@ -178,21 +190,28 @@ version](/docs/explore-analyze/dashboards#print-version)).
 The print version's summary line states the value of every control, [Hidden
 ones](/docs/explore-analyze/dashboards/widgets/controls#visibility) included,
 so a tenant filter pre-set through `f_…` or taken from a user attribute appears
-as text in the file. A table widget's download menu also shows **Download print
-version**, the print version of that table alone, with the same summary line
-(see [Print a single
+as text in the file. A table widget's dialog also offers **Print version** under
+**Layout** with **PDF** picked, the print version of that table alone, with the
+same summary line (see [Print a single
 table](/docs/explore-analyze/dashboards#print-a-single-table)).
 `allowExport` is the single switch that grants all of these — there is no way
-to allow one format while blocking another. It also grants **Download as CSV**
-in the Creator Mode report builder; see [Show and hide
-features](/embedding/iframe/feature-visibility).
+to allow one format while blocking another. It also grants the **Download**
+button in the Creator Mode report builder; see [Show and hide
+features](/embedding/iframe/feature-visibility). In an embed with [AI
+features](/embedding/iframe/feature-visibility#ai) off, a chart's and a
+report's **Download settings** dialog lists **PNG** and **PDF** disabled, with
+the reason "PNG and PDF are unavailable while AI features are turned off";
+**CSV** stays available. The whole dashboard's dialog, which offers only **PNG**
+and **PDF**, shows both disabled with the same reason, so nothing downloads from
+it.
 Only the exact literal string `true` opts in: `allowExport=1`,
 `allowExport=TRUE`, a bare `?allowExport`, and omitting the parameter (the
 default) all leave every download action hidden.
 
 A widget's CSV is generated client-side from the data already loaded into the
-widget, so no additional query is issued. **Download as CSV** opens a dialog to choose the headers
-and the value format (see [Downloading results as
+widget, so no additional query is issued. With **CSV** picked, the dialog's
+**CSV settings** choose the headers and the value format (see [Downloading
+results as
 CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv)). Inside an embed, `allowExport` —
 not the viewer's own Cube role — is the authority on whether the download
 actions appear. The account-wide **Allow data downloads** switch outranks it —
@@ -315,7 +334,10 @@ These parameters apply to the dashboard header only. Setting
 `showDashboardHeader=false` overrides the other four: the whole bar
 disappears regardless of their values. `showDashboardEditButton` can only
 hide the Edit action; it can never show one to a viewer who lacks edit
-permission.
+permission. In Creator Mode, `showDashboardEditButton=false` also hides the
+[Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls)
+widget's **Promote to dashboard** button, which shows only to viewers Edit is
+available to.
 
 The export menu has its own switch, `showDashboardExportMenu=false`, covered
 above under [Allow chart and dashboard export](#allow-csv-export) — unlike
@@ -349,15 +371,15 @@ stay pinned for the life of the embed, so they survive in-app navigation
 (for example, from the home-page dashboard card, or after publishing a
 draft).
 
-## Keep the dashboard refreshing {#live-mode}
+## Keep the dashboard refreshing {#auto-refresh}
 
 Add `autoRefresh` to the embed iframe `src` to refresh the whole dashboard
 every few minutes while the host page shows it, as
-[live mode](/docs/explore-analyze/dashboards#live-mode) does in Cube:
+[auto-refresh](/docs/explore-analyze/dashboards#auto-refresh) does in Cube:
 
 | Value | Refreshes |
 | --- | --- |
-| `autoRefresh=true` | At the interval the dashboard was published with; nothing when it was published with live mode off |
+| `autoRefresh=true` | At the interval the dashboard was published with; nothing when it was published with auto-refresh off |
 | `autoRefresh=<minutes>` | Every that many minutes, a whole number from 1 to 1440, whatever the dashboard was published with |
 
 ```text
@@ -368,8 +390,8 @@ Without the parameter, or with any other value, the embed doesn't refresh on
 its own. It works the same with private and signed embedding, and in
 [Creator Mode](/embedding/iframe/creator-mode) dashboards. Like the header
 parameters above, it is read from the URL the host loaded the iframe with and
-stays pinned for the life of the embed. An embedded dashboard has no **Enter
-live mode** or **Exit live mode** item: the host's `src` decides whether it
+stays pinned for the life of the embed. An embedded dashboard has no **Auto-refresh**
+or **Stop auto-refresh** item: the host's `src` decides whether it
 refreshes.
 
 ## Set the language

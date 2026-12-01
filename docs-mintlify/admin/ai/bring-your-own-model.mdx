@@ -46,7 +46,7 @@ admin panel:
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog.png"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog-v2.png"
     alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle and the API Key field"
   />
 </Frame>
@@ -100,7 +100,7 @@ model and credentials.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-small-llm-model-v2.png"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-small-llm-model-v3.png"
     alt="Add model dialog with the Small LLM model type, the Anthropic provider, the Claude Haiku 5.5 model, thinking enabled and the API Key field"
   />
 </Frame>
@@ -217,8 +217,8 @@ the chat. For the Chat API, see its [`thinking` field][ref-chat-api-thinking].
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle.png"
-    alt="Add model dialog for a GCP Vertex AI model with the Enable thinking toggle on"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle-v2.png"
+    alt="Add model dialog for a GCP Vertex AI model with the Region and Project ID fields and the Enable thinking toggle on"
   />
 </Frame>
 
@@ -287,12 +287,25 @@ API — for example, an internal LLM gateway.
 - **API key** is optional — leave it blank if your endpoint authenticates
   requests some other way, such as a custom header
 - You can add custom HTTP headers sent with every request. Header values may
-  include placeholders resolved per request from the caller's identity:
-  `{{userId}}`, `{{userExternalId}}`, `{{email}}`, `{{username}}`,
-  `{{tenantId}}`, `{{tenantName}}`, `{{tenantUrl}}`, `{{deploymentId}}`, and
-  `{{agentId}}`. A placeholder with no value for a request — `{{userExternalId}}`
-  for a user who did not arrive through signed embedding, for example — is sent
-  through as literal text
+  include placeholders resolved per request:
+  - From the caller's identity: `{{userId}}`, `{{userExternalId}}`,
+    `{{email}}`, `{{username}}`, `{{tenantId}}`, `{{tenantName}}`,
+    `{{tenantUrl}}`, `{{deploymentId}}`, and `{{agentId}}`
+  - On Chat API and MCP requests, `{{securityContext.<key>}}`: a claim of the
+    request's Cube token, i.e. its
+    [security context](/docs/data-modeling/access-control/context) as signed,
+    before any [`check_auth`](/reference/configuration/config#check_auth)
+    changes. For example, `{{securityContext.customerId}}` attributes each call
+    to your end customer in your gateway. Use dots for a nested key, e.g.
+    `{{securityContext.org.id}}`
+  - A placeholder with no value for a request is sent through as literal
+    text. That includes `{{userExternalId}}` for a user who did not arrive
+    through signed embedding; a claim that is missing or not a string, number
+    or boolean; a claim Cube reserves (`sub`, `iss`, `aud`, `iat`, `exp`,
+    `scope`, `cubeCloudScope`, `override`, `requestSource`, `cubeCloud`); and
+    a claim that exists only in a Chat API
+    [security context sent in the request body](/reference/embed-apis/chat-api#security-context-in-the-request-body)
+    rather than in the token
 
 ### Custom Anthropic-compatible
 
@@ -321,8 +334,8 @@ off. Small-model tasks run without thinking.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode.png"
-    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker open on the Adaptive and Budgeted options"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode-v2.png"
+    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker set to Adaptive"
   />
 </Frame>
 
