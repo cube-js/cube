@@ -479,7 +479,6 @@ pub(crate) fn timestamp_nanos(value: i64, nanos_per_unit: i64) -> Result<i64, Cu
     })
 }
 
-/// Values of a timestamp array of any unit, in the nanoseconds `TimestampValue` holds
 pub(crate) fn timestamp_values(array: &ArrayRef) -> Result<Vec<Option<TimestampValue>>, CubeError> {
     macro_rules! collect {
         ($ARRAY_TYPE:ident, $NANOS_PER_UNIT:expr, $TZ:expr) => {{
@@ -518,7 +517,6 @@ pub(crate) fn timestamp_values(array: &ArrayRef) -> Result<Vec<Option<TimestampV
     }
 }
 
-/// Values of a `Date32` or `Date64` array
 pub(crate) fn date_values(array: &ArrayRef) -> Result<Vec<Option<NaiveDate>>, CubeError> {
     macro_rules! collect {
         ($ARRAY_TYPE:ident) => {{
@@ -546,7 +544,6 @@ pub(crate) fn date_values(array: &ArrayRef) -> Result<Vec<Option<NaiveDate>>, Cu
     }
 }
 
-/// Values of a `Decimal128` array
 pub(crate) fn decimal_values(array: &ArrayRef) -> Result<Vec<Option<Decimal128Value>>, CubeError> {
     match array.data_type() {
         DataType::Decimal128(_, scale) => {
@@ -563,7 +560,7 @@ pub(crate) fn decimal_values(array: &ArrayRef) -> Result<Vec<Option<Decimal128Va
     }
 }
 
-/// `\x` followed by the bytes in hex, the Postgres `bytea` output format
+/// The Postgres `bytea` output format
 pub(crate) fn bytea_hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
 
@@ -585,7 +582,6 @@ pub(crate) fn nested_list_error(element_type: &DataType) -> CubeError {
     ))
 }
 
-/// Values of an interval array of any unit
 pub(crate) fn interval_values(array: &ArrayRef) -> Result<Vec<Option<IntervalValue>>, CubeError> {
     macro_rules! collect {
         ($ARRAY_TYPE:ident, $CONVERT:ident) => {{
@@ -846,7 +842,6 @@ mod tests {
         Ok(())
     }
 
-    /// A list column with one row holding all of `values`
     fn list_of(values: ArrayRef) -> ArrayRef {
         use datafusion::arrow::{buffer::OffsetBuffer, datatypes::Field};
         use std::sync::Arc;
@@ -919,7 +914,6 @@ mod tests {
         let nested = list_of(list_of(Arc::new(Int64Array::from(vec![1, 2]))));
         let expected = "Nested lists are not supported: List of ";
 
-        // The column type is refused before any row is read
         let err = frame_of(vec![nested.clone()]).unwrap_err();
         assert!(err.message.starts_with(expected), "{}", err.message);
 

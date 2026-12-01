@@ -57,9 +57,7 @@ fn list_error(err: CubeError) -> ProtocolError {
     ErrorResponse::error(ErrorCode::InternalError, err.message).into()
 }
 
-/// A text array element the way Postgres' `array_out` writes it: quoted when it is empty,
-/// reads as `NULL`, or has a brace, comma, quote, backslash or whitespace; quotes and
-/// backslashes are escaped with a backslash.
+/// A text array element the way Postgres' `array_out` writes it
 fn quote_array_element(value: &str) -> Cow<'_, str> {
     let needs_quote = value.is_empty()
         || value.eq_ignore_ascii_case("NULL")
