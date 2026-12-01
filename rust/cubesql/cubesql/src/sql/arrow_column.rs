@@ -8,7 +8,7 @@ use datafusion::arrow::{
         Float64Array, Int16Array, Int32Array, Int64Array, IntervalDayTimeArray,
         IntervalMonthDayNanoArray, IntervalYearMonthArray, ListArray, PrimitiveArray, StringArray,
         TimestampMicrosecondArray, TimestampMillisecondArray, TimestampNanosecondArray,
-        UInt16Array, UInt32Array, UInt64Array,
+        TimestampSecondArray, UInt16Array, UInt32Array, UInt64Array,
     },
     datatypes::{ArrowPrimitiveType, DataType, IntervalUnit, TimeUnit},
 };
@@ -17,7 +17,7 @@ use std::fmt;
 
 use super::dataframe::{
     interval_day_time_value, interval_month_day_nano_value, interval_year_month_value,
-    Decimal128Value, ListValue, TableValue,
+    timestamp_nanos, Decimal128Value, ListValue, TableValue,
 };
 
 /// Serializes an Arrow array as a JSON array straight from its buffers, with the
@@ -138,7 +138,8 @@ impl<T: ArrowPrimitiveType<Native = i64>> Serialize for TimestampColumn<'_, T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let date = std::cell::Cell::new((i64::MIN, [0u8; 10]));
         let cell = |i: usize| TimestampCell {
-            nanos: self.array.value(i) * self.nanos_per_unit,
+            value: self.array.value(i),
+            nanos_per_unit: self.nanos_per_unit,
             date: &date,
         };
         if self.array.null_count() == 0 {
@@ -151,8 +152,25 @@ impl<T: ArrowPrimitiveType<Native = i64>> Serialize for TimestampColumn<'_, T> {
     }
 }
 
+/// A date cell and its raw value; `None` is a value chrono cannot hold, which is an error
+/// like in `date_values`.
+struct DateCell(Option<NaiveDate>, i64);
+
+impl Serialize for DateCell {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Some(date) => TableValue::Date(date).serialize(serializer),
+            None => Err(serde::ser::Error::custom(format!(
+                "Date is out of range: {}",
+                self.1
+            ))),
+        }
+    }
+}
+
 struct TimestampCell<'a> {
-    nanos: i64,
+    value: i64,
+    nanos_per_unit: i64,
     /// The last formatted day and its `YYYY-MM-DD`.
     date: &'a std::cell::Cell<(i64, [u8; 10])>,
 }
@@ -166,7 +184,9 @@ impl Serialize for TimestampCell<'_> {
             }
         }
 
-        let nanos = self.nanos - self.nanos % 1000;
+        let nanos =
+            timestamp_nanos(self.value, self.nanos_per_unit).map_err(serde::ser::Error::custom)?;
+        let nanos = nanos - nanos % 1000;
         let day = nanos.div_euclid(NANOS_PER_DAY);
         let of_day = nanos.rem_euclid(NANOS_PER_DAY) as u64;
 
@@ -237,17 +257,19 @@ impl Serialize for ArrowColumn<'_> {
                 serializer.collect_seq(array.as_any().downcast_ref::<StringArray>().unwrap().iter())
             }
             DataType::Date32 => serialize_column!(serializer, array, Date32Array, |a, i| {
-                TableValue::Date(
-                    a.value_as_date(i)
-                        .expect("value_as_date must return Option with NaiveDate for Date32Array"),
-                )
+                DateCell(a.value_as_date(i), a.value(i).into())
             }),
             DataType::Date64 => serialize_column!(serializer, array, Date64Array, |a, i| {
-                TableValue::Date(
-                    a.value_as_date(i)
-                        .expect("value_as_date must return Option with NaiveDate for Date64Array"),
-                )
+                DateCell(a.value_as_date(i), a.value(i))
             }),
+            DataType::Timestamp(TimeUnit::Second, _) => TimestampColumn {
+                array: array
+                    .as_any()
+                    .downcast_ref::<TimestampSecondArray>()
+                    .unwrap(),
+                nanos_per_unit: 1_000_000_000,
+            }
+            .serialize(serializer),
             DataType::Timestamp(TimeUnit::Millisecond, _) => TimestampColumn {
                 array: array
                     .as_any()
@@ -319,7 +341,10 @@ mod tests {
     fn test_arrow_column_matches_dataframe_rows() -> Result<(), CubeError> {
         use datafusion::arrow::{
             array::Decimal128Builder,
-            datatypes::{Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType},
+            datatypes::{
+                Date32Type, Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType,
+                IntervalYearMonthType, TimestampMillisecondType,
+            },
         };
         use std::sync::Arc;
 
@@ -341,6 +366,7 @@ mod tests {
             Arc::new(StringArray::from(vec![Some("a\"b\n"), None])),
             Arc::new(Date32Array::from(vec![Some(8541), None])),
             Arc::new(Date64Array::from(vec![Some(737942400000), None])),
+            Arc::new(TimestampSecondArray::from(vec![Some(737942400), None])),
             Arc::new(TimestampMillisecondArray::from(vec![
                 Some(737942400123),
                 None,
@@ -369,6 +395,24 @@ mod tests {
             Arc::new(decimal.finish()),
             Arc::new(ListArray::from_iter_primitive::<Int64Type, _, _>(vec![
                 Some(vec![Some(1), None]),
+                None,
+            ])),
+            Arc::new(ListArray::from_iter_primitive::<
+                TimestampMillisecondType,
+                _,
+                _,
+            >(vec![
+                Some(vec![Some(737942400123), None]),
+                None,
+            ])),
+            Arc::new(
+                ListArray::from_iter_primitive::<IntervalYearMonthType, _, _>(vec![
+                    Some(vec![Some(14), None]),
+                    None,
+                ]),
+            ),
+            Arc::new(ListArray::from_iter_primitive::<Date32Type, _, _>(vec![
+                Some(vec![Some(8541), None]),
                 None,
             ])),
             Arc::new(datafusion::arrow::array::NullArray::new(2)),
@@ -442,6 +486,58 @@ mod tests {
         }
 
         Ok(())
+    }
+
+    #[test]
+    fn test_arrow_column_out_of_range_is_error() {
+        use std::sync::Arc;
+
+        let columns: Vec<(ArrayRef, &str)> = vec![
+            (
+                Arc::new(TimestampSecondArray::from(vec![Some(253402300799), None])),
+                "Timestamp is out of range: 253402300799",
+            ),
+            (
+                Arc::new(TimestampMillisecondArray::from(vec![253402300799000])),
+                "Timestamp is out of range: 253402300799000",
+            ),
+            (
+                Arc::new(Date32Array::from(vec![Some(i32::MAX), None])),
+                "Date is out of range: 2147483647",
+            ),
+            (
+                Arc::new(Date64Array::from(vec![i64::MAX])),
+                "Date is out of range: 9223372036854775807",
+            ),
+        ];
+        for (column, expected) in columns {
+            let err = serde_json::to_string(&ArrowColumn(&column)).unwrap_err();
+            assert!(err.to_string().contains(expected), "{}", err);
+        }
+    }
+
+    #[test]
+    fn test_arrow_column_nested_list_is_error() {
+        use datafusion::arrow::{
+            buffer::OffsetBuffer,
+            datatypes::{Field, Int64Type},
+        };
+        use std::sync::Arc;
+
+        let inner = ListArray::from_iter_primitive::<Int64Type, _, _>(vec![Some(vec![Some(1)])]);
+        let nested: ArrayRef = Arc::new(ListArray::new(
+            Arc::new(Field::new("item", inner.data_type().clone(), true)),
+            OffsetBuffer::from_lengths([1]),
+            Arc::new(inner),
+            None,
+        ));
+
+        let err = serde_json::to_string(&ArrowColumn(&nested)).unwrap_err();
+        assert!(
+            err.to_string().contains("Nested lists are not supported"),
+            "{}",
+            err
+        );
     }
 
     #[test]
