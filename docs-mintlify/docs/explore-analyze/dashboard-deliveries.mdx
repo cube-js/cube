@@ -54,6 +54,13 @@ sidebar. Its tooltip and the sidebar's title read **Refreshes, deliveries and
 alerts**. From this sidebar, you can create new schedules, change existing ones,
 or remove schedules you no longer need.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/sidebar.png"
+    alt="Published dashboard with the Refreshes, deliveries and alerts sidebar open from the calendar icon in the toolbar, listing a refresh, an alert, and a dashboard delivery above the Create schedule button"
+  />
+</Frame>
+
 The same calendar icon is also available on a published dashboard, so you can
 reach the sidebar without opening the builder. What you can do there depends on
 your permission on the workbook:
@@ -90,9 +97,16 @@ on one chart, choose **Create alert** from that chart's menu instead: the same
 dialog opens with that chart picked (see [From a chart's
 menu][ref-alerts-menu]).
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog.png"
+    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
+  />
+</Frame>
+
 ### Schedule {#frequency}
 
-Pick how often the schedule runs with the **Schedule** select:
+Pick how often the schedule runs with the **Frequency** select under **Schedule**:
 
 | Option | Description |
 | --- | --- |
@@ -124,6 +138,13 @@ control](#added-controls) and each [cross-filter](#cross-filters). A row is
 titled with the control's title, or with its type (**Filter**, **Time
 granularity**, **Dimension** or **Measure**) when the control has none. Controls
 inside a stack, grid, or tabs container get rows too.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/control-values-card.png"
+    alt="Control values card with the Status row on Set to, filtering to completed, and the State row on Use default"
+  />
+</Frame>
 
 A new schedule's rows start where the published dashboard you opened the dialog
 from stands. A control you changed there starts on **Set to** with your value,
@@ -334,6 +355,13 @@ Click **Add notification** to send the dashboard to people, to Slack channels,
 or both. A **Notification** card opens; its ✕ removes it. Without a
 notification, the schedule is a refresh.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/notification-card.png"
+    alt="Notification card with Email ticked under Send by, the Users and User groups pickers, Connect to Slack, Attach dashboard as PNG or PDF, the Snapshot and Print version layouts, and the Include AI summary switch"
+  />
+</Frame>
+
 <Tip>
 
 To send the same dashboard with a different format or set of recipients,
@@ -504,6 +532,14 @@ A dashboard delivery sends its notification after every run; an
 
 - **Email** — each recipient receives a message with a link to the dashboard
   and the attached file.
+
+  <Frame>
+    <img
+      src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/delivery-email.png"
+      alt="Delivery email saying Store overview has been refreshed, with the Open the dashboard button and a note that a snapshot of the dashboard is attached"
+    />
+  </Frame>
+
 - **Slack** — each picked channel gets one post with the link and the same
   file.
 
@@ -569,6 +605,13 @@ in the order listed here:
   "Last check: 3 minutes ago, Count increased by 2.7%, notified". See
   [Following an alert in the sidebar][ref-following-alert].
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/schedule-cards.png"
+    alt="Sidebar cards of an hourly refresh, a weekly alert with its condition and last check, and a daily dashboard delivery with its control values and Email channel, each with its action buttons"
+  />
+</Frame>
+
 ### Actions
 
 A card's buttons depend on the schedule's kind. Each button names its action on
@@ -597,6 +640,13 @@ tab has its own URL, so you can bookmark it or reload it and land on the same
 tab. The page's other tabs list [Scheduled Tasks][ref-scheduled-tasks] and
 [report deliveries][ref-report-deliveries]; if you can use only one of them,
 the page shows it without tabs.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/all-schedules-tab.png"
+    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, and the Edit button and ⋯ menu on the hovered row"
+  />
+</Frame>
 
 The tab is available to users with the Explorer, Developer, or Admin
 [role][ref-roles]. Users with the Viewer role don't see it; they reach a
