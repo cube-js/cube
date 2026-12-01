@@ -299,14 +299,18 @@ dashboard builder rather than on a dimension in the data model.
 
 To see the query behind a chart on a published dashboard, hover the chart, open
 its **⋮** menu, and choose **Inspect**. A chart whose query failed has an
-**Inspect** button next to its error instead.
+**Inspect** button next to its error instead. In the dashboard builder, open the
+chart's **⚙** menu and choose **Inspect**.
+
+**Inspect** is available to admins and to users whose role, or custom role's
+[Base Role][ref-base-role], is Explorer or Developer. Viewers don't see it.
 
 The **Inspect** dialog shows the chart's query with the dashboard's current
 filters and cross-filters applied, and lists those filters under the chart's
 title. Change a filter and reopen the dialog to see the new query. It has the
 same tabs as [inspecting a query][ref-inspecting-queries] in a workbook:
 
-- **Semantic SQL** is shown to everyone who can view the dashboard.
+- **Semantic SQL** is shown to everyone who can open the dialog.
 - **Generated SQL**, the SQL sent to your data warehouse, is shown only to
   users whose role includes [Access SQL Runner][ref-custom-roles].
 
@@ -317,9 +321,9 @@ don't offer **Inspect**.
 
 Use the copy button to copy the SQL on the open tab.
 
-The chart's **⋮** menu groups its items: **Inspect** and **Ask a follow up
-question** first, then **Add comment** and **Create alert**, then **Edit in
-workbook**. Each item appears only when you can use it.
+On a published dashboard, the chart's **⋮** menu groups its items: **Inspect**
+and **Ask a follow up question** first, then **Add comment** and **Create
+alert**, then **Edit in workbook**. Each item appears only when you can use it.
 
 ## Dashboard slug
 
@@ -547,6 +551,7 @@ Plane API print the whole dashboard only.
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
 [ref-tabs-url]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
