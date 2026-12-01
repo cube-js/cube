@@ -12,7 +12,9 @@
     "node": ">=20.0.0"
   },
   "files": [
-    "dist/src"
+    "dist/src",
+    "converters.js",
+    "converters.d.ts"
   ],
   "main": "dist/src/index.js",
   "typings": "dist/src/index.d.ts",
