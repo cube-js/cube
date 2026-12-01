@@ -3,6 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+### Bug Fixes
+
+- **api-gateway:** Keep a WS subscription dropped when unsubscribed during a load ([#13154](https://github.com/cube-js/cube/issues/13154)) ([c48a8a7](https://github.com/cube-js/cube/commit/c48a8a72f6b6bb410a59e986486e4a6787190dfe))
+- **api-gateway:** Load source database rollups read by SQL API sub-queries ([#13053](https://github.com/cube-js/cube/issues/13053)) ([7a79a10](https://github.com/cube-js/cube/commit/7a79a10076f61a2342e9995447d9bc8ce1825679))
+- **schema-compiler:** Terminate transpiler worker pool on failed compile ([#13147](https://github.com/cube-js/cube/issues/13147)) ([40328aa](https://github.com/cube-js/cube/commit/40328aad61be61348708f6acbc56e949661ea3d4))
+- Stream SQL API queries from the data source, not Cube Store ([#12954](https://github.com/cube-js/cube/issues/12954)) ([b3e435b](https://github.com/cube-js/cube/commit/b3e435b6f0a91642f6fca09109fe65e4ba665d00)), closes [#12862](https://github.com/cube-js/cube/issues/12862)
+
+### Features
+
+- Remove cubejs-cli package ([#13072](https://github.com/cube-js/cube/issues/13072)) ([f91fd33](https://github.com/cube-js/cube/commit/f91fd33f153f6f4dd5534c9e555bbbf26d95b5d0))
+
+### Performance Improvements
+
+- **cubesql:** Balance long OR chains to speed up filter rewrites ([#13165](https://github.com/cube-js/cube/issues/13165)) ([19ed1d0](https://github.com/cube-js/cube/commit/19ed1d0676786651fe0bac4f886ba948a9d39177))
+- **server-core:** Load DevServer on demand, keep Babel out of startup ([#13168](https://github.com/cube-js/cube/issues/13168)) ([48698d0](https://github.com/cube-js/cube/commit/48698d00097c31fd1609006bd5d60837334fedd2))
+
+### BREAKING CHANGES
+
+- **server-core:** the converters are no longer exported from the
+  @cubejs-backend/schema-compiler package root; import them from
+  `@cubejs-backend/schema-compiler/converters`.
+
 ## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
 
 ### Bug Fixes
