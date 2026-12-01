@@ -1,4 +1,6 @@
-use crate::cachestore::{QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN};
+use crate::cachestore::{
+    CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
+};
 use crate::config::env_parse_positive_lenient;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::{
@@ -92,7 +94,7 @@ pub enum CacheCommand {
         prefix: Ident,
     },
     Remove {
-        key: Ident,
+        identifier: CacheRemoveKey,
     },
     Clear {},
     Incr {
@@ -545,7 +547,7 @@ impl<'a> CubeStoreParser<'a> {
                 path: self.parse_identifier()?,
             },
             "remove" => CacheCommand::Remove {
-                key: self.parse_identifier()?,
+                identifier: CacheRemoveKey::parse(self.parse_identifier()?.value),
             },
             "clear" => CacheCommand::Clear {},
             other => {
@@ -1150,6 +1152,22 @@ mod tests {
         // The old keywords must no longer parse.
         assert!(parse_stmt("CACHE TRUNCATE").is_err());
         assert!(parse_stmt("QUEUE TRUNCATE").is_err());
+
+        Ok(())
+    }
+
+    #[test]
+    fn parse_cache_remove() -> Result<(), CubeError> {
+        let parse = |key: &str| match parse_stmt(&format!("CACHE REMOVE '{}'", key)) {
+            Ok(Statement::Cache(CacheCommand::Remove { identifier })) => identifier,
+            s => panic!("Expected CACHE REMOVE, got {:?}", s),
+        };
+
+        assert_eq!(parse("a:b:*"), CacheRemoveKey::ByPrefix("a:b".to_string()));
+
+        for key in ["a:b", "a:", "a", "a*"] {
+            assert_eq!(parse(key), CacheRemoveKey::Key(key.to_string()));
+        }
 
         Ok(())
     }

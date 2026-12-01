@@ -24,6 +24,25 @@ pub const CACHE_ITEM_SIZE_WITHOUT_VALUE: u32 = (15 * 3) + 58 + (8 + 18) + (13 + 
 
 impl RocksEntity for CacheItem {}
 
+/// What `CACHE REMOVE` addresses: a single key or every key under a prefix.
+#[derive(Clone, Serialize, Deserialize, Debug, Eq, PartialEq)]
+pub enum CacheRemoveKey {
+    Key(String),
+    ByPrefix(String),
+}
+
+impl CacheRemoveKey {
+    /// Only a `prefix:*` path is a prefix. Unlike
+    /// [`CacheItem::parse_path_to_prefix`], a trailing `:` or a bare name
+    /// keeps addressing a single key.
+    pub fn parse(path: String) -> Self {
+        match path.strip_suffix(":*") {
+            Some(prefix) if !prefix.is_empty() => Self::ByPrefix(prefix.to_string()),
+            _ => Self::Key(path),
+        }
+    }
+}
+
 impl CacheItem {
     pub fn parse_path_to_prefix(mut path: String) -> String {
         if path.ends_with(":*") {
@@ -206,5 +225,17 @@ mod tests {
         assert_eq!(row.prefix, Some("lock".to_string()));
         assert_eq!(row.key, "1".to_string());
         assert_eq!(row.get_path(), "lock:1".to_string());
+    }
+
+    #[test]
+    fn test_remove_identifier_parse() {
+        let parse = |path: &str| CacheRemoveKey::parse(path.to_string());
+
+        assert_eq!(parse("a:*"), CacheRemoveKey::ByPrefix("a".to_string()));
+        assert_eq!(parse("a:b:*"), CacheRemoveKey::ByPrefix("a:b".to_string()));
+
+        for path in ["a:b", "a:", "a", "a*", ":*"] {
+            assert_eq!(parse(path), CacheRemoveKey::Key(path.to_string()));
+        }
     }
 }

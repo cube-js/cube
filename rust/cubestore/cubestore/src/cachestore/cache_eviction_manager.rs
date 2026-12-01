@@ -34,9 +34,6 @@ enum CacheEvent {
         raw_size: u32,
         key_hash: [u8; 8],
     },
-    Delete {
-        row_id: u64,
-    },
     DeleteBatch {
         row_ids: Vec<u64>,
     },
@@ -353,10 +350,6 @@ impl CacheEvictionManager {
 
         let join_handle = cube_ext::spawn_blocking(move || loop {
             match ttl_event_rx.blocking_recv() {
-                Some(CacheEvent::Delete { row_id }) => {
-                    let mut ttl_buffer = ttl_buffer_to_move.blocking_write();
-                    ttl_buffer.remove(&row_id);
-                }
                 Some(CacheEvent::DeleteBatch { row_ids }) => {
                     let mut ttl_buffer = ttl_buffer_to_move.blocking_write();
                     for row_id in row_ids {
@@ -1191,12 +1184,17 @@ impl CacheEvictionManager {
         Ok(())
     }
 
-    pub fn notify_delete(&self, row_id: u64, row_size: u64) -> Result<(), CubeError> {
-        self.stats_total_keys.fetch_sub(1, Ordering::Relaxed);
-        self.stats_total_raw_size
-            .fetch_sub(row_size, Ordering::Relaxed);
+    pub fn notify_delete_batch(&self, row_ids: Vec<u64>, rows_size: u64) -> Result<(), CubeError> {
+        if row_ids.is_empty() {
+            return Ok(());
+        }
 
-        self.send_ttl_event(CacheEvent::Delete { row_id })
+        self.stats_total_keys
+            .fetch_sub(row_ids.len() as u32, Ordering::Relaxed);
+        self.stats_total_raw_size
+            .fetch_sub(rows_size, Ordering::Relaxed);
+
+        self.send_ttl_event(CacheEvent::DeleteBatch { row_ids })
     }
 
     async fn start_eviction_state(&self, next_state: EvictionState) -> Result<(), CubeError> {

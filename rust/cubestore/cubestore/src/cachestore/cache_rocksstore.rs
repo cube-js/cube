@@ -1,5 +1,5 @@
 use crate::cachestore::cache_item::{
-    CacheItem, CacheItemIndexKey, CacheItemRocksIndex, CacheItemRocksTable,
+    CacheItem, CacheItemIndexKey, CacheItemRocksIndex, CacheItemRocksTable, CacheRemoveKey,
     CACHE_ITEM_SIZE_WITHOUT_VALUE,
 };
 use crate::cachestore::queue_item::{
@@ -1069,7 +1069,9 @@ pub trait CacheStore: DIService + Send + Sync {
     async fn cache_clear(&self) -> Result<(), CubeError>;
     // Wipe the whole cachestore keyspace with a low-level RocksDB range delete.
     async fn truncate(&self) -> Result<(), CubeError>;
-    async fn cache_delete(&self, key: String) -> Result<(), CubeError>;
+    /// Returns how many keys were deleted. A prefix matches the same keys as
+    /// `cache_keys`.
+    async fn cache_delete(&self, identifier: CacheRemoveKey) -> Result<u64, CubeError>;
     async fn cache_get(&self, key: String) -> Result<Option<IdRow<CacheItem>>, CubeError>;
     async fn cache_keys(&self, prefix: String) -> Result<Vec<IdRow<CacheItem>>, CubeError>;
     async fn cache_incr(&self, key: String) -> Result<IdRow<CacheItem>, CubeError>;
@@ -1237,34 +1239,45 @@ impl CacheStore for RocksCacheStore {
         result
     }
 
-    async fn cache_delete(&self, key: String) -> Result<(), CubeError> {
-        let result = self
+    async fn cache_delete(&self, identifier: CacheRemoveKey) -> Result<u64, CubeError> {
+        let (row_ids, raw_size) = self
             .store
             .write_operation("cache_delete", move |db_ref, batch_pipe| {
                 let cache_schema = CacheItemRocksTable::new(db_ref.clone());
-                let index_key = CacheItemIndexKey::ByPath(key);
-                let row_opt = cache_schema
-                    .get_single_opt_row_by_index(&index_key, &CacheItemRocksIndex::ByPath)?;
+                let rows = match identifier {
+                    CacheRemoveKey::Key(key) => cache_schema
+                        .get_single_opt_row_by_index(
+                            &CacheItemIndexKey::ByPath(key),
+                            &CacheItemRocksIndex::ByPath,
+                        )?
+                        .into_iter()
+                        .collect(),
+                    CacheRemoveKey::ByPrefix(prefix) => cache_schema.get_rows_by_index(
+                        &CacheItemIndexKey::ByPrefix(prefix),
+                        &CacheItemRocksIndex::ByPrefix,
+                    )?,
+                };
 
-                if let Some(row) = row_opt {
-                    let row_id = row.id;
-                    let raw_size = row.get_row().get_value().len();
+                let mut row_ids = Vec::with_capacity(rows.len());
+                let mut raw_size = 0_u64;
+
+                for row in rows {
+                    row_ids.push(row.get_id());
+                    raw_size += row.get_row().get_value().len() as u64;
 
                     cache_schema.delete_row(row, batch_pipe)?;
-
-                    Ok(Some((row_id, raw_size)))
-                } else {
-                    Ok(None)
                 }
+
+                Ok((row_ids, raw_size))
             })
             .await?;
 
-        if let Some((row_id, raw_size)) = result {
-            self.cache_eviction_manager
-                .notify_delete(row_id, raw_size as u64)?;
-        }
+        let deleted = row_ids.len() as u64;
 
-        Ok(())
+        self.cache_eviction_manager
+            .notify_delete_batch(row_ids, raw_size)?;
+
+        Ok(deleted)
     }
 
     async fn cache_get(&self, key: String) -> Result<Option<IdRow<CacheItem>>, CubeError> {
@@ -1979,7 +1992,7 @@ impl CacheStore for ClusterCacheStoreClient {
         panic!("CacheStore cannot be used on the worker node! truncate was used.")
     }
 
-    async fn cache_delete(&self, _key: String) -> Result<(), CubeError> {
+    async fn cache_delete(&self, _identifier: CacheRemoveKey) -> Result<u64, CubeError> {
         panic!("CacheStore cannot be used on the worker node! cache_delete was used.")
     }
 
@@ -2207,6 +2220,42 @@ mod tests {
         assert_eq!(row.expire.is_some(), true);
 
         RocksCacheStore::cleanup_test_cachestore("cache_set");
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_cache_delete() -> Result<(), CubeError> {
+        init_test_logger().await;
+
+        let (_, cachestore) = RocksCacheStore::prepare_test_cachestore(
+            "cache_delete",
+            Config::test("cachestore_delete"),
+        );
+
+        for path in ["a:1", "a:2", "a:b:1", "c:1", "c:2"] {
+            cachestore
+                .cache_set(
+                    CacheItem::new(path.to_string(), Some(60), "value".to_string()),
+                    false,
+                )
+                .await?;
+        }
+
+        let by_prefix = CacheRemoveKey::ByPrefix("a".to_string());
+        assert_eq!(cachestore.cache_delete(by_prefix.clone()).await?, 2);
+        assert_eq!(cachestore.cache_keys("a".to_string()).await?.len(), 0);
+        assert!(cachestore.cache_get("a:b:1".to_string()).await?.is_some());
+        assert_eq!(cachestore.cache_all(None).await?.len(), 3);
+        assert_eq!(cachestore.cache_delete(by_prefix).await?, 0);
+
+        let by_key = CacheRemoveKey::Key("c:1".to_string());
+        assert_eq!(cachestore.cache_delete(by_key.clone()).await?, 1);
+        assert!(cachestore.cache_get("c:1".to_string()).await?.is_none());
+        assert!(cachestore.cache_get("c:2".to_string()).await?.is_some());
+        assert_eq!(cachestore.cache_delete(by_key).await?, 0);
+
+        RocksCacheStore::cleanup_test_cachestore("cache_delete");
 
         Ok(())
     }
