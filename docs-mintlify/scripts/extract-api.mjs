@@ -755,8 +755,18 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
     /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
+    /named publication target|One run per target|`target` picks|no `target` is needed|run\.status|`CLASSIC` or `APP`/,
+    /SendEmailTo|SnowflakeSemanticViewSyncRun|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    for (const [p, ops] of Object.entries(paths)) {
+      if (!p.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (ops[m]?.parameters?.some((param) => param.name === name)) leaked.push(`${m.toUpperCase()} ${p}: ${name}`);
+      }
+    }
+  }
   for (const [name, props] of Object.entries(DROPPED_PROPS)) {
     for (const p of props) if (schemas[name]?.properties?.[p]) leaked.push(`${name}.${p}`);
   }
