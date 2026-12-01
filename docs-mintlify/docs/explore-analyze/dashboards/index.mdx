@@ -58,7 +58,7 @@ on what the version changed: the widgets it added, updated or removed, a
 rearranged layout, a new title or description, and each dashboard setting it
 changed with its new value, for example
 `Added Revenue by month · Cross-filtering turned on`. The settings named this
-way are cross-filtering, auto-refresh, the time zone, the agent and the theme;
+way are cross-filtering, live refresh, the time zone, the agent and the theme;
 a change to any other setting reads **Updated dashboard settings**. Cube writes
 that line in each viewer's language. A few seconds after publishing, AI may
 replace it with a line that names the change in more detail, such as the edit
@@ -73,7 +73,7 @@ the row reads **Unsaved changes**.
 <Frame>
   <img
     src="https://static.cube.dev/docs/explore-analyze/dashboards/version-history-settings.png"
-    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the auto-refresh and cross-filtering changes"
+    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the live refresh and cross-filtering changes"
   />
 </Frame>
 
@@ -88,7 +88,7 @@ When someone opens a published dashboard, a version chip in the header shows the
 live version (e.g. `v3`). Opening it reveals when that version was published and
 a summary of what changed since the previous version — added, updated, or removed
 widgets, a rearranged layout, and each changed dashboard setting with its new
-value, such as `Auto-refresh turned on, every 10 minutes` — so viewers can see
+value, such as `Live refresh turned on, every 10 minutes` — so viewers can see
 which version they're looking at and what changed in it. (The chip is in-app
 only; it doesn't appear on [embedded
 dashboards](/embedding/iframe/dashboards).)
@@ -148,26 +148,28 @@ The panel holds, from left to right:
   Presentation mode opens on **Pause**, which shows the whole dashboard.
   **Play** shows the dashboard's charts one at a time, each filling the
   screen, starting at the first.
-- **Previous chart** and **Next chart**, which step through the charts in
-  **Play**. On **Pause** they are disabled, with the hint "Press Play to step
-  through the charts".
+- **First chart**, **Previous chart** and **Next chart**, which step through
+  the charts in **Play**. On **Pause** they are disabled, with the hint "Press
+  Play to step through the charts".
+- The chart number, between **Previous chart** and **Next chart**, such as
+  `1 of 5`: it shows the number of the chart on screen and how many charts
+  there are. Type a number and press **Enter** or **Tab** to go to that chart;
+  a number past the last chart goes to the last. On **Pause** it is disabled.
 - **Autoplay**, off at first. While it is on, **Play** moves to the next chart
-  by itself.
+  by itself, and after the last chart it starts again at the first.
 - The interval of **Autoplay**, a whole number of seconds from 5 to 3600. It
-  starts at 10, and like **Loop** it is disabled while **Autoplay** is off.
-- **Loop**, on at first: after the last chart, **Autoplay** starts again at
-  the first. With **Loop** off, it stops on the last chart.
-- **Auto-refresh**, a switch that is on while [auto-refresh](#auto-refresh)
+  starts at 10 and is disabled while **Autoplay** is off.
+- **Live refresh**, a switch that is on while [live refresh](#auto-refresh)
   runs. Turning it on or off starts or stops the refreshes, as the **More
-  actions** menu's **Auto-refresh** and **Stop auto-refresh** do. On a
-  dashboard published with auto-refresh off it is off and disabled, with the
-  hint "Auto-refresh is off for this dashboard. Enable it in the dashboard
+  actions** menu's **Live refresh** and **Stop live refresh** do. On a
+  dashboard published with live refresh off it is off and disabled, with the
+  hint "Live refresh is off for this dashboard. Enable it in the dashboard
   settings." The exception is an `autoRefresh=<minutes>`
-  [link](#auto-refresh-link), which runs auto-refresh there: the switch is on,
+  [link](#auto-refresh-link), which runs live refresh there: the switch is on,
   and turning it off disables it.
 - A Copy link icon like the header's **Copy link**, with the hint "Copy the
   link to present this dashboard on another device, with these autoplay and
-  auto-refresh settings". Unlike the header's, it copies a
+  live refresh settings". Unlike the header's, it copies a
   [link](#presentation-link) that opens this presentation.
 - **Exit**, which leaves presentation mode.
 
@@ -190,16 +192,17 @@ the same in a container nested in another:
   shows.
 
 A container is never shown on its own, and a chart from a tab fills the screen
-without the tab strip. Text, controls, Analysis widgets, spacers and dividers
-show only on **Pause**, with the whole dashboard. Each chart uses the
-dashboard's control selections, and a chart in a tab also uses the defaults of
-the controls in that tab. A [cross-filter][ref-cross-filtering] you set on one
-chart stays on for the next ones and for the whole dashboard.
+without the tab strip. A KPI chart is scaled up to fill most of the screen,
+centred on it. Text, controls, Analysis widgets, spacers and dividers show only
+on **Pause**, with the whole dashboard. Each chart uses the dashboard's control
+selections, and a chart in a tab also uses the defaults of the controls in that
+tab. A [cross-filter][ref-cross-filtering] you set on one chart stays on for the
+next ones and for the whole dashboard.
 
 - **Pause** shows the whole dashboard again, on the tabs it showed before, and
   **Play** after it starts at the first chart once more.
-- Stepping by hand never wraps: **Previous chart** is disabled on the first
-  chart and **Next chart** on the last.
+- Stepping by hand never wraps: **First chart** and **Previous chart** are
+  disabled on the first chart and **Next chart** on the last.
 - **Autoplay** moves only in **Play**. Turned on while on **Pause**, it waits
   for **Play**; **Pause** stops it and leaves it on.
 
@@ -214,7 +217,8 @@ In **Play**, the keys of an app's slide deck step through the charts:
 - **←**, **Page Up**, or **Shift+Space** for the previous chart.
 - **Home** or **End** for the first or last chart.
 
-On **Pause** these keys do nothing.
+On **Pause** these keys do nothing, and while the chart number or the interval
+has the focus they stay in that field.
 
 The panel hides after 3 seconds without a mouse move. Moving the mouse,
 clicking or scrolling shows it again, and so does **Tab**, which puts the focus
@@ -225,11 +229,11 @@ it, the panel can hide while the mouse moves; the next move shows it again.
 Click **Exit** or press **Esc** to leave. After you entered from the menu, the
 browser's **Back** button leaves too, which is the way out on a device with no
 Esc key. The dashboard comes back as you left it: your control selections and
-tabs are kept, a panel that was open is open again, and auto-refresh runs or
-stays off as the panel's **Auto-refresh** left it, so the **More actions** menu
-reads **Stop auto-refresh** while it runs. **Present** opens on
-**Pause** again, with the **Autoplay**, interval and **Loop** you last set;
-reloading the page sets them back.
+tabs are kept, a panel that was open is open again, and live refresh runs or
+stays off as the panel's **Live refresh** left it, so the **More actions** menu
+reads **Stop live refresh** while it runs. **Present** opens on **Pause**
+again, with the **Autoplay** and interval you last set; reloading the page sets
+them back.
 
 If the browser doesn't allow full screen, the dashboard still fills the browser
 window, without the sidebar, header and panels. Whenever it fills only the
@@ -265,7 +269,7 @@ plays every 10 seconds. Without `fullscreen=true` it does nothing.
 The panel's Copy link icon copies such a link: the dashboard's address with
 your control selections, cross-filters and tabs, as the header's **Copy link**
 has them, plus `fullscreen=true`, `autoplay` with the interval while
-**Autoplay** is on, and [`autoRefresh`](#auto-refresh-link) while auto-refresh
+**Autoplay** is on, and [`autoRefresh`](#auto-refresh-link) while live refresh
 runs. That is `autoRefresh=true` after you turned it on, or the
 `autoRefresh=<minutes>` of the link the page was opened with, so the TV
 refreshes as often as the page does:
@@ -274,11 +278,10 @@ refreshes as often as the page does:
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=10&autoRefresh=true
 ```
 
-**Pause** or **Play** and **Loop** don't change the link, so a link with
-`autoplay` always plays and loops. The notice after copying says whether the
-link opens playing or paused. While you present, the page's own address carries
-the same `autoplay` and `autoRefresh`, so a reload opens the way the copied link
-does.
+**Pause** or **Play** doesn't change the link, so a link with `autoplay` always
+plays and loops. The notice after copying says whether the link opens playing
+or paused. While you present, the page's own address carries the same
+`autoplay` and `autoRefresh`, so a reload opens the way the copied link does.
 
 The link doesn't switch the browser itself to full screen: on a desktop, use
 the browser's own full-screen mode to hide its toolbar too. The panel stays
@@ -297,10 +300,10 @@ answers with this link; ask it to cycle through the charts, and the link
 carries `autoplay`; ask it to keep the dashboard refreshing too, and the link
 also carries [`autoRefresh`](#auto-refresh-link).
 
-## Auto-refresh
+## Live refresh {#auto-refresh}
 
-Auto-refresh keeps a published dashboard current while it is open, for example on
-a wall display: every few minutes it refreshes the whole dashboard, as
+Live refresh keeps a published dashboard current while it is open, for example
+on a wall display: every few minutes it refreshes the whole dashboard, as
 **Refresh all charts** on the dashboard's [freshness](#data-freshness) leaf
 does, and also re-runs every [Analysis widget][ref-analysis] that has already
 run. It runs only in a browser tab that has the dashboard open. [Refreshes,
@@ -308,30 +311,31 @@ deliveries and alerts][ref-scheduled-refreshes] run on Cube's servers whether
 anyone has the dashboard open or not.
 
 To offer it to viewers, open the dashboard in the builder, open the options
-sidebar, and turn on **Auto-refresh** on the **Editing** tab, right below
+sidebar, and turn on **Live refresh** on the **Editing** tab, right below
 **Cross-filtering**. Set **Refresh every (minutes)** to a whole number of
 minutes from 1 to 1440 (one day); it starts at 5. Then publish the dashboard:
 viewers get the setting with the published version, not with your draft.
 Turning the switch off keeps the minutes you set, so turning it back on restores
 them. You can also ask the [Workbook Agent][ref-workbook-agent] to turn
-auto-refresh on with an interval, tell you how it is set, or turn it off.
+live refresh on with an interval, tell you how it is set, or turn it off.
 
 <Info>
 
 Publishing the setting doesn't start any refreshes: a viewer opens the
-dashboard with auto-refresh off and turns it on from the **More actions** menu
-(`⋮`), or with the **Auto-refresh** switch in
+dashboard with live refresh off and turns it on from the **More actions** menu
+(`⋮`), or with the **Live refresh** switch in
 [presentation mode](#presentation).
 
 </Info>
 
-On a dashboard published with auto-refresh on, the **More actions** menu (`⋮`)
-lists **Auto-refresh** right below **Present**. In a window narrower
+On a dashboard published with live refresh on, the **More actions** menu (`⋮`)
+lists **Live refresh** right below **Present**. In a window narrower
 than 920 pixels, which has no **Present** item, it sits right above
-**Duplicate** instead. While auto-refresh runs, the item reads **Stop auto-refresh**,
-and choosing it stops the refreshes. A dashboard published with auto-refresh off
-has the item only while an `autoRefresh=<minutes>` [link](#auto-refresh-link) runs
-it, as **Stop auto-refresh**; once that stops the refreshes, the item is gone.
+**Duplicate** instead. While live refresh runs, the item reads **Stop live
+refresh**, and choosing it stops the refreshes. A dashboard published with live
+refresh off has the item only while an `autoRefresh=<minutes>`
+[link](#auto-refresh-link) runs it, as **Stop live refresh**; once that stops
+the refreshes, the item is gone.
 
 <Frame>
   <img
@@ -340,7 +344,7 @@ it, as **Stop auto-refresh**; once that stops the refreshes, the item is gone.
   />
 </Frame>
 
-While auto-refresh runs:
+While live refresh runs:
 
 - The interval counts from the end of the last refresh of the whole dashboard,
   including one started with **Refresh all charts** on the dashboard's
@@ -361,26 +365,27 @@ While auto-refresh runs:
   when only a [filter's value list][ref-filter-values-failed] failed. The
   chart or filter that failed shows its error.
 - It keeps running in [presentation mode](#presentation), where the panel's
-  **Auto-refresh** switch shows it on and it refreshes the chart on screen
+  **Live refresh** switch shows it on and it refreshes the chart on screen
   while **Play** steps, and after a reload, since it is kept in the page's
   address as an [`autoRefresh`](#auto-refresh-link) parameter:
-  **Auto-refresh** adds `autoRefresh=true`, and a link's own value stays as it
+  **Live refresh** adds `autoRefresh=true`, and a link's own value stays as it
   was. A link copied with the header's **Copy link** leaves it out; one copied
   with the presentation panel's Copy link icon [keeps it](#presentation-link).
 
-### Open a dashboard with auto-refresh from a link {#auto-refresh-link}
+### Open a dashboard with live refresh from a link {#auto-refresh-link}
 
-Add `autoRefresh` to a published dashboard's address to open it with auto-refresh on:
+Add `autoRefresh` to a published dashboard's address to open it with live
+refresh on:
 
 - `autoRefresh=true` refreshes at the interval the dashboard was published
-  with. On a dashboard published with auto-refresh off, it refreshes nothing.
+  with. On a dashboard published with live refresh off, it refreshes nothing.
 - `autoRefresh=<minutes>`, a whole number from 1 to 1440, refreshes every that
   many minutes, whatever the dashboard was published with.
 
-Any other value is ignored, and the dashboard opens with auto-refresh off. Either
-form shows **Stop auto-refresh** in the **More actions** menu (`⋮`) and turns on
-the presentation panel's **Auto-refresh** switch while it runs, and combines
-with `fullscreen=true` and the [control][ref-sharing-selection] and
+Any other value is ignored, and the dashboard opens with live refresh off.
+Either form shows **Stop live refresh** in the **More actions** menu (`⋮`) and
+turns on the presentation panel's **Live refresh** switch while it runs, and
+combines with `fullscreen=true` and the [control][ref-sharing-selection] and
 [tab][ref-tabs-url] parameters, so a link for a TV can read:
 
 ```text
@@ -584,7 +589,7 @@ the rows on your screen. With **CSV** picked, the dialog's **CSV settings**
 choose the headers and the value format, with a preview of the file. See
 [Downloading results as
 CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv). While the
-chart is loading or reloading its rows, for example on an auto-refresh, the
+chart is loading or reloading its rows, for example while live refresh runs, the
 preview and **Download** say "The data is still loading", and when the chart has
 no rows, "There is no data to download". **Download** enables by itself once the
 rows arrive.
