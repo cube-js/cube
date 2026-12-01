@@ -654,8 +654,6 @@ impl ChunkDataStore for ChunkStore {
         end_chunk_id: u64,
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
-        // A boundary may be an inactive chunk that compaction already deleted: take the
-        // partition from the boundary that still exists. With neither, the range was consumed.
         let boundary_chunks = self
             .meta_store
             .get_chunks_out_of_queue(vec![start_chunk_id, end_chunk_id])
