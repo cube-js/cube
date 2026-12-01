@@ -235,6 +235,8 @@ in the `count` column:
 CACHE REMOVE 'locks:*';
 ```
 
+Any other key ending with `*`, such as `locks*`, is rejected with an error.
+
 `CACHE CLEAR` removes every entry by iterating over them and deleting each one.
 It requires a cache store healthy enough to be read.
 

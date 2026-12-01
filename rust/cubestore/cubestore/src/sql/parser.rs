@@ -547,7 +547,8 @@ impl<'a> CubeStoreParser<'a> {
                 path: self.parse_identifier()?,
             },
             "remove" => CacheCommand::Remove {
-                identifier: CacheRemoveKey::parse(self.parse_identifier()?.value),
+                identifier: CacheRemoveKey::parse(self.parse_identifier()?.value)
+                    .map_err(|e| ParserError::ParserError(e.message))?,
             },
             "clear" => CacheCommand::Clear {},
             other => {
@@ -1165,8 +1166,12 @@ mod tests {
 
         assert_eq!(parse("a:b:*"), CacheRemoveKey::ByPrefix("a:b".to_string()));
 
-        for key in ["a:b", "a:", "a", "a*"] {
+        for key in ["a:b", "a:", "a"] {
             assert_eq!(parse(key), CacheRemoveKey::Key(key.to_string()));
+        }
+
+        for key in ["a*", ":*"] {
+            assert!(parse_stmt(&format!("CACHE REMOVE '{}'", key)).is_err());
         }
 
         Ok(())

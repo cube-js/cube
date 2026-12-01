@@ -1069,8 +1069,8 @@ pub trait CacheStore: DIService + Send + Sync {
     async fn cache_clear(&self) -> Result<(), CubeError>;
     // Wipe the whole cachestore keyspace with a low-level RocksDB range delete.
     async fn truncate(&self) -> Result<(), CubeError>;
-    /// Returns how many keys were deleted. A prefix matches the same keys as
-    /// `cache_keys`.
+    /// `ByPrefix` matches the same keys as `cache_keys`, not every key that
+    /// starts with the prefix.
     async fn cache_delete(&self, identifier: CacheRemoveKey) -> Result<u64, CubeError>;
     async fn cache_get(&self, key: String) -> Result<Option<IdRow<CacheItem>>, CubeError>;
     async fn cache_keys(&self, prefix: String) -> Result<Vec<IdRow<CacheItem>>, CubeError>;

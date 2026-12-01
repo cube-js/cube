@@ -9982,6 +9982,12 @@ async fn cache_remove_prefix(service: Box<dyn SqlClient>) -> Result<(), CubeErro
     let keys_response = service.exec_query("CACHE KEYS 'locks'").await?;
     assert_eq!(keys_response.get_rows(), &vec![]);
 
+    let err = service
+        .exec_query("CACHE REMOVE 'other*'")
+        .await
+        .expect_err("a wildcard other than prefix:* must be rejected");
+    assert!(err.message.contains("'prefix:*'"), "{}", err.message);
+
     let get_response = service.exec_query("CACHE GET 'locks:nested:key1'").await?;
     assert_eq!(
         get_response.get_rows(),
