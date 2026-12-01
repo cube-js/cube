@@ -227,6 +227,16 @@ optionally with a time to live in seconds (`TTL`). `CACHE GET` reads a single
 key, `CACHE KEYS` lists keys under a prefix, `CACHE INCR` atomically increments a
 counter, and `CACHE REMOVE` deletes a single key.
 
+When the key ends with `:*`, `CACHE REMOVE` deletes every key under that prefix,
+matching the same keys as `CACHE KEYS`, and returns the number of deleted keys
+in the `count` column:
+
+```sql
+CACHE REMOVE 'locks:*';
+```
+
+Any other key ending with `*`, such as `locks*`, is rejected with an error.
+
 `CACHE CLEAR` removes every entry by iterating over them and deleting each one.
 It requires a cache store healthy enough to be read.
 

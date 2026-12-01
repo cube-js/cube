@@ -313,6 +313,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("cache_compaction", cache_compaction),
         t("cache_set_nx", cache_set_nx),
         t("cache_prefix_keys", cache_prefix_keys),
+        t("cache_remove_prefix", cache_remove_prefix),
         t("queue_list_v1", queue_list_v1),
         t("queue_full_workflow_v1", queue_full_workflow_v1),
         t("queue_full_workflow_v2", queue_full_workflow_v2),
@@ -9956,6 +9957,55 @@ async fn cache_prefix_keys(service: Box<dyn SqlClient>) -> Result<(), CubeError>
             Row::new(vec![TableValue::String("locks:key3".to_string())]),
         ]
     );
+    Ok(())
+}
+
+async fn cache_remove_prefix(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CACHE SET 'locks:key1' '1';").await?;
+    service.exec_query("CACHE SET 'locks:key2' '2';").await?;
+    service.exec_query("CACHE SET 'locks:key3' '3';").await?;
+    service
+        .exec_query("CACHE SET 'locks:nested:key1' '4';")
+        .await?;
+    service.exec_query("CACHE SET 'other:key1' '5';").await?;
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_columns(),
+        &vec![Column::new("count".to_string(), ColumnType::Int, 0),]
+    );
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(3)])]
+    );
+
+    let keys_response = service.exec_query("CACHE KEYS 'locks'").await?;
+    assert_eq!(keys_response.get_rows(), &vec![]);
+
+    let err = service
+        .exec_query("CACHE REMOVE 'other*'")
+        .await
+        .expect_err("a wildcard other than prefix:* must be rejected");
+    assert!(err.message.contains("'prefix:*'"), "{}", err.message);
+
+    let get_response = service.exec_query("CACHE GET 'locks:nested:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("4".to_string())])]
+    );
+
+    let get_response = service.exec_query("CACHE GET 'other:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("5".to_string())])]
+    );
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(0)])]
+    );
+
     Ok(())
 }
 
