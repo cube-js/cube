@@ -1,7 +1,7 @@
 /* eslint-disable global-require,no-restricted-syntax */
 import dotenv from '@cubejs-backend/dotenv';
 import { ScaffoldingTemplate, SchemaFormat } from '@cubejs-backend/schema-compiler';
-import { CubePreAggregationConverter, CubeSchemaConverter } from '@cubejs-backend/schema-compiler/dist/src/compiler/converters';
+import { CubePreAggregationConverter, CubeSchemaConverter } from '@cubejs-backend/schema-compiler/converters';
 import spawn from 'cross-spawn';
 import path from 'path';
 import fs from 'fs-extra';
