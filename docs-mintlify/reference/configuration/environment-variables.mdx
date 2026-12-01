@@ -2032,6 +2032,17 @@ Number of seconds before session's SQL API security context will be invalidated.
 | --------------- | ---------------------- | --------------------- |
 | A valid integer number | `300`                 | `300`                |
 
+## `CUBESQL_PG_AUTH_TIMEOUT`
+
+The maximum time, in seconds, that a new [SQL API][ref-sql-api] connection has
+to complete startup and authentication. Connections that take longer are
+closed, so idle unauthenticated connections don't hold [session
+slots](#cubejs_max_sessions).
+
+| Possible Values             | Default in Development | Default in Production |
+| --------------------------- | ---------------------- | --------------------- |
+| A number between 1 and 600  | `60`                   | `60`                  |
+
 ## `CUBEJS_DAX_CREATE_DATE_HIERARCHIES`
 
 If `true`, the DAX API will expose time dimensions as calendar hierarchies.

@@ -5,7 +5,7 @@ use std::{
     pin::pin,
     pin::Pin,
     sync::Arc,
-    time::{Instant, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use super::{
@@ -217,29 +217,54 @@ impl AsyncPostgresShim {
         )
     }
 
-    pub async fn run(&mut self) -> Result<(), ConnectionError> {
+    /// Startup and authentication. Returns `false` when the connection must be closed
+    /// without entering the message loop.
+    async fn handshake(&mut self) -> Result<bool, ConnectionError> {
         let (initial_parameters, auth_method) = match self.process_initial_message().await? {
             StartupState::Success(parameters, auth_method) => (parameters, auth_method),
             StartupState::SslRequested => match self.process_initial_message().await? {
                 StartupState::Success(parameters, auth_method) => (parameters, auth_method),
-                _ => return Ok(()),
+                _ => return Ok(false),
             },
-            StartupState::Denied | StartupState::CancelRequest => return Ok(()),
+            StartupState::Denied | StartupState::CancelRequest => return Ok(false),
         };
 
         let message_tag_parser = self.session.server.pg_auth.get_pg_message_tag_parser();
         let auth_secret = buffer::read_message(
             &mut self.socket,
-            Arc::clone(&message_tag_parser),
+            message_tag_parser,
             buffer::MAX_AUTH_MESSAGE_LENGTH,
         )
         .await?;
-        if !self
-            .authenticate(auth_method, auth_secret, initial_parameters)
-            .await?
-        {
-            return Ok(());
+
+        self.authenticate(auth_method, auth_secret, initial_parameters)
+            .await
+    }
+
+    pub async fn run(&mut self) -> Result<(), ConnectionError> {
+        // An unauthenticated connection already holds a slot of the session limit, so a
+        // client that never completes the handshake must not keep it forever
+        let auth_timeout =
+            Duration::from_secs(self.session.server.config_obj.pg_auth_timeout_secs());
+        match tokio::time::timeout(auth_timeout, self.handshake()).await {
+            Ok(authenticated) => {
+                if !authenticated? {
+                    return Ok(());
+                }
+            }
+            Err(_) => {
+                trace!(
+                    "[pg] Closing connection {}: authentication timeout",
+                    self.session.state.connection_id
+                );
+
+                // Nothing is written: the handshake may have been cancelled halfway
+                // through a message, and the peer is not reading anyway
+                return Ok(());
+            }
         }
+
+        let message_tag_parser = self.session.server.pg_auth.get_pg_message_tag_parser();
 
         self.ready().await?;
 
@@ -2193,5 +2218,87 @@ mod tests {
     #[test]
     fn test_connection_error_mem_size() {
         assert_eq!(std::mem::size_of::<ConnectionError>(), 136)
+    }
+
+    async fn run_shim_with_auth_timeout(
+        pg_auth_timeout_secs: u64,
+    ) -> (
+        TcpStream,
+        tokio::task::JoinHandle<Result<(), ConnectionError>>,
+    ) {
+        use crate::{
+            compile::test::{get_test_session_with_config, get_test_tenant_ctx},
+            config::ConfigObjImpl,
+            telemetry::SessionLogger,
+        };
+
+        let config_obj = Arc::new(ConfigObjImpl {
+            pg_auth_timeout_secs,
+            ..ConfigObjImpl::default()
+        });
+        let session = get_test_session_with_config(
+            DatabaseProtocol::PostgreSQL,
+            config_obj,
+            get_test_tenant_ctx(),
+        )
+        .await;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (socket, _) = listener.accept().await.unwrap();
+
+        let logger = Arc::new(SessionLogger::new(session.state.clone()));
+        let handle = tokio::spawn(AsyncPostgresShim::run_on(
+            CancellationToken::new(),
+            CancellationToken::new(),
+            socket,
+            session,
+            logger,
+        ));
+
+        (client, handle)
+    }
+
+    #[tokio::test]
+    async fn test_auth_timeout_closes_silent_connection() {
+        use tokio::io::AsyncReadExt;
+
+        let (mut client, handle) = run_shim_with_auth_timeout(1).await;
+
+        // The client sends nothing: the server has to give up on its own
+        let mut buf = [0u8; 16];
+        let read = tokio::time::timeout(Duration::from_secs(10), client.read(&mut buf))
+            .await
+            .expect("server must close a connection that never sends a startup packet")
+            .unwrap();
+        assert_eq!(read, 0);
+
+        handle.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_auth_timeout_closes_connection_stuck_before_password() {
+        use tokio::io::AsyncReadExt;
+
+        let (mut client, handle) = run_shim_with_auth_timeout(1).await;
+
+        // StartupMessage (protocol 3.0, user=ovr) with no password message after it
+        let mut body = vec![0, 3, 0, 0];
+        body.extend_from_slice(b"user\0ovr\0\0");
+        let mut packet = ((body.len() + 4) as u32).to_be_bytes().to_vec();
+        packet.extend_from_slice(&body);
+        client.write_all(&packet).await.unwrap();
+
+        let mut response = vec![];
+        tokio::time::timeout(Duration::from_secs(10), client.read_to_end(&mut response))
+            .await
+            .expect("server must close a connection that never sends a password")
+            .unwrap();
+        // Only the authentication request was sent
+        assert_eq!(response.first(), Some(&b'R'));
+
+        handle.await.unwrap().unwrap();
     }
 }
