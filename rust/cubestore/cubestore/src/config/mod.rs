@@ -801,6 +801,9 @@ pub trait ConfigObj: DIService {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64>;
 
+    /// Picks the next job from the oldest table instead of in plain job-id order.
+    fn job_order_by_table_enabled(&self) -> bool;
+
     fn max_joined_partitions(&self) -> usize;
 
     fn max_joined_partitions_message(&self) -> &str;
@@ -945,6 +948,7 @@ pub struct ConfigObjImpl {
     pub remote_files_cleanup_delete_concurrency: usize,
     pub create_table_max_retries: u64,
     pub compaction_readiness_chunks_threshold: Option<u64>,
+    pub job_order_by_table_enabled: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
 }
@@ -1458,6 +1462,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64> {
         self.compaction_readiness_chunks_threshold
+    }
+
+    fn job_order_by_table_enabled(&self) -> bool {
+        self.job_order_by_table_enabled
     }
 
     fn max_joined_partitions(&self) -> usize {
@@ -2411,6 +2419,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
+                job_order_by_table_enabled: env_flag("CUBESTORE_JOB_ORDER_BY_TABLE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
@@ -2601,6 +2610,7 @@ impl Config {
                 remote_files_cleanup_delete_concurrency: 1,
                 create_table_max_retries: 3,
                 compaction_readiness_chunks_threshold: None,
+                job_order_by_table_enabled: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }
