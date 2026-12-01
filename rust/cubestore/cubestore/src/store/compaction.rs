@@ -516,10 +516,15 @@ pub async fn table_imports_pending(
 
 /// Whether `table` splits its partitions only once its imports finish, sized for its full data
 /// instead of the part imported so far.
+// Keyed on import locations rather than readiness: without a compaction readiness threshold the
+// table turns ready as its last import ends, before the split it waited for runs.
 pub fn splits_after_import(config: &dyn ConfigObj, table: &IdRow<Table>, multi_part: bool) -> bool {
     !multi_part
-        && !table.get_row().is_ready()
         && !table.get_row().is_streaming()
+        && table
+            .get_row()
+            .locations()
+            .map_or(false, |locations| !locations.is_empty())
         && config.split_after_import_enabled()
 }
 
@@ -2036,6 +2041,7 @@ mod tests {
         assert_eq!(active_partitions().await, 1);
 
         metastore.delete_job(import.get_id()).await.unwrap();
+        metastore.table_ready(table.get_id(), true).await.unwrap();
         compaction_service
             .compact(partition.get_id(), DataLoadedSize::new())
             .await

@@ -657,13 +657,19 @@ impl ChunkDataStore for ChunkStore {
         let partition_id = start_chunk.get_row().get_partition_id();
         // The end chunk may already be repartitioned and collected; the range still resolves
         // through the start chunk's partition.
-        if let Ok(end_chunk) = self.meta_store.get_chunk(end_chunk_id).await {
-            if end_chunk.get_row().get_partition_id() != partition_id {
+        match self.meta_store.get_chunk(end_chunk_id).await {
+            Ok(end_chunk) if end_chunk.get_row().get_partition_id() != partition_id => {
                 return Err(CubeError::internal(format!(
                     "RepartitionRange boundary chunks {} and {} belong to different partitions",
                     start_chunk_id, end_chunk_id
                 )));
             }
+            Ok(_) => {}
+            Err(e) => log::debug!(
+                "RepartitionRange end chunk {} is unavailable: {}",
+                end_chunk_id,
+                e
+            ),
         }
         let partition = self.meta_store.get_partition(partition_id).await?;
         if partition.get_row().is_active() {

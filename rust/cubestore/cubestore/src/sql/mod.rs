@@ -7409,7 +7409,6 @@ LIMIT 10000"#,
                         config.partition_split_threshold = 60;
                         config.compaction_chunks_count_threshold = 0;
                         config.compaction_chunks_total_size_threshold = 60;
-                        config.compaction_readiness_chunks_threshold = Some(0);
                         config.split_after_import_enabled = true;
                         config
                     })
@@ -7457,6 +7456,14 @@ LIMIT 10000"#,
                         );
 
                         let meta_store = services.meta_store;
+                        // The table is ready as soon as its imports end; the split runs after.
+                        for _ in 0..200 {
+                            if meta_store.all_jobs().await?.is_empty() {
+                                break;
+                            }
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                        }
+                        assert!(meta_store.all_jobs().await?.is_empty());
                         let table = meta_store
                             .get_table("test".to_string(), "t".to_string())
                             .await?;

@@ -1075,8 +1075,16 @@ impl SchedulerImpl {
                         RowKey::Table(TableId::Chunks, c) => {
                             let c = match self.meta_store.get_chunk(*c).await {
                                 Ok(c) => c,
-                                // Collected meanwhile: nothing left to re-slice from it.
-                                Err(_) => return Ok(()),
+                                // Usually collected meanwhile, leaving nothing to re-slice; the
+                                // reconcile sweep covers any other failure.
+                                Err(e) => {
+                                    log::warn!(
+                                        "Skipping re-slice after repartition of chunk {}: {}",
+                                        c,
+                                        e
+                                    );
+                                    return Ok(());
+                                }
                             };
                             let p = self
                                 .meta_store
