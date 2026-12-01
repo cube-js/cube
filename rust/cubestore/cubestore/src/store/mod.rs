@@ -642,12 +642,9 @@ impl ChunkDataStore for ChunkStore {
         .await
     }
 
-    // Repartition the active persisted chunks of one inclusive [start, end] chunk-id
-    // range into the parent's children, as a single RepartitionRange job. The range is
-    // resolved through the start chunk's partition; the boundary chunks must share that
-    // partition (Error::internal otherwise) and may be inactive (read for the partition
-    // only) or already deleted. Only active persisted chunks of the range are merged, in
-    // one atomic swap.
+    // Merge the active persisted chunks of the inclusive [start, end] id range into the
+    // parent's children in one swap. Boundaries may be inactive or already deleted; the
+    // partition comes from whichever survives, and both must share it when present.
     async fn repartition_chunk_range(
         &self,
         start_chunk_id: u64,
