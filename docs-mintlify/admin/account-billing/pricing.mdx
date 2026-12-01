@@ -122,6 +122,10 @@ requests through [APIs & integrations][ref-apis] under the following tiers:
 | Standard | <nobr>4 — _for Dedicated deployment_</nobr><br/><nobr>1 — _for Shared deployment_</nobr><br/><nobr>1 — _for Cube API Instance_</nobr> | 100% | — |
 | Performance M | <nobr>8 — _for Dedicated deployment_</nobr><br/><nobr>2 — _for Shared deployment_</nobr><br/><nobr>2 — _for Cube API Instance_</nobr> | 200% | [DAX API][ref-dax-api], [MDX API][ref-mdx-api] |
 
+The Dedicated deployment rate includes 2 Cube API instances. Each additional
+instance, whether added in **Settings** or by [auto-scaling][ref-scalability-api],
+consumes CCUs at the Cube API Instance rate for the deployment's tier.
+
 You can upgrade to a chosen tier in the
 **Settings** of your deployment.
 Upgrading to the Performance M tier is only available on the [Enterprise][cube-pricing] product tier.
@@ -250,6 +254,7 @@ for the AI token consumption at the **Billing** page of their Cube Cloud account
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-sso]: /admin/sso
 [ref-production-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
 [ref-development-instance]: /admin/deployment/deployment-types#shared
 [ref-apis]: /reference
 [ref-dax-api]: /reference/core-data-apis/dax-api
