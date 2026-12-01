@@ -70,10 +70,7 @@ class AuroraServerlessMySqlDriver extends BaseDriver {
     return this.dataApi.query('SELECT 1');
   }
 
-  /**
-   * The Data API binds named parameters only, so `MysqlAuroraServerlessQuery`
-   * and this driver emit `:bN` instead of the positional `?`.
-   */
+  // Has to match the placeholders of `MysqlAuroraServerlessQuery`: `query` binds by these names.
   param(paramIndex) {
     return `:b${paramIndex}`;
   }
