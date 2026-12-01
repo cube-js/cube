@@ -1698,6 +1698,174 @@
     {
       "source": "/recipes/data-modeling/non-additivity",
       "destination": "/recipes/pre-aggregations/non-additivity"
+    },
+    {
+      "source": "/admin/configuration/data-sources/:slug*",
+      "destination": "/admin/connect-to-data/data-sources/:slug*"
+    },
+    {
+      "source": "/docs/data-modeling/recipes/:slug*",
+      "destination": "/recipes/data-modeling/:slug*"
+    },
+    {
+      "source": "/api-reference/javascript-sdk/:slug*",
+      "destination": "/reference/javascript-sdk/:slug*"
+    },
+    {
+      "source": "/api-reference/core-data-apis/:slug*",
+      "destination": "/reference/core-data-apis/:slug*"
+    },
+    {
+      "source": "/docs/caching/recipes/:slug*",
+      "destination": "/recipes/pre-aggregations/:slug*"
+    },
+    {
+      "source": "/api-reference/recipes/:slug*",
+      "destination": "/recipes/core-data-api/:slug*"
+    },
+    {
+      "source": "/reference/recipes/:slug*",
+      "destination": "/recipes/core-data-api/:slug*"
+    },
+    {
+      "source": "/admin/configuration/recipes/:slug*",
+      "destination": "/recipes/configuration/:slug*"
+    },
+    {
+      "source": "/admin/deployment/monitoring/:slug*",
+      "destination": "/admin/monitoring/monitoring-integrations/:slug*"
+    },
+    {
+      "source": "/admin/configuration/reference/:slug*",
+      "destination": "/reference/configuration/:slug*"
+    },
+    {
+      "source": "/docs/data-modeling/concepts/multi-stage-calculations",
+      "destination": "/docs/data-modeling/measures#multi-stage-measures"
+    },
+    {
+      "source": "/reference/data-modeling/views",
+      "destination": "/reference/data-modeling/view"
+    },
+    {
+      "source": "/admin/pricing",
+      "destination": "/admin/account-billing/pricing"
+    },
+    {
+      "source": "/access-security/access-control/context",
+      "destination": "/docs/data-modeling/access-control/context"
+    },
+    {
+      "source": "/access-security/users-and-permissions/user-attributes",
+      "destination": "/admin/users-and-permissions/user-attributes"
+    },
+    {
+      "source": "/docs/caching/using-pre-aggregations",
+      "destination": "/docs/pre-aggregations/using-pre-aggregations"
+    },
+    {
+      "source": "/analytics/workbooks/querying-data",
+      "destination": "/docs/explore-analyze/workbooks/querying-data"
+    },
+    {
+      "source": "/docs/data-modeling/reference/data-access-policies",
+      "destination": "/reference/data-modeling/data-access-policies"
+    },
+    {
+      "source": "/access-security/users-and-permissions/roles-and-permissions",
+      "destination": "/admin/users-and-permissions/roles-and-permissions"
+    },
+    {
+      "source": "/docs/caching/matching-pre-aggregations",
+      "destination": "/docs/pre-aggregations/matching-pre-aggregations"
+    },
+    {
+      "source": "/admin/distribution",
+      "destination": "/admin/account-billing/distribution"
+    },
+    {
+      "source": "/admin/budgets",
+      "destination": "/admin/account-billing/budgets"
+    },
+    {
+      "source": "/analytics/notifications",
+      "destination": "/docs/explore-analyze/dashboard-deliveries"
+    },
+    {
+      "source": "/admin/workspace/maintenance-window",
+      "destination": "/admin/deployment/maintenance-window"
+    },
+    {
+      "source": "/admin/configuration/concurrency",
+      "destination": "/admin/connect-to-data/concurrency"
+    },
+    {
+      "source": "/cube-core/configuration/multitenancy",
+      "destination": "/embedding/multitenancy"
+    },
+    {
+      "source": "/access-security/access-control/member-level-security",
+      "destination": "/docs/data-modeling/access-control/member-level-security"
+    },
+    {
+      "source": "/docs/caching/refreshing-pre-aggregations",
+      "destination": "/docs/pre-aggregations/refreshing-pre-aggregations"
+    },
+    {
+      "source": "/analytics/scheduled-refreshes",
+      "destination": "/docs/explore-analyze/dashboard-deliveries"
+    },
+    {
+      "source": "/docs/data-modeling/reference/cube_dbt",
+      "destination": "/reference/data-modeling/cube_dbt"
+    },
+    {
+      "source": "/docs/data-modeling/reference/lkml2cube",
+      "destination": "/reference/data-modeling/lkml2cube"
+    },
+    {
+      "source": "/docs/data-modeling/reference/joins",
+      "destination": "/reference/data-modeling/joins"
+    },
+    {
+      "source": "/docs/data-modeling/reference/segments",
+      "destination": "/reference/data-modeling/segments"
+    },
+    {
+      "source": "/docs/data-modeling/reference/cube-package",
+      "destination": "/reference/data-modeling/cube-package"
+    },
+    {
+      "source": "/docs/data-modeling/reference/cube",
+      "destination": "/reference/data-modeling/cube"
+    },
+    {
+      "source": "/admin/configuration/multitenancy",
+      "destination": "/embedding/multitenancy"
+    },
+    {
+      "source": "/access-security/sso/microsoft-entra-id/scim",
+      "destination": "/admin/sso/microsoft-entra-id/scim"
+    },
+    {
+      "source": "/access-security/sso/okta/scim",
+      "destination": "/admin/sso/okta/scim"
+    },
+    {
+      "source": "/access-security/authentication/auth0",
+      "destination": "/embedding/authentication/auth0"
+    },
+    {
+      "source": "/access-security/authentication/aws-cognito",
+      "destination": "/embedding/authentication/aws-cognito"
+    },
+    {
+      "source": "/access-security/authentication/ntlm",
+      "destination": "/reference/core-data-apis/dax-api/ntlm"
+    },
+    {
+      "source": "/docs/data-modeling/concepts/multi-fact-queries",
+      "destination": "/docs/data-modeling/multi-fact-views"
     }
   ]
 }
