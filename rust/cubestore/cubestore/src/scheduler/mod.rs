@@ -1606,7 +1606,15 @@ impl SchedulerImpl {
             Err(_) => return Ok(()),
         };
         let ready = table.get_row().is_ready();
-        if table.get_row().is_streaming()
+        // A deferred build finishes within the create-table deadline, so a table ready past it
+        // compacts on chunk events like any other.
+        let build_deadline = chrono::Duration::seconds(self.config.import_job_timeout() as i64 * 2);
+        let built_long_ago = table
+            .get_row()
+            .created_at()
+            .map_or(true, |created| Utc::now() - created > build_deadline);
+        if ready && built_long_ago
+            || table.get_row().is_streaming()
             || multi_part.is_some()
             || !partition.get_row().is_active()
             || !ready && table_imports_pending(self.meta_store.as_ref(), &table).await?
@@ -2055,7 +2063,8 @@ mod tests {
             compaction_after_racing_last_import(
                 "deferred_build_survives_compaction_racing_last_import",
                 false,
-                false
+                false,
+                600
             )
             .await
         );
@@ -2068,7 +2077,22 @@ mod tests {
             compaction_after_racing_last_import(
                 "deferred_build_compacts_leftover_chunks_of_ready_table",
                 false,
-                true
+                true,
+                600
+            )
+            .await
+        );
+    }
+
+    // Past the create-table deadline a ready table compacts on chunk events like any other.
+    #[tokio::test]
+    async fn ready_table_past_build_deadline_is_not_rescheduled() {
+        assert!(
+            !compaction_after_racing_last_import(
+                "ready_table_past_build_deadline_is_not_rescheduled",
+                false,
+                true,
+                0
             )
             .await
         );
@@ -2081,7 +2105,8 @@ mod tests {
             !compaction_after_racing_last_import(
                 "deferred_build_ignores_in_memory_chunks",
                 true,
-                false
+                false,
+                600
             )
             .await
         );
@@ -2093,11 +2118,13 @@ mod tests {
         name: &str,
         in_memory_chunk: bool,
         ready_before_compaction_ends: bool,
+        import_job_timeout: u64,
     ) -> bool {
         use crate::metastore::{Column, ColumnType};
         let config = Config::test(name).update_config(|mut c| {
             c.compaction_readiness_chunks_threshold = Some(1);
             c.deferred_table_build_enabled = true;
+            c.import_job_timeout = import_job_timeout;
             c
         });
         let (meta_store, scheduler) = test_scheduler(name, config.config_obj());

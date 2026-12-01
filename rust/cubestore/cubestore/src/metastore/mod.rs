@@ -5627,7 +5627,7 @@ impl<'a, 'c> JobArrival<'a, 'c> {
         let enqueued = *job.get_row().last_heart_beat();
         Ok(match job_table {
             JobTable::None => Arrival::Plain(enqueued),
-            // Run it first so it fails fast.
+            // Sorts first so it fails fast, though still behind older streaming jobs.
             JobTable::Dropped => Arrival::Plain(DateTime::<Utc>::MIN_UTC),
             JobTable::Table(table_id) => match self.table_order(table_id)? {
                 TableOrder::Streaming => Arrival::Streaming(enqueued),
