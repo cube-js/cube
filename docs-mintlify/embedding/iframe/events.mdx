@@ -90,7 +90,7 @@ window.addEventListener("message", (event) => {
       console.error("Embed error", data.payload.message);
       break;
     default:
-      // ready, view, navigate, dashboard-loaded, drilldown, …
+      // ready, view, navigate, dashboard-loaded, app-loaded, drilldown, …
       myAnalytics.track(data.type, { surface: data.surface, ...data.payload });
   }
 });
@@ -104,6 +104,7 @@ window.addEventListener("message", (event) => {
 | [`cube:event:view`](#cube-event-view) | A surface is viewed, on load and on each in-embed navigation | all |
 | [`cube:event:navigate`](#cube-event-navigate) | The viewer navigates within the embed | all |
 | [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | All widgets on a dashboard have rendered | dashboard |
+| [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has rendered its header | app |
 | [`cube:event:download`](#cube-event-download) | The viewer exports data or an image | dashboard |
 | [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills into a measure | dashboard |
 | [`cube:event:ai-query`](#cube-event-ai-query) | The viewer runs an AI / natural-language query | all |
@@ -182,10 +183,10 @@ mirror the embed's location in your own router or analytics.
 
 Emitted when a dashboard has finished rendering all of its widgets — the "fully
 painted" signal (distinct from `ready`, which fires at mount, before data loads).
-For an [app][ref-apps], it is emitted once the app has loaded, or once it shows
-an error. The payload does not say whether the app loaded or failed. For an app,
-the payload carries `publicId`, and `widgetCount` is `0` because an app has no
-widgets.
+For an [app][ref-apps] embedded as a dashboard, it is emitted once the app has
+loaded, or once it shows an error. The payload does not say whether the app
+loaded or failed. For an app, the payload carries `publicId`, and `widgetCount`
+is `0` because an app has no widgets.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -197,6 +198,32 @@ widgets.
 {
   "publicId": "a1b2c3d4",
   "widgetCount": 6
+}
+```
+
+#### `cube:event:app-loaded` {#cube-event-app-loaded}
+
+Emitted when a [Creator Mode](/embedding/iframe/creator-mode) workspace page
+(the workspace root or a folder) has rendered its header and finished its first
+load, or shows a load error. It is the "painted" signal for these pages, as
+`dashboard-loaded` is for dashboards. An [app][ref-apps] embedded as a dashboard
+emits `dashboard-loaded`, not `app-loaded`. On the first load, it arrives after
+`ready` and the first `view`, which fire before the page renders. Wait for it
+before you hide your own heading or loader around the iframe.
+
+The embed emits it once each time the viewer opens a workspace or folder page.
+A background refresh of the same page does not emit it again. Workbook and
+dashboard pages inside the app do not emit it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | The in-embed route path of the page that loaded. |
+| `title` | `string` _(optional)_ | The heading the page shows. Present only when the page shows one: it is absent at the workspace root when [**Show workspace title**](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility) is off. |
+
+```json
+{
+  "path": "/embed/d/42/app",
+  "title": "Workspace"
 }
 ```
 
