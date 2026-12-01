@@ -2,8 +2,8 @@ use chrono::prelude::*;
 use comfy_table::{Cell, Table};
 use datafusion::arrow::{
     array::{
-        Array, ArrayRef, BooleanArray, Date32Array, Date64Array, Decimal128Array, Float16Array,
-        Float32Array, Float64Array, Int16Array, Int32Array, Int64Array, Int8Array,
+        Array, ArrayRef, BinaryArray, BooleanArray, Date32Array, Date64Array, Decimal128Array,
+        Float16Array, Float32Array, Float64Array, Int16Array, Int32Array, Int64Array, Int8Array,
         IntervalDayTimeArray, IntervalMonthDayNanoArray, IntervalYearMonthArray, LargeStringArray,
         ListArray, StringArray, TimestampMicrosecondArray, TimestampMillisecondArray,
         TimestampNanosecondArray, TimestampSecondArray, UInt16Array, UInt32Array, UInt64Array,
@@ -321,6 +321,37 @@ impl ListValue {
                     });
                 }
             }
+            DataType::Date32 | DataType::Date64 => {
+                for value in date_values(&self.v)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Decimal128(_, _) => {
+                for value in decimal_values(&self.v)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Binary => {
+                let arr = self.v.as_any().downcast_ref::<BinaryArray>().unwrap();
+                for i in 0..arr.len() {
+                    values.push(if arr.is_null(i) {
+                        "NULL".to_string()
+                    } else {
+                        bytea_hex(arr.value(i))
+                    });
+                }
+            }
+            // Not `is_null`: a null array has no validity buffer to ask
+            DataType::Null => values.resize(self.v.len(), "NULL".to_string()),
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                return Err(nested_list_error(dt))
+            }
             dt => {
                 return Err(CubeError::unsupported(format!(
                     "Unsupported list element type: {}",
@@ -365,7 +396,12 @@ pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeErro
         DataType::Interval(unit) => Ok(ColumnType::Interval(unit)),
         DataType::Float16 | DataType::Float32 | DataType::Float64 => Ok(ColumnType::Double),
         DataType::Boolean => Ok(ColumnType::Boolean),
-        DataType::List(field) => Ok(ColumnType::List(field)),
+        DataType::List(field) => match field.data_type() {
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                Err(nested_list_error(dt))
+            }
+            _ => Ok(ColumnType::List(field)),
+        },
         DataType::Int32 | DataType::UInt32 => Ok(ColumnType::Int32),
         DataType::Decimal128(_, _) => Ok(ColumnType::Int32),
         DataType::Int8
@@ -464,6 +500,73 @@ pub(crate) fn timestamp_values(array: &ArrayRef) -> Result<Vec<Option<TimestampV
             dt
         ))),
     }
+}
+
+/// Values of a `Date32` or `Date64` array
+pub(crate) fn date_values(array: &ArrayRef) -> Result<Vec<Option<NaiveDate>>, CubeError> {
+    macro_rules! collect {
+        ($ARRAY_TYPE:ident) => {{
+            let a = array.as_any().downcast_ref::<$ARRAY_TYPE>().unwrap();
+            (0..a.len())
+                .map(|i| {
+                    if a.is_null(i) {
+                        return Ok(None);
+                    }
+                    a.value_as_date(i).map(Some).ok_or_else(|| {
+                        CubeError::internal(format!("Date is out of range: {}", a.value(i)))
+                    })
+                })
+                .collect()
+        }};
+    }
+
+    match array.data_type() {
+        DataType::Date32 => collect!(Date32Array),
+        DataType::Date64 => collect!(Date64Array),
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as dates",
+            dt
+        ))),
+    }
+}
+
+/// Values of a `Decimal128` array
+pub(crate) fn decimal_values(array: &ArrayRef) -> Result<Vec<Option<Decimal128Value>>, CubeError> {
+    match array.data_type() {
+        DataType::Decimal128(_, scale) => {
+            let scale = Decimal128Value::scale_from_arrow(*scale)?;
+            let a = array.as_any().downcast_ref::<Decimal128Array>().unwrap();
+            Ok((0..a.len())
+                .map(|i| (!a.is_null(i)).then(|| Decimal128Value::new(a.value(i), scale)))
+                .collect())
+        }
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as decimals",
+            dt
+        ))),
+    }
+}
+
+/// `\x` followed by the bytes in hex, the Postgres `bytea` output format
+pub(crate) fn bytea_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+
+    let mut out = String::with_capacity(2 + bytes.len() * 2);
+    out.push_str("\\x");
+    for byte in bytes {
+        // Writing to a `String` cannot fail
+        let _ = write!(out, "{:02x}", byte);
+    }
+    out
+}
+
+/// There are no plans to support lists of lists; they are rejected everywhere a list is typed
+/// or serialized.
+pub(crate) fn nested_list_error(element_type: &DataType) -> CubeError {
+    CubeError::unsupported(format!(
+        "Nested lists are not supported: List of {}",
+        element_type
+    ))
 }
 
 /// Values of an interval array of any unit
@@ -805,23 +908,101 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn test_list_unsupported_element_type_is_error() -> Result<(), CubeError> {
-        use datafusion::arrow::datatypes::{Date32Type, Field};
+    /// A list column with one row holding all of `values`
+    fn list_of(values: ArrayRef) -> ArrayRef {
+        use datafusion::arrow::{buffer::OffsetBuffer, datatypes::Field};
         use std::sync::Arc;
 
-        let list: ArrayRef = Arc::new(ListArray::from_iter_primitive::<Date32Type, _, _>(vec![
-            Some(vec![Some(1), None]),
-        ]));
-        let schema = Arc::new(Schema::new(vec![Field::new(
-            "dates",
-            list.data_type().clone(),
-            true,
-        )]));
-        let batch = RecordBatch::try_new(schema.clone(), vec![list])?;
-        let frame = batches_to_dataframe(&schema, vec![batch])?;
+        Arc::new(ListArray::new(
+            Arc::new(Field::new("item", values.data_type().clone(), true)),
+            OffsetBuffer::from_lengths([values.len()]),
+            values,
+            None,
+        ))
+    }
 
-        let expected = "Unsupported list element type: Date32";
+    fn frame_of(columns: Vec<ArrayRef>) -> Result<DataFrame, CubeError> {
+        use datafusion::arrow::datatypes::Field;
+        use std::sync::Arc;
+
+        let schema = Arc::new(Schema::new(
+            columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| Field::new(format!("c{}", i), c.data_type().clone(), true))
+                .collect::<Vec<_>>(),
+        ));
+        let batch = RecordBatch::try_new(schema.clone(), columns)?;
+        batches_to_dataframe(&schema, vec![batch])
+    }
+
+    #[test]
+    fn test_list_of_dates_decimals_nulls_and_binary() -> Result<(), CubeError> {
+        use datafusion::arrow::array::{Decimal128Builder, NullArray};
+        use std::sync::Arc;
+
+        let mut decimal =
+            Decimal128Builder::with_capacity(2).with_data_type(DataType::Decimal128(38, 10));
+        decimal.append_value(105_000_000_000);
+        decimal.append_null();
+
+        // `half` is not a direct dependency
+        let f16_value = <datafusion::arrow::datatypes::Float16Type as datafusion::arrow::datatypes::ArrowPrimitiveType>::Native::from_f32(1.5);
+        let frame = frame_of(vec![
+            list_of(Arc::new(Date32Array::from(vec![Some(20778), None]))),
+            list_of(Arc::new(Date64Array::from(vec![Some(1795219200000), None]))),
+            list_of(Arc::new(decimal.finish())),
+            list_of(Arc::new(NullArray::new(2))),
+            list_of(Arc::new(LargeStringArray::from(vec![Some("a"), None]))),
+            list_of(Arc::new(Float16Array::from(vec![Some(f16_value), None]))),
+            list_of(Arc::new(BinaryArray::from(vec![Some(&b"hi"[..]), None]))),
+        ])?;
+
+        assert_eq!(
+            serde_json::to_value(frame.get_rows())?,
+            serde_json::json!([{ "values": [
+                "{2026-11-21,NULL}",
+                "{2026-11-21,NULL}",
+                "{10.5000000000,NULL}",
+                "{NULL,NULL}",
+                "{a,NULL}",
+                "{1.5,NULL}",
+                "{\\x6869,NULL}",
+            ]}])
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_nested_list_is_error() -> Result<(), CubeError> {
+        use std::sync::Arc;
+
+        let nested = list_of(list_of(Arc::new(Int64Array::from(vec![1, 2]))));
+        let expected = "Nested lists are not supported: List of ";
+
+        // The column type is refused before any row is read
+        let err = frame_of(vec![nested.clone()]).unwrap_err();
+        assert!(err.message.starts_with(expected), "{}", err.message);
+
+        let list = nested.as_any().downcast_ref::<ListArray>().unwrap();
+        let err = ListValue::new(list.value(0)).try_to_string().unwrap_err();
+        assert!(err.message.starts_with(expected), "{}", err.message);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_unsupported_element_type_is_error() -> Result<(), CubeError> {
+        use datafusion::arrow::array::Time32SecondArray;
+        use std::sync::Arc;
+
+        let frame = frame_of(vec![list_of(Arc::new(Time32SecondArray::from(vec![
+            Some(1),
+            None,
+        ])))])?;
+
+        let expected = "Unsupported list element type: Time32";
         let err = serde_json::to_string(frame.get_rows()).unwrap_err();
         assert!(err.to_string().contains(expected), "{}", err);
         let err = frame.print().unwrap_err();

@@ -1,3 +1,4 @@
+use crate::sql::dataframe::nested_list_error;
 use datafusion::arrow::datatypes::DataType;
 use pg_srv::{protocol, PgTypeId, ProtocolError};
 
@@ -35,7 +36,16 @@ pub fn df_type_to_pg_tid(dt: &DataType) -> Result<PgTypeId, ProtocolError> {
             DataType::Float32 => Ok(PgTypeId::ARRAYFLOAT4),
             DataType::Float64 => Ok(PgTypeId::ARRAYFLOAT8),
             DataType::Binary => Ok(PgTypeId::ARRAYBYTEA),
-            DataType::Utf8 => Ok(PgTypeId::ARRAYTEXT),
+            DataType::Utf8 | DataType::LargeUtf8 | DataType::Null => Ok(PgTypeId::ARRAYTEXT),
+            DataType::Date32 | DataType::Date64 => Ok(PgTypeId::ARRAYDATE),
+            DataType::Decimal128(_, _) => Ok(PgTypeId::ARRAYNUMERIC),
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                Err(protocol::ErrorResponse::error(
+                    protocol::ErrorCode::FeatureNotSupported,
+                    nested_list_error(dt).message,
+                )
+                .into())
+            }
             DataType::Timestamp(_, None) => Ok(PgTypeId::ARRAYTIMESTAMP),
             DataType::Timestamp(_, Some(_)) => Ok(PgTypeId::ARRAYTIMESTAMPTZ),
             DataType::Interval(_) => Ok(PgTypeId::ARRAYINTERVAL),

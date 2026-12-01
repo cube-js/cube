@@ -328,7 +328,7 @@ mod tests {
         use datafusion::arrow::{
             array::Decimal128Builder,
             datatypes::{
-                Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType,
+                Date32Type, Field, Int64Type, IntervalDayTimeType, IntervalMonthDayNanoType,
                 IntervalYearMonthType, TimestampMillisecondType,
             },
         };
@@ -397,6 +397,10 @@ mod tests {
                     None,
                 ]),
             ),
+            Arc::new(ListArray::from_iter_primitive::<Date32Type, _, _>(vec![
+                Some(vec![Some(8541), None]),
+                None,
+            ])),
             Arc::new(datafusion::arrow::array::NullArray::new(2)),
         ];
         // Edge values of the types `ArrowColumn` formats by hand rather than through
@@ -471,18 +475,24 @@ mod tests {
     }
 
     #[test]
-    fn test_arrow_column_list_unsupported_element_type_is_error() {
-        use datafusion::arrow::datatypes::Date32Type;
+    fn test_arrow_column_nested_list_is_error() {
+        use datafusion::arrow::{
+            buffer::OffsetBuffer,
+            datatypes::{Field, Int64Type},
+        };
+        use std::sync::Arc;
 
-        let list: ArrayRef =
-            std::sync::Arc::new(ListArray::from_iter_primitive::<Date32Type, _, _>(vec![
-                Some(vec![Some(1), None]),
-            ]));
+        let inner = ListArray::from_iter_primitive::<Int64Type, _, _>(vec![Some(vec![Some(1)])]);
+        let nested: ArrayRef = Arc::new(ListArray::new(
+            Arc::new(Field::new("item", inner.data_type().clone(), true)),
+            OffsetBuffer::from_lengths([1]),
+            Arc::new(inner),
+            None,
+        ));
 
-        let err = serde_json::to_string(&ArrowColumn(&list)).unwrap_err();
+        let err = serde_json::to_string(&ArrowColumn(&nested)).unwrap_err();
         assert!(
-            err.to_string()
-                .contains("Unsupported list element type: Date32"),
+            err.to_string().contains("Nested lists are not supported"),
             "{}",
             err
         );

@@ -60,7 +60,12 @@ impl ColumnType {
             ColumnType::List(field) => match field.data_type() {
                 DataType::Binary => PgTypeId::ARRAYBYTEA,
                 DataType::Boolean => PgTypeId::ARRAYBOOL,
-                DataType::Utf8 => PgTypeId::ARRAYTEXT,
+                DataType::Utf8 | DataType::LargeUtf8 | DataType::Null => PgTypeId::ARRAYTEXT,
+                DataType::Int8 | DataType::UInt8 => PgTypeId::ARRAYINT2,
+                DataType::Float16 | DataType::Float32 => PgTypeId::ARRAYFLOAT4,
+                DataType::Float64 => PgTypeId::ARRAYFLOAT8,
+                DataType::Date32 | DataType::Date64 => PgTypeId::ARRAYDATE,
+                DataType::Decimal128(_, _) => PgTypeId::ARRAYNUMERIC,
                 DataType::Int16 => PgTypeId::ARRAYINT2,
                 DataType::Int32 => PgTypeId::ARRAYINT4,
                 DataType::Int64 => PgTypeId::ARRAYINT8,

@@ -1,6 +1,9 @@
 use crate::{
     sql::{
-        dataframe::{interval_values, timestamp_values, Decimal128Value, ListValue},
+        dataframe::{
+            bytea_hex, date_values, decimal_values, interval_values, nested_list_error,
+            timestamp_values, Decimal128Value, ListValue,
+        },
         df_type_to_pg_tid,
         postgres::extended::ResultFormat,
     },
@@ -9,8 +12,9 @@ use crate::{
 use bytes::{BufMut, BytesMut};
 use datafusion::arrow::{
     array::{
-        Array, BooleanArray, Float16Array, Float32Array, Float64Array, Int16Array, Int32Array,
-        Int64Array, Int8Array, StringArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
+        Array, BinaryArray, BooleanArray, Float16Array, Float32Array, Float64Array, Int16Array,
+        Int32Array, Int64Array, Int8Array, LargeStringArray, StringArray, UInt16Array, UInt32Array,
+        UInt64Array, UInt8Array,
     },
     datatypes::DataType,
 };
@@ -53,6 +57,16 @@ fn list_error(err: CubeError) -> ProtocolError {
     ErrorResponse::error(ErrorCode::InternalError, err.message).into()
 }
 
+/// Type of a list's elements, including the ones that are not supported as a column of their own
+fn list_element_pg_tid(dt: &DataType) -> Result<PgTypeId, ProtocolError> {
+    match dt {
+        DataType::Int8 | DataType::UInt8 => Ok(PgTypeId::INT2),
+        DataType::Float16 => Ok(PgTypeId::FLOAT4),
+        DataType::Binary => Ok(PgTypeId::BYTEA),
+        dt => df_type_to_pg_tid(dt),
+    }
+}
+
 impl ToProtocolValue for ListValue {
     fn to_text(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
         let mut values: Vec<String> = Vec::with_capacity(self.v.len());
@@ -87,6 +101,41 @@ impl ToProtocolValue for ListValue {
             DataType::UInt64 => write_native_array_to_buffer!(self.v, values, UInt64Array),
             DataType::Boolean => write_native_array_to_buffer!(self.v, values, BooleanArray),
             DataType::Utf8 => write_native_array_to_buffer!(self.v, values, StringArray),
+            DataType::LargeUtf8 => {
+                write_native_array_to_buffer!(self.v, values, LargeStringArray)
+            }
+            DataType::Date32 | DataType::Date64 => {
+                for value in date_values(&self.v).map_err(list_error)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Decimal128(_, _) => {
+                for value in decimal_values(&self.v).map_err(list_error)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Binary => {
+                let arr = self.v.as_any().downcast_ref::<BinaryArray>().unwrap();
+                for i in 0..arr.len() {
+                    values.push(if arr.is_null(i) {
+                        "NULL".to_string()
+                    } else {
+                        // Quoted with the backslash escaped, like Postgres prints bytea[]
+                        format!("\"\\{}\"", bytea_hex(arr.value(i)))
+                    });
+                }
+            }
+            // Not `is_null`: a null array has no validity buffer to ask
+            DataType::Null => values.resize(self.v.len(), "NULL".to_string()),
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                return Err(list_error(nested_list_error(dt)))
+            }
             DataType::Timestamp(_, _) => {
                 let mut element = BytesMut::new();
                 for value in timestamp_values(&self.v).map_err(list_error)? {
@@ -137,8 +186,13 @@ impl ToProtocolValue for ListValue {
         // dimensions
         column_data.put_i32(1);
         // has_nulls
-        column_data.put_i32((self.v.null_count() > 0) as i32);
-        column_data.put_u32(df_type_to_pg_tid(self.v.data_type())? as u32);
+        let has_nulls = match self.v.data_type() {
+            // A null array has no validity buffer, so its `null_count` is 0
+            DataType::Null => !self.v.is_empty(),
+            _ => self.v.null_count() > 0,
+        };
+        column_data.put_i32(has_nulls as i32);
+        column_data.put_u32(list_element_pg_tid(self.v.data_type())? as u32);
         column_data.put_u32(self.v.len() as u32);
 
         // row2 from the comment
@@ -160,7 +214,51 @@ impl ToProtocolValue for ListValue {
         }
 
         match self.v.data_type() {
-            // DataType::Float16 => write_native_array_as_binary!(self, Float16Array, f32),
+            DataType::Float16 => {
+                let arr = self.v.as_any().downcast_ref::<Float16Array>().unwrap();
+                for i in 0..arr.len() {
+                    (!arr.is_null(i))
+                        .then(|| f32::from(arr.value(i)))
+                        .to_binary(&mut column_data)?
+                }
+            }
+            DataType::LargeUtf8 => {
+                let arr = self.v.as_any().downcast_ref::<LargeStringArray>().unwrap();
+                for i in 0..arr.len() {
+                    (!arr.is_null(i))
+                        .then(|| arr.value(i).to_string())
+                        .to_binary(&mut column_data)?
+                }
+            }
+            DataType::Date32 | DataType::Date64 => {
+                for value in date_values(&self.v).map_err(list_error)? {
+                    value.to_binary(&mut column_data)?
+                }
+            }
+            DataType::Decimal128(_, _) => {
+                for value in decimal_values(&self.v).map_err(list_error)? {
+                    value.to_binary(&mut column_data)?
+                }
+            }
+            DataType::Binary => {
+                let arr = self.v.as_any().downcast_ref::<BinaryArray>().unwrap();
+                for i in 0..arr.len() {
+                    if arr.is_null(i) {
+                        column_data.put_i32(-1);
+                    } else {
+                        column_data.put_i32(arr.value(i).len() as i32);
+                        column_data.extend_from_slice(arr.value(i));
+                    }
+                }
+            }
+            DataType::Null => {
+                for _ in 0..self.v.len() {
+                    column_data.put_i32(-1);
+                }
+            }
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                return Err(list_error(nested_list_error(dt)))
+            }
             DataType::Float32 => write_native_array_as_binary!(self.v, Float32Array, f32),
             DataType::Float64 => write_native_array_as_binary!(self.v, Float64Array, f64),
             // PG doesnt support i8, casting to i16
@@ -484,6 +582,142 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    #[test]
+    fn test_list_of_dates_decimals_nulls_and_binary() -> Result<(), ConnectionError> {
+        use datafusion::arrow::{
+            array::{
+                BinaryArray, Date32Array, Decimal128Builder, Float16Array, LargeStringArray,
+                NullArray,
+            },
+            datatypes::DataType,
+        };
+
+        fn text(values: ArrayRef) -> Result<String, ConnectionError> {
+            let mut buf = BytesMut::new();
+            ListValue::new(values).to_text(&mut buf)?;
+            Ok(String::from_utf8_lossy(&buf[4..]).to_string())
+        }
+        fn binary(values: ArrayRef) -> Result<Vec<u8>, ConnectionError> {
+            let mut buf = BytesMut::new();
+            ListValue::new(values).to_binary(&mut buf)?;
+            Ok(buf.to_vec())
+        }
+        // length, dimensions, has nulls, element oid, elements, lower bound
+        fn header(len: u8, has_nulls: u8, oid: [u8; 2], elements: u8) -> Vec<u8> {
+            vec![
+                0, 0, 0, len, 0, 0, 0, 1, 0, 0, 0, has_nulls, 0, 0, oid[0], oid[1], 0, 0, 0,
+                elements, 0, 0, 0, 1,
+            ]
+        }
+        const NULL: [u8; 4] = [255, 255, 255, 255];
+
+        let dates: ArrayRef = Arc::new(Date32Array::from(vec![Some(10958), None]));
+        assert_eq!(text(dates.clone())?, "{2000-01-02,NULL}");
+        assert_eq!(
+            binary(dates)?,
+            // date oid (1082), 1 day since 2000-01-01
+            [
+                header(32, 1, [4, 58], 2),
+                vec![0, 0, 0, 4, 0, 0, 0, 1],
+                NULL.to_vec()
+            ]
+            .concat()
+        );
+
+        let mut decimals =
+            Decimal128Builder::with_capacity(2).with_data_type(DataType::Decimal128(10, 5));
+        decimals.append_value(1);
+        decimals.append_null();
+        let decimals: ArrayRef = Arc::new(decimals.finish());
+        assert_eq!(text(decimals.clone())?, "{0.00001,NULL}");
+        assert_eq!(
+            binary(decimals)?,
+            [
+                // numeric oid (1700), the same bytes as test_backend_writer_binary_numeric
+                header(38, 1, [6, 164], 2),
+                vec![0, 0, 0, 10, 0, 1, 255, 254, 0, 0, 0, 5, 3, 232],
+                NULL.to_vec()
+            ]
+            .concat()
+        );
+
+        let nulls: ArrayRef = Arc::new(NullArray::new(2));
+        assert_eq!(text(nulls.clone())?, "{NULL,NULL}");
+        assert_eq!(
+            binary(nulls)?,
+            // text oid (25)
+            [header(28, 1, [0, 25], 2), NULL.to_vec(), NULL.to_vec()].concat()
+        );
+
+        let strings: ArrayRef = Arc::new(LargeStringArray::from(vec![Some("ab"), None]));
+        assert_eq!(text(strings.clone())?, "{ab,null}");
+        assert_eq!(
+            binary(strings)?,
+            [
+                header(30, 1, [0, 25], 2),
+                vec![0, 0, 0, 2, 97, 98],
+                NULL.to_vec()
+            ]
+            .concat()
+        );
+
+        // `half` is not a direct dependency
+        let f16_value = <datafusion::arrow::datatypes::Float16Type as datafusion::arrow::datatypes::ArrowPrimitiveType>::Native::from_f32(1.5);
+        let floats: ArrayRef = Arc::new(Float16Array::from(vec![f16_value]));
+        assert_eq!(text(floats.clone())?, "{1.5}");
+        assert_eq!(
+            binary(floats)?,
+            // float4 oid (700)
+            [header(28, 0, [2, 188], 1), vec![0, 0, 0, 4, 63, 192, 0, 0]].concat()
+        );
+
+        let bytes: ArrayRef = Arc::new(BinaryArray::from(vec![Some(&b"hi"[..]), None]));
+        assert_eq!(text(bytes.clone())?, r#"{"\\x6869",NULL}"#);
+        assert_eq!(
+            binary(bytes)?,
+            // bytea oid (17)
+            [
+                header(30, 1, [0, 17], 2),
+                vec![0, 0, 0, 2, 104, 105],
+                NULL.to_vec()
+            ]
+            .concat()
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_nested_list_is_error() {
+        use crate::sql::df_type_to_pg_tid;
+        use datafusion::arrow::{
+            array::ListArray,
+            datatypes::{DataType, Field, Int64Type},
+        };
+
+        let inner: ArrayRef = Arc::new(ListArray::from_iter_primitive::<Int64Type, _, _>(vec![
+            Some(vec![Some(1)]),
+        ]));
+        let expected = "Nested lists are not supported";
+
+        let err = ListValue::new(inner.clone())
+            .to_text(&mut BytesMut::new())
+            .unwrap_err();
+        assert!(err.to_string().contains(expected), "{}", err);
+        let err = ListValue::new(inner.clone())
+            .to_binary(&mut BytesMut::new())
+            .unwrap_err();
+        assert!(err.to_string().contains(expected), "{}", err);
+
+        let column = DataType::List(Arc::new(Field::new(
+            "item",
+            inner.data_type().clone(),
+            true,
+        )));
+        let err = df_type_to_pg_tid(&column).unwrap_err();
+        assert!(err.to_string().contains(expected), "{}", err);
     }
 
     #[tokio::test]
