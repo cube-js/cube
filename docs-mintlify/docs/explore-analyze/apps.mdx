@@ -28,12 +28,20 @@ Open a workbook and switch to the **Builder** tab. If the workbook has no
 dashboard yet, Cube asks **What do you want to build?** Pick **App** to start an
 app, or **Dashboard** for a standard dashboard.
 
-To turn an existing dashboard into an app, click **Convert to app** in the
-toolbar and confirm. The app starts from your first report.
+To turn an existing dashboard into an app, click the **Design** button (the
+brush icon) in the builder's toolbar. Under **Type**, choose **App** and
+confirm. The agent builds the app from all your reports.
 
-To go back to a standard dashboard, click **Convert to dashboard** in the app
-editor's toolbar. Cube keeps both the dashboard's widgets and the app in the
-draft, so converting either way restores what you had.
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/design-panel-type.png"
+    alt="Dashboard builder with the Design panel open from the brush icon in the toolbar, showing the App and Dashboard tiles under Type"
+  />
+</Frame>
+
+To go back to a standard dashboard, choose **Dashboard** under **Type** in the
+app editor's **Design** panel. Cube keeps both the dashboard's widgets and the
+app in the draft, so converting either way restores what you had.
 
 ## Build the app with the agent
 
@@ -66,6 +74,13 @@ tooltips. The charts are line, area, bar
 (grouped, stacked, 100% stacked, or horizontal), donut, combo, scatter, heatmap,
 and funnel charts. The agent then runs the app and fixes the errors that it
 finds. Continue prompting the agent to adjust the layout, behavior, or styling.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/build-with-agent.png"
+    alt="App editor in Preview mode with the agent chat on the right: a prompt to add a date range picker, the agent reply, and the app with Order date, Status, and State filters above an Orders KPI card"
+  />
+</Frame>
 
 To let viewers filter the app by date, ask the agent for a date range picker,
 for example "add a date range picker that filters all reports". Viewers pick a
@@ -134,6 +149,13 @@ Apps have two map components:
   country.
 - `PointMap` draws one point per row at its latitude and longitude, for example
   stores sized by their orders.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/region-map.png"
+    alt="App card with a RegionMap of US states shaded by orders, states with no orders hatched, and a legend from 0 to 1.6K"
+  />
+</Frame>
 
 Ask the agent for a map or a globe, for example "show revenue by country on a
 globe", or use the components in the app's code:
@@ -239,6 +261,13 @@ A slide deck shows one slide at a time in a 16:9 frame. Under the slide, the
 deck shows the slide number, a dot for each slide, and arrow buttons. Click a dot
 to go to its slide.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/slide-deck.png"
+    alt="App slide deck in the editor showing a line chart slide, with the arrow buttons, 3 / 5, a dot for each slide, and the Full screen button under it"
+  />
+</Frame>
+
 To move between slides with the keyboard, click the app first, then press:
 
 - **→**, **Page Down**, or **Space** for the next slide.
@@ -274,6 +303,13 @@ unsaved changes:
   the new version is ready, the preview shows the previous one, dimmed.
 - Click **Discard** to drop your unsaved changes.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/code-mode.png"
+    alt="App editor in Code mode with Files listing App.js marked Entry and config.js with unsaved changes, the code editor, and 1 unsaved file, Discard, and Run in the toolbar"
+  />
+</Frame>
+
 Click **Undo** and **Redo** in the header to step back and forward through the
 app's changes, or press ⌘Z and ⌘⇧Z in **Preview** (Ctrl+Z and Ctrl+Shift+Z on
 Windows and Linux). Each **Run** is one step. Each agent turn is one step too,
@@ -299,6 +335,13 @@ text into the app's code and reloads the app. Each saved edit is one **Undo**
 step. While you're typing in a title or a caption, ⌘Z or Ctrl+Z undoes your
 typing instead.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/edit-text-in-preview.png"
+    alt="App editor in Preview mode with a dashed outline around the app's subtitle under the pointer"
+  />
+</Frame>
+
 When you point at text you can edit, it gets a dashed outline. You can't edit
 this way:
 
@@ -318,6 +361,13 @@ shows how many, for example **2 reports not used**. Click it to see the list.
 To have the agent add them, click **Add in chat**. Cube opens the agent chat
 and adds the reports, with their IDs, to the message box. Review the message,
 then send it.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/reports-not-used.png"
+    alt="App editor toolbar with 1 report not used open, listing the Orders by status report and the Add in chat button"
+  />
+</Frame>
 
 The list leaves out reports that an app can't read: reports from
 [Source SQL tabs][ref-source-sql-tabs], reports with no query yet, and
@@ -350,6 +400,13 @@ To have the agent fix the problems, click **Fix in chat**. Cube opens the agent
 chat and adds the problems, with their files and lines, to the message box.
 Review the message, then send it.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/problems-panel.png"
+    alt="App editor in Code mode with 1 error in the toolbar, an error mark on config.js in Files, and the Problems tab listing a ReferenceError at config.js:32 next to the Fix in chat and copy buttons"
+  />
+</Frame>
+
 If the app starts without errors but shows nothing, the preview shows **The app
 rendered nothing**. Click **Open code** to see the code and the **Problems**
 panel. Make sure that the entry file renders the app into the page.
@@ -370,6 +427,13 @@ the version you published, and Cube runs these reports for each viewer. Viewers
 cannot open the app's code. The app follows the viewer's light or dark theme and
 locale.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/published-app.png"
+    alt="Published app with Edit, Share, and Download in the toolbar, showing its filters, an Orders KPI card, and an Orders over time chart"
+  />
+</Frame>
+
 Apps use your account's [app theme][ref-app-theme] for colors and fonts, and the
 account's [default chart palette][ref-default-palette] for charts, so they match
 your brand without code changes. New apps also show the theme's logo.
@@ -382,6 +446,13 @@ app, not only the part that fits on the screen. The app's **Download settings**
 dialog has no **Layout** row: apps don't offer a print version. You need the
 **Download data** permission, and the button is hidden when an admin turns off
 the [data download controls][ref-data-downloads].
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/download-settings.png"
+    alt="Download settings dialog of a published app with the PNG and PDF formats and the Control values options, and no Layout row"
+  />
+</Frame>
 
 [Refreshes, dashboard deliveries, and alerts][ref-scheduled-refreshes] work
 for apps the same way as for dashboards. They run the reports of the published
