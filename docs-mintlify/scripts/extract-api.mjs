@@ -252,6 +252,18 @@ const EXCLUDE_OPERATIONS = new Set([
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
+  // Email: refused unless the tenant has the useAgentSendEmailTool flag. Remove once it ships.
+  'POST /api/v1/email',
+  // Named Databricks Metric View publication targets: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
+  'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
+  // Snowflake Semantic View run listing and cancellation: the sync requires preview
+  // enablement. Remove once it ships.
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls',
+  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}',
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs',
+  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,
@@ -400,7 +412,25 @@ const DROPPED_PROPS = {
   DashboardConfig: ['parameters'],
   Workbook: ['parameters'],
   UserSettingsInput: ['notificationEmail'],
+  // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
+  EmbedDashboardBySlugResponse: ['kind'],
+  // Named Databricks Metric View publication targets and promotion are preview.
+  DatabricksMetricViewIntegrationResponse: ['targetName'],
+  DatabricksMetricViewIntegrationWithBuildsResponse: ['targetName'],
+  DatabricksMetricViewPublicationPreviewInput: ['target', 'targetNamePrefix'],
+  DatabricksMetricViewSyncRunResponse: ['targetName', 'promotedFromRunId', 'runtime', 'sourceSha256'],
+  DatabricksMetricViewSyncStartResponse: ['targetName'],
+  StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
+  // Snowflake Semantic View run records come with run listing and cancellation, which are preview.
+  SnowflakeSemanticViewSyncStatusResponse: ['run'],
 };
+// Query and path parameters of preview features, by path fragment. Remove once they ship.
+const DROPPED_PARAMS = [
+  // Named Databricks Metric View publication targets.
+  { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
+];
+// Enum values of flag-gated features. Email permissions need the useAgentSendEmailTool flag.
+const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMembers']);
 {
   const sch = src.components.schemas;
   const dropProps = (name, props) => {
@@ -413,9 +443,37 @@ const DROPPED_PROPS = {
     if (Array.isArray(def.required)) def.required = def.required.filter((r) => !props.includes(r));
   };
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
-  for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput']) {
+  for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
   }
+  for (const name of Object.keys(sch)) {
+    if (name.startsWith('SnowflakeSemanticViewSyncRun')) delete sch[name];
+  }
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    let dropped = 0;
+    for (const [key, ops] of Object.entries(src.paths)) {
+      if (!key.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (!Array.isArray(ops[m]?.parameters)) continue;
+        const before = ops[m].parameters.length;
+        ops[m].parameters = ops[m].parameters.filter((param) => param.name !== name);
+        dropped += before - ops[m].parameters.length;
+      }
+    }
+    if (!dropped) {
+      console.error(`Aborting: DROPPED_PARAMS ${name} under ${pathIncludes} matched nothing (renamed upstream?)`);
+      process.exit(1);
+    }
+  }
+  const dropEnumValues = (node) => {
+    if (Array.isArray(node)) {
+      node.forEach(dropEnumValues);
+    } else if (node && typeof node === 'object') {
+      if (Array.isArray(node.enum)) node.enum = node.enum.filter((v) => !DROPPED_ENUM_VALUES.has(v));
+      Object.values(node).forEach(dropEnumValues);
+    }
+  };
+  dropEnumValues(src);
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
   }
@@ -429,7 +487,13 @@ const DROPPED_PROPS = {
   const stripProse = (text) =>
     text
       .replace(/\s*`starterProject: demo` starts it on the sample e-commerce project instead, connected\s+and\s+ready\./, '')
-      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field');
+      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field')
+      .replace(/\s*Pass\s+`target`\s+to\s+create\s+or\s+update\s+another\s+named\s+publication\s+target[^.]*\./, '')
+      .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
+      .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
+      .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
+      .replace(/,\s+and\s+a\s+cancelled\s+(pull|push)\s+reads\s+FAILED:\s+`run\.status`\s+tells\s+them\s+apart\.\s+A\s+404/, '; a 404')
+      .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);

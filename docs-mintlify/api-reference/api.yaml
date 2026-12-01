@@ -571,6 +571,18 @@ paths:
                 maxItems: 100
               - type: 'null'
         - in: query
+          name: dashboardPublicId
+          schema:
+            description: >-
+              Public ids of the published dashboards the threads were started on, as in the
+              dashboard's URL. Repeat the parameter to match any of several values, up to 100.
+            oneOf:
+              - items:
+                  type: string
+                type: array
+                maxItems: 100
+              - type: 'null'
+        - in: query
           name: agentId
           schema:
             description: >-
@@ -6504,12 +6516,11 @@ paths:
           (`resultLocation`/`sheetId`/`sheetName`/`anchorCell`/`endResultCell`/`host`), its opaque
           `reportId`/`placementId`, the owning `deploymentId`, the placement's
           `placedAt`/`refreshedAt` timestamps, and the exploration's `owner` — including their email
-          address, so the recipient can ask for access. `owner` is `null` for an embed-partition
-          exploration whose owning user record no longer exists — embed report ownership carries no
-          foreign key, so the row can outlive its owner; a main-workspace exploration's owner always
-          exists, since deleting the owner cascades to delete the report. `reportName` is `null` on
-          a denied entry — the name is withheld along with the exploration — and reading the report
-          itself still answers `403`.
+          address, so the recipient can ask for access. `owner` is `null` when the exploration's
+          owning user no longer exists, in the main workspace and in embed partitions alike:
+          deleting a user keeps the explorations they wrote. `reportName` is `null` on a denied
+          entry — the name is withheld along with the exploration — and reading the report itself
+          still answers `403`.
 
 
           Results are returned in pages using cursor-based pagination: pass `first` to set the page
@@ -9281,6 +9292,21 @@ components:
         - max
         - geo
       type: string
+    ChatHistoryDashboard:
+      properties:
+        publicId:
+          description: The dashboard's public id, as in its URL.
+          type: string
+        title:
+          description: >-
+            The dashboard's current title; null when it has none, or no longer exists in the
+            deployment.
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - publicId
+      type: object
     ChatHistoryQuery:
       properties:
         columns:
@@ -9435,6 +9461,13 @@ components:
           type: string
         createdAt:
           type: string
+        dashboard:
+          description: >-
+            The published or embedded dashboard the thread was started on; null for other threads,
+            and for threads started before this was recorded.
+          oneOf:
+            - $ref: '#/components/schemas/ChatHistoryDashboard'
+            - type: 'null'
         initialContext:
           description: The surface inside the app the thread began on; null when it was not recorded.
           oneOf:
@@ -12398,7 +12431,7 @@ components:
         outcome:
           $ref: '#/components/schemas/DatabricksMetricViewPublicationViewResultOutcome'
           description: >-
-            'partial' means the view published without measures it cannot represent; read
+            'partial' means the view published without members it cannot represent; read
             withheldMembers for which.
         source:
           oneOf:
@@ -12406,8 +12439,8 @@ components:
             - type: 'null'
         withheldMembers:
           description: >-
-            Measures this view could not publish, each named with the cube it comes from. A view
-            with entries here is queryable but incomplete.
+            Members this view could not publish, each named with the cube it comes from. A view with
+            entries here is queryable but incomplete.
           items:
             $ref: '#/components/schemas/DatabricksMetricViewPublicationWithheldMember'
           type: array
@@ -12507,10 +12540,10 @@ components:
             - type: 'null'
         incompleteViewCount:
           description: >-
-            How many published views are missing measures the conversion could not represent. A run
+            How many published views are missing members the conversion could not represent. A run
             reports COMPLETED with this above zero, because every view published — so automation
             that treats COMPLETED as "fully published" should assert this is 0. Read
-            views[].withheldMembers for which measures, and why.
+            views[].withheldMembers for which members, and why.
           minimum: 0
           type: integer
         integrationPublicId:
@@ -12657,7 +12690,7 @@ components:
             - type: 'null'
         withheldMembers:
           description: >-
-            Measures this view published without, as 'cube.member'. Non-empty means the Metric View
+            Members this view published without, as 'cube.member'. Non-empty means the Metric View
             is queryable but incomplete.
           items:
             type: string
@@ -16732,9 +16765,13 @@ components:
             - format: date-time
               type: string
         user:
-          $ref: '#/components/schemas/ResourceOwner'
+          oneOf:
+            - $ref: '#/components/schemas/ResourceOwner'
+            - type: 'null'
         userId:
-          type: integer
+          oneOf:
+            - type: integer
+            - type: 'null'
         version:
           oneOf:
             - type: integer
@@ -16745,8 +16782,6 @@ components:
             - type: 'null'
       required:
         - publicId
-        - userId
-        - user
         - name
         - refreshedByUser
         - id
