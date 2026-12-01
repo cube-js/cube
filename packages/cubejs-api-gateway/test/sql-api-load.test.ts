@@ -41,8 +41,13 @@ class FreshnessAdapterApiMock extends AdapterApiMock {
   }
 }
 
-function createGateway(adapterApi: any) {
-  return new ApiGateway('secret', compilerApi, async () => adapterApi, testLogger, {
+type GatewayOptions = {
+  compilerApiFactory?: any,
+  logger?: any,
+};
+
+function createGateway(adapterApi: any, { compilerApiFactory = compilerApi, logger = testLogger }: GatewayOptions = {}) {
+  return new ApiGateway('secret', compilerApiFactory, async () => adapterApi, logger, {
     standalone: true,
     dataSourceStorage: new DataSourceStorageMock(),
     basePath: '/cubejs-api',
@@ -55,8 +60,9 @@ async function sqlApiLoad(
   sqlQuery?: [string, any[]],
   signedWithPlaygroundAuthSecret = false,
   request: Record<string, any> = {},
+  gatewayOptions: GatewayOptions = {},
 ) {
-  const apiGateway = createGateway(adapterApi);
+  const apiGateway = createGateway(adapterApi, gatewayOptions);
 
   let response: any;
 
@@ -256,6 +262,99 @@ describe('sqlApiLoad over Cube Store pre-aggregations', () => {
     const [executed] = adapterApi.executedQueries;
     expect(executed.external).toBeFalsy();
     expect(executed.preAggregations).toBeUndefined();
+  });
+});
+
+// Query History records the pre-aggregations of a request from its one
+// `Load Request SQL` event, so the event has to name every rollup the executed
+// query reads, not only those of the cube query the gateway compiled
+describe('sqlApiLoad logs the pre-aggregations it executes with', () => {
+  const COMPILED_PRE_AGGREGATION = {
+    tableName: 'dev_pre_aggregations.orders_main',
+    external: true,
+  };
+
+  const OTHER_PRE_AGGREGATION = {
+    tableName: 'dev_pre_aggregations.logs_main',
+    external: true,
+  };
+
+  async function load(
+    sqlQuery: [string, any[]] | undefined,
+    request: Record<string, any>,
+    compiledPreAggregations: any[] = [COMPILED_PRE_AGGREGATION],
+  ) {
+    const compiled = {
+      sql: ['SELECT * FROM test', []],
+      aliasNameToMember: { foo__bar: 'Foo.bar' },
+      order: [],
+      dataSource: 'default',
+      preAggregations: compiledPreAggregations,
+    };
+    const compiledBefore = JSON.parse(JSON.stringify(compiled));
+    const logger = jest.fn();
+    const adapterApi = new FreshnessAdapterApiMock();
+    const compilerApiFactory = jest.fn().mockImplementation(async () => ({
+      ...(await compilerApi()),
+      // The same object every time, as the SQL cache shares it between requests
+      getSql: async () => compiled,
+    }));
+
+    await sqlApiLoad(adapterApi, sqlQuery, false, request, { compilerApiFactory, logger });
+
+    expect(compiled).toEqual(compiledBefore);
+    expect(adapterApi.executedQueries).toHaveLength(1);
+
+    const logged = logger.mock.calls
+      .filter(([type]) => type === 'Load Request SQL')
+      .map(([, event]) => event.sqlQuery.preAggregations);
+    expect(logged).toHaveLength(1);
+
+    return { logged: logged[0], executed: adapterApi.executedQueries[0].preAggregations };
+  }
+
+  test('a Cube Store pushdown over several cube queries logs every rollup', async () => {
+    const { logged, executed } = await load(
+      ['SELECT * FROM dev_pre_aggregations.orders_main JOIN dev_pre_aggregations.logs_main', []],
+      { external: true, preAggregations: [OTHER_PRE_AGGREGATION, COMPILED_PRE_AGGREGATION] },
+    );
+
+    expect(executed).toEqual([COMPILED_PRE_AGGREGATION, OTHER_PRE_AGGREGATION]);
+    expect(logged).toEqual(executed);
+  });
+
+  // Read over two periods, the rollup is read whole: the log names it that way too
+  test('a Cube Store pushdown logs a rollup read over several periods once', async () => {
+    const forPeriod = (from: string, to: string) => ({
+      ...COMPILED_PRE_AGGREGATION,
+      matchedTimeDimensionDateRange: [from, to],
+    });
+    const { logged, executed } = await load(
+      ['SELECT * FROM dev_pre_aggregations.orders_main', []],
+      { external: true, preAggregations: [forPeriod('2024-02-01', '2024-02-29')] },
+      [forPeriod('2024-01-01', '2024-01-31')],
+    );
+
+    expect(executed).toEqual([COMPILED_PRE_AGGREGATION]);
+    expect(logged).toEqual(executed);
+  });
+
+  test('a source database pushdown logs the rollups it executes with', async () => {
+    const { logged, executed } = await load(
+      ['SELECT 1', []],
+      { preAggregations: [OTHER_PRE_AGGREGATION] },
+    );
+
+    // Only a Cube Store pushdown takes the request's rollups on
+    expect(executed).toEqual([COMPILED_PRE_AGGREGATION]);
+    expect(logged).toEqual(executed);
+  });
+
+  test('a regular query logs its compiled rollups', async () => {
+    const { logged, executed } = await load(undefined, {});
+
+    expect(executed).toEqual([COMPILED_PRE_AGGREGATION]);
+    expect(logged).toEqual(executed);
   });
 });
 
