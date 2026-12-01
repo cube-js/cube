@@ -16,6 +16,7 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
+use crate::store::compaction::{splits_after_import, table_imports_pending};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -1072,7 +1073,11 @@ impl SchedulerImpl {
                 JobType::RepartitionChunk | JobType::RepartitionRange(_) => {
                     match job.get_row().row_reference() {
                         RowKey::Table(TableId::Chunks, c) => {
-                            let c = self.meta_store.get_chunk(*c).await?;
+                            let c = match self.meta_store.get_chunk(*c).await {
+                                Ok(c) => c,
+                                // Collected meanwhile: nothing left to re-slice from it.
+                                Err(_) => return Ok(()),
+                            };
                             let p = self
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
@@ -1080,12 +1085,19 @@ impl SchedulerImpl {
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
-                            self.schedule_repartition_if_needed(&p).await?
+                            self.schedule_repartition_if_needed(&p).await?;
+                            self.schedule_children_compaction_if_drained(&p).await?;
                         }
                         _ => panic!(
                             "Unexpected row reference: {:?}",
                             job.get_row().row_reference()
                         ),
+                    }
+                }
+                JobType::TableImportCSV(_) => {
+                    if let RowKey::Table(TableId::Tables, table_id) = job.get_row().row_reference()
+                    {
+                        self.schedule_first_split_if_imported(*table_id).await?;
                     }
                 }
                 JobType::MultiPartitionSplit => match job.get_row().row_reference() {
@@ -1543,6 +1555,70 @@ impl SchedulerImpl {
         if job.is_some() {
             // TODO queue failover
             self.cluster.notify_job_runner(node).await?;
+        }
+        Ok(())
+    }
+
+    // The compactions that ran while the imports did skipped splitting, and no chunk event
+    // follows the last import, so the first split is scheduled here.
+    async fn schedule_first_split_if_imported(&self, table_id: u64) -> Result<(), CubeError> {
+        let table = match self.meta_store.get_table_by_id(table_id).await {
+            Ok(t) => t,
+            // Dropped meanwhile.
+            Err(_) => return Ok(()),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, false)
+            || table_imports_pending(self.meta_store.as_ref(), &table).await?
+        {
+            return Ok(());
+        }
+        for index in self.meta_store.get_table_indexes(table_id).await? {
+            for p in self
+                .meta_store
+                .get_active_partitions_by_index_id(index.get_id())
+                .await?
+            {
+                if p.get_row().parent_partition_id().is_none() {
+                    self.schedule_partition_to_compact(&p).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Children of a splitting table skip compaction while their parent still has chunks to
+    // hand them, and the child that gets no piece of the last range sees no chunk event, so
+    // the children are checked once the parent is drained.
+    async fn schedule_children_compaction_if_drained(
+        &self,
+        parent: &IdRow<Partition>,
+    ) -> Result<(), CubeError> {
+        let (_, index, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(parent.get_id())
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(()),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, multi_part.is_some())
+            || self
+                .meta_store
+                .get_chunks_by_partition(parent.get_id(), false)
+                .await?
+                .iter()
+                .any(|c| !c.get_row().in_memory())
+        {
+            return Ok(());
+        }
+        for child in self
+            .meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await?
+        {
+            if *child.get_row().parent_partition_id() == Some(parent.get_id()) {
+                self.schedule_compaction_if_needed(&child).await?;
+            }
         }
         Ok(())
     }

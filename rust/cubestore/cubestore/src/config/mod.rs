@@ -653,6 +653,13 @@ pub trait ConfigObj: DIService {
     /// by default; kept as a flag for rollout/rollback.
     fn compaction_split_by_total_file_size_enabled(&self) -> bool;
 
+    /// Whether a not-ready table splits its partitions only after its imports finish, into as
+    /// many partitions as its full size needs, instead of re-splitting as data arrives.
+    fn split_after_import_enabled(&self) -> bool;
+
+    /// Cap on the partitions a not-ready table's first split creates at once.
+    fn split_after_import_max_partitions(&self) -> usize;
+
     /// When enabled, the worker trims in-memory chunks by the dedup-safe pushable predicate
     /// before they cross IPC to the select subprocess (which re-applies the same predicate).
     /// Off by default; when disabled, chunks are sent whole and filtered only in the subprocess.
@@ -886,6 +893,8 @@ pub struct ConfigObjImpl {
     pub repartition_chunks_time_budget_secs: u64,
     pub push_partial_aggregate_below_merge_enabled: bool,
     pub compaction_split_by_total_file_size_enabled: bool,
+    pub split_after_import_enabled: bool,
+    pub split_after_import_max_partitions: usize,
     pub prefilter_in_memory_chunks_enabled: bool,
     pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
@@ -1251,6 +1260,12 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn compaction_split_by_total_file_size_enabled(&self) -> bool {
         self.compaction_split_by_total_file_size_enabled
+    }
+    fn split_after_import_enabled(&self) -> bool {
+        self.split_after_import_enabled
+    }
+    fn split_after_import_max_partitions(&self) -> usize {
+        self.split_after_import_max_partitions
     }
     fn prefilter_in_memory_chunks_enabled(&self) -> bool {
         self.prefilter_in_memory_chunks_enabled
@@ -2228,6 +2243,11 @@ impl Config {
                     "CUBESTORE_COMPACTION_SPLIT_BY_TOTAL_FILE_SIZE",
                     false,
                 ),
+                split_after_import_enabled: env_flag("CUBESTORE_SPLIT_AFTER_IMPORT", true),
+                split_after_import_max_partitions: env_parse_lenient(
+                    "CUBESTORE_SPLIT_AFTER_IMPORT_MAX_PARTITIONS",
+                    128,
+                ),
                 prefilter_in_memory_chunks_enabled: env_bool(
                     "CUBESTORE_PREFILTER_IN_MEMORY_CHUNKS",
                     false,
@@ -2523,6 +2543,8 @@ impl Config {
                 repartition_chunks_time_budget_secs: 60,
                 push_partial_aggregate_below_merge_enabled: true,
                 compaction_split_by_total_file_size_enabled: false,
+                split_after_import_enabled: false,
+                split_after_import_max_partitions: 128,
                 // Production default is off; kept on in tests so prefilter_chunks_shared_scan
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,

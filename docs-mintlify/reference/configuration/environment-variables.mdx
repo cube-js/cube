@@ -2823,6 +2823,27 @@ Should be passed to the Cube Store router and to each Cube Store worker.
 | ------------------------- | ---------------------- | --------------------- |
 | A valid address/port pair | `localhost`            | `localhost`           |
 
+## `CUBESTORE_SPLIT_AFTER_IMPORT`
+
+If `true`, Cube Store waits until all CSV imports of a new table are done before
+it [splits](/docs/pre-aggregations/cube-store-architecture#partition-splits) the
+table's partitions. It then splits each partition into as many partitions as the
+whole table needs. If `false`, Cube Store splits partitions while the imports
+are still running, so partitions can be split again as more data arrives.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `true`                 | `true`                |
+
+## `CUBESTORE_SPLIT_AFTER_IMPORT_MAX_PARTITIONS`
+
+The maximum number of partitions that one split of a new table creates when
+[`CUBESTORE_SPLIT_AFTER_IMPORT`](#cubestore_split_after_import) is `true`.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | `128`                  | `128`                 |
+
 ## `CUBESTORE_SQL_PARSER_RECURSION_LIMIT`
 
 The maximum nesting depth of expressions, subqueries, and parentheses in one SQL

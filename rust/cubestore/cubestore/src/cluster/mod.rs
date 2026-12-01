@@ -1026,25 +1026,29 @@ impl Cluster for ClusterImpl {
                 let mut rows = 0u64;
                 let mut count = 0usize;
                 let mut end = start;
-                let mut has_active = false;
+                let mut first_active = None;
                 while i < all.len() {
                     let c = &all[i];
                     rows += c.get_row().get_row_count();
                     count += 1;
                     end = c.get_id();
-                    has_active |= c.get_row().active();
+                    if c.get_row().active() && first_active.is_none() {
+                        first_active = Some(c.get_id());
+                    }
                     i += 1;
                     if rows >= max_rows || count >= max_files {
                         break;
                     }
                 }
-                if has_active {
+                // Keyed on its first active chunk: an inactive one can be collected before the
+                // job runs, which fails the job and its re-slicing.
+                if let Some(first_active) = first_active {
                     let node =
                         pick_worker_by_ids(self.config_obj.as_ref(), [start, end]).to_string();
                     let job = self
                         .meta_store
                         .add_job(Job::new(
-                            RowKey::Table(TableId::Chunks, start),
+                            RowKey::Table(TableId::Chunks, first_active),
                             JobType::RepartitionRange(end),
                             node.clone(),
                         ))
