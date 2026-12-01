@@ -477,9 +477,10 @@ impl JobRunner {
                     Self::fail_job_row_key(job)
                 }
             }
-            JobType::RepartitionRange(_) => {
+            JobType::RepartitionRange(end_chunk_id) => {
                 if let RowKey::Table(TableId::Chunks, start_chunk_id) = job.row_reference() {
                     let start_chunk_id = *start_chunk_id;
+                    let end_chunk_id = *end_chunk_id;
                     let process_rate_limiter = self.process_rate_limiter.clone();
                     let timeout = Some(Duration::from_secs(self.config_obj.import_job_timeout()));
                     let metastore = self.meta_store.clone();
@@ -489,7 +490,16 @@ impl JobRunner {
                         let wait_ms = process_rate_limiter
                             .wait_for_allow(TaskType::Job, timeout)
                             .await?;
-                        let chunk = metastore.get_chunk(start_chunk_id).await?;
+                        // Either boundary may have been deleted by compaction since the job
+                        // was scheduled; with neither left, the range was already consumed.
+                        let Some(chunk) = metastore
+                            .get_chunks_out_of_queue(vec![start_chunk_id, end_chunk_id])
+                            .await?
+                            .into_iter()
+                            .next()
+                        else {
+                            return Ok(());
+                        };
                         let (_, _, table, _) = metastore
                             .get_partition_for_compaction(chunk.get_row().get_partition_id())
                             .await?;
