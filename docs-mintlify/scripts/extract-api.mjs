@@ -465,15 +465,27 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
       process.exit(1);
     }
   }
+  const seenEnumValues = new Set();
   const dropEnumValues = (node) => {
     if (Array.isArray(node)) {
       node.forEach(dropEnumValues);
     } else if (node && typeof node === 'object') {
-      if (Array.isArray(node.enum)) node.enum = node.enum.filter((v) => !DROPPED_ENUM_VALUES.has(v));
+      if (Array.isArray(node.enum)) {
+        node.enum = node.enum.filter((v) => {
+          if (!DROPPED_ENUM_VALUES.has(v)) return true;
+          seenEnumValues.add(v);
+          return false;
+        });
+      }
       Object.values(node).forEach(dropEnumValues);
     }
   };
   dropEnumValues(src);
+  const unseenEnumValues = [...DROPPED_ENUM_VALUES].filter((v) => !seenEnumValues.has(v));
+  if (unseenEnumValues.length) {
+    console.error(`Aborting: DROPPED_ENUM_VALUES ${unseenEnumValues.join(', ')} matched nothing (renamed upstream?)`);
+    process.exit(1);
+  }
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
   }
