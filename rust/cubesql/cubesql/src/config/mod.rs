@@ -208,7 +208,7 @@ impl ConfigObjImpl {
             auth_expire_secs: env_parse("CUBESQL_AUTH_EXPIRE_SECS", 300),
             pg_auth_timeout_secs: env_parse_duration(
                 "CUBESQL_PG_AUTH_TIMEOUT",
-                60,
+                30,
                 Some(600),
                 Some(1),
             ),
@@ -355,7 +355,7 @@ impl Config {
                 nonce: None,
                 query_timeout,
                 auth_expire_secs: 60,
-                pg_auth_timeout_secs: 60,
+                pg_auth_timeout_secs: 30,
                 timezone,
                 disable_strict_agg_type_match: false,
                 compiler_cache_size: 100,
