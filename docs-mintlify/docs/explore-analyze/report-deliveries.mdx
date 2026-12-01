@@ -225,6 +225,13 @@ result as a flat table:
 - timestamps as date cells, formatted `yyyy-mm-dd` when every value in the column is
   midnight and `yyyy-mm-dd hh:mm:ss` otherwise, with no timezone conversion.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/sheet-run-result.png"
+    alt="Google Sheets tab with the delivered block at A1: a bold header row with status and measure(orders.count), then one row per order status"
+  />
+</Frame>
+
 The write lands all at once: anyone reading the sheet sees either the previous block or
 the new one, never a half-written tab, and formulas that point at the block keep
 working.
