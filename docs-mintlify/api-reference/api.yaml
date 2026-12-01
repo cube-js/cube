@@ -9048,6 +9048,10 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+        cubeVersion:
+          oneOf:
+            - type: string
+            - type: 'null'
         deploymentId:
           type: integer
         deploymentStatus:
