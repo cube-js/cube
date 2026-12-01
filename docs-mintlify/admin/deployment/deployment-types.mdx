@@ -75,6 +75,20 @@ on compute dedicated to your deployment. The deployment can automatically scale
 to meet the needs of your workload by adding more components as necessary;
 check the page on [scalability][ref-scalability] to learn more.
 
+### Deploying a new version {#deploying-a-new-version}
+
+When you deploy a new version, a Dedicated deployment replaces its API
+instances gradually: new instances start first, and an old instance stops only
+once a new one is ready to serve requests. The API stays available while the
+deploy is in progress.
+
+With [data model warm-up][ref-warm-up-data-model] enabled, a new API instance
+takes requests only after its warm-up finishes.
+
+A request that is still running on an old API instance when it stops can fail
+with a connection error. Retry such requests in your client, as you would any
+transient network error.
+
 ## Multi-cluster {#multi-cluster}
 
 Multi-cluster deployments are designed for demanding production workloads,
@@ -245,6 +259,7 @@ and select from the available options.
 [ref-ctx-to-cube-store-router-id]: /reference/configuration/config#context_to_cube_store_router_id
 [ref-limits]: /admin/deployment/limits#resources
 [ref-scalability]: /admin/deployment/scalability
+[ref-warm-up-data-model]: /admin/deployment/warm-up#data-model-warm-up
 [ref-multitenancy]: /embedding/multitenancy
 [ref-auto-sus]: /admin/deployment/auto-suspension
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
