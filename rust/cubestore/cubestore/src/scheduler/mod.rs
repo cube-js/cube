@@ -1335,14 +1335,51 @@ impl SchedulerImpl {
             .filter_map(|c| c.get_row().created_at().clone())
             .min();
         let check_row_counts = partition.get_row().multi_partition_id().is_none();
+        // Force compaction if other chunks were created far ago
+        let outlived = min_created_at
+            .map(|min| {
+                Utc::now().signed_duration_since(min).num_seconds()
+                    > self.config.compaction_chunks_max_lifetime_threshold() as i64
+            })
+            .unwrap_or(false);
         if check_row_counts && chunk_sizes > self.config.compaction_chunks_total_size_threshold()
             || chunks.len() > self.config.compaction_chunks_count_threshold() as usize
-            // Force compaction if other chunks were created far ago
-            || min_created_at.map(|min| Utc::now().signed_duration_since(min).num_seconds() > self.config.compaction_chunks_max_lifetime_threshold() as i64).unwrap_or(false)
+            || outlived
         {
+            if self.split_compaction_gated(partition_id, outlived).await? {
+                return Ok(());
+            }
             self.schedule_partition_to_compact(partition).await?;
         }
         Ok(())
+    }
+
+    // A compaction run while a splitting table's gate is closed returns without work, yet holds
+    // a job slot on the node that also runs the parent's repartitions. A child's wait lapses with
+    // the chunk lifetime, as it does in the compaction itself.
+    async fn split_compaction_gated(
+        &self,
+        partition_id: u64,
+        outlived: bool,
+    ) -> Result<bool, CubeError> {
+        let (partition, _, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(partition_id)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(false),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, multi_part.is_some()) {
+            return Ok(false);
+        }
+        if partition.get_row().parent_partition_id().is_none() {
+            table_imports_pending(self.meta_store.as_ref(), &table).await
+        } else if outlived {
+            Ok(false)
+        } else {
+            parent_repartition_pending(self.meta_store.as_ref(), &partition).await
+        }
     }
 
     pub async fn schedule_compaction_in_memory_chunks_if_needed(
@@ -1675,12 +1712,7 @@ impl SchedulerImpl {
         {
             return Ok(());
         }
-        let gate_closed = if partition.get_row().parent_partition_id().is_none() {
-            table_imports_pending(self.meta_store.as_ref(), &table).await?
-        } else {
-            parent_repartition_pending(self.meta_store.as_ref(), &partition).await?
-        };
-        if gate_closed {
+        if self.split_compaction_gated(partition_id, false).await? {
             return Ok(());
         }
         self.schedule_partition_to_compact(&partition).await
