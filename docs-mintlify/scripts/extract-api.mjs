@@ -148,8 +148,8 @@ function commonPathPrefix(pathList) {
 const SNOWFLAKE_RESOURCE_ROOT = '/api/v1/deployments/{deploymentId}/snowflake-semantic-view-';
 const RESOURCE_PATH_OVERRIDES = {
   'Snowflake Semantic View Sync': {
-    display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs,previews,access-test}`,
-    prefixes: ['pulls', 'syncs', 'previews', 'access-test'].map((s) => `${SNOWFLAKE_RESOURCE_ROOT}${s}`),
+    display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
+    prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
   },
 };
 
@@ -260,6 +260,11 @@ const EXCLUDE_OPERATIONS = new Set([
   // "This is currently in preview". Remove once they ship.
   'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
   'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
+  // Snowflake Semantic View push preview and access test: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}',
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,

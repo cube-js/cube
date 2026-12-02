@@ -86,7 +86,7 @@ semantic views, ensure the following:
 
 If a push fails with a permissions error, verify that **Enable DDL operations in SQL** is
 turned on in the deployment's **Settings** → **Configuration** and that the configured role has the
-required privileges listed above. To check the DDL setting, and that the role can create views and semantic views in the schema you push to, [test Snowflake access](#test-snowflake-access) before a push. The test does not check the warehouse, the underlying tables or the helper-view schema. See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
+required privileges listed above. See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
 for the full list of relevant environment variables.
 
 ### Limitations
@@ -186,42 +186,6 @@ Every push and pull is recorded as a run, including runs started from the IDE. T
 | `UNKNOWN` | Any other failure; `message` has the details. |
 
 To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
-
-### Preview a push
-
-A preview converts Cube views as a push would and returns the semantic view DDL, without writing anything to Snowflake. It requires schema-read or schema-update and SQL Runner read access to the deployment. Send the same body as a push start (`schema`, `prefix`, `viewNames`, and optionally `branchName`, `dataSource`, and `schemaPath`):
-
-```bash
-curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-previews" \
-  -H "Authorization: Api-Key <api-key>" \
-  -H "Content-Type: application/json" \
-  -d '{"schema":"ECOMMERCE","prefix":"CUBE_","viewNames":["orders_view"]}'
-```
-
-It returns HTTP `202` with a `previewId`. Poll `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}` until `status` is `COMPLETED` or `FAILED`; a `FAILED` preview explains why in `error`, and a preview that is not this deployment's returns HTTP `404`. Each view appears in `views` once converted, with one of these outcomes:
-
-- `convertible`: `ddl` holds the semantic view DDL a push would run.
-- `blocked`: `ddl` is `null`, and `issues` lists what blocks it, each with `code`, `message`, and `hint`. A view that uses something Snowflake cannot express has the code `UNSUPPORTED_MODEL` (see [Limitations](#limitations)); any other issue has `UNKNOWN`.
-
-### Test Snowflake access
-
-Before the first push to a schema, test whether Cube can create semantic views there. It requires the same access as starting a push. Send the bare `schema` name, as a push takes it, and optionally `branchName` and `dataSource`:
-
-```bash
-curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-access-test" \
-  -H "Authorization: Api-Key <api-key>" \
-  -H "Content-Type: application/json" \
-  -d '{"schema":"ECOMMERCE"}'
-```
-
-The test creates a uniquely named `CUBE_SV_ACCESS_TEST_<id>` view and a `CUBE_SV_ACCESS_TEST_<id>_SV` semantic view over it with the data source's credentials, then drops both. It never changes an existing object. It returns HTTP `200` with `checks`, in order, each with `check`, `ok`, and an `error` (`code`, `message`, `hint`) when it failed:
-
-- `sql_ddl_enabled`: [DDL operations](#prerequisites) are enabled for the deployment. When they are not (`SQL_DDL_DISABLED`), no other check runs.
-- `create_view`: the role can create a view in the schema.
-- `create_semantic_view`: the role can create a semantic view in the schema.
-- `drop`: the role can drop what the test created.
-
-A refused create skips the checks after it, except `drop`, which runs whenever the test created a view. A refusal has the code `INSUFFICIENT_PRIVILEGES`, `NOT_FOUND_OR_UNAUTHORIZED`, `AUTH_FAILED`, or `UNKNOWN`, as listed in [Run history](#run-history).
 
 See the [Snowflake Semantic View Sync API reference](/api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views) for request and response schemas, including optional fields.
 

@@ -910,9 +910,6 @@
                 "group": "Snowflake Semantic View Sync",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
-                  "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test",
-                  "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews",
-                  "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}",
