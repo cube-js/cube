@@ -565,10 +565,10 @@ dashboard's own URL is unaffected (it stays `publicId`-based).
 **There is no required order between the model and the dashboard.** You can
 reference a slug from a `dashboard:` link in the data model before any dashboard
 uses it, or set a dashboard's slug before any link references it — neither
-breaks. A link whose slug doesn't (yet) resolve is simply skipped in the cell
-menu, and starts working as soon as a dashboard in the deployment claims that
-slug. (If you later clear or change a slug that links or drill-throughs still
-reference, the options sidebar warns you and lists what references it.)
+breaks. Until a dashboard in the deployment claims the slug, a link to it opens
+a not-found page, and it opens the dashboard as soon as one does. (If you later
+clear or change a slug that links or drill-throughs still reference, the options
+sidebar warns you and lists what references it.)
 
 </Note>
 

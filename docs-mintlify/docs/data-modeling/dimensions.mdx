@@ -509,10 +509,11 @@ Slugs are **unique per deployment**, and the `dashboard:` value in your link mus
 match the slug exactly.
 
 **There is no required order.** You can write the `dashboard:` slug in the model
-first (it won't break anything — a link whose slug doesn't yet resolve is simply
-skipped in the cell menu) and set the dashboard's slug later, or set the
-dashboard slug first and reference it from the model afterwards. The link starts
-working as soon as both sides use the same slug.
+first and set the dashboard's slug later, or set the dashboard slug first and
+reference it from the model afterwards. Until a dashboard in the deployment has
+that slug, the link still shows, and following it opens a page that reads, for
+example, **No dashboard with the slug "orders-detail" in this deployment**. The
+link opens the dashboard as soon as both sides use the same slug.
 
 ### Behavior
 
@@ -536,14 +537,21 @@ working as soon as both sides use the same slug.
   [Inline links](/docs/explore-analyze/charts/chart-types/table#inline-links).
 - **Drill-in vs external** — a `dashboard:` link navigates **in-app, in the same
   tab** by default; an explicit `target` is honored (`blank` opens a new tab,
-  `self` stays in-app), and a Cmd/Ctrl-click always opens a new tab. A `url:`
-  link opens per its `target` (`blank` by default). Honoring an explicit `target`
-  on a drill-in requires Cube **v1.7.5** or newer — older runtimes always navigate
-  drill-ins in-app regardless of `target`.
+  `self` stays in-app). A `url:` link opens per its `target` (`blank` by
+  default). Honoring an explicit `target` on a drill-in requires Cube **v1.7.5**
+  or newer — older runtimes always navigate drill-ins in-app regardless of
+  `target`. Every link has a real URL, so a middle-click, a Cmd/Ctrl-click, and
+  the browser's **Open in new tab** and **Copy link address** work on both kinds,
+  and a copied `dashboard:` link opens the same dashboard with the same filters.
+  In [signed embedding][ref-signed-embedding], the session stays in the embed's
+  own tab, so a link opened in a new tab asks the viewer to sign in instead of
+  opening the dashboard.
 - **Filters** — for `dashboard:` links, each `params` entry becomes an
   **equality filter** on the target (the `key` is a view member, the `value` is
-  the per-row value). An unknown or inaccessible target slug is skipped
-  gracefully — the user is notified and no navigation happens.
+  the per-row value). If no dashboard the viewer can open has the target slug,
+  the link opens the [not-found page](#setting-a-dashboard-slug). If the lookup
+  fails, the page reads **Couldn't open the dashboard with the slug
+  "orders-detail". Try again in a moment.**
 
 See the [`links` reference][ref-dimensions-ref] for the canonical parameter
 list.
@@ -588,6 +596,7 @@ cubes:
 
 [ref-dimensions-ref]: /reference/data-modeling/dimensions
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-references]: /docs/data-modeling/concepts/syntax#references
 [link-tabler]: https://tabler.io/icons
 [ref-measures-page]: /docs/data-modeling/measures
