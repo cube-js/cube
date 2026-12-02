@@ -1602,7 +1602,7 @@ impl SchedulerImpl {
 
     // Children of a splitting table skip compaction while their parent still has chunks to
     // hand them, and the child that gets no piece of the last range sees no chunk event, so
-    // the children are checked once the parent is drained.
+    // every child with chunks is compacted once the parent is drained.
     async fn schedule_children_compaction_if_drained(
         &self,
         parent: &IdRow<Partition>,
@@ -1630,8 +1630,17 @@ impl SchedulerImpl {
             .get_active_partitions_by_index_id(index.get_id())
             .await?
         {
-            if *child.get_row().parent_partition_id() == Some(parent.get_id()) {
-                self.schedule_compaction_if_needed(&child).await?;
+            // A child left with a few small chunks is under every compaction threshold and would
+            // wait for the chunk lifetime, then rewrite the whole partition anyway.
+            if *child.get_row().parent_partition_id() == Some(parent.get_id())
+                && self
+                    .meta_store
+                    .get_chunks_by_partition(child.get_id(), false)
+                    .await?
+                    .iter()
+                    .any(|c| !c.get_row().in_memory())
+            {
+                self.schedule_partition_to_compact(&child).await?;
             }
         }
         Ok(())
@@ -1922,6 +1931,134 @@ mod tests {
             }
         }
         out
+    }
+
+    // A drained parent compacts every child it split into, even one with a single small chunk
+    // that no threshold would pick up.
+    #[tokio::test]
+    async fn drained_parent_schedules_children_compaction() {
+        use crate::cluster::MockCluster;
+        use crate::metastore::{Column, ColumnType, Partition};
+        let name = "drained_parent_children";
+        let config = Config::test(name).update_config(|mut c| {
+            c.split_after_import_enabled = true;
+            c
+        });
+        let (remote_fs, rocks) = RocksMetaStore::prepare_test_metastore(name);
+        let meta_store: Arc<dyn MetaStore> = rocks;
+        let mut cluster = MockCluster::new();
+        cluster.expect_notify_job_runner().returning(|_| Ok(()));
+        cluster
+            .expect_node_name_by_partition()
+            .returning(|_| "worker0".to_string());
+        let (_tx, rx) = broadcast::channel(16);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config.config_obj(),
+        );
+
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+        let table = meta_store
+            .create_table(
+                "s".to_string(),
+                "t".to_string(),
+                vec![Column::new("n".to_string(), ColumnType::Int, 0)],
+                Some(vec!["loc".to_string()]),
+                None,
+                vec![],
+                false,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let index = meta_store.get_default_index(table.get_id()).await.unwrap();
+        let root = meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await
+            .unwrap()[0]
+            .clone();
+        let mut children = Vec::new();
+        for _ in 0..2 {
+            children.push(
+                meta_store
+                    .create_partition(Partition::new_child(&root, None))
+                    .await
+                    .unwrap(),
+            );
+        }
+        let parent_chunk = meta_store
+            .create_chunk(root.get_id(), 10, None, None, false)
+            .await
+            .unwrap();
+        meta_store
+            .chunk_uploaded(parent_chunk.get_id())
+            .await
+            .unwrap();
+        meta_store
+            .swap_active_partitions(
+                vec![(root.clone(), vec![])],
+                children.iter().map(|c| (c.clone(), 1)).collect(),
+                children
+                    .iter()
+                    .map(|_| (0, (None, None), (None, None)))
+                    .collect(),
+            )
+            .await
+            .unwrap();
+        for child in &children {
+            for _ in 0..1 {
+                let chunk = meta_store
+                    .create_chunk(child.get_id(), 10, None, None, false)
+                    .await
+                    .unwrap();
+                meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
+            }
+        }
+        let compaction_jobs = || async {
+            meta_store
+                .all_jobs()
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|j| matches!(j.get_row().job_type(), JobType::PartitionCompaction))
+                .count()
+        };
+
+        scheduler
+            .schedule_children_compaction_if_drained(&root)
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, 0);
+
+        meta_store
+            .deactivate_chunks_without_check(vec![parent_chunk.get_id()])
+            .await
+            .unwrap();
+        scheduler
+            .schedule_children_compaction_if_drained(&root)
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, children.len());
+
+        RocksMetaStore::cleanup_test_metastore(name);
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
     }
 
     // Builds a scheduler over a fresh test metastore with a no-op cluster (notify_job_runner
