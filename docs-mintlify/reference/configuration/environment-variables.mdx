@@ -2963,6 +2963,19 @@ is able to determine its position within a Cube Store cluster.
 This allows each worker to know which pre-aggregation partitions it owns
 and how the load is distributed across all workers.
 
+## `CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`
+
+The maximum total size of query results that Cube Store keeps for clients that
+disconnected before the result was delivered. Cube Store keeps such a result so
+that the client can pick it up after reconnecting. When a new result doesn't fit,
+the oldest ones are evicted, and a result larger than the whole limit isn't kept.
+If a client re-sends a query whose result was evicted, the query is executed again.
+`0` disables the limit.
+
+| Possible Values                        | Default in Development | Default in Production |
+| -------------------------------------- | ---------------------- | --------------------- |
+| A size, e.g., `512MiB`, `2GiB`, or `0` | `1GiB`                 | `1GiB`                |
+
 ## `DEBUG_LOG`
 
 If `true`, enables debug logging.

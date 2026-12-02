@@ -751,6 +751,9 @@ pub trait ConfigObj: DIService {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
 
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
+    fn ws_complete_messages_max_size(&self) -> usize;
+
     fn skip_kafka_parsing_errors(&self) -> bool;
 
     fn dump_dir(&self) -> &Option<PathBuf>;
@@ -914,6 +917,7 @@ pub struct ConfigObjImpl {
     pub max_ws_connections_per_user: usize,
     pub drop_ws_processing_messages_after_secs: u64,
     pub drop_ws_complete_messages_after_secs: u64,
+    pub ws_complete_messages_max_size: usize,
     pub skip_kafka_parsing_errors: bool,
     pub snapshots_deletion_batch_size: u64,
     pub minimum_metastore_snapshots_count: u64,
@@ -1351,6 +1355,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64 {
         self.drop_ws_complete_messages_after_secs
+    }
+
+    fn ws_complete_messages_max_size(&self) -> usize {
+        self.ws_complete_messages_max_size
     }
 
     fn skip_kafka_parsing_errors(&self) -> bool {
@@ -2313,6 +2321,12 @@ impl Config {
                     "CUBESTORE_DROP_WS_COMPLETE_MESSAGES_AFTER",
                     10 * 60,
                 ),
+                ws_complete_messages_max_size: env_parse_size(
+                    "CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE",
+                    1024 << 20,
+                    None,
+                    None,
+                ),
                 skip_kafka_parsing_errors: env_parse("CUBESTORE_SKIP_KAFKA_PARSING_ERRORS", false),
                 // Presently, not useful to make more than upload_concurrency times constant
                 snapshots_deletion_batch_size: env_parse(
@@ -2557,6 +2571,7 @@ impl Config {
                 max_ws_connections_per_user: 0,
                 drop_ws_processing_messages_after_secs: 60,
                 drop_ws_complete_messages_after_secs: 10,
+                ws_complete_messages_max_size: 1024 << 20,
                 skip_kafka_parsing_errors: false,
                 snapshots_deletion_batch_size: 80,
                 minimum_metastore_snapshots_count: 3,
@@ -3343,6 +3358,7 @@ impl Config {
                         Duration::from_secs(config.check_ws_orphaned_messages_interval_secs()),
                         Duration::from_secs(config.drop_ws_processing_messages_after_secs()),
                         Duration::from_secs(config.drop_ws_complete_messages_after_secs()),
+                        config.ws_complete_messages_max_size(),
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),
