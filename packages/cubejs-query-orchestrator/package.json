@@ -18,7 +18,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit && npm run integration",
-    "unit": "jest --runInBand --forceExit --coverage --verbose test/unit",
+    "unit": "jest --runInBand --forceExit --verbose test/unit",
     "integration": "jest --runInBand --verbose test/integration",
     "integration:cubestore": "jest --runInBand --verbose test/integration/cubestore",
     "bench:suite": "node dist/test/benchmarks/run-suite.js"

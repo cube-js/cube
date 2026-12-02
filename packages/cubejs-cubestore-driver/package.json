@@ -31,7 +31,7 @@
     "build": "rm -rf dist && npm run tsc",
     "tsc": "tsc",
     "watch": "tsc -w",
-    "unit": "jest --coverage"
+    "unit": "jest"
   },
   "dependencies": {
     "@cubejs-backend/base-driver": "1.8.36",

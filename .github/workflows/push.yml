@@ -135,6 +135,9 @@ jobs:
         run: yarn build
       - name: Lerna test
         run: yarn lerna run --concurrency 1 --stream --no-prefix unit
+        env:
+          # Coverage is only uploaded from the 24.x leg
+          CUBE_TEST_COVERAGE: ${{ matrix.node-version == '24.x' }}
       - name: Fix lcov paths
         if: (matrix.node-version == '24.x')
         run: |
@@ -387,7 +390,7 @@ jobs:
           yarn lerna run --concurrency 1 --stream --no-prefix integration:cubestore
 
   integration:
-    needs: [unit, lint, latest-tag-sha, build-native-linux]
+    needs: [lint, latest-tag-sha, build-native-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     if: (needs['latest-tag-sha'].outputs.sha != github.sha)
@@ -495,6 +498,8 @@ jobs:
           (!contains(env.CLOUD_DATABASES, matrix.db))
         env:
           CUBEJS_TESSERACT_SQL_PLANNER: ${{ matrix.use_tesseract_sql_planner }}
+          # Coverage is only uploaded from the 24.x leg
+          CUBE_TEST_COVERAGE: ${{ matrix.node-version == '24.x' }}
 
           # Firebolt Integration
           DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME: ${{ secrets.DRIVERS_TESTS_FIREBOLT_CUBEJS_FIREBOLT_ENGINE_NAME }}

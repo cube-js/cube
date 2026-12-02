@@ -24,7 +24,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit",
-    "unit": "jest --runInBand --forceExit --coverage dist/test"
+    "unit": "jest --runInBand --forceExit dist/test"
   },
   "dependencies": {
     "@cubejs-backend/api-gateway": "1.8.36",

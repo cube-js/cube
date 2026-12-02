@@ -48,7 +48,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit",
-    "unit": "vitest run --coverage",
+    "unit": "vitest run",
     "bench": "vitest bench"
   },
   "files": [
