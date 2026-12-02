@@ -362,6 +362,26 @@ the deployment's [Model Configuration][ref-configuration]:
 Updating those settings at the deployment level changes what every
 workbook in the deployment can request.
 
+### Paging past the row limit
+
+When a result in the **Results** tab reaches its row limit, you can keep
+paging past it. On the last page, **Next** stays enabled: it fetches the
+next block of rows, as many as the row limit, and shows its first page.
+Until the last row is reached, the page picker reads **Page 100** instead of
+**Page 100 of 100**, and the row count on the left counts the rows fetched so
+far. Once the last row is reached, the row count is the exact total. If a
+block fails to load, **Retry** next to the row count fetches it again.
+
+Changing the query, its sort, its filters or its row limit, or running it
+again, returns to the first page.
+
+Each block is a query of its own, sorted by every dimension of the query
+after the sort you picked, so that no row repeats or goes missing between
+blocks. Results with a [pivot](#pivoting), a
+[period comparison](#period-over-period-comparison), [missing rows filled
+in](#filling-in-missing-rows), and [advanced semantic
+queries](#advanced-semantic-queries) stop at the row limit.
+
 <Warning>
 
 Large result sets can slow down chart rendering and may hit browser
