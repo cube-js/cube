@@ -48,8 +48,8 @@ export type ContextToApiScopesResponse = string[];
 // What the native gateway sends, as serialized from GatewayCheckAuthRequest
 export interface CheckAuthPayloadRequest {
   protocol: string,
-  // Omitted when the transport doesn't know the client's address
-  clientIp?: string,
+  // Client's address, named like Express's req.ip; omitted when the transport doesn't know it
+  ip?: string,
 }
 
 export interface CheckAuthPayload {
