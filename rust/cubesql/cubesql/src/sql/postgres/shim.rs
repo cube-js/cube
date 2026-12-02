@@ -250,10 +250,8 @@ impl AsyncPostgresShim {
     }
 
     pub async fn run(&mut self) -> Result<(), ConnectionError> {
-        // An unauthenticated connection already holds a slot of the session limit, so a
-        // client that never completes the handshake must not keep it forever. Only the
-        // wait for the client is limited: the credentials check below is user code that
-        // may legitimately take long
+        // Only the wait for the client is limited: the credentials check below is user code
+        // that may legitimately take long
         let auth_timeout =
             Duration::from_secs(self.session.server.config_obj.pg_auth_timeout_secs());
         let credentials = match tokio::time::timeout(auth_timeout, self.receive_credentials()).await
