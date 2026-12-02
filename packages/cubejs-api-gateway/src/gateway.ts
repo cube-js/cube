@@ -666,10 +666,13 @@ class ApiGateway {
 
           await this.sqlServer.execSql(body.query, res, req.context?.securityContext, body.cache, body.timezone, body.throwContinueWait, req.context?.requestId, body.responseFormat, body.params);
         } catch (e: any) {
-          // Quickfix for https://github.com/cube-js/cube/issues/10450,
-          // Right now, it's too complicated to fix the issue correctly, because
-          // native side control stream, without understanding that it's Express.response
-          res.removeHeader('Transfer-Encoding');
+          const { headersSent } = res;
+          if (!headersSent) {
+            // Quickfix for https://github.com/cube-js/cube/issues/10450,
+            // Right now, it's too complicated to fix the issue correctly, because
+            // native side control stream, without understanding that it's Express.response
+            res.removeHeader('Transfer-Encoding');
+          }
 
           this.handleError({
             e,
@@ -678,7 +681,12 @@ class ApiGateway {
             },
             redactedQuery: this.redactedSqlForLog(query),
             context: req.context,
-            res: this.resToResultFn(res),
+            // Rows are already streamed: end the stream with an error line, as the native side does
+            res: headersSent ? (message) => {
+              if (!res.writableEnded) {
+                res.end(`${JSON.stringify(message)}\n`);
+              }
+            } : this.resToResultFn(res),
             requestStarted
           });
         }

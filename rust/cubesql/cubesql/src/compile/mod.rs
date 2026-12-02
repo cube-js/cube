@@ -17774,6 +17774,26 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
     }
 
     #[tokio::test]
+    async fn test_array_agg_distinct() -> Result<(), CubeError> {
+        insta::assert_snapshot!(
+            "array_agg_distinct",
+            execute_query(
+                r#"
+                SELECT k, ARRAY_AGG(DISTINCT v) AS v
+                FROM (VALUES ('a', 1.5), ('a', 1.5), ('b', 2.0)) AS t(k, v)
+                GROUP BY k
+                ORDER BY k
+                "#
+                .to_string(),
+                DatabaseProtocol::PostgreSQL
+            )
+            .await?
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn test_format_function() -> Result<(), CubeError> {
         // Test: Basic usage with a single string
         let result = execute_query(
