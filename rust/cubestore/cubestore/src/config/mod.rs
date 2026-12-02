@@ -2209,7 +2209,7 @@ impl Config {
                 ),
                 cachestore_cache_lfu_log_factor: env_parse("CUBESTORE_CACHE_LFU_LOG_FACTOR", 10),
                 cachestore_cache_lfu_decay_time: env_parse("CUBESTORE_CACHE_LFU_DECAY_TIME", 60),
-                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4),
+                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 16),
                 download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
                 wal_split_threshold: env_parse("CUBESTORE_WAL_SPLIT_THRESHOLD", 1048576 / 2),

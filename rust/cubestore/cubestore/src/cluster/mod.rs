@@ -88,6 +88,8 @@ use tracing::{instrument, Instrument};
 #[cfg(not(target_os = "windows"))]
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
+const REPARTITION_MIN_ROWS_PER_CHILD: u64 = 50_000;
+
 #[automock]
 #[async_trait]
 pub trait Cluster: DIService + Send + Sync {
@@ -1009,7 +1011,20 @@ impl Cluster for ClusterImpl {
             // Clamp to >= 1 so a misconfigured 0 cap doesn't break the inner loop before
             // adding any chunk. Even 1 degrades to one chunk per range (no merge gain);
             // the sane range is >= 2.
-            let max_rows = self.config_obj.repartition_merge_max_rows().max(1);
+            let children = self
+                .meta_store
+                .get_active_partitions_by_index_id(p.get_row().get_index_id())
+                .await?
+                .iter()
+                .filter(|c| *c.get_row().parent_partition_id() == Some(p.get_id()))
+                .count() as u64;
+            // Every range writes one chunk per child, so a range sized for a few children
+            // leaves a wide split with many tiny chunks, each its own upload and compaction input.
+            let max_rows = self
+                .config_obj
+                .repartition_merge_max_rows()
+                .max(children * REPARTITION_MIN_ROWS_PER_CHILD)
+                .max(1);
             let max_files = self.config_obj.repartition_merge_max_input_files().max(1);
             let mut all = self
                 .meta_store
