@@ -14,6 +14,7 @@ use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec};
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
+use crate::store::bulk_partitioning::is_bulk_import_table;
 use crate::store::{min_max_values_from_data, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE};
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
@@ -131,6 +132,29 @@ impl CompactionServiceImpl {
                             as i64
                 })
                 .unwrap_or(false)
+    }
+
+    // A bulk import compacts nothing until the barrier splits the root, and a child only
+    // once the root has handed all of its chunks over.
+    async fn bulk_import_holds_compaction(
+        &self,
+        partition: &IdRow<Partition>,
+    ) -> Result<bool, CubeError> {
+        let parent_id = match partition.get_row().parent_partition_id() {
+            None => return Ok(true),
+            Some(id) => *id,
+        };
+        let parent = self.meta_store.get_partition(parent_id).await?;
+        if parent.get_row().is_active() {
+            return Ok(false);
+        }
+        let parent_has_chunks = self
+            .meta_store
+            .get_chunks_by_partition(parent_id, false)
+            .await?
+            .iter()
+            .any(|c| !c.get_row().in_memory());
+        Ok(parent_has_chunks)
     }
 
     async fn compact_prepared_in_memory_chunks(
@@ -521,6 +545,18 @@ impl CompactionService for CompactionServiceImpl {
                 return Ok(());
             }
         }
+        let bulk_import =
+            multi_part.is_none() && is_bulk_import_table(table.get_row(), self.config.as_ref());
+        if bulk_import && self.bulk_import_holds_compaction(&partition).await? {
+            return Ok(());
+        }
+        // A bulk import child is sized to fit one partition, so merge all of it in one pass.
+        let max_rows_per_pass = if bulk_import {
+            u64::MAX
+        } else {
+            self.config.compaction_chunks_total_size_threshold()
+        };
+
         let mut all_pending_chunks = self
             .meta_store
             .get_chunks_by_partition(partition_id, false)
@@ -536,7 +572,7 @@ impl CompactionService for CompactionServiceImpl {
                     true
                 } else {
                     size += c.get_row().get_row_count();
-                    size <= self.config.compaction_chunks_total_size_threshold()
+                    size <= max_rows_per_pass
                 }
             })
             .map(|c| c.clone())
@@ -569,8 +605,8 @@ impl CompactionService for CompactionServiceImpl {
             // The threshold (CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD) is expressed in
             // uncompressed in-memory bytes, so for a given value this admits more data per merge by
             // roughly the parquet compression ratio. That is acceptable because chunks are streamed
-            // and memory is not the binding constraint here; the row-count cap above bounds the
-            // merge regardless.
+            // and memory is not the binding constraint here. Outside bulk imports the row-count
+            // cap above bounds the merge as well.
             chunks_total_file_size += chunk.get_row().file_size().unwrap_or(0);
             if chunks_total_file_size > self.config.compaction_chunks_in_memory_size_threshold() {
                 break;
@@ -1924,6 +1960,8 @@ mod tests {
         config
             .expect_compaction_chunks_total_size_threshold()
             .returning(|| 30);
+
+        config.expect_bulk_import_partitioning().returning(|| false);
 
         config
             .expect_compaction_split_by_total_file_size_enabled()

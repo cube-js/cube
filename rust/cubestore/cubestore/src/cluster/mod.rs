@@ -18,6 +18,8 @@ use crate::cluster::worker_services::{
     Callable, Configurator, DefaultServicesServerProcessor, DefaultServicesTransport,
     WorkerProcessing,
 };
+use crate::store::bulk_partitioning::bulk_import_root_table;
+use crate::util::lock::acquire_lock;
 
 use crate::app_metrics;
 use crate::cluster::message::NetworkMessage;
@@ -231,6 +233,8 @@ pub struct ClusterImpl {
     close_worker_socket_rx: RwLock<watch::Receiver<bool>>,
     tracing_helper: Arc<dyn TracingHelper>,
     process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+    // Serializes load-aware placement so concurrent repartitions don't read the same counts.
+    repartition_placement_lock: tokio::sync::Mutex<()>,
 }
 
 crate::di_service!(ClusterImpl, [Cluster]);
@@ -997,7 +1001,15 @@ impl Cluster for ClusterImpl {
             .filter(|c| !c.get_row().in_memory())
             .collect::<Vec<_>>();
 
-        if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
+        let bulk_import_table = if p.get_row().is_active() {
+            None
+        } else {
+            bulk_import_root_table(self.meta_store.as_ref(), self.config_obj.as_ref(), p).await?
+        };
+        if let Some(table_id) = bulk_import_table {
+            self.schedule_bulk_import_shuffle(table_id, p.get_id())
+                .await?;
+        } else if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
             // Slice the parent's persisted chunks into RepartitionRange jobs. Walk ALL
             // chunks (active and inactive) sorted by id so the [start, end] boundaries
             // stay pinned to chunk ids and don't shift when chunks deactivate; cut a
@@ -1322,7 +1334,115 @@ impl ClusterImpl {
             close_worker_socket_rx: RwLock::new(close_worker_socket_rx),
             tracing_helper,
             process_rate_limiter,
+            repartition_placement_lock: tokio::sync::Mutex::new(()),
         })
+    }
+
+    // Shuffles a bulk import root into its children, each range on the least loaded worker.
+    // Only active chunks no range job covers are sliced, in runs between covered ones, so
+    // slicing again never overlaps a job that is still queued or running.
+    async fn schedule_bulk_import_shuffle(
+        &self,
+        table_id: u64,
+        root_id: u64,
+    ) -> Result<(), CubeError> {
+        let mut nodes_to_notify = Vec::new();
+        {
+            // On timeout a concurrent slicing may overlap ours; the swap of the slower job then
+            // fails and its output is collected, so this only wastes work.
+            let guard = acquire_lock(
+                "bulk import shuffle placement",
+                self.repartition_placement_lock.lock(),
+            )
+            .await;
+            if let Err(e) = &guard {
+                log::warn!("Slicing bulk import shuffle without serialization: {}", e);
+            }
+            let runs = self.uncovered_chunk_runs(root_id).await?;
+            if runs.is_empty() {
+                return Ok(());
+            }
+            let workers = self.config_obj.select_workers().len().max(1);
+            let max_files = self.config_obj.repartition_merge_max_input_files().max(1);
+            let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
+            for range in runs
+                .iter()
+                .flat_map(|run| bulk_shuffle_ranges(run, workers, max_files))
+            {
+                let start = range.first().unwrap().get_id();
+                let end = range.last().unwrap().get_id();
+                let mut hasher = DefaultHasher::new();
+                (start, end).hash(&mut hasher);
+                let node =
+                    pick_least_loaded_worker(self.config_obj.as_ref(), &counts, hasher.finish());
+                let job = self
+                    .meta_store
+                    .add_job(
+                        Job::new(
+                            RowKey::Table(TableId::Chunks, start),
+                            JobType::RepartitionRange(end),
+                            node.clone(),
+                        )
+                        .with_order_key(Some(table_id)),
+                    )
+                    .await?;
+                if job.is_some() {
+                    *counts.entry(node.clone()).or_insert(0) += 1;
+                    nodes_to_notify.push(node);
+                }
+            }
+        }
+        for node in nodes_to_notify {
+            self.notify_job_runner(node).await?;
+        }
+        Ok(())
+    }
+
+    // Active persisted chunks of a root in id order, split into the runs that lie between
+    // chunks already covered by a range job. A range job is keyed by its first chunk.
+    async fn uncovered_chunk_runs(
+        &self,
+        root_id: u64,
+    ) -> Result<Vec<Vec<IdRow<Chunk>>>, CubeError> {
+        let mut chunks = self
+            .meta_store
+            .get_chunks_by_partition(root_id, false)
+            .await?
+            .into_iter()
+            .filter(|c| !c.get_row().in_memory())
+            .collect::<Vec<_>>();
+        chunks.sort_by_key(|c| c.get_id());
+
+        let mut runs = vec![Vec::new()];
+        let mut covered_until = None;
+        for chunk in chunks {
+            let covered = match covered_until {
+                Some(end) if chunk.get_id() <= end => true,
+                _ => match self
+                    .meta_store
+                    .get_job_by_ref(
+                        RowKey::Table(TableId::Chunks, chunk.get_id()),
+                        JobType::RepartitionRange(0),
+                    )
+                    .await?
+                {
+                    Some(job) => {
+                        if let JobType::RepartitionRange(end) = job.get_row().job_type() {
+                            covered_until = Some(*end);
+                        }
+                        true
+                    }
+                    None => false,
+                },
+            };
+            if !covered {
+                runs.last_mut().unwrap().push(chunk);
+            } else if !runs.last().unwrap().is_empty() {
+                runs.push(Vec::new());
+            }
+        }
+        runs.retain(|run| !run.is_empty());
+        Ok(runs)
     }
 
     pub fn is_select_worker(&self) -> bool {
@@ -2335,6 +2455,19 @@ pub fn pick_import_worker(
     location: &str,
     counts: &HashMap<String, u64>,
 ) -> String {
+    let mut hasher = DefaultHasher::new();
+    table_id.hash(&mut hasher);
+    location.hash(&mut hasher);
+    pick_least_loaded_worker(config, counts, hasher.finish())
+}
+
+/// The worker with the fewest jobs in `counts` (absent workers count as zero); `tie_break`
+/// picks among equally loaded ones.
+pub fn pick_least_loaded_worker(
+    config: &dyn ConfigObj,
+    counts: &HashMap<String, u64>,
+    tie_break: u64,
+) -> String {
     let workers = config.select_workers();
     if workers.is_empty() {
         return config.server_name().to_string();
@@ -2349,11 +2482,24 @@ pub fn pick_import_worker(
         .iter()
         .filter(|w| counts.get(*w).copied().unwrap_or(0) == min_count)
         .collect();
+    min_set[(tie_break % min_set.len() as u64) as usize].to_string()
+}
 
-    let mut hasher = DefaultHasher::new();
-    table_id.hash(&mut hasher);
-    location.hash(&mut hasher);
-    min_set[(hasher.finish() % min_set.len() as u64) as usize].to_string()
+/// Cuts chunks sorted by id into consecutive ranges: at least one per worker, so the whole
+/// cluster takes part, and no more than `max_files` chunks each.
+pub fn bulk_shuffle_ranges(
+    chunks: &[IdRow<Chunk>],
+    workers: usize,
+    max_files: usize,
+) -> Vec<&[IdRow<Chunk>]> {
+    let total = chunks.len();
+    if total == 0 {
+        return Vec::new();
+    }
+    let ranges = total.div_ceil(max_files.max(1)).max(workers.min(total));
+    (0..ranges)
+        .map(|i| &chunks[i * total / ranges..(i + 1) * total / ranges])
+        .collect()
 }
 
 /// Same as [pick_worker_by_ids], but uses ranges of partitions. This is a hack
@@ -2544,6 +2690,30 @@ mod tests {
         let second = pick_import_worker(config.as_ref(), 7, "loc-7", &counts);
         assert_eq!(first, second);
         assert!(config.select_workers().contains(&first));
+    }
+
+    #[test]
+    fn bulk_shuffle_ranges_cover_every_worker_and_cap_fan_in() {
+        let chunks = (1..=10)
+            .map(|id| IdRow::new(id, Chunk::new(1, 10, None, None, false)))
+            .collect::<Vec<_>>();
+        let range_ids = |workers, max_files| {
+            bulk_shuffle_ranges(&chunks, workers, max_files)
+                .iter()
+                .map(|r| r.iter().map(|c| c.get_id()).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+
+        let by_workers = range_ids(4, 50);
+        assert_eq!(by_workers.len(), 4);
+        assert_eq!(by_workers.concat(), (1..=10).collect::<Vec<_>>());
+
+        let by_fan_in = range_ids(1, 3);
+        assert_eq!(by_fan_in.len(), 4);
+        assert!(by_fan_in.iter().all(|r| r.len() <= 3));
+
+        assert_eq!(range_ids(32, 50).len(), 10);
+        assert_eq!(range_ids(4, 50), by_workers);
     }
 
     #[test]

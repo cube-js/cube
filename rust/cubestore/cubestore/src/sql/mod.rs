@@ -7395,6 +7395,124 @@ LIMIT 10000"#,
     }
 
     #[test]
+    fn bulk_import_partitions_once() {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_stack_size(4 * 1024 * 1024)
+            .build()
+            .unwrap()
+            .block_on(async {
+                Config::test("bulk_import_partitions_once")
+                    .update_config(|mut config| {
+                        config.bulk_import_partitioning = true;
+                        config.bulk_import_samples_per_chunk = 50;
+                        config.partition_split_threshold = 100;
+                        config.max_partition_split_threshold = 100;
+                        config.partition_size_split_threshold_bytes = 1 << 30;
+                        config.compaction_readiness_chunks_threshold = Some(1);
+                        config
+                    })
+                    .start_test(async move |services| {
+                        let service = services.sql_service;
+
+                        let files_count = 20i64;
+                        let rows_per_file = 50i64;
+                        let total_rows = files_count * rows_per_file;
+                        // Each file holds one narrow key range and the first file holds the
+                        // highest keys: the order that skews boundaries taken from early chunks.
+                        let paths = (0..files_count)
+                            .map(|f| {
+                                let path = env::temp_dir()
+                                    .join(format!("bulk-import-partitions-once-{}.csv", f));
+                                let mut file = File::create(path.clone()).unwrap();
+                                file.write_all("id,value\n".as_bytes()).unwrap();
+                                let start = (files_count - 1 - f) * rows_per_file;
+                                for i in start..start + rows_per_file {
+                                    file.write_all(format!("{},{}\n", i, i % 7).as_bytes())
+                                        .unwrap();
+                                }
+                                path
+                            })
+                            .collect::<Vec<_>>();
+
+                        service
+                            .exec_query("CREATE SCHEMA IF NOT EXISTS test")
+                            .await?
+                            .collect()
+                            .await?;
+                        service
+                            .exec_query(&format!(
+                                "CREATE TABLE test.bulk (`id` int, `value` int) \
+                                 WITH (input_format = 'csv') \
+                                 INDEX by_value (`value`, `id`) LOCATION {}",
+                                paths
+                                    .iter()
+                                    .map(|p| format!("'{}'", p.to_string_lossy()))
+                                    .collect::<Vec<_>>()
+                                    .join(",")
+                            ))
+                            .await?
+                            .collect()
+                            .await?;
+
+                        let result = service
+                            .exec_query("SELECT count(*), sum(id) FROM test.bulk")
+                            .await?
+                            .collect()
+                            .await?;
+                        assert_eq!(
+                            result.get_rows()[0],
+                            Row::new(vec![
+                                TableValue::Int(total_rows),
+                                TableValue::Int(total_rows * (total_rows - 1) / 2)
+                            ])
+                        );
+
+                        let meta_store = services.meta_store;
+                        let table = meta_store
+                            .get_table("test".to_string(), "bulk".to_string())
+                            .await?;
+                        let indexes = meta_store.get_table_indexes(table.get_id()).await?;
+                        assert_eq!(indexes.len(), 2);
+                        for index in indexes {
+                            let partitions = meta_store
+                                .get_active_partitions_and_chunks_by_index_id_for_select(vec![
+                                    index.get_id(),
+                                ])
+                                .await?
+                                .remove(0);
+                            assert!(
+                                partitions.len() > 1,
+                                "index {} was not split",
+                                index.get_id()
+                            );
+                            let mut rows = 0;
+                            for (partition, chunks) in partitions {
+                                assert!(chunks.is_empty(), "{:?} is not compacted", partition);
+                                assert!(partition.get_row().main_table_row_count() <= 100);
+                                rows += partition.get_row().main_table_row_count();
+                                // One split below the root, plus at most one compaction.
+                                let mut depth = 0;
+                                let mut parent = *partition.get_row().parent_partition_id();
+                                while let Some(id) = parent {
+                                    depth += 1;
+                                    parent = *meta_store
+                                        .get_partition(id)
+                                        .await?
+                                        .get_row()
+                                        .parent_partition_id();
+                                }
+                                assert!(depth <= 2, "{:?} is {} splits deep", partition, depth);
+                            }
+                            assert_eq!(rows, total_rows as u64);
+                        }
+                        Ok::<(), CubeError>(())
+                    })
+                    .await;
+            });
+    }
+
+    #[test]
     fn compaction_readiness_without_threshold() {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()

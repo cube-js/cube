@@ -180,6 +180,14 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn split_partition_by_keys(
+        &self,
+        _partition_id: u64,
+        _boundaries: Vec<Row>,
+    ) -> Result<Vec<IdRow<Partition>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn get_partition(&self, _partition_id: u64) -> Result<IdRow<Partition>, CubeError> {
         panic!("MetaStore mock!")
     }
@@ -611,6 +619,10 @@ impl MetaStore for MetaStoreMock {
     }
 
     async fn in_flight_import_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn in_flight_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError> {
         panic!("MetaStore mock!")
     }
 
