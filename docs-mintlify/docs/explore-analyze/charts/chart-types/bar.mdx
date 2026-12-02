@@ -66,9 +66,9 @@ A bar chart can show the biggest categories and group the rest into one bar. Cub
 2. Open the dimension's menu and choose **Top N…**. Set the number of values to show, for example 5, and choose **Create**.
 3. On the **Chart** tab, choose **Bar**.
 
-The chart has a bar for each of the top members and one `Other` bar for the rest. The bars add up to the same total as the original dimension. Cube computes `Other` in SQL, so its value is correct for measures that can't be summed, such as percentages.
+The chart has a bar for each of the top members and one `Other` bar for the rest. For a measure like `Count`, the bars add up to the same total as the original dimension. Cube computes `Other` in SQL, so its value is also correct for measures that can't be summed, such as percentages.
 
-The bars are sorted by label, so `Other` takes its alphabetical place among them. To order the bars by height, set **Sort** under **Dimension** on the **Fields** tab to **Y-axis descending**.
+The bars follow the order of the results, and `Other` comes last. **Sort** under **Dimension** on the **Fields** tab reads **None**. Pick another **Sort** to change the order. With **Ascending**, **Descending** or a Y-axis sort, `Other` is sorted like any other bar.
 
 To split the bars of another dimension by the top members, add that dimension to the query, such as `Status`. Then set the Top N field as the measure's **Break down by** field on the **Fields** tab. The legend has one entry for each top member and one for `Other`. To pick the top members separately for each bar, choose **Edit Top N…** in the field's menu and set **Ranked within** to that dimension.
 
@@ -102,6 +102,6 @@ Bar charts support totals labels on stacked charts — showing the aggregate val
 
 ## Axis behavior
 
-Bar charts use an ordinal X axis — each bar is labeled independently, the axis is not time-aware, and categories not present in the result set are not plotted. With time fields, bars are ordered ascending automatically. For other data types, order follows the results table sort.
+Bar charts use an ordinal X axis — each bar is labeled independently, the axis is not time-aware, and categories not present in the result set are not plotted. With time fields, bars are ordered ascending automatically. Other dimensions are sorted in ascending order by default, while bins, value groups and Top N fields keep the results order. Pick another **Sort** for the dimension on the Fields tab to change the order, such as **None** to keep the results table order.
 
 Tooltips on stacked bars are scoped to the segment under the cursor, not the full stack total.
