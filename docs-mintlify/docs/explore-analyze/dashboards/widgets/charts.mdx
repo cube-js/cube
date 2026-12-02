@@ -44,6 +44,11 @@ Charts on a published dashboard reflect the most recent published version of the
 
 The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart** and **Create alert**, then **Edit in workbook**.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
+</Frame>
+
 **Inspect** in the chart's settings menu shows the chart's query. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
 
 **Ask a follow up question** in the chart's settings menu starts a [chat][ref-chart-follow-up] about this chart.
@@ -63,6 +68,11 @@ They sit in the report's filter bar next to its own filters, tinted violet to se
 - they apply to the results on screen, and are **not** saved to the report. Publishing the workbook again will not pin them onto the chart for everyone.
 - their values cannot be changed in the workbook. To explore a different value, add your own filter on the same field, or change the dashboard's control and reopen the chart.
 - they can be dropped, but not kept: **Clear filter** on the chip removes it for the rest of the session and the report re-runs without it. Reopening the chart from the dashboard brings the current values back.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-light.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-dark.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+</Frame>
 
 To change what a viewer of the dashboard can filter by, edit the [filter control][ref-controls] there — not the report.
 
