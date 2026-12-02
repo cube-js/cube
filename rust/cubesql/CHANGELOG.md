@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+### Bug Fixes
+
+- **cubesql:** Fix ARRAY_AGG(DISTINCT), keep late /v1/cubesql errors in stream ([#13213](https://github.com/cube-js/cube/issues/13213)) ([88e1be4](https://github.com/cube-js/cube/commit/88e1be4f8f2c723dd16f3c3445a70908b56518de)), closes [#13031](https://github.com/cube-js/cube/issues/13031)
+- **cubesql:** Serialize lists of dates, timestamps, decimals and intervals ([#13180](https://github.com/cube-js/cube/issues/13180)) ([f5c893b](https://github.com/cube-js/cube/commit/f5c893b7524fa1010563a7a414915a1cd7824055)), closes [#13030](https://github.com/cube-js/cube/issues/13030)
+
+### Features
+
+- **cubesql:** Authentication timeout for SQL API connections ([#13185](https://github.com/cube-js/cube/issues/13185)) ([01a5d93](https://github.com/cube-js/cube/commit/01a5d93254a7edb9917420f6e30a91b94fff7d5f))
+
 ## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
 
 ### Bug Fixes
