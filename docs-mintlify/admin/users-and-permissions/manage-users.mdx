@@ -14,20 +14,45 @@ Only users with the Admin role can manage other users.
 
 ## The user list
 
-The user list displays all users in your account along with their roles
-and status. Use the search bar to filter users by name or email.
+The user list displays all users in your account along with their email,
+status, role, and last login. Use the search bar to filter users by name or email.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-light.png"
+    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-dark.png"
+    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+  />
+</Frame>
 
 ## Inviting users
 
 To invite a new user:
 
 1. Navigate to **Admin → Users**.
-2. Click **Add User**.
-3. Enter the user's email address.
-4. Select a [role][ref-roles] for the user: Admin, Developer, Explorer, or
-   Viewer.
-5. Optionally, assign one or more [custom roles][ref-custom-roles].
-6. Click **Create** to send the invitation.
+2. Click **Invite users**.
+3. Enter one or more email addresses, separated by spaces, commas, or new lines.
+4. Select a **Role** for the users: one of the [built-in roles][ref-roles]
+   (Admin, Developer, Explorer, or Viewer) or a [custom role][ref-custom-roles].
+5. Click **Invite** to send the invitations.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/invite-users-dialog-light.png"
+    alt="Invite users dialog with two email addresses, the Role dropdown set to Explorer, and the Invite button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/invite-users-dialog-dark.png"
+    alt="Invite users dialog with two email addresses, the Role dropdown set to Explorer, and the Invite button"
+  />
+</Frame>
 
 After the user is created, an invitation link is generated. You can copy the
 link and share it with the user. The user must visit the link to set their
@@ -48,6 +73,19 @@ you can:
 - Assign or remove [custom roles][ref-custom-roles]
 - Add the user to [user groups][ref-groups]
 - Set [user attribute][ref-attributes] values for data access control
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-light.png"
+    alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-dark.png"
+    alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
+  />
+</Frame>
 
 ### Changing a user's role
 

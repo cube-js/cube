@@ -30,9 +30,22 @@ this feature for your account.
 
 </Warning>
 
-Open a group and use the **Roles** section to assign [roles][ref-roles] to it. Every member
-of the group gains the access that role grants, and removing the role from the group revokes
-it from all members immediately.
+Open a group and click **Add roles** in the **Roles** section to assign [roles][ref-roles]
+to it. Every member of the group gains the access that role grants, and removing the role
+from the group revokes it from all members immediately.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-groups/group-roles-light.png"
+    alt="Roles section of a group page with the Explorer role assigned and the Add roles button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-groups/group-roles-dark.png"
+    alt="Roles section of a group page with the Explorer role assigned and the Add roles button"
+  />
+</Frame>
 
 Roles only ever add permissions — there is no precedence and no deny. A user with a Viewer
 role who belongs to a group assigned Developer holds both, and is effectively a Developer.

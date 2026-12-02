@@ -80,14 +80,28 @@ and existing personal choices stop applying.
 ## Dashboard time zone
 
 A dashboard is one artifact many people read, so its zone is a property of the dashboard
-rather than of whoever opens it. Set it in the dashboard builder under
-**Options → Time zone**, which offers three choices:
+rather than of whoever opens it. Set it in the dashboard builder: click the gear icon
+(**Dashboard options**), then pick a **Time zone** on the **Editing** tab. It offers three
+choices:
 
 | Choice | Behavior |
 | --- | --- |
 | **Deployment default** | Inherit — follow the account-wide zone, or the deployment's own default when no account-wide zone is set. |
 | **Viewer time zone** | Resolve per reader, so each viewer sees their own local day. Use this for an operational board. |
 | A named zone | Pin the dashboard — "this dashboard reports in `America/New_York`", and keeps doing so after an admin changes the account-wide zone. |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-light.png"
+    alt="Time zone dropdown on the Editing tab of the dashboard options, with Deployment default, Viewer time zone, and named zones"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-dark.png"
+    alt="Time zone dropdown on the Editing tab of the dashboard options, with Deployment default, Viewer time zone, and named zones"
+  />
+</Frame>
 
 The zone is stored with the **published** version, so editing a draft does not move the
 numbers on the dashboard people are currently reading. Publish to apply it.
@@ -97,13 +111,27 @@ it, a per-reader promise is one Cube would not keep.
 
 ### Reading a dashboard in another zone
 
-A published dashboard shows the zone its numbers are bucketed in, next to its title,
-along with where that zone came from — **Set by this dashboard**, **Your own time zone**,
-or **Deployment default**.
+A published dashboard that is pinned to a named zone or set to **Viewer time zone** shows
+the zone its numbers are bucketed in, next to its title, along with where that zone came
+from — **Set by this dashboard**, **Your own time zone**, or **Deployment default**. A
+dashboard on **Deployment default** shows no zone.
 
 Where the dashboard leaves the choice open, that control is also a dropdown: pick another
 zone to look at the same dashboard in it. This is a temporary lens, not an edit — nothing
 is saved, nobody else is affected, and leaving the dashboard drops it.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-lens-light.png"
+    alt="Time zone dropdown next to the title of a published dashboard, with the reader's own time zone, their device's zone, and other zones"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-lens-dark.png"
+    alt="Time zone dropdown next to the title of a published dashboard, with the reader's own time zone, their device's zone, and other zones"
+  />
+</Frame>
 
 The zone is shown but **not changeable** when the dashboard is pinned to a named zone, or
 when the account does not allow personal time zones. In both cases the zone is not the
