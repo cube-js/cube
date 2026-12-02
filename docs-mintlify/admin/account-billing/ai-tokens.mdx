@@ -75,23 +75,32 @@ allowance resets at the start of each calendar month.
 
 ## Tracking usage
 
-Administrators can monitor token consumption through the **AI Tokens Usage**
-tab in the billing settings page. The dashboard shows:
+Administrators can monitor token consumption under **Billing → Cost and
+usage**, on two tabs.
 
-- Total token usage over time
-- Remaining allocation from per-seat grants and token packages
-- Breakdown by usage dimension
+The **AI usage** tab shows AI spend over a billing period: a chart over time
+and a table of tokens and spend. Group it **By user** or **By role**, search
+the rows, and switch the chart between **Daily** and **Monthly**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-light.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-dark.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
+</Frame>
+
+The **AI requests** tab lists individual AI requests over a recent time
+window, such as the last 24 hours, with the user, role, model, agent, and
+deployment of each. It updates live and shows up to the 1,000 most recent
+requests; narrow the window to see all requests in it.
 
 Token counts include [BYOM][ref-byom] calls, which are recorded at zero cost
 and do not count against your allocation.
 
-On paying accounts, **Billing → Cost and usage** — a separate tab from **AI
-Tokens Usage** above — also shows a balance chip for each credit package the
-account holds: the base AI token allowance, then any compute (CCU), additional
-AI token, or professional services package, each with its own type, expiry,
-and a meter showing how much of it is left. Packages are never summed into a
-single total, so promotional or rollover packages stay distinguishable from
-the rest of the balance.
+On paying accounts, **Cost and usage** also shows a balance chip above its
+tabs for each credit package the account holds: the base AI token allowance,
+then any compute (CCU), additional AI token, or professional services package,
+each with its own type, expiry, and a meter showing how much of it is left.
+Packages are never summed into a single total, so promotional or rollover
+packages stay distinguishable from the rest of the balance.
 
 ## When limits are reached
 
@@ -116,8 +125,8 @@ exceeded.
 Yes. When using a [Bring Your Own Model (BYOM)][ref-byom] configuration, AI
 requests bypass the token quota system entirely — no tokens are consumed
 against your Cube AI token balance, and you're billed directly by your
-model provider. Token counts for BYOM calls still appear in the **AI Tokens
-Usage** tab above. They're also recorded in the **AI Calls & Cost** view in
+model provider. Token counts for BYOM calls still appear on the **AI usage**
+tab above. They're also recorded in the **AI Calls & Cost** view in
 [Usage Analytics][ref-usage-analytics]; no pre-built dashboard uses that
 view, so administrators need to build one on it.
 
