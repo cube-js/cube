@@ -18,7 +18,9 @@ use crate::cluster::worker_services::{
     Callable, Configurator, DefaultServicesServerProcessor, DefaultServicesTransport,
     WorkerProcessing,
 };
-use crate::store::bulk_partitioning::bulk_import_root_table;
+use crate::store::bulk_partitioning::{
+    bulk_import_root_table, range_jobs_by_start, uncovered_chunk_runs,
+};
 use crate::util::lock::acquire_lock;
 
 use crate::app_metrics;
@@ -1358,16 +1360,30 @@ impl ClusterImpl {
             if let Err(e) = &guard {
                 log::warn!("Slicing bulk import shuffle without serialization: {}", e);
             }
-            let runs = self.uncovered_chunk_runs(root_id).await?;
+            let mut chunks = self
+                .meta_store
+                .get_chunks_by_partition(root_id, false)
+                .await?
+                .into_iter()
+                .filter(|c| !c.get_row().in_memory())
+                .collect::<Vec<_>>();
+            chunks.sort_by_key(|c| c.get_id());
+            let jobs = range_jobs_by_start(self.meta_store.as_ref(), &chunks).await?;
+            let runs = uncovered_chunk_runs(chunks, &jobs);
             if runs.is_empty() {
                 return Ok(());
             }
             let workers = self.config_obj.select_workers().len().max(1);
             let max_files = self.config_obj.repartition_merge_max_input_files().max(1);
+            // Bounds the duration of one merge job, two partitions' worth of rows at most.
+            let max_rows = self
+                .config_obj
+                .max_partition_split_threshold()
+                .saturating_mul(2);
             let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
             for range in runs
                 .iter()
-                .flat_map(|run| bulk_shuffle_ranges(run, workers, max_files))
+                .flat_map(|run| bulk_shuffle_ranges(run, workers, max_files, max_rows))
             {
                 let start = range.first().unwrap().get_id();
                 let end = range.last().unwrap().get_id();
@@ -1396,53 +1412,6 @@ impl ClusterImpl {
             self.notify_job_runner(node).await?;
         }
         Ok(())
-    }
-
-    // Active persisted chunks of a root in id order, split into the runs that lie between
-    // chunks already covered by a range job. A range job is keyed by its first chunk.
-    async fn uncovered_chunk_runs(
-        &self,
-        root_id: u64,
-    ) -> Result<Vec<Vec<IdRow<Chunk>>>, CubeError> {
-        let mut chunks = self
-            .meta_store
-            .get_chunks_by_partition(root_id, false)
-            .await?
-            .into_iter()
-            .filter(|c| !c.get_row().in_memory())
-            .collect::<Vec<_>>();
-        chunks.sort_by_key(|c| c.get_id());
-
-        let mut runs = vec![Vec::new()];
-        let mut covered_until = None;
-        for chunk in chunks {
-            let covered = match covered_until {
-                Some(end) if chunk.get_id() <= end => true,
-                _ => match self
-                    .meta_store
-                    .get_job_by_ref(
-                        RowKey::Table(TableId::Chunks, chunk.get_id()),
-                        JobType::RepartitionRange(0),
-                    )
-                    .await?
-                {
-                    Some(job) => {
-                        if let JobType::RepartitionRange(end) = job.get_row().job_type() {
-                            covered_until = Some(*end);
-                        }
-                        true
-                    }
-                    None => false,
-                },
-            };
-            if !covered {
-                runs.last_mut().unwrap().push(chunk);
-            } else if !runs.last().unwrap().is_empty() {
-                runs.push(Vec::new());
-            }
-        }
-        runs.retain(|run| !run.is_empty());
-        Ok(runs)
     }
 
     pub fn is_select_worker(&self) -> bool {
@@ -2486,20 +2455,38 @@ pub fn pick_least_loaded_worker(
 }
 
 /// Cuts chunks sorted by id into consecutive ranges: at least one per worker, so the whole
-/// cluster takes part, and no more than `max_files` chunks each.
+/// cluster takes part, no more than `max_files` chunks each, and about `max_rows` rows at
+/// most (a range closes once it reaches its share, so it may overshoot by one chunk).
 pub fn bulk_shuffle_ranges(
     chunks: &[IdRow<Chunk>],
     workers: usize,
     max_files: usize,
+    max_rows: u64,
 ) -> Vec<&[IdRow<Chunk>]> {
     let total = chunks.len();
     if total == 0 {
         return Vec::new();
     }
-    let ranges = total.div_ceil(max_files.max(1)).max(workers.min(total));
-    (0..ranges)
-        .map(|i| &chunks[i * total / ranges..(i + 1) * total / ranges])
-        .collect()
+    let total_rows: u64 = chunks.iter().map(|c| c.get_row().get_row_count()).sum();
+    let ranges = total
+        .div_ceil(max_files.max(1))
+        .max(total_rows.div_ceil(max_rows.max(1)) as usize)
+        .max(workers.min(total));
+    let files_per_range = total.div_ceil(ranges);
+    let rows_per_range = total_rows.div_ceil(ranges as u64).max(1);
+
+    let mut result = Vec::with_capacity(ranges);
+    let mut start = 0;
+    let mut rows = 0;
+    for (i, chunk) in chunks.iter().enumerate() {
+        rows += chunk.get_row().get_row_count();
+        if rows >= rows_per_range || i + 1 - start >= files_per_range || i + 1 == total {
+            result.push(&chunks[start..=i]);
+            start = i + 1;
+            rows = 0;
+        }
+    }
+    result
 }
 
 /// Same as [pick_worker_by_ids], but uses ranges of partitions. This is a hack
@@ -2698,7 +2685,7 @@ mod tests {
             .map(|id| IdRow::new(id, Chunk::new(1, 10, None, None, false)))
             .collect::<Vec<_>>();
         let range_ids = |workers, max_files| {
-            bulk_shuffle_ranges(&chunks, workers, max_files)
+            bulk_shuffle_ranges(&chunks, workers, max_files, u64::MAX)
                 .iter()
                 .map(|r| r.iter().map(|c| c.get_id()).collect::<Vec<_>>())
                 .collect::<Vec<_>>()
@@ -2714,6 +2701,22 @@ mod tests {
 
         assert_eq!(range_ids(32, 50).len(), 10);
         assert_eq!(range_ids(4, 50), by_workers);
+    }
+
+    #[test]
+    fn bulk_shuffle_ranges_cap_rows() {
+        let chunks = [100, 1, 1, 1, 100, 1, 1, 1]
+            .iter()
+            .enumerate()
+            .map(|(i, rows)| IdRow::new(i as u64 + 1, Chunk::new(1, *rows, None, None, false)))
+            .collect::<Vec<_>>();
+        let ranges = bulk_shuffle_ranges(&chunks, 1, 50, 110);
+        assert_eq!(ranges.len(), 2);
+        assert_eq!(ranges.iter().map(|r| r.len()).sum::<usize>(), chunks.len());
+        for range in ranges {
+            let rows: u64 = range.iter().map(|c| c.get_row().get_row_count()).sum();
+            assert!(rows <= 110, "range of {} rows", rows);
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! shuffled into the children, and each child is compacted once.
 
 use crate::cluster::Cluster;
-use crate::config::ConfigObj;
+use crate::config::{ConfigObj, RepartitionStrategy};
 use crate::metastore::job::{Job, JobStatus, JobType};
 use crate::metastore::table::Table;
 use crate::metastore::{Chunk, IdRow, Index, KeySample, MetaStore, Partition, RowKey, TableId};
@@ -13,15 +13,18 @@ use crate::CubeError;
 use datafusion::arrow::array::ArrayRef;
 use futures::future::join_all;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Whether a table is a not-yet-ready batch CSV import that is partitioned in bulk.
+///
+/// Bulk partitioning delays readiness until the table is compacted, so it applies only when
+/// CREATE TABLE waits for compaction anyway, and it shuffles with range jobs only.
 pub fn is_bulk_import_table(table: &Table, config: &dyn ConfigObj) -> bool {
-    if !config.bulk_import_partitioning() || table.is_ready() || table.in_memory_ingest() {
+    if !bulk_import_enabled(config) || table.is_ready() || table.in_memory_ingest() {
         return false;
     }
     match table.locations() {
@@ -32,23 +35,114 @@ pub fn is_bulk_import_table(table: &Table, config: &dyn ConfigObj) -> bool {
     }
 }
 
+fn bulk_import_enabled(config: &dyn ConfigObj) -> bool {
+    config.bulk_import_partitioning()
+        && config.compaction_readiness_chunks_threshold().is_some()
+        && config.repartition_strategy() == RepartitionStrategy::Range
+}
+
 /// The id of the bulk import table whose root partition `p` is, if it is one.
 pub async fn bulk_import_root_table(
     meta_store: &dyn MetaStore,
     config: &dyn ConfigObj,
     p: &IdRow<Partition>,
 ) -> Result<Option<u64>, CubeError> {
-    if !config.bulk_import_partitioning()
+    if !bulk_import_enabled(config)
         || p.get_row().parent_partition_id().is_some()
         || p.get_row().multi_partition_id().is_some()
     {
         return Ok(None);
     }
-    let index = meta_store.get_index(p.get_row().get_index_id()).await?;
-    let table = meta_store
-        .get_table_by_id(index.get_row().table_id())
-        .await?;
+    // The table may be dropped concurrently; a missing table is no bulk import.
+    let table = match meta_store.get_partition_for_compaction(p.get_id()).await {
+        Ok((_, _, table, _)) => table,
+        Err(_) => return Ok(None),
+    };
     Ok(is_bulk_import_table(table.get_row(), config).then(|| table.get_id()))
+}
+
+/// Whether compaction of `p` must wait: a bulk import root is never compacted, and its
+/// children only once it has handed all of its chunks over.
+pub async fn bulk_import_holds_compaction(
+    meta_store: &dyn MetaStore,
+    config: &dyn ConfigObj,
+    p: &IdRow<Partition>,
+) -> Result<bool, CubeError> {
+    if !bulk_import_enabled(config) || p.get_row().multi_partition_id().is_some() {
+        return Ok(false);
+    }
+    let parent_id = match p.get_row().parent_partition_id() {
+        None => {
+            return Ok(bulk_import_root_table(meta_store, config, p)
+                .await?
+                .is_some())
+        }
+        Some(id) => *id,
+    };
+    let parent = match meta_store.get_partition(parent_id).await {
+        Ok(parent) => parent,
+        Err(_) => return Ok(false),
+    };
+    if parent.get_row().is_active() || parent.get_row().parent_partition_id().is_some() {
+        return Ok(false);
+    }
+    if bulk_import_root_table(meta_store, config, &parent)
+        .await?
+        .is_none()
+    {
+        return Ok(false);
+    }
+    Ok(meta_store.get_partition_chunk_sizes(parent_id).await? > 0)
+}
+
+/// The range jobs already queued over `chunks`, by the id of their first chunk.
+pub async fn range_jobs_by_start(
+    meta_store: &dyn MetaStore,
+    chunks: &[IdRow<Chunk>],
+) -> Result<HashMap<u64, IdRow<Job>>, CubeError> {
+    let refs = chunks
+        .iter()
+        .map(|c| {
+            (
+                RowKey::Table(TableId::Chunks, c.get_id()),
+                JobType::RepartitionRange(0),
+            )
+        })
+        .collect();
+    let mut jobs = HashMap::new();
+    for job in meta_store.get_jobs_by_refs(refs).await? {
+        if let RowKey::Table(TableId::Chunks, start) = job.get_row().row_reference() {
+            jobs.insert(*start, job);
+        }
+    }
+    Ok(jobs)
+}
+
+/// Splits `chunks`, sorted by id, into the runs that lie between chunks a range job in `jobs`
+/// already covers.
+pub fn uncovered_chunk_runs(
+    chunks: Vec<IdRow<Chunk>>,
+    jobs: &HashMap<u64, IdRow<Job>>,
+) -> Vec<Vec<IdRow<Chunk>>> {
+    let mut runs = vec![Vec::new()];
+    let mut covered_until = None;
+    for chunk in chunks {
+        let id = chunk.get_id();
+        if let Some(job) = jobs.get(&id) {
+            if let JobType::RepartitionRange(end) = job.get_row().job_type() {
+                covered_until = Some(*end);
+            }
+        }
+        if covered_until.map_or(false, |end| id <= end) {
+            if !runs.last().unwrap().is_empty() {
+                runs.push(Vec::new());
+            }
+        } else {
+            runs.last_mut().unwrap().push(chunk);
+        }
+    }
+    runs.retain(|run| !run.is_empty());
+    runs
 }
 
 /// Samples the sort key of `data`, which must be sorted, at about `samples` evenly spaced rows.
@@ -163,14 +257,9 @@ impl BulkPartitioner {
         }
     }
 
-    /// Splits the root of every index, waits until the shuffle drains the roots, then
-    /// compacts the children. With `wait_compaction` it also waits until every child is
-    /// fully compacted.
-    pub async fn partition_table(
-        &self,
-        table: &IdRow<Table>,
-        wait_compaction: bool,
-    ) -> Result<(), CubeError> {
+    /// Splits the root of every index, waits until the shuffle drains the roots, then waits
+    /// until every child is compacted.
+    pub async fn partition_table(&self, table: &IdRow<Table>) -> Result<(), CubeError> {
         let indexes = self.meta_store.get_table_indexes(table.get_id()).await?;
         let roots = join_all(indexes.iter().map(|index| self.split_index(table, index)))
             .await
@@ -180,8 +269,7 @@ impl BulkPartitioner {
             .flatten()
             .collect::<Vec<_>>();
         self.wait_shuffle_drained(&roots).await?;
-        self.compact_children(table, &indexes, wait_compaction)
-            .await
+        self.compact_children(table, &indexes).await
     }
 
     // Returns the id of the root that was split, if any.
@@ -281,7 +369,7 @@ impl BulkPartitioner {
     async fn wait_shuffle_drained(&self, roots: &[u64]) -> Result<(), CubeError> {
         for root in roots {
             loop {
-                let mut remaining = self
+                let remaining = self
                     .meta_store
                     .get_chunks_by_partition(*root, false)
                     .await?
@@ -291,26 +379,11 @@ impl BulkPartitioner {
                 if remaining.is_empty() {
                     break;
                 }
-                remaining.sort_by_key(|c| c.get_id());
-                // A range job is keyed by its first chunk and covers ids up to its end.
-                let mut covered_until = None;
-                for chunk in remaining.iter() {
-                    if covered_until.map_or(false, |end| chunk.get_id() <= end) {
-                        continue;
-                    }
-                    let job = self
-                        .meta_store
-                        .get_job_by_ref(
-                            RowKey::Table(TableId::Chunks, chunk.get_id()),
-                            JobType::RepartitionRange(0),
-                        )
-                        .await?;
-                    if let Some(job) = job {
-                        fail_on_permanent_error(&job)?;
-                        if let JobType::RepartitionRange(end) = job.get_row().job_type() {
-                            covered_until = Some(*end);
-                        }
-                    }
+                for job in range_jobs_by_start(self.meta_store.as_ref(), &remaining)
+                    .await?
+                    .values()
+                {
+                    fail_on_permanent_error(job)?;
                 }
                 tokio::time::sleep(POLL_INTERVAL).await;
             }
@@ -318,21 +391,18 @@ impl BulkPartitioner {
         Ok(())
     }
 
-    // A compaction whose gate check ran while the root still drained is a no-op, and a job we
-    // add deduplicates into it. So a child is queued only by a job of ours added once no other
-    // is in flight, and without `wait_compaction` we return when every pending child has one.
+    // Compacts the children until none has chunks left. A child gets a job only while it has
+    // none in flight, so polling adds no writes while a compaction runs.
     async fn compact_children(
         &self,
         table: &IdRow<Table>,
         indexes: &[IdRow<Index>],
-        wait_compaction: bool,
     ) -> Result<(), CubeError> {
         let index_ids = indexes
             .iter()
             .filter(|i| i.get_row().multi_index_id().is_none())
             .map(|i| i.get_id())
             .collect::<Vec<_>>();
-        let mut queued = HashSet::new();
         loop {
             let pending = self
                 .meta_store
@@ -343,45 +413,44 @@ impl BulkPartitioner {
                 .filter(|(_, chunks)| chunks.iter().any(|c| !c.get_row().in_memory()))
                 .map(|(p, _)| p)
                 .collect::<Vec<_>>();
-            let mut all_queued = true;
-            for partition in pending.iter() {
-                if !wait_compaction && queued.contains(&partition.get_id()) {
-                    continue;
-                }
-                let in_flight = self
-                    .meta_store
-                    .get_job_by_ref(
-                        RowKey::Table(TableId::Partitions, partition.get_id()),
-                        JobType::PartitionCompaction,
-                    )
-                    .await?;
-                match in_flight {
-                    Some(job) => {
-                        fail_on_permanent_error(&job)?;
-                        all_queued = false;
-                    }
-                    None => {
-                        if self.schedule_compaction(table, partition).await? {
-                            queued.insert(partition.get_id());
-                        } else {
-                            all_queued = false;
-                        }
-                    }
+            if pending.is_empty() {
+                return Ok(());
+            }
+            let in_flight = self
+                .meta_store
+                .get_jobs_by_refs(
+                    pending
+                        .iter()
+                        .map(|p| {
+                            (
+                                RowKey::Table(TableId::Partitions, p.get_id()),
+                                JobType::PartitionCompaction,
+                            )
+                        })
+                        .collect(),
+                )
+                .await?;
+            let mut busy = HashSet::new();
+            for job in in_flight {
+                fail_on_permanent_error(&job)?;
+                if let RowKey::Table(TableId::Partitions, id) = job.get_row().row_reference() {
+                    busy.insert(*id);
                 }
             }
-            if pending.is_empty() || (!wait_compaction && all_queued) {
-                return Ok(());
+            for partition in pending.iter() {
+                if !busy.contains(&partition.get_id()) {
+                    self.schedule_compaction(table, partition).await?;
+                }
             }
             tokio::time::sleep(POLL_INTERVAL).await;
         }
     }
 
-    // Returns whether a new job was added.
     async fn schedule_compaction(
         &self,
         table: &IdRow<Table>,
         partition: &IdRow<Partition>,
-    ) -> Result<bool, CubeError> {
+    ) -> Result<(), CubeError> {
         let node = self.cluster.node_name_by_partition(partition);
         let job = self
             .meta_store
@@ -394,11 +463,17 @@ impl BulkPartitioner {
                 .with_order_key(Some(table.get_id())),
             )
             .await?;
-        if job.is_none() {
-            return Ok(false);
+        // The job is queued already; a missed wake-up only delays it until the runner polls.
+        if job.is_some() {
+            if let Err(e) = self.cluster.notify_job_runner(node.clone()).await {
+                log::warn!(
+                    "Can't notify job runner {} of a bulk compaction: {}",
+                    node,
+                    e
+                );
+            }
         }
-        self.cluster.notify_job_runner(node).await?;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -531,6 +606,33 @@ mod tests {
         let samples = samples_of(&(0..100).collect::<Vec<_>>(), 8);
         assert!(pick_boundaries(vec![samples.clone()], 100, 100, 1).is_empty());
         assert!(pick_boundaries(vec![samples], 100, 1000, 1).is_empty());
+    }
+
+    #[test]
+    fn uncovered_runs_skip_chunks_of_queued_ranges() {
+        let chunks = (1..=8)
+            .map(|id| IdRow::new(id, Chunk::new(1, 10, None, None, false)))
+            .collect::<Vec<_>>();
+        let range_job = |start, end| {
+            (
+                start,
+                IdRow::new(
+                    start,
+                    Job::new(
+                        RowKey::Table(TableId::Chunks, start),
+                        JobType::RepartitionRange(end),
+                        "node".to_string(),
+                    ),
+                ),
+            )
+        };
+        let jobs = HashMap::from([range_job(3, 4), range_job(7, 8)]);
+
+        let runs = uncovered_chunk_runs(chunks, &jobs)
+            .into_iter()
+            .map(|run| run.iter().map(|c| c.get_id()).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+        assert_eq!(runs, vec![vec![1, 2], vec![5, 6]]);
     }
 
     #[test]

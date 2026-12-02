@@ -249,8 +249,8 @@ impl Job {
 }
 
 /// Picks the job a runner takes next from `jobs` in scheduling order: the oldest job of the
-/// highest type priority, except that a keyed oldest job yields to the keyed job with the
-/// lowest key. Keyed jobs reorder only among themselves, so unkeyed jobs keep their turn.
+/// highest type priority, except that among the keyed jobs queued before the oldest unkeyed
+/// one, the lowest key runs first. No job ever runs ahead of an older unkeyed job.
 pub fn pick_next_job(jobs: impl IntoIterator<Item = IdRow<Job>>) -> Option<IdRow<Job>> {
     let jobs = jobs.into_iter().collect::<Vec<_>>();
     let top_priority = jobs.iter().map(|j| j.get_row().priority()).max()?;
@@ -264,11 +264,12 @@ pub fn pick_next_job(jobs: impl IntoIterator<Item = IdRow<Job>>) -> Option<IdRow
     };
     let mut next = oldest;
     for job in candidates {
-        if let Some(key) = job.get_row().order_key {
-            if key < lowest_key {
-                lowest_key = key;
-                next = job;
-            }
+        let Some(key) = job.get_row().order_key else {
+            break;
+        };
+        if key < lowest_key {
+            lowest_key = key;
+            next = job;
         }
     }
     Some(next)

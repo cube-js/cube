@@ -582,14 +582,7 @@ impl TableCreator {
         //     .collect::<Result<Vec<_>, _>>()?;
 
         if is_bulk_import_table(table.get_row(), self.config_obj.as_ref()) {
-            self.bulk_partitioner
-                .partition_table(
-                    table,
-                    self.config_obj
-                        .compaction_readiness_chunks_threshold()
-                        .is_some(),
-                )
-                .await?;
+            self.bulk_partitioner.partition_table(table).await?;
         }
 
         let has_streaming_location = table

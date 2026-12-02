@@ -134,29 +134,6 @@ impl CompactionServiceImpl {
                 .unwrap_or(false)
     }
 
-    // A bulk import compacts nothing until the barrier splits the root, and a child only
-    // once the root has handed all of its chunks over.
-    async fn bulk_import_holds_compaction(
-        &self,
-        partition: &IdRow<Partition>,
-    ) -> Result<bool, CubeError> {
-        let parent_id = match partition.get_row().parent_partition_id() {
-            None => return Ok(true),
-            Some(id) => *id,
-        };
-        let parent = self.meta_store.get_partition(parent_id).await?;
-        if parent.get_row().is_active() {
-            return Ok(false);
-        }
-        let parent_has_chunks = self
-            .meta_store
-            .get_chunks_by_partition(parent_id, false)
-            .await?
-            .iter()
-            .any(|c| !c.get_row().in_memory());
-        Ok(parent_has_chunks)
-    }
-
     async fn compact_prepared_in_memory_chunks(
         &self,
         partition: IdRow<Partition>,
@@ -547,9 +524,6 @@ impl CompactionService for CompactionServiceImpl {
         }
         let bulk_import =
             multi_part.is_none() && is_bulk_import_table(table.get_row(), self.config.as_ref());
-        if bulk_import && self.bulk_import_holds_compaction(&partition).await? {
-            return Ok(());
-        }
         // A bulk import child is sized to fit one partition, so merge all of it in one pass.
         let max_rows_per_pass = if bulk_import {
             u64::MAX
