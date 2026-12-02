@@ -1165,6 +1165,12 @@ pub trait MetaStore: DIService + Send + Sync {
         row_reference: RowKey,
         job_type: JobType,
     ) -> Result<Option<IdRow<Job>>, CubeError>;
+    /// The jobs found for each of `refs`, in one read; a reference without a job yields
+    /// nothing.
+    async fn get_jobs_by_refs(
+        &self,
+        refs: Vec<(RowKey, JobType)>,
+    ) -> Result<Vec<IdRow<Job>>, CubeError>;
     async fn get_orphaned_jobs(
         &self,
         orphaned_timeout: Duration,
@@ -4543,6 +4549,25 @@ impl MetaStore for RocksMetaStore {
     }
 
     #[tracing::instrument(level = "trace", skip_all)]
+    async fn get_jobs_by_refs(
+        &self,
+        refs: Vec<(RowKey, JobType)>,
+    ) -> Result<Vec<IdRow<Job>>, CubeError> {
+        self.read_operation("get_jobs_by_refs", move |db_ref| {
+            let jobs_table = JobRocksTable::new(db_ref);
+            let mut jobs = Vec::new();
+            for (row_reference, job_type) in refs {
+                jobs.extend(jobs_table.get_rows_by_index(
+                    &JobIndexKey::RowReference(row_reference, job_type),
+                    &JobRocksIndex::RowReference,
+                )?);
+            }
+            Ok(jobs)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn get_orphaned_jobs(
         &self,
         orphaned_timeout: Duration,
@@ -6564,22 +6589,23 @@ mod tests {
         let (_remote_fs, meta_store) =
             RocksMetaStore::prepare_test_metastore("keyed_jobs_reorder_only_among_themselves");
         add_compaction_job(&meta_store, 1, Some(20)).await?;
-        add_compaction_job(&meta_store, 2, None).await?;
-        add_compaction_job(&meta_store, 3, Some(10)).await?;
+        add_compaction_job(&meta_store, 2, Some(10)).await?;
+        add_compaction_job(&meta_store, 3, None).await?;
+        add_compaction_job(&meta_store, 4, Some(5)).await?;
         meta_store
             .add_job(Job::new(
-                RowKey::Table(TableId::Partitions, 4),
+                RowKey::Table(TableId::Partitions, 5),
                 JobType::InMemoryChunksCompaction,
                 "node1".to_string(),
             ))
             .await?;
-        add_compaction_job(&meta_store, 5, None).await?;
 
         let mut order = Vec::new();
         for _ in 0..5 {
             order.push(next_job_partition(&meta_store).await?);
         }
-        assert_eq!(order, vec![4, 3, 1, 2, 5]);
+        // Job 4 has the lowest key but is queued after the unkeyed job 3, so it waits for it.
+        assert_eq!(order, vec![5, 2, 1, 3, 4]);
         Ok(())
     }
 
