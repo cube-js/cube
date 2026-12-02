@@ -16,7 +16,7 @@ on:
       - '.prettierrc'
       - 'package.json'
       - 'lerna.json'
-      - 'rollup.config.js'
+      - 'rollup.config.mjs'
       - 'jest.base.config.js'
       - 'yarn.lock'
     branches:
@@ -36,7 +36,7 @@ on:
       - '.prettierrc'
       - 'package.json'
       - 'lerna.json'
-      - 'rollup.config.js'
+      - 'rollup.config.mjs'
       - 'jest.base.config.js'
       - 'yarn.lock'
 
