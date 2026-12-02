@@ -18,7 +18,7 @@ use crate::metastore::{
     RocksStore, RocksStoreDetails, RocksStoreRWLoop, RocksTable, RocksTableStats,
 };
 use crate::remotefs::LocalDirRemoteFs;
-use crate::util::WorkerLoop;
+use crate::util::{metrics, WorkerLoop};
 use crate::{app_metrics, CubeError};
 use async_trait::async_trait;
 
@@ -185,7 +185,7 @@ pub struct RocksCacheStore {
     upload_loop: Arc<WorkerLoop>,
     metrics_loop: Arc<WorkerLoop>,
     rw_loop_queue_cf: RocksStoreRWLoop,
-    queue_max_size: Option<u64>,
+    queue_max_size: u64,
 }
 
 impl RocksCacheStore {
@@ -786,10 +786,19 @@ impl RocksCacheStore {
             .collect()
     }
 
-    /// Refuses a new pending item once its queue holds `max_size` pending items (None is no limit).
+    /// Refuses a new pending item once its queue holds `max_size` pending items (0 is no limit).
     /// Each pending item keeps its whole payload, and every `QUEUE LIST WITH_PAYLOAD` returns them all.
-    fn check_queue_size(pending: u64, max_size: Option<u64>) -> Result<(), CubeError> {
-        if max_size.is_some_and(|max_size| pending >= max_size) {
+    fn check_queue_size(path: &str, pending: u64, max_size: u64) -> Result<(), CubeError> {
+        if max_size > 0 && pending >= max_size {
+            let prefix = QueueItem::extract_prefix(path.to_string()).unwrap_or_default();
+            app_metrics::QUEUE_ADD_REFUSED.add_with_tags(
+                1,
+                Some(&vec![metrics::format_tag(
+                    "prefix",
+                    &metrics::sanitize_tag_value(&prefix),
+                )]),
+            );
+
             return Err(CubeError::user(format!(
                 "Query can't be completed because the queue is full: it already holds {} pending \
                  queries (CUBESTORE_QUEUE_MAX_SIZE). Consider lowering the request rate or adding \
@@ -1482,7 +1491,7 @@ impl CacheStore for RocksCacheStore {
 
                 (id, false)
             } else {
-                Self::check_queue_size(pending, queue_max_size)?;
+                Self::check_queue_size(&payload.path, pending, queue_max_size)?;
 
                 let queue_item_row = queue_schema.insert(
                     QueueItem::new(
@@ -1580,7 +1589,7 @@ impl CacheStore for RocksCacheStore {
 
             // A claimed item goes straight to active, so it doesn't grow the backlog
             if !claim {
-                Self::check_queue_size(pending, queue_max_size)?;
+                Self::check_queue_size(&payload.path, pending, queue_max_size)?;
             }
 
             // Inserting a claimed item as active saves an update of the just written row
@@ -3490,7 +3499,7 @@ mod tests {
         let (_, cachestore) = RocksCacheStore::prepare_test_cachestore(
             "test_queue_max_size",
             Config::test("test_queue_max_size").update_config(|mut c| {
-                c.cachestore_queue_max_size = Some(2);
+                c.cachestore_queue_max_size = 2;
                 c
             }),
         );

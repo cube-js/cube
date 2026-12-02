@@ -901,8 +901,9 @@ fairness.
 caps how many pending items one queue can hold. Once a queue is at the
 limit, adding a new item fails with an error until pending items are
 processed. Adding a key that is already queued still succeeds, and an item
-that starts executing immediately doesn't count toward the limit. When it's
-unset or `0`, queues have no limit.
+that starts executing immediately doesn't count toward the limit. The
+default, `0`, means no limit. Each refused item increments the
+`cs.queue.add.refused` metric, tagged with the queue's prefix.
 
 Each pending item stores its full payload, and listing a queue returns
 every payload at once. Without a limit, a flood of requests for queries that

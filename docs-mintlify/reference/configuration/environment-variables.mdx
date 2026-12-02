@@ -2729,11 +2729,11 @@ disable.
 The maximum number of pending items one queue in Cube Store's
 [cache and queue store](/docs/pre-aggregations/cube-store-architecture#queue-size-limit)
 can hold. Once a queue is at the limit, adding a new item fails until pending
-items are processed. When unset or `0`, queues have no limit.
+items are processed. `0` means no limit.
 
-| Possible Values    | Default in Development | Default in Production |
-| ------------------ | ---------------------- | --------------------- |
-| A positive integer | N/A                    | N/A                   |
+| Possible Values         | Default in Development | Default in Production |
+| ----------------------- | ---------------------- | --------------------- |
+| A non-negative integer  | `0`                    | `0`                   |
 
 ## `CUBESTORE_REMOTE_DIR`
 

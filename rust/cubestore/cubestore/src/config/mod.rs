@@ -613,8 +613,8 @@ pub trait ConfigObj: DIService {
 
     fn cachestore_queue_results_expire(&self) -> u64;
 
-    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, None is no limit
-    fn cachestore_queue_max_size(&self) -> Option<u64>;
+    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, 0 is no limit
+    fn cachestore_queue_max_size(&self) -> u64;
 
     fn cachestore_metrics_interval(&self) -> u64;
 
@@ -865,7 +865,7 @@ pub struct ConfigObjImpl {
     pub cachestore_cache_compaction_trigger_size: u64,
     pub cachestore_cache_threshold_to_force_eviction: u8,
     pub cachestore_queue_results_expire: u64,
-    pub cachestore_queue_max_size: Option<u64>,
+    pub cachestore_queue_max_size: u64,
     pub cachestore_metrics_interval: u64,
     pub cachestore_cache_max_keys: u32,
     pub cachestore_cache_policy: CacheEvictionPolicy,
@@ -1216,7 +1216,7 @@ impl ConfigObj for ConfigObjImpl {
         self.cachestore_queue_results_expire
     }
 
-    fn cachestore_queue_max_size(&self) -> Option<u64> {
+    fn cachestore_queue_max_size(&self) -> u64 {
         self.cachestore_queue_max_size
     }
 
@@ -2153,9 +2153,7 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
-                // 0 is no limit, like unset: Some(0) would refuse every new queue item
-                cachestore_queue_max_size: env_optparse("CUBESTORE_QUEUE_MAX_SIZE")
-                    .filter(|v: &u64| *v > 0),
+                cachestore_queue_max_size: env_parse("CUBESTORE_QUEUE_MAX_SIZE", 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
@@ -2518,7 +2516,7 @@ impl Config {
                 cachestore_cache_compaction_trigger_size: 4096 * 2 << 20,
                 cachestore_cache_threshold_to_force_eviction: 25,
                 cachestore_queue_results_expire: 90,
-                cachestore_queue_max_size: None,
+                cachestore_queue_max_size: 0,
                 cachestore_metrics_interval: 15,
                 cachestore_cache_max_keys: 100_000,
                 cachestore_cache_policy: CacheEvictionPolicy::SampledLru,
