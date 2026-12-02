@@ -9,23 +9,27 @@ For fully freeform layouts using HTML and CSS, see [HTML charts](/docs/explore-a
 
 ## When the spec editor appears
 
-The chart panel automatically falls back to the **spec editor** when the current Vega-Lite spec has features the visual builder cannot represent:
+The chart panel falls back to the spec editor when the current Vega-Lite spec has features the visual builder cannot represent, such as:
 
-- Top-level `transform` clauses
+- `transform` clauses that no chart type manages, for example a `joinaggregate` inside a layer
 - More than two non-text layers
 - Certain dual-axis + rule mark combinations
 
-In these cases, the visual builder is replaced by a code editor showing the full Vega-Lite JSON.
+In these cases, the visual builder is replaced by an **Advanced chart spec** notice. Click **Edit Vega spec** to edit the spec as JSON, or **Reset chart** to go back to a chart the visual builder can edit.
 
-{/* Screenshot: Vega spec editor open with a multi-layer spec (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-light.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-dark.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
+</Frame>
 
 ## Opening the spec editor manually
 
-Click the **Edit spec** button in the chart panel (visible on Vega-based charts) to open the spec editor. This lets you inspect and modify the generated spec even when the visual builder is active.
+Click **Edit Vega Spec** at the bottom of the Style tab (visible on Vega-based charts) to inspect and modify the generated spec, even when the visual builder is active. It opens the **Edit Vega Lite spec** dialog. Click **Save changes** to apply your edits.
 
-Changes take effect immediately in the preview.
-
-{/* Screenshot: Edit spec button and dialog (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/custom/edit-vega-spec-light.png" alt="Edit Vega Lite spec dialog with the chart spec as JSON and the Save changes button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/edit-vega-spec-dark.png" alt="Edit Vega Lite spec dialog with the chart spec as JSON and the Save changes button" />
+</Frame>
 
 ## Spec structure
 
