@@ -114,6 +114,12 @@ describe('timeSeries', () => {
     }).toThrowError(/The count of generated date ranges.*for the request.*is over limit/);
   });
 
+  it('time series - reach limits for a reversed range', () => {
+    expect(() => {
+      timeSeries('second', ['2021-01-02', '1970-01-01']);
+    }).toThrowError(/The count of generated date ranges \(\d+\) for the request.*is over limit/);
+  });
+
   it('time series - custom: interval - 1 year, origin - 2021-01-01', () => {
     expect(timeSeriesFromCustomInterval('1 year', ['2021-01-01', '2023-12-31'], moment('2021-01-01'))).toEqual([
       ['2021-01-01T00:00:00.000', '2021-12-31T23:59:59.999'],
@@ -328,8 +334,20 @@ describe('timeSeriesBoundaries', () => {
     ];
 
     for (const dateRange of unusualRanges) {
-      const series = timeSeries(granularity, dateRange);
-      expect(timeSeriesBoundaries(granularity, dateRange)).toEqual([series[0], series[series.length - 1]]);
+      let series: QueryDateRange[] | undefined;
+      let error: Error | undefined;
+
+      try {
+        series = timeSeries(granularity, dateRange);
+      } catch (e) {
+        error = e as Error;
+      }
+
+      if (series) {
+        expect(timeSeriesBoundaries(granularity, dateRange)).toEqual([series[0], series[series.length - 1]]);
+      } else {
+        expect(() => timeSeriesBoundaries(granularity, dateRange)).toThrow(error);
+      }
     }
   });
 

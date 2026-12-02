@@ -233,7 +233,8 @@ function checkSeriesForDateRange(intervalStr: string, [startStr, endStr]: QueryD
   const rangeSeconds = end.diff(start, 'seconds');
 
   const limit = 50000; // TODO Make this as configurable soft limit
-  const count = rangeSeconds / intervalAsSeconds;
+  // moment-range iterates a reversed range forward by its absolute length, so it must be limited too
+  const count = Math.abs(rangeSeconds / intervalAsSeconds);
 
   if (count > limit) {
     throw new Error(`The count of generated date ranges (${count}) for the request from [${startStr}] to [${endStr}] by ${intervalStr} is over limit (${limit}). Please reduce the requested date interval or use bigger granularity.`);
