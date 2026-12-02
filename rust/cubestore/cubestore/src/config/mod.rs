@@ -802,6 +802,10 @@ pub trait ConfigObj: DIService {
     /// Sort keys sampled from each chunk written by a bulk import.
     fn bulk_import_samples_per_chunk(&self) -> usize;
 
+    /// The fewest shuffle ranges a bulk import index is cut into; unset means half the workers.
+    /// Each range writes a file per child partition, so fewer ranges mean fewer, larger files.
+    fn bulk_import_shuffle_ranges(&self) -> Option<usize>;
+
     /// Queue CSV file imports for any worker to take, instead of pinning each to a worker
     /// when the table is created.
     fn shared_import_queue(&self) -> bool;
@@ -950,6 +954,7 @@ pub struct ConfigObjImpl {
     pub compaction_readiness_chunks_threshold: Option<u64>,
     pub bulk_import_partitioning: bool,
     pub bulk_import_samples_per_chunk: usize,
+    pub bulk_import_shuffle_ranges: Option<usize>,
     pub shared_import_queue: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
@@ -1470,6 +1475,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn bulk_import_samples_per_chunk(&self) -> usize {
         self.bulk_import_samples_per_chunk
+    }
+
+    fn bulk_import_shuffle_ranges(&self) -> Option<usize> {
+        self.bulk_import_shuffle_ranges
     }
 
     fn max_joined_partitions(&self) -> usize {
@@ -2214,9 +2223,10 @@ impl Config {
                 cachestore_cache_lfu_log_factor: env_parse("CUBESTORE_CACHE_LFU_LOG_FACTOR", 10),
                 cachestore_cache_lfu_decay_time: env_parse("CUBESTORE_CACHE_LFU_DECAY_TIME", 60),
                 // TEMP(bulk import staging test): a floor the cluster-wide env can't lower,
-                // so the shuffle's parallel uploads get slots. Remove before merging.
-                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4u64).max(32),
-                download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
+                // so the shuffle's uploads and the compaction's downloads get slots. Remove
+                // before merging.
+                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4u64).max(128),
+                download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8u64).max(32),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
                 wal_split_threshold: env_parse("CUBESTORE_WAL_SPLIT_THRESHOLD", 1048576 / 2),
                 wal_split_size_threshold_bytes: env_parse_optional_size(
@@ -2425,6 +2435,10 @@ impl Config {
                     "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
                     128,
                 ),
+                bulk_import_shuffle_ranges: env::var("CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES")
+                    .ok()
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .filter(|v| *v > 0),
                 shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
@@ -2616,6 +2630,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: None,
                 bulk_import_partitioning: false,
                 bulk_import_samples_per_chunk: 128,
+                bulk_import_shuffle_ranges: None,
                 shared_import_queue: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
