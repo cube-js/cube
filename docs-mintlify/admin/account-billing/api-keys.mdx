@@ -51,6 +51,19 @@ every deployment in your organization (the **All deployments** option). When
 creating or editing a key, you can instead scope it to one or more **specific
 deployments**.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/account-billing/api-keys/deployment-scope-light.png"
+    alt="Create API key dialog with Specific deployments selected under Deployments and two deployments picked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/account-billing/api-keys/deployment-scope-dark.png"
+    alt="Create API key dialog with Specific deployments selected under Deployments and two deployments picked"
+  />
+</Frame>
+
 The scope determines which requests a key can authorize:
 
 - **Deployment-scoped endpoints**—such as generating an embed session for a
@@ -84,6 +97,19 @@ By default, an API key works with every endpoint (the **All endpoints** option).
 When creating or editing a key, you can instead limit it to **specific
 endpoints**, picked from a list grouped by API area. Selecting a whole group also
 covers the endpoints added to it later.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/account-billing/api-keys/endpoint-scope-light.png"
+    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, and the Export the audit log endpoint checked in its group"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/account-billing/api-keys/endpoint-scope-dark.png"
+    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, and the Export the audit log endpoint checked in its group"
+  />
+</Frame>
 
 A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)

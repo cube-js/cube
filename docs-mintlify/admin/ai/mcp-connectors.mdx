@@ -62,6 +62,19 @@ The connector directory includes vetted, first-party integrations with streamlin
   <Step title="Browse the directory">
     Select **Add connector** and choose a service (for example, Notion, Linear, Sentry,
     or Attio).
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-light.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-dark.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+      />
+    </Frame>
   </Step>
   <Step title="Authenticate">
     Complete the connector's authentication flow (see [Authentication](#authentication)
@@ -128,6 +141,23 @@ Each connected server reports the full set of tools it exposes (shown as a count
 example `16 / 16`). You control which of those tools the agent is allowed to call.
 Enabling only the tools you need keeps the agent focused and limits what it can do through
 each connector.
+
+Open a connector from the list to choose its tools. Select or clear the checkbox next to
+each tool, or use **Allow all** and **Disallow all**. The **Tools** heading shows how many
+tools are allowed.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-tools-light.png"
+    alt="Tools section of an MCP connector's page with Allow all and Disallow all buttons and a checkbox for each tool, two of three allowed"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-tools-dark.png"
+    alt="Tools section of an MCP connector's page with Allow all and Disallow all buttons and a checkbox for each tool, two of three allowed"
+  />
+</Frame>
 
 ## How the agent uses connector tools
 
