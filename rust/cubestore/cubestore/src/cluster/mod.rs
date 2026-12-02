@@ -81,6 +81,7 @@ use std::pin::Pin;
 use std::sync::Weak;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
@@ -1117,6 +1118,8 @@ pub trait MessageStream: Send + Sync {
     async fn next(&mut self) -> (NetworkMessage, /*finished*/ bool);
 }
 
+const MISSING_JOB_GRACE: Duration = Duration::from_secs(60);
+
 pub struct JobResultListener {
     receiver: Receiver<MetaStoreEvent>,
     meta_store: Arc<dyn MetaStore>,
@@ -1142,13 +1145,11 @@ impl JobResultListener {
 
     /// Resolve the current outcome of each still-pending job directly from the metastore.
     /// Used when broadcast events can't be relied on (channel lag, or the periodic safety poll).
-    /// A job that is gone from the metastore finished and was deleted, but after the fact we can't
-    /// tell success from orphan/error — report Orphaned so the caller retries rather than treating
-    /// a possibly-incomplete result as success.
     async fn resolve_pending_from_metastore(
         &self,
         results: Vec<(RowKey, JobType)>,
         res: &mut Vec<JobEvent>,
+        missing_since: &mut HashMap<(RowKey, JobType), Instant>,
     ) -> Result<Vec<(RowKey, JobType)>, CubeError> {
         let mut still_pending = Vec::new();
         for (row_key, job_type) in results.into_iter() {
@@ -1157,6 +1158,18 @@ impl JobResultListener {
                 .get_job_by_ref(row_key.clone(), job_type.clone())
                 .await?
             {
+                // A job is deleted right after the status update that finishes it, so its event
+                // may still be on the way: only a job whose event never shows up is orphaned.
+                None => {
+                    let first_missing = *missing_since
+                        .entry((row_key.clone(), job_type.clone()))
+                        .or_insert_with(Instant::now);
+                    if first_missing.elapsed() >= MISSING_JOB_GRACE {
+                        res.push(JobEvent::Orphaned(row_key, job_type));
+                    } else {
+                        still_pending.push((row_key, job_type));
+                    }
+                }
                 Some(job) => match job.get_row().status() {
                     JobStatus::Completed => res.push(JobEvent::Success(row_key, job_type)),
                     JobStatus::Error(e) => {
@@ -1172,7 +1185,6 @@ impl JobResultListener {
                         still_pending.push((row_key, job_type))
                     }
                 },
-                None => res.push(JobEvent::Orphaned(row_key, job_type)),
             }
         }
         Ok(still_pending)
@@ -1196,6 +1208,7 @@ impl JobResultListener {
         poll_interval: Option<Duration>,
     ) -> Result<Vec<JobEvent>, CubeError> {
         let mut res = Vec::new();
+        let mut missing_since = HashMap::new();
         // Independent wall-clock timer for the safety re-check. It must NOT be a per-iteration
         // recv timeout: the receiver sees every metastore event, so on a busy router unrelated
         // events would reset such a timeout and it would never fire — exactly where a missed
@@ -1264,7 +1277,7 @@ impl JobResultListener {
                     }
                 }
                 results = self
-                    .resolve_pending_from_metastore(results, &mut res)
+                    .resolve_pending_from_metastore(results, &mut res, &mut missing_since)
                     .await?;
             }
         }
@@ -2551,6 +2564,39 @@ mod tests {
             .wait_for_job_results_with_poll(
                 vec![(row.clone(), job_type.clone())],
                 Some(Duration::from_millis(1)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(events, vec![JobEvent::Success(row, job_type)]);
+    }
+
+    #[tokio::test]
+    async fn completion_published_after_the_recheck_of_a_deleted_job_wins() {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("completion_published_after_recheck");
+        let (sender, receiver) = tokio::sync::broadcast::channel(100);
+        let row = RowKey::Table(TableId::Tables, 1);
+        let job_type = JobType::TableImportCSV("location".to_string());
+        let scheduled = IdRow::new(1, Job::new(row.clone(), job_type.clone(), "n".to_string()));
+        let completed = IdRow::new(1, scheduled.get_row().completed());
+        // The job is already gone from the metastore, and its completion reaches the listener
+        // only after several re-checks have seen it missing.
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            sender
+                .send(MetaStoreEvent::UpdateJob(scheduled, completed))
+                .unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+
+        let listener = JobResultListener {
+            receiver,
+            meta_store,
+        };
+        let events = listener
+            .wait_for_job_results_with_poll(
+                vec![(row.clone(), job_type.clone())],
+                Some(Duration::from_millis(10)),
             )
             .await
             .unwrap();
