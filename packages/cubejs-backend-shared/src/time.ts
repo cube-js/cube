@@ -225,7 +225,7 @@ export const parsedSqlIntervalToDuration = (parsedInterval: ParsedInterval): mom
   return duration;
 };
 
-function checkSeriesForDateRange(intervalStr: string, [startStr, endStr]: QueryDateRange): void {
+function checkSeriesForDateRange(intervalStr: string, [startStr, endStr]: QueryDateRange, limitReversed: boolean): void {
   const intervalParsed = parseSqlInterval(intervalStr);
   const intervalAsSeconds = parsedSqlIntervalToDuration(intervalParsed).asSeconds();
   const start = moment(startStr);
@@ -233,8 +233,8 @@ function checkSeriesForDateRange(intervalStr: string, [startStr, endStr]: QueryD
   const rangeSeconds = end.diff(start, 'seconds');
 
   const limit = 50000; // TODO Make this as configurable soft limit
-  // moment-range iterates a reversed range forward by its absolute length, so it must be limited too
-  const count = Math.abs(rangeSeconds / intervalAsSeconds);
+  const signedCount = rangeSeconds / intervalAsSeconds;
+  const count = limitReversed ? Math.abs(signedCount) : signedCount;
 
   if (count > limit) {
     throw new Error(`The count of generated date ranges (${count}) for the request from [${startStr}] to [${endStr}] by ${intervalStr} is over limit (${limit}). Please reduce the requested date interval or use bigger granularity.`);
@@ -242,7 +242,8 @@ function checkSeriesForDateRange(intervalStr: string, [startStr, endStr]: QueryD
 }
 
 export const timeSeriesFromCustomInterval = (intervalStr: string, [startStr, endStr]: QueryDateRange, origin: moment.Moment, options: TimeSeriesOptions = { timestampPrecision: 3 }): QueryDateRange[] => {
-  checkSeriesForDateRange(intervalStr, [startStr, endStr]);
+  // A reversed range yields no iterations of the loop below, so there is nothing to limit
+  checkSeriesForDateRange(intervalStr, [startStr, endStr], false);
 
   const intervalParsed = parseSqlInterval(intervalStr);
   const start = moment(startStr);
@@ -274,7 +275,8 @@ function checkTimeSeries(granularity: string, dateRange: QueryDateRange, options
     throw new Error(`options.timestampPrecision is required, actual: ${options.timestampPrecision}`);
   }
 
-  checkSeriesForDateRange(`1 ${granularity}`, dateRange);
+  // moment-range iterates a reversed range forward by its absolute length, so it must be limited too
+  checkSeriesForDateRange(`1 ${granularity}`, dateRange, true);
 }
 
 /**

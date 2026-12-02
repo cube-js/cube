@@ -256,6 +256,10 @@ describe('timeSeries', () => {
     ]);
   });
 
+  it('time series - custom: interval - reversed range is empty', () => {
+    expect(timeSeriesFromCustomInterval('1 second', ['2021-01-02', '1970-01-01'], moment('2021-01-01'))).toEqual([]);
+  });
+
   it('time series - custom: interval - reach limits', () => {
     expect(() => {
       timeSeriesFromCustomInterval('10 minutes 15 seconds', ['1970-01-01', '2021-01-02'], moment('2021-02-01 09:59:45'));
