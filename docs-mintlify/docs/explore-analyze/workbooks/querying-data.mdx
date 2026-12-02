@@ -78,11 +78,16 @@ ellipsis. Hover over a truncated cell to see its full value in a tooltip.
 Dimensions and measures can be added as filters to focus on specific rows of
 data. Pick **Filter** in a member's menu in the left pane, or in a result
 column's menu, to add the first one. The filter bar then appears above the
-results, with a **Filter** button for adding more — you can filter on any member
+results, with an **Add filter** button for adding more — you can filter on any member
 of the semantic view, whether or not the query selects it.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+</Frame>
+
 Every filter is a chip showing its member, operator and value. Click the chip
-to edit it, or use its options menu to remove it. A filter added without a
+to edit it, or choose **Clear filter** in its options menu to remove it. A filter added without a
 value yet is highlighted and left out of the query; the query runs as soon as
 the value is complete.
 
@@ -127,6 +132,12 @@ On a number member the comparisons appear on the chip as `=`, `≠`, `>`, `≥`,
   member has null rows, the list ends with a **(null)** entry: with **is** it
   also matches the null rows, and with **is not** it excludes them. **is not**
   without **(null)** keeps null rows.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-light.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-dark.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
+  </Frame>
+
 - The **contains**, **starts with** and **ends with** family matches a
   substring, prefix or suffix, ignoring case.
 - **between** includes both bounds. A range from `start of …` or `now` to the
@@ -228,8 +239,13 @@ toggle between the filters inside it — click it to switch the whole group
 between AND and OR. Groups can contain groups, which is how an expression like
 `status is completed AND (country is US OR city contains San)` is built.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-light.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-dark.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
+</Frame>
+
 A group holds either dimension filters or measure filters, never both, because
-the two apply at different stages of the query. Its **Filter** button therefore
+the two apply at different stages of the query. Its **Add filter** button therefore
 offers only the kind of member the group already contains.
 
 ### Custom SQL filters
