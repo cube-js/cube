@@ -902,7 +902,7 @@ caps how many pending items one queue can hold. Once a queue is at the
 limit, adding a new item fails with an error until pending items are
 processed. Adding a key that is already queued still succeeds, and an item
 that starts executing immediately doesn't count toward the limit. When it's
-unset, queues have no limit.
+unset or `0`, queues have no limit.
 
 Each pending item stores its full payload, and listing a queue returns
 every payload at once. Without a limit, a flood of requests for queries that

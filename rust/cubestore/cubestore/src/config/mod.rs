@@ -2153,7 +2153,9 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
-                cachestore_queue_max_size: env_optparse("CUBESTORE_QUEUE_MAX_SIZE"),
+                // 0 is no limit, like unset: Some(0) would refuse every new queue item
+                cachestore_queue_max_size: env_optparse("CUBESTORE_QUEUE_MAX_SIZE")
+                    .filter(|v: &u64| *v > 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
