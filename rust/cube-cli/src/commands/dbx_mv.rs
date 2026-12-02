@@ -214,6 +214,11 @@ struct Settings {
     /// delete-managed
     #[arg(long, value_parser = util::nonempty_filter)]
     deletion_policy: Option<String>,
+    /// What a run does with a Cube view whose view or cubes carry access_policy, which a
+    /// Metric View cannot enforce: refuse withholds it, ignore publishes it without the
+    /// policy. Only an admin can change it
+    #[arg(long, value_parser = ["refuse", "ignore"])]
+    access_policy_mode: Option<String>,
 }
 
 impl Settings {
@@ -228,6 +233,7 @@ impl Settings {
         util::set(&mut fields, "viewNames", &self.views);
         util::set(&mut fields, "viewNameRegex", &self.view_name_regex);
         util::set(&mut fields, "deletionPolicy", &self.deletion_policy);
+        util::set(&mut fields, "accessPolicyMode", &self.access_policy_mode);
         fields
     }
 }
@@ -622,6 +628,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                     ("SYNC ON DEPLOY", "syncOnDeploy"),
                     ("CATALOG", "targetCatalog"),
                     ("SCHEMA", "targetSchema"),
+                    ("ACCESS POLICY", "accessPolicyMode"),
                     ("VERSION", "configurationVersion"),
                     ("LAST RUN", "lastRun.runId"),
                     ("LAST STATUS", "lastRun.status"),
@@ -806,6 +813,18 @@ mod tests {
         // A dot name would be read as a relative path, which encoding can't prevent.
         assert!(parse(&["targets", "1", ".."]).is_err());
         assert!(parse(&["run", "1", "default", "."]).is_err());
+        // The access-policy mode is one the API knows, not sent to be refused there.
+        let err = parse(&[
+            "target",
+            "set",
+            "1",
+            "default",
+            "--access-policy-mode",
+            "allow",
+        ])
+        .err()
+        .unwrap();
+        assert!(err.to_string().contains("refuse, ignore"), "{err}");
     }
 
     #[test]
@@ -826,6 +845,8 @@ mod tests {
                     "orders,customers",
                     "--deletion-policy",
                     "delete-managed",
+                    "--access-policy-mode",
+                    "ignore",
                 ])
                 .fields()
             ),
@@ -836,7 +857,8 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "selected",
                 "viewNames": ["orders", "customers"],
-                "deletionPolicy": "delete-managed"
+                "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore"
             })
         );
         // The value is attached with `=`, so a flag before the positionals cannot eat one.
@@ -858,6 +880,7 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "all",
                 "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore",
                 "connection": {"host": "h", "httpPath": "/sql", "clientId": "c"}
             }
         })
@@ -874,8 +897,18 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "all",
                 "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore",
                 "expectedConfigurationVersion": 3
             })
+        );
+        // A non-admin's save sends the saved mode back, which the API accepts as no change.
+        assert_eq!(
+            save_body(
+                Some(&saved()),
+                None,
+                settings(&["--access-policy-mode", "refuse"])
+            )["accessPolicyMode"],
+            json!("refuse")
         );
     }
 
