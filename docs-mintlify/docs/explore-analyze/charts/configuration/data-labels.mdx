@@ -5,7 +5,10 @@ description: Display totals directly on stacked bar charts with configurable pos
 
 Data labels show the aggregate total value above each full stack on stacked bar charts. They let users read exact values without cross-referencing the Y axis.
 
-{/* Screenshot: stacked bar chart with total labels visible above each stack, Style tab open showing Data labels enabled. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-light.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-dark.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
+</Frame>
 
 ## Enabling data labels
 
@@ -17,7 +20,7 @@ Open the **Style** tab and enable the **Data labels** toggle.
 |---|---|
 | **Format** | **Auto** by default: each label uses its measure's number format from the data model, such as a percentage. Pick **Number**, **Percentage** or **Currency** to override it, and **Auto** to go back |
 | **Font size** | Size of the label text |
-| **Position** | Outside end, Inside end, Inside center, or Inside base |
+| **Position** | On bar charts, **Inside the bar end** or **Outside the bar end** |
 
 <Frame>
   <img
