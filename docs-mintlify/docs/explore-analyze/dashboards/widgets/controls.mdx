@@ -131,6 +131,11 @@ Where the default comes from is set by the **Default value** dropdown in the fil
 | **First value of dimension**, **Last value of dimension** | A value of the filter's dimension, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 | **Max value by measure**, **Min value by measure** | The value of the filter's dimension with the highest or lowest value of a measure you pick, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+</Frame>
+
 Static defaults are configured by interacting with the filter in the dashboard builder — the value you select is saved on the widget and applied to every viewer when the dashboard loads.
 
 <Warning>
@@ -246,6 +251,11 @@ A faceted filter can take as a source any sibling, on its own semantic view or a
 - A condition and value that together leave nothing to scope by narrow nothing either, as the warning below sets out.
 
 To pick which siblings a filter listens to, turn the **Facet** switch on in its edit sidebar: the source picker appears with it, reading **All**. The picker lists every other filter on the dashboard and greys out the ones it cannot use — a sibling whose condition cannot be used for faceting — with a tooltip saying so. A filter on another semantic view is selectable, and picking one adds a row under the picker for [matching it to a dimension of this filter's view](#sources-on-another-semantic-view). Left at **All**, the filter listens to every sibling on its own semantic view that the picker leaves selectable; picking entries narrows it to those. A filter you picked that later stops qualifying stays in the list with a warning icon rather than disappearing from it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-dark.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+</Frame>
 
 **Cancel** leaves the filter on the sources it was last saved with — it discards every unsaved edit in the sidebar, not only the source list — while turning **Facet** back off clears the entries you picked, and the dimensions you matched them to, so switching it on again starts from **All**.
 
@@ -592,6 +602,11 @@ Each control on a preset's tab carries a dropdown saying what that preset does t
 | **Reset to default** | The child is put back to the value it opens on *for that viewer*. When the child takes its default from a user attribute — a [filter](#user-attribute-default)'s, a [time granularity switcher](#time-granularity-user-attribute-default)'s, or a [field switcher](#field-switcher-user-attribute-default)'s — that's the attribute value; for a filter whose default is [resolved from the data](#defaults-resolved-from-the-data), it's the value the data resolves to; otherwise it's the child's own static default: a filter's [default value](#default-values), a time granularity switcher's [default granularity](#default-granularity), a field switcher's [default option](#field-switcher-default-option) — and where the child has none, its default *is* no value, so the reset clears it: the filter stops filtering, the time granularity switcher stops imposing a granularity. (A field switcher never ends up empty: with no default option it resets to the member it replaces.) |
 | **Keep as-is** | The child is left alone — it keeps whatever value the viewer already had. Use this deliberately when a preset shouldn't have an opinion about a particular child. |
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-light.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-dark.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+</Frame>
+
 A control you haven't touched on a tab still reads as one of these: the **first** tab starts every control on **Reset to default**, and every later tab starts them on **Keep as-is**, so a new preset changes only what you actually set. A control [another parent already drives](#several-parents-on-one-control) starts on **Keep as-is** on every tab, the first included. The first tab's displayed defaults become real mappings when you save — see [what a save writes](#mapping-status-on-child-controls).
 
 While the parent's settings are open, the controls it drives are outlined on the canvas, so you can see the scope of the mapping at a glance.
@@ -607,6 +622,11 @@ When parents share a control, picking a preset in one changes the control's valu
 ### Mapping status on child controls
 
 Once a dashboard has at least one parent control, every filter, time granularity switcher and [field switcher](#field-switcher) on it shows a small indicator reporting how it's driven. Hovering it names every parent that drives the control, in one line: *Driven by Region presets, Time presets.* A parent that drives the control on only some of its presets has the count after its name: *Driven by Region presets, Time presets (1 of 2 presets).*
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-light.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-dark.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+</Frame>
 
 | Status | Meaning |
 |---|---|
@@ -628,6 +648,11 @@ Once a dashboard has a parent control, every filter, time granularity switcher a
 
 - **Unmap from** *parent name* takes that parent off the control. The row goes at once, but nothing is stored until you **Save** the control's settings, and **Cancel** discards the unmap. On save, that parent keeps the control as-is on every preset, so it stops driving it, and its own later saves leave it that way, since [the save](#mapping-status-on-child-controls) fills in only controls with no mapping. The other parents keep driving the control, and the control keeps the value it is showing.
 - **Configure** *parent name* opens that parent's settings. It closes the control's settings without saving them, so any change you made there, such as a new title, is discarded.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-light.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-dark.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons" />
+</Frame>
 
 Unmapping the last parent that drives a control also stores **Keep as-is** for it in every parent on the dashboard, so no parent's next save starts driving it again.
 
@@ -698,6 +723,11 @@ Its menu lists **Reset to published defaults**, then one **Add to** *parent name
 - **Reset to published defaults** does only that, and keeps every other change in the draft. When the values were the draft's only change, the [version button][ref-publishing] goes back to the published version.
 - **Add to** *parent name* first saves the values the controls hold as a new preset of that parent, described below.
 - **Add to new Parent control** first saves them as a preset of a new parent control, described below.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-light.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+</Frame>
 
 A parent is left out of the menu when one of its presets already matches the values the controls hold — every control it sets holds that value, and every other control holds its published value — so a new preset would repeat it, as after picking that preset in the builder, which [saves its children's values](#default-option). **Add to new Parent control** is always listed. Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
 
@@ -788,6 +818,11 @@ In the [dashboard builder][ref-workbooks], open the **Controls** menu in the too
 
 The sidebar lists the three types viewers can add — **Filter**, **Time granularity** and **Field switcher** — all unchecked. Check a type to allow it. A fields dropdown appears under it, listing every field the type can take — every dimension for a filter, every time dimension for a time granularity switcher, and every dimension and measure for a field switcher — grouped by semantic view, with an **All fields** option at the top. Every field starts checked, and the dropdown reads *All fields*; uncheck the fields viewers shouldn't get, and it names the fields left checked instead. **Save** stores the selection in the dashboard draft, and viewers get it once you [publish][ref-publishing]; **Cancel** closes the sidebar without changing anything.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-light.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-dark.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+</Frame>
+
 <Info>
 While every field of a type is checked — through **All fields** or one by one — the widget reads the semantic views each time the dashboard opens, so a field added to the data model later can be added by viewers without republishing the dashboard. To keep viewers to a fixed set of fields, leave at least one field unchecked.
 </Info>
@@ -801,6 +836,11 @@ The widget is 12 columns wide and 2 rows tall, and can't be resized. You can dra
 ### Adding a control on the published dashboard {#adding-a-dynamic-control}
 
 On the published dashboard, the widget shows **Add control**. Click it for a menu of the control types you allowed, then pick one. Where you allowed only one type, the button is named after it, such as **Add filter**, and adds that control straight away, with no menu. Either way, an unconfigured control appears in the widget, and the sidebar that configures that control type in the builder opens, without its **Visibility** and **Default value** settings or a filter's [faceted](#faceted-filters) sources. Its pickers offer only the fields you allowed for that type, less any field that already has a control of that type — one you placed, whatever its [visibility](#visibility), or one the viewer added. A field the viewer's [member-level security][ref-member-level-security] hides from them is not offered either. **Save** adds the control, and **Cancel** on a control never saved removes it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-light.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-dark.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
+</Frame>
 
 An added control works like the placed control of its type, so a filter narrows every chart on its semantic view, a time granularity switcher changes their granularity, and a field switcher swaps their member. Hover an added control to reveal its ⚙ menu, with **Edit control** and **Delete control**. **Delete control** removes the control and its value, and the charts go back to what they showed without it. Editing a control onto a different field, or a filter onto a different condition, drops the value it held.
 
@@ -987,6 +1027,11 @@ The chart displays a warning icon to indicate the problem:
 
 Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible dimension or disable it for this chart. For a skipped `top` or `bottom` filter, remap it to the dimension of the chart's Top N field if that field ranks across the whole report. Otherwise, disable the filter for this chart, or change the Top N field so it [can run beside the filter](#top-n-and-bottom-n).
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-dark.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+</Frame>
+
 ### Controls mapping
 
 Each chart decides which controls apply to it through its **Controls mapping**. The mapping is resolved automatically in most cases and only needs manual attention when a control targets a member that isn't on the chart's semantic view.
@@ -995,6 +1040,11 @@ Open **Controls mapping** from a chart's settings menu to inspect or override th
 
 - **Toggle the control on or off** for the chart, even when a mapping exists
 - **Pick a different member** from the chart's semantic view to remap the control to
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-panel-light.png" alt="Map controls sidebar for the Orders by status chart, with the Status, State and Created at controls each mapped automatically" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-panel-dark.png" alt="Map controls sidebar for the Orders by status chart, with the Status, State and Created at controls each mapped automatically" />
+</Frame>
 
 Four mapping states show up for controls that target a member. Filters that fill a parameter have their own labels, described [below](#parameter-filters).
 
