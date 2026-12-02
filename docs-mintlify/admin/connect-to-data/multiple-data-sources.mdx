@@ -16,6 +16,19 @@ Click **+ Add data source**, pick the driver, give the source a short
 name (see [Source name rules](#source-name-rules)), and fill in the
 connection form — the same form the deployment wizard uses.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-light.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-dark.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+  />
+</Frame>
+
 Cube Cloud tests the connection before saving; on success it persists the
 env vars and restarts the development environment, on failure it surfaces
 the driver's error and saves nothing.
