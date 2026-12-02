@@ -94,6 +94,10 @@ You can add a font in two ways:
   Font URLs must be HTTPS and publicly reachable. Cube fetches the font to validate it; private, non-HTTPS, or oversized files are rejected.
 </Warning>
 
+On dashboards, the heading font applies to widget titles, container titles, and headings in text widgets. The body font applies to everything else, including control labels, text in text widgets, and chart text: axes, legends, and chart titles.
+
+A font that a [dashboard theme](/admin/customization/dashboard-themes) or the dashboard's **Theme** tab sets takes precedence over the app theme's fonts on that dashboard. The built-in **Cube** dashboard theme's font family, `system-ui`, counts as no font, so a dashboard on it follows the app theme.
+
 ## Where the theme is applied
 
 ### Embedded surfaces
