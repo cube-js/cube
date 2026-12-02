@@ -256,13 +256,24 @@ show you the information about the `refresh_key` for the query and whether the
 query uses any pre-aggregations. To inspect multiple queries or list existing
 pre-aggregations, you can use [Cube Cloud][link-cube-cloud].
 
-To inspect queries in the Cube Cloud, navigate to the "History" page. You can
+To inspect queries in the Cube Cloud, navigate to the "Query History" page. You can
 filter queries by multiple parameters on this page, including whether they hit
-the cache, pre-aggregations, or raw data. Additionally, you can click on the
-query to see its details, such as time spent in the database, the database
-queue's size at the point of query execution, generated SQL, query timeline, and
-more. It will also show you the optimal pre-aggregations that could be used for
-this query.
+the cache, pre-aggregations, or raw data.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+</Frame>
+
+Additionally, you can click on the query to see its details, such as time spent
+in the database, the database queue's size at the point of query execution,
+generated SQL, query timeline, and more. It will also show you the optimal
+pre-aggregations that could be used for this query.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-light.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-dark.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+</Frame>
 
 To see existing pre-aggregations, navigate to the "Pre-Aggregations" page in the
 Cube Cloud. The table shows all the pre-aggregations, the last refresh

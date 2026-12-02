@@ -74,11 +74,22 @@ also needs **Access SQL Runner** (`SqlRunnerRead`); see [Jinja templates](#jinja
     views, selected views, or a name pattern; optionally add a target-name prefix. Choose what
     happens when a view leaves the scope (see [Removed views](#removed-views)). Turn publication
     on and save. This alone does not start a write.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-light.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-dark.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+    </Frame>
   </Step>
   <Step title="Preview the deployed model">
-    Run **Preview**. Inspect every view's generated YAML, source relation, warnings, and blocking
-    issues. It reads the deployed model and **does not write to Databricks**. Preview payloads and
-    results are retained for at most seven days; run it again if an older result is gone.
+    Under **Preview**, select **Generate preview**. Inspect every view's generated YAML, source
+    relation, warnings, and blocking issues. It reads the deployed model and **does not write to
+    Databricks**. Preview payloads and results are retained for at most seven days; run it again
+    if an older result is gone.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-light.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-dark.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+    </Frame>
   </Step>
   <Step title="Test access">
     With a completed preview selected, run **Test access**. It checks source reads as well as
@@ -173,6 +184,12 @@ Databricks driver prefers a data source's OAuth client variables over the per-us
    **OAuth client secret**. If a cube uses a two-part `schema.table` name, also enter the
    **Default catalog** it resolves in; it replaces `CUBEJS_DB_DATABRICKS_CATALOG` for this
    publication target.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+   </Frame>
+
 4. Configure and run publication as in [Publish a view](#publish-a-view). Preview is available
    once the credential is saved.
 

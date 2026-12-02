@@ -103,6 +103,11 @@ Go to **Admin → MCP Server**. The page shows the endpoint to hand to clients a
 ready-made setup snippets for each supported client. If it reads “MCP configuration is
 unavailable,” the MCP server host isn’t configured for the account yet.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/mcp-page-light.png" alt="Admin MCP server page with the AI clients to choose for setup instructions and the MCP endpoint with its copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/mcp-page-dark.png" alt="Admin MCP server page with the AI clients to choose for setup instructions and the MCP endpoint with its copy button" />
+</Frame>
+
 If your deployments are served by more than one endpoint, the page also lists each
 endpoint with the deployments it serves. Add one connector per endpoint — see
 [Deployments in more than one region](#deployments-in-more-than-one-region).
@@ -143,6 +148,11 @@ Go to **Admin → MCP Server**, select tools in the **Disabled tools** section, 
 This applies to interactive sign-in from clients like Claude, ChatGPT, and Cursor, and to
 [tokens issued for an API key](#authenticate-with-an-api-key). To turn a tool back on,
 deselect it and click **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-light.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
+</Frame>
 
 A change reaches each client with its next access token, within 24 hours. Until then, a
 client that is already connected can still list and call a tool you've disabled.
@@ -243,6 +253,12 @@ An admin can get the OAuth client details for the selected MCP endpoint from
 1. On the MCP Server page, select the [single endpoint or a region-specific
    endpoint](#one-endpoint-for-everyone), then click **Get OAuth client details**.
    The credentials and OAuth URLs correspond to the displayed **MCP endpoint**.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/copilot-setup-light.png" alt="Microsoft 365 Copilot setup card after Get OAuth client details, with the MCP endpoint, Client ID, masked Client secret, Authorization URL and Token URL" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/copilot-setup-dark.png" alt="Microsoft 365 Copilot setup card after Get OAuth client details, with the MCP endpoint, Client ID, masked Client secret, Authorization URL and Token URL" />
+   </Frame>
+
 2. In the [Teams developer portal](https://dev.teams.microsoft.com/), open
    **Tools → OAuth client registration** and create a registration with these values:
 
