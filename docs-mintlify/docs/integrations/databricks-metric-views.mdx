@@ -184,9 +184,9 @@ under its Unity Catalog grants, until you drop it in Databricks.
 </Warning>
 
 In the API, the setting is `accessPolicyMode`: `refuse`, the default, or `ignore`. Settings,
-the target list, and runs return it. A save that omits it keeps the saved mode, and a change by a user who isn't an
-admin fails with `403`. If the mode changes while a sync is running, that run fails; start it
-again. With the [Cube CLI](/reference/cli#databricks-metric-views), use
+the target list, and runs return it. A save that omits it keeps the saved mode, and a change by
+a user who isn't an admin fails with `403`. If the mode changes while a sync is running, that run
+fails; start it again. With the [Cube CLI](/reference/cli#databricks-metric-views), use
 `cube dbx-mv target set DEPLOYMENT_ID default --target production --access-policy-mode ignore`.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
