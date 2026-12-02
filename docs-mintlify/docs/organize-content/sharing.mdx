@@ -95,17 +95,21 @@ To share content with specific people or groups:
 2. Click the **Share** button.
 3. In the **Share** dialog, type a name or email in the search field to
    find users or [user groups][ref-groups].
-4. Select the desired [access level](#access-levels) from the dropdown
-   next to the user or group.
-5. Click **Invite**.
+4. Pick the user or group. It's added to the list below the search field
+   with **Can view**.
+5. To give a different [access level](#access-levels), select it from the
+   dropdown next to the user or group.
 
-{/* Screenshot: Share dialog showing the user/group search input, access level
-dropdown, and Invite button. A user and a group should be visible in the
-"People with access" list with different access levels. */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search.png"
+    alt="Share dialog with admin typed in the search field and the admin group in the results, above the owner and a group with Can view"
+  />
+</Frame>
 
-Invited users and groups appear in the **People with access** list. You
-can change their access level or remove their access at any time from the
-same dialog.
+You can change a collaborator's access level or remove their access at any
+time from the same dialog, as described in
+[Changing access for existing collaborators](#changing-access-for-existing-collaborators).
 
 Each person you share with, including each member of a group, gets an
 [inbox][ref-inbox] notification and an email that links to the item, unless
@@ -120,14 +124,17 @@ inbox by then.
 To update a collaborator's access level:
 
 1. Open the **Share** dialog for the content.
-2. Find the user or group in the **People with access** list.
+2. Find the user or group in the list below the search field.
 3. Select a new access level from the dropdown next to their name.
 
-To remove access entirely, select **Remove** from the dropdown.
+To remove access entirely, select **Remove access** from the dropdown.
 
-{/* Screenshot: Share dialog "People with access" list showing the access level
-dropdown open for one user, with "Can view", "Can edit", "Full access", and
-"Remove" options visible. */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/change-access-level.png"
+    alt="Share dialog with the access level dropdown of a group open, showing Full access, Can edit (selected), Can view, and Remove access"
+  />
+</Frame>
 
 ## Sharing with your organization
 
@@ -138,9 +145,12 @@ You can make content available to everyone in your Cube Cloud account:
    people invited** to **Organization**.
 3. Select the access level that all organization members should receive.
 
-{/* Screenshot: Share dialog with the "General access" section expanded, showing
-the dropdown changed from "Only people invited" to "Organization" with a
-"Can view" access level selected. */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/organization-access.png"
+    alt="Share dialog with General access set to Organization and Can view, while a group in the list has Can edit"
+  />
+</Frame>
 
 When organization-wide access is set, individual users and groups can
 still be granted higher access levels. For example, the organization
@@ -172,10 +182,12 @@ Marketing (Full access for Marketing team)
   groups with inherited access appear in the collaborator list with an
   indication of which folder the permission comes from.
 
-{/* Screenshot: Share dialog for a workbook inside a folder, showing the "People
-with access" list where some users have a "via Marketing folder" inherited
-access badge next to their access level, distinguished from users with direct
-access. */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/inherited-access.png"
+    alt="Share dialog of a workbook in the Marketing folder, with the tooltip of a group's info icon saying its Can view access is inherited from Marketing"
+  />
+</Frame>
 
 ### Folder visibility
 
@@ -203,6 +215,13 @@ groups, and organization-wide access on the copy, and carries over
 the original inherits from a folder is not copied — the duplicate derives
 it from the folder it is created in, like any other new content there.
 
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/duplicate-copy-sharing.png"
+    alt="Duplicate workbook dialog with the Copy sharing and embedding settings checkbox"
+  />
+</Frame>
+
 The option requires **Full access** to the original, since copying its
 sharing means granting that access again. With **Can edit**, or with
 **Can view** and the Explorer [role][ref-roles] or higher, duplicating
@@ -223,8 +242,12 @@ collection of related content:
    and click the **Share** button).
 3. Add users, groups, or set organization-wide access as described above.
 
-{/* Screenshot: Workspace page showing a folder's action menu with the "Share"
-option highlighted. */}
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share.png"
+    alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+  />
+</Frame>
 
 All current and future content added to the folder will inherit its
 permissions. This makes folders ideal for organizing content by team or
