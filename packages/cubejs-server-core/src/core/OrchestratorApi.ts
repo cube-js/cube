@@ -155,8 +155,7 @@ export class OrchestratorApi {
 
         if (query.scheduledRefresh) {
           throw {
-            error: 'Continue wait',
-            stage: null
+            error: 'Continue wait'
           };
         }
 
@@ -180,8 +179,7 @@ export class OrchestratorApi {
         }
 
         throw {
-          error: 'Continue wait',
-          stage: await this.orchestrator.queryStage(query)
+          error: 'Continue wait'
         };
       }
 
