@@ -3,7 +3,7 @@ title: App theme
 description: Brand Cube with your own colors, logo, and fonts — applied to embedded surfaces and, optionally, across the entire Cube Cloud console.
 ---
 
-The **app theme** controls the brand appearance of Cube — the accent color, background and text colors, logo, and fonts. You pick a handful of colors per color scheme and Cube generates a complete, accessible light and dark palette from them.
+The **app theme** controls the brand appearance of Cube — its colors, logo, and fonts. You tune one palette, and Cube generates accessible light and dark versions of it, each in normal and high contrast.
 
 <iframe
   width="100%"
@@ -29,37 +29,60 @@ Configuring the app theme requires the **Admin** [role][ref-roles]. The theme is
 
 ## What you can customize
 
-The app theme is configured for two color schemes — **Light** and **Dark** — plus a shared **Logo** and **Typography**.
+The app theme has one **Palette** for both color schemes, plus a shared **Logo** and **Typography**.
 
-| Section        | What it controls                                                                 |
+| Setting        | What it controls                                                                 |
 | -------------- | -------------------------------------------------------------------------------- |
-| **Accent color** | Your primary brand color. Cube derives the full palette (buttons, links, active states, highlights) from its hue and saturation. |
-| **Background color** | The main surface and page background.                                        |
-| **Foreground color** | The primary text color.                                                      |
-| **Contrast**     | A 0–100 control (45 is neutral) for how strongly the generated palette separates surfaces and text. Higher values increase contrast. |
-| **Logo**         | The mark shown in the navigation header and in apps (shared across both schemes). |
-| **Typography**   | The web fonts used for body and heading text (shared across both schemes).       |
+| **Presets**    | Starting points for the palette: **Cube** (the default), **Ocean**, **Forest**, **Ember**, **Slate**, and **Brand**. |
+| **Color model** | How you set colors. **Pastel** takes a hue and keeps saturation soft and even across hues. **Advanced** takes a hue and a saturation. **Color** takes exact colors, such as your brand's hex codes. |
+| **Surface style** | **Neutral** keeps the page background white in light mode and near-black in dark mode. **Tinted** gives it a hint of the base color. |
+| **Contrast level** | A 0–100 slider for how strongly surfaces, borders, and text stand apart. It starts at 0; higher values increase contrast. |
+| **Accent**     | Your brand color: buttons, links, active states, and highlights.                |
+| **Base**       | The color behind surfaces, borders, and text. It follows the accent hue unless you give it its own, for example warm grays under a blue accent. |
+| **Status colors** | The **Success**, **Danger**, **Warning**, and **Note** colors of alerts, badges, and messages. |
+| **Syntax highlighting** | How saturated the colors of code, such as SQL, are.                     |
+| **Logo**       | The mark shown in the navigation header and in apps (shared across both schemes). |
+| **Typography** | The web fonts used for body and heading text (shared across both schemes).       |
 
 <Tip>
-  You only choose the accent, background, and foreground colors — Cube generates every other token (borders, muted text, success/danger states, hover and active variants) for both light and dark mode, keeping contrast accessible automatically.
+  You only set a few colors — Cube generates every other one (borders, muted text, hover and active variants) for light and dark mode and keeps text contrast accessible. Each scheme also gets a high-contrast variant, which people see when their operating system or browser asks for more contrast.
 </Tip>
 
 ## Configure the theme
 
-Go to **Admin → Customization → App Theme**. The page has a **Light theme** and a **Dark theme** editor on the left and a live preview on the right.
+Go to **Admin → Customization → App theme**. The editor is on the left and a live preview is on the right. In a narrower window, the preview is below the editor; on a phone, open it with **Preview**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/customization/app-theme/palette-light.png" alt="Palette card of the App theme page with the Ocean preset, the Advanced color model, Surface style, Contrast level, and the accent Hue and Saturation sliders" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/customization/app-theme/palette-dark.png" alt="Palette card of the App theme page with the Ocean preset, the Advanced color model, Surface style, Contrast level, and the accent Hue and Saturation sliders" />
+</Frame>
 
 <Steps>
+  <Step title="Pick a starting point">
+    Under **Palette**, choose one of the **Presets**. Any change you make after that turns it into your own palette.
+  </Step>
+  <Step title="Choose the color model">
+    Choose **Pastel** to set colors by hue, **Advanced** to set hue and saturation, or **Color** to enter exact colors. In **Color**, the light scheme shows your accent as entered; dark mode and high contrast adjust it.
+  </Step>
   <Step title="Set the colors">
-    For each scheme, pick the **Accent**, **Background**, and **Foreground** colors and adjust the **Contrast** slider. The preview updates as you edit.
+    Set the **Accent**. Under **Base**, keep **Follow accent**, or choose **Own** and set the base separately. Click a status color to change it. The preview updates as you edit.
+  </Step>
+  <Step title="Adjust surfaces and contrast">
+    Under **Surfaces and contrast**, choose a **Surface style** and set the **Contrast level**. Under **Syntax highlighting**, set the **Syntax saturation** of code.
   </Step>
   <Step title="Add your logo">
-    Paste an HTTPS URL to your logo image (see [Logo](#logo) below).
+    Under **Branding**, paste an HTTPS URL to your logo image into **Logo URL** (see [Logo](#logo) below).
   </Step>
   <Step title="Configure fonts">
-    Add one or more web fonts and choose which to use for body and heading text (see [Fonts](#fonts) below).
+    Under **Typography**, add one or more web fonts and choose the body and heading fonts (see [Fonts](#fonts) below).
   </Step>
   <Step title="Preview">
-    Use the **Light / Auto / Dark** toggle above the preview to check both schemes. **Auto** follows your current OS/app appearance.
+    Use the **Light** / **Dark** toggle above the preview to check both schemes, and the **Normal** / **High contrast** toggle to check both contrast variants. At a **Contrast level** of 100, the palette already is the high-contrast one, so **High contrast** is unavailable.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/customization/app-theme/preview-light.png" alt="App theme preview with the Light and Dark and the Normal and High contrast toggles" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/customization/app-theme/preview-dark.png" alt="App theme preview with the Light and Dark and the Normal and High contrast toggles" />
+    </Frame>
   </Step>
   <Step title="Save">
     Click **Save**. To start over, use **Restore defaults** (and **Revert** to undo a restore before saving).
@@ -74,7 +97,7 @@ The navigation header shows the logo at 24×24, so a small, square mark works be
 
 ### Fonts
 
-Fonts are shared across the light and dark schemes. You register one or more fonts, then choose which font and weight to use for body and heading text.
+Fonts are shared across the light and dark schemes. You register one or more fonts, then choose which font to use for body and heading text.
 
 You can add a font in two ways:
 
@@ -83,10 +106,20 @@ You can add a font in two ways:
 
 <Steps>
   <Step title="Add a font">
-    In the **Typography** section, paste the font or stylesheet URL and add it. Cube validates the URL and reads the font's metadata; a stylesheet may register several families in one step.
+    In the **Typography** section, click **Add custom font**. Paste the font or stylesheet URL into **Font URL**, optionally enter a **Font name** to show in the font list, and click **Add**. Cube validates the URL and reads the font's metadata; a stylesheet may register several families in one step.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/customization/app-theme/add-font-light.png" alt="Add custom font dialog with the Font name and Font URL fields" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/customization/app-theme/add-font-dark.png" alt="Add custom font dialog with the Font name and Font URL fields" />
+    </Frame>
   </Step>
   <Step title="Assign body and heading fonts">
-    Choose a font from your registry for **Body** and for **Heading** text, and set the **font weight** for each.
+    Choose a font from your list for **Body font** and for **Heading font**. The first font you add becomes the body font if none is set. A picker left empty uses the system default.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/customization/app-theme/typography-light.png" alt="Typography card with the Body font and Heading font pickers and the Add custom font button" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/customization/app-theme/typography-dark.png" alt="Typography card with the Body font and Heading font pickers and the Add custom font button" />
+    </Frame>
   </Step>
 </Steps>
 
