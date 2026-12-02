@@ -644,8 +644,8 @@ Each tool is annotated as read-only, write, or destructive. MCP clients that hon
 annotations — including Claude — run read-only tools automatically and **always ask for
 confirmation** before any destructive one. The destructive tools on this page are
 `updateReport`, `deleteReport`, `moveWorkspaceItem`, `renameFolder`, `deleteFolder`,
-`updateDashboard`, `publishDashboard`, `writeDataModelFile`, `deleteDataModelFile`,
-`mergeToDefaultBranch`, and `discardDataModelChanges`. A tool annotated write, not
+`updateDashboard`, `editDashboard`, `publishDashboard`, `writeDataModelFile`,
+`deleteDataModelFile`, `mergeToDefaultBranch`, and `discardDataModelChanges`. A tool annotated write, not
 destructive, may run without a prompt — including
 `commitDataModelChanges`, which can publish straight to production in one case; see [How
 model edits stay safe](#how-model-edits-stay-safe). A tool annotated read-only can still
@@ -769,7 +769,7 @@ programmatically. Creating and editing workbooks requires the Explorer role or h
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `readWorkbook` | Reads a workbook — its name and its current dashboard draft and published configs. | Read-only |
+| `readWorkbook` | Reads a workbook — its name, its dashboard draft as dashboard.json text, and the draft's `hash`. Pass `includePublished: true` to also get the published config. | Read-only |
 | `createWorkbook` | Creates a new empty workbook, the container that holds reports and a dashboard. | Write |
 | `createReport` | Saves a query plus its visualization. Pass `workbookId` to create a report inside a workbook and get the `reportId` a chart widget references; omit `workbookId` to save a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) instead. Pass `folderId` to file a standalone exploration in a [workspace folder][ref-folders]. | Write |
 | `readReport` | Reads one workbook report or standalone exploration by id — its title, SQL, chart spec, placement, and a shareable URL. | Read-only |
@@ -780,18 +780,19 @@ programmatically. Creating and editing workbooks requires the Explorer role or h
 | `createFolder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
 | `renameFolder` | Renames a workspace folder. | Destructive — prompts |
 | `deleteFolder` | Deletes a workspace folder. The items inside it move to the workspace root. A folder that holds subfolders can't be deleted. | Destructive — prompts |
-| `updateDashboard` | Saves the dashboard layout to the workbook **draft**. Replaces the full widget set and does not go live. | Destructive — prompts |
+| `updateDashboard` | Saves the dashboard layout to the workbook **draft**. Replaces the full widget set and does not go live. Takes the `hash` from `readWorkbook` as `expectedHash`, and refuses a stale one. For a partial change, use `editDashboard`. | Destructive — prompts |
+| `editDashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `readWorkbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets — resize those with `updateDashboard`. | Destructive — prompts |
 | `publishDashboard` | Publishes the current draft to make it live. Idempotent — republishing an unchanged draft is a no-op. | Destructive — prompts |
 
-Drafts are the safety net here: `updateDashboard` only ever writes to the draft, so a
-published dashboard keeps serving its previous version until you approve
+Drafts are the safety net here: `updateDashboard` and `editDashboard` only ever write to
+the draft, so a published dashboard keeps serving its previous version until you approve
 `publishDashboard`. See [Build a dashboard](#build-a-dashboard) for the full sequence.
 
 Call `listWorkspaceItems` to get the ids the other tools take: a folder's id is the
 `folderId` on `createReport`, `updateReport`, and `moveWorkspaceItem`, a workbook's id is the
-`workbookId` on `readWorkbook` and `updateDashboard`, and a standalone exploration's id is
-the `reportId` on `readReport` and `updateReport`. `deleteFolder` [destroys less than the
-Workspace page but checks less too][ref-deleting-folders].
+`workbookId` on `readWorkbook`, `updateDashboard`, and `editDashboard`, and a standalone
+exploration's id is the `reportId` on `readReport` and `updateReport`. `deleteFolder`
+[destroys less than the Workspace page but checks less too][ref-deleting-folders].
 
 When the user pastes a link to a dashboard, an embedded dashboard, or a workbook, call
 `listWorkspaceItems` with the link as `url`. It returns the workbook as one `WORKBOOK` item,
@@ -987,10 +988,10 @@ members, then run your own SQL with `runQuery`.
 ### Build a dashboard
 
 Four of the dashboard tools build a new dashboard, and they are designed to be used in
-order. `readWorkbook`, `readReport`, `updateReport`, and `deleteReport` inspect and
-change one that already exists. `listWorkspaceItems` finds it, and `moveWorkspaceItem`,
-`createFolder`, `renameFolder`, and `deleteFolder` organize the workspace folders those
-workbooks and dashboards live in.
+order. `readWorkbook`, `editDashboard`, `readReport`, `updateReport`, and `deleteReport`
+inspect and change one that already exists. `listWorkspaceItems` finds it, and
+`moveWorkspaceItem`, `createFolder`, `renameFolder`, and `deleteFolder` organize the
+workspace folders those workbooks and dashboards live in.
 
 <Steps>
   <Step title="Create the workbook">
@@ -1007,6 +1008,7 @@ workbooks and dashboards live in.
     Call `updateDashboard` with the complete widget set, referencing each `reportId` from
     the previous step. This replaces the draft layout and saves to the workbook draft —
     the live dashboard is unchanged. Your client will ask you to confirm.
+    If the draft already has widgets, pass the `hash` from `readWorkbook` as `expectedHash`.
   </Step>
   <Step title="Publish">
     Review the draft, then call `publishDashboard` to make it live. This also prompts for
@@ -1018,10 +1020,15 @@ Anyone with the workbook open in the dashboard builder sees each change as soon 
 agent saves it, and anyone with the published dashboard open sees each publish, without
 reloading — see [Live updates](/docs/explore-analyze/dashboards#live-updates).
 
-To change a dashboard later, call `readWorkbook` first and edit on top of the current
-draft rather than overwriting it. To change one chart rather than the layout, call
-`readReport` on the widget's `reportId` and edit it with `updateReport` — that keeps the
-id, so every widget pointing at it keeps rendering.
+To change a dashboard later, call `readWorkbook` first. It returns the draft as
+dashboard.json text and its `hash`. For a small change, such as retitling, moving, or
+adding one widget, call `editDashboard` with the `hash` as `expectedHash` and with edits
+whose `oldText` is a short snippet copied from that text. Each call returns a new `hash`
+for the next one. To replace the whole layout, call `updateDashboard` with the `hash`. If
+someone changed the draft since your read, both tools save nothing and you read it again.
+To change one chart rather than the layout, call `readReport` on the widget's `reportId`
+and edit it with `updateReport` — that keeps the id, so every widget pointing at it keeps
+rendering.
 
 ### Edit the data model
 
