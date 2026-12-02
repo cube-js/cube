@@ -248,6 +248,9 @@ impl Job {
     }
 }
 
+/// The shard of CSV file imports that any worker may take. No worker is named this.
+pub const SHARED_IMPORT_QUEUE: &str = "shared-import-queue";
+
 /// Picks the job a runner takes next from `jobs` in scheduling order: the oldest job of the
 /// highest type priority, except that among the keyed jobs queued before the oldest unkeyed
 /// one, the lowest key runs first. No job ever runs ahead of an older unkeyed job.
