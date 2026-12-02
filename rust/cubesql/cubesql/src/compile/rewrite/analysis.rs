@@ -1304,8 +1304,8 @@ impl LogicalPlanAnalysis {
                 egraph.index(*joins).data.non_empty_joins
                     || egraph.index(*from).data.joins_subqueries
             }
-            // A select still wrapped in a replacer or a nested wrapper hides the same
-            // structure one node deeper
+            // A select still wrapped in a replacer or a wrapper hides the same structure one
+            // node deeper
             LogicalPlanLanguage::WrapperPullupReplacer(params)
             | LogicalPlanLanguage::WrapperPushdownReplacer(params)
             | LogicalPlanLanguage::CubeScanWrapper(params) => params
