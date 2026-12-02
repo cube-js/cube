@@ -1589,13 +1589,19 @@ impl SchedulerImpl {
         p: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
         let node = self.cluster.node_name_by_partition(p);
+        // Keyed like the rest of its bulk import, or an earlier table's compaction would queue
+        // behind the shuffles of later tables.
+        let order_key = self.bulk_imports.table_of_index(p.get_row().get_index_id());
         let job = self
             .meta_store
-            .add_job(Job::new(
-                RowKey::Table(TableId::Partitions, p.get_id()),
-                JobType::PartitionCompaction,
-                node.clone(),
-            ))
+            .add_job(
+                Job::new(
+                    RowKey::Table(TableId::Partitions, p.get_id()),
+                    JobType::PartitionCompaction,
+                    node.clone(),
+                )
+                .with_order_key(order_key),
+            )
             .await?;
         if job.is_some() {
             // TODO queue failover
@@ -1897,6 +1903,9 @@ mod tests {
         let meta_store: Arc<dyn MetaStore> = rocks;
         let mut cluster = MockCluster::new();
         cluster.expect_notify_job_runner().returning(|_| Ok(()));
+        cluster
+            .expect_node_name_by_partition()
+            .returning(|_| "worker0".to_string());
         let (tx, rx) = broadcast::channel(16);
         let scheduler = SchedulerImpl::new(
             meta_store.clone(),
@@ -2109,6 +2118,38 @@ mod tests {
         // cleanup_test_metastore only removes the test-<name>-* dirs; the metastore's local
         // cache also uses the config data_dir (<name>-local-store), so clean that too.
         RocksMetaStore::cleanup_test_metastore("schedule_table_import_load_aware");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn bulk_import_compaction_is_keyed_by_its_table() {
+        let name = "bulk_import_compaction_is_keyed_by_its_table";
+        let config = Config::test(name);
+        let (meta_store, scheduler) = test_scheduler(name, config.config_obj());
+        let _guard = scheduler.bulk_imports.track(7, vec![3]);
+        let bulk = IdRow::new(10, Partition::new(3, None, None, None));
+        let other = IdRow::new(11, Partition::new(4, None, None, None));
+        scheduler
+            .schedule_partition_to_compact(&bulk)
+            .await
+            .unwrap();
+        scheduler
+            .schedule_partition_to_compact(&other)
+            .await
+            .unwrap();
+
+        let keys = meta_store
+            .all_jobs()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|j| (j.get_row().row_reference().clone(), j.get_row().order_key()))
+            .collect::<HashMap<_, _>>();
+        assert_eq!(keys[&RowKey::Table(TableId::Partitions, 10)], Some(7));
+        assert_eq!(keys[&RowKey::Table(TableId::Partitions, 11)], None);
+
+        RocksMetaStore::cleanup_test_metastore(name);
         let _ = fs::remove_dir_all(config.local_dir());
         let _ = fs::remove_dir_all(config.remote_dir());
     }

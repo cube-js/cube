@@ -985,13 +985,18 @@ impl Cluster for ClusterImpl {
 
     async fn schedule_repartition(&self, p: &IdRow<Partition>) -> Result<(), CubeError> {
         let in_memory_node = self.node_name_by_partition(p);
+        // An unkeyed job here would hold back every later keyed job of the bulk imports.
+        let order_key = self.bulk_imports.table_of_index(p.get_row().get_index_id());
         let in_memory_job = self
             .meta_store
-            .add_job(Job::new(
-                RowKey::Table(TableId::Partitions, p.get_id()),
-                JobType::Repartition,
-                in_memory_node.to_string(),
-            ))
+            .add_job(
+                Job::new(
+                    RowKey::Table(TableId::Partitions, p.get_id()),
+                    JobType::Repartition,
+                    in_memory_node.to_string(),
+                )
+                .with_order_key(order_key),
+            )
             .await?;
         if in_memory_job.is_some() {
             self.notify_job_runner(in_memory_node).await?;
@@ -1392,7 +1397,11 @@ impl ClusterImpl {
             if runs.is_empty() {
                 return Ok(());
             }
-            let workers = self.config_obj.select_workers().len().max(1);
+            let min_ranges = self
+                .config_obj
+                .bulk_import_shuffle_ranges()
+                .unwrap_or_else(|| self.config_obj.select_workers().len().div_ceil(2))
+                .max(1);
             let max_files = self.config_obj.repartition_merge_max_input_files().max(1);
             // Bounds the duration of one merge job, two partitions' worth of rows at most.
             let max_rows = self
@@ -1402,7 +1411,7 @@ impl ClusterImpl {
             let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
             for range in runs
                 .iter()
-                .flat_map(|run| bulk_shuffle_ranges(run, workers, max_files, max_rows))
+                .flat_map(|run| bulk_shuffle_ranges(run, min_ranges, max_files, max_rows))
             {
                 let start = range.first().unwrap().get_id();
                 let end = range.last().unwrap().get_id();
@@ -2473,12 +2482,12 @@ pub fn pick_least_loaded_worker(
     min_set[(tie_break % min_set.len() as u64) as usize].to_string()
 }
 
-/// Cuts chunks sorted by id into consecutive ranges: at least one per worker, so the whole
-/// cluster takes part, no more than `max_files` chunks each, and about `max_rows` rows at
-/// most (a range closes once it reaches its share, so it may overshoot by one chunk).
+/// Cuts chunks sorted by id into consecutive ranges: at least `min_ranges`, no more than
+/// `max_files` chunks each, and about `max_rows` rows at most (a range closes once it reaches
+/// its share, so it may overshoot by one chunk).
 pub fn bulk_shuffle_ranges(
     chunks: &[IdRow<Chunk>],
-    workers: usize,
+    min_ranges: usize,
     max_files: usize,
     max_rows: u64,
 ) -> Vec<&[IdRow<Chunk>]> {
@@ -2490,7 +2499,7 @@ pub fn bulk_shuffle_ranges(
     let ranges = total
         .div_ceil(max_files.max(1))
         .max(total_rows.div_ceil(max_rows.max(1)) as usize)
-        .max(workers.min(total));
+        .max(min_ranges.min(total));
     let files_per_range = total.div_ceil(ranges);
     let rows_per_range = total_rows.div_ceil(ranges as u64).max(1);
 
