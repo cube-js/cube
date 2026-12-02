@@ -408,7 +408,7 @@ class MockDriver extends BaseDriver {
   public cancelledQueries: any[] = [];
 
   // Keeps queries in flight across event-loop turns, like a real driver. The suite also
-  // passes with 0; larger values only add wall-clock time (150/200 ms cost ~130 s).
+  // passes with 0; larger values only add wall-clock time.
   protected tablesQueryDelay: number = 10;
 
   protected queryDelay: number = 10;
