@@ -21,7 +21,8 @@ use the Cube MCP server and CLI, or the [Cube connector](/docs/integrations/mcp-
 which connects Claude and other MCP clients directly to Cube.
 
 <Frame>
-  <img src="https://static.cube.dev/blog/2026/06/introducing-cube-agent-skills/slash-menu.png" alt="The slash menu in Analytics Chat listing available agent skills, each with a title and description" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-light.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-dark.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
 </Frame>
 
 ## Running a skill
@@ -36,7 +37,13 @@ There are three ways to run a skill from the chat input.
 
     <Frame>
       <img
-        src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-v2.png"
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-light.png"
+        alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the chat input"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-dark.png"
         alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the chat input"
       />
     </Frame>
@@ -62,7 +69,13 @@ keeps your cursor there.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-light.png"
+    alt="Chat input with the /weekly-revenue-report command followed by added context"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-dark.png"
     alt="Chat input with the /weekly-revenue-report command followed by added context"
   />
 </Frame>
