@@ -15,7 +15,9 @@ use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
 use crate::store::bulk_partitioning::is_bulk_import_table;
-use crate::store::{min_max_values_from_data, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE};
+use crate::store::{
+    min_max_values_from_data, prefetch_chunk_files, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE,
+};
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
 use crate::table::redistribute::redistribute;
@@ -561,19 +563,9 @@ impl CompactionService for CompactionServiceImpl {
         // Each chunk is streamed from parquet as a separate already-sorted run and merged with a
         // k-way SortPreservingMergeExec, instead of reading every chunk into memory and
         // concatenating + re-sorting. Bytes read are tracked via TraceDataLoadedExec.
-        let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::new();
         let mut chunks_to_use = Vec::new();
         let mut chunks_total_file_size = 0u64;
-
         for chunk in chunks.iter() {
-            let chunk_exec = self
-                .chunk_store
-                .chunk_exec(chunk.clone(), partition.clone(), index.clone())
-                .await?;
-            chunk_inputs.push(Arc::new(TraceDataLoadedExec::new(
-                chunk_exec,
-                data_loaded_size.clone(),
-            )));
             chunks_to_use.push(chunk.clone());
             // This caps a single compaction by the chunks' on-disk (compressed parquet) byte size.
             // The threshold (CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD) is expressed in
@@ -586,8 +578,20 @@ impl CompactionService for CompactionServiceImpl {
                 break;
             }
         }
-
         let chunks = chunks_to_use;
+
+        prefetch_chunk_files(&self.remote_fs, &chunks).await;
+        let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(chunks.len());
+        for chunk in chunks.iter() {
+            let chunk_exec = self
+                .chunk_store
+                .chunk_exec(chunk.clone(), partition.clone(), index.clone())
+                .await?;
+            chunk_inputs.push(Arc::new(TraceDataLoadedExec::new(
+                chunk_exec,
+                data_loaded_size.clone(),
+            )));
+        }
 
         let chunks_row_count = chunks
             .iter()
