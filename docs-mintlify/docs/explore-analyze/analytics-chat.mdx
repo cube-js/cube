@@ -58,6 +58,44 @@ This allows you to:
 - **Provide additional context** to give the agent more information that it
   can incorporate into its next response
 
+A message you queue from another workbook waits for the current turn to
+finish, then runs as a turn of its own on the workbook you sent it from.
+
+## Moving between pages
+
+The chat thread you have open stays open as you move between workbooks,
+Explore, the Semantic Model IDE, and scheduled tasks. The page doesn't reload,
+and the side chat shows the same thread on each page, so you can ask about a
+dashboard, open the IDE to fix a measure, and continue the conversation there.
+
+{/* TODO: video — one chat thread that follows you across Workbook, Explore, the IDE and scheduled tasks (GTM-258) */}
+
+**Changes land on the page that shows them.** When the agent changes a
+dashboard, the change applies to the workbook that holds that dashboard. When
+it changes a report, the change applies to the workbook that holds the report.
+When the agent's change doesn't name what it targets, it applies only on the
+page you sent the message from. A turn you start on one workbook never writes
+into another workbook you opened while it was running.
+
+**Home and the chat page.** Home always opens with no thread, so going to
+Home leaves the thread you had open. The chat page shows the thread in its
+link, and that thread stays open when you go from the chat page to another
+page. When you press Back on the chat page, the page you return to shows the
+thread it had before, with its side chat closed. Click **Show chat** to open it.
+
+**Links, New chat, Back and Forward.** A link with a chat in it, such as a
+shared chat link, opens that thread. Picking a thread in **History**, clicking
+**New chat**, or leaving a thread adds an entry to the browser history. Back and
+Forward return to the thread of that entry, or to no thread if the entry had
+none.
+
+**Surfaces with their own chat.** The Explore window that opens over a page,
+the dialog that shows an artifact from the chat, [embedded
+chats](/embedding/iframe/analytics-chat), the deployment wizard, and published
+dashboards keep a chat of their own. A thread you start there doesn't follow
+you to other pages. When you click **Edit** on a published dashboard, the
+workbook opens on the thread from that dashboard's chat.
+
 ## Attaching files
 
 You can attach files and images to a message, and the agent reads them with
@@ -197,9 +235,13 @@ Voice input is on by default. Admins can turn it off for all users in
 What **History** shows depends on where you open it: from inside a workbook,
 it lists that workbook's chats plus any chats not tied to a workbook; from a
 surface with no workbook, like the Semantic Model IDE, it lists every chat
-you've had in the workspace. Conversations from the Google Sheets add-on or
-the Microsoft Excel add-in don't appear here — they're under **Chat
-History** in the [Google Sheets](/docs/integrations/google-sheets#chat) or
+you've had in the workspace. A thread belongs to the workbook it started on.
+If you [move](#moving-between-pages) to another workbook with that thread open,
+the thread stays open, but that workbook's **History** doesn't list it.
+Threads started in Explore, the Semantic Model IDE, a scheduled task, or on
+Home belong to no workbook, so every workbook's **History** lists them.
+Conversations from the Google Sheets add-on or the Microsoft Excel add-in
+don't appear here — they're under **Chat History** in the [Google Sheets](/docs/integrations/google-sheets#chat) or
 [Microsoft Excel](/docs/integrations/microsoft-excel#chat) pane instead.
 
 <Frame>
