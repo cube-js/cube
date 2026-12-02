@@ -441,10 +441,8 @@ request body. Without it, a request uses `default`. Reading or cancelling a run 
 needs no `target`.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-v2.png"
-    alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-light.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-dark.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
 </Frame>
 
 - **Names:** a name starts with a letter and has up to 63 letters, digits, `_`, and `-`; Cube
@@ -486,10 +484,8 @@ To publish to production the build you tested in staging:
    the other publication targets with **Publish to Databricks** on.
 
    <Frame>
-     <img
-       src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-v2.png"
-       alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production"
-     />
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-light.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-dark.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
    </Frame>
 
    Through the API, start a production run with production's `configurationVersion` and
@@ -547,10 +543,8 @@ target's Preview, Test access, and runs use this connection; targets without one
 queries, keep using the data source's.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-v2.png"
-    alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
 </Frame>
 
 A target with its own connection doesn't read `CUBEJS_DB_DATABRICKS_CATALOG`: if a cube uses a

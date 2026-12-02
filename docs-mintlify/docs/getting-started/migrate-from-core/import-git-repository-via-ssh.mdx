@@ -15,7 +15,8 @@ deployment creation. Give it a name and select the cloud provider and region of
 your choice.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-v2.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
 <Info>
@@ -31,13 +32,15 @@ Next up, the second step in creating a Cube App from scratch in Cube Cloud is to
 click **Import Git repository via SSH / HTTP** button.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-v2.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
 Enter the SSH URL of your Git repository, and click **Generate SSH key**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-v2.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
 </Frame>
 
 Copy the SSH key and add it to your hosted Git repository. Back in Cube Cloud,
@@ -45,7 +48,8 @@ click **Connect**. After a connection is successfully established, you
 should see the next screen:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-v2.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-dark.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
 </Frame>
 
 Copy the **Cube Git webhook URL** and add it your hosted Git
@@ -111,13 +115,15 @@ can try out Cube Cloud:
 </Info>
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-v2.png" alt="Set up a database connection step with the grid of data sources" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step with the grid of data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
 </Frame>
 
 In the UI it'll look exactly like the image below.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-v2.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
 </Frame>
 
 If you run into issues here, make sure to allow the Cube Cloud IPs to access
@@ -131,7 +137,8 @@ deployment. The **Status** page shows the build, the deployment's resources,
 and the activity log:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-v2.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
 You're ready for the last step, running queries in the Playground.
