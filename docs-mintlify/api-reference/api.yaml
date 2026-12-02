@@ -4591,6 +4591,17 @@ paths:
       summary: Update workbook dashboard
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Replaces the workbook's dashboard draft with `dashboardDraft`. Requires **edit** access to
+          the workbook.
+
+
+          Returns the saved draft and its `dashboardDraftHash`. Send that hash back as
+          `expectedHash` to get `409` instead of replacing a draft that changed since you read it,
+          for example in the dashboard builder or through the MCP server. For a classic dashboard,
+          it equals the `hash` that `GET /workbooks/{workbookId}/dashboard/file` returns. Without
+          `expectedHash`, the write replaces whatever is saved.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread:
     post:
       operationId: updatePublishedDashboardAiWidgetThread
@@ -20582,16 +20593,30 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
             - type: 'null'
+        dashboardDraftHash:
+          description: >-
+            SHA-256 of the saved draft. Send it back as `expectedHash` to refuse a write over a
+            draft that changed since.
+          type: string
         dashboardPublished:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
             - type: 'null'
+      required:
+        - dashboardDraftHash
       type: object
     WorkbookDashboardInput:
       properties:
         dashboardDraft:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfigDraftInput'
+            - type: 'null'
+        expectedHash:
+          description: >-
+            The `dashboardDraftHash` of the draft this write replaces. On a mismatch the write is
+            refused with 409; omit it to overwrite whatever is saved.
+          oneOf:
+            - type: string
             - type: 'null'
       type: object
     WorkbookPromotion:
