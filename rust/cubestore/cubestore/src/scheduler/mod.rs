@@ -2,7 +2,7 @@ use crate::app_metrics;
 use crate::cluster::{pick_import_worker, pick_worker_by_ids, Cluster};
 use crate::config::{ConfigObj, RepartitionStrategy};
 use crate::metastore::chunks::chunk_file_name;
-use crate::metastore::job::{Job, JobStatus, JobType};
+use crate::metastore::job::{Job, JobStatus, JobType, SHARED_IMPORT_QUEUE};
 use crate::metastore::partition::partition_file_name;
 use crate::metastore::replay_handle::ReplayHandle;
 use crate::metastore::replay_handle::{
@@ -1420,7 +1420,7 @@ impl SchedulerImpl {
                     Job::new(
                         RowKey::Table(TableId::Tables, table_id),
                         JobType::TableImportCSV(l.clone()),
-                        node.clone(),
+                        self.import_job_shard(l, &node),
                     )
                     .with_order_key(order_key),
                 )
@@ -1431,6 +1431,15 @@ impl SchedulerImpl {
             }
         }
         Ok(())
+    }
+
+    // A shared import still wakes `node`, but whichever worker is free first runs it.
+    fn import_job_shard(&self, location: &str, node: &str) -> String {
+        if self.config.shared_import_queue() && !Table::is_stream_location(location) {
+            SHARED_IMPORT_QUEUE.to_string()
+        } else {
+            node.to_string()
+        }
     }
 
     async fn schedule_table_import(
@@ -1492,7 +1501,7 @@ impl SchedulerImpl {
                         Job::new(
                             RowKey::Table(TableId::Tables, table_id),
                             JobType::TableImportCSV(l.clone()),
-                            node.clone(),
+                            self.import_job_shard(l, &node),
                         )
                         .with_order_key(order_key),
                     )
@@ -2100,6 +2109,48 @@ mod tests {
         // cleanup_test_metastore only removes the test-<name>-* dirs; the metastore's local
         // cache also uses the config data_dir (<name>-local-store), so clean that too.
         RocksMetaStore::cleanup_test_metastore("schedule_table_import_load_aware");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn shared_import_queue_takes_file_imports_but_not_streams() {
+        let name = "shared_import_queue_takes_file_imports";
+        let config = Config::test(name).update_config(|mut c| {
+            c.select_workers = (0..4).map(|i| format!("worker{}", i)).collect();
+            c.shared_import_queue = true;
+            c
+        });
+        let (meta_store, scheduler) = test_scheduler(name, config.config_obj());
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+
+        let table = create_import_table(&meta_store, "bar").await;
+        let file = "file.csv".to_string();
+        let stream = "stream:topic".to_string();
+        scheduler
+            .schedule_table_import(table, &[&file, &stream])
+            .await
+            .unwrap();
+
+        let shards = meta_store
+            .all_jobs()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|j| match (j.get_row().job_type(), j.get_row().status()) {
+                (JobType::TableImportCSV(l), JobStatus::Scheduled(shard)) => {
+                    Some((l.clone(), shard.clone()))
+                }
+                _ => None,
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(shards[&file], SHARED_IMPORT_QUEUE);
+        assert!(shards[&stream].starts_with("worker"));
+
+        RocksMetaStore::cleanup_test_metastore(name);
         let _ = fs::remove_dir_all(config.local_dir());
         let _ = fs::remove_dir_all(config.remote_dir());
     }

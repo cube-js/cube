@@ -802,6 +802,10 @@ pub trait ConfigObj: DIService {
     /// Sort keys sampled from each chunk written by a bulk import.
     fn bulk_import_samples_per_chunk(&self) -> usize;
 
+    /// Queue CSV file imports for any worker to take, instead of pinning each to a worker
+    /// when the table is created.
+    fn shared_import_queue(&self) -> bool;
+
     fn max_joined_partitions(&self) -> usize;
 
     fn max_joined_partitions_message(&self) -> &str;
@@ -946,6 +950,7 @@ pub struct ConfigObjImpl {
     pub compaction_readiness_chunks_threshold: Option<u64>,
     pub bulk_import_partitioning: bool,
     pub bulk_import_samples_per_chunk: usize,
+    pub shared_import_queue: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
 }
@@ -1457,6 +1462,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn bulk_import_partitioning(&self) -> bool {
         self.bulk_import_partitioning
+    }
+
+    fn shared_import_queue(&self) -> bool {
+        self.shared_import_queue
     }
 
     fn bulk_import_samples_per_chunk(&self) -> usize {
@@ -2416,6 +2425,7 @@ impl Config {
                     "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
                     128,
                 ),
+                shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
@@ -2606,6 +2616,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: None,
                 bulk_import_partitioning: false,
                 bulk_import_samples_per_chunk: 128,
+                shared_import_queue: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }
