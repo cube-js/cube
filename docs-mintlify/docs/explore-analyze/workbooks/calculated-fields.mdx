@@ -38,8 +38,14 @@ dashboards, [promote it to a workbook field](#promoting-to-a-workbook-field).
 
 ### Aggregations from existing dimensions
 
-Right-click a dimension column header and choose an aggregation to create a
-calculated field automatically. Available aggregations depend on the column type:
+Open the menu on a dimension column header and choose an aggregation in the
+**Aggregations** submenu to create a calculated field automatically. Available
+aggregations depend on the column type:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/aggregations-menu-light.png" alt="Column menu of the Users Age dimension with the Aggregations submenu open on Count Distinct, Sum, Average, Min and Max" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/aggregations-menu-dark.png" alt="Column menu of the Users Age dimension with the Aggregations submenu open on Count Distinct, Sum, Average, Min and Max" />
+</Frame>
 
 | Column type | Available aggregations |
 | --- | --- |
@@ -51,6 +57,11 @@ calculated field automatically. Available aggregations depend on the column type
 
 Open the menu on a measure column header and use the **Calculations** submenu
 for derived calculations:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/calculations-menu-light.png" alt="Column menu of the Count measure with the Calculations submenu open on % of total, % of previous, % change from previous and Running total" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/calculations-menu-dark.png" alt="Column menu of the Count measure with the Calculations submenu open on % of total, % of previous, % change from previous and Running total" />
+</Frame>
 
 | Calculation | Description |
 | --- | --- |
@@ -82,6 +93,11 @@ columns, then open the header menu on a **pivoted measure column** and choose
 column’s slice—for example, from **Count** broken down by **Status**, you get a
 measure that only aggregates rows matching that status (such as completed
 orders only).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-filtered-measure-light.png" alt="Results pivoted by Status, with the menu of the Count column under completed open on Create filtered measure" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-filtered-measure-dark.png" alt="Results pivoted by Status, with the menu of the Count column under completed open on Create filtered measure" />
+</Frame>
 
 The option appears only for **native** measures on pivoted columns, not for
 calculated fields. The same flow works in **Explore** when results are pivoted
