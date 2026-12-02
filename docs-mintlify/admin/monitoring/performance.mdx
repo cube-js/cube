@@ -18,8 +18,10 @@ You can also choose a [Query History tier](/admin/account-billing/pricing#query-
 ## Charts
 
 {/*
-  Don't retake these charts: each shows a production pattern the text describes (e.g. 4–6 API
-  instances, saturated Cube Store workers) that a current deployment can't reproduce.
+  Don't retake the API instances, Avg. response time by cache type, Wait time for data model
+  compilation and Cube Store charts: each shows a production pattern the text describes (e.g. 4–6 API
+  instances, saturated Cube Store workers) that a staging deployment can't reproduce. The Requests by
+  cache type and Requests by data model compilation charts were retaken from generated traffic.
 */}
 
 Charts provide insights into different aspects of your deployment.
@@ -86,7 +88,8 @@ following chart shows a deployment that fulfills about 50% of requests by
 using pre-aggregations:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/fe784a74.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-light.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-dark.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
 </Frame>
 
 The&nbsp;**Avg. response time by cache type** shows the difference
@@ -114,7 +117,8 @@ only has a tiny fraction of requests that require the data model to be
 compiled:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/022a6a71.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-light.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-dark.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
 </Frame>
 
 The&nbsp;**Wait time for data model compilation** chart
