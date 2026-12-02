@@ -258,7 +258,7 @@ impl AsyncPostgresShim {
         {
             Ok(credentials) => credentials?,
             Err(_) => {
-                trace!(
+                debug!(
                     "[pg] Closing connection {}: authentication timeout",
                     self.session.state.connection_id
                 );
