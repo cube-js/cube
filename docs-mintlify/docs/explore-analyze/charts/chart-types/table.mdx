@@ -600,6 +600,19 @@ a value in a chart opens the same menu; see
   shows the four quarters of 2024. You can keep drilling, then close the view to
   return to the original table.
 
+  The drill-down keeps the table's
+  [period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+  that the finer granularity offers, unchanged, and drops the others.
+  **Previous period** at Year, shown as **Count (1 year earlier)**, stays a
+  1-year comparison at Month and Day, and is dropped at Hour. Each further
+  drill checks the comparisons again, and **Explore from here** opens with the
+  ones the drill-down shows.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+  </Frame>
+
 Because a week can straddle two months or quarters, **Week** is never a drill
 target from a coarser granularity — a week cell drills only to **Day** and finer.
 
