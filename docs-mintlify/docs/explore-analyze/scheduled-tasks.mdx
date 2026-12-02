@@ -150,6 +150,19 @@ with the creator's data access, and checks the condition:
     periods before it (their median ± 3 × median absolute deviation). It needs
     at least 8 complete periods before the last one.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-condition-light.png"
+    alt="Task settings with How set to Alert on condition, the Count measure, the Created at time dimension by Week, and the condition changes by 10% vs the previous week"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-condition-dark.png"
+    alt="Task settings with How set to Alert on condition, the Count measure, the Created at time dimension by Week, and the condition changes by 10% vs the previous week"
+  />
+</Frame>
+
 **changes by** and **is unusual** compare periods, so they're unavailable
 without a time dimension. Setting **How** back to **Every time** and saving
 removes the condition. The period still in progress is never read: a
@@ -416,6 +429,19 @@ finished run, and how:
   **Settings** panel offers to connect it. **Inbox** is unavailable when the
   inbox is off for the workspace, and a task saved with it on then sends no
   inbox notifications but still sends its other channels.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-notify-light.png"
+    alt="Notify section of a task's settings with one person picked and Inbox and Email ticked under Send by"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-notify-dark.png"
+    alt="Notify section of a task's settings with one person picked and Inbox and Email ticked under Send by"
+  />
+</Frame>
 
 A new task starts with you picked and **Inbox** on, so it notifies you the way
 it did before; you can remove yourself. With every channel off, nobody is

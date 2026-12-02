@@ -137,6 +137,19 @@ period only when it is the only one, and labels it as such, for example **Nov
 card in a row covers the same window, the row shows it once, as a heading. In a
 [story](#build-the-app-with-the-agent), the window is shown next to each number.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/apps/current-period-light.png"
+    alt="App with KPI cards for the last complete month, Nov 2026, and a line chart of orders by month whose last segment, the current month, is dashed into a hollow point"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/apps/current-period-dark.png"
+    alt="App with KPI cards for the last complete month, Nov 2026, and a line chart of orders by month whose last segment, the current month, is dashed into a hollow point"
+  />
+</Frame>
+
 The app's components hold this behavior, and an app keeps the components that
 it was built with. If an app doesn't mark the current period, ask the agent to
 update the app's chart and KPI components.
