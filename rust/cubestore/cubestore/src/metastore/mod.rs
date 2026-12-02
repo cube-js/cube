@@ -38,8 +38,8 @@ use crate::config::{Config, ConfigObj};
 use crate::metastore::chunks::{ChunkIndexKey, ChunkRocksIndex};
 use crate::metastore::index::IndexIndexKey;
 use crate::metastore::job::{
-    pick_next_job, Job, JobIndexKey, JobRocksIndex, JobRocksTable, JobRunnerPool, JobStatus,
-    JobType, SHARED_IMPORT_QUEUE,
+    pick_next_job, takes_shared_imports, Job, JobIndexKey, JobRocksIndex, JobRocksTable,
+    JobRunnerPool, JobStatus, JobType, SHARED_IMPORT_QUEUE,
 };
 use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
@@ -4683,13 +4683,15 @@ impl MetaStore for RocksMetaStore {
         server_name: String,
         pool: JobRunnerPool,
     ) -> Result<Option<IdRow<Job>>, CubeError> {
+        let takes_shared_imports =
+            takes_shared_imports(self.store.config.select_workers(), &server_name);
         self.write_operation("start_processing_job", move |db_ref, batch_pipe| {
             let table = JobRocksTable::new(db_ref);
             let mut scheduled = table.get_rows_by_index(
                 &JobIndexKey::ScheduledByShard(Some(server_name.to_string())),
                 &JobRocksIndex::ByShard,
             )?;
-            if !matches!(pool, JobRunnerPool::LongTerm) {
+            if takes_shared_imports && !matches!(pool, JobRunnerPool::LongTerm) {
                 scheduled.extend(table.get_rows_by_index(
                     &JobIndexKey::ScheduledByShard(Some(SHARED_IMPORT_QUEUE.to_string())),
                     &JobRocksIndex::ByShard,
