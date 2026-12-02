@@ -36,6 +36,7 @@ use crate::scheduler::SchedulerImpl;
 use crate::sql::cache::SqlResultCache;
 use crate::sql::{SqlService, SqlServiceImpl};
 use crate::sql::{TableExtensionService, TableExtensionServiceImpl};
+use crate::store::bulk_partitioning::BulkImports;
 use crate::store::compaction::{CompactionService, CompactionServiceImpl};
 use crate::store::{ChunkDataStore, ChunkStore, WALDataStore, WALStore};
 use crate::streaming::kafka::{KafkaClientService, KafkaClientServiceImpl};
@@ -3198,6 +3199,10 @@ impl Config {
         let cluster_meta_store_sender = metastore_event_sender_to_move.clone();
 
         self.injector
+            .register_typed::<BulkImports, _, _, _>(async move |_| BulkImports::new())
+            .await;
+
+        self.injector
             .register_typed_with_default::<dyn Cluster, _, _, _>(async move |i| {
                 ClusterImpl::new(
                     i.get_service_typed::<dyn ConfigObj>()
@@ -3215,6 +3220,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    i.get_service_typed().await,
                 )
             })
             .await;
@@ -3226,6 +3232,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     metastore_event_sender_to_move.subscribe(),
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 ))
             })
@@ -3343,6 +3350,7 @@ impl Config {
                     Duration::from_secs(c.query_timeout()),
                     Duration::from_secs(c.import_job_timeout() * 2),
                     query_cache_to_move,
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 )
             })
