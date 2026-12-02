@@ -41,55 +41,78 @@ fn bulk_import_enabled(config: &dyn ConfigObj) -> bool {
         && config.repartition_strategy() == RepartitionStrategy::Range
 }
 
-/// The id of the bulk import table whose root partition `p` is, if it is one.
-pub async fn bulk_import_root_table(
-    meta_store: &dyn MetaStore,
-    config: &dyn ConfigObj,
-    p: &IdRow<Partition>,
-) -> Result<Option<u64>, CubeError> {
-    if !bulk_import_enabled(config)
-        || p.get_row().parent_partition_id().is_some()
-        || p.get_row().multi_partition_id().is_some()
-    {
-        return Ok(None);
+/// The indexes of the tables whose bulk import runs on this router, from CREATE TABLE until
+/// its finalization returns. Lets the scheduler tell a bulk import partition without reading
+/// the metastore.
+#[derive(Default)]
+pub struct BulkImports {
+    table_by_index: std::sync::Mutex<HashMap<u64, u64>>,
+}
+
+crate::di_service!(BulkImports, []);
+
+impl BulkImports {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
     }
-    // The table may be dropped concurrently; a missing table is no bulk import.
-    let table = match meta_store.get_partition_for_compaction(p.get_id()).await {
-        Ok((_, _, table, _)) => table,
-        Err(_) => return Ok(None),
-    };
-    Ok(is_bulk_import_table(table.get_row(), config).then(|| table.get_id()))
+
+    /// Tracks the table until the returned guard is dropped.
+    pub fn track(self: &Arc<Self>, table_id: u64, index_ids: Vec<u64>) -> BulkImportGuard {
+        let mut table_by_index = self.table_by_index.lock().unwrap();
+        for index_id in index_ids.iter() {
+            table_by_index.insert(*index_id, table_id);
+        }
+        BulkImportGuard {
+            imports: self.clone(),
+            index_ids,
+        }
+    }
+
+    pub fn table_of_index(&self, index_id: u64) -> Option<u64> {
+        self.table_by_index.lock().unwrap().get(&index_id).copied()
+    }
+}
+
+pub struct BulkImportGuard {
+    imports: Arc<BulkImports>,
+    index_ids: Vec<u64>,
+}
+
+impl Drop for BulkImportGuard {
+    fn drop(&mut self) {
+        let mut table_by_index = self.imports.table_by_index.lock().unwrap();
+        for index_id in self.index_ids.iter() {
+            table_by_index.remove(index_id);
+        }
+    }
+}
+
+/// The id of the bulk import table whose root partition `p` is, if it is one.
+pub fn bulk_import_root_table(imports: &BulkImports, p: &IdRow<Partition>) -> Option<u64> {
+    if p.get_row().parent_partition_id().is_some() || p.get_row().multi_partition_id().is_some() {
+        return None;
+    }
+    imports.table_of_index(p.get_row().get_index_id())
 }
 
 /// Whether compaction of `p` must wait: a bulk import root is never compacted, and its
 /// children only once it has handed all of its chunks over.
 pub async fn bulk_import_holds_compaction(
+    imports: &BulkImports,
     meta_store: &dyn MetaStore,
-    config: &dyn ConfigObj,
     p: &IdRow<Partition>,
 ) -> Result<bool, CubeError> {
-    if !bulk_import_enabled(config) || p.get_row().multi_partition_id().is_some() {
+    if p.get_row().multi_partition_id().is_some()
+        || imports.table_of_index(p.get_row().get_index_id()).is_none()
+    {
         return Ok(false);
     }
     let parent_id = match p.get_row().parent_partition_id() {
-        None => {
-            return Ok(bulk_import_root_table(meta_store, config, p)
-                .await?
-                .is_some())
-        }
+        None => return Ok(true),
         Some(id) => *id,
     };
-    let parent = match meta_store.get_partition(parent_id).await {
-        Ok(parent) => parent,
-        Err(_) => return Ok(false),
-    };
+    let parent = meta_store.get_partition(parent_id).await?;
     if parent.get_row().is_active() || parent.get_row().parent_partition_id().is_some() {
-        return Ok(false);
-    }
-    if bulk_import_root_table(meta_store, config, &parent)
-        .await?
-        .is_none()
-    {
         return Ok(false);
     }
     Ok(meta_store.get_partition_chunk_sizes(parent_id).await? > 0)
@@ -606,6 +629,26 @@ mod tests {
         let samples = samples_of(&(0..100).collect::<Vec<_>>(), 8);
         assert!(pick_boundaries(vec![samples.clone()], 100, 100, 1).is_empty());
         assert!(pick_boundaries(vec![samples], 100, 1000, 1).is_empty());
+    }
+
+    #[test]
+    fn bulk_imports_track_roots_until_the_guard_drops() {
+        let imports = BulkImports::new();
+        let root = IdRow::new(1, Partition::new(10, None, None, None));
+        let other = IdRow::new(2, Partition::new(30, None, None, None));
+        assert_eq!(bulk_import_root_table(&imports, &root), None);
+
+        let guard = imports.track(7, vec![10, 20]);
+        assert_eq!(bulk_import_root_table(&imports, &root), Some(7));
+        assert_eq!(bulk_import_root_table(&imports, &other), None);
+        let child = IdRow::new(
+            3,
+            Partition::new(10, None, None, None).update_parent_partition_id(Some(1)),
+        );
+        assert_eq!(bulk_import_root_table(&imports, &child), None);
+
+        drop(guard);
+        assert_eq!(bulk_import_root_table(&imports, &root), None);
     }
 
     #[test]

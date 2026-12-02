@@ -17,7 +17,7 @@ use crate::metastore::{
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
 use crate::store::bulk_partitioning::{
-    bulk_import_holds_compaction, bulk_import_root_table, is_bulk_import_table,
+    bulk_import_holds_compaction, bulk_import_root_table, is_bulk_import_table, BulkImports,
 };
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
@@ -61,6 +61,7 @@ pub struct SchedulerImpl {
     // Short-TTL memo of the inactive parents still draining (range repartition), so the GC
     // loop doesn't re-scan the whole chunk table on every cycle just to gate their deletion.
     repartition_parents_cache: Mutex<Option<(Instant, Arc<HashSet<u64>>)>>,
+    bulk_imports: Arc<BulkImports>,
 }
 
 crate::di_service!(SchedulerImpl, []);
@@ -134,6 +135,7 @@ impl SchedulerImpl {
         remote_fs: Arc<dyn RemoteFs>,
         event_receiver: Receiver<MetaStoreEvent>,
         config: Arc<dyn ConfigObj>,
+        bulk_imports: Arc<BulkImports>,
     ) -> Self {
         let cancel_token = CancellationToken::new();
         let gc_queue = DeadlineQueue::new(config.gc_loop_interval(), cancel_token.clone());
@@ -165,6 +167,7 @@ impl SchedulerImpl {
             last_inactive_chunks_scan: Mutex::new(Instant::now()),
             import_placement_lock: Mutex::new(()),
             repartition_parents_cache: Mutex::new(None),
+            bulk_imports,
         }
     }
 
@@ -1083,13 +1086,7 @@ impl SchedulerImpl {
                             // A bulk import root gets no tail chunks, so only a range that
                             // failed (its first chunk still active) leaves chunks to re-slice.
                             let bulk_range_done = !c.get_row().active()
-                                && bulk_import_root_table(
-                                    self.meta_store.as_ref(),
-                                    self.config.as_ref(),
-                                    &p,
-                                )
-                                .await?
-                                .is_some();
+                                && bulk_import_root_table(&self.bulk_imports, &p).is_some();
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
@@ -1303,7 +1300,7 @@ impl SchedulerImpl {
         partition: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
         // Checked before reading the chunks: a held bulk import root's chunks carry key samples.
-        if bulk_import_holds_compaction(self.meta_store.as_ref(), self.config.as_ref(), partition)
+        if bulk_import_holds_compaction(&self.bulk_imports, self.meta_store.as_ref(), partition)
             .await?
         {
             return Ok(());
@@ -1892,8 +1889,14 @@ mod tests {
         let mut cluster = MockCluster::new();
         cluster.expect_notify_job_runner().returning(|_| Ok(()));
         let (tx, rx) = broadcast::channel(16);
-        let scheduler =
-            SchedulerImpl::new(meta_store.clone(), Arc::new(cluster), remote_fs, rx, config);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config,
+            BulkImports::new(),
+        );
         (meta_store, scheduler, tx)
     }
 

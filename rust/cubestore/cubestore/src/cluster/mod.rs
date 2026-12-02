@@ -19,7 +19,7 @@ use crate::cluster::worker_services::{
     WorkerProcessing,
 };
 use crate::store::bulk_partitioning::{
-    bulk_import_root_table, range_jobs_by_start, uncovered_chunk_runs,
+    bulk_import_root_table, range_jobs_by_start, uncovered_chunk_runs, BulkImports,
 };
 use crate::util::lock::acquire_lock;
 
@@ -235,6 +235,7 @@ pub struct ClusterImpl {
     close_worker_socket_rx: RwLock<watch::Receiver<bool>>,
     tracing_helper: Arc<dyn TracingHelper>,
     process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+    bulk_imports: Arc<BulkImports>,
     // Serializes load-aware placement so concurrent repartitions don't read the same counts.
     repartition_placement_lock: tokio::sync::Mutex<()>,
 }
@@ -1006,7 +1007,7 @@ impl Cluster for ClusterImpl {
         let bulk_import_table = if p.get_row().is_active() {
             None
         } else {
-            bulk_import_root_table(self.meta_store.as_ref(), self.config_obj.as_ref(), p).await?
+            bulk_import_root_table(&self.bulk_imports, p)
         };
         if let Some(table_id) = bulk_import_table {
             self.schedule_bulk_import_shuffle(table_id, p.get_id())
@@ -1312,6 +1313,7 @@ impl ClusterImpl {
         cluster_transport: Arc<dyn ClusterTransport>,
         tracing_helper: Arc<dyn TracingHelper>,
         process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+        bulk_imports: Arc<BulkImports>,
     ) -> Arc<ClusterImpl> {
         let (close_worker_socket_tx, close_worker_socket_rx) = watch::channel(false);
         Arc::new_cyclic(|this| ClusterImpl {
@@ -1337,6 +1339,7 @@ impl ClusterImpl {
             tracing_helper,
             process_rate_limiter,
             repartition_placement_lock: tokio::sync::Mutex::new(()),
+            bulk_imports,
         })
     }
 
