@@ -13,8 +13,14 @@ the target is a second measure drawn as points, or a reference line, and the ran
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bullet/bullet-chart.png"
-    alt="Horizontal bullet chart with revenue by region as bars, the revenue target as orange points, and three gray bands behind each bar, shaded light to dark"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bullet/bullet-chart-light.png"
+    alt="Horizontal bullet chart with revenue by region as bars, the revenue target as orange points, and three gray bands of different shades behind each bar"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bullet/bullet-chart-dark.png"
+    alt="Horizontal bullet chart with revenue by region as bars, the revenue target as orange points, and three gray bands of different shades behind each bar"
   />
 </Frame>
 
@@ -70,7 +76,6 @@ set mark the ranges.
 
 - There is no single control for several ranges. Each range is a band of its own, with its own
   label and color.
-- A band's label prints outside the band, past one of its edges, not inside the range it names.
 - Ranges set as a percentage of each category's target need a chart without a breakdown.
 - The target marker is a point: a circle, a square, or a triangle. There is no thin tick mark.
 - With ranges set as numbers, the bars keep their usual width, so the bands show around the bars
