@@ -18,7 +18,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit && npm run integration",
-    "unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --coverage --verbose test/unit"
+    "unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --verbose test/unit"
   },
   "files": [
     "README.md",
