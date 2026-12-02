@@ -90,6 +90,11 @@ paths:
         `initializing` while the agent sets up (rules, skills, certified queries, docs), then
         `running` once the agent starts. Never stored: a later read of the thread carries none.
 
+        - `__summary__` — sent only when the request sets `streamShortAnswer: true`: a one-line
+        answer of about 40 characters under `summary`, right before `__usage__`. None after a stop,
+        a failure, a question back to the user, or a turn that waits for client tool results.
+        Never stored.
+
         - `__usage__` — always the last frame on the stream, whether the run completed, was aborted,
         or errored (all counts are `0` and `models` is empty if the request was rejected before any
         LLM call). Carries `type: "usage"` and `{ models, llmCalls, inputTokens, outputTokens,
@@ -185,6 +190,12 @@ paths:
                     id: __status__
                     status: waiting_for_deployment
                     type: status
+                shortAnswer:
+                  summary: Short answer (__summary__)
+                  value:
+                    id: __summary__
+                    summary: Revenue grew 12% over 6 months
+                    type: summary
                 suspended:
                   summary: Suspended run (__suspended__)
                   value:
@@ -261,7 +272,8 @@ paths:
                       carries the chatId under `state`), `__state__` (thread state snapshot),
                       `__aborted__` (run stopped via the abort endpoint), `__suspended__` (run
                       suspended by a server restart; resend to resume), `__status__` (the setup
-                      phase of the turn, under `status`), and `__usage__` (always the
+                      phase of the turn, under `status`), `__summary__` (a one-line answer,
+                      under `summary`), and `__usage__` (always the
                       last frame, carries model/token counts under `usage`).
                       Absent on error lines.
                     type: string
@@ -284,14 +296,17 @@ paths:
                       request resumes the run.
                     type: boolean
                   role:
-                    description: Absent on error lines and on the `__status__` and `__usage__` frames.
+                    description: >-
+                      Absent on error lines and on the `__status__`, `__summary__` and `__usage__`
+                      frames.
                     enum:
                       - user
                       - assistant
                     type: string
                   sort:
                     description: >-
-                      Message ordering sequence. Absent on the `__status__` and `__usage__` frames.
+                      Message ordering sequence. Absent on the `__status__`, `__summary__` and
+                      `__usage__` frames.
                     type: number
                   state:
                     description: >-
@@ -307,6 +322,11 @@ paths:
                       - waiting_for_deployment
                       - initializing
                       - running
+                    type: string
+                  summary:
+                    description: >-
+                      Present only on the `__summary__` frame: a one-line answer of about 40
+                      characters.
                     type: string
                   thinking:
                     description: Agent's internal reasoning. Only present in development mode.
@@ -328,13 +348,14 @@ paths:
                     type: object
                   type:
                     description: >-
-                      Present only on the `__status__` (`status`), `__aborted__` (`abort`),
-                      `__suspended__` (`suspend`) and `__usage__` (`usage`) frames. Absent on
-                      every other message.
+                      Present only on the `__status__` (`status`), `__summary__` (`summary`),
+                      `__aborted__` (`abort`), `__suspended__` (`suspend`) and `__usage__`
+                      (`usage`) frames. Absent on every other message.
                     enum:
                       - abort
                       - suspend
                       - status
+                      - summary
                       - usage
                     type: string
                   usage:
@@ -480,6 +501,12 @@ components:
             Stream the setup phase of the turn as `__status__` objects (`waiting_for_deployment`,
             `initializing`, then `running` once the agent starts). Defaults to `false`, so a client
             that reads every object with an `id` as a message is unaffected.
+          type: boolean
+        streamShortAnswer:
+          description: >-
+            End a finished turn with a `__summary__` object: a one-line answer of about 40
+            characters, before `__usage__`. The answer comes from an extra call to a small model,
+            billed like the chat title and not counted in `__usage__`. Defaults to `false`.
           type: boolean
       type: object
     ImageAttachmentDto:
