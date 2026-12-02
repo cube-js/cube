@@ -16,7 +16,9 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
-use crate::store::compaction::{splits_after_import, table_imports_pending};
+use crate::store::compaction::{
+    parent_repartition_pending, splits_after_import, table_imports_pending,
+};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -1108,6 +1110,11 @@ impl SchedulerImpl {
                         self.schedule_first_split_if_imported(*table_id).await?;
                     }
                 }
+                JobType::PartitionCompaction => {
+                    if let RowKey::Table(TableId::Partitions, p) = job.get_row().row_reference() {
+                        self.reschedule_gated_split_compaction(*p).await?;
+                    }
+                }
                 JobType::MultiPartitionSplit => match job.get_row().row_reference() {
                     RowKey::Table(TableId::MultiPartitions, m) => {
                         self.schedule_finish_multi_split_if_needed(*m).await?
@@ -1646,6 +1653,39 @@ impl SchedulerImpl {
         Ok(())
     }
 
+    // A split compaction that ran while its gate was closed did nothing, and a reschedule made
+    // meanwhile was deduped against it, so the gate is checked again once the job is gone.
+    async fn reschedule_gated_split_compaction(&self, partition_id: u64) -> Result<(), CubeError> {
+        let (partition, _, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(partition_id)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(()),
+        };
+        if !partition.get_row().is_active()
+            || !splits_after_import(self.config.as_ref(), &table, multi_part.is_some())
+            || !self
+                .meta_store
+                .get_chunks_by_partition(partition_id, false)
+                .await?
+                .iter()
+                .any(|c| !c.get_row().in_memory())
+        {
+            return Ok(());
+        }
+        let gate_closed = if partition.get_row().parent_partition_id().is_none() {
+            table_imports_pending(self.meta_store.as_ref(), &table).await?
+        } else {
+            parent_repartition_pending(self.meta_store.as_ref(), &partition).await?
+        };
+        if gate_closed {
+            return Ok(());
+        }
+        self.schedule_partition_to_compact(&partition).await
+    }
+
     pub async fn schedule_partition_to_compact(
         &self,
         p: &IdRow<Partition>,
@@ -2022,13 +2062,11 @@ mod tests {
             .await
             .unwrap();
         for child in &children {
-            for _ in 0..1 {
-                let chunk = meta_store
-                    .create_chunk(child.get_id(), 10, None, None, false)
-                    .await
-                    .unwrap();
-                meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
-            }
+            let chunk = meta_store
+                .create_chunk(child.get_id(), 10, None, None, false)
+                .await
+                .unwrap();
+            meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
         }
         let compaction_jobs = || async {
             meta_store
@@ -2052,6 +2090,24 @@ mod tests {
             .unwrap();
         scheduler
             .schedule_children_compaction_if_drained(&root)
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, children.len());
+
+        // A compaction that ran while the parent still had chunks did nothing, and the
+        // drained-parent schedule was deduped against it; its deletion schedules it again.
+        let job = meta_store
+            .get_job_by_ref(
+                RowKey::Table(TableId::Partitions, children[0].get_id()),
+                JobType::PartitionCompaction,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        meta_store.delete_job(job.get_id()).await.unwrap();
+        assert_eq!(compaction_jobs().await, children.len() - 1);
+        scheduler
+            .reschedule_gated_split_compaction(children[0].get_id())
             .await
             .unwrap();
         assert_eq!(compaction_jobs().await, children.len());
