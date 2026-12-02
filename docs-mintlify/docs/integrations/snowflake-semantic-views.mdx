@@ -86,7 +86,7 @@ semantic views, ensure the following:
 
 If a push fails with a permissions error, verify that **Enable DDL operations in SQL** is
 turned on in the deployment's **Settings** → **Configuration** and that the configured role has the
-required privileges listed above. To check both before a push, [test Snowflake access](#test-snowflake-access). See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
+required privileges listed above. To check the DDL setting, and that the role can create views and semantic views in the schema you push to, [test Snowflake access](#test-snowflake-access) before a push. The test does not check the warehouse, the underlying tables or the helper-view schema. See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
 for the full list of relevant environment variables.
 
 ### Limitations
