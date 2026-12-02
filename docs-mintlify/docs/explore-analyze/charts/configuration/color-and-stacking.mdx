@@ -1,9 +1,9 @@
 ---
 title: Color & stacking
-description: Configure color palettes, stacking behavior, stacked segment sorting, and legend placement for charts.
+description: Configure color palettes, stacking behavior, and legend placement for charts.
 ---
 
-The **Color** section in the Style tab controls two related things: how series are colored, and how they are stacked or grouped relative to each other. These settings apply to charts that color by a Color channel: bar, line, area, scatter, and heatmap. Chart types that color some other way, such as pie, funnel and sankey, pick their palette from a **Palette** dropdown of their own — but the [palettes](#palettes) below are the same ones they offer.
+This page covers two related things: how series are colored, and how they are stacked or placed side by side. Colors are set in the **Color** section of the Style tab. Stacking is set on the Fields tab, next to each measure's **Break down by** field. The color settings apply to charts that color by a Color channel: bar, line, area, scatter, and heatmap. Chart types that color some other way, such as pie, funnel and sankey, pick their palette from a **Palette** dropdown of their own — but the [palettes](#palettes) below are the same ones they offer.
 
 <iframe
   width="100%"
@@ -61,15 +61,16 @@ When no Color channel is assigned (single measure, no color-by), each series get
 
 ## Stacking options
 
-The stacking behavior controls how multiple series at the same X-axis value are positioned relative to each other. The available modes:
+Stacking controls how the series of one measure are positioned at the same X-axis value. It applies to bar and area measures that have a **Break down by** field on the Fields tab. Pick a placement with the icons next to **Break down by**:
 
-| Option | Behavior |
-|---|---|
-| **Automatic** | Cube selects the best option based on chart type and data |
-| **Stack** | Series are stacked on top of each other |
-| **Group** | Series are placed side-by-side (bar charts only) |
-| **Overlay** | Series are drawn on top of each other from the same baseline |
-| **Stack %** | Series are stacked and normalized to 100% — tooltip shows raw value |
+| Placement | Bar | Area | Behavior |
+|---|---|---|---|
+| **Stacked** | ✓ (default) | ✓ (default) | Series are stacked on top of each other |
+| **Side by side** | ✓ | | Each series gets its own bar |
+| **Overlaid** | | ✓ | Areas are drawn from the same baseline |
+| **Stacked to 100%** | ✓ | ✓ | Series are stacked and stretched to the full height |
+
+Line and point measures don't stack, so they have no placement icons.
 
 <Frame>
   <img
@@ -78,24 +79,11 @@ The stacking behavior controls how multiple series at the same X-axis value are 
   />
 </Frame>
 
+The segments in each stack follow the legend order: the first legend entry is the segment farthest from the axis.
+
 ### Per-series stacking
 
-You can also set the placement of each series' breakdown separately, to create grouped clusters of stacked sub-groups. See [Stacking override](/docs/explore-analyze/charts/configuration/series-configuration#stacking-override).
-
-## Stacked segment sorting
-
-When stacking is active, control how segments within each stack are ordered using **Sort stack by**:
-
-| Option | Description |
-|---|---|
-| **Label** | Alphabetical by dimension value (default) |
-| **Value** | By measure value within each individual stack (bar/column only) |
-| **Sum** | By total sum across all stacks — useful for ordering by overall contribution |
-| **Unsorted** | Preserves the original data order from the query results |
-
-<Note>
-The **Value** sorting option is only available for bar and column charts. For area and line charts, use **Sum** or **Label**.
-</Note>
+Each measure has its own placement. On a chart with several measures, you can combine them, for example to create grouped clusters of stacked sub-groups. See [Stacking override](/docs/explore-analyze/charts/configuration/series-configuration#stacking-override).
 
 ## Legend
 
