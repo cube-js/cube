@@ -260,12 +260,6 @@ const EXCLUDE_OPERATIONS = new Set([
   // "This is currently in preview". Remove once they ship.
   'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
   'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
-  // Snowflake Semantic View run listing and cancellation: the sync requires preview
-  // enablement. Remove once it ships.
-  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls',
-  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}',
-  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs',
-  'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}',
   // Snowflake Semantic View push preview and access test: their descriptions say
   // "This is currently in preview". Remove once they ship.
   'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
@@ -431,8 +425,6 @@ const DROPPED_PROPS = {
   SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
   DatabricksMetricViewSyncStartResponse: ['targetName'],
   StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
-  // Snowflake Semantic View run records come with run listing and cancellation, which are preview.
-  SnowflakeSemanticViewSyncStatusResponse: ['run'],
 };
 // Query and path parameters of preview features, by path fragment. Remove once they ship.
 const DROPPED_PARAMS = [
@@ -455,9 +447,6 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
   for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
-  }
-  for (const name of Object.keys(sch)) {
-    if (name.startsWith('SnowflakeSemanticViewSyncRun')) delete sch[name];
   }
   for (const name of Object.keys(sch)) {
     if (/^Databricks.*AccessPolicyMode$|^SaveDatabricks.*AccessPolicyMode$/.test(name)) delete sch[name];
@@ -532,7 +521,6 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
       .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
       .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
       .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
-      .replace(/,\s+and\s+a\s+cancelled\s+(pull|push)\s+reads\s+FAILED:\s+`run\.status`\s+tells\s+them\s+apart\.\s+A\s+404/, '; a 404')
       .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
@@ -795,8 +783,8 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
     /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
-    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|run\.status|`CLASSIC` or `APP`/,
-    /SendEmailTo|SnowflakeSemanticViewSyncRun|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
+    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
+    /SendEmailTo|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
   for (const { pathIncludes, name } of DROPPED_PARAMS) {
