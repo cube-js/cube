@@ -505,6 +505,9 @@ On a dashboard, [time granularity
 switchers][ref-time-granularity-period-comparisons] remap comparisons the same
 way, for the current view only, and show a comparison the granularity
 doesn't offer as an empty column marked *n/a*.
+A [time drill-down][ref-table-cell-menu] doesn't remap comparisons: it keeps
+each one as it is, such as **1 year earlier** at month, or drops it when the
+finer granularity doesn't offer it.
 
 You can also ask the agent for a comparison in chat, e.g., *"Revenue by month
 compared with the previous year"*. The answer has the same derived columns,
@@ -774,6 +777,7 @@ behaves as intended.
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
 [ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
+[ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
 [ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
