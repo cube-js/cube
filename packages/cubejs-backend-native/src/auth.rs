@@ -293,8 +293,8 @@ mod tests {
     #[test]
     fn check_auth_request_carries_client_ip() -> Result<(), CubeError> {
         assert_eq!(
-            check_auth_payload(Some("203.0.113.7"))?,
-            r#"{"request":{"protocol":"xmla","clientIp":"203.0.113.7"},"token":"token"}"#
+            check_auth_payload(Some("127.0.0.1"))?,
+            r#"{"request":{"protocol":"xmla","clientIp":"127.0.0.1"},"token":"token"}"#
         );
 
         Ok(())
