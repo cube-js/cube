@@ -135,6 +135,19 @@ all pre-aggregations in the deployment. From here, you can see if a
 pre-aggregation build succeeded (or failed), how the build was triggered, when
 the build started, and how long it took to complete.
 
+A queued or running build reports each step it completes. If a build sends no
+update for 10 minutes, its status shows as **No longer reporting**. This status
+appears here, on the build's page, and in the pre-aggregation's
+[partitions](#partitions). In the build history and on the build's page, hover
+over the status to see when the build last sent an update.
+
+**No longer reporting** doesn't mean that the build failed. A build sends no
+updates while the data source runs its query, so a build whose query runs for
+longer than 10 minutes shows this status while it's still running. A build also
+stops reporting if its query is cancelled in the data source. When the build
+reports again, its status changes back to **Processing**, or to its final
+status if the build has finished.
+
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
