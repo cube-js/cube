@@ -98,6 +98,10 @@ pub trait ConfigObj: DIService + Debug {
 
     fn auth_expire_secs(&self) -> u64;
 
+    /// How long a new connection has to send its startup message and password before
+    /// it is closed, in seconds. The credentials check itself is not limited
+    fn pg_auth_timeout_secs(&self) -> u64;
+
     fn compiler_cache_size(&self) -> usize;
 
     fn query_cache_size(&self) -> u64;
@@ -138,6 +142,7 @@ pub struct ConfigObjImpl {
     pub nonce: Option<Vec<u8>>,
     pub query_timeout: u64,
     pub auth_expire_secs: u64,
+    pub pg_auth_timeout_secs: u64,
     pub timezone: Option<String>,
     pub disable_strict_agg_type_match: bool,
     pub compiler_cache_size: usize,
@@ -201,6 +206,12 @@ impl ConfigObjImpl {
                 false,
             ),
             auth_expire_secs: env_parse("CUBESQL_AUTH_EXPIRE_SECS", 300),
+            pg_auth_timeout_secs: env_parse_duration(
+                "CUBESQL_PG_AUTH_TIMEOUT",
+                30,
+                Some(600),
+                Some(1),
+            ),
             compiler_cache_size: env_parse("CUBEJS_COMPILER_CACHE_SIZE", 100),
             query_cache_size: env_parse("CUBESQL_QUERY_CACHE_SIZE", 500),
             query_cache_time_to_idle_secs: env_parse_duration(
@@ -258,6 +269,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn auth_expire_secs(&self) -> u64 {
         self.auth_expire_secs
+    }
+
+    fn pg_auth_timeout_secs(&self) -> u64 {
+        self.pg_auth_timeout_secs
     }
 
     fn compiler_cache_size(&self) -> usize {
@@ -340,6 +355,7 @@ impl Config {
                 nonce: None,
                 query_timeout,
                 auth_expire_secs: 60,
+                pg_auth_timeout_secs: 30,
                 timezone,
                 disable_strict_agg_type_match: false,
                 compiler_cache_size: 100,
