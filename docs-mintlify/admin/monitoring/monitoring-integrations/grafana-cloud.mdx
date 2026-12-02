@@ -18,7 +18,10 @@ To export logs to Grafana Cloud, go to your account and get credentials for
 Loki, the logging service in Grafana Cloud:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/c71e7fa1.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/c71e7fa1.png"
+    alt="Loki instance page in a Grafana Cloud account with the data source settings: name, URL, user, and password"
+  />
 </Frame>
 
 Then, configure the [`loki`][vector-loki] sink in your [`vector.toml`
@@ -62,7 +65,10 @@ Commit the configuration for Vector, it should take effect in a minute. Then,
 navigate to **Logs** in Grafana Cloud and watch the logs coming.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/cf298fbd.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/cf298fbd.png"
+    alt="Explore page in Grafana Cloud with a Loki query for app = cube-cloud and the logs it returns"
+  />
 </Frame>
 
 ### Exporting metrics
@@ -71,7 +77,10 @@ To export metrics to Grafana Cloud, go to your account and get credentials for
 Prometheus, the metrics service in Grafana Cloud:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/ab6eeba4.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/ab6eeba4.png"
+    alt="Prometheus instance page in a Grafana Cloud account with the remote write endpoint, the username, and the API key"
+  />
 </Frame>
 
 Then, configure the [`prometheus_remote_write`][vector-prometheus-rw] sink in
@@ -98,13 +107,19 @@ navigate to **Explore** in Grafana Cloud, select metrics from the drop
 down:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/27d7402d.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/27d7402d.png"
+    alt="Explore page in Grafana Cloud with the Metric dropdown listing cube_cpu_usage_ratio and cube_memory_usage_ratio"
+  />
 </Frame>
 
 Then, you can create visualizations and add them to a dashboard:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/1f6dafd9.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/grafana-cloud/1f6dafd9.png"
+    alt="Grafana Cloud dashboard with two panels that chart cube_memory_usage_ratio and cube_cpu_usage_ratio for each pod"
+  />
 </Frame>
 
 [grafana]: https://grafana.com
