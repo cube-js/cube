@@ -42,6 +42,11 @@ Once an analysis has run, the widget shows a freshness leaf and a settings menu 
 - **Edit analysis** reopens the prompt box. **Run** saves the edited prompt and runs it; **Cancel** keeps the prompt and the analysis as they were.
 - The leaf's color shows how long ago the analysis ran, as on chart widgets, and its tooltip says when, for example _Refreshed 5 minutes ago_. Its popover holds **Refresh**, which runs the saved prompt again against the dashboard as it is now.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-menu-light.png" alt="Analysis widget in the dashboard builder with its freshness leaf and its settings menu open on Edit analysis and Delete analysis" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-menu-dark.png" alt="Analysis widget in the dashboard builder with its freshness leaf and its settings menu open on Edit analysis and Delete analysis" />
+</Frame>
+
 In the builder, the leaf is always shown and a run is saved to the dashboard's draft: viewers see it once you publish. On a published dashboard, the leaf appears when you hover the widget.
 
 ### What re-runs an analysis
@@ -55,6 +60,11 @@ An analysis runs again only when someone clicks **Refresh** on the widget's own 
 
 When the dashboard's control values, SQL parameters, or charts differ from the state the analysis ran against, a warning icon appears beside the leaf; on a published dashboard, it shows with the leaf when you hover the widget. Its tooltip reads _This analysis may not reflect the current filters, parameters, or charts. Refresh to update it._ The analysis stays on screen; click **Refresh** to run it against the dashboard as it is now.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/outdated-warning-light.png" alt="Analysis widget on a published dashboard with the warning icon beside its freshness leaf and the tooltip This analysis may not reflect the current filters, parameters, or charts" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/outdated-warning-dark.png" alt="Analysis widget on a published dashboard with the warning icon beside its freshness leaf and the tooltip This analysis may not reflect the current filters, parameters, or charts" />
+</Frame>
+
 ## Choosing the agent
 
 By default, an Analysis widget uses the agent configured at the dashboard level. You can override the agent per widget when you need a particular [agent's][ref-agents] tooling, model, or guardrails for a specific analysis. Use the agent picker next to the **Run** button. See [Which agent answers][ref-which-agent].
@@ -66,6 +76,11 @@ The widget stores a reference to the chat thread that produced its analysis. Vie
 - With a prompt that has never run: _Analysis is not run yet_, with a **Run** button.
 - With no prompt: _No analysis available yet. Edit the dashboard to create one._
 - With no configuration at all: _No analysis available yet. Run the analysis in the dashboard editor and publish your changes._
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-light.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-dark.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
+</Frame>
 
 A viewer's **Refresh** or **Run** publishes the new analysis for everyone when that viewer can edit the workbook; in an embed, only a [Creator Mode][ref-creator-mode] session can. For any other viewer, the new analysis shows in their browser tab only, and everyone else keeps seeing the published one.
 

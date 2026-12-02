@@ -40,6 +40,11 @@ the [revision history](#revision-history):
 
 Before the first publish, no button is shown.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-light.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, and the Publish button with its arrow" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-dark.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, and the Publish button with its arrow" />
+</Frame>
+
 A dashboard can require [review][ref-reviews] before it is published, even
 before its first publish. Then **Publish** reads **Request review**, and the
 dashboard can be published only after a reviewer approves the changes. While
@@ -498,6 +503,11 @@ you can edit. Slugs are **unique per deployment** and are resolved within the
 current deployment, so the same model works across environments. The
 dashboard's own URL is unaffected (it stays `publicId`-based).
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-light.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+</Frame>
+
 <Note>
 
 **There is no required order between the model and the dashboard.** You can
@@ -691,6 +701,10 @@ version rebuilds it for A4 pages:
   two pages.
 - A chart, KPI, text or Analysis widget block that doesn't fit in the space
   left on a page starts on the next page instead of being cut in two.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/explore-analyze/dashboards/print-version.png" alt="Page 1 of a dashboard's print version: the title, the line Status is completed, then a text widget, a KPI and a line chart at full page width" />
+</Frame>
 
 <Info>
 

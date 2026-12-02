@@ -44,6 +44,11 @@ Charts on a published dashboard reflect the most recent published version of the
 
 The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart** and **Create alert**, then **Edit in workbook**.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
+</Frame>
+
 **Inspect** in the chart's settings menu shows the chart's query. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
 
 **Ask a follow up question** in the chart's settings menu starts a [chat][ref-chart-follow-up] about this chart.
@@ -57,6 +62,11 @@ The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** 
 ### Filters carried into the workbook
 
 The dashboard's [filters][ref-controls] come along, so the report opens showing the same slice of data the chart was showing rather than re-running over everything.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-light.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-dark.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+</Frame>
 
 They sit in the report's filter bar next to its own filters, tinted violet to set them apart, and read the same way — member, operator, value. Hovering one says **From dashboard**. What is different is that they are not the report's:
 
