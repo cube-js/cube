@@ -12,7 +12,7 @@ Controls are widgets that let dashboard viewers change what's shown without leav
 
 A [Dynamic controls](#dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](#viewer-parent-controls).
 
-The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view. Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
+The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view, or, for a control placed in a tab, to every such chart in that tab ([Controls in a tab](#controls-in-a-tab)). Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
 
 ## Filter
 
@@ -989,7 +989,7 @@ When a dashboard opens with these parameters, they are applied on top of whateve
 
 ### Several filters on one field {#several-filters-on-one-field}
 
-A dashboard can have more than one filter on the same field, such as two `Status` filters set to `is` and a third set to `contains`. These filters share one `f_` parameter, so on a published dashboard they change together:
+A dashboard can have more than one filter on the same field, such as two `Status` filters set to `is` and a third set to `contains`. These filters share one `f_` parameter, so on a published dashboard the ones shown at the same time change together. Filters in different tabs keep their own values, as described [below](#filters-on-one-field-in-different-tabs). Among the filters shown:
 
 - **A pick or a clear applies to every filter with the same condition.** When a viewer picks or clears a value in one filter, every other enabled filter on the field with the same condition takes the change. A filter with another condition, such as the `contains` one, keeps its value. So does a filter whose [visibility](#visibility) is **Disabled**. The condition that counts is the one each filter has at that moment, including one the viewer picked.
 - **A link applies to the filters with its condition.** An incoming `f_` applies to the enabled filters on the field whose condition matches the link's `type`. A link without a `type` applies to every enabled filter on the field, each under its own condition: `{"value":"processing"}` gives `is processing` on the two `is` filters and `contains processing` on the `contains` one. When no enabled filter on the field has the link's condition, the value goes to the first enabled filter on the field. The same applies to a value sent with [`cube:action:set-filter`][ref-action-set-filter] or set by the [Dashboard Agent][ref-dashboard-agent].
@@ -999,6 +999,16 @@ A dashboard can have more than one filter on the same field, such as two `Status
 When a link lands on several filters, the page judges whether the value applies on those filters alone. If none of them can take it, the page shows "Unable to filter by", even when a filter on the field with another condition could take the value.
 
 In the [dashboard builder][ref-workbooks], the URL carries no control values, so each filter on a field changes on its own, and an `f_` you open the builder with applies to the first filter on the field alone.
+
+#### Filters on one field in different tabs {#filters-on-one-field-in-different-tabs}
+
+A [control placed in a tab](#controls-in-a-tab) keeps its own value. Two `Status` filters in two tabs each open on their own default, and a pick in one leaves the other, and the charts of its tab, as they are. The rules above apply among the filters shown at the same time: those on the dashboard itself and those in the tabs that are open. So a `Status` filter on the dashboard and a `Status` filter in the open tab share a pick, as two filters on the dashboard do.
+
+The link carries the values of the tabs on screen, in the same format:
+
+- **Switching tabs rewrites the link.** Once you have changed a field, showing another tab with a filter on that field replaces the field's value in the link with that filter's, or drops the field while that filter is on its own default. A filter on the dashboard itself on that field takes the shown tab's value too, and is cleared when that tab's filter holds none. A field you haven't changed stays out of the link, so each filter keeps its own default.
+- **A link lands on the tabs it opens.** Each tabs container opens on the tab its `tab_` parameter names, or on its default tab, and the link's values land on the filters shown there. A filter in another tab opens on its own default.
+- **Switchers follow the same rule.** Time granularity switchers and field switchers in different tabs keep their own values, and a `tg_` or `ms_` value lands on the switchers shown on the open tabs.
 
 ## Visibility
 
@@ -1013,16 +1023,32 @@ Each control has a **Visibility** setting that determines how it appears on the 
 Set the visibility from the **Visibility** dropdown when editing the control. **Hidden** controls remain visible in the dashboard builder so editors can reconfigure them, but disappear from the published view.
 
 <Warning>
-To keep a Hidden control's value out of a downloaded file, download it with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
+To keep a Hidden control's value out of a downloaded file, download it with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
 
 ## Interaction with charts
 
 This section applies to filters, time granularity switchers and field switchers. A [parent control](#parent) has no member of its own and never applies to a chart itself, so it doesn't appear in any chart's [Controls mapping](#controls-mapping) — it acts only through the children it drives, and it's those children that show up here.
 
-When a control is added to a dashboard, it's automatically wired up to every [chart][ref-charts] built on the same semantic view as the control's member. Charts built on other semantic views are left alone, so a dashboard can mix scoped and unscoped charts by default. Filters and time granularity switchers always target a dimension; a [field switcher](#field-switcher) targets a dimension or a measure depending on its **Field type**, and scopes on whichever it is set to. You can override this default per chart from its [Controls mapping](#controls-mapping) — disable the control for that chart, or remap it onto a different member. A filter that [fills a parameter](#parameter-filters) is wired up differently: it reaches every chart whose SQL uses the parameter.
+When a control is added to a dashboard, it's automatically wired up to every [chart][ref-charts] built on the same semantic view as the control's member. Charts built on other semantic views are left alone, so a dashboard can mix scoped and unscoped charts by default. Filters and time granularity switchers always target a dimension; a [field switcher](#field-switcher) targets a dimension or a measure depending on its **Field type**, and scopes on whichever it is set to. You can override this default per chart from its [Controls mapping](#controls-mapping) — disable the control for that chart, or remap it onto a different member. A filter that [fills a parameter](#parameter-filters) is wired up differently: it reaches every chart whose SQL uses the parameter. Either way, a control [placed in a tab](#controls-in-a-tab) reaches only the charts in that tab.
 
 Adding a chart built on a different semantic view is the case where this needs attention. If at least one control has a [mapping suggestion](#controls-mapping) on the new chart's view, a prompt appears with **Review…**, which opens the chart's [Controls mapping](#controls-mapping) with the suggestions pre-selected, and **Dismiss**, which leaves the mappings as they are. If no control has a suggestion, no prompt appears, and you map controls to the chart by hand.
+
+### Controls in a tab {#controls-in-a-tab}
+
+A tab holds one chart or container, so a control goes into a tab inside a grid or stack placed there ([Tabs][ref-layout-tabs]). A control placed in a tab applies only to the charts in that tab: a filter, time granularity switcher, field switcher, or [filter that fills a parameter](#parameter-filters) in a tab leaves every chart outside that tab as it is. A control on the dashboard itself, or in a grid or stack that is in no tab, applies to the charts on every tab.
+
+With tabs nested in tabs, a control belongs to the tab that most closely holds it. A control in an outer tab applies to the charts of the tabs nested in it, and a control in a nested tab applies only to that nested tab's charts.
+
+<Warning>
+To have a control apply to the whole dashboard, move it out of the tab onto the dashboard. A control in a tab used to apply to every chart on its semantic view, wherever the chart sat; a dashboard that already had one now narrows only that tab's charts with it, and no setting brings back the old behavior.
+</Warning>
+
+Within that rule:
+
+- **Controls mapping lists only the controls that can reach the chart.** A control in another tab has no card in the chart's [Controls mapping](#controls-mapping), raises no [mapping suggestion](#controls-mapping) for it, and doesn't count in its controls icon. A control turned off for a chart stays off, inside the control's tab too.
+- **Each chart in a tab takes its own tab's controls.** The same report can sit on a chart in two tabs, and each of those charts takes the controls of its own tab.
+- **Controls in different tabs keep their own values.** Two filters on one field in two tabs each open on their own default, and a pick in one leaves the other as it is ([Filters on one field in different tabs](#filters-on-one-field-in-different-tabs)).
 
 ### Which charts a control applies to {#which-charts-a-control-applies-to}
 
@@ -1104,7 +1130,7 @@ For filter, time granularity, and field switcher controls — the three that map
 
 #### Filters that fill a parameter {#parameter-filters}
 
-A [filter](#filling-a-sql-parameter) set to **Parameter** in **Configure filter** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
+A [filter](#filling-a-sql-parameter) set to **Parameter** in **Configure filter** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Placed in a tab, it reaches only such charts in [that tab](#controls-in-a-tab). Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
 
 The card has no member picker. To opt the chart out, open the card's ⋮ menu and choose **Disable**: the chart runs with its own value of the parameter, and the card shows **Disabled**. **Enable** in the same menu brings the filter back. **Edit** opens the filter's settings.
 
@@ -1151,6 +1177,7 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
+[ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-calculated-fields-editing]: /docs/explore-analyze/workbooks/calculated-fields#editing-a-calculated-field

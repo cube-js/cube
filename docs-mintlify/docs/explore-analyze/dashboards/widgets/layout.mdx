@@ -156,6 +156,8 @@ A tabs container can sit on the canvas, inside a grid, or inside a tab, but not 
 
 A tab you haven't opened yet isn't rendered at all, so its charts never query. Once you open it, it stays loaded: switching back to it costs no new queries, and it keeps up with a control or a refresh alongside the tabs already open.
 
+To give a tab controls of its own, put a grid or a stack in the tab and place the controls in it. A control placed in a tab applies only to that tab's charts, and keeps its own value when a control in another tab is on the same field ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab)). A control on the dashboard itself still applies to the charts on every tab.
+
 ### Tabs on a published dashboard
 
 On a published dashboard — including [embedded views](/embedding/iframe/dashboards) — the strip still switches tabs by click or arrow keys, but the editing affordances are gone: no **+**, no per-tab menu, no rename or reorder. The container opens on the tab that was selected in the dashboard builder when you published, unless the URL names a tab. Selecting a tab in the builder is an edit like any other: it is saved to the dashboard, and you can undo it. A tab you add becomes the selected one, so it is also the one viewers land on. Reordering the strip doesn't change it. If you delete that tab, the tab after it takes over, or the one before it when it was the last.
@@ -173,7 +175,7 @@ On a published dashboard — including [embedded views](/embedding/iframe/dashbo
   />
 </Frame>
 
-Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a link you copy reopens on the tab you were reading; only the containers you actually switched are written into that link. You can also [set that parameter by hand](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url) to open a published or embedded dashboard on a particular tab. [Downloading the dashboard](/docs/explore-analyze/dashboards#download-as-png-or-pdf) with the **Snapshot** layout captures the tab each container is currently showing; the [print version](/docs/explore-analyze/dashboards#print-version) prints every tab's widgets instead.
+Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a link you copy reopens on the tab you were reading; only the containers you actually switched are written into that link. Switching a tab also rewrites the values of the controls you changed in the link to those the shown tab's controls hold ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)). You can also [set that parameter by hand](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url) to open a published or embedded dashboard on a particular tab. [Downloading the dashboard](/docs/explore-analyze/dashboards#download-as-png-or-pdf) with the **Snapshot** layout captures the tab each container is currently showing; the [print version](/docs/explore-analyze/dashboards#print-version) prints every tab's widgets instead, each tab's under a heading with the tab's title and the values of the controls placed in it.
 
 ## Nesting containers
 

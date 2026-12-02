@@ -110,8 +110,11 @@ snippet above, its raw `"` closes the attribute and truncates the URL.
 
 `f_`, `tg_`, and `ms_` are read in the dashboard builder and on a published
 dashboard, embedded or not, and are applied to the control for that member on
-the dashboard. A `tg_` or `ms_` with no such control is ignored, and so is an
-`f_` in the dashboard builder. On a published dashboard an `f_` with no filter
+the dashboard. On a published dashboard with tabs, they land on the controls
+shown on the tabs the link opens, and a control [placed in another
+tab](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)
+keeps its own default. A `tg_` or `ms_` with no such control is ignored, and so
+is an `f_` in the dashboard builder. On a published dashboard an `f_` with no filter
 for its member goes to a filter on the same cube dimension in another view, or
 to a filter the [Dynamic
 controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls)

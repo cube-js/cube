@@ -149,7 +149,13 @@ granularity switchers, and field switchers, followed by a row for each [added
 control](#added-controls) and each [cross-filter](#cross-filters). A row is
 titled with the control's title, or with its type (**Filter**, **Time
 granularity**, **Dimension** or **Measure**) when the control has none. Controls
-inside a stack, grid, or tabs container get rows too.
+inside a stack or grid get rows too. A run applies its values on the tab each
+tabs container opens on by default, so a control [placed in a
+tab][ref-controls-in-a-tab] gets a row only when it sits in that tab. Its row
+is titled with the control's title followed by the tab's in parentheses, such
+as **Status (Online — EU)**; a tab with no title is named **Tab** and its
+position, such as **Tab 2**. A control in any other tab keeps its own default
+in every run.
 
 <Frame>
   <img
@@ -898,6 +904,7 @@ an alert skips the check and runs every step.
 [ref-api-update]: /api-reference/notifications/update-a-scheduled-notification
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls

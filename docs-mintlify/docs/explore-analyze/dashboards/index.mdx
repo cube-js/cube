@@ -763,7 +763,10 @@ dashboard takes a custom value".
 
 A **Snapshot** shows the open tab whichever values you pick. A **Print version**
 states the picked values on the line under its title, so on **Default** the line
-reads the published defaults.
+reads the published defaults. On **Current**, a **Snapshot** takes the values of
+the controls shown on the open tabs, and a **Print version** prints each tab's
+charts as the dashboard shows them with that tab open, since [controls in
+different tabs][ref-controls-in-a-tab] keep their own values.
 
 ### Print version {#print-version}
 
@@ -790,7 +793,9 @@ version rebuilds it for A4 pages:
   resolves to. Your [cross-filters][ref-cross-filtering] follow the controls on
   the same line, each as its field's name and condition, for example
   `Status is completed`. A dashboard with no control holding a value and no
-  cross-filter prints no such line.
+  cross-filter prints no such line. A control [placed in a
+  tab][ref-controls-in-a-tab] is stated under that tab's heading instead, as
+  described below.
 - The controls themselves are left out, as is the [Dynamic
   controls][ref-dynamic-controls] widget: no dropdown, picker or clear button
   appears on the page. A control a viewer added to that widget still states its
@@ -800,6 +805,15 @@ version rebuilds it for A4 pages:
   dashboard: top to bottom, then left to right. Widgets inside a [layout
   container][ref-layout] print in the same flow, and a tabs container prints
   the widgets of **every** tab, in tab order, not only the tab on screen.
+- Each tab's widgets open with a heading naming the tab. A tab with no title is
+  named **Tab** and its position, such as **Tab 2**. Under the heading, a line
+  states the values of the controls placed in that tab, in the wording of the
+  line under the title, leaving out a control that holds none. A control on the
+  dashboard itself whose value differs with that tab open is stated there too,
+  such as `Order status is shipped`, or `Order status has no value` where that
+  tab clears it. With tabs nested in tabs, each tab prints its own heading, the
+  outer one first, and a control is stated under the heading of the tab that
+  most closely holds it.
 - A table prints every row its query returned, not only the rows its box
   shows on the dashboard, fitted to the page width and under the column names
   the dashboard shows. It continues onto the following pages with its column
@@ -839,9 +853,11 @@ click its **Download** button, pick **PDF**, and pick **Print version** under
 **Layout**. The file is the same A4 document with that table alone: page 1 opens
 with the dashboard's title and the line stating the control selections, then the
 table prints every row as described above, and no other widget of the dashboard
-is in the file. The table and the line follow your current control selections,
-and a default [resolved from the data][ref-control-data-defaults], as the
-whole-dashboard print version does. It is named after the table's title.
+is in the file. A table in a tab prints under that tab's heading and the line of
+its controls, as in the whole-dashboard print version. The table and the line
+follow your current control selections, and a default [resolved from the
+data][ref-control-data-defaults], as the whole-dashboard print version does. It
+is named after the table's title.
 
 **Print version** is offered on table widgets only, including a table inside a
 [layout container][ref-layout]; other charts and KPIs have no **Layout** row.
@@ -858,6 +874,7 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
 [ref-tabs-url]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
