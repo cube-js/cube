@@ -399,6 +399,19 @@ federating to the bucket directly — pick one.
     impersonate the service account, if one is set — and read/write the
     bucket, then **Apply**. Cube Store starts writing pre-aggregations to
     your bucket on the next refresh.
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/gcp/pre-aggregation-storage-light.png"
+        alt="Customer-supplied storage card with Enable CSPS on, Google Cloud Storage selected, and the GCS bucket, Service account email and Workload Identity provider fields"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/gcp/pre-aggregation-storage-dark.png"
+        alt="Customer-supplied storage card with Enable CSPS on, Google Cloud Storage selected, and the GCS bucket, Service account email and Workload Identity provider fields"
+      />
+    </Frame>
   </Step>
 </Steps>
 
@@ -482,6 +495,19 @@ rejects. Set a subject claim format as described below.
       account from the previous step, such as
       `cube-vertex@my-project.iam.gserviceaccount.com`. Leave it blank for
       direct federation.
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/gcp/add-model-vertex-ai-light.png"
+        alt="Add model dialog for GCP Vertex AI with Use OIDC workload identity turned on and the Workload Identity Pool Audience and Impersonated Service Account fields"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/gcp/add-model-vertex-ai-dark.png"
+        alt="Add model dialog for GCP Vertex AI with Use OIDC workload identity turned on and the Workload Identity Pool Audience and Impersonated Service Account fields"
+      />
+    </Frame>
   </Step>
 </Steps>
 
