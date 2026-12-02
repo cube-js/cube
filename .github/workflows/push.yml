@@ -480,10 +480,7 @@ jobs:
           retry_wait_seconds: 15
           timeout_minutes: 20
           command: yarn install --immutable
-      # Only smoke:snowflake loads the bundled client libraries at runtime;
-      # the rest need just the declarations, which `yarn tsc` emits.
       - name: Build Core Client libraries
-        if: (matrix.db == 'snowflake')
         run: yarn build
       - name: Lerna tsc
         run: yarn tsc
