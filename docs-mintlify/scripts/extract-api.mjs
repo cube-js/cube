@@ -516,7 +516,6 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
       .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
       .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
       .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
-      .replace(/,\s+and\s+a\s+cancelled\s+(pull|push)\s+reads\s+FAILED:\s+`run\.status`\s+tells\s+them\s+apart\.\s+A\s+404/, '; a 404')
       .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {

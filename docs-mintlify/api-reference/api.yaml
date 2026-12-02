@@ -4210,8 +4210,9 @@ paths:
         - Snowflake Semantic View Sync
       x-mint:
         content: >-
-          Poll the syncJobId returned by the pull start request. COMPLETED and FAILED are terminal;
-          a 404 means the job is not visible to this deployment.
+          Poll the syncJobId returned by the pull start request. COMPLETED and FAILED are terminal,
+          and a cancelled pull reads FAILED: `run.status` tells them apart. A 404 means the job is
+          not visible to this deployment.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result:
     get:
       operationId: getSnowflakeSemanticViewPullResult
@@ -4358,8 +4359,9 @@ paths:
         - Snowflake Semantic View Sync
       x-mint:
         content: >-
-          Poll the syncJobId returned by the push start request. COMPLETED and FAILED are terminal;
-          a 404 means the job is not visible to this deployment.
+          Poll the syncJobId returned by the push start request. COMPLETED and FAILED are terminal,
+          and a cancelled push reads FAILED: `run.status` tells them apart. A 404 means the job is
+          not visible to this deployment.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result:
     get:
       operationId: getSnowflakeSemanticViewPushResult
