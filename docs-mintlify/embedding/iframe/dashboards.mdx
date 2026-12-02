@@ -282,6 +282,11 @@ body: JSON.stringify({
 }),
 ```
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/embedded-dashboard-ai-chat-light.png" alt="Embedded dashboard with the AI chat panel open, showing an answer about orders by status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/embedded-dashboard-ai-chat-dark.png" alt="Embedded dashboard with the AI chat panel open, showing an answer about orders by status" />
+</Frame>
+
 This applies to embedded published dashboards; it does not affect the standalone
 [Analytics Chat](/embedding/iframe/analytics-chat) surface, where embedding the
 chat is itself the opt-in. To withhold AI from a session entirely — every surface,
@@ -302,9 +307,11 @@ edit, delete, and resolve.
 
 ## Show or hide header controls
 
-By default, an embedded dashboard's header shows its title, back button, and
-— when the viewer has permission — the Edit and Duplicate actions. Hide any
-of them individually with URL parameters on the embed iframe `src`:
+A dashboard opened in [Creator Mode](/embedding/iframe/creator-mode) has a
+header with its title, a back button, and — when the viewer has permission —
+the Edit and Duplicate actions. A published dashboard embedded on its own shows
+no header. Hide any of these controls individually with URL parameters on the
+embed iframe `src`:
 
 | Parameter | Hides |
 | --- | --- |
@@ -314,8 +321,13 @@ of them individually with URL parameters on the embed iframe `src`:
 | `showDashboardEditButton=false` | The Edit action |
 | `showDashboardDuplicateButton=false` | The Duplicate action |
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+</Frame>
+
 ```text
-https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&showDashboardBackButton=false&showDashboardTitle=false
+https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}&showDashboardBackButton=false&showDashboardTitle=false
 ```
 
 Every one of these defaults to shown. Only the exact literal string `false`
