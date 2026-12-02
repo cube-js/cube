@@ -2660,6 +2660,10 @@ impl MemberRules {
                         .data
                         .find_member_by_alias(&alias_name)
                     {
+                        let member_relation = match &member.2 {
+                            Expr::Column(column) => column.relation.clone(),
+                            _ => None,
+                        };
                         let member = &member.1;
 
                         let cube_to_filter = if let Some(cube) = member.cube() {
@@ -2670,7 +2674,7 @@ impl MemberRules {
                                 .find(|((alias, _), _)| alias == member_alias)
                                 .map(|(_, cube)| cube.to_string())
                         };
-                        let filtered_alias_to_cube = if cube_to_filter.is_some() {
+                        let mut filtered_alias_to_cube: Vec<_> = if cube_to_filter.is_some() {
                             alias_to_cube
                                 .clone()
                                 .into_iter()
@@ -2679,6 +2683,16 @@ impl MemberRules {
                         } else {
                             alias_to_cube.clone()
                         };
+                        // A cube joined under several aliases has an entry per alias, and the
+                        // column rules take the first one, so keep the alias the column reads
+                        if let Some(relation) = &member_relation {
+                            if filtered_alias_to_cube
+                                .iter()
+                                .any(|((alias, _), _)| alias == relation)
+                            {
+                                filtered_alias_to_cube.retain(|((alias, _), _)| alias == relation);
+                            }
+                        }
 
                         if !Self::can_remove_cast(&meta, member, cast_types.as_ref()) {
                             continue;
