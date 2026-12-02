@@ -18739,7 +18739,7 @@ components:
           type: string
         trigger:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseTrigger'
-          description: '`manual` for a run started in the Cube Cloud IDE.'
+          description: '`manual` for a run started in the IDE.'
         views:
           items:
             $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunViewResponse'
@@ -18816,9 +18816,9 @@ components:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncProgressResponse'
         run:
           description: >-
-            The run's durable record, with its run status, views and error. It outlives Temporal's
-            retention of the run; null for a run started before run records existed. Once Temporal
-            has forgotten the run, the fields above come from it: COMPLETED and PARTIAL read
+            The run's durable record, with its run status, views and error. It stays available after
+            the run's live status expires; null for a run started before run records existed. Once
+            the live status has expired, the fields above come from it: COMPLETED and PARTIAL read
             COMPLETED, every other run status FAILED.
           oneOf:
             - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponse'
