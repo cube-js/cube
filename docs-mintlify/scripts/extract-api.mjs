@@ -266,6 +266,11 @@ const EXCLUDE_OPERATIONS = new Set([
   'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}',
   'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs',
   'DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}',
+  // Snowflake Semantic View push preview and access test: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}',
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,
@@ -420,7 +425,10 @@ const DROPPED_PROPS = {
   DatabricksMetricViewIntegrationResponse: ['targetName'],
   DatabricksMetricViewIntegrationWithBuildsResponse: ['targetName'],
   DatabricksMetricViewPublicationPreviewInput: ['target', 'targetNamePrefix'],
-  DatabricksMetricViewSyncRunResponse: ['targetName', 'promotedFromRunId', 'runtime', 'sourceSha256'],
+  DatabricksMetricViewSyncRunResponse: ['targetName', 'promotedFromRunId', 'runtime', 'sourceSha256', 'accessPolicyMode'],
+  // The Databricks Metric View access_policy mode is part of the preview integration.
+  DatabricksMetricViewIntegrationConfigurationResponse: ['accessPolicyMode'],
+  SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
   DatabricksMetricViewSyncStartResponse: ['targetName'],
   StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
   // Snowflake Semantic View run records come with run listing and cancellation, which are preview.
@@ -450,6 +458,24 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
   }
   for (const name of Object.keys(sch)) {
     if (name.startsWith('SnowflakeSemanticViewSyncRun')) delete sch[name];
+  }
+  for (const name of Object.keys(sch)) {
+    if (/^Databricks.*AccessPolicyMode$|^SaveDatabricks.*AccessPolicyMode$/.test(name)) delete sch[name];
+  }
+  // The preview access_policy mode is named in the integration's PUT description too.
+  const accessPolicySentence = ' Only an admin can change `accessPolicyMode` (403 otherwise).';
+  let accessPolicyStripped = 0;
+  for (const ops of Object.values(src.paths)) {
+    for (const m of METHODS) {
+      if (typeof ops[m]?.description === 'string' && ops[m].description.includes(accessPolicySentence)) {
+        ops[m].description = ops[m].description.replace(accessPolicySentence, '');
+        accessPolicyStripped++;
+      }
+    }
+  }
+  if (!accessPolicyStripped) {
+    console.error('Aborting: the accessPolicyMode sentence matched no description (reworded upstream?)');
+    process.exit(1);
   }
   for (const { pathIncludes, name } of DROPPED_PARAMS) {
     let dropped = 0;

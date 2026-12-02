@@ -7,6 +7,13 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-02" description="v0.31.0" tags={["Added"]}>
+  ### Added
+
+  - `DashboardFilterInput.rankMeasure` (and its echo on `DashboardFilter`): for a `top_n` / `bottom_n` filter in a dashboard export, a scheduled refresh or a notification, the measure to rank by, as a bare name on the member's own view (`"revenue"`). It applies only when the control offers that measure to viewers; omitted, the control ranks by its own measure as before.
+  - `expectedHash` on `WorkbookDashboardInput` (`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that `GET …/dashboard/file` returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
+</Update>
+
 <Update label="2026-12-01" description="v0.30.0" tags={["Added","Changed"]}>
   ### Added
 
