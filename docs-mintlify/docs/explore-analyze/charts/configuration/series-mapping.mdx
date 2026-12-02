@@ -27,7 +27,7 @@ Series mapping controls which query columns are assigned to which chart channels
 | **Color** | Creates one series per unique value; controls stacking behavior | All Vega-based types |
 | **Size** | Scales point radius by a numeric measure | Scatter, map |
 | **Split by** | Repeats the chart once per unique value, as a grid of panels — see [small multiples](/docs/explore-analyze/charts/configuration/small-multiples) | Bar, line, area, scatter |
-| **Tooltip** | Fields shown on hover | All types |
+| **Tooltip** | Fields shown on hover, checked in the **Tooltips** list rather than dragged — see [tooltips](/docs/explore-analyze/charts/configuration/tooltips) | All types |
 | **Theta** (pie) | The measure that determines slice size | Pie |
 | **Source** / **Target** (sankey) | The dimensions holding the node each flow leaves and enters | Sankey |
 | **Value** (sankey) | The measure that determines ribbon thickness | Sankey |
@@ -36,7 +36,7 @@ Series mapping controls which query columns are assigned to which chart channels
 
 Drag a field from the **Available fields** list at the bottom of the Fields tab into the target channel slot. You can also drag an already-assigned field between channels.
 
-Fields can appear in more than one channel simultaneously — drag from **Available fields** to add a field to a second channel without removing it from the first. For example, you can assign the same dimension to both the X axis and the tooltip.
+Fields can appear in more than one channel simultaneously — drag from **Available fields** to add a field to a second channel without removing it from the first. The tooltip is the exception: you don't drag fields into it, you check them in the **Tooltips** row.
 
 <Frame>
   <img
