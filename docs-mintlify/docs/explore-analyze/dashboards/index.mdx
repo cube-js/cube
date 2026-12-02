@@ -117,6 +117,58 @@ dashboards](/embedding/iframe/dashboards).)
   />
 </Frame>
 
+## Renaming, unpublishing and deleting {#workbook-menu}
+
+A published dashboard's title is its workbook's name. To rename it, double-click
+the title in the dashboard header, type the new name and press **Enter**.
+**Escape** keeps the old name. The published dashboard takes the new name
+without a new publish, and Cube stops [naming the workbook][ref-workbook-names]
+for you. Renaming needs **Can edit** on the workbook (see
+[Sharing][ref-sharing-workbooks]): without it, double-clicking the title does
+nothing. A user whose [role][ref-roles] lets them build workbooks, such as an
+Explorer, and who lacks **Can edit** reads **You don't have permission to edit
+this dashboard** on hovering the title. A Viewer, whose role never edits
+workbooks, is told nothing about editing. For everyone, a title too long for the
+header ends in an ellipsis, and hovering it shows the whole title.
+
+The **Workbook actions** button, the down arrow right after the title, opens the
+workbook's menu. It is shown to users whose role lets them build workbooks, and
+not to Viewers:
+
+- **Rename** edits the title, as double-clicking it does.
+- **Duplicate** copies the workbook and opens the copy's published dashboard
+  (see [Duplicating workbooks][ref-duplicating-workbooks]).
+- **View all** opens the workspace page.
+- **Create workbook** creates a new workbook and opens it.
+- **Unpublish dashboard** takes the dashboard down and opens its workbook.
+- **Delete workbook** deletes the workbook and opens the workspace page.
+
+An item your access to the workbook doesn't allow is shown but inactive, and
+hovering it says why. **Rename** needs **Can edit**, and **Unpublish dashboard**
+and **Delete workbook** need **Full access**. **Duplicate**, **View all** and
+**Create workbook** need only **Can view**. Anyone with **Full access** can
+unpublish the dashboard, whoever created it.
+
+The same menu, with the same rules, opens from the down arrow after the
+workbook's name on its tabs and in the dashboard builder. There, **Unpublish
+dashboard** keeps you on the workbook, whose header then offers **Publish**
+again. A workbook whose dashboard was never published has no **Unpublish
+dashboard** item.
+
+<Warning>
+
+**Unpublish dashboard** and **Delete workbook** each ask first, and **Cancel**
+leaves everything as it was. Once confirmed, neither can be undone:
+
+- Unpublishing stops the dashboard's link from working and deletes its
+  [comments][ref-comments], [reviews][ref-reviews], [scheduled
+  refreshes][ref-scheduled-refreshes] and [alerts][ref-alerts]. The workbook
+  and its draft stay, so you can publish the draft again.
+- Deleting the workbook deletes its tabs and reports, and its dashboard with
+  everything unpublishing deletes.
+
+</Warning>
+
 ## Live updates
 
 You don't have to reload to see a change made somewhere else: by an AI agent
@@ -353,12 +405,12 @@ dashboard with live refresh off and turns it on from the **More actions** menu
 
 On a dashboard published with live refresh on, the **More actions** menu (`⋮`)
 lists **Live refresh** right below **Present**. In a window narrower
-than 920 pixels, which has no **Present** item, it sits right above
-**Duplicate** instead. While live refresh runs, the item reads **Stop live
-refresh**, and choosing it stops the refreshes. A dashboard published with live
-refresh off has the item only while an `autoRefresh=<minutes>`
-[link](#auto-refresh-link) runs it, as **Stop live refresh**; once that stops
-the refreshes, the item is gone.
+than 920 pixels, which has no **Present** item, it is the menu's last item
+instead. While live refresh runs, the item reads **Stop live refresh**, and
+choosing it stops the refreshes. A dashboard published with live refresh off
+has the item only while an `autoRefresh=<minutes>` [link](#auto-refresh-link)
+runs it, as **Stop live refresh**; once that stops the refreshes, the item is
+gone.
 
 <Frame>
   <img
@@ -771,3 +823,9 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-control-plane-api]: /reference/control-plane-api#apiv1deploymentsdeployment_iddashboard-exports
 [ref-parent]: /docs/explore-analyze/dashboards/widgets/controls#parent
 [ref-schedule-controls]: /docs/explore-analyze/dashboard-deliveries#control-values
+[ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
+[ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicating-workbooks]: /docs/explore-analyze/workbooks#duplicating-workbooks
+[ref-comments]: /docs/explore-analyze/dashboards/comments
+[ref-alerts]: /docs/explore-analyze/alerts

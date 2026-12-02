@@ -780,7 +780,7 @@ programmatically. Creating and editing workbooks requires the Explorer role or h
 | `createFolder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
 | `renameFolder` | Renames a workspace folder. | Destructive — prompts |
 | `deleteFolder` | Deletes a workspace folder. The items inside it move to the workspace root. A folder that holds subfolders can't be deleted. | Destructive — prompts |
-| `updateDashboard` | Saves the dashboard layout to the workbook **draft**. Replaces the full widget set and does not go live. Takes the `hash` from `readWorkbook` as `expectedHash`, and refuses a stale one. For a partial change, use `editDashboard`. | Destructive — prompts |
+| `updateDashboard` | Saves the dashboard layout to the workbook **draft**. Replaces the full widget set and does not go live. Takes the `hash` from `readWorkbook` as `expectedHash`, and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once; if the rename fails, the draft stays saved and the result carries a warning. For a partial change, use `editDashboard`. | Destructive — prompts |
 | `editDashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `readWorkbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets — resize those with `updateDashboard`. | Destructive — prompts |
 | `publishDashboard` | Publishes the current draft to make it live. Idempotent — republishing an unchanged draft is a no-op. | Destructive — prompts |
 
