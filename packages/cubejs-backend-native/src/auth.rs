@@ -275,3 +275,38 @@ impl GatewayAuthService for NodeBridgeAuthService {
 }
 
 di_service!(NodeBridgeAuthService, [SqlAuthService, GatewayAuthService]);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_auth_payload(client_ip: Option<&str>) -> Result<String, CubeError> {
+        Ok(serde_json::to_string(&CheckAuthTransportRequest {
+            request: GatewayCheckAuthRequest {
+                protocol: "xmla".to_string(),
+                client_ip: client_ip.map(str::to_string),
+            },
+            token: "token".to_string(),
+        })?)
+    }
+
+    #[test]
+    fn check_auth_request_carries_client_ip() -> Result<(), CubeError> {
+        assert_eq!(
+            check_auth_payload(Some("203.0.113.7"))?,
+            r#"{"request":{"protocol":"xmla","clientIp":"203.0.113.7"},"token":"token"}"#
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn check_auth_request_omits_unknown_client_ip() -> Result<(), CubeError> {
+        assert_eq!(
+            check_auth_payload(None)?,
+            r#"{"request":{"protocol":"xmla"},"token":"token"}"#
+        );
+
+        Ok(())
+    }
+}
