@@ -71,16 +71,18 @@ By default, an Analysis widget uses the agent configured at the dashboard level.
 
 ## What viewers see
 
-The widget stores a reference to the chat thread that produced its analysis. Viewers loading the published dashboard see that stored analysis without it running again. A widget with no stored analysis shows one of these instead:
-
-- With a prompt that has never run: _Analysis is not run yet_, with a **Run** button.
-- With no prompt: _No analysis available yet. Edit the dashboard to create one._
-- With no configuration at all: _No analysis available yet. Run the analysis in the dashboard editor and publish your changes._
+The widget stores a reference to the chat thread that produced its analysis. Viewers loading the published dashboard see that stored analysis without it running again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-light.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-dark.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
 </Frame>
+
+A widget with no stored analysis shows one of these instead:
+
+- With a prompt that has never run: _Analysis is not run yet_, with a **Run** button.
+- With no prompt: _No analysis available yet. Edit the dashboard to create one._
+- With no configuration at all: _No analysis available yet. Run the analysis in the dashboard editor and publish your changes._
 
 A viewer's **Refresh** or **Run** publishes the new analysis for everyone when that viewer can edit the workbook; in an embed, only a [Creator Mode][ref-creator-mode] session can. For any other viewer, the new analysis shows in their browser tab only, and everyone else keeps seeing the published one.
 
