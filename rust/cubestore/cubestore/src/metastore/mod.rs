@@ -39,7 +39,7 @@ use crate::metastore::chunks::{ChunkIndexKey, ChunkRocksIndex};
 use crate::metastore::index::IndexIndexKey;
 use crate::metastore::job::{
     pick_next_job, Job, JobIndexKey, JobRocksIndex, JobRocksTable, JobRunnerPool, JobStatus,
-    JobType,
+    JobType, SHARED_IMPORT_QUEUE,
 };
 use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
@@ -4610,9 +4610,10 @@ impl MetaStore for RocksMetaStore {
                 .all_rows()?
                 .into_iter()
                 .filter(|j| match j.get_row().status() {
-                    JobStatus::Scheduled(node) | JobStatus::ProcessingBy(node) => {
-                        !nodes.contains(node)
+                    JobStatus::Scheduled(node) => {
+                        node != SHARED_IMPORT_QUEUE && !nodes.contains(node)
                     }
+                    JobStatus::ProcessingBy(node) => !nodes.contains(node),
                     _ => false,
                 })
                 .collect::<Vec<_>>();
@@ -4684,12 +4685,19 @@ impl MetaStore for RocksMetaStore {
     ) -> Result<Option<IdRow<Job>>, CubeError> {
         self.write_operation("start_processing_job", move |db_ref, batch_pipe| {
             let table = JobRocksTable::new(db_ref);
+            let mut scheduled = table.get_rows_by_index(
+                &JobIndexKey::ScheduledByShard(Some(server_name.to_string())),
+                &JobRocksIndex::ByShard,
+            )?;
+            if !matches!(pool, JobRunnerPool::LongTerm) {
+                scheduled.extend(table.get_rows_by_index(
+                    &JobIndexKey::ScheduledByShard(Some(SHARED_IMPORT_QUEUE.to_string())),
+                    &JobRocksIndex::ByShard,
+                )?);
+                scheduled.sort_by_key(|j| j.get_id());
+            }
             let next_job = pick_next_job(
-                table
-                    .get_rows_by_index(
-                        &JobIndexKey::ScheduledByShard(Some(server_name.to_string())),
-                        &JobRocksIndex::ByShard,
-                    )?
+                scheduled
                     .into_iter()
                     // Jobs with an unknown type were written by a newer binary; this
                     // worker can't run them. Skip silently here — they are reported and
@@ -6621,6 +6629,53 @@ mod tests {
 
         assert_eq!(next_job_partition(&meta_store).await?, 2);
         assert_eq!(next_job_partition(&meta_store).await?, 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn shared_imports_go_to_whichever_worker_asks_first() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("shared_imports_go_to_whichever_worker");
+        let import = |location: &str, shard: &str| {
+            Job::new(
+                RowKey::Table(TableId::Tables, 1),
+                JobType::TableImportCSV(location.to_string()),
+                shard.to_string(),
+            )
+        };
+        meta_store
+            .add_job(import("a.csv", SHARED_IMPORT_QUEUE))
+            .await?;
+        meta_store.add_job(import("b.csv", "worker-2")).await?;
+        meta_store
+            .add_job(import("c.csv", SHARED_IMPORT_QUEUE))
+            .await?;
+
+        let location = |job: Option<IdRow<Job>>| match job.unwrap().get_row().job_type() {
+            JobType::TableImportCSV(l) => l.clone(),
+            t => panic!("unexpected job {:?}", t),
+        };
+        assert!(meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::LongTerm)
+            .await?
+            .is_none());
+        let first = meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::CsvImport)
+            .await?;
+        assert_eq!(location(first), "a.csv");
+        let second = meta_store
+            .start_processing_job("worker-2".to_string(), JobRunnerPool::CsvImport)
+            .await?;
+        assert_eq!(location(second), "b.csv");
+        let third = meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::Regular)
+            .await?;
+        assert_eq!(location(third), "c.csv");
+        assert!(meta_store
+            .start_processing_job("worker-2".to_string(), JobRunnerPool::CsvImport)
+            .await?
+            .is_none());
         Ok(())
     }
 
