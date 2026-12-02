@@ -7,7 +7,13 @@ KPI tiles highlight important metrics and key performance indicators. Rather tha
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-tile-v3.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-tile-light.png"
+    alt="KPI tile with a Number block, a Comparison block and a Sparkline block stacked vertically"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-tile-dark.png"
     alt="KPI tile with a Number block, a Comparison block and a Sparkline block stacked vertically"
   />
 </Frame>
@@ -22,7 +28,13 @@ Reorder blocks by dragging the handle on the left side of a card's title. Remove
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-light.png"
+    alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-dark.png"
     alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
   />
 </Frame>
@@ -35,7 +47,8 @@ Displays a single value from your query result.
 
 | Setting | Description |
 |---|---|
-| **Field** | The measure or dimension to display |
+| **Column** | The measure or dimension to display |
+| **Label** | The title shown above the value |
 | **Row** | Which row of the result to read from |
 | **Format** | Number formatting (currency, percent, etc.) |
 | **Font size / color** | Text appearance |
@@ -43,7 +56,13 @@ Displays a single value from your query result.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-number-block-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-number-block-light.png"
+    alt="Number block showing revenue, with its Column, Label, Row and Format settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-number-block-dark.png"
     alt="Number block showing revenue, with its Column, Label, Row and Format settings"
   />
 </Frame>
@@ -54,16 +73,22 @@ Displays a current value alongside a previous value with a calculated difference
 
 | Setting | Description |
 |---|---|
-| **Current field / row** | The primary value |
-| **Previous field / row** | The value to compare against — can be a different column or a different row from the same column |
+| **Current column / row** | The primary value |
+| **Previous column / row** | The value to compare against — can be a different column or a different row from the same column |
 | **Difference format** | Absolute, percentage, or both |
 | **Positive color / Negative color** | Colors applied based on whether the change is positive or negative |
 
-To compare to a static goal, add a column to your query that always returns the same number (e.g. a calculated field with a constant), then select it as the **Previous** field.
+To compare to a static goal, add a column to your query that always returns the same number (e.g. a calculated field with a constant), then select it as the **Previous column**.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-comparison-block-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-comparison-block-light.png"
+    alt="Comparison block showing a green percentage change under a Number block, with its Current column and Previous column settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-comparison-block-dark.png"
     alt="Comparison block showing a green percentage change under a Number block, with its Current column and Previous column settings"
   />
 </Frame>
@@ -74,18 +99,25 @@ Shows a value relative to a target as a progress bar or circle. Useful for goal 
 
 | Setting | Description |
 |---|---|
-| **Value field / row** | The current progress value |
-| **Target field / row** | The goal or maximum value |
+| **Value column / row** | The current progress value |
+| **Target column / row** | The goal or maximum value |
+| **Use custom goal / Custom goal** | A fixed number to use as the goal instead of a target column |
 | **Style** | Bar or circle |
 | **Color** | Fill color for the progress indicator |
 
 <Tip>
-To compare against a static number like a quarterly goal, add a calculated field that always returns that number and use it as the **Target** field.
+To compare against a static number like a quarterly goal, turn on **Use custom goal** and type the number in **Custom goal**.
 </Tip>
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-progress-bar-block-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-progress-bar-block-light.png"
+    alt="Two Progress bar blocks against a custom goal, one in the bar style and one in the circle style, with the Progress bar settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-progress-bar-block-dark.png"
     alt="Two Progress bar blocks against a custom goal, one in the bar style and one in the circle style, with the Progress bar settings"
   />
 </Frame>
@@ -94,16 +126,16 @@ To compare against a static number like a quarterly goal, add a calculated field
 
 Renders a compact trend chart — either a bar or line — within the KPI tile. Use this to show the trend behind a value.
 
-Above the chart, the block shows a headline value. By default, it's the series measure from the first row of the query result. Turn off **Headline uses sparkline measure** and pick a **Headline column** to show a different measure. If you turn it off and leave **Headline column** empty, the headline shows the last point of the trend.
+Above the chart, the block shows a headline value. By default, it's the sparkline measure from the first row of the query result. Turn off **Headline uses sparkline measure** and pick a **Headline column** to show a different measure. If you turn it off and leave **Headline column** empty, the headline shows the last point of the trend.
 
 | Setting | Description |
 |---|---|
-| **Series measure** | The measure to plot |
-| **Headline uses sparkline measure** | Shows the series measure in the headline. Turn it off to pick a different measure |
+| **Sparkline measure** | The measure to plot |
+| **Headline uses sparkline measure** | Shows the sparkline measure in the headline. Turn it off to pick a different measure |
 | **Headline column** | The measure the headline shows when **Headline uses sparkline measure** is off |
 | **Headline row** | Which row of the query result the headline reads: 1st or 2nd, in the order the query returns rows |
 | **Show value** | Shows or hides the headline value |
-| **Series dimension** | The dimension to use as the X axis (typically a time dimension) |
+| **Sparkline dimension** | The dimension to use as the X axis (typically a time dimension) |
 | **Chart type** | Bar or line |
 | **Height / Width** | Dimensions of the sparkline in the tile |
 | **Max points** | Limits the number of data points rendered |
@@ -111,7 +143,13 @@ Above the chart, the block shows a headline value. By default, it's the series m
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-sparkline-block-v3.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-sparkline-block-light.png"
+    alt="Sparkline block with a headline value, a trend delta and a trend line over months, with its Sparkline measure and Sparkline dimension settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-sparkline-block-dark.png"
     alt="Sparkline block with a headline value, a trend delta and a trend line over months, with its Sparkline measure and Sparkline dimension settings"
   />
 </Frame>
@@ -122,7 +160,13 @@ A free-form block rendered inside the KPI tile. It accepts Markdown and HTML wit
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-html-block-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-html-block-light.png"
+    alt="HTML block with its code editor under a Number block, next to the KPI tile with the rendered goal text"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-html-block-dark.png"
     alt="HTML block with its code editor under a Number block, next to the KPI tile with the rendered goal text"
   />
 </Frame>
