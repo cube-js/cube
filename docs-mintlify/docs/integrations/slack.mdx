@@ -28,9 +28,51 @@ Once connected, the admin selects:
 - A **deployment** that the Slack integration will use.
 - An **agent** that will respond to questions in Slack.
 
+The **Connected workspace** card shows the workspace name and says whether
+this account answers [direct messages](#slack-agent) to the Cube bot in that
+workspace.
+
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration.png" alt="Slack integration page with the connected workspace and the Configuration panel, where you pick the deployment and the agent" />
+  <img src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-v2.png" alt="Slack integration page with the Connected workspace card, which says this account answers direct messages, and the Configuration panel, where you pick the deployment and the agent" />
 </Frame>
+
+### Several Cube accounts in one workspace
+
+You can connect the same Slack workspace to more than one Cube account. Each
+account connects the workspace from its own **Settings → Integrations → Slack**
+page, with its own deployment and agent.
+
+Only one account answers direct messages to the Cube bot in a Slack workspace.
+At first, it's the account that connected the workspace first. The
+**Connected workspace** card says which case applies to your account:
+
+- "Direct messages to the Cube bot in this workspace are answered by this
+  account."
+- "Another Cube account answers direct messages to the Cube bot in this
+  workspace." The card doesn't name the other account.
+
+To move direct messages to your account, click **Answer direct messages here**
+on the **Connected workspace** card. Only admins can do this. From then on, this
+account's agent answers direct messages in the workspace, and the account that
+answered them before stops.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/slack/slack-integration-direct-messages-elsewhere.png" alt="Connected workspace card that says another Cube account answers direct messages, with the Answer direct messages here button" />
+</Frame>
+
+[Dashboard deliveries and alerts][ref-dashboard-deliveries] from every
+connected account post to their Slack channels, whichever account answers
+direct messages.
+
+Disconnecting removes only your account's Slack settings:
+
+- If other accounts still use the workspace, the Cube bot stays in it.
+- If the account that answered direct messages disconnects, the remaining
+  account that connected the workspace earliest starts to answer them.
+- When the last account disconnects, the Cube bot leaves the workspace.
+
+If someone removes the Cube app from the Slack workspace itself, every Cube
+account loses its connection to that workspace.
 
 ## Notifications
 
@@ -48,10 +90,12 @@ get AI-powered answers grounded in your semantic layer — without leaving Slack
 ### How it works
 
 1. A user sends a direct message to the Cube Slack app.
-2. Cube matches the user by **email address** — the email in Slack must match
-   an existing Cube user.
-3. An [Analytics Chat][ref-analytics-chat] session is created, and the agent
-   responds in a **Slack thread**.
+2. The Cube account that [answers direct messages](#several-cube-accounts-in-one-workspace)
+   in the workspace handles it.
+3. Cube matches the user by **email address** — the email in Slack must match
+   an existing user in that Cube account.
+4. An [Analytics Chat][ref-analytics-chat] session is created, and that
+   account's agent responds in a **Slack thread**.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/slack/bf19e3bf.png" />
@@ -79,9 +123,11 @@ has explicitly asked for them.
 
 Cube identifies Slack users by their email address. For the integration to work,
 a user with the **same email** must exist in both Cube and the connected Slack
-workspace. Every Slack user who wants to use the agent must have a Cube account
-(a Viewer role is sufficient). If no matching Cube user is found, the agent will
-not respond.
+workspace. Every Slack user who wants to use the agent must be a user, with at
+least the Viewer role, in the Cube account that
+[answers direct messages](#several-cube-accounts-in-one-workspace) in the
+workspace. If no matching user is found in that account, the agent will not
+respond.
 
 ### Limitations
 
@@ -91,8 +137,11 @@ Slack Agent is in active development. The following limitations apply:
 
 - **DMs only** — The Slack Agent currently works only in direct messages with
   the Cube app. Channel mentions are not supported.
-- **One agent** — Only one agent can be active at a time. Admins can change the
-  selected agent in the Slack integration settings.
+- **One agent** — Only one agent answers direct messages in a Slack
+  workspace, even when several Cube accounts share it. Admins can change the
+  selected agent in the Slack integration settings, and can
+  [move direct messages](#several-cube-accounts-in-one-workspace) to their
+  account.
 - **One-way message sync** — Chats initiated from Slack are visible in the Cube
   UI, and you can post messages from the Cube UI, but those messages will not
   appear in the corresponding Slack thread.
