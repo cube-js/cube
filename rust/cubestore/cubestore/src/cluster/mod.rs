@@ -1228,49 +1228,7 @@ impl JobResultListener {
                 }
                 recv_result = self.receiver.recv() => {
                     match recv_result {
-                        Ok(event) => {
-                            if let MetaStoreEvent::UpdateJob(old, new) = &event {
-                                if old.get_row().status() != new.get_row().status() {
-                                    let job_event = match new.get_row().status() {
-                                        JobStatus::Scheduled(_) => None,
-                                        JobStatus::ProcessingBy(_) => None,
-                                        JobStatus::Completed => Some(JobEvent::Success(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                        )),
-                                        JobStatus::Timeout => Some(JobEvent::Error(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                            "Job timed out".to_string(),
-                                        )),
-                                        JobStatus::Orphaned => Some(JobEvent::Orphaned(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                        )),
-                                        JobStatus::Error(e) => Some(JobEvent::Error(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                            e.to_string(),
-                                        )),
-                                    };
-                                    if let Some(event) = job_event {
-                                        if let JobEvent::Success(k, t)
-                                        | JobEvent::Orphaned(k, t)
-                                        | JobEvent::Error(k, t, _) = &event
-                                        {
-                                            if let Some((index, _)) =
-                                                results.iter().find_position(|(row_key, job_type)| {
-                                                    k == row_key && t == job_type
-                                                })
-                                            {
-                                                res.push(event);
-                                                results.remove(index);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Ok(event) => Self::take_job_event(&event, &mut results, &mut res),
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                             // The channel overflowed and dropped messages — the completion events
                             // we were waiting for may have been among them. Re-derive pending jobs
@@ -1291,11 +1249,56 @@ impl JobResultListener {
                 }
             }
             if needs_recheck {
+                // A finished job is deleted right after its status update, so events still
+                // queued here must be applied first, or the re-check reads that job as orphaned.
+                loop {
+                    match self.receiver.try_recv() {
+                        Ok(event) => Self::take_job_event(&event, &mut results, &mut res),
+                        Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::TryRecvError::Empty) => break,
+                        Err(tokio::sync::broadcast::error::TryRecvError::Closed) => {
+                            return Err(CubeError::internal(
+                                "JobResultListener event channel closed".to_string(),
+                            ));
+                        }
+                    }
+                }
                 results = self
                     .resolve_pending_from_metastore(results, &mut res)
                     .await?;
             }
         }
+    }
+
+    // Moves the awaited job an update event finishes from `results` into `res`.
+    fn take_job_event(
+        event: &MetaStoreEvent,
+        results: &mut Vec<(RowKey, JobType)>,
+        res: &mut Vec<JobEvent>,
+    ) {
+        let MetaStoreEvent::UpdateJob(old, new) = event else {
+            return;
+        };
+        if old.get_row().status() == new.get_row().status() {
+            return;
+        }
+        let row_key = new.get_row().row_reference().clone();
+        let job_type = new.get_row().job_type().clone();
+        let Some((index, _)) = results
+            .iter()
+            .find_position(|(k, t)| *k == row_key && *t == job_type)
+        else {
+            return;
+        };
+        let job_event = match new.get_row().status() {
+            JobStatus::Scheduled(_) | JobStatus::ProcessingBy(_) => return,
+            JobStatus::Completed => JobEvent::Success(row_key, job_type),
+            JobStatus::Timeout => JobEvent::Error(row_key, job_type, "Job timed out".to_string()),
+            JobStatus::Orphaned => JobEvent::Orphaned(row_key, job_type),
+            JobStatus::Error(e) => JobEvent::Error(row_key, job_type, e.to_string()),
+        };
+        res.push(job_event);
+        results.remove(index);
     }
 }
 
@@ -2517,7 +2520,42 @@ pub fn pick_worker_by_partitions<'a>(
 mod tests {
     use super::*;
     use crate::config::Config;
+    use crate::metastore::RocksMetaStore;
     use std::fs;
+
+    #[tokio::test]
+    async fn queued_completion_wins_over_the_recheck_of_a_deleted_job() {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("queued_completion_wins_over_recheck");
+        let (sender, receiver) = tokio::sync::broadcast::channel(100_000);
+        let row = RowKey::Table(TableId::Tables, 1);
+        let job_type = JobType::TableImportCSV("location".to_string());
+        let scheduled = IdRow::new(1, Job::new(row.clone(), job_type.clone(), "n".to_string()));
+        let completed = IdRow::new(1, scheduled.get_row().completed());
+        // The completion sits behind a backlog, and its job is already deleted, as the runner
+        // does right after reporting it.
+        for _ in 0..50_000 {
+            sender
+                .send(MetaStoreEvent::Insert(TableId::Chunks, 1))
+                .unwrap();
+        }
+        sender
+            .send(MetaStoreEvent::UpdateJob(scheduled, completed))
+            .unwrap();
+
+        let listener = JobResultListener {
+            receiver,
+            meta_store,
+        };
+        let events = listener
+            .wait_for_job_results_with_poll(
+                vec![(row.clone(), job_type.clone())],
+                Some(Duration::from_millis(1)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(events, vec![JobEvent::Success(row, job_type)]);
+    }
 
     /// The wire shape a node that predates the planning flags writes.
     #[derive(Serialize, Deserialize)]

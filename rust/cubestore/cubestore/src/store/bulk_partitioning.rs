@@ -17,7 +17,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const SHUFFLE_POLL_INTERVAL: Duration = Duration::from_secs(2);
+// Each poll reads every partition and chunk of the table, and a compaction runs for minutes.
+const COMPACTION_POLL_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Whether a table is a not-yet-ready batch CSV import that is partitioned in bulk.
 ///
@@ -408,7 +410,7 @@ impl BulkPartitioner {
                 {
                     fail_on_permanent_error(job)?;
                 }
-                tokio::time::sleep(POLL_INTERVAL).await;
+                tokio::time::sleep(SHUFFLE_POLL_INTERVAL).await;
             }
         }
         Ok(())
@@ -465,7 +467,7 @@ impl BulkPartitioner {
                     self.schedule_compaction(table, partition).await?;
                 }
             }
-            tokio::time::sleep(POLL_INTERVAL).await;
+            tokio::time::sleep(COMPACTION_POLL_INTERVAL).await;
         }
     }
 
