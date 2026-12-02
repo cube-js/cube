@@ -1,5 +1,7 @@
+pub mod bulk_partitioning;
 pub mod compaction;
 
+use crate::store::bulk_partitioning::{is_bulk_import_table, sample_sorted_keys};
 use async_trait::async_trait;
 use datafusion::arrow::compute::{concat_batches, SortOptions};
 use datafusion::config::TableParquetOptions;
@@ -22,7 +24,7 @@ use bincode::{deserialize_from, serialize_into};
 
 use crate::metastore::{
     deactivate_table_due_to_corrupt_data, deactivate_table_on_corrupt_data, table::Table, Chunk,
-    Column, ColumnType, IdRow, Index, IndexType, MetaStore, Partition, WAL,
+    Column, ColumnType, IdRow, Index, IndexType, KeySample, MetaStore, Partition, WAL,
 };
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
@@ -2840,7 +2842,7 @@ impl ChunkStore {
             .meta_store
             .get_table_by_id(index.get_row().table_id())
             .await?;
-        self.partition_rows_for_index(&index, &table, None, columns, in_memory)
+        self.partition_rows_for_index(&index, &table, None, columns, in_memory, false)
             .await
     }
     #[tracing::instrument(level = "trace", skip_all)]
@@ -2851,6 +2853,7 @@ impl ChunkStore {
         preset_partitions: Option<Vec<IdRow<Partition>>>,
         mut columns: Vec<ArrayRef>,
         in_memory: bool,
+        sample_keys: bool,
     ) -> Result<Vec<JoinHandle<Result<(IdRow<Chunk>, Option<u64>), CubeError>>>, CubeError> {
         let index_id = index.get_id();
         let partitions = match preset_partitions {
@@ -2948,13 +2951,25 @@ impl ChunkStore {
                 let columns = self
                     .post_process_columns(index.clone(), table, columns)
                     .await?;
+                // Only a root's chunks are sampled: the split that consumes samples also
+                // clears them, and nothing splits any other partition by samples.
+                let is_root = partition.get_row().parent_partition_id().is_none()
+                    && partition.get_row().multi_partition_id().is_none();
+                let key_samples = (sample_keys && is_root).then(|| {
+                    sample_sorted_keys(
+                        &columns,
+                        sort_key_size,
+                        self.config.bulk_import_samples_per_chunk(),
+                    )
+                });
 
-                futures.push(self.add_chunk_columns(
+                futures.push(self.add_chunk_columns_with_samples(
                     index.clone(),
                     table,
                     partition.clone(),
                     columns,
                     in_memory,
+                    key_samples,
                 ));
             }
             remaining_rows = next;
@@ -3101,12 +3116,37 @@ impl ChunkStore {
         data: Vec<ArrayRef>,
         in_memory: bool,
     ) -> Result<ChunkUploadJob, CubeError> {
+        self.add_chunk_columns_with_samples(index, table, partition, data, in_memory, None)
+            .await
+    }
+
+    async fn add_chunk_columns_with_samples(
+        &self,
+        index: IdRow<Index>,
+        table: &IdRow<Table>,
+        partition: IdRow<Partition>,
+        data: Vec<ArrayRef>,
+        in_memory: bool,
+        key_samples: Option<Vec<KeySample>>,
+    ) -> Result<ChunkUploadJob, CubeError> {
         let key_size = index.get_row().sort_key_size() as usize;
         let (min, max) = min_max_values_from_data(&data, key_size);
-        let chunk = self
-            .meta_store
-            .create_chunk(partition.get_id(), data[0].len(), min, max, in_memory)
-            .await?;
+        let chunk = match key_samples {
+            None => {
+                self.meta_store
+                    .create_chunk(partition.get_id(), data[0].len(), min, max, in_memory)
+                    .await?
+            }
+            Some(key_samples) => {
+                let chunk = Chunk::new(partition.get_id(), data[0].len(), min, max, in_memory)
+                    .with_key_samples(key_samples);
+                self.meta_store
+                    .insert_chunks(vec![chunk])
+                    .await?
+                    .pop()
+                    .ok_or_else(|| CubeError::internal("Chunk was not inserted".to_string()))?
+            }
+        };
         if in_memory {
             trace!(
                 "New in memory chunk allocated during partitioning: {:?}",
@@ -3168,6 +3208,7 @@ impl ChunkStore {
         // The table is the same for every index/chunk produced by this call, so load it once
         // here instead of re-fetching it per chunk over the metastore RPC downstream.
         let table = self.meta_store.get_table_by_id(table_id).await?;
+        let sample_keys = !in_memory && is_bulk_import_table(table.get_row(), self.config.as_ref());
         // When batching is enabled, fetch the active partitions of all indexes in one RPC
         // instead of one per index inside partition_rows_for_index. The result is positionally
         // aligned with `indexes` (result[i] holds index indexes[i]'s active partitions).
@@ -3221,6 +3262,7 @@ impl ChunkStore {
                 preset_partitions,
                 remapped,
                 in_memory,
+                sample_keys,
             ));
         }
 

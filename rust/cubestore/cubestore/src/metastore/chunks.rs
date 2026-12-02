@@ -1,4 +1,4 @@
-use super::{Chunk, IndexId, RocksSecondaryIndex, TableId};
+use super::{Chunk, IndexId, KeySample, RocksSecondaryIndex, TableId};
 
 use crate::rocks_table_impl;
 use crate::table::Row;
@@ -38,7 +38,23 @@ impl Chunk {
             replay_handle_id: None,
             min,
             max,
+            key_samples: None,
         }
+    }
+
+    pub fn with_key_samples(mut self, key_samples: Vec<KeySample>) -> Chunk {
+        self.key_samples = Some(key_samples);
+        self
+    }
+
+    pub fn key_samples(&self) -> &Option<Vec<KeySample>> {
+        &self.key_samples
+    }
+
+    pub fn clear_key_samples(&self) -> Chunk {
+        let mut to_update = self.clone();
+        to_update.key_samples = None;
+        to_update
     }
 
     pub fn get_row_count(&self) -> u64 {

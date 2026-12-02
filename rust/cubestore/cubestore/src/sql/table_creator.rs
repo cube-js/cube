@@ -15,6 +15,7 @@ use crate::metastore::{Column, ColumnType, MetaStore};
 use crate::sql::cache::SqlResultCache;
 use crate::sql::parser::{CubeStoreParser, PartitionedIndexRef};
 use crate::sql::{normalize_for_column_name, normalize_for_schema_table_or_index_name};
+use crate::store::bulk_partitioning::{is_bulk_import_table, BulkPartitioner};
 use crate::telemetry::incoming_traffic_agent_event;
 use crate::CubeError;
 use async_trait::async_trait;
@@ -59,6 +60,7 @@ pub struct TableCreator {
     config_obj: Arc<dyn ConfigObj>,
     create_table_timeout: Duration,
     cache: Arc<SqlResultCache>,
+    bulk_partitioner: BulkPartitioner,
 }
 
 impl TableCreator {
@@ -71,6 +73,8 @@ impl TableCreator {
         create_table_timeout: Duration,
         cache: Arc<SqlResultCache>,
     ) -> Arc<Self> {
+        let bulk_partitioner =
+            BulkPartitioner::new(db.clone(), cluster.clone(), config_obj.clone());
         Arc::new(Self {
             db,
             cluster,
@@ -79,6 +83,7 @@ impl TableCreator {
             config_obj,
             create_table_timeout,
             cache,
+            bulk_partitioner,
         })
     }
     pub async fn create_table(
@@ -575,6 +580,17 @@ impl TableCreator {
         //     .await
         //     .into_iter()
         //     .collect::<Result<Vec<_>, _>>()?;
+
+        if is_bulk_import_table(table.get_row(), self.config_obj.as_ref()) {
+            self.bulk_partitioner
+                .partition_table(
+                    table,
+                    self.config_obj
+                        .compaction_readiness_chunks_threshold()
+                        .is_some(),
+                )
+                .await?;
+        }
 
         let has_streaming_location = table
             .get_row()

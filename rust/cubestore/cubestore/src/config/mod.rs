@@ -800,6 +800,13 @@ pub trait ConfigObj: DIService {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64>;
 
+    /// Partition a fresh CSV import once, after all of its files are loaded, at boundaries
+    /// sampled from the whole input, instead of splitting while the import is still running.
+    fn bulk_import_partitioning(&self) -> bool;
+
+    /// Sort keys sampled from each chunk written by a bulk import.
+    fn bulk_import_samples_per_chunk(&self) -> usize;
+
     fn max_joined_partitions(&self) -> usize;
 
     fn max_joined_partitions_message(&self) -> &str;
@@ -944,6 +951,8 @@ pub struct ConfigObjImpl {
     pub remote_files_cleanup_delete_concurrency: usize,
     pub create_table_max_retries: u64,
     pub compaction_readiness_chunks_threshold: Option<u64>,
+    pub bulk_import_partitioning: bool,
+    pub bulk_import_samples_per_chunk: usize,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
 }
@@ -1459,6 +1468,14 @@ impl ConfigObj for ConfigObjImpl {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64> {
         self.compaction_readiness_chunks_threshold
+    }
+
+    fn bulk_import_partitioning(&self) -> bool {
+        self.bulk_import_partitioning
+    }
+
+    fn bulk_import_samples_per_chunk(&self) -> usize {
+        self.bulk_import_samples_per_chunk
     }
 
     fn max_joined_partitions(&self) -> usize {
@@ -2414,6 +2431,11 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
+                bulk_import_partitioning: env_flag("CUBESTORE_BULK_IMPORT_PARTITIONING", true),
+                bulk_import_samples_per_chunk: env_parse_positive_lenient(
+                    "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
+                    128,
+                ),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
@@ -2604,6 +2626,8 @@ impl Config {
                 remote_files_cleanup_delete_concurrency: 1,
                 create_table_max_retries: 3,
                 compaction_readiness_chunks_threshold: None,
+                bulk_import_partitioning: false,
+                bulk_import_samples_per_chunk: 128,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }
