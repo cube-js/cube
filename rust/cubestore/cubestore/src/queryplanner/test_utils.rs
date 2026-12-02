@@ -642,6 +642,13 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn get_jobs_by_refs(
+        &self,
+        _refs: Vec<(RowKey, JobType)>,
+    ) -> Result<Vec<IdRow<Job>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn get_orphaned_jobs(
         &self,
         _orphaned_timeout: Duration,

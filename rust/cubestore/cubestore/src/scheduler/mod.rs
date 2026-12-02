@@ -16,7 +16,9 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
-use crate::store::bulk_partitioning::{bulk_import_root_table, is_bulk_import_table};
+use crate::store::bulk_partitioning::{
+    bulk_import_holds_compaction, bulk_import_root_table, is_bulk_import_table,
+};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -1300,11 +1302,9 @@ impl SchedulerImpl {
         &self,
         partition: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
-        // A bulk import root is never compacted, and its chunks carry key samples, so skip it
-        // before reading them.
-        if bulk_import_root_table(self.meta_store.as_ref(), self.config.as_ref(), partition)
+        // Checked before reading the chunks: a held bulk import root's chunks carry key samples.
+        if bulk_import_holds_compaction(self.meta_store.as_ref(), self.config.as_ref(), partition)
             .await?
-            .is_some()
         {
             return Ok(());
         }
