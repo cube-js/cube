@@ -951,7 +951,7 @@ dependencies = [
 [[package]]
 name = "cube-ext"
 version = "1.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "arrow",
  "chrono",
@@ -1076,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "datafusion"
 version = "7.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "ahash 0.7.8",
  "arrow",
@@ -1111,7 +1111,7 @@ dependencies = [
 [[package]]
 name = "datafusion-common"
 version = "7.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "arrow",
  "ordered-float",
@@ -1122,7 +1122,7 @@ dependencies = [
 [[package]]
 name = "datafusion-data-access"
 version = "1.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1135,7 +1135,7 @@ dependencies = [
 [[package]]
 name = "datafusion-expr"
 version = "7.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "ahash 0.7.8",
  "arrow",
@@ -1146,7 +1146,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-expr"
 version = "7.0.0"
-source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=7df6bccb9caf33270938cf66bfaae89bc952882d#7df6bccb9caf33270938cf66bfaae89bc952882d"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?rev=0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4#0f4568acb4355ec1e7a94c9e9e275c2be22ed7b4"
 dependencies = [
  "ahash 0.7.8",
  "arrow",
