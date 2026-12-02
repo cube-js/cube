@@ -56,7 +56,7 @@ use datafusion::arrow::row::{RowConverter, SortField};
 use datafusion::cube_ext;
 use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, PhysicalGroupBy};
 use deepsize::DeepSizeOf;
-use futures::future::join_all;
+use futures::future::{join_all, try_join_all};
 use itertools::Itertools;
 use log::trace;
 use mockall::automock;
@@ -1254,11 +1254,10 @@ impl ChunkStore {
         )
         .await?;
 
-        let mut new_chunk_ids: Vec<(u64, Option<u64>)> = Vec::new();
+        // The chunks stay inactive until the swap below, so all of them are created before any
+        // upload, the same visibility as creating each right before its own upload.
+        let mut files_and_chunks = Vec::new();
         if self.config.metastore_batch_rpc() {
-            // Create all child chunks in one metastore write, then upload their files. The
-            // chunks are inactive until the swap below, so creating them before the uploads
-            // matches the per-item path's visibility.
             let mut specs = Vec::new();
             let mut spec_files = Vec::new();
             for w in written {
@@ -1278,11 +1277,7 @@ impl ChunkStore {
             }
             if !specs.is_empty() {
                 let chunks = self.meta_store.insert_chunks(specs).await?;
-                for (file, chunk) in spec_files.into_iter().zip(chunks) {
-                    let remote = ChunkStore::chunk_file_name(chunk.clone());
-                    let file_size = self.remote_fs.upload_file(file, remote).await?;
-                    new_chunk_ids.push((chunk.get_id(), Some(file_size)));
-                }
+                files_and_chunks.extend(spec_files.into_iter().zip(chunks));
             }
         } else {
             for w in written {
@@ -1301,11 +1296,21 @@ impl ChunkStore {
                         false,
                     )
                     .await?;
-                let remote = ChunkStore::chunk_file_name(chunk.clone());
-                let file_size = self.remote_fs.upload_file(w.file, remote).await?;
-                new_chunk_ids.push((chunk.get_id(), Some(file_size)));
+                files_and_chunks.push((w.file, chunk));
             }
         }
+        // A group writes about one file per child, and uploading them one by one dominated the
+        // job; the remote fs queue bounds how many run at once.
+        let new_chunk_ids: Vec<(u64, Option<u64>)> =
+            try_join_all(files_and_chunks.into_iter().map(|(file, chunk)| {
+                let remote_fs = self.remote_fs.clone();
+                async move {
+                    let remote = ChunkStore::chunk_file_name(chunk.clone());
+                    let file_size = remote_fs.upload_file(file, remote).await?;
+                    Ok::<_, CubeError>((chunk.get_id(), Some(file_size)))
+                }
+            }))
+            .await?;
 
         let group_ids: Vec<u64> = group.iter().map(|c| c.get_id()).collect();
 
