@@ -16,6 +16,7 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
+use crate::store::bulk_partitioning::{bulk_import_root_table, is_bulk_import_table};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -1077,10 +1078,22 @@ impl SchedulerImpl {
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
                                 .await?;
+                            // A bulk import root gets no tail chunks, so only a range that
+                            // failed (its first chunk still active) leaves chunks to re-slice.
+                            let bulk_range_done = !c.get_row().active()
+                                && bulk_import_root_table(
+                                    self.meta_store.as_ref(),
+                                    self.config.as_ref(),
+                                    &p,
+                                )
+                                .await?
+                                .is_some();
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
-                            self.schedule_repartition_if_needed(&p).await?
+                            if !bulk_range_done {
+                                self.schedule_repartition_if_needed(&p).await?
+                            }
                         }
                         _ => panic!(
                             "Unexpected row reference: {:?}",
@@ -1287,6 +1300,14 @@ impl SchedulerImpl {
         &self,
         partition: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
+        // A bulk import root is never compacted, and its chunks carry key samples, so skip it
+        // before reading them.
+        if bulk_import_root_table(self.meta_store.as_ref(), self.config.as_ref(), partition)
+            .await?
+            .is_some()
+        {
+            return Ok(());
+        }
         let partition_id = partition.get_id();
         let all_chunks = self
             .meta_store
@@ -1391,17 +1412,21 @@ impl SchedulerImpl {
         &self,
         table_id: u64,
         locations: &[&String],
+        order_key: Option<u64>,
     ) -> Result<(), CubeError> {
         let empty = HashMap::new();
         for &l in locations {
             let node = pick_import_worker(self.config.as_ref(), table_id, l, &empty);
             let job = self
                 .meta_store
-                .add_job(Job::new(
-                    RowKey::Table(TableId::Tables, table_id),
-                    JobType::TableImportCSV(l.clone()),
-                    node.clone(),
-                ))
+                .add_job(
+                    Job::new(
+                        RowKey::Table(TableId::Tables, table_id),
+                        JobType::TableImportCSV(l.clone()),
+                        node.clone(),
+                    )
+                    .with_order_key(order_key),
+                )
                 .await?;
             if job.is_some() {
                 // TODO queue failover
@@ -1429,7 +1454,7 @@ impl SchedulerImpl {
             .copied()
             .partition(|&l| !Table::is_stream_location(l));
 
-        self.schedule_import_jobs_hashed(table_id, &stream_locations)
+        self.schedule_import_jobs_hashed(table_id, &stream_locations, None)
             .await?;
 
         // Stream-only tables (the common reconcile path) have nothing left to place; skip the
@@ -1437,9 +1462,12 @@ impl SchedulerImpl {
         if csv_locations.is_empty() {
             return Ok(());
         }
+        // Bulk imports run table by table, so a time-out hits the tables created last.
+        let order_key =
+            is_bulk_import_table(table.get_row(), self.config.as_ref()).then_some(table_id);
 
         if !self.config.load_aware_import_placement_enabled() {
-            self.schedule_import_jobs_hashed(table_id, &csv_locations)
+            self.schedule_import_jobs_hashed(table_id, &csv_locations, order_key)
                 .await?;
             return Ok(());
         }
@@ -1463,11 +1491,14 @@ impl SchedulerImpl {
                 let node = pick_import_worker(self.config.as_ref(), table_id, l, &counts);
                 let job = self
                     .meta_store
-                    .add_job(Job::new(
-                        RowKey::Table(TableId::Tables, table_id),
-                        JobType::TableImportCSV(l.clone()),
-                        node.clone(),
-                    ))
+                    .add_job(
+                        Job::new(
+                            RowKey::Table(TableId::Tables, table_id),
+                            JobType::TableImportCSV(l.clone()),
+                            node.clone(),
+                        )
+                        .with_order_key(order_key),
+                    )
                     .await?;
                 if job.is_some() {
                     *counts.entry(node.clone()).or_insert(0) += 1;
