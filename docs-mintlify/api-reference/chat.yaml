@@ -505,8 +505,9 @@ components:
         streamShortAnswer:
           description: >-
             End a finished turn with a `__summary__` object: a one-line answer of about 40
-            characters, before `__usage__`. The answer comes from an extra call to a small model,
-            billed like the chat title and not counted in `__usage__`. Defaults to `false`.
+            characters, before `__usage__`. The answer comes from an extra call to the agent's
+            Small LLM, the model that writes chat titles, and is not counted in `__usage__`.
+            Defaults to `false`.
           type: boolean
       type: object
     ImageAttachmentDto:

@@ -692,9 +692,10 @@ one-line answer of about 40 characters, right before the `__usage__` frame:
 Use it where the full answer doesn't fit, such as a status line. The stream
 sends none when the run was stopped or failed, when the agent asks the user a
 question back, or when the turn waits for client tool results. The answer
-comes from an extra call to a small model, billed like the chat title and not
-counted in `__usage__`. It is live-only: a later read of the thread does not
-include it.
+comes from an extra call to the agent's
+[small LLM](/admin/ai/bring-your-own-model#small-llm), the model that writes chat
+titles, and is not counted in `__usage__`. It is live-only: a later read of the
+thread does not include it.
 
 ### Suspended Runs
 
