@@ -159,19 +159,21 @@ A save that omits it stores `retain`, even when `delete-managed` was stored befo
 ### Views with access policies {#views-with-access-policies}
 
 A Metric View can't enforce a Cube [`access_policy`](/reference/data-modeling/data-access-policies),
-so by default a view whose view or cubes have one is blocked with
+so by default a view that has one, or that reaches a cube with one, is blocked with
 [`CUBE_ACCESS_POLICY_UNSUPPORTED`](#cube-access-policy-unsupported). To publish such views anyway,
 without their policy, set **Cube access policies** on the publication target to **Publish views
 without their access policy; govern access with Unity Catalog grants**. The default is **Keep Cube
 access policies: refuse views that have them**. Only a user with the
 [Admin role](/admin/users-and-permissions/roles-and-permissions) can change it; others see the
-saved choice read-only.
+saved choice read-only. A view that `extends` another view stays blocked with
+[`CUBE_EXTENDS_UNSUPPORTED`](#cube-extends-unsupported) either way.
 
 Each view published this way gets a [`CUBE_ACCESS_POLICY_IGNORED`](#cube-access-policy-ignored)
 warning naming the dropped policy, and run history tags the run **Access policies ignored**. Who
 can read the Metric View then depends only on Unity Catalog. Give Databricks the same groups your
-identity provider gives Cube, for example by SCIM provisioning them into Databricks account groups,
-and grant `SELECT` on each Metric View to the groups the policy allowed.
+identity provider gives Cube, for example by SCIM provisioning them into Databricks account groups;
+a policy that matches a role needs an equivalent group. Grant `SELECT` on each Metric View only to
+the groups that should see all of its rows and members.
 
 <Warning>
 
@@ -181,11 +183,11 @@ under its Unity Catalog grants, until you drop it in Databricks.
 
 </Warning>
 
-In the API, the setting is `accessPolicyMode`: `refuse`, the default, or `ignore`. Settings and
-runs return it. A save that omits it keeps the saved mode, and a change by a user who isn't an
+In the API, the setting is `accessPolicyMode`: `refuse`, the default, or `ignore`. Settings,
+the target list, and runs return it. A save that omits it keeps the saved mode, and a change by a user who isn't an
 admin fails with `403`. If the mode changes while a sync is running, that run fails; start it
 again. With the [Cube CLI](/reference/cli#databricks-metric-views), use
-`cube dbx-mv target set --access-policy-mode ignore`.
+`cube dbx-mv target set DEPLOYMENT_ID default --target production --access-policy-mode ignore`.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
@@ -1118,8 +1120,8 @@ so this view was published without the `access_policy` of the view or cube the i
 including one a cube inherits through `extends`. The message names each dropped policy's groups or
 role, and whether it had `row_level` filters, which the Metric View doesn't apply, or
 `member_level` rules, so members they hid in Cube are published. Unity Catalog grants on the Metric
-View alone control who can read it: grant `SELECT` only to the groups that should see all of its
-rows and members, or keep the view in Cube.
+View alone control who can read it; set them up as
+[Views with access policies](#views-with-access-policies) describes, or keep the view in Cube.
 
 ### `CUBE_CONTEXT_IN_SQL` {#cube-context-in-sql}
 
