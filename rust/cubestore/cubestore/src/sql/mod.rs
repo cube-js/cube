@@ -63,6 +63,7 @@ use crate::queryplanner::{PlanningMeta, QueryPlan, QueryPlanner};
 use crate::remotefs::RemoteFs;
 use crate::sql::cache::SqlResultCache;
 use crate::sql::parser::{CubeStoreParser, DropCommand, MetaStoreCommand, SystemCommand};
+use crate::store::bulk_partitioning::BulkImports;
 use crate::store::ChunkDataStore;
 use crate::table::{data, Row, TableValue, TimestampValue};
 use crate::util::decimal::{Decimal, Decimal96};
@@ -381,6 +382,7 @@ impl SqlServiceImpl {
         create_table_timeout: Duration,
         cache: Arc<SqlResultCache>,
         process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+        bulk_imports: Arc<BulkImports>,
     ) -> Arc<SqlServiceImpl> {
         Arc::new(SqlServiceImpl {
             cachestore: CacheStoreSqlService::new(
@@ -396,6 +398,7 @@ impl SqlServiceImpl {
                 config_obj.clone(),
                 create_table_timeout,
                 cache.clone(),
+                bulk_imports,
             ),
             db,
             chunk_store,
@@ -2240,6 +2243,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                BulkImports::new(),
             );
             let i = service
                 .exec_query("CREATE SCHEMA foo")
@@ -2325,6 +2329,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                BulkImports::new(),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
@@ -2445,6 +2450,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                BulkImports::new(),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
