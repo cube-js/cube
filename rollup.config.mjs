@@ -4,6 +4,11 @@ import commonjs from '@rollup/plugin-commonjs';
 import peerDepsExternal from 'rollup-plugin-peer-deps-external';
 import json from '@rollup/plugin-json';
 
+// Keep rollup 2 semantics for CommonJS consumers: always mark named-export bundles with
+// `__esModule` (rollup 3+ only does it when there is a default export) and keep the
+// `'default' in x` check on external default imports (rollup 3+ uses `require(x)` as-is).
+const cjsCompat = { esModule: true, interop: 'compat' };
+
 const bundle = (
   name,
   globalName,
@@ -56,6 +61,7 @@ const bundle = (
         {
           file: `packages/${name}/dist/${name}.umd.js`,
           format: 'umd',
+          ...cjsCompat,
           name: globalName,
           exports: 'auto',
           sourcemap: true,
@@ -95,6 +101,7 @@ const bundle = (
         {
           file: `packages/${name}/dist/${name}.${cjsExtension}`,
           format: 'cjs',
+          ...cjsCompat,
           sourcemap: true,
         },
       ],
@@ -193,6 +200,7 @@ export default bundle(
         {
           file: 'packages/cubejs-client-core/dist/format.cjs',
           format: 'cjs',
+          ...cjsCompat,
           exports: 'named',
           sourcemap: true,
         },
