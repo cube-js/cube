@@ -1,11 +1,8 @@
 import babel from '@rollup/plugin-babel';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
-import alias from '@rollup/plugin-alias';
-import tsconfigPaths from 'rollup-plugin-tsconfig-paths';
 import peerDepsExternal from 'rollup-plugin-peer-deps-external';
 import json from '@rollup/plugin-json';
-import { builtinModules } from 'module';
 
 const bundle = (
   name,
@@ -41,11 +38,6 @@ const bundle = (
           ],
         ],
       }),
-      alias({
-        entries: {
-          '@cubejs-client/core': '../cubejs-client-core/src/index.ts',
-        },
-      }),
     ],
   };
 
@@ -75,7 +67,6 @@ const bundle = (
       ...baseConfig,
       plugins: [
         json(),
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/],
@@ -115,7 +106,6 @@ const bundle = (
     config.push({
       ...baseConfig,
       plugins: [
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/],
@@ -177,7 +167,6 @@ export default bundle(
       input: 'packages/cubejs-client-core/src/format.ts',
       plugins: [
         json(),
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/, /^d3-format/, /^d3-time-format/, /^d3-time/, /^d3-array/, /^internmap/],
