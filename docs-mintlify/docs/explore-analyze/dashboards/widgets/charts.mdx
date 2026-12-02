@@ -70,7 +70,7 @@ On a published dashboard, **Inspect** in a chart's settings menu (`⋮`) opens a
 
 In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Inspect** too, second after **Edit in workbook**. It opens the same dialog with the query the chart runs, with the values of the controls mapped to it.
 
-**Inspect** is offered only to Explorers and higher roles: Explorers, Developers and admins. Viewers don't get it, and a Viewer whose role allows no other item in a chart's settings menu, for example one who can't use the [Dashboard Agent][ref-dashboard-agent], gets no `⋮` on that chart.
+**Inspect** is offered only to Explorers and higher roles: Explorers, Developers and Admins, including custom roles whose [Base Role][ref-base-role] is Explorer or Developer. Viewers don't get it, and a Viewer whose role allows no other item in a chart's settings menu, for example one who can't use the [Dashboard Agent][ref-dashboard-agent], gets no `⋮` on that chart.
 
 {/* TODO: video — inspecting a dashboard chart's query (GTM-350) */}
 
@@ -113,6 +113,7 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-chart-follow-up]: /docs/explore-analyze/dashboards/dashboard-agent#focusing-on-a-specific-chart
