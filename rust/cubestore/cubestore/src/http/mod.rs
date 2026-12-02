@@ -13,6 +13,7 @@ use crate::sql::{
 };
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
+use crate::util::metrics;
 use crate::util::WorkerLoop;
 use crate::{app_metrics, CubeError};
 use cubeshared::codegen::{
@@ -24,6 +25,7 @@ use cubeshared::codegen::{
 };
 use cubeshared::flatbuffers::{FlatBufferBuilder, ForwardsUOffset, Vector, WIPOffset};
 use datafusion::cube_ext;
+use deepsize::DeepSizeOf;
 use futures::{SinkExt, Stream, StreamExt};
 use futures_timer::Delay;
 use hex::ToHex;
@@ -203,6 +205,7 @@ pub struct HttpServer {
     check_orphaned_messages_interval: Duration,
     drop_processing_messages_after: Duration,
     drop_complete_messages_after: Duration,
+    max_complete_messages_size: usize,
     worker_loop: WorkerLoop,
     drop_orphaned_messages_loop: WorkerLoop,
     cancel_token: CancellationToken,
@@ -409,6 +412,161 @@ pub struct UploadQuery {
 
 impl Reject for CubeRejection {}
 
+type MessageKey = (Option<String>, u32);
+
+enum ProcessingState {
+    Processing {
+        subscribed_senders: Vec<Sender<Arc<HttpMessage>>>,
+        last_touch: SystemTime,
+    },
+    Complete {
+        result: Arc<HttpMessage>,
+        last_touch: SystemTime,
+        size: usize,
+        // `None` while the result is being delivered: it is not charged against the cap yet.
+        seq: Option<u64>,
+    },
+}
+
+// Websocket messages by `(connection_id, message_id)`, so a reconnecting client joins the running
+// query or picks up its result. Undelivered results are capped in total size, oldest evicted
+// first; re-sending an evicted message executes it again.
+struct MessagesState {
+    messages: HashMap<MessageKey, ProcessingState>,
+    // Kept results by `seq`, which follows insertion and so `last_touch` order.
+    complete_order: BTreeMap<u64, MessageKey>,
+    next_seq: u64,
+    complete_bytes: usize,
+    max_complete_bytes: usize,
+}
+
+impl MessagesState {
+    fn new(max_complete_bytes: usize) -> Self {
+        Self {
+            messages: HashMap::new(),
+            complete_order: BTreeMap::new(),
+            next_seq: 0,
+            complete_bytes: 0,
+            max_complete_bytes,
+        }
+    }
+
+    fn get(&self, key: &MessageKey) -> Option<&ProcessingState> {
+        self.messages.get(key)
+    }
+
+    fn get_mut(&mut self, key: &MessageKey) -> Option<&mut ProcessingState> {
+        self.messages.get_mut(key)
+    }
+
+    fn insert_processing(&mut self, key: MessageKey, sender: Sender<Arc<HttpMessage>>) {
+        self.remove(&key);
+        self.messages.insert(
+            key,
+            ProcessingState::Processing {
+                subscribed_senders: vec![sender],
+                last_touch: SystemTime::now(),
+            },
+        );
+    }
+
+    fn insert_delivering(&mut self, key: MessageKey, result: Arc<HttpMessage>) {
+        self.remove(&key);
+        self.messages.insert(
+            key,
+            ProcessingState::Complete {
+                result,
+                last_touch: SystemTime::now(),
+                size: 0,
+                seq: None,
+            },
+        );
+    }
+
+    // Keeps an undelivered `result` for a reconnecting client unless it alone is over the cap.
+    fn keep_for_reconnect(&mut self, key: MessageKey, result: Arc<HttpMessage>, size: usize) {
+        self.remove(&key);
+        if size > self.max_complete_bytes {
+            Self::report_eviction("oversized", size);
+            return;
+        }
+        while self.complete_bytes + size > self.max_complete_bytes {
+            let Some((_, oldest)) = self.complete_order.first_key_value() else {
+                break;
+            };
+            let oldest = oldest.clone();
+            if let Some(ProcessingState::Complete { size, .. }) = self.remove(&oldest) {
+                Self::report_eviction("max_size", size);
+            }
+        }
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.complete_order.insert(seq, key.clone());
+        self.complete_bytes += size;
+        self.messages.insert(
+            key,
+            ProcessingState::Complete {
+                result,
+                last_touch: SystemTime::now(),
+                size,
+                seq: Some(seq),
+            },
+        );
+    }
+
+    fn remove(&mut self, key: &MessageKey) -> Option<ProcessingState> {
+        let state = self.messages.remove(key);
+        if let Some(ProcessingState::Complete {
+            size,
+            seq: Some(seq),
+            ..
+        }) = &state
+        {
+            self.complete_bytes -= size;
+            self.complete_order.remove(seq);
+        }
+        state
+    }
+
+    fn drop_expired(
+        &mut self,
+        now: SystemTime,
+        drop_processing_after: Duration,
+        drop_complete_after: Duration,
+    ) {
+        let expired = |last_touch: &SystemTime, ttl: Duration| {
+            now.duration_since(*last_touch).unwrap_or_default() > ttl
+        };
+        let keys_to_remove = self
+            .messages
+            .iter()
+            .filter(|(_, state)| match state {
+                ProcessingState::Processing { last_touch, .. } => {
+                    expired(last_touch, drop_processing_after)
+                }
+                ProcessingState::Complete { last_touch, .. } => {
+                    expired(last_touch, drop_complete_after)
+                }
+            })
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<_>>();
+        for key in keys_to_remove {
+            trace!("Removing orphaned message with '{:?}' key", key);
+            self.remove(&key);
+        }
+    }
+
+    fn complete_count(&self) -> usize {
+        self.complete_order.len()
+    }
+
+    fn report_eviction(reason: &str, size: usize) {
+        let tags = vec![metrics::format_tag("reason", reason)];
+        app_metrics::WS_COMPLETE_RESULTS_EVICTED.add_with_tags(1, Some(&tags));
+        app_metrics::WS_COMPLETE_RESULTS_EVICTED_BYTES.add_with_tags(size as i64, Some(&tags));
+    }
+}
+
 impl HttpServer {
     pub fn new(
         bind_address: String,
@@ -417,6 +575,7 @@ impl HttpServer {
         check_orphaned_messages_interval: Duration,
         drop_processing_messages_after: Duration,
         drop_complete_messages_after: Duration,
+        max_complete_messages_size: usize,
         max_message_size: usize,
         max_frame_size: usize,
         max_ws_connections_per_user: usize,
@@ -428,6 +587,7 @@ impl HttpServer {
             check_orphaned_messages_interval,
             drop_processing_messages_after,
             drop_complete_messages_after,
+            max_complete_messages_size,
             max_message_size,
             max_frame_size,
             ws_connections: WsConnectionCounter::new(max_ws_connections_per_user),
@@ -653,20 +813,9 @@ impl HttpServer {
 
         let addr: SocketAddr = self.bind_address.parse().unwrap();
         info!("Http Server is listening on {}", self.bind_address);
-        pub enum ProcessingState {
-            Processing {
-                subscribed_senders: Vec<Sender<Arc<HttpMessage>>>,
-                last_touch: SystemTime,
-            },
-            Complete {
-                result: Arc<HttpMessage>,
-                last_touch: SystemTime,
-            },
-        }
-
-        let messages_state = Arc::new(Mutex::new(
-            HashMap::<(Option<String>, u32), ProcessingState>::new(),
-        ));
+        let messages_state = Arc::new(Mutex::new(MessagesState::new(
+            self.max_complete_messages_size,
+        )));
         let process_loop = self.worker_loop.process_channel(
             Arc::new((sql_service, messages_state.clone())),
             &mut rx,
@@ -691,7 +840,7 @@ impl HttpServer {
                             let state = messages.get_mut(&key);
                             match state {
                                 None => {
-                                    messages.insert(key.clone(), ProcessingState::Processing { subscribed_senders: vec![sender], last_touch: SystemTime::now() });
+                                    messages.insert_processing(key.clone(), sender);
                                 }
                                 Some(ProcessingState::Processing { subscribed_senders, .. }) => {
                                     subscribed_senders.push(sender);
@@ -766,7 +915,7 @@ impl HttpServer {
                                     return;
                                 }
                                 Some(ProcessingState::Processing { subscribed_senders, .. }) => {
-                                    messages.insert(key.clone(), ProcessingState::Complete { result: message.clone(), last_touch: SystemTime::now() });
+                                    messages.insert_delivering(key.clone(), message.clone());
                                     subscribed_senders
                                 }
                                 Some(ProcessingState::Complete { .. }) => {
@@ -788,6 +937,7 @@ impl HttpServer {
                             sent_successfully = true;
                         }
 
+                        let size = (!sent_successfully).then(|| message.estimated_size());
                         {
                             let mut messages = messages_state.lock().await;
                             match messages.get(&key) {
@@ -798,9 +948,11 @@ impl HttpServer {
                                 Some(ProcessingState::Processing { .. }) => {
                                     trace!("Websocket message with '{:?}' key was switched to processing just after send: {:?}", key, command);
                                 }
-                                Some(ProcessingState::Complete { .. }) => {
+                                Some(ProcessingState::Complete { result, .. }) => {
                                     if sent_successfully {
                                         messages.remove(&key);
+                                    } else if Arc::ptr_eq(result, &message) {
+                                        messages.keep_for_reconnect(key, message, size.unwrap_or_default());
                                     }
                                 }
                             }
@@ -873,42 +1025,21 @@ impl HttpServer {
             move |_| async move { Ok(Delay::new(check_orphaned_messages_interval.clone()).await) },
             move |messages_state, _| async move {
                 let mut messages_state = messages_state.lock().await;
-                let mut keys_to_remove = Vec::new();
-                let mut orphaned_complete_results = 0;
-                for (key, state) in messages_state.iter() {
-                    match state {
-                        ProcessingState::Processing { last_touch, .. } => {
-                            if SystemTime::now()
-                                .duration_since(last_touch.clone())
-                                .unwrap()
-                                > drop_processing_messages_after
-                            {
-                                trace!("Removing orphaned processing message with '{:?}' key", key);
-                                keys_to_remove.push(key.clone());
-                            }
-                        }
-                        ProcessingState::Complete { last_touch, .. } => {
-                            if SystemTime::now()
-                                .duration_since(last_touch.clone())
-                                .unwrap()
-                                > drop_complete_messages_after
-                            {
-                                trace!("Removing orphaned complete message with '{:?}' key", key);
-                                keys_to_remove.push(key.clone());
-                            } else {
-                                orphaned_complete_results += 1;
-                            }
-                        }
-                    }
-                }
-                if orphaned_complete_results > 100 {
+                messages_state.drop_expired(
+                    SystemTime::now(),
+                    drop_processing_messages_after,
+                    drop_complete_messages_after,
+                );
+                let complete_results = messages_state.complete_count();
+                let complete_bytes = messages_state.complete_bytes;
+                app_metrics::WS_COMPLETE_RESULTS.report(complete_results as i64);
+                app_metrics::WS_COMPLETE_RESULTS_BYTES.report(complete_bytes as i64);
+                if complete_results > 100 {
                     log::warn!(
-                        "Keeping {} orphaned complete results to be retrieved by reconnecting socket",
-                        orphaned_complete_results
+                        "Keeping {} orphaned complete results ({} bytes) to be retrieved by reconnecting socket",
+                        complete_results,
+                        complete_bytes
                     );
-                }
-                for key in keys_to_remove {
-                    messages_state.remove(&key);
                 }
                 Ok(())
             },
@@ -1107,6 +1238,17 @@ pub enum HttpCommand {
 }
 
 impl HttpMessage {
+    fn estimated_size(&self) -> usize {
+        let payload = match &self.command {
+            HttpCommand::ResultSet { data_frame } => data_frame.deep_size_of(),
+            HttpCommand::QueryResultArrow { data } => data.len(),
+            HttpCommand::Error { error } | HttpCommand::CloseConnection { error } => error.len(),
+            HttpCommand::Query { query, .. } => query.len(),
+            HttpCommand::QueryResultCompleted => 0,
+        };
+        std::mem::size_of::<Self>() + payload
+    }
+
     pub fn bytes(&self) -> Vec<u8> {
         let mut builder = FlatBufferBuilder::with_capacity(1024);
         let mut data_frame_serialization_start = None::<SystemTime>;
@@ -2160,6 +2302,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            config.ws_complete_messages_max_size(),
             config.transport_max_message_size(),
             config.transport_max_frame_size(),
             config.max_ws_connections_per_user(),
@@ -2326,6 +2469,203 @@ mod tests {
         Ok(())
     }
 
+    fn arrow_result(message_id: u32, payload: usize) -> Arc<HttpMessage> {
+        Arc::new(HttpMessage {
+            message_id,
+            connection_id: Some("c".to_string()),
+            command: HttpCommand::QueryResultArrow {
+                data: vec![0; payload],
+            },
+        })
+    }
+
+    fn key(message_id: u32) -> MessageKey {
+        (Some("c".to_string()), message_id)
+    }
+
+    fn assert_complete_bytes(state: &MessagesState) {
+        let expected: usize = state
+            .messages
+            .values()
+            .map(|s| match s {
+                ProcessingState::Complete { size, .. } => *size,
+                ProcessingState::Processing { .. } => 0,
+            })
+            .sum();
+        assert_eq!(state.complete_bytes, expected);
+        assert_eq!(
+            state.complete_order.len(),
+            state
+                .messages
+                .values()
+                .filter(|s| matches!(s, ProcessingState::Complete { seq: Some(_), .. }))
+                .count()
+        );
+    }
+
+    #[tokio::test]
+    async fn complete_messages_are_capped_by_size() {
+        let size = arrow_result(0, 100).estimated_size();
+        let mut state = MessagesState::new(size * 3);
+        let (sender, _receiver) = mpsc::channel(1);
+
+        state.insert_processing(key(0), sender);
+        for id in 1..=3 {
+            state.keep_for_reconnect(key(id), arrow_result(id, 100), size);
+            assert_complete_bytes(&state);
+        }
+        assert_eq!(state.complete_bytes, size * 3);
+
+        // A fourth result evicts the oldest complete one and leaves the processing one alone.
+        state.keep_for_reconnect(key(4), arrow_result(4, 100), size);
+        assert_complete_bytes(&state);
+        assert!(state.get(&key(1)).is_none());
+        assert!(matches!(
+            state.get(&key(0)),
+            Some(ProcessingState::Processing { .. })
+        ));
+        assert_eq!(state.complete_count(), 3);
+
+        // A result twice as big evicts two.
+        let double = arrow_result(5, size * 2 - arrow_result(0, 0).estimated_size());
+        state.keep_for_reconnect(key(5), double.clone(), double.estimated_size());
+        assert_complete_bytes(&state);
+        assert!(state.get(&key(2)).is_none() && state.get(&key(3)).is_none());
+        assert!(state.get(&key(4)).is_some() && state.get(&key(5)).is_some());
+
+        // Retrieving a result releases its bytes.
+        state.remove(&key(4));
+        assert_complete_bytes(&state);
+        assert_eq!(state.complete_bytes, double.estimated_size());
+
+        // A result bigger than the whole cap is not kept and evicts nothing.
+        let huge = arrow_result(6, size * 3);
+        state.keep_for_reconnect(key(6), huge.clone(), huge.estimated_size());
+        assert_complete_bytes(&state);
+        assert!(state.get(&key(6)).is_none());
+        assert!(state.get(&key(5)).is_some());
+
+        // The TTL sweep releases the bytes of what it drops.
+        state.drop_expired(
+            SystemTime::now() + Duration::from_secs(60),
+            Duration::from_secs(3600),
+            Duration::from_secs(10),
+        );
+        assert_complete_bytes(&state);
+        assert_eq!(state.complete_bytes, 0);
+        assert_eq!(state.complete_count(), 0);
+        assert!(matches!(
+            state.get(&key(0)),
+            Some(ProcessingState::Processing { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn ws_evicted_complete_message_is_executed_again() -> Result<(), CubeError> {
+        init_test_logger().await;
+
+        let mut auth = MockSqlAuthService::new();
+        auth.expect_authenticate().return_const(Ok(None));
+        let config = Config::test("ws_evicted_complete_message_is_executed_again").config_obj();
+
+        // SqlServiceMock answers with a one-row frame holding the counter; "0" and "1" weigh
+        // the same, so this cap keeps exactly one of them.
+        let one_result = HttpMessage {
+            message_id: 1,
+            connection_id: Some("a".to_string()),
+            command: HttpCommand::ResultSet {
+                data_frame: Arc::new(DataFrame::new(
+                    vec![Column::new("foo".to_string(), ColumnType::String, 0)],
+                    vec![Row::new(vec![TableValue::String("0".to_string())])],
+                )),
+            },
+        }
+        .estimated_size();
+
+        let http_server = Arc::new(HttpServer::new(
+            "127.0.0.1:53037".to_string(),
+            Arc::new(auth),
+            Arc::new(SqlServiceMock {
+                message_counter: AtomicU64::new(0),
+            }),
+            Duration::from_millis(100),
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+            one_result * 3 / 2,
+            config.transport_max_message_size(),
+            config.transport_max_frame_size(),
+            config.max_ws_connections_per_user(),
+        ));
+        {
+            let http_server = http_server.clone();
+            cube_ext::spawn(async move { http_server.run_server().await });
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        async fn send(connection_id: &str) -> WebSocketStream<MaybeTlsStream<TcpStream>> {
+            let (mut socket, _) = connect_async(Url::parse("ws://127.0.0.1:53037/ws").unwrap())
+                .await
+                .unwrap();
+            socket
+                .send(Message::binary(
+                    HttpMessage {
+                        message_id: 1,
+                        command: HttpCommand::Query {
+                            query: "foo".to_string(),
+                            inline_tables: vec![],
+                            trace_obj: None,
+                            parameters: None,
+                            response_format: QueryResultFormat::Legacy,
+                        },
+                        connection_id: Some(connection_id.to_string()),
+                    }
+                    .bytes(),
+                ))
+                .await
+                .unwrap();
+            socket
+        }
+
+        async fn receive(socket: &mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> String {
+            let msg = socket.next().await.unwrap().unwrap();
+            let message = HttpMessage::read(root_as_http_message(&msg.into_data()).unwrap())
+                .await
+                .unwrap();
+            match message.command {
+                HttpCommand::ResultSet { data_frame } => {
+                    match &data_frame.get_rows()[0].values()[0] {
+                        TableValue::String(v) => v.clone(),
+                        v => panic!("String expected, got {:?}", v),
+                    }
+                }
+                c => panic!("Result set expected, got {:?}", c),
+            }
+        }
+
+        // "a" and "b" drop their sockets before the 2s queries finish, orphaning the results;
+        // "b" completes second and evicts "a". "c" completes last but is delivered, so it must
+        // not take the room "b" holds.
+        send("a").await.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        send("b").await.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut c = send("c").await;
+        assert_eq!(receive(&mut c).await, "2");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        let mut b = send("b").await;
+        assert_eq!(receive(&mut b).await, "1", "kept result is served as is");
+        let mut a = send("a").await;
+        assert_eq!(
+            receive(&mut a).await,
+            "3",
+            "evicted result is executed again"
+        );
+
+        http_server.stop_processing().await;
+        Ok(())
+    }
+
     #[test]
     fn check_process_id_header_bounds() {
         assert!(check_process_id_header(&None).is_ok());
@@ -2364,6 +2704,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            config.ws_complete_messages_max_size(),
             config.transport_max_message_size(),
             config.transport_max_frame_size(),
             config.max_ws_connections_per_user(),
@@ -2423,6 +2764,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            1 << 30,
             64 * 1024,
             64 * 1024,
             // One connection per user, so the second one has to evict the first.
@@ -2503,6 +2845,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            1 << 30,
             max_message_size,
             max_message_size,
             0, // no websocket connection cap
@@ -2582,6 +2925,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            1 << 30,
             max_message_size,
             max_frame_size,
             0, // no websocket connection cap
@@ -2657,6 +3001,7 @@ mod tests {
             Duration::from_millis(100),
             Duration::from_millis(10000),
             Duration::from_millis(1000),
+            1 << 30,
             max_message_size,
             max_message_size,
             0, // no websocket connection cap
