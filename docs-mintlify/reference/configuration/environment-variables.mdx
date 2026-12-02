@@ -2724,6 +2724,17 @@ disable.
 | ------------------- | ---------------------- | --------------------- |
 | A number in seconds | `0`                    | `0`                   |
 
+## `CUBESTORE_QUEUE_MAX_SIZE`
+
+The maximum number of pending items one queue in Cube Store's
+[cache and queue store](/docs/pre-aggregations/cube-store-architecture#queue-size-limit)
+can hold. Once a queue is at the limit, adding a new item fails until pending
+items are processed. When unset, queues have no limit.
+
+| Possible Values    | Default in Development | Default in Production |
+| ------------------ | ---------------------- | --------------------- |
+| A positive integer | N/A                    | N/A                   |
+
 ## `CUBESTORE_REMOTE_DIR`
 
 A path on the local filesystem to store metadata and datasets from all nodes as

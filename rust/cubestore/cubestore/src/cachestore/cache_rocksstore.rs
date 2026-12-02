@@ -185,7 +185,7 @@ pub struct RocksCacheStore {
     upload_loop: Arc<WorkerLoop>,
     metrics_loop: Arc<WorkerLoop>,
     rw_loop_queue_cf: RocksStoreRWLoop,
-    queue_max_size: u64,
+    queue_max_size: Option<u64>,
 }
 
 impl RocksCacheStore {
@@ -786,10 +786,10 @@ impl RocksCacheStore {
             .collect()
     }
 
-    /// Refuses a new pending item once its queue holds `max_size` pending items (0 is no limit).
+    /// Refuses a new pending item once its queue holds `max_size` pending items (None is no limit).
     /// Each pending item keeps its whole payload, and every `QUEUE LIST WITH_PAYLOAD` returns them all.
-    fn check_queue_size(pending: u64, max_size: u64) -> Result<(), CubeError> {
-        if max_size > 0 && pending >= max_size {
+    fn check_queue_size(pending: u64, max_size: Option<u64>) -> Result<(), CubeError> {
+        if max_size.is_some_and(|max_size| pending >= max_size) {
             return Err(CubeError::user(format!(
                 "Query can't be completed because the queue is full: it already holds {} pending \
                  queries (CUBESTORE_QUEUE_MAX_SIZE). Consider lowering the request rate or adding \
@@ -3490,7 +3490,7 @@ mod tests {
         let (_, cachestore) = RocksCacheStore::prepare_test_cachestore(
             "test_queue_max_size",
             Config::test("test_queue_max_size").update_config(|mut c| {
-                c.cachestore_queue_max_size = 2;
+                c.cachestore_queue_max_size = Some(2);
                 c
             }),
         );
