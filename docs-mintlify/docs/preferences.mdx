@@ -7,12 +7,17 @@ Each user can customize their Cube experience from the **Preferences** page
 (`/preferences`), accessible from the user menu. These settings are saved to your own
 account, apply across all devices, and don't affect other users in the account.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/preferences-page-light.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/preferences-page-dark.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
+</Frame>
+
 | Preference | Description | Default |
 | --- | --- | --- |
 | Theme | Choose between System, Light, or Dark visual theme | System |
 | Language | Choose the language for the Cube interface | English (US) |
 | Time zone | Run your queries in this time zone, so dates like "today" match your local day | Deployment default |
-| Sidebar drawer | Show only icons and expand the sidebar on hover | Off |
+| Expand sidebar on hover | Slide the collapsed sidebar open while you hover it, instead of leaving it as icons | Off |
 | Pointer cursors | Use pointer cursors on interactive elements | On |
 | Code editor | Switch to the new CodeMirror-based code editor for data models | Off |
 | New message scrolling | Automatically scroll to new messages in chat | On |
@@ -28,6 +33,11 @@ Portuguese each have two regional variants). Set your language from the
 setting is per-user — it's stored on your profile and follows you across browsers and
 devices. It also determines the language of transactional emails you receive from Cube,
 such as budget alerts.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/language-picker-light.png" alt="Appearance section of the Preferences page with the Language picker open, listing languages with their locale codes" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/language-picker-dark.png" alt="Appearance section of the Preferences page with the Language picker open, listing languages with their locale codes" />
+</Frame>
 
 | Language                   | Locale code |
 | -------------------------- | ----------- |
@@ -60,6 +70,11 @@ By default your queries run in the deployment's
 enabled **user time zones** and left personal time zones allowed, you can pick your own
 under **Time zone** on the **Preferences** page — so time dimensions bucket into your
 local day and `today` means your today.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/time-zone-picker-dark.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
+</Frame>
 
 Only a zone you pick is applied; Cube never silently switches you to your browser's zone.
 If your device is somewhere else, Cube offers the detected zone as a dismissible

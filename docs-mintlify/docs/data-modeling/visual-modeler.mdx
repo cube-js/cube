@@ -45,6 +45,11 @@ Cubes are represented as rectangles on the canvas with [joins][ref-joins] betwee
 an [entity-relationship diagram][wiki-erd] (ERD). You can pan and zoom the canvas and
 search cubes using the input box.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/cubes-canvas-light.png" alt="Visual Model on the Cubes tab with the users, orders, products and line_items cubes joined on the canvas, the search box, and the Add Cube and Generate Cube buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/cubes-canvas-dark.png" alt="Visual Model on the Cubes tab with the users, orders, products and line_items cubes joined on the canvas, the search box, and the Add Cube and Generate Cube buttons" />
+</Frame>
+
 ### Adding cubes
 
 To add a cube from scratch, click the **Add Cube** button.
@@ -74,6 +79,11 @@ You can also click **Add → Dimension**, **Add → Measure**, or
 You can add or edit joins via the **Relationships** tab while you're
 [editing a cube](#editing-cubes).
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-light.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-dark.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+</Frame>
+
 You can also add joins visually by dragging a line on the canvas from the side of one
 dimension to another.
 
@@ -83,6 +93,11 @@ You can see views on the **Views** tab of Visual Model.
 
 Views are represented as rectangles on the canvas. Cubes that are involved in a view
 and provide members for it, are shown to the left of the view.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/views-canvas-light.png" alt="Visual Model on the Views tab with the orders_view view, its source cubes users and orders to its left, and the Add view button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/views-canvas-dark.png" alt="Visual Model on the Views tab with the orders_view view, its source cubes users and orders to its left, and the Add view button" />
+</Frame>
 
 ### Adding views
 

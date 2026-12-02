@@ -23,8 +23,8 @@ Semantic Layer Sync works with Tableau Cloud, Tableau Desktop, and Tableau Serve
 
 ## Setting up Semantic Layer Sync
 
-You can create a new sync by navigating to **IDE → Integrations**
-in Cube.
+You can create a new sync by navigating to **IDE → Integrations →
+Semantic Layer Sync** in Cube and clicking **+ Create sync**.
 
 To create a new sync, choose either **Tableau Cloud**, **Tableau Desktop**,
 or **Tableau Server**.
@@ -57,6 +57,11 @@ If they are used more frequently than every 15 days, they expire after one year.
 You will also need to specify a `region` and a Tableau `site` name. Consider the
 following URL of a Tableau site: `https://10ax.online.tableau.com/#/site/cubedev/home`.
 In this case, the region would be `10ax` and the site name would be `cubedev`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-light.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-dark.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
+</Frame>
 
 Example configuration for Tableau:
 
@@ -114,6 +119,11 @@ You can download a Tableau [data source][tds] file by clicking **Download .tds**
 In the modal window, select one or more cubes or views and click **Download
 all selected** to download a ZIP archive with Tableau data source files, one
 per cube or view. You can open these files in Tableau to create data sources.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-light.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-dark.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
+</Frame>
 
 ## Authenticating users
 
