@@ -901,7 +901,7 @@ mod tests {
                 "expectedConfigurationVersion": 3
             })
         );
-        // A non-admin's save sends the saved mode back, which the API accepts as no change.
+        // The flag replaces the saved mode; only an admin's save of a new mode passes the API.
         assert_eq!(
             save_body(
                 Some(&saved()),
