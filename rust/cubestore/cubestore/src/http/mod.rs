@@ -441,13 +441,18 @@ struct MessagesState {
 }
 
 impl MessagesState {
+    // A cap of 0 disables it, like `CUBESTORE_MAX_WS_CONNECTIONS_PER_USER`.
     fn new(max_complete_bytes: usize) -> Self {
         Self {
             messages: HashMap::new(),
             complete_order: BTreeMap::new(),
             next_seq: 0,
             complete_bytes: 0,
-            max_complete_bytes,
+            max_complete_bytes: if max_complete_bytes == 0 {
+                usize::MAX
+            } else {
+                max_complete_bytes
+            },
         }
     }
 
@@ -2558,6 +2563,16 @@ mod tests {
             state.get(&key(0)),
             Some(ProcessingState::Processing { .. })
         ));
+    }
+
+    #[test]
+    fn complete_messages_cap_of_zero_keeps_everything() {
+        let mut state = MessagesState::new(0);
+        let big = arrow_result(1, 1 << 20);
+        state.keep_for_reconnect(key(1), big.clone(), big.estimated_size());
+        state.keep_for_reconnect(key(2), big.clone(), big.estimated_size());
+        assert_complete_bytes(&state);
+        assert_eq!(state.complete_count(), 2);
     }
 
     #[tokio::test]

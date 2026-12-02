@@ -751,7 +751,7 @@ pub trait ConfigObj: DIService {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
 
-    /// Total size of complete websocket results kept for reconnecting clients.
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
     fn ws_complete_messages_max_size(&self) -> usize;
 
     fn skip_kafka_parsing_errors(&self) -> bool;
