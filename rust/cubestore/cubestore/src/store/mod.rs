@@ -958,6 +958,27 @@ impl ChunkStore {
 
 const MEMORY_CHUNK_LOOKUP_BATCH: usize = 1000;
 
+/// Downloads the files of persisted chunks concurrently, so reading them one by one afterwards
+/// hits the local cache instead of waiting on remote storage for each in turn.
+pub async fn prefetch_chunk_files(remote_fs: &Arc<dyn RemoteFs>, chunks: &[IdRow<Chunk>]) {
+    let downloads = chunks
+        .iter()
+        .filter(|c| !c.get_row().in_memory())
+        .map(|chunk| {
+            let file_size = chunk.get_row().file_size();
+            let remote_path = ChunkStore::chunk_file_name(chunk.clone());
+            let remote_fs = remote_fs.clone();
+            cube_ext::spawn(async move {
+                // A genuine error surfaces when the chunk is read.
+                let _ = remote_fs.download_file(remote_path, file_size).await;
+            })
+        })
+        .collect::<Vec<_>>();
+    for d in downloads {
+        let _ = d.await;
+    }
+}
+
 fn chunk_id_from_file_name(name: &str) -> Option<u64> {
     name.split(|c| c == '-' || c == '.').next()?.parse().ok()
 }
@@ -1170,19 +1191,7 @@ impl ChunkStore {
         // pool by download_concurrency. download_file is idempotent so chunk_exec then hits
         // the cache.
         if self.config.repartition_concurrent_download() {
-            let mut downloads = Vec::with_capacity(group.len());
-            for chunk in group.iter() {
-                let file_size = chunk.get_row().file_size();
-                let remote_path = ChunkStore::chunk_file_name(chunk.clone());
-                let remote_fs = self.remote_fs.clone();
-                downloads.push(cube_ext::spawn(async move {
-                    // Warm the cache; a genuine error surfaces later in chunk_exec.
-                    let _ = remote_fs.download_file(remote_path, file_size).await;
-                }));
-            }
-            for d in downloads {
-                let _ = d.await;
-            }
+            prefetch_chunk_files(&self.remote_fs, group).await;
         }
 
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(group.len());
