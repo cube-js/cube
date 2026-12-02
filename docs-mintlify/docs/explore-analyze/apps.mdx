@@ -453,13 +453,6 @@ The panel has two tabs:
   navigation from the code." See [Blocked navigations](#blocked-navigations).
 - **Console** shows what the app writes to the browser console.
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/explore-analyze/apps/problems-blocked-navigation.png"
-    alt="Problems panel with a blocked image row and a Blocked navigation to https://example.com row that shows its file and line and the Clear flag button"
-  />
-</Frame>
-
 Click the copy button to copy the contents of the open tab.
 
 To have the agent fix the problems, click **Fix in chat**. Cube opens the agent
@@ -502,6 +495,13 @@ The row is an error while the app keeps trying or its code still names the
 origin. After you remove the navigation and click **Run**, the row turns into
 a warning. It stays until an admin clears the flag: point at the row and click
 **Clear flag**. If the app tries again later, Cube flags it again.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/problems-blocked-navigation.png"
+    alt="Problems panel with a blocked image row and a Blocked navigation to https://example.com row that shows its file and line and the Clear flag button"
+  />
+</Frame>
 
 Admins also get an [inbox notification][ref-inbox-types] when an app is
 flagged.
@@ -592,8 +592,8 @@ Apps run in a sandbox, isolated from the Cube interface:
 - An app cannot load external scripts, stylesheets, images, or fonts. Put
   everything the app needs in its files. Images and fonts can be embedded as
   `data:` URLs.
-- An app cannot navigate to another site. Cube flags the app when it tries,
-  see [Blocked navigations](#blocked-navigations).
+- An app cannot navigate to another site. Cube flags the app when it tries.
+  See [Blocked navigations](#blocked-navigations).
 - An app cannot read Cube cookies, storage, or the page around it.
 
 ## Apps in embedded analytics
