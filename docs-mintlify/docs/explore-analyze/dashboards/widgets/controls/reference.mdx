@@ -128,7 +128,7 @@ You can put several filters on one field, such as two `Status` filters on `is` a
 Cube writes them to one `f_` parameter, so on a published dashboard they change together:
 
 - **When a viewer picks or clears a value,** Cube changes every enabled filter on the field with the same condition. Filters with another condition, and **Disabled** filters, retain their values.
-- **When a link has a `type`,** Cube applies it to the enabled filters with that condition. If none match, Cube uses the first enabled filter on the field.
+- **When a link has a `type`,** Cube applies it to the enabled filters with that condition. If none match, Cube uses the first enabled filter on the field. If the **Allowed values** of those filters keep none of the value, Cube also applies it to the first other enabled filter that keeps it, with the link's condition.
 - **When a link has no `type`,** Cube applies it to every enabled filter, each under its own condition.
 - **When a viewer resets one filter,** every filter that shared the value returns to its own default.
 
@@ -160,7 +160,6 @@ For a field with no control, Cube ignores `tg_` and `ms_` parameters.
 
 - Lists in `value` work only on `is` and `is not`. On a substring condition, Cube joins the list into one term with commas, so `{"type":"contains","value":["ship","proc"]}` matches `%ship,proc%`. On other conditions, a list stops the filter's query from running. Use one value, or several filters.
 - On a field with several filters, Cube doesn't record clearing a `top` or `bottom` filter, or a filter on a condition with no value. After a reload, the filter opens on its published value. Clear it again after the reload.
-- If no filter with a link's condition can take its value, viewers see "Unable to filter by". This happens even when another filter on the field could take it. Set `type` to the condition of a filter that can.
 
 [ref-embed-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
