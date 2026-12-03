@@ -245,6 +245,7 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
   'PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check',
   'GET /api/v1/deployments/{deploymentId}/automation-capabilities',
+  'POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop',
   // Change requests are what automation runs propose: preview with the rest of automations.
   'GET /api/v1/deployments/{deploymentId}/change-requests',
   'GET /api/v1/deployments/{deploymentId}/change-requests/count',
@@ -256,6 +257,8 @@ const EXCLUDE_OPERATIONS = new Set([
   'PUT /api/v1/automation-settings',
   // Email: flag-gated. Remove once it ships.
   'POST /api/v1/email',
+  // Inbox: flag-gated (the tenant's useNotificationInbox). Remove once it ships.
+  'POST /api/v1/deployments/{deploymentId}/inbox',
   // Named Databricks Metric View publication targets: their descriptions say
   // "This is currently in preview". Remove once they ship.
   'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
