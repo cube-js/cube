@@ -257,6 +257,10 @@ pub static REMOTE_FS_FILES_REMOVED: Counter = metrics::counter("cs.remote_fs.fil
 /// behind its snapshot a pass ran rather than that anything is wrong.
 pub static WARMUP_MISSING: Counter = metrics::counter("cs.warmup.missing");
 
+/// `QUEUE ADD` and `QUEUE ADD_AND_RETRIEVE` items refused because their queue is at
+/// `CUBESTORE_QUEUE_MAX_SIZE`, tagged with the queue prefix
+pub static QUEUE_ADD_REFUSED: Counter = metrics::counter("cs.queue.add.refused");
+
 /// Cache Store Cache
 pub static CACHESTORE_TTL_PERSIST: Counter = metrics::counter("cs.cachestore.ttl.persist");
 pub static CACHESTORE_TTL_BUFFER: Gauge = metrics::gauge("cs.cachestore.ttl.buffer");

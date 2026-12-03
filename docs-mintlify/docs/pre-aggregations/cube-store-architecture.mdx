@@ -895,6 +895,21 @@ Pending items are picked by priority (from `-10000` to `10000`, higher
 first), with older items winning ties — a priority queue with FIFO
 fairness.
 
+#### Queue size limit
+
+[`CUBESTORE_QUEUE_MAX_SIZE`](/reference/configuration/environment-variables#cubestore_queue_max_size)
+caps how many pending items one queue can hold. Once a queue is at the
+limit, adding a new item fails with an error until pending items are
+processed. Adding a key that is already queued still succeeds, and an item
+that starts executing immediately doesn't count toward the limit. The
+default, `0`, means no limit. Each refused item increments the
+`cs.queue.add.refused` metric, tagged with the queue's prefix.
+
+Each pending item stores its full payload, and listing a queue returns
+every payload at once. Without a limit, a flood of requests for queries that
+miss pre-aggregations can grow those listings, and the memory needed to
+build them, without bound.
+
 #### Idempotency
 
 A queue item's key is a deterministic hash of the query itself — the SQL,

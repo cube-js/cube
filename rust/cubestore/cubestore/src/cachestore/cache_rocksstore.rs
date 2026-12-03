@@ -18,7 +18,7 @@ use crate::metastore::{
     RocksStore, RocksStoreDetails, RocksStoreRWLoop, RocksTable, RocksTableStats,
 };
 use crate::remotefs::LocalDirRemoteFs;
-use crate::util::WorkerLoop;
+use crate::util::{metrics, WorkerLoop};
 use crate::{app_metrics, CubeError};
 use async_trait::async_trait;
 
@@ -185,6 +185,7 @@ pub struct RocksCacheStore {
     upload_loop: Arc<WorkerLoop>,
     metrics_loop: Arc<WorkerLoop>,
     rw_loop_queue_cf: RocksStoreRWLoop,
+    queue_max_size: u64,
 }
 
 impl RocksCacheStore {
@@ -296,6 +297,7 @@ impl RocksCacheStore {
 
     fn new_from_store(store: Arc<RocksStore>) -> Result<Arc<Self>, CubeError> {
         let cache_eviction_manager = CacheEvictionManager::new(&store.config);
+        let queue_max_size = store.config.cachestore_queue_max_size();
 
         Ok(Arc::new(Self {
             store,
@@ -303,6 +305,7 @@ impl RocksCacheStore {
             upload_loop: Arc::new(WorkerLoop::new("Cachestore upload")),
             metrics_loop: Arc::new(WorkerLoop::new("Cachestore metrics")),
             rw_loop_queue_cf: RocksStoreRWLoop::new("cachestore", "queue"),
+            queue_max_size,
         }))
     }
 
@@ -781,6 +784,30 @@ impl RocksCacheStore {
                 false
             })
             .collect()
+    }
+
+    /// Refuses a new pending item once its queue holds `max_size` pending items (0 is no limit).
+    /// Each pending item keeps its whole payload, and every `QUEUE LIST WITH_PAYLOAD` returns them all.
+    fn check_queue_size(path: &str, pending: u64, max_size: u64) -> Result<(), CubeError> {
+        if max_size > 0 && pending >= max_size {
+            let prefix = QueueItem::extract_prefix(path.to_string()).unwrap_or_default();
+            app_metrics::QUEUE_ADD_REFUSED.add_with_tags(
+                1,
+                Some(&vec![metrics::format_tag(
+                    "prefix",
+                    &metrics::sanitize_tag_value(&prefix),
+                )]),
+            );
+
+            return Err(CubeError::user(format!(
+                "Query can't be completed because the queue is full: it already holds {} pending \
+                 queries (CUBESTORE_QUEUE_MAX_SIZE). Consider lowering the request rate or adding \
+                 pre-aggregations.",
+                pending
+            )));
+        }
+
+        Ok(())
     }
 
     /// The budget is prefix scoped, exclusivity and priority blind. Shared by
@@ -1441,6 +1468,7 @@ impl CacheStore for RocksCacheStore {
     }
 
     async fn queue_add(&self, payload: QueueAddPayload) -> Result<QueueAddResponse, CubeError> {
+        let queue_max_size = self.queue_max_size;
         self.write_operation_queue("queue_add", move |db_ref, batch_pipe| {
             let queue_schema = QueueItemRocksTable::new(db_ref.clone());
             let pending = queue_schema.count_rows_by_index(
@@ -1463,6 +1491,8 @@ impl CacheStore for RocksCacheStore {
 
                 (id, false)
             } else {
+                Self::check_queue_size(&payload.path, pending, queue_max_size)?;
+
                 let queue_item_row = queue_schema.insert(
                     QueueItem::new(
                         payload.path,
@@ -1508,6 +1538,7 @@ impl CacheStore for RocksCacheStore {
             ));
         }
 
+        let queue_max_size = self.queue_max_size;
         self.write_operation_queue("queue_add_and_retrieve", move |db_ref, batch_pipe| {
             let queue_schema = QueueItemRocksTable::new(db_ref.clone());
             let (pending, mut active) = Self::queue_prefix_counters(&queue_schema, &payload.path)?;
@@ -1554,6 +1585,11 @@ impl CacheStore for RocksCacheStore {
                 };
 
                 return Ok(QueueAddAndRetrieveResponse::from_claim(id, claim_result));
+            }
+
+            // A claimed item goes straight to active, so it doesn't grow the backlog
+            if !claim {
+                Self::check_queue_size(&payload.path, pending, queue_max_size)?;
             }
 
             // Inserting a claimed item as active saves an update of the just written row
@@ -3452,6 +3488,66 @@ mod tests {
         assert_queue_item_status(&cachestore, "path5", QueueItemStatus::Pending, false).await?;
 
         RocksCacheStore::cleanup_test_cachestore("test_queue_add_and_retrieve_backlog");
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_queue_max_size() -> Result<(), CubeError> {
+        init_test_logger().await;
+
+        let (_, cachestore) = RocksCacheStore::prepare_test_cachestore(
+            "test_queue_max_size",
+            Config::test("test_queue_max_size").update_config(|mut c| {
+                c.cachestore_queue_max_size = 2;
+                c
+            }),
+        );
+
+        for path in ["prefix:path1", "prefix:path2"] {
+            assert!(cachestore.queue_add(queue_add_payload(path)).await?.added);
+        }
+
+        let err = cachestore
+            .queue_add(queue_add_payload("prefix:path3"))
+            .await
+            .unwrap_err();
+        assert!(err.message.contains("the queue is full"), "{}", err.message);
+        assert!(cachestore
+            .queue_get(QueueKey::ByPath("prefix:path3".to_string()))
+            .await?
+            .is_none());
+
+        // Adding an item that is already queued only touches it
+        let res = cachestore
+            .queue_add(queue_add_payload("prefix:path1"))
+            .await?;
+        assert!(!res.added);
+        assert_eq!(res.pending, 2);
+
+        // The limit is per queue
+        assert!(
+            cachestore
+                .queue_add(queue_add_payload("other:path1"))
+                .await?
+                .added
+        );
+
+        // An item that would wait in the backlog is refused, one claimed straight to active is not
+        let err = cachestore
+            .queue_add_and_retrieve(queue_add_and_retrieve_payload("prefix:path4", "v4", 2))
+            .await
+            .unwrap_err();
+        assert!(err.message.contains("the queue is full"), "{}", err.message);
+
+        let res = cachestore
+            .queue_add_and_retrieve(queue_add_and_retrieve_payload("prefix:path5", "v5", 3))
+            .await?;
+        assert!(res.added);
+        assert_eq!(res.payload, Some("v5".to_string()));
+        assert_eq!(res.pending, 2);
+
+        RocksCacheStore::cleanup_test_cachestore("test_queue_max_size");
 
         Ok(())
     }
