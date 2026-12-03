@@ -1,0 +1,183 @@
+---
+title: Parent controls and presets
+description: Give dashboard viewers one dropdown of presets that sets several filters and switchers at once, and let them save presets of their own.
+---
+
+You can add a parent control to give viewers one dropdown of presets, where each preset sets several other controls at once.
+Use it to let viewers switch the whole dashboard between scenarios, such as **Retail**, **Wholesale** and **Promo**, with one pick.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/ygYTB8r7mKE"
+  title="Parent control in Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Instead of filtering charts itself, a parent control sets the dashboard's filters, time granularity switchers and field switchers, its *children*.
+Cube then applies the children to the charts as if the viewer had set each one.
+You can't make a parent control the child of another parent control.
+
+For example, a **Scenario** parent can set a **Channel** filter, a **Minimum order value** filter and a **Date range** filter differently for each preset.
+Viewers see one dropdown. To hide the row of children behind it, set their [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) to **Hidden**.
+
+## Turn the values you set into a preset {#save-preset}
+
+To build a preset fast, set the controls on the dashboard and save their values.
+
+<Steps>
+  <Step title="Set the controls">
+    In the dashboard builder of a published dashboard, pick values in the filters and switchers.
+  </Step>
+  <Step title="Add them as a preset">
+    Click **Control values changed** in the toolbar, next to the **Controls** menu. It appears once a control differs from its published value. Choose **Add to** and a parent control, or **Add to new Parent control**.
+  </Step>
+  <Step title="Name the preset">
+    Cube opens the parent's settings on the new preset's tab. Rename the preset, check its rows, and click **Save**.
+  </Step>
+</Steps>
+
+To put every control back without saving a preset, choose **Reset to published defaults**. Your other draft changes remain.
+
+In the new preset, Cube sets each control you changed to its current value, and resets every other control to its default.
+Cube also puts the controls back on their published values, so the dashboard still opens as before.
+Your values then live only in the preset. To get them back on the controls, click **Undo**.
+After you publish, viewers pick the preset in the parent control to switch to your values.
+
+If you add to a new parent control, Cube gives it two presets: **Default**, which resets every control, and your preset.
+Cube also makes **Default** its [default preset](#default-option).
+When you add to an existing parent, its other presets keep doing what they did.
+If none of them resets every control, Cube also adds a **Default** preset that does.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-light.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+</Frame>
+
+## Set up presets by hand {#presets}
+
+To add a parent control, open the **Controls** menu in the [dashboard builder][ref-workbooks], choose **Parent**, and click **Configure parent**.
+In the parent's settings, you see one tab per preset, with a row for every control on the dashboard.
+So you set up one complete arrangement of the dashboard per tab.
+
+Click **+** to add a preset, and double-click a tab to rename it.
+You need at least one preset, and you can add up to 50.
+Cube names the first preset **Default**. Viewers see it like any other preset, so rename it if needed.
+
+### Choose what a preset does to each control {#children}
+
+On each preset's tab, pick what the preset does to each control:
+
+| Choice | When a viewer picks the preset |
+| --- | --- |
+| **Set to** | The control takes the value you set. You can set only values the control itself offers. |
+| **Clear** | The control stops applying. Field switchers don't offer this. |
+| **Reset to default** | The control returns to the value it opens on for that viewer, such as their [user attribute](/docs/explore-analyze/dashboards/widgets/controls/defaults#user-attribute-default) value. |
+| **Keep as-is** | The control keeps whatever value it has. |
+
+On the first tab, controls you don't touch are on **Reset to default**. On later tabs, they're on **Keep as-is**.
+So a new preset changes only what you set on it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-light.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-dark.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+</Frame>
+
+### Choose the preset it opens on {#default-option}
+
+To choose the preset viewers open on, pick it in the parent control while you're in the builder.
+Cube also saves what that preset sets as the children's own defaults, so the published dashboard opens consistent.
+Children on **Keep as-is** keep their defaults.
+If you never pick a preset, the parent opens with no preset and each child opens on its own default.
+
+To open each viewer on their own preset, see [Default values](/docs/explore-analyze/dashboards/widgets/controls/defaults#parent-user-attribute-default).
+
+## Check which controls a parent sets {#mapping-status-on-child-controls}
+
+Once your dashboard has a parent control, you see a small indicator on each other control.
+Hover it to see which parents set the control, and on how many of their presets.
+You get a warning indicator when a parent sets the control on only some presets, or when no parent sets it.
+Every choice except **Keep as-is** counts as setting the control.
+
+So a parent with one preset sets every control as soon as you save it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-light.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-dark.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+</Frame>
+
+### Stop a parent from setting a control {#driven-by-parent}
+
+Click the indicator to open the control's settings at **Driven by parent**.
+You see every parent that sets this control.
+Click **Unmap from** and the parent's name, then click **Save**.
+After you save, that parent leaves the control as-is on every preset, and the control has its current value.
+
+To change what a parent sets, open the parent's own settings. **Driven by parent** also has a **Configure** button for that.
+Save the control first: **Configure** closes its settings without saving them.
+
+## Let several parents set one control {#several-parents-on-one-control}
+
+You can set one control from several parent controls, such as a **Region presets** parent and a **Time presets** parent.
+A control that one parent already sets starts on **Keep as-is** in every other parent, so no parent takes it over by accident.
+When you save one parent, Cube changes only that parent's presets.
+
+When a viewer picks a preset in one parent, Cube updates the other parents to match the controls' new values.
+Each other parent then switches to its own preset that matches the controls.
+If none or several of its presets match, viewers see **Pick a preset** in it.
+For example, if **Time presets** sets **Order date** to `Year` and no preset of **Region presets** uses `Year`, viewers see **Pick a preset** in **Region presets**.
+
+## Let viewers save their own presets {#viewer-parent-controls}
+
+On a published dashboard, viewers can save the values they pick as presets in parent controls of their own.
+Only they see these parent controls. Every viewer can do this, except on [embedded](/embedding/iframe/dashboards) dashboards.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/wbQ4hpuOpXY"
+  title="Saving control values for viewers of Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Save a preset {#saving-viewer-presets}
+
+Once viewers change a control, they see **Control values changed** in the dashboard header.
+They get the same menu as you do in the builder, for their own parent controls.
+When they add a preset, Cube saves it for them only and changes nothing on the dashboard.
+Unlike in the builder, their controls retain their values, and the new preset is the one picked.
+
+Cross-filters aren't control values, so presets don't save them, and picking a preset leaves them applied.
+
+### Use, edit and delete them {#using-viewer-parent-controls}
+
+Viewers use their parent controls like the ones you place.
+Their presets set every control on the dashboard, including the controls they [added](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls).
+To edit or delete one, hover it and use its ⚙ menu. Deleting is permanent, and the controls keep their values.
+
+### Where they appear {#where-viewer-parent-controls-appear}
+
+A viewer's parent controls appear in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls) widget.
+On a dashboard without one, they appear in a strip at the top of the dashboard.
+
+### Who sees them {#viewer-parent-controls-storage}
+
+Cube stores a viewer's parent controls for that viewer and dashboard, on any device they sign in from.
+No one else sees them, including you in the builder.
+The viewer needs read access to the dashboard's workbook. Deleting the workbook deletes them.
+
+When viewers copy a link, it carries the values their preset set, but not the parent control.
+Viewers can also ask the [Dashboard Agent][ref-dashboard-agent] to pick, save and rename their presets. See [Dashboard Agent: your own presets](/docs/explore-analyze/dashboards/dashboard-agent#your-own-presets).
+
+## Known limitations
+
+- Say you pick a preset in the builder that resets a control to *your* user attribute value. Cube then saves that control with no default, so your value isn't pinned on everyone. Viewers whose attribute doesn't resolve get no value. Set that control's default again by hand.
+- If a preset clears a filter whose default comes from the data, viewers can't fill that filter by hand. Use **Reset to default** for such filters instead.
+- When you add a control to a dashboard with a parent control, the parent doesn't set it until you save the parent's settings again.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent

@@ -1,0 +1,227 @@
+---
+title: Filters
+description: Let dashboard viewers narrow the charts to the values, date ranges or top N members they pick, or fill a workbook SQL parameter.
+---
+
+You can add a filter to narrow every chart on a semantic view to the values a viewer picks.
+Use filters to let viewers focus a dashboard on one region, one status, last month, or the 10 biggest customers.
+
+## Add a filter
+
+<Steps>
+  <Step title="Add the control">
+    In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and choose **Filter**.
+  </Step>
+  <Step title="Pick the field">
+    Click **Configure filter** on the new widget. Pick a semantic view and a dimension.
+  </Step>
+  <Step title="Pick the condition">
+    Choose a condition, such as `is`, `contains` or `between`. Which conditions you can choose depends on the dimension's type. See [Operators by dimension type](/docs/explore-analyze/dashboards/widgets/controls/reference#operators-by-dimension-type).
+  </Step>
+</Steps>
+
+Cube applies the filter to every chart on that semantic view.
+To set the value it opens on, see [Default values](/docs/explore-analyze/dashboards/widgets/controls/defaults).
+To decide whether viewers can see or change it, set its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility).
+
+### Let viewers pick several values {#single-vs-multiple-selection}
+
+On a string filter with the `is` condition, you choose whether viewers can pick one value or several.
+Turn **Enable multiple values** on or off under **Selection mode** in the filter's settings.
+On a number filter with `is`, viewers can always pick several values.
+For other filters, see [Values per filter](/docs/explore-analyze/dashboards/widgets/controls/reference#values-per-filter).
+
+
+## Filter by a date range
+
+To let viewers pick a date range, add a filter on a time dimension with the `between` condition.
+You and viewers then pick the range from three tabs:
+
+- **Presets** has common ranges, such as **Last month** or **Year to date**. You can search them by short forms, such as `mtd`, `ytd` or `7d`.
+- **Relative** lets you set a number of units, such as **Past 6 months** or **Last 2 whole quarters**.
+- **Fixed** lets you pick calendar dates.
+
+Pick from **Presets** or **Relative** when the dashboard should always show a recent period.
+Cube stores these as [relative date values][ref-relative-date-values], such as `start of 1 month ago`.
+They resolve again every time the charts run, so **Last month** always means last month.
+
+By default, a range ends at the start of today. Check **Up to now** to include today so far.
+For a range in the future, check **From now** to start it at the current moment.
+
+For every preset of each condition, see [Date presets](/docs/explore-analyze/dashboards/widgets/controls/reference#date-presets).
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/LUEGH1DpFH8"
+  title="Date range filter in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Type a date range
+
+On a `between` filter, you can also type a range in English in the search field.
+Cube suggests one or two readings with their dates. Press Enter or click one to apply it.
+Cube understands the ranges the tabs offer, and more:
+
+- Ranges such as "past 5 years", "last 3 full quarters" or "past 90 days until now".
+- A range moved back, such as "past 30 days, 1 year earlier".
+- Dates, such as "2026-01-01 to 2026-03-31", "Q1 2026" or "since 2026-01-01".
+
+If your account has AI features, Cube uses the [small LLM][ref-small-llm] to read other phrases, such as "H1 2026" or "since Black Friday".
+Cube stores a named period as fixed dates, so "Q3" typed in 2026 still means Q3 2026 next year.
+Without AI features, Cube sends no text to a model.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-light.png"
+    alt="Date range popover with “Q3” typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-dark.png"
+    alt="Date range popover with “Q3” typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025"
+  />
+</Frame>
+
+## Keep the top N members {#top-n-and-bottom-n}
+
+Use the `top` or `bottom` condition to keep the N members with the highest or lowest value of a measure.
+For example, keep the 10 cities with the most orders on every chart the filter reaches.
+Cube ranks the same way as for the [Top N filter][ref-top-n-filter] in a workbook: every other filter applies first.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/a7BMtuhSTAw"
+  title="Top N in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+You can use `top` and `bottom` on string and number dimensions of a view that has measures.
+In the filter's settings, check the measures under **Viewers can rank by**.
+Viewers then set **Number of values** and, if you allowed several measures, **Ranked by**.
+
+On a chart with its own [Top N field][ref-top-n-field], Cube applies this filter only in some cases. See [A chart skips a top N filter](/docs/explore-analyze/dashboards/widgets/controls/mapping#a-chart-skips-a-top-n-filter).
+
+## Narrow one filter's list by another {#faceted-filters}
+
+Make a filter **faceted** to narrow its value list to the values that exist with what other filters are set to.
+For example, with a faceted **City** filter, viewers who pick `United States` in **Country** see only U.S. cities.
+Viewers then never pick a combination with no data. Make both filters faceted, and each narrows the other.
+
+To set it up, turn on **Facet** in the filter's settings.
+By default, the source picker is on **All**: every other filter on the same semantic view narrows this one.
+To narrow by only some filters, pick them in the source picker.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-dark.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+</Frame>
+
+To see which filters narrow a faceted filter, hover the facet icon on its title line.
+A faceted filter on **All** also follows the viewer's [cross-filters][ref-cross-filtering] on a published dashboard.
+
+### Narrow by a filter on another semantic view {#sources-on-another-semantic-view}
+
+You can also narrow a faceted filter by a filter on another semantic view.
+Pick it in the source picker, then pick the **Matching dimension** of this filter's view that it stands for.
+Cube pre-selects the match when one dimension clearly fits, for example the same underlying column.
+Until you pick a match, that source doesn't narrow the list.
+
+## Filter by a workbook calculated dimension {#calculated-dimensions}
+
+You can filter by a [workbook calculated dimension][ref-calculated-fields], a field you defined in the workbook rather than in the data model.
+You find these under **Workbook fields** in the dimension picker.
+
+Cube applies such a filter only to charts on its own semantic view.
+Cube computes the field at query time, so the filter doesn't use [pre-aggregations][ref-pre-aggregations] and can be slower.
+
+## Fill a SQL parameter {#filling-a-sql-parameter}
+
+You can make a filter fill a workbook [SQL parameter][ref-sql-parameters] instead of filtering a dimension.
+Use this when your charts' SQL uses a parameter, such as `:min_orders`.
+
+In **Configure filter**, switch from **Member** to **Parameter** and pick the **Parameter**.
+For a date range, also pick a second **Date** parameter as **End of range**.
+Cube pairs the two for you when their names match, such as `start_date` and `end_date`.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-light.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields, next to a date range filter on the dashboard"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-dark.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields, next to a date range filter on the dashboard"
+  />
+</Frame>
+
+Cube fills the parameter in every chart whose SQL uses it, on any semantic view, with no mapping.
+The filter's value replaces the chart's own value of the parameter.
+Until a viewer picks a value, Cube uses the value you picked in the builder, or the parameter's default.
+To keep one chart on its own value, [turn the filter off](/docs/explore-analyze/dashboards/widgets/controls/mapping#parameter-filters) for that chart.
+
+When you change a parameter's default, republish the dashboard: publishing saves the parameters' defaults with it.
+
+## Filter a switch dimension {#switch-dimensions}
+
+On a [`switch` dimension][ref-switch-dimensions], viewers pick from the values the data model declares, in the declared order.
+Since these values don't depend on the data, faceting doesn't narrow them.
+This needs version 1.8.19 or later on the deployment.
+
+## Troubleshooting
+
+### The value list doesn't load {#when-the-value-list-fails-to-load}
+
+If the query behind a filter's value list fails, a warning sign appears in the filter, left of its value.
+Hover it or open the filter to see the query error, then fix the field or view it names.
+If the list stops loading partway while you scroll, click **Try again** at its end.
+
+### A faceted filter's list doesn't look shorter
+
+Even when narrowed, a long list can fill the dropdown.
+To check that a source narrows it, scroll for a value you know has no rows in the current selection.
+Don't search for that value: you can type any text into the value box, so it always appears.
+
+### A filter ranks by a measure that's gone
+
+If someone removes the measure a `top` or `bottom` filter ranks by, you see a message in the filter.
+Pick another measure in the filter.
+
+### A calculated dimension changed its type {#calculated-dimension-type-change}
+
+When you change a workbook dimension's **Value type** in [**Update calculated field**][ref-calculated-fields-editing], you see a warning icon on each of its filters in the builder.
+Open each flagged filter and save it.
+Saving clears **Default value**. Check the condition, which Cube changes when the new type [doesn't have it](/docs/explore-analyze/dashboards/widgets/controls/reference#operators-by-dimension-type).
+You can't publish the dashboard or send it for [review][ref-reviews] until you save every flagged control.
+
+## Known limitations
+
+- On a deployment older than 1.8.19, a `switch` dimension's values are sorted alphabetically.
+- On a time dimension with [custom granularities][ref-custom-granularities], you can pick only fixed dates. Relative values resolve on the Gregorian calendar, so they wouldn't match a fiscal calendar.
+- Some source conditions don't narrow a faceted filter's list, though they still narrow the charts. Use another condition on the source filter. The conditions are:
+  - `is not` on a fixed date, or on several dates.
+  - A substring condition with several values, or with `caseSensitive` set in a [link](/docs/explore-analyze/dashboards/widgets/controls/reference#url-parameters).
+- A filter on a workbook calculated dimension can't be mapped to another member, faceted, used to narrow a faceted filter, or take its default from the data.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
+[ref-small-llm]: /admin/ai/bring-your-own-model#small-llm
+[ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
+[ref-calculated-fields-editing]: /docs/explore-analyze/workbooks/calculated-fields#editing-a-calculated-field
+[ref-pre-aggregations]: /docs/pre-aggregations
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-switch-dimensions]: /reference/data-modeling/dimensions#type
+[ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews

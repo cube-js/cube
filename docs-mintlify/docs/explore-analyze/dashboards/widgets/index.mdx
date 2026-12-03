@@ -21,15 +21,15 @@ The dashboard builder supports the following widget types:
 
 - [Charts](/docs/explore-analyze/dashboards/widgets/charts) — Visualize reports from your workbook
 - [Text](/docs/explore-analyze/dashboards/widgets/text) — Add titles, descriptions, and rich formatting in Markdown
-- [Controls](/docs/explore-analyze/dashboards/widgets/controls) — Let viewers filter the data, switch the time granularity, swap which field the charts are built on, or drive several controls at once — or, with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget, add their own
+- [Controls](/docs/explore-analyze/dashboards/widgets/controls) — Let viewers filter the data, switch the time granularity, swap which field the charts are built on, or drive several controls at once — or, with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls) widget, add their own
 - [Analysis](/docs/explore-analyze/dashboards/widgets/analysis) — Run an AI analysis of the dashboard data on demand
 - [Spacer, Divider, Stack, Grid & Tabs](/docs/explore-analyze/dashboards/widgets/layout) — Non-data layout elements for whitespace, section breaks, and grouping widgets
 
 ## Adding widgets
 
-Add widgets from the toolbar at the top of the dashboard builder, in the order the buttons sit there: pick reports from the **Charts** picker to add charts, or [create a new one](/docs/explore-analyze/dashboards/widgets/charts#creating-a-chart-from-the-builder) in the workbook, then **Controls** for **Filter**, **Time granularity**, **Field switcher** and **Parent** controls and the [**Dynamic controls**](/docs/explore-analyze/dashboards/widgets/controls#setting-up-dynamic-controls) widget, **Containers** for **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**, and **Other** for **Text**, **[Analysis](/docs/explore-analyze/dashboards/widgets/analysis)**, **Spacer** and **Divider**.
+Add widgets from the toolbar at the top of the dashboard builder, in the order the buttons sit there: pick reports from the **Charts** picker to add charts, or [create a new one](/docs/explore-analyze/dashboards/widgets/charts#creating-a-chart-from-the-builder) in the workbook, then **Controls** for **Filter**, **Time granularity**, **Field switcher** and **Parent** controls and the [**Dynamic controls**](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls#setting-up-dynamic-controls) widget, **Containers** for **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**, and **Other** for **Text**, **[Analysis](/docs/explore-analyze/dashboards/widgets/analysis)**, **Spacer** and **Divider**.
 
-Each item — a toolbar button, or an option inside the **Controls**, **Containers** or **Other** menus — can be added in two ways. **Dynamic controls** follows its own placement rules for both; see [Setting up the widget](/docs/explore-analyze/dashboards/widgets/controls#setting-up-dynamic-controls):
+Each item — a toolbar button, or an option inside the **Controls**, **Containers** or **Other** menus — can be added in two ways. **Dynamic controls** follows its own placement rules for both; see [Setting up the widget](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls#setting-up-dynamic-controls):
 
 - **Click** it to drop the widget into the first open spot on the canvas.
 - **Drag** it from the toolbar onto the canvas to place it exactly where you want. As you drag, a full-size placeholder previews the widget's footprint and the surrounding widgets reflow to open a slot; release to drop it there. Dragging is especially handy on dense dashboards, where clicking would otherwise place the new widget far down the page.
@@ -72,7 +72,7 @@ Where the widget lands depends on how you opened the menu:
 - **After a click**, the widget is added at its usual [size](#widget-size) with its top-left corner on the clicked cell, shifted left or up only as far as it takes to fit. Where its usual size doesn't fit, it's added at its minimum size instead.
 - **After a drag**, the widget fills the selected region exactly. A control is the exception: it takes the region's width at its own fixed height.
 - **A divider** always spans the full width of the board, or of the grid it goes into, at a height of one row. A click offers it only on a row with no widget in it, and a drag only when the region spans that full width; it then takes the region's top row.
-- **[Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#setting-up-dynamic-controls)** always spans the full width of the board at a height of two rows, covering the clicked row. A click offers it only where those two rows have no widget in them, and a drag only when the region spans the full width and at least two rows; it then takes the region's top two rows.
+- **[Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls#setting-up-dynamic-controls)** always spans the full width of the board at a height of two rows, covering the clicked row. A click offers it only where those two rows have no widget in them, and a drag only when the region spans the full width and at least two rows; it then takes the region's top two rows.
 
 The widgets already on the board never move to make room. A type that can't go there is still listed, but disabled; hover it to see why — there isn't room for even its minimum size, the selected region is smaller than its minimum, the workbook has no KPI or chart report left to add, a container would go deeper than the [nesting limit](/docs/explore-analyze/dashboards/widgets/layout#nesting-containers), the dashboard already has a Dynamic controls widget, or Dynamic controls would go inside a container.
 
@@ -90,7 +90,7 @@ Widgets are sized in the dashboard's grid cells. Each type is added at its own s
 | Text | 6×6 | 2×3 |
 | Analysis | 6×10 | 2×4 |
 
-A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only — its height is fixed by the input it renders — and never narrows below 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget is added at 12×2 and can't be resized at all. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
+A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only — its height is fixed by the input it renders — and never narrows below 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls) widget is added at 12×2 and can't be resized at all. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
 
 A minimum only constrains a resize you make in the builder. A dashboard that already stores a widget smaller than its minimum keeps that size — in the builder and on the published dashboard alike — until you resize that widget yourself. The board's edge outranks a minimum too, so a widget with less room than its minimum between it and the right edge is held to the room it has rather than pushed off the board.
 

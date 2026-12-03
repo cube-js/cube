@@ -1,0 +1,137 @@
+---
+title: Default values
+description: Choose what dashboard controls open on — a fixed value, the latest value in the data, or each viewer's own value from a user attribute.
+---
+
+You can choose the value each control opens on when someone loads the dashboard.
+Use defaults to open a dashboard on this quarter, on the newest release in the data, or on each viewer's own region.
+
+You pick where the default comes from in the **Default value** dropdown of a control's settings.
+Viewers can still change the value unless you set the control's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) to **Disabled**.
+
+## Open on a fixed value {#default-values}
+
+To give every viewer the same starting value, pick it in the control while you're in the dashboard builder.
+Cube saves your pick on the control as its **Saved widget value**, and every viewer opens on it.
+You set fixed defaults this way on every control type:
+
+- On a filter, pick the condition and value.
+- On a time granularity switcher, pick a granularity.
+- On a field switcher, pick a field.
+- On a parent control, pick a preset. See [Default preset](/docs/explore-analyze/dashboards/widgets/controls/parent-controls#default-option).
+
+<Warning>
+If you save a filter with another **Default value** source, Cube discards the value saved on it.
+Switching back to **Saved widget value** doesn't restore that value, so pick it in the filter again.
+</Warning>
+
+### Open a switcher on a granularity {#default-granularity}
+
+If you pick no default granularity, each chart opens at the granularity it was built with.
+Viewers can still switch granularities.
+
+### Open a field switcher on a field {#field-switcher-default-option}
+
+If you pick no default field, a field switcher opens on the field it replaces.
+
+## Open on the latest value in the data {#defaults-resolved-from-the-data}
+
+You can make a filter follow the data instead of a saved value.
+For example, a filter saved on the newest release goes stale once the next release ships.
+To avoid that, set the filter's **Default value** to one of these:
+
+| Default value | Opens on |
+| --- | --- |
+| **First value of dimension** | The first value of the filter's dimension in the sort order you pick. |
+| **Last value of dimension** | The last value in that sort order, such as the latest month. |
+| **Max value by measure** | The value with the highest value of a measure you pick, such as the city with the most orders. |
+| **Min value by measure** | The value with the lowest value of that measure. |
+
+For first and last values, use the **Natural** sort order: alphabetical for strings, numeric for numbers, and chronological for time.
+For max and min values, you can pick a measure of this view or of another view that includes the same cube member.
+For example, a **Customers** view and an **Orders** view can both include the users cube's city.
+
+Cube looks the value up for each viewer every time the dashboard opens, and never saves it on the dashboard.
+So your published dashboard follows the data without a republish.
+If you change the filter's dimension, pick the option again.
+
+Nobody can change such a filter by hand, in the builder or on the published dashboard, so the dashboard always matches the data.
+To change the value, change **Default value** in the filter's settings.
+On a [faceted filter](/docs/explore-analyze/dashboards/widgets/controls/filters#faceted-filters), Cube picks the default from the values the narrowed list has, and picks again when another filter changes.
+
+## Open on each viewer's own value {#user-attribute-default}
+
+To give each viewer their own starting value, take the default from a [user attribute][ref-user-attributes].
+You can do this on every control type.
+For example, one published dashboard can open on each sales rep's region, or at daily granularity for operations and monthly for executives.
+
+<Steps>
+  <Step title="Open the control's settings">
+    In the dashboard builder, open the control's settings menu and choose **Edit control**. For a parent control, click **Configure parent**.
+  </Step>
+  <Step title="Pick the attribute">
+    Set **Default value** to **From user attribute**, then pick the attribute.
+  </Step>
+  <Step title="Save">
+    Click **Save**. Each viewer opens on the value of their own attribute.
+  </Step>
+</Steps>
+
+Cube looks up the attribute for each viewer when the dashboard loads.
+When you change a viewer's attribute, only that viewer's dashboard changes, the next time they open it.
+If the attribute is empty or matches nothing in the control, Cube opens the control on its saved default instead.
+After you switch a filter to **From user attribute**, it has no saved default. To give it one, pick a value in the filter after you save.
+
+Cube ignores case and surrounding spaces when it matches an attribute value.
+For an array attribute on a switcher or parent control, Cube uses the first entry that matches.
+
+### Filters
+
+Cube uses the attribute value as the filter value. For an array attribute, each entry becomes one value.
+
+### Time granularity switchers {#time-granularity-user-attribute-default}
+
+Set the attribute's value to a granularity the switcher allows, such as `week` or `fiscal_year`.
+Cube matches names, not labels, so one attribute works for viewers in every language.
+
+### Field switchers {#field-switcher-user-attribute-default}
+
+Set the attribute's value to the name of one of the switcher's fields, such as `region` or `channel`.
+
+### Parent controls {#parent-user-attribute-default}
+
+Set the attribute's value to a preset's label, such as `Quarter`.
+Cube then applies that preset's values, as if the viewer had picked it.
+If nothing matches, Cube opens the parent on its [default preset](/docs/explore-analyze/dashboards/widgets/controls/parent-controls#default-option).
+
+## When several values apply
+
+If a control gets values from several places at load, Cube uses the first one on this list:
+
+1. A value for that control in the link the viewer opened, so shared links work.
+2. The preset of a [parent control](/docs/explore-analyze/dashboards/widgets/controls/parent-controls) that sets the control.
+3. The viewer's user attribute.
+4. The control's saved default, or the value from the data. Even a value from the data gives way to a link or a preset.
+
+After the dashboard opens, the viewer's own picks win for the rest of their session.
+
+## Troubleshooting
+
+### A filter with a default from the data has no value
+
+If the data gives no value, Cube applies none and puts a warning icon on the filter's title line.
+Hover the icon to see why. Usual causes:
+
+- The dimension has no rows, for example because a faceted filter's source narrows it to an empty period.
+- The query failed.
+- Someone removed the measure you picked, or its view no longer includes the filter's dimension.
+- For a faceted filter, another filter that narrows it has no matching dimension in the measure's view.
+
+In the dashboard builder, click the icon to open the filter's settings, then pick another measure or option.
+
+## Known limitations
+
+- Cube matches parent-control presets by label. If you rename a preset, the attribute stops matching without an error. Rename the attribute values too.
+- With the **Database** sort order, Cube reads only the first 100 values, so **Last value of dimension** may not be the last one. Use the **Natural** sort order instead.
+
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes

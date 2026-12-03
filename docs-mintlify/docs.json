@@ -118,7 +118,19 @@
                     "pages": [
                       "docs/explore-analyze/dashboards/widgets/charts",
                       "docs/explore-analyze/dashboards/widgets/text",
-                      "docs/explore-analyze/dashboards/widgets/controls",
+                      {
+                        "group": "Controls",
+                        "root": "docs/explore-analyze/dashboards/widgets/controls/index",
+                        "pages": [
+                          "docs/explore-analyze/dashboards/widgets/controls/filters",
+                          "docs/explore-analyze/dashboards/widgets/controls/switchers",
+                          "docs/explore-analyze/dashboards/widgets/controls/parent-controls",
+                          "docs/explore-analyze/dashboards/widgets/controls/dynamic-controls",
+                          "docs/explore-analyze/dashboards/widgets/controls/defaults",
+                          "docs/explore-analyze/dashboards/widgets/controls/mapping",
+                          "docs/explore-analyze/dashboards/widgets/controls/reference"
+                        ]
+                      },
                       "docs/explore-analyze/dashboards/widgets/analysis",
                       "docs/explore-analyze/dashboards/widgets/layout"
                     ]
