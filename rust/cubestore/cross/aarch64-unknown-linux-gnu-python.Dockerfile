@@ -31,8 +31,6 @@ COPY --from=build-python /opt/build-python /opt/build-python
 RUN ln -s /opt/build-python/bin/python${PYTHON_RELEASE} /usr/local/bin/python${PYTHON_RELEASE};
 
 # --enable-optimizations is disabled, because it's not supported with CROSS
-# 3.9/3.10 ignore --with-build-python and instead search PATH for python$VERSION, so the build
-# interpreter has to be reachable both ways
 # CPython supports OpenSSL 4 only since 3.15, patches/ backports what _ssl needs to older releases.
 # The aarch64 interpreter cannot be run here to import ssl, so the build checks that _ssl was produced
 COPY patches/python-${PYTHON_RELEASE}-openssl-4.patch /tmp/python-openssl-4.patch
