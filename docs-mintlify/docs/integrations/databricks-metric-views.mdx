@@ -452,7 +452,8 @@ body on HTTP errors.
 
 A data source can have several publication targets, such as `staging` and `production`. Each has
 its own settings (target catalog and schema, scope, target-name overrides, `deletionPolicy`,
-`syncOnDeploy`, and a [Databricks connection](#publish-to-another-workspace) of its own, if any),
+`syncOnDeploy`, a [Databricks connection](#publish-to-another-workspace) and a
+[catalog map](#read-sources-from-another-catalog) of its own, if any),
 its own run history, and its own Metric Views. What this page says about a data source's settings,
 runs, and Metric Views holds for each publication target. Give each one its own catalog or schema:
 a Metric View belongs to one publication target, so another that publishes to the same name is
@@ -586,6 +587,57 @@ two-part `schema.table` name, enter its **Default catalog**. To go back to the d
 connection, turn **Use a separate connection** off and save, which removes the target's connection
 and deletes its secret. Through the API, send `connection` as for a data source
 [served by `driver_factory`](#data-sources-served-by-driver_factory).
+
+### Read sources from another catalog {#read-sources-from-another-catalog}
+
+If the other workspace sees your source tables under another catalog name, as with a catalog
+shared through Delta Sharing, give that publication target a `catalogMap`: each key is a catalog
+your cubes name, and its value is the catalog the target reads instead. One model then publishes to
+both workspaces. For example, with cubes that read `prod.sales.orders`, a `partner` target with
+`{"prod": "prod_share"}` publishes Metric Views that read `prod_share.sales.orders`, while targets
+without the map keep reading `prod`. The target's Databricks identity needs the privileges in
+[Before you start](#before-you-start) on the mapped catalog.
+
+The map is set through the API only; the card has no field for it. A save replaces the target's
+settings, so write the saved ones back with the map added:
+
+```bash
+set -euo pipefail
+
+integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default?target=partner"
+auth_header="Authorization: Bearer $CUBE_API_TOKEN"
+request=$(curl --fail --silent --show-error -H "$auth_header" "$integration" | jq '
+  . as $settings
+  | $settings.configuration
+  | del(.version, .connection)
+  | with_entries(select(.value != null))
+  + {catalogMap: {prod: "prod_share"}, expectedConfigurationVersion: $settings.configurationVersion}')
+curl --fail-with-body -X PUT -H "$auth_header" -H 'Content-Type: application/json' \
+  --data-binary "$request" "$integration"
+```
+
+- **What is renamed:** the catalog of a `sql_table`, after the default catalog (or the target's
+  own **Default catalog**) completes a one- or two-part name, and the catalog of each three-part
+  table name read by a `SELECT` or `WITH` in a cube's `sql`, a
+  [computed dimension](#references-and-subqueries-in-sql), or a measure. Only that name changes;
+  the rest of the SQL, including string literals, comments, aliases, and function names, is
+  published as written. Two-part names inside SQL are not renamed: Databricks reads them in the
+  catalog the Metric View is published to. A column written as `catalog.schema.table.column` keeps
+  its catalog, so refer to it through the table's alias instead.
+- **Matching:** keys match catalog names ignoring case, and each catalog is renamed once: with
+  `{"a": "b", "b": "c"}`, a source in `a` reads `b`, not `c`.
+- **Blocked:** a cube or member whose SQL names a mapped catalog but can't be parsed, or names a
+  table with `IDENTIFIER('...')`, is blocked in Preview and syncs with
+  [`CUBE_SOURCE_UNSUPPORTED`](#cube-source-unsupported).
+- **Not checked:** Cube doesn't check that the mapped catalog holds the same tables. A catalog that
+  exists but holds other data publishes without an error, so compare the target's **Preview** with
+  the source.
+- **API:** keys and values are identifiers (letters, digits, and `_`, not starting with a digit)
+  of up to 255 characters, keys are unique ignoring case, and a map has at most 50 entries;
+  anything else returns `400`. A save that omits `catalogMap`, such as one from the card, keeps the
+  saved map, and `{}` removes it. Reading settings returns it, absent when the target maps none.
+  Anyone who can save the target's settings can set it. If the map changes while a sync is running,
+  that run fails; start it again.
 
 ## Check a pull request before it merges
 
@@ -1207,6 +1259,11 @@ cubes:
 ```
 
 </CodeGroup>
+
+With a [catalog map](#read-sources-from-another-catalog), it also blocks a cube or member whose
+SQL names a mapped catalog but can't be parsed, or names a table with `IDENTIFIER('...')`.
+Write each table there as `catalog.schema.table` in a plain `SELECT`, or, when the table lives in
+the catalog every target publishes to, as `schema.table`.
 
 ### `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
 

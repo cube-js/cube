@@ -12053,6 +12053,17 @@ components:
       type: object
     DatabricksMetricViewIntegrationConfigurationResponse:
       properties:
+        catalogMap:
+          description: >-
+            Source catalog to the catalog a publication reads instead, for sources that name their
+            catalog: with {"prod": "prod_share"}, a source in prod reads the same schema and table
+            in prod_share. Keys match ignoring case. At most 50 entries; keys and values are
+            identifiers. Absent when the target maps none.
+          oneOf:
+            - type: object
+              additionalProperties:
+                type: string
+            - type: 'null'
         connection:
           description: >-
             The integration's own credential, without its secret. Absent when the datasource's
@@ -17878,6 +17889,15 @@ components:
       type: object
     SaveDatabricksMetricViewIntegrationInput:
       properties:
+        catalogMap:
+          additionalProperties:
+            type: string
+          description: >-
+            Source catalog to the catalog a publication reads instead, for sources that name their
+            catalog: with {"prod": "prod_share"}, a source in prod reads the same schema and table
+            in prod_share. Keys match ignoring case. At most 50 entries; keys and values are
+            identifiers. Omitted, it keeps the saved map; {} removes it.
+          type: object
         connection:
           description: >-
             The integration's own Databricks service-principal credential, for a datasource with no
