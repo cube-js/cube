@@ -106,7 +106,7 @@ short-lived token URLs: a setup that creates them for a service user and relies 
 #### Personal connection URLs
 
 To turn personal connection URLs on, set **Token-based authentication in DAX API and MDX
-API** in **Settings → Configuration** to **Personal connection URLs (bound to IP)**. With
+API** in **Settings → Configuration** to **Personal connection URLs**. With
 this setting, the endpoint on **Integrations → API credentials** no longer includes a
 short-lived token.
 
@@ -115,19 +115,17 @@ right away: it's shown only once. Then use it as the endpoint in Power BI Deskto
 
 {/* TODO: screenshot — the Connect Power BI Desktop panel, option 2, with a connection URL just created */}
 
-A URL works only from a network you activated. Creating the URL activates the network
-you're on, and a network stays active for 12 hours after its last use. The panel lists
-each URL's networks (active or paused), its last use, and **Revoke**. A URL also stops
-working after 30 days without use or when its owner is deactivated.
+A URL is active for 12 hours after you create or resume it, from any network. Using it
+doesn't extend that time. Signing out of Cube pauses all your URLs. The panel shows when
+each URL stops being active (or that it's paused), its last use, and **Revoke**. A URL
+also stops working after 30 days without use or when its owner is deactivated.
 
-From a network that isn't active, Power BI Desktop shows an error:
+When a URL is paused, Power BI Desktop shows an error:
 `This connection URL is paused. Open <console host>/pbi, click Resume, then click Retry.`
 To resume it:
 
-1. Open `/pbi` on your Cube console host and sign in. The page lists your URLs refused
-from a paused network in the last 15 minutes.
-2. Click **Resume**. If the attempt came from a network other than the one your browser is
-on, the page warns you and asks again: resume only if the attempt was yours.
+1. Open `/pbi` on your Cube console host and sign in. The page lists your paused URLs.
+2. Click **Resume** next to the URL. It's active for the next 12 hours.
 3. Click **Retry** in Power BI Desktop.
 
 {/* TODO: screenshot — the Resume Power BI connection page on /pbi */}
