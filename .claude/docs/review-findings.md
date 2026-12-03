@@ -13,6 +13,10 @@ its own focus. Report only what your focus covers — the others have the rest.
   what the fix has to actually cover.
 - Read the changed files themselves, and the callers of what changed, not just
   the diff — a hunk that looks fine in isolation often is not.
+- Run each `gh` command on its own: no pipe into `grep` / `head` / `awk`, no
+  `;`, `&&` or shell variable. CI permits the bare command and denies the
+  compound one, as it denies `git fetch` and `curl`. Narrow a diff with
+  `gh pr diff <N> --name-only` and the Read and Grep tools instead.
 - You are read-only: never post a comment, reply to a thread or resolve one.
 - Do not read earlier review output on the PR — review threads, the tracking
   comment, other bots. You are an independent read, and the orchestrator
