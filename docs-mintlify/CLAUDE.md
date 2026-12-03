@@ -135,12 +135,12 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
     - **Dashboard**
       - Cross-filtering
       - Drill-through
-      - Presentation mode (the `⋮` menu's **Present**; formerly Full screen)
-      - Live refresh (the `⋮` menu's **Live refresh**; formerly Auto-refresh; the `autoRefresh` link parameter keeps its name)
-      - Schedules ("Refreshes, deliveries and alerts"; "schedule" where the kind is unknown)
-        - Refresh (notifies nobody; not the dashboard's live refresh)
-        - Dashboard delivery (sends by Email and/or Slack; How: "Every time")
-          - Alert (a dashboard delivery with a condition; How: "Alert on condition")
+      - Presentation mode
+      - Live refresh
+      - Schedule (the generic term, when the kind doesn't matter)
+        - Refresh (re-runs the queries and notifies nobody)
+        - Dashboard delivery (sends the dashboard by email or Slack)
+          - Alert (a dashboard delivery with a condition)
       - Review (revisions, reviewers, approvals)
     - **Semantic Model**
       - Semantic Model IDE (short: "IDE")
@@ -167,6 +167,21 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
         - Signed embedding (auth mode for external/customer-facing applications; required for Creator Mode)
     - SDK embedding (the integration approach using the React Embed SDK)
     - Headless embedding (the integration approach using Cube APIs directly — Embed APIs and Core Data APIs)
+
+#### Legacy terms
+
+Use the current term in prose. Keep a legacy term only where it is a literal
+string, such as a URL parameter or an API field.
+
+| Legacy term | Current term |
+| --- | --- |
+| Full screen | Presentation mode |
+| Auto-refresh | Live refresh (the `autoRefresh` link parameter keeps its name) |
+| Scheduled refresh | Schedule, or Refresh / Dashboard delivery / Alert by kind |
+| Data alert | Alert |
+| AI summary | Analysis |
+| Filter widget | Filter |
+| Time grain switcher | Time granularity switcher |
 
 ### Embedding Terminology
 
@@ -263,30 +278,151 @@ another `.js` file that starts a tracker: it would run before the visitor has ch
 Embed YouTube videos with `https://www.youtube-nocookie.com/embed/<id>`, not `youtube.com`: the plain domain
 sets cookies as soon as the page loads.
 
-## Writing style
+## Writing
 
-- **Tone**: professional, direct, instructive. Address the reader as "you" (second person).
-- **Headings**: one H1 is provided by the frontmatter `title` — start body sections at H2 (`##`).
-- **Code**: always specify a language fence (` ```yaml`, ` ```markdown`, ` ```text`). Use
-  inline backticks for identifiers (`accessible_views`, `agents/rules/`).
-- **Paragraphs**: keep them short; use `-` bullet lists for multiple items.
+People open these docs with a job to do: connect a BI tool, make a dashboard
+open on last month, find out why a query misses a pre-aggregation. Every page
+and every section helps with a job. A page that describes the product
+accurately but never says what to do with it has failed.
 
-### Be concise; prefer surgical edits over new content
+### Before you write
 
-Most doc changes are small: write the shortest version that fully answers
-"how do I use this?".
+Write down, in the PR description, who reads the page, what they want to get
+done, and what they would do without this feature. If you can say what the
+feature does but not why someone would use it, ask before writing. Don't infer
+the purpose from the code.
 
-- **Default to editing existing pages, not creating new ones.** A new feature
-  usually extends a page that already exists — add a row to a table, a config
-  option to a reference page, a sentence to the relevant section. Search the
-  docs first and integrate there. Only create a new page when the topic
-  genuinely has no home.
-- **Do not pad.** No "Overview" / "Use cases" / "Best practices" scaffolding
-  for a small feature. A single config option is usually a paragraph plus a
-  code block — not a multi-section page.
-- **Say it once.** Don't restate the same point in prose and again in a
-  callout, and don't explain what the code sample already shows.
-- **One good example beats three near-identical ones.**
+### Page types
+
+Each page is one type. Don't mix them.
+
+| Type | Answers | Budget |
+| --- | --- | --- |
+| Guide | How do I get this done? | About 1,500 words of prose. Split by task beyond that. |
+| Concept | How does this work, and why? | About 1,500 words. |
+| Reference | What are all the options, values and defaults? | None. |
+| Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
+
+### Rules
+
+1. **Open with the job.** In the first two sentences, say what the feature is
+   and what you can use it for: "Audit Log collects, stores, and displays
+   security-related events across all deployments. You can use it to keep a
+   record of activity for compliance." The frontmatter `description` names the
+   job too.
+2. **The reader is the subject.** Write "you…" or "Cube…". Screens, cards,
+   dialogs and fields don't read, ask, say, hold, take or remember anything.
+   ❌ "The card reads *Last check: not run yet*." ✅ "You can see when the alert
+   last ran on its card."
+3. **Head guide sections with tasks**, in the reader's words: "Open a filter
+   on the latest value", not "Defaults resolved from the data".
+4. **Mention a UI element only with its outcome.** If you describe a chart,
+   panel or option, say what the reader can decide or do with it: "You can use
+   this chart to fine-tune auto-scaling." Otherwise leave it out.
+5. **Stop a procedure at the result.** Don't narrate dialog titles, toasts,
+   tooltips, counters or disabled states. Quote UI text only when the reader
+   must find that exact text.
+6. **Give the main path and the best way.** When there's more than one way,
+   document the best one. Document an edge case only if it changes what the
+   reader does or pays, and put it in a *Troubleshooting* section or in *Known
+   limitations*. Leave out every other edge case, even one you verified.
+7. **Bugs are not behavior.** Don't write accidental behavior (a cut-off after
+   N items, the Nth value instead of the last, a stale value for N seconds) as
+   a rule. If readers must know about it, list it under *Known limitations*
+   (below).
+8. **Explain surprising behavior with a reason, not more branches:** "This is
+   consistent with how column-level security works in SQL databases."
+9. **One idea per sentence.** Allow at most one condition per sentence. Keep
+   sentences under 25 words (20 in a procedure step) and paragraphs under 5
+   sentences.
+10. **Keep verbs as verbs.** Write "clearing the filter", not "a clear", and
+    "after you reload", not "a reload".
+11. **Format UI labels in bold and code in backticks**, and nothing else for
+    either. Otherwise, use bold only for the takeaway of a paragraph.
+12. **Show one realistic example, and say what to conclude from it:** "So,
+    increase the minimum auto-scaling limit to 6 API instances." One good
+    example beats three near-identical ones.
+13. **Describe the current state only.** Don't write "now", "new" or
+    "previously": that belongs in the changelog.
+14. **Name no internals:** class or controller names, internal libraries and
+    services, feature-flag names, release dates.
+15. **Say it once.** Don't repeat a point in a callout, and don't explain what
+    a code sample already shows.
+
+### Known limitations
+
+A limitation that readers must work around goes in a `## Known limitations`
+section. It is the last section of the page, so readers know where to look.
+Write each limitation as a list item that gives the limitation and the
+workaround. Link the GitHub issue when there is one:
+
+```mdx
+## Known limitations
+
+- With the **Database** sort order, a filter reads only the first 100 values,
+  so **Last value of dimension** may not be the last one. Use the **Natural**
+  sort order instead.
+- In a YAML model, `<feature>` can't do `<thing>`. Use the JavaScript form
+  instead ([#<issue>](https://github.com/cube-js/cube/issues/<issue>)).
+```
+
+Remove the item once the limitation is fixed.
+
+### Changing an existing page
+
+When a feature changes, rewrite the affected section so it reads as if it were
+written today. Don't append a paragraph to it. If the page goes over its budget,
+split it by task. Aim for the shortest page that gets the reader's jobs done,
+not for the smallest diff.
+
+Add a new page only when the topic has no home. Don't add generic scaffolding
+(*Overview*, *Best practices*). Saying what a feature is for is not scaffolding:
+it is rule 1.
+
+### Tone and format
+
+- Address the reader as "you". Be direct, and don't hedge: write "use X", not
+  "it's recommended to use X".
+- One H1 comes from the frontmatter `title`. Start body sections at `##`.
+- Give every code block a language (` ```yaml`, ` ```text`). Use inline
+  backticks for identifiers (`accessible_views`, `agents/rules/`).
+
+## Reviewing docs
+
+These checks apply to every change to a `.mdx` page under `docs-mintlify/`,
+whoever wrote it. Run them on the whole changed section, not only on the
+changed lines. The section is what the reader sees.
+
+1. **Read it as a reader.** Before reading the page, write two or three
+   questions a reader would bring to it ("How do I make a dashboard open on
+   last month?"). Then read only the page. If you can't answer a question from
+   the first lines of a section, raise it.
+2. **Check it against the rules in [Writing](#writing).** The most common
+   failures are:
+   - a page or section that never says what it is for (rule 1);
+   - UI objects as sentence subjects, or human verbs for UI objects (rule 2);
+   - narration of tooltips, toasts, counters or disabled states (rule 5);
+   - edge cases on the main path (rule 6), and bugs written as rules (rule 7);
+   - sentences that stack several conditions (rule 9);
+   - verbs used as nouns (rule 10);
+   - internal names (rule 14).
+3. **Check facts against the page and the site.** Raise numbers or counts that
+   disagree, a term used for two things or two terms for one thing (see
+   [Naming conventions](#naming-conventions)), and headings whose anchor no
+   longer matches.
+4. **Check the length.** A guide or concept page over its budget should be
+   split. Appending to a page that is already over budget is a finding.
+
+Report each finding with its `path:line`, a short quote, the rule it breaks,
+and a rewrite of one or two sentences when the fix isn't obvious. Severity:
+
+- **high:** a factual error, a contradiction, a bug written as a rule, or an
+  internal name;
+- **medium:** a section a reader can't use (no purpose, UI narration, stacked
+  conditions);
+- **low:** wording and formatting.
+
+Don't raise anything that only restates a rule without pointing at text.
 
 ## File and frontmatter conventions
 
