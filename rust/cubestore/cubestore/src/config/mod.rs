@@ -806,6 +806,10 @@ pub trait ConfigObj: DIService {
     /// Each range writes a file per child partition, so fewer ranges mean fewer, larger files.
     fn bulk_import_shuffle_ranges(&self) -> Option<usize>;
 
+    /// Threads one bulk import shuffle job merges its chunks with; above 1 the shuffle is cut
+    /// into that many times fewer, larger ranges, so it writes that many times fewer files.
+    fn bulk_import_shuffle_merge_threads(&self) -> usize;
+
     /// Queue CSV file imports for any worker to take, instead of pinning each to a worker
     /// when the table is created.
     fn shared_import_queue(&self) -> bool;
@@ -955,6 +959,7 @@ pub struct ConfigObjImpl {
     pub bulk_import_partitioning: bool,
     pub bulk_import_samples_per_chunk: usize,
     pub bulk_import_shuffle_ranges: Option<usize>,
+    pub bulk_import_shuffle_merge_threads: usize,
     pub shared_import_queue: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
@@ -1479,6 +1484,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn bulk_import_shuffle_ranges(&self) -> Option<usize> {
         self.bulk_import_shuffle_ranges
+    }
+
+    fn bulk_import_shuffle_merge_threads(&self) -> usize {
+        self.bulk_import_shuffle_merge_threads
     }
 
     fn max_joined_partitions(&self) -> usize {
@@ -2439,6 +2448,13 @@ impl Config {
                     .ok()
                     .and_then(|v| v.trim().parse::<usize>().ok())
                     .filter(|v| *v > 0),
+                bulk_import_shuffle_merge_threads: env::var(
+                    "CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS",
+                )
+                .ok()
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .unwrap_or(4)
+                .max(1),
                 shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
@@ -2631,6 +2647,7 @@ impl Config {
                 bulk_import_partitioning: false,
                 bulk_import_samples_per_chunk: 128,
                 bulk_import_shuffle_ranges: None,
+                bulk_import_shuffle_merge_threads: 1,
                 shared_import_queue: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
