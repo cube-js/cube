@@ -822,15 +822,15 @@ Please use views to address join predictability and stability.
 
 <Warning>
 
-Apart from [aliased](#alias) joins, a join tree contains each cube once. If one
-query reaches the same cube through two different join paths, e.g.,
-`a.b.c.name` and `a.d.c.name`, the cube is joined through only one of them, and
-members meant for the other path read the rows of that join. This happens even
-when the paths are spelled out in member `sql` or in the `join_path` of a
+If a query reaches the same cube through different join paths, e.g.,
+`a.b.c.name` and `a.d.c.name`, Cube joins that cube only once, through one of
+the paths, unless the joins define an [`alias`](#alias). Members meant for the
+other path then read the rows of that single join. This also applies when the
+paths are spelled out in member `sql` or in the `join_path` of a
 [view][ref-views].
 
-To join the cube once per path, give one of the joins an [`alias`](#alias) and
-reference its members through the alias.
+To join the cube once per path, give the joins an [`alias`](#alias) and reference
+the cube's members through it. Join aliases require Tesseract.
 
 </Warning>
 
