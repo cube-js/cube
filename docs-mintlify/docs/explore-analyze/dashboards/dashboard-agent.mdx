@@ -174,7 +174,10 @@ How it works and what to expect:
   added it yourself. Where neither is the case, the agent leaves that field as
   it is and tells you it couldn't change it, while the rest of your request
   still applies. A control whose [visibility][ref-control-visibility] is
-  **Disabled** also can't be changed.
+  **Disabled** or **Hidden** also can't be changed. On a field with several
+  filters, the agent can change the field when any of them is **Visible**. The
+  value then lands on the field's enabled filters with its condition, Hidden
+  ones included, [as a link's does][ref-several-filters].
 - **A control in a tab changes that tab's charts only.** The agent changes the
   controls on the tabs you have open, never one in a tab you haven't opened,
   and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
@@ -376,6 +379,7 @@ read-only.
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
