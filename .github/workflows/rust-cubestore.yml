@@ -165,7 +165,7 @@ jobs:
             echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
             printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
           } >> "$GITHUB_ENV"
-      # librdkafka 2.3.0 (rdkafka-sys) uses the ENGINE API, which OpenSSL 4 removed.
+      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
       - name: Use OpenSSL 3 for macOS
         if: ${{ startsWith(matrix.os, 'macos') }}
         run: |
