@@ -118,7 +118,7 @@ On a published dashboard, if a chart's query fails, **Inspect** also appears as 
 
 **Inspect** is not available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history.
 
-The same dialog opens from **Inspect** in the tab options menu of a [workbook][ref-workbooks] tab with a semantic query. There it shows the tab's own query.
+The same dialog opens from **Inspect** in a workbook tab's [options menu][ref-inspecting-queries], for a tab with a semantic query. There it shows the tab's own query.
 
 ### Tracing a chart's lineage
 
@@ -127,9 +127,11 @@ The **Lineage** tab, next to **Query**, shows where the chart's numbers come fro
 - **Fields** — the measures, dimensions and time dimensions the query uses, then its filters, colored by kind as in the data pane. A calculated field says how many of the query's fields it reads.
 - **Views** — the view the query reads. Hidden when the query reads a cube directly.
 - **Cubes** — the cubes behind the view's fields, or the cube the query reads directly.
-- **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` that names no readable table shows **Custom SQL**.
+- **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when no table can be read from its SQL statement.
 
-Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, **Enter** keeps a row's path highlighted, and **Esc** clears it.
+**Lineage** traces a query on one view or cube. For an [advanced semantic query][ref-advanced-queries] that joins views, or uses unions or subqueries, it says the query can't be traced.
+
+Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, <kbd>Enter</kbd> keeps a row's path highlighted, and <kbd>Esc</kbd> clears it.
 
 When a [pre-aggregation][ref-pre-aggregations] served the query, it is listed in **Source tables** under **Cube Store**, or under the data source for a pre-aggregation stored in that data source. Lines to source tables that this run didn't read are dashed.
 
@@ -156,6 +158,7 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-data-alerts-menu]: /docs/explore-analyze/alerts#from-a-charts-menu
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
