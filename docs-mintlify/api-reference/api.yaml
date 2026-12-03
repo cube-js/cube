@@ -5025,6 +5025,152 @@ paths:
 
 
           Requires **edit** access to the workbook.
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters:
+    get:
+      operationId: getWorkbookParameters
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParametersListResponse'
+          description: ''
+      summary: List workbook parameters
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          List a workbook's SQL parameters. A report's SQL reads one as `:name`, and a dashboard
+          filter control sets it. Requires **read** access to the workbook.
+    post:
+      operationId: createWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkbookParameterInput'
+        description: CreateWorkbookParameterInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParameter'
+          description: ''
+      summary: Create a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Add a SQL parameter to a workbook. Requires **edit** access to the workbook. Returns `400`
+          when the workbook already has a parameter with the same name (case-insensitive).
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}:
+    delete:
+      operationId: deleteWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: parameterId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+      summary: Delete a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Remove a SQL parameter from a workbook. Reports and filter controls that use it are left
+          as they are. Requires **edit** access to the workbook.
+    patch:
+      operationId: updateWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: parameterId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkbookParameterInput'
+        description: UpdateWorkbookParameterInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParameter'
+          description: ''
+      summary: Update a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Change a SQL parameter of a workbook; only the fields you send are changed. Renaming one
+          does not rewrite the reports and filter controls that use its old name. Requires **edit**
+          access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/promotion:
     get:
       operationId: getWorkbookPromotion
@@ -10705,6 +10851,39 @@ components:
       enum:
         - default
       type: string
+    CreateWorkbookParameterInput:
+      properties:
+        defaultValue:
+          maxLength: 1000
+          type: string
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          maxLength: 63
+          pattern: ^[A-Za-z_]\w*$
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/CreateWorkbookParameterInputType'
+      required:
+        - name
+        - type
+        - defaultValue
+      type: object
+    CreateWorkbookParameterInputType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     CreatedDeploymentEnvironmentToken:
       properties:
         created_at:
@@ -11154,6 +11333,12 @@ components:
         layout:
           oneOf:
             - $ref: '#/components/schemas/DashboardLayout'
+            - type: 'null'
+        parameters:
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/DashboardParameter'
+              type: array
             - type: 'null'
         settings:
           oneOf:
@@ -11638,6 +11823,35 @@ components:
         - member
         - selected
       type: object
+    DashboardParameter:
+      properties:
+        defaultValue:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/DashboardParameterType'
+      required:
+        - id
+        - name
+        - type
+        - defaultValue
+      type: object
+    DashboardParameterType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     DashboardResponsiveLayouts:
       properties:
         lg:
@@ -19859,6 +20073,41 @@ components:
             - type: boolean
             - type: 'null'
       type: object
+    UpdateWorkbookParameterInput:
+      properties:
+        defaultValue:
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          oneOf:
+            - pattern: ^[A-Za-z_]\w*$
+              type: string
+              maxLength: 63
+            - type: 'null'
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          oneOf:
+            - $ref: '#/components/schemas/UpdateWorkbookParameterInputType'
+            - type: 'null'
+      type: object
+    UpdateWorkbookParameterInputType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     UploadFileBody:
       properties:
         fileName:
@@ -20669,6 +20918,12 @@ components:
           type: object
         name:
           type: string
+        parameters:
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/WorkbookParameter'
+              type: array
+            - type: 'null'
         promotion:
           oneOf:
             - $ref: '#/components/schemas/WorkbookPromotionSummary'
@@ -20738,6 +20993,69 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+      type: object
+    WorkbookParameter:
+      properties:
+        createdAt:
+          oneOf:
+            - format: date
+              type: string
+            - format: date-time
+              type: string
+        createdBy:
+          type: number
+        defaultValue:
+          type: string
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/WorkbookParameterType'
+        updatedAt:
+          oneOf:
+            - format: date
+              type: string
+            - format: date-time
+              type: string
+      required:
+        - id
+        - name
+        - type
+        - defaultValue
+        - createdBy
+        - createdAt
+        - updatedAt
+      type: object
+    WorkbookParameterType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
+    WorkbookParametersListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/WorkbookParameter'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
       type: object
     WorkbookPromotion:
       properties:
