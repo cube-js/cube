@@ -834,6 +834,47 @@ module.exports = {
 
 </CodeGroup>
 
+### `cube_store_pre_aggregations_schema`
+
+Database schema name for the pre-aggregation tables stored in Cube Store
+(pre-aggregations with `external` set to `true`, the default for rollups).
+
+By default, Cube Store uses the [`pre_aggregations_schema`][self-pre-aggregations-schema].
+Set this option to use a different schema in Cube Store. The tables Cube builds in the
+data source, such as the temporary tables that external pre-aggregations are exported
+from and pre-aggregations not stored in Cube Store, keep using `pre_aggregations_schema`.
+
+Either a string or a function can be passed, like for `pre_aggregations_schema`, and it
+is also called once per [`app_id`][self-opts-ctx-to-appid].
+
+This configuration option can also be set using the [`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema)
+environment variable.
+
+<Warning>
+
+Changing this option changes the names of the pre-aggregation tables in Cube Store,
+so all external pre-aggregations are rebuilt in the new schema.
+
+</Warning>
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.pre_aggregations_schema = 'cube_build'
+config.cube_store_pre_aggregations_schema = 'pre_aggregations'
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  preAggregationsSchema: 'cube_build',
+  cubeStorePreAggregationsSchema: 'pre_aggregations'
+}
+```
+
+</CodeGroup>
+
 ### `scheduled_refresh_timer`
 
 <Warning>

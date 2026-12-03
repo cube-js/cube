@@ -4,7 +4,7 @@ import { FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shar
 import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
-import { MysqlQuery, PostgresQuery, queryClass, QueryFactory } from '../../src';
+import { CubeStoreQuery, MysqlQuery, PostgresQuery, queryClass, QueryFactory } from '../../src';
 import { RedshiftQuery } from '../../src/adapter/RedshiftQuery';
 import {
   FullPreAggregationDescription,
@@ -2545,5 +2545,107 @@ cubes:
         expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
       });
     });
+  });
+});
+
+describe('cubeStorePreAggregationsSchema', () => {
+  const schema = `
+    cube(\`orders\`, {
+      sql: \`SELECT * FROM orders\`,
+
+      measures: {
+        count: {
+          type: \`count\`,
+        },
+      },
+
+      dimensions: {
+        id: {
+          sql: \`id\`,
+          type: \`number\`,
+          primaryKey: true,
+        },
+        status: {
+          sql: \`status\`,
+          type: \`string\`,
+        },
+      },
+
+      preAggregations: {
+        inSource: {
+          measures: [CUBE.count],
+          external: false,
+        },
+        inCubeStore: {
+          measures: [CUBE.count],
+          dimensions: [CUBE.status],
+          external: true,
+        },
+        aliased: {
+          sqlAlias: \`al\`,
+          measures: [CUBE.count],
+          dimensions: [CUBE.id],
+          external: true,
+        },
+      },
+    });
+  `;
+
+  const build = async (query: Record<string, unknown>, cubeStorePreAggregationsSchema?: string) => {
+    const compilers = prepareJsCompiler(schema);
+    await compilers.compiler.compile();
+    const q = compilers.createQuery(PostgresQuery, {
+      ...query,
+      preAggregationsSchema: 'src_pre_aggs',
+      cubeStorePreAggregationsSchema,
+      externalQueryClass: CubeStoreQuery,
+    });
+    const [sql] = q.buildSqlAndParams();
+    const [description]: FullPreAggregationDescription[] = q.preAggregations.preAggregationsDescription();
+    return { sql, description };
+  };
+
+  it('puts the tables of external pre-aggregations in the Cube Store schema', async () => {
+    const { sql, description } = await build(
+      { measures: ['orders.count'], dimensions: ['orders.status'] },
+      'cs_pre_aggs',
+    );
+
+    expect(description.tableName).toEqual('cs_pre_aggs.orders_in_cube_store');
+    expect(description.preAggregationsSchema).toEqual('cs_pre_aggs');
+    expect(description.sourcePreAggregationsSchema).toEqual('src_pre_aggs');
+    expect(description.cubeStorePreAggregationsSchema).toEqual('cs_pre_aggs');
+    // The loader swaps the name for the data source's before running it there
+    expect(description.loadSql[0]).toContain('CREATE TABLE cs_pre_aggs.orders_in_cube_store AS');
+    expect(sql).toContain('cs_pre_aggs.orders_in_cube_store');
+    expect(sql).not.toContain('src_pre_aggs');
+  });
+
+  it('resolves the schema of a pre-aggregation named by its sqlAlias', async () => {
+    const { sql, description } = await build(
+      { measures: ['orders.count'], dimensions: ['orders.id'] },
+      'cs_pre_aggs',
+    );
+
+    expect(description.tableName).toEqual('cs_pre_aggs.orders_al');
+    expect(sql).toContain('cs_pre_aggs.orders_al');
+  });
+
+  it('keeps the tables of pre-aggregations in the data source in its schema', async () => {
+    const { sql, description } = await build({ measures: ['orders.count'] }, 'cs_pre_aggs');
+
+    expect(description.tableName).toEqual('src_pre_aggs.orders_in_source');
+    expect(description.preAggregationsSchema).toEqual('src_pre_aggs');
+    expect(sql).toContain('src_pre_aggs.orders_in_source');
+    expect(sql).not.toContain('cs_pre_aggs');
+  });
+
+  it('puts every table in the pre-aggregations schema when unset', async () => {
+    const { sql, description } = await build({ measures: ['orders.count'], dimensions: ['orders.status'] });
+
+    expect(description.tableName).toEqual('src_pre_aggs.orders_in_cube_store');
+    expect(description.preAggregationsSchema).toEqual('src_pre_aggs');
+    expect(description.cubeStorePreAggregationsSchema).toBeUndefined();
+    expect(sql).toContain('src_pre_aggs.orders_in_cube_store');
   });
 });

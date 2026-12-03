@@ -312,6 +312,16 @@ The port of the Cube Store deployment.
 | ------------------- | ---------------------- | --------------------- |
 | A valid port number | `3030`                 | `3030`                |
 
+## `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`
+
+The [database schema name](/reference/configuration/config#cube_store_pre_aggregations_schema)
+for the pre-aggregation tables stored in Cube Store. Tables Cube builds in the data
+source keep using [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema).
+
+| Possible Values | Default in Development                  | Default in Production                   |
+| --------------- | --------------------------------------- | --------------------------------------- |
+| A valid string  | Value of `CUBEJS_PRE_AGGREGATIONS_SCHEMA` | Value of `CUBEJS_PRE_AGGREGATIONS_SCHEMA` |
+
 ## `CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`
 
 The maximum size of a single message Cube will send to or accept from Cube

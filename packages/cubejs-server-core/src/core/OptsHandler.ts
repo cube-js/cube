@@ -423,6 +423,7 @@ export class OptsHandler {
       compilerCacheSize: getEnv('compilerCacheSize'),
       maxCompiledMembers: getEnv('maxCompiledMembers'),
       preAggregationsSchema,
+      cubeStorePreAggregationsSchema: getEnv('cubeStorePreAggregationsSchema'),
       schemaPath: getEnv('schemaPath'),
       scheduledRefreshTimer: getEnv('refreshWorkerMode'),
       sqlCache: true,

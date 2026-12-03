@@ -469,6 +469,90 @@ describe('PreAggregations', () => {
     });
   });
 
+  describe('cubeStorePreAggregationsSchema', () => {
+    class MockSourceDriver extends MockDriver {
+      public capabilities() {
+        return {};
+      }
+    }
+
+    class MockCubeStoreDriver extends MockDriver {
+      public capabilities() {
+        return {};
+      }
+
+      public async uploadTableWithIndexes(table: string, columns: TableStructure) {
+        this.createTable(table, columns);
+      }
+    }
+
+    test('builds the temp table in the source schema and the table in the Cube Store one', async () => {
+      const source = new MockSourceDriver();
+      const cubeStore = new MockCubeStoreDriver();
+      const sourceFactory = async () => asDriver(source);
+      const preAggregations = new PreAggregations(
+        'TEST',
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        {
+          queueOptions: async () => ({
+            executionTimeout: 1,
+            concurrency: 2,
+          }),
+          externalDriverFactory: async () => asDriver(cubeStore),
+        },
+      );
+
+      // A table of a pre-aggregation kept in the data source, in the same schema
+      source.tables.push('src_pre_aggs.orders_in_source_aaaa1111_bbbb2222_1600000000000');
+      await preAggregations.addTableUsed('src_pre_aggs.orders_in_source_aaaa1111_bbbb2222_1600000000000');
+
+      const preAggregation: Partial<PreAggregationDescription> = {
+        preAggregationsSchema: 'cs_pre_aggs',
+        sourcePreAggregationsSchema: 'src_pre_aggs',
+        cubeStorePreAggregationsSchema: 'cs_pre_aggs',
+        tableName: 'cs_pre_aggs.orders_external',
+        dataSource: 'default',
+        external: true,
+        loadSql: ['CREATE TABLE cs_pre_aggs.orders_external AS SELECT 1', []],
+        sql: ['SELECT 1', []],
+        invalidateKeyQueries: [],
+      };
+      const newVersionEntry = {
+        table_name: 'cs_pre_aggs.orders_external',
+        structure_version: 'aaaa1111',
+        content_version: 'bbbb2222',
+        last_updated_at: 1600000000000,
+        naming_version: 2,
+      };
+      const targetTableName = PreAggregations.targetTableName(newVersionEntry);
+      const sourceTableName = targetTableName.replace('cs_pre_aggs.', 'src_pre_aggs.');
+
+      const loader = new PreAggregationLoader(
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        preAggregations,
+        preAggregation as PreAggregationDescription,
+        [],
+        new PreAggregationLoadCache(sourceFactory, queryCache!, preAggregations, { dataSource: 'default' }),
+        { requestId: 'cube-store-schema' },
+      );
+
+      await loader.refresh(newVersionEntry, [], asDriver<RefreshClient>(source));
+
+      expect(source.schema).toEqual('src_pre_aggs');
+      expect(source.executedQueries).toContain(`CREATE TABLE ${sourceTableName} AS SELECT 1`);
+      expect(source.executedQueries).toContain(`SELECT * FROM ${sourceTableName}`);
+      expect(cubeStore.tables).toEqual([targetTableName]);
+      // The temp table is dropped, the other pre-aggregation's stays
+      expect(source.tables).toEqual(['src_pre_aggs.orders_in_source_aaaa1111_bbbb2222_1600000000000']);
+    });
+  });
+
   describe('isPartitionExist', () => {
     test('initializes a missing data source queue before checking the job result', async () => {
       const preAggregations = new PreAggregations(

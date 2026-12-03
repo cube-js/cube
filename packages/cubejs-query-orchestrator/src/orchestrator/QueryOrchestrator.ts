@@ -407,13 +407,17 @@ export class QueryOrchestrator {
     preAggregations: { preAggregation: any, partitions: PreAggregationDescription[] }[],
     preAggregationsSchema: string,
     requestId: string,
+    cubeStorePreAggregationsSchema?: string,
   ) {
     const versionEntries = await this.preAggregations.getVersionEntries(
       preAggregations.map(p => {
         const { preAggregation } = p.preAggregation;
         const partition = p.partitions[0];
         preAggregation.dataSource = partition?.dataSource || 'default';
-        preAggregation.preAggregationsSchema = preAggregationsSchema;
+        // Tables of an external pre-aggregation are in Cube Store's schema when it has one
+        preAggregation.preAggregationsSchema = partition?.preAggregationsSchema ||
+          (preAggregation.external && cubeStorePreAggregationsSchema) ||
+          preAggregationsSchema;
         return preAggregation;
       }),
       requestId

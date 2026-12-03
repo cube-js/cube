@@ -82,6 +82,7 @@ class Configuration:
     schema_version: Union[str, Callable[[RequestContext], str]]
     semantic_layer_sync: Union[Dict, Callable[[], Dict]]
     pre_aggregations_schema: Union[Callable[[RequestContext], str], str]
+    cube_store_pre_aggregations_schema: Union[Callable[[RequestContext], str], str]
     orchestrator_options: Union[Dict, Callable[[RequestContext], Dict]]
     context_to_groups: Callable[[RequestContext], list[str]]
     fast_reload: bool
@@ -133,6 +134,7 @@ class Configuration:
         self.schema_version = None
         self.semantic_layer_sync = None
         self.pre_aggregations_schema = None
+        self.cube_store_pre_aggregations_schema = None
         self.orchestrator_options = None
         self.context_to_groups = None
         self.fast_reload = None

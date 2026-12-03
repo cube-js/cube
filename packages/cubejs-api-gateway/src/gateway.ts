@@ -1070,7 +1070,8 @@ class ApiGateway {
         await orchestratorApi.getPreAggregationVersionEntries(
           context,
           preAggregationPartitionsWithoutError,
-          compilerApi.preAggregationsSchema
+          compilerApi.preAggregationsSchema,
+          compilerApi.cubeStorePreAggregationsSchema,
         );
 
       const checkExpand = (path: string | RegExp) => !query.expand ||
@@ -1537,7 +1538,8 @@ class ApiGateway {
           requestId,
           preagg.preAggregation.external,
           dataSource,
-          compiler.preAggregationsSchema,
+          (preagg.preAggregation.external && compiler.cubeStorePreAggregationsSchema) ||
+            compiler.preAggregationsSchema,
           job.target,
           job.key,
           token,
