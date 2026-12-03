@@ -1262,8 +1262,8 @@ cubes:
 
 With a [catalog map](#read-sources-from-another-catalog), it also blocks a cube or member whose
 SQL names a mapped catalog but can't be parsed, or names a table with `IDENTIFIER('...')`.
-Write each table there as `catalog.schema.table` in a plain `SELECT`, or as `schema.table` to read
-the catalog the Metric View is published to.
+Write each table there as `catalog.schema.table` in a plain `SELECT`, or, when the table lives in
+the catalog every target publishes to, as `schema.table`.
 
 ### `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
 
