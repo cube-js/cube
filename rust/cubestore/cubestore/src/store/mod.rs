@@ -1193,6 +1193,7 @@ impl ChunkStore {
         // conserves the row count, so we keep the checked swap there as an integrity guard.
         let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
         let schema = Arc::new(arrow_schema(index.get_row()));
+        let started = std::time::Instant::now();
 
         // Download the group's chunk parquets into the local cache concurrently before
         // building the merge inputs, so downloads overlap instead of running one-at-a-time
@@ -1202,6 +1203,7 @@ impl ChunkStore {
         if self.config.repartition_concurrent_download() {
             prefetch_chunk_files(&self.remote_fs, group).await;
         }
+        let downloaded = started.elapsed();
 
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(group.len());
         for chunk in group.iter() {
@@ -1281,6 +1283,7 @@ impl ChunkStore {
             wal_split.max(1),
         )
         .await?;
+        let merged = started.elapsed();
 
         // The chunks stay inactive until the swap below, so all of them are created before any
         // upload, the same visibility as creating each right before its own upload.
@@ -1339,6 +1342,16 @@ impl ChunkStore {
                 }
             }))
             .await?;
+        let uploaded = started.elapsed();
+        log::info!(
+            "Repartition of {} chunks of partition {} into {} files: download {:?}, merge and write {:?}, register and upload {:?}",
+            group.len(),
+            partition.get_id(),
+            new_chunk_ids.len(),
+            downloaded,
+            merged - downloaded,
+            uploaded - merged,
+        );
 
         let group_ids: Vec<u64> = group.iter().map(|c| c.get_id()).collect();
 
