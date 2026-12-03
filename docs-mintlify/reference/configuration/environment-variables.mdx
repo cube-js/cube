@@ -2206,6 +2206,19 @@ instead.
 | --------------- | ---------------------- | --------------------- |
 | `true`, `false` | `true`                 | `true`                |
 
+## `CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`
+
+If `true`, a reference in member `sql` or a view's `join_path` that names two or
+more cubes, such as `{a.b.c.name}`, joins its own copy of the last cube for that path, as if
+each join along the path had an [`alias`][ref-join-alias]. A query that reaches one
+cube through two paths then joins it twice. A reference that names a single cube
+is not affected. Turning it on changes the SQL of such queries and of
+pre-aggregations that use such references, so they are rebuilt.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
+
 ## `CUBEJS_TESSERACT_MULTI_STAGE_SCAN_SHARING`
 
 If `true`, in queries served by pre-aggregations in Cube Store, the subqueries of
@@ -3079,6 +3092,7 @@ The port for a Cube deployment to listen to API connections on.
 [ref-schema-ref-preagg-allownonstrict]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-trino]: /admin/connect-to-data/data-sources/trino
 [ref-folders]: /reference/data-modeling/view#folders
 [ref-dataviz-tools]: /admin/connect-to-data/visualization-tools

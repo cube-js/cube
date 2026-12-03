@@ -19,7 +19,7 @@ impl TestCompiler {
         let base_tools = Rc::new(MockBaseTools::default());
         let security_context = Rc::new(MockSecurityContext);
         let compiler = Compiler::new(
-            ModelCubes::new(evaluator),
+            ModelCubes::new(evaluator, false),
             base_tools,
             security_context,
             timezone,

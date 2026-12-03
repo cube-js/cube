@@ -1,0 +1,10 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/join_path_instances.rs
+expression: result
+---
+orders_view__name | orders__stores__brands__name | orders_view__count
+------------------+------------------------------+-------------------
+Acme              | Acme                         | 1                 
+Acme              | Initech                      | 1                 
+Globex            | Acme                         | 1                 
+Globex            | Initech                      | 1
