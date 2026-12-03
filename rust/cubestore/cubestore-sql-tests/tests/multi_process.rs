@@ -8,6 +8,8 @@ use tokio::runtime::Builder;
 fn main() {
     use cubestore_sql_tests::BasicSqlClient;
 
+    // Worker processes re-enter here and never reach a test `Config`.
+    cubestore::util::install_default_crypto_provider();
     respawn::init(); // TODO: logs on workers.
 
     let prefix: &'static str = "multi_process";

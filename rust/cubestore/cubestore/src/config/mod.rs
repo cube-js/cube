@@ -2427,6 +2427,7 @@ impl Config {
     }
 
     pub fn migration_test(name: &str) -> Config {
+        crate::util::install_default_crypto_provider();
         let config_obj_impl = Self::test_config_obj(name);
         Config {
             injector: Injector::new(),
@@ -2436,6 +2437,7 @@ impl Config {
 
     /// Possibly there is nothing test-specific about this; its purpose is to be publicly used by Config::test.
     pub fn make_test_config(config_obj_impl: ConfigObjImpl) -> Config {
+        crate::util::install_default_crypto_provider();
         Config {
             injector: Injector::new(),
             config_obj: Arc::new(config_obj_impl),

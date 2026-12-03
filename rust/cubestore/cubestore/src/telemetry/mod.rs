@@ -18,8 +18,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, RwLock};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite_rustls::tungstenite::Message;
+use tokio_tungstenite_rustls::{MaybeTlsStream, WebSocketStream};
 
 lazy_static! {
     pub static ref SENDER: Arc<EventSender> = Arc::new(EventSender::new(Arc::new(
@@ -120,7 +120,7 @@ impl WsTelemetryTransport {
         if self.socket.read().await.is_none() {
             let mut socket = self.socket.write().await;
             if socket.is_none() {
-                let (new, _) = tokio_tungstenite::connect_async(&self.endpoint_url).await?;
+                let (new, _) = tokio_tungstenite_rustls::connect_async(&self.endpoint_url).await?;
                 *socket = Some(Box::pin(new))
             }
         }
@@ -184,7 +184,7 @@ impl TelemetryTransport for WsTelemetryTransport {
             self.insert_callback(callback_id.to_string()).await;
 
             if let Some(socket) = self.socket.write().await.as_mut() {
-                if let Err(e) = socket.as_mut().start_send(Message::Binary(json)) {
+                if let Err(e) = socket.as_mut().start_send(Message::Binary(json.into())) {
                     log::error!("Error during agent send: {}", e);
                     self.remove_callback(&callback_id).await;
                     self.close_socket().await;
@@ -499,6 +499,7 @@ mod tests {
 
     #[test]
     fn test_http_telemetry_transport_try_new() {
+        crate::util::install_default_crypto_provider();
         let transport_without_headers =
             HttpTelemetryTransport::try_new("http://transport_without_headers".to_string(), None)
                 .unwrap();
@@ -549,6 +550,7 @@ mod tests {
 
     #[test]
     fn test_reporting_logger_error_outside_of_tokio_runtime() {
+        crate::util::install_default_crypto_provider();
         let res = std::thread::spawn(|| {
             let logger = ReportingLogger::new(Box::new(NoopLogger));
             logger.log(

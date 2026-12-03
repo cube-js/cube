@@ -5,15 +5,6 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use url::{Host, Url};
 
-/// Makes aws-lc-rs the process-wide rustls provider unless one is already installed. reqwest
-/// ships without a provider here and panics on `Client::build()` if none is set.
-pub fn install_default_crypto_provider() {
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        // Losing the race to another installer is fine: a provider is set either way.
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    }
-}
-
 /// Allowlist for `http(s)://` import hosts (see `CUBESTORE_LOCATION_ALLOW_HOSTS` docs).
 /// A lone `*` (the default) allows every host; with no entries no host is allowed.
 /// `deny_private_ips` also refuses non-public addresses, for host names after DNS resolution.
@@ -362,7 +353,6 @@ impl LocationHostFilter {
 
     /// An HTTP client whose redirects are held to the same allowlist as the location itself.
     fn http_client(&self) -> Result<reqwest::Client, CubeError> {
-        install_default_crypto_provider();
         let mut builder = reqwest::Client::builder();
         if !self.is_unrestricted() {
             let filter = self.clone();
@@ -860,6 +850,7 @@ mod redirect_tests {
 
     #[tokio::test]
     async fn redirects_to_disallowed_hosts_are_refused() {
+        crate::util::install_default_crypto_provider();
         let port = redirecting_server().await;
         let filter = LocationHostFilter::new(&["127.0.0.1".to_string()], false).unwrap();
         let err = LocationHttpClient::new(filter)
@@ -898,6 +889,7 @@ mod resolver_tests {
 
     #[tokio::test]
     async fn hostnames_resolving_to_private_ips_are_refused() {
+        crate::util::install_default_crypto_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let err = client(&["*"])
@@ -917,6 +909,7 @@ mod resolver_tests {
 
     #[tokio::test]
     async fn hostnames_resolving_to_listed_subnets_connect() {
+        crate::util::install_default_crypto_provider();
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();

@@ -63,8 +63,9 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 # Tracking PR with backports: https://github.com/cube-js/rust-s3/pull/1
 # The fork also includes a fix for AWS_STS_REGIONAL_ENDPOINTS
 # See https://github.com/cube-js/rust-s3/pull/1/commits for more details
-# rev = cubestore-0.32.3-backport tip incl. per-operation SSE header (https://github.com/cube-js/rust-s3/pull/2)
-rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963deaa6c30de59771e61af5b15b8f", default-features = false, features = ["tokio", "tokio-native-tls"] }
+# rev = cubestore-0.32.3-backport incl. per-operation SSE header (https://github.com/cube-js/rust-s3/pull/2)
+# and reqwest 0.12 on rustls without a bundled provider (https://github.com/cube-js/rust-s3/pull/5)
+rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "a64045d7e8d7b5569b2c444cd1f3f8b76db03a9c", default-features = false, features = ["tokio", "tokio-rustls-tls-no-provider"] }
 deadqueue = "0.2.4"
 # reqwest is built without a bundled crypto provider; rustls brings aws-lc-rs,
 # the only provider with ML-KEM, and prefers X25519MLKEM768 key exchange.
@@ -74,7 +75,8 @@ nanoid = "0.3.0"
 rand = "0.8.0"
 parquet-format = "=2.6.1"
 hex = "0.4.2"
-cloud-storage = "0.7.0"
+# Fork of 0.7.1: reqwest 0.12 on rustls without a bundled provider, signing through ring instead of OpenSSL
+cloud-storage = { git = "https://github.com/cube-js/cloud-storage-rs.git", rev = "e68d6ad02572366a44bcfba07b2aef9b187b4f38", default-features = false, features = ["rustls-tls-no-provider"] }
 tokio-util = { version = "0.7.10", features = ["compat"] }
 futures-timer = "3.0.2"
 tokio-stream = { version = "0.1.15", features = ["io-util"] }
@@ -99,7 +101,10 @@ json = "0.12.4"
 futures-util = "0.3.17"
 url = "2.2.2"
 pin-project = "1.0.8"
-tokio-tungstenite = { version = "0.20.1", features = ["native-tls"] }
+# Same version as warp's, to name its WebSocket error types; never used as a TLS client.
+tokio-tungstenite = "0.20.1"
+# Telemetry WebSocket client: rustls 0.23, takes the process-default crypto provider.
+tokio-tungstenite-rustls = { package = "tokio-tungstenite", version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
 deflate = "1.0.0"
 indoc = "1.0"
 parse-size = "1.0.0"

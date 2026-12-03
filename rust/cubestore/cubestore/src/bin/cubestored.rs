@@ -18,6 +18,8 @@ use tokio::runtime::Builder;
 const PACKAGE_JSON: &str = std::include_str!("../../../package.json");
 
 fn main() {
+    // Before anything can open a TLS connection, child worker processes included.
+    cubestore::util::install_default_crypto_provider();
     let package_json: Value = serde_json::from_str(PACKAGE_JSON).unwrap();
     let version = package_json
         .get("version")

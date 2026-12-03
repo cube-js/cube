@@ -1725,10 +1725,12 @@ mod location_validator_tests {
     use std::sync::Arc;
 
     fn validator(allow_local: bool) -> Arc<LocationsValidatorImpl> {
+        crate::util::install_default_crypto_provider();
         LocationsValidatorImpl::new(allow_local, LocationHostFilter::default()).unwrap()
     }
 
     fn validator_with_hosts(hosts: &[&str]) -> Arc<LocationsValidatorImpl> {
+        crate::util::install_default_crypto_provider();
         let filter = LocationHostFilter::new(
             &hosts.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
             false,
