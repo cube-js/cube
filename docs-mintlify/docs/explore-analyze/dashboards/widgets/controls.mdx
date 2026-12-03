@@ -341,12 +341,6 @@ targeting a member. In **Configure filter**, switch from **Member** to
 **Parameter**, then pick the **Parameter**. If the workbook has none, the tab
 says *This workbook has no parameters yet. Create one in the data pane.*
 
-The list doesn't offer [SQL expression parameters][ref-sql-expression-parameters]:
-a filter's value is picked by viewers, and only the workbook's editors can set a
-SQL expression. A filter made before its parameter became a SQL expression shows
-*The :name parameter is an SQL expression, which a filter cannot change* instead
-of an input.
-
 - For a **Date** parameter, **End of range** picks a second **Date** parameter.
   It appears when the workbook has one. The filter then becomes a date range
   that fills the first parameter with the range's start and the second with
@@ -354,6 +348,12 @@ of an input.
   `start_date` and `end_date`, or `date_from` and `date_to`.
 - **Title** defaults to the parameter's title. For a range, it defaults to the
   part the two titles share, such as *Date* for *Start date* and *End date*.
+
+The **Parameter** list doesn't offer [SQL expression
+parameters][ref-sql-expression-parameters]: a filter's value is picked by
+viewers, and only the workbook's editors can set a SQL expression. A filter made
+before its parameter became a SQL expression shows *The :name parameter is an
+SQL expression, which a filter cannot change* instead of an input.
 
 <Frame>
   <img
