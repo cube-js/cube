@@ -192,6 +192,17 @@ pub fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::Re
     Ok(())
 }
 
+/// Makes aws-lc-rs the process-wide rustls provider unless one is already installed. Every TLS
+/// client here (reqwest, rust-s3, cloud-storage, attohttpc, tokio-tungstenite) is built without
+/// a bundled provider and panics on its first use if none is set. Call it once when the
+/// process starts; tests, which have no `main`, get it from the test `Config` constructors.
+pub fn install_default_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Losing the race to another installer is fine: a provider is set either way.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

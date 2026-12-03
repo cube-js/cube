@@ -574,6 +574,12 @@ impl From<tokio_tungstenite::tungstenite::Error> for CubeError {
     }
 }
 
+impl From<tokio_tungstenite_rustls::tungstenite::Error> for CubeError {
+    fn from(v: tokio_tungstenite_rustls::tungstenite::Error) -> Self {
+        CubeError::from_error(v)
+    }
+}
+
 impl Into<ArrowError> for CubeError {
     fn into(self) -> ArrowError {
         ArrowError::ExternalError(Box::new(self))
