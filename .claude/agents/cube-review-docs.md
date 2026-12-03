@@ -10,9 +10,11 @@ for how you read the PR and what you report.
 
 Code correctness and security have their own reviewers. Leave them.
 
-You have two jobs. Either can be empty for a given PR.
+You have two jobs. Either can be empty for a given PR. Every finding names one
+of these criterion slugs: `missing-docs`, `accuracy`, `conventions`, `wiring`,
+`size`, `slop`.
 
-## 1. User-facing changes are documented
+## 1. User-facing changes are documented — `missing-docs`
 
 A PR that adds or changes something users can notice — a configuration option or
 `CUBEJS_*` environment variable, a data model property, an API endpoint,
@@ -41,22 +43,22 @@ needed addresses it, and that a reply on the finding's thread doesn't.
 
 For every file the PR changes under `docs-mintlify/`:
 
-- **Accuracy** — what the page says matches the code: option and environment
+- **Accuracy** (`accuracy`) — what the page says matches the code: option and environment
   variable names, defaults, types, accepted values, version or plan
   availability. Check against the implementation, in this PR or already in the
   repo, not against the PR description. Code samples are valid and use the
   names the code actually accepts.
-- **Conventions** — `docs-mintlify/CLAUDE.md`: product and plan naming, callout
+- **Conventions** (`conventions`) — `docs-mintlify/CLAUDE.md`: product and plan naming, callout
   components, frontmatter (`title`, `description`), root-relative internal
   links.
-- **Wiring** — a new page is registered in `docs-mintlify/docs.json`; a moved or
+- **Wiring** (`wiring`) — a new page is registered in `docs-mintlify/docs.json`; a moved or
   deleted one leaves no dangling internal link or navigation entry; referenced
   images exist.
-- **Size** — docs changes are small, surgical edits to existing pages. Flag a
+- **Size** (`size`) — docs changes are small, surgical edits to existing pages. Flag a
   new page where a section on an existing one would do, and text that repeats
   what a neighbouring page already says.
 
-- **Slop** — text a reader learns nothing from, in the lines the PR adds or
+- **Slop** (`slop`) — text a reader learns nothing from, in the lines the PR adds or
   rewrites. The test: delete the sentence, and if the page tells the reader
   just as much, it is slop.
   - Padding: an intro that restates the title, a closing "in summary" or "by

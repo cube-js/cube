@@ -27,8 +27,9 @@ names one. Their instructions and the report contract
 
 **3. Merge** what they return into one list of findings:
 
-- Track which reviewer each finding came from. Two reviewers reporting the same
-  root cause is one finding, at the higher severity, credited to both.
+- Track which reviewer and criterion each finding came from. Two reviewers
+  reporting the same root cause is one finding, at the higher severity,
+  credited to both.
 - Before keeping a **high** finding, read the code it cites. Drop one the code
   does not bear out, and say in the tracking comment that you did.
 - Keep each body as the reviewer wrote it, apart from what merging requires.
@@ -42,19 +43,23 @@ resolves them — it can't see that from the code at the thread's site.
 its `path:line`. Use the tracking comment for general observations and for
 findings that have no diff line to anchor on.
 
-End every finding, inline or in the tracking comment, with a last line naming
-the reviewer that found it — `general`, `security` or `docs`, both when two
-reported it:
+Start every finding, inline or in the tracking comment, with a label line
+naming the reviewer, the criterion it reported the finding under and the
+severity, then a blank line and the body:
 
-    <sub>Found by: security</sub>
+    **docs · slop · medium**
 
-The line is yours to add; reviewers don't write it, and it goes last so the
-comment still opens with the defect.
+    **general · performance · high**
+
+The reviewer is `general`, `security` or `docs`; the criterion is the slug from
+the reviewer's report, never one you make up. A finding two reviewers reported
+carries both pairs (`general · correctness + security · tenant-isolation · high`).
+The line is yours to add; reviewers don't write it.
 
 Every comment is in the Cube output style (`.claude/output-styles/cube.md`,
-selected for the CI review run): open with the defect itself, no preamble and no
-recap of what the diff does, and cite code as `path/to/file.ts:123`. A finding
-keeps whatever length it needs to be actionable — the concrete failing input,
+selected for the CI review run): after the label line, open with the defect
+itself, no preamble and no recap of what the diff does, and cite code as
+`path/to/file.ts:123`. A finding keeps whatever length it needs to be actionable — the concrete failing input,
 the full error output, the reason a security issue is exploitable.
 
 **Tracking comment formatting:**
@@ -74,8 +79,9 @@ inside a single collapsed `<details>` block. The completed checklist is just
 stale progress signal at that point; it belongs behind the spoiler alongside the
 rest of the review. Only a short one-line headline with the verdict and issue
 counts (e.g. "1 high, 2 medium, 5 low") stays visible outside the spoiler — the
-reader expands when they want details. Inside it, say which reviewers ran and
-how many findings each returned, and name any reviewer skipped by routing.
+reader expands when they want details. Inside it, give a table of findings
+per reviewer and criterion with their severities, say which reviewers returned
+none, and name any reviewer skipped by routing.
 
 Leave a blank line after `<summary>` and before `</details>`, otherwise GitHub
 won't render the markdown inside (tables and lists especially).

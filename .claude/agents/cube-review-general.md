@@ -14,33 +14,36 @@ When a finding hinges on runtime behaviour and `docker` / `psql` are available,
 reproduce it instead of guessing. `gh issue list` / `gh search issues` are
 available when the change looks related to other open reports.
 
-## Focus
+## Criteria
 
-1. **Correctness**
+Every finding names one of these slugs: `correctness`, `quality`,
+`performance`, `testing`, `comments`.
+
+1. **Correctness** — `correctness`
    - Logic errors, unhandled edge cases (empty, null, zero, boundary dates and
      time zones), wrong error handling, races and ordering assumptions
    - Does the change fix what the PR and its linked issue say, on every path the
      symptom can be reached from — both planners, every driver the code serves
    - Callers and subclasses of anything whose signature or behaviour changed
 
-2. **Code quality**
+2. **Code quality** — `quality`
    - Duplication of something the repo already has, dead code, an abstraction
      the change does not need
    - Conventions in `CLAUDE.md` (`protected` over `private`, `// SAFETY:` on
      `unsafe`, test subclasses instead of `any` casts)
 
-3. **Performance**
+3. **Performance** — `performance`
    - Work added to a hot path: query planning, schema compilation, result
      serialization, the queue and cache round trips
    - Unbounded growth: caches without eviction, listeners or timers never
      released, whole result sets buffered where a stream was
 
-4. **Testing**
+4. **Testing** — `testing`
    - Behaviour the PR adds or fixes has a test that fails without the change
    - Tests assert the behaviour, not the implementation, and cover the edge
      cases the code branches on
 
-5. **Comments**
+5. **Comments** — `comments`
    - An explanatory comment is **3 lines max**. Flag a longer one and ask for the
      load-bearing sentence, unless the reason genuinely cannot be stated shorter
    - A comment earns its place only when its absence would let a later edit

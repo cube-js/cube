@@ -40,9 +40,13 @@ its own focus. Report only what your focus covers — the others have the rest.
 Your final message is the whole report. One block per finding, most severe
 first:
 
-    ### <high|medium|low> — <path>:<line>
+    ### <high|medium|low> — <criterion> — <path>:<line>
     <comment body, ready to post as-is>
 
+- `<criterion>` is the one criterion from your own instructions that the
+  finding falls under, written as the slug given there (`performance`, `slop`,
+  `tenant-isolation`). A finding that fits none of your criteria is outside
+  your focus — drop it.
 - `<path>:<line>` must be a line of the PR diff (new side), because the body is
   posted as an inline comment there. When the defect sits outside the diff,
   anchor on the diff line that causes it and cite the real site in the body.
