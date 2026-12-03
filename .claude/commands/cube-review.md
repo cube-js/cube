@@ -45,17 +45,17 @@ its `path:line`. Use the tracking comment for general observations and for
 findings that have no diff line to anchor on.
 
 Start every finding, inline or in the tracking comment, with a label line
-naming the reviewer, the criterion it reported the finding under and the
-severity, then a blank line and the body:
+naming the reviewer in square brackets, the criterion it reported the finding
+under and the severity, then a blank line and the body:
 
-    **docs · slop · medium**
+    **[docs] slop · medium**
 
-    **general · performance · high**
+    **[general] performance · high**
 
-The reviewer is `general`, `security` or `docs`; the criterion is the slug from
-the reviewer's report, never one you make up. A finding two reviewers reported
-carries both pairs (`general · correctness + security · tenant-isolation · high`).
-The line is yours to add; reviewers don't write it.
+Reviewer and criterion come from the heading of the reviewer's report, never
+from you. A finding two reviewers reported carries both pairs
+(`[general] correctness + [security] tenant-isolation · high`). The line is
+yours to add; reviewers write it only in their report headings.
 
 Every comment is in the Cube output style (`.claude/output-styles/cube.md`,
 selected for the CI review run): after the label line, open with the defect
