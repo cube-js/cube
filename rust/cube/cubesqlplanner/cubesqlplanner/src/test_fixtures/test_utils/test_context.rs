@@ -636,6 +636,21 @@ impl TestContext {
     }
 
     #[allow(dead_code)]
+    pub fn build_sql_and_params_from_options(
+        &self,
+        options: Rc<dyn BaseQueryOptions>,
+    ) -> Result<(String, Vec<FilterValue>), CubeError> {
+        let ctx = self.for_options(options.as_ref())?;
+        let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
+        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
+        let (raw_sql, usages) = planner.plan()?;
+
+        let is_external = !usages.is_empty() && usages.iter().all(|u| u.pre_aggregation.external());
+        let templates = ctx.query_tools.plan_sql_templates(is_external)?;
+        ctx.query_tools.build_sql_and_params(&raw_sql, &templates)
+    }
+
+    #[allow(dead_code)]
     pub fn build_sql_from_options(
         &self,
         options: Rc<dyn BaseQueryOptions>,
