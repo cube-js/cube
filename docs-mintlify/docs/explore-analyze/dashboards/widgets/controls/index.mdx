@@ -1,0 +1,100 @@
+---
+title: Controls
+description: Let dashboard viewers filter the data, change the time granularity, swap the field a chart is built on, switch several controls at once, or add controls of their own.
+---
+
+You can add controls to a dashboard so viewers change what they see without leaving it.
+Use them to turn one dashboard into many views: one per region, period, breakdown or scenario.
+
+You add controls in the [dashboard builder][ref-workbooks], from the **Controls** menu in the toolbar.
+Cube applies each control to every chart built on the same semantic view as the control's field.
+To apply it to charts on other views, see [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls/mapping).
+
+## Pick the control for the job
+
+| You want viewers to | Use |
+| --- | --- |
+| Narrow the data to a region, a status or a date range | [Filter](#filter) |
+| See the charts by day, week, month or fiscal year | [Time granularity switcher](#time-granularity-switcher) |
+| Swap a chart's breakdown or measure, such as **Status** for **City** | [Field switcher](#field-switcher) |
+| Switch several controls at once with one pick, such as **Retail** or **Wholesale** | [Parent](#parent) |
+| Add the filters and switchers they need themselves | [Dynamic controls](#dynamic-controls) |
+
+You can also choose what each control opens on, for everyone or per viewer.
+See [Default values](/docs/explore-analyze/dashboards/widgets/controls/defaults).
+
+### Filter {#filter}
+
+Use a filter to narrow every chart on its semantic view to the values a viewer picks.
+You can filter by a dimension, keep the top N members by a measure, or fill a workbook SQL parameter.
+See [Filters](/docs/explore-analyze/dashboards/widgets/controls/filters).
+
+### Time granularity switcher {#time-granularity-switcher}
+
+Use a time granularity switcher to let viewers group the charts on a time dimension by day, week, month or another granularity.
+See [Time granularity and field switchers](/docs/explore-analyze/dashboards/widgets/controls/switchers#time-granularity-switcher).
+
+### Field switcher {#field-switcher}
+
+Use a field switcher to let viewers replace the dimension or measure a chart is built on.
+See [Time granularity and field switchers](/docs/explore-analyze/dashboards/widgets/controls/switchers#field-switcher).
+
+### Parent {#parent}
+
+Use a parent control to give viewers one dropdown of presets, where each preset sets several other controls at once.
+See [Parent controls and presets](/docs/explore-analyze/dashboards/widgets/controls/parent-controls).
+
+### Dynamic controls {#dynamic-controls}
+
+Use the Dynamic controls widget to let viewers add their own filters and switchers on the published dashboard.
+You choose which control types and fields they can add.
+See [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls).
+
+## Fix or hide a control's value {#visibility}
+
+Set **Visibility** in a control's settings to decide what viewers can do with it on the published dashboard.
+You set it the same way on every control type.
+
+| Visibility | What viewers get |
+| --- | --- |
+| **Visible** (default) | They see the control and can change its value. |
+| **Hidden** | They don't see the control, but its value still applies to the charts. |
+| **Disabled** | They see the control and its value, but can't change it. |
+
+Use **Hidden** to scope a dashboard to a fixed value, such as the current quarter, without showing a control.
+To give viewers one dropdown instead of a row of controls, hide the controls a parent control sets.
+Presets of a [parent control](#parent) still set a **Disabled** control: the setting stops viewers, not presets.
+You still see **Hidden** controls in the dashboard builder, so you can edit them.
+
+## Clear or reset a control {#clearing-and-resetting}
+
+You and viewers can undo a pick from the control itself:
+
+- **Clear** (✕) stops the control from applying. Its charts go back to unfiltered data, or to the granularity they were built with.
+- **Reset to default** (↩) returns the control to its value in the published dashboard.
+
+Field switchers can't be cleared, because a chart always needs a field.
+When you clear a [parent control](#parent), the controls it set keep their current values.
+
+On a published dashboard, clearing or resetting changes only your own view.
+After you clear a control, it stays cleared when you reload the page. After you reset it, reloading opens it on its default.
+
+In the dashboard builder, both actions change the draft.
+**Clear** removes the control's saved default, and viewers see that once you publish.
+**Reset to default** discards your unsaved change to the control.
+
+## Share the view you're looking at {#sharing-the-current-selection}
+
+To share what you see on a published dashboard, copy the page URL or click **Copy link** in the dashboard header.
+Cube writes the values you picked into the URL, so the recipient opens the dashboard with the same filters, granularities and fields.
+
+Your defaults aren't in the link, so recipients get their own defaults for everything you didn't pick.
+You can also write these URL parameters by hand, for example in an embedded dashboard.
+See [URL parameters](/docs/explore-analyze/dashboards/widgets/controls/reference#url-parameters) for the format.
+
+## Known limitations
+
+- Values of **Hidden** controls can appear in a download. The [print version][ref-print-version] states every applied control value under the dashboard title, including values from a viewer's [user attribute](/docs/explore-analyze/dashboards/widgets/controls/defaults#user-attribute-default). To keep hidden values out of a file, download it with the **Snapshot** layout.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-print-version]: /docs/explore-analyze/dashboards#print-version

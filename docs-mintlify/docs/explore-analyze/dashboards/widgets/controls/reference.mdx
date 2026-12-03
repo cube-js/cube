@@ -1,0 +1,169 @@
+---
+title: Controls reference
+description: Filter conditions by dimension type, date presets, user attribute matching, and the URL parameters that open a dashboard with given control values.
+---
+
+Use this page to look up the conditions, values and URL parameters dashboard controls accept.
+To set controls up, start at [Controls](/docs/explore-analyze/dashboards/widgets/controls).
+
+## Operators by dimension type {#operators-by-dimension-type}
+
+| Dimension type | Conditions |
+|---|---|
+| **String** | `is`, `is not`, `contains`, `not contains`, `starts with`, `not starts with`, `ends with`, `not ends with`, [`top`, `bottom`](/docs/explore-analyze/dashboards/widgets/controls/filters#top-n-and-bottom-n), `is null`, `is not null`, `is empty`, `is not empty` |
+| **Number** | `is`, `is not`, `greater than`, `greater than or equal`, `less than`, `less than or equal`, [`top`, `bottom`](/docs/explore-analyze/dashboards/widgets/controls/filters#top-n-and-bottom-n), `is null`, `is not null` |
+| **Boolean** | `is`, set with the `is true` and `is false` picker |
+| **Time** | `is`, `is not`, `in the month`, `not in the month`, `in the quarter`, `not in the quarter`, `in the year`, `not in the year`, `after`, `after or on`, `before`, `before or on`, `between`, `is null`, `is not null` |
+
+## Values per filter {#values-per-filter}
+
+| Filter | Values |
+|---|---|
+| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values** on `is` |
+| **Number** on `is` or `is not` | Several |
+| **Number** comparisons | One |
+| **Time**, any condition with a value | One, or two bounds for `between`. `is` and `is not` take several only through a [URL parameter](#url-parameters). |
+| **Boolean** | One |
+| Substring conditions, such as `contains` | One |
+| `top`, `bottom` | One: the number of members to keep |
+| `is null`, `is not null`, `is empty`, `is not empty` | None |
+
+## Date presets {#date-presets}
+
+| Condition | **Presets** | **Relative** |
+|---|---|---|
+| `between` | **Today**, **Yesterday**, **Past 7 days**, **Past 30 days**, **Month to date**, **Last month**, **Past 3 months**, **Year to date**, **Past 12 months** | **Last**, **This** and **Next** of a unit (**Yesterday**, **Today** and **Tomorrow** for days), **Past N**, **Last N whole** (not for days), **Next N** |
+| `after`, `after or on`, `before`, `before or on` | **Now**, **Today**, **Yesterday**, **7 days ago**, **30 days ago**, **Start of this month**, **Start of last month**, **3 months ago**, **Start of this year**, **1 year ago** | Moments, such as **Start of 3 months ago** or **2 weeks from now** |
+| `is`, `is not` | **Today**, **Yesterday**, **Tomorrow**, **7 days ago**, **30 days ago**, **1 year ago** | *N* days, weeks, months or years ago or from now |
+
+You get **Up to now** and **From now** only on `between`.
+On **Fixed**, you pick a start and an end date for `between`, and one date for the other conditions.
+
+## User attribute values {#user-attribute-values}
+
+| Attribute type | Filter | Time granularity switcher, field switcher, parent control |
+|---|---|---|
+| **String**, **Number** | One value | Matched as one name or label |
+| **String array**, **Number array** | One value per entry; empty entries are dropped | The first entry that matches wins |
+
+## URL parameters {#url-parameters}
+
+When viewers pick values on a published dashboard, Cube writes them into the URL.
+You can also write these parameters yourself to open a dashboard, or an [embedded dashboard][ref-embed-url-filters], with given values.
+
+| Control | Parameter | Example |
+|---|---|---|
+| Filter | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders.status={"value":"shipped"}` |
+| Filter that fills a SQL parameter | `p_<parameter>=<value>` | `p_min_orders=100` |
+| Time granularity switcher | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders.created_at=week` |
+| Field switcher | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders.status=users_city` |
+| Control a viewer added in the Dynamic controls widget | `dc_<key>=<JSON>`, next to its type's parameter | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders.status"}}` |
+
+Use the internal names of semantic views and members, not their titles: a view titled `Orders` is usually `orders`.
+In `ms_`, write a measure as the selected member when the switcher's **Field type** is **Measure**.
+
+Write granularities in lowercase, and use only the switcher's [allowed granularities](/docs/explore-analyze/dashboards/widgets/controls/switchers#allowed-granularities).
+Write a custom granularity by its name in the data model, such as `tg_orders.created_at=fiscal_year`.
+
+Cube ignores a parameter that no control can apply.
+For example, it ignores a granularity the switcher doesn't allow, or a field the field switcher doesn't offer.
+
+### Filter JSON {#filter-json}
+
+In a filter's JSON, you give a `value` and, optionally, a `type` that names the condition.
+Without a `type`, Cube applies the value under the filter's own condition.
+So `{"value":"shipped"}` gives `is shipped` on an `is` filter, and `contains shipped` on a `contains` filter.
+
+| Condition | `type` |
+|---|---|
+| `is`, `is not` | `equals`, `not_equals` |
+| `greater than`, `greater than or equal`; on time, `after`, `after or on` | `greater_than`, `greater_than_or_equal` |
+| `less than`, `less than or equal`; on time, `before`, `before or on` | `less_than`, `less_than_or_equal` |
+| `between` | `between` |
+| `in the month`, `in the quarter`, `in the year` and their `not` forms | `in_month`, `in_quarter`, `in_year`, `not_in_month`, `not_in_quarter`, `not_in_year` |
+| `contains`, `starts with`, `ends with` and their `not` forms | `contains`, `starts_with`, `ends_with`, `not_contains`, `not_starts_with`, `not_ends_with` |
+| `is null`, `is not null`, `is empty`, `is not empty` | `is_null`, `is_not_null`, `is_empty`, `is_not_empty`, with no `value` |
+
+How to write values:
+
+- **Booleans:** give the string `"true"` or `"false"`, as in `f_orders.is_paid={"value":"true"}`. Both are `equals`.
+- **Several values:** on `is` and `is not`, give a list of alternatives, as in `{"value":["shipped","processing"]}`.
+- **Relative dates:** on a time dimension, you can use the [relative date values][ref-relative-date-values] that `default_ui_filters` accept. Cube resolves them each time the charts run. For example, `{"type":"between","value":["start of 1 month ago","this month"]}` always gives last month.
+- **Ranges:** give `between` a list of two bounds. Both are inclusive. Set `"startInclusive": false` or `"endInclusive": false` to exclude one. If a relative range ends at a period start, Cube already excludes the end.
+- **Case:** on a substring condition, set `"caseSensitive": true` to match case with `LIKE` instead of `ILIKE`. You can set this only in a link.
+
+### SQL parameter values {#sql-parameter-values}
+
+Name a `p_` parameter after the SQL parameter, and give it plain text, not JSON.
+Write the value in the parameter's [type][ref-sql-parameter-types]: text, a number, `true` or `false`, or a date such as `2026-01-31`.
+For a date and time, write `2026-01-31 08:30`. For a date, you can also write a relative value such as `7 days ago`.
+For a filter that fills a range, write one parameter per end, as in `p_start_date=2026-01-01&p_end_date=2026-01-31`.
+Cube applies a `p_` parameter only to a parameter that a filter fills.
+
+### Clear a control through a link {#clear-through-a-link}
+
+To open a filter cleared, give it an empty `value` and no `type`, as in `f_orders.status={"value":[]}`.
+To open a time granularity switcher cleared, leave the granularity empty, as in `tg_orders.created_at=`.
+Cube doesn't fill the control's default back in.
+
+If you write a `type` with an empty `value`, the filter opens on that condition with no value, and without its default.
+For conditions with no value, such as `is_null`, Cube applies the condition as usual.
+
+### What a link carries {#what-a-link-carries}
+
+When viewers share a link, Cube writes only the values they picked:
+
+- **Defaults stay out of the link.** Saved defaults, default granularities, values from the data and values from user attributes aren't written. Recipients get their own, and your links remain correct when you change a default.
+- **Presets travel as their controls' values.** If the viewer picked a preset by hand, Cube writes what it set and cleared. Cube doesn't write the parent control, so the recipient's parent opens on their own default preset.
+- **Clears travel, resets don't.** For a clear, Cube writes the clear form above. For a reset, Cube drops the parameter, so recipients open the control on their own default.
+- **Link values win at load.** They beat the recipient's parent presets, user attributes and defaults.
+- **Only published dashboards write links.** In the dashboard builder, changing a control doesn't change the URL. Cube applies link values on every dashboard, including embedded ones.
+
+Cube also ignores an `f_` parameter when every filter on its field is **Disabled**.
+For a **Disabled** switcher, Cube still applies its `tg_` or `ms_` value.
+
+### Several filters on one field {#several-filters-on-one-field}
+
+You can put several filters on one field, such as two `Status` filters on `is` and one on `contains`.
+Cube writes them to one `f_` parameter, so on a published dashboard they change together:
+
+- **When a viewer picks or clears a value,** Cube changes every enabled filter on the field with the same condition. Filters with another condition, and **Disabled** filters, retain their values.
+- **When a link has a `type`,** Cube applies it to the enabled filters with that condition. If none match, Cube uses the first enabled filter on the field.
+- **When a link has no `type`,** Cube applies it to every enabled filter, each under its own condition.
+- **When a viewer resets one filter,** every filter that shared the value returns to its own default.
+
+If a viewer clears one filter while another has a value, Cube writes the clear with its condition, as in `{"type":"equals","value":[]}`.
+These rules also apply to values from the [`cube:action:set-filter`][ref-action-set-filter] action and from the [Dashboard Agent][ref-dashboard-agent].
+In the dashboard builder, each filter changes on its own, and an `f_` parameter applies to the first filter on the field.
+
+### Controls added by viewers {#dynamic-controls-parameter}
+
+For each control a viewer adds in the Dynamic controls widget, Cube writes a `dc_` parameter with its settings, next to the parameter of its type.
+After `dc_` comes a short id. In the JSON, give a `type`, `FILTER`, `TIME_GRAIN` or `FIELD`, and the settings under `config`:
+
+| Type | `config` keys |
+|---|---|
+| Every type | `dimension` (the `<semantic_view>.<member>` it's on), `title` |
+| `FILTER` | `filterType`, `isMultipleSelectionAllowed` |
+| `TIME_GRAIN` | `allowedGrains` |
+| `FIELD` | `memberKind`, `options`, `optionGrains` |
+
+Cube drops any other key, so you can't set an added control's visibility or default in a link.
+Cube adds the control only where the widget allows that type on that field, and where no placed control of that type exists.
+
+On a published dashboard, if an `f_` parameter names a field with no filter, Cube tries to place the value.
+It uses a filter on the same cube dimension in another semantic view, or adds a filter in the Dynamic controls widget.
+If neither works, viewers see "Unable to filter by" and the field's title.
+For a field with no control, Cube ignores `tg_` and `ms_` parameters.
+
+## Known limitations
+
+- Lists in `value` work only on `is` and `is not`. On a substring condition, Cube joins the list into one term with commas, so `{"type":"contains","value":["ship","proc"]}` matches `%ship,proc%`. On other conditions, a list stops the filter's query from running. Use one value, or several filters.
+- On a field with several filters, Cube doesn't record clearing a `top` or `bottom` filter, or a filter on a condition with no value. After a reload, the filter opens on its published value. Clear it again after the reload.
+- If no filter with a link's condition can take its value, viewers see "Unable to filter by". This happens even when another filter on the field could take it. Set `type` to the condition of a filter that can.
+
+[ref-embed-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
+[ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
+[ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
+[ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent

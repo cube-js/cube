@@ -1,0 +1,175 @@
+---
+title: Time granularity and field switchers
+description: Let dashboard viewers re-bucket charts by day, week, month or fiscal period, or swap the dimension or measure a chart is built on.
+---
+
+You can add switchers to let viewers change how the charts are built, rather than which rows they show.
+Use a time granularity switcher to let viewers see your charts by day, week or month.
+Use a field switcher to let them swap your chart's breakdown or measure.
+
+## Time granularity switcher {#time-granularity-switcher}
+
+With a time granularity switcher, viewers pick the [granularity][ref-granularities] of every chart that groups by the switcher's time dimension.
+For example, they can switch your revenue chart from daily to weekly.
+
+{/* TODO: video — custom time granularities on dashboards */}
+
+<Steps>
+  <Step title="Add the control">
+    In the [dashboard builder][ref-workbooks], open the **Controls** menu and choose **Time granularity**.
+  </Step>
+  <Step title="Pick the time dimension">
+    Open the switcher's settings and pick a semantic view and a time dimension.
+  </Step>
+  <Step title="Choose the granularities">
+    Check the granularities viewers can pick. Custom ones from the data model, such as a fiscal year, start unchecked. Then click **Save**.
+  </Step>
+</Steps>
+
+### Choose the granularities viewers get {#allowed-granularities}
+
+In the switcher's settings, check the granularities viewers can pick, including custom ones such as a fiscal year.
+By default, you allow **Day**, **Week**, **Month**, **Quarter** and **Year**.
+
+On a `TIMESTAMP` or `DATETIME` column, you can also allow **Second**, **Minute** and **Hour**.
+You can't allow them on a `DATE` column, because it has no time of day.
+
+You see the [custom granularities][ref-custom-granularities] the data model defines on the dimension in the same list.
+They start unchecked, so check the ones you want viewers to get.
+Viewers see a custom granularity by its title, such as **Fiscal Year**, in the switcher and in chart headers, axes and downloads.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-allowed-granularities-light.png"
+    alt="Allowed granularities list in the time granularity switcher's settings, with Fiscal Year listed first and checked, Second, Minute and Hour unchecked, and Day through Year checked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-allowed-granularities-dark.png"
+    alt="Allowed granularities list in the time granularity switcher's settings, with Fiscal Year listed first and checked, Second, Minute and Hour unchecked, and Day through Year checked"
+  />
+</Frame>
+
+To choose the granularity the switcher opens on, see [Default values](/docs/explore-analyze/dashboards/widgets/controls/defaults#default-granularity).
+
+### Use it with period comparisons {#time-granularity-period-comparisons}
+
+When a viewer switches granularity, charts with a [period comparison][ref-period-comparison] still compare periods.
+Cube saves the comparison as a relative period, such as **Previous period**, so it means the same thing at every granularity.
+For example, after a viewer switches a monthly chart to week, **Previous period** compares each week with the one before.
+
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week-light.png"
+    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week-dark.png"
+    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
+  />
+</Frame>
+
+## Field switcher {#field-switcher}
+
+Add a field switcher to let viewers replace the dimension or measure your charts are built on.
+For example, a viewer can switch a chart's breakdown from **Status** to **City**, or its measure from **Order count** to **Total revenue**.
+With one dashboard, you then cover questions that would otherwise need a chart each.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/fisPxGRXSFI"
+  title="Field switching control in Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Choose what it switches {#choosing-what-it-switches}
+
+<Steps>
+  <Step title="Add the control">
+    In the [dashboard builder][ref-workbooks], open the **Controls** menu, choose **Field switcher**, and click **Configure field switcher**.
+  </Step>
+  <Step title="Pick the field type">
+    Set **Field type** to **Dimension** or **Measure**.
+  </Step>
+  <Step title="Pick the field to replace">
+    In **Dimension to replace** or **Measure to replace**, pick the field your charts are built on now.
+  </Step>
+  <Step title="Pick the alternatives">
+    In **Alternatives**, pick the fields viewers can switch to, then click **Save**.
+  </Step>
+</Steps>
+
+You pick alternatives from the switcher's own semantic view, of the same kind as the field they replace.
+You don't need to add the replaced field: viewers can always switch back to it.
+For a dimension switcher, you can also pick the view's [workbook calculated dimensions][ref-calculated-fields], except time ones.
+With such an alternative, Cube applies the switcher only to charts on its own view.
+
+When a viewer switches the field, Cube carries over the chart's formatting, sorting, pivots and conditional formatting.
+If your chart has a [period comparison][ref-period-comparison], Cube compares the new field too.
+
+To choose the field the switcher opens on, see [Default values](/docs/explore-analyze/dashboards/widgets/controls/defaults#field-switcher-default-option).
+
+### Set a granularity for each time field {#default-granularity-per-option}
+
+When you allow time dimensions in a dimension switcher, you can give each one its own granularity.
+For example, a viewer switching from **Created at** to **Completed at** should see monthly buckets, not the chart's daily ones.
+Set it under **Default granularity per option**. With **Inherit from the chart**, the default, Cube uses the chart's granularity.
+
+If a viewer picks a granularity in a time granularity switcher on that dimension, their pick wins.
+
+## Troubleshooting
+
+### A chart keeps showing the original field {#when-a-chart-cant-take-the-switch}
+
+Cube switches a field only when it can apply the switch to your whole chart.
+Otherwise, you see the chart's original field and a notice that the field switcher couldn't be applied.
+Usually, Cube can't read the chart's query as semantic members, for example hand-written SQL or a query with `JOIN` or `UNION`.
+Cube still switches the rest of your dashboard.
+To remove the notice, turn the switcher off for that chart in [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls/mapping).
+
+If a chart doesn't use the replaced field, Cube leaves it unchanged, with no notice.
+
+If only the period comparison can't switch, Cube switches the chart and hides the comparison, with a notice.
+
+### A granularity is greyed out {#granularities-no-longer-defined}
+
+Cube never removes a granularity from a switcher, even after the data model stops defining it.
+You and viewers then see it greyed out under its name, such as **Fiscal_year**, and can't pick it.
+To remove it, uncheck it in the switcher's settings and click **Save**.
+
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-granularities-no-longer-defined-light.png"
+    alt="Time granularity switcher's dropdown on a published dashboard, with Fiscal_year greyed out above Month, Quarter and Year, and the line This time granularity is no longer defined in the data model under it"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-granularities-no-longer-defined-dark.png"
+    alt="Time granularity switcher's dropdown on a published dashboard, with Fiscal_year greyed out above Month, Quarter and Year, and the line This time granularity is no longer defined in the data model under it"
+  />
+</Frame>
+
+### A calculated alternative became a time field
+
+If you change a workbook dimension's type to Time, you see a warning on field switchers that use it.
+Save each one to remove that alternative. If it was the default option, the switcher then opens on the field it replaces.
+
+## Known limitations
+
+- Some comparisons have no meaning at some granularities, such as **Same period previous quarter** at week. Custom and sub-day granularities, such as **Hour**, have none. Their columns stay empty, and the chart names a granularity that fills them. Switch to that granularity.
+- If a switcher's default granularity is no longer in the data model, its charts show a data source error instead of data. Pick another default granularity.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-granularities]: /docs/data-modeling/dimensions
+[ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field

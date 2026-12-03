@@ -77,7 +77,7 @@ URL parameters:
 | Filter | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders_transactions.users_country={"value":"USA"}` |
 | Time granularity switcher | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders_transactions.created_at=week` |
 | Field switcher | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders_transactions.status=users_city` |
-| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
+| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
 | Tabs container | `tab_<widget_id>=<tab_id>` | `tab_tabs_container_widget_1737045120000=tab_1737045187000` |
 
 The semantic view and member must match the internal names (not display titles)
@@ -86,7 +86,7 @@ which is a measure rather than a dimension when the field switcher's **Field
 Type** is **Measure**. For filters, a value without a `type` applies under the
 filter's own condition.
 Granularities are lowercase and must be one of the switcher's [allowed
-granularities](/docs/explore-analyze/dashboards/widgets/controls#allowed-granularities) —
+granularities](/docs/explore-analyze/dashboards/widgets/controls/switchers#allowed-granularities) —
 `day`, `week`, `month`, `quarter`, `year`, plus `second`, `minute`, and `hour`
 for time dimensions that expose them. A custom granularity is written by its
 name in the data model, such as `fiscal_year`, not by its title.
@@ -114,13 +114,13 @@ the dashboard. A `tg_` or `ms_` with no such control is ignored, and so is an
 `f_` in the dashboard builder. On a published dashboard an `f_` with no filter
 for its member goes to a filter on the same cube dimension in another view, or
 to a filter the [Dynamic
-controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls)
+controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls)
 widget allows; when neither takes it, the dashboard drops it and shows "Unable
 to filter by" and the field's title, as for a
 [drill-through](/docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values).
 A granularity outside the switcher's allowed list is ignored, as is a member
 the field switcher doesn't offer — its
-[**Alternatives**](/docs/explore-analyze/dashboards/widgets/controls#field-switcher),
+[**Alternatives**](/docs/explore-analyze/dashboards/widgets/controls/switchers#field-switcher),
 plus the member it replaces. An `f_` is also ignored when every filter for its
 member has its
 [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) set
@@ -133,7 +133,7 @@ that condition, and one without a `type` applies to every enabled filter, each
 under its own condition. When no enabled filter has the link's condition, the
 value goes to the first enabled filter. In the dashboard builder, an `f_`
 applies to the first filter for its member alone. See [Several filters on one
-field](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field).
+field](/docs/explore-analyze/dashboards/widgets/controls/reference#several-filters-on-one-field).
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 is the exception: it has no controls, so it ignores `tg_`, `ms_`, `dc_` and
@@ -143,25 +143,25 @@ but a report on a view without that dimension still fails to load, as with any
 other filter. To remove a filter from an app, leave its `f_` out.
 
 A `dc_` parameter adds a control to the dashboard's [Dynamic
-controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls)
+controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls)
 widget, as a viewer does with the widget's add button, and that control then
 takes the `f_`, `tg_` or `ms_` for its field like a placed one. It is read on a
 published dashboard only, embedded or not, and only for a control type and
-field the widget allows; its JSON is described in [Controls → Sharing the current
-selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection).
+field the widget allows; its JSON is described in [Controls reference → Controls added by
+viewers](/docs/explore-analyze/dashboards/widgets/controls/reference#dynamic-controls-parameter).
 Viewers of an embedded dashboard can add controls to the widget themselves too.
 
 An empty value clears a control instead of setting it: `f_` with an empty
 `value` and no `type` (`{"value":[]}`), or an empty `tg_`
 (`tg_orders_transactions.created_at=`), opens that control cleared, and its
-default does not fill it back in. See [Controls → Sharing the current
-selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection).
+default does not fill it back in. See [Controls reference → Clear a control
+through a link](/docs/explore-analyze/dashboards/widgets/controls/reference#clear-through-a-link).
 
 The reverse direction is published-only: when a viewer changes a control — or
 switches a tab — the new value is written back into the dashboard's own URL, so
 the state a link carries and the state a viewer reaches by clicking are the same
-format. See [Controls → Sharing the current
-selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection).
+format. See [Controls reference → URL
+parameters](/docs/explore-analyze/dashboards/widgets/controls/reference#url-parameters).
 
 ## Allow chart and dashboard export {#allow-csv-export}
 
@@ -350,7 +350,7 @@ These parameters apply to the dashboard header only. Setting
 disappears regardless of their values. `showDashboardEditButton` can only
 hide the Edit action; it can never show one to a viewer who lacks edit
 permission. In Creator Mode, `showDashboardEditButton=false` also hides the
-[Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls)
+[Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls#promoting-added-controls)
 widget's **Promote to dashboard** button, which shows only to viewers Edit is
 available to.
 

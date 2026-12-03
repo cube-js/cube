@@ -1,0 +1,111 @@
+---
+title: Dynamic controls
+description: Let dashboard viewers add their own filters, time granularity switchers and field switchers on a published dashboard, and keep the useful ones for everyone.
+---
+
+You can add a Dynamic controls widget to let viewers add their own filters, time granularity switchers and field switchers on a published dashboard.
+Use it to answer viewers' follow-up questions without placing a control for every field yourself.
+You choose which control types and fields viewers can add. Each viewer's controls apply to their own view only.
+
+{/* TODO: video — dynamic controls: adding controls on a published dashboard and promoting them */}
+
+## Set up the widget {#setting-up-dynamic-controls}
+
+<Steps>
+  <Step title="Add the widget">
+    In the [dashboard builder][ref-workbooks], open the **Controls** menu and click **Dynamic controls**. Cube adds the widget across the full width of the dashboard.
+  </Step>
+  <Step title="Allow control types">
+    In the widget's settings, check **Filter**, **Time granularity** or **Field switcher**.
+  </Step>
+  <Step title="Choose the fields">
+    Under each type you checked, uncheck the fields viewers shouldn't get. By default, you allow every field.
+  </Step>
+  <Step title="Publish">
+    Click **Save**, then [publish][ref-publishing] the dashboard. Viewers can add controls once it's published.
+  </Step>
+</Steps>
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-light.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-dark.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+</Frame>
+
+You can add one Dynamic controls widget per dashboard.
+You can drag it to another spot, but not into a stack, a grid or a tabs container.
+
+To let a [drill-through][ref-drill-through] pass filters to a target dashboard, you can allow them from the chart's drill-through settings.
+Cube then adds the widget to the target dashboard if needed. It publishes that change at once, so the drill-through works right away.
+
+## Add a control on the published dashboard {#adding-a-dynamic-control}
+
+On the published dashboard, viewers click **Add control** in the widget and pick a control type.
+They then configure the control as you would in the builder, and click **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-light.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-dark.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
+</Frame>
+
+Viewers can pick only the fields you allowed.
+Cube leaves out fields that already have a control of that type, and fields that [member-level security][ref-member-level-security] hides from the viewer.
+Viewers can't set a control's visibility, default value or facet sources.
+
+Cube applies an added control like a control you place.
+For example, an added filter narrows every chart on its semantic view.
+To remove it, the viewer hovers it and chooses **Delete control** in its ⚙ menu.
+
+## Keep a viewer's controls on the dashboard {#promoting-added-controls}
+
+If you can edit the dashboard's [workbook][ref-workbooks], click **Promote to dashboard** in the widget, then publish the draft.
+The controls you added on the published dashboard become controls of the dashboard for everyone.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-promote-light.png"
+    alt="Dynamic controls widget on a published dashboard with an added Status filter and Time granularity switcher, the Add control button and the Promote to dashboard button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-promote-dark.png"
+    alt="Dynamic controls widget on a published dashboard with an added Status filter and Time granularity switcher, the Add control button and the Promote to dashboard button"
+  />
+</Frame>
+
+When you click **Promote to dashboard**, Cube adds your own added controls to the dashboard's draft and opens the dashboard builder:
+
+- **Their values become defaults.** Filters open on the values you set, and switchers on the granularity or field you picked.
+- **They land right below the Dynamic controls widget.**
+- **Your other draft changes remain.** If a field already has a control of that type in the draft, Cube leaves the draft's control and tells you.
+- **Only added controls move.** Your own parent controls and cross-filters stay off the draft.
+
+Promoting publishes nothing. Other viewers see the controls once you [publish][ref-publishing] the draft.
+You can also ask the [Dashboard Agent][ref-dashboard-agent] to promote them, for example *"Promote the controls I added to the dashboard"*.
+
+## Where added controls apply {#where-added-controls-apply}
+
+Cube stores a viewer's added controls in the page URL only, so they survive a reload and travel in a shared link.
+They also reach a dashboard delivery or alert you create from that page, and downloads. The dashboard's plain link opens without them.
+To keep them for everyone, [promote them](#promoting-added-controls) and publish, or [duplicate the dashboard][ref-duplicate-added-controls] with them.
+
+Added controls also apply in:
+
+- **Downloads.** In a PNG or PDF with **Control values** on **Current**, you see them with their values.
+- **Edit in workbook.** A chart's [**Edit in workbook**][ref-charts] carries an added filter into the workbook.
+- **Dashboard deliveries.** A [delivery or alert][ref-schedule-added-controls] you create from the page lists them under **Control values**, set to their values on the page, and adds them again in every run.
+- **Dashboard Agent.** Ask it to filter by a field with no control, and it adds one to the widget if you allowed that field.
+- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), viewers who can edit the workbook can promote controls. They can't when the embed sets `showDashboardEditButton=false`, or when you share the dashboard from the main workspace.
+
+## Known limitations
+
+- To keep viewers to a fixed set of fields, leave at least one field of each type unchecked. While every field is checked, new data model fields become available to viewers automatically.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
+[ref-drill-through]: /docs/explore-analyze/dashboards/drill-through#adding-a-drill-through
+[ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-schedule-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
