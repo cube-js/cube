@@ -331,8 +331,9 @@ paths:
                               `-32600` when Cube refuses the credential or what it carries, such
                               as an API key used with the deployment-scoped URL, an API key that
                               doesn't belong to an admin, an API key limited to specific
-                              deployments or endpoints used with `internalId`, a Cube token without the `chat` scope, or a
-                              `sessionSettings.securityContext` over 64 KB. `-32603` for the rest.
+                              deployments or endpoints used with `internalId`, a Cube token without the `chat` scope, a
+                              `sessionSettings.securityContext` over 64 KB, or, with a Cube token, an
+                              `activeBranchName` that is unknown or not being served. `-32603` for the rest.
                             type: integer
                           message:
                             type: string
@@ -629,7 +630,9 @@ components:
           description: >-
             Shared branch of the deployment whose data model and agent rules the agent uses. Its
             [staging environment](/admin/deployment/environments#staging-environments) must be
-            available. Uses production if omitted.
+            available. Uses production if omitted. With a Cube token, a branch that is unknown or
+            not being served fails the request with `-32600`; see
+            [Query a branch](/reference/embed-apis/chat-api#query-a-branch).
           type: string
         chatId:
           description: >-
