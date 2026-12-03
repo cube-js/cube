@@ -314,9 +314,11 @@ The port of the Cube Store deployment.
 
 ## `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`
 
-The [database schema name](/reference/configuration/config#cube_store_pre_aggregations_schema)
-for the pre-aggregation tables stored in Cube Store. Tables Cube builds in the data
-source keep using [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema).
+The
+[database schema name](/reference/configuration/config#cube_store_pre_aggregations_schema)
+for the pre-aggregation tables stored in Cube Store. Tables Cube builds in the
+data source keep using
+[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema).
 
 | Possible Values | Default in Development                  | Default in Production                   |
 | --------------- | --------------------------------------- | --------------------------------------- |
@@ -324,7 +326,8 @@ source keep using [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_sc
 
 Cube refuses to start when this variable is set and the
 [`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema)
-configuration option is a function, as one schema would hold all tenants' tables. Use the
+configuration option is a function, as one schema would hold all tenants'
+tables. Use the
 [`cube_store_pre_aggregations_schema`](/reference/configuration/config#cube_store_pre_aggregations_schema)
 option instead.
 

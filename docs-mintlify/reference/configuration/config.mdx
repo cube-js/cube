@@ -842,24 +842,27 @@ module.exports = {
 Database schema name for the pre-aggregation tables stored in Cube Store
 (pre-aggregations with `external` set to `true`, the default for rollups).
 
-By default, Cube Store uses the [`pre_aggregations_schema`][self-pre-aggregations-schema].
-Set this option to use a different schema in Cube Store. The tables Cube builds in the
-data source, such as the temporary tables that external pre-aggregations are exported
-from and pre-aggregations not stored in Cube Store, keep using `pre_aggregations_schema`.
+By default, Cube Store uses the
+[`pre_aggregations_schema`][self-pre-aggregations-schema]. Set this option to
+use a different schema in Cube Store. The tables Cube builds in the data source,
+such as the temporary tables that external pre-aggregations are exported from
+and pre-aggregations not stored in Cube Store, keep using
+`pre_aggregations_schema`.
 
-Either a string or a function can be passed, like for `pre_aggregations_schema`, and it
-is also called once per [`app_id`][self-opts-ctx-to-appid].
+Either a string or a function can be passed, like for `pre_aggregations_schema`,
+and it is also called once per [`app_id`][self-opts-ctx-to-appid].
 
-This configuration option can also be set using the [`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema)
+This configuration option can also be set using the
+[`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`][ref-env-cubestore-preagg-schema]
 environment variable.
 
 <Warning>
 
-In a multitenant deployment, this option, not `pre_aggregations_schema`, is what
-separates tenants' tables in Cube Store. If `pre_aggregations_schema` is a function
-of the security context, pass a function here as well: Cube refuses to start with a
-string, such as the one the environment variable sets, because it would put the
-external pre-aggregations of all tenants in one schema.
+When this option is set, it, not `pre_aggregations_schema`, separates tenants'
+tables in Cube Store. If `pre_aggregations_schema` is a function of the security
+context, either leave this option unset or pass a function as well: Cube refuses
+to start with a string, such as the one the environment variable sets, because
+it would put the external pre-aggregations of all tenants in one schema.
 
 </Warning>
 
@@ -1788,3 +1791,4 @@ module.exports = {
 [ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
 [ref-environments]: /admin/deployment/environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
+[ref-env-cubestore-preagg-schema]: /reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema

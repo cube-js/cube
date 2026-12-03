@@ -1,4 +1,10 @@
-import { PreAggregationDescription, PreAggregations, QueryOrchestrator } from '../../src';
+import { PreAggregationDescription, QueryOrchestrator } from '../../src';
+
+class TestQueryOrchestrator extends QueryOrchestrator {
+  public getPreAggregations() {
+    return this.preAggregations;
+  }
+}
 
 // Version entries are listed in the schema the compiler resolved for each pre-aggregation's
 // tables: with `cubeStorePreAggregationsSchema` set, an external one's differs from the
@@ -8,15 +14,20 @@ describe('QueryOrchestrator.getPreAggregationVersionEntries', () => {
     preAggregations: { preAggregation: { preAggregation: Record<string, unknown> }, partitions: Partial<PreAggregationDescription>[] }[],
   ) => {
     const listedIn: { dataSource: string, preAggregationsSchema: string }[] = [];
-    const orchestrator = Object.create(QueryOrchestrator.prototype);
-    orchestrator.preAggregations = {
-      getVersionEntries: async (descriptions: { dataSource: string, preAggregationsSchema: string }[]) => {
-        listedIn.push(...descriptions.map(({ dataSource, preAggregationsSchema }) => ({ dataSource, preAggregationsSchema })));
-        return descriptions.map((): unknown[] => []);
+    const orchestrator = new TestQueryOrchestrator(
+      'VERSION_ENTRIES_TEST',
+      () => {
+        throw new Error('No query reaches the data source');
       },
-    } as Partial<PreAggregations>;
+      () => undefined,
+      { cacheAndQueueDriver: 'memory' },
+    );
+    jest.spyOn(orchestrator.getPreAggregations(), 'getVersionEntries').mockImplementation(async (descriptions) => {
+      listedIn.push(...descriptions.map(({ dataSource, preAggregationsSchema }) => ({ dataSource, preAggregationsSchema })));
+      return descriptions.map((): [] => []);
+    });
 
-    await (orchestrator as QueryOrchestrator).getPreAggregationVersionEntries(
+    await orchestrator.getPreAggregationVersionEntries(
       preAggregations as Parameters<QueryOrchestrator['getPreAggregationVersionEntries']>[0],
       'src_pre_aggs',
       'request-id',
