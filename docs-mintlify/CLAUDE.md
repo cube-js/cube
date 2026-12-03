@@ -294,13 +294,15 @@ the purpose from the code.
 
 ### Page types
 
-Each page is one type. Don't mix them.
+Each page is one type. Don't mix them, with one exception: a guide may end
+with reference tables for the options it covers (for example, a permissions
+table on a roles page). Those tables don't count toward the guide's budget.
 
 | Type | Answers | Budget |
 | --- | --- | --- |
 | Guide | How do I get this done? | About 1,500 words of prose. Split by task beyond that. |
 | Concept | How does this work, and why? | About 1,500 words. |
-| Reference | What are all the options, values and defaults? | None. |
+| Reference | What are all the options, values and defaults? | None. One short entry per item, such as an error code: what it means and what to do. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
 
 ### Rules
@@ -310,10 +312,12 @@ Each page is one type. Don't mix them.
    security-related events across all deployments. You can use it to keep a
    record of activity for compliance." The frontmatter `description` names the
    job too.
-2. **The reader is the subject.** Write "you…" or "Cube…". Screens, cards,
-   dialogs and fields don't read, ask, say, hold, take or remember anything.
-   ❌ "The card reads *Last check: not run yet*." ✅ "You can see when the alert
-   last ran on its card."
+2. **The reader is the subject.** In instructions, write "you…" or "Cube…".
+   "You" is the person doing the page's task. Name other people by their role
+   ("viewers"). A sentence that defines a thing can start with it ("The base
+   role decides…"). But screens, cards, dialogs and fields don't read, ask,
+   say, hold, take or remember anything. ❌ "The card reads *Last check: not
+   run yet*." ✅ "You can see when the alert last ran on its card."
 3. **Head guide sections with tasks**, in the reader's words: "Open a filter
    on the latest value", not "Defaults resolved from the data".
 4. **Mention a UI element only with its outcome.** If you describe a chart,
@@ -323,13 +327,18 @@ Each page is one type. Don't mix them.
    tooltips, counters or disabled states. Quote UI text only when the reader
    must find that exact text.
 6. **Give the main path and the best way.** When there's more than one way,
-   document the best one. Document an edge case only if it changes what the
-   reader does or pays, and put it in a *Troubleshooting* section or in *Known
-   limitations*. Leave out every other edge case, even one you verified.
+   document the best one. An edge case is behavior a reader meets only in an
+   unusual combination of settings. What an option or permission covers is
+   not an edge case: it belongs with the option. Document an edge case only if
+   it changes what the reader does or pays, and put it in a *Troubleshooting*
+   section or in *Known limitations*. Leave out every other edge case, even
+   one you verified.
 7. **Bugs are not behavior.** Don't write accidental behavior (a cut-off after
    N items, the Nth value instead of the last, a stale value for N seconds) as
    a rule. If readers must know about it, list it under *Known limitations*
-   (below).
+   (below). Behavior that is intended but surprising stays on the main path,
+   with its reason (rule 8). Use a `<Warning>` only where the main path risks
+   losing data, access or money.
 8. **Explain surprising behavior with a reason, not more branches:** "This is
    consistent with how column-level security works in SQL databases."
 9. **One idea per sentence.** Allow at most one condition per sentence. Keep
@@ -338,7 +347,8 @@ Each page is one type. Don't mix them.
 10. **Keep verbs as verbs.** Write "clearing the filter", not "a clear", and
     "after you reload", not "a reload".
 11. **Format UI labels in bold and code in backticks**, and nothing else for
-    either. Otherwise, use bold only for the takeaway of a paragraph.
+    either. Otherwise, use bold only for the takeaway of a paragraph or as the
+    lead-in of a list item.
 12. **Show one realistic example, and say what to conclude from it:** "So,
     increase the minimum auto-scaling limit to 6 API instances." One good
     example beats three near-identical ones.
@@ -347,14 +357,16 @@ Each page is one type. Don't mix them.
 14. **Name no internals:** class or controller names, internal libraries and
     services, feature-flag names, release dates.
 15. **Say it once.** Don't repeat a point in a callout, and don't explain what
-    a code sample already shows.
+    a code sample already shows. The preview callout is the one exception (see
+    [Preview features](#preview-features)).
 
 ### Known limitations
 
 A limitation that readers must work around goes in a `## Known limitations`
 section. It is the last section of the page, so readers know where to look.
 Write each limitation as a list item that gives the limitation and the
-workaround. Link the GitHub issue when there is one:
+workaround, if there is one. Don't invent a workaround. Link the GitHub issue
+when there is one:
 
 ```mdx
 ## Known limitations
@@ -396,7 +408,8 @@ changed lines. The section is what the reader sees.
 1. **Read it as a reader.** Before reading the page, write two or three
    questions a reader would bring to it ("How do I make a dashboard open on
    last month?"). Then read only the page. If you can't answer a question from
-   the first lines of a section, raise it.
+   the first lines of a section, raise it. Prerequisites (*Before you start*)
+   may come first.
 2. **Check it against the rules in [Writing](#writing).** The most common
    failures are:
    - a page or section that never says what it is for (rule 1);
