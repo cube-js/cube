@@ -74,7 +74,8 @@ impl SymbolPath {
     }
 
     // With join path instances on, a reference naming two or more cubes walks
-    // their joins as if each had an alias; a single cube name keeps the cube.
+    // their joins as if each had an alias; a single cube name keeps the cube,
+    // and so does a path with a hop that isn't a direct join.
     fn resolve(
         cubes: &ModelCubes,
         current_cube: Option<&CubeId>,
@@ -83,7 +84,11 @@ impl SymbolPath {
     ) -> Result<Self, CubeError> {
         let result = Self::resolve_parts(cubes, current_cube, joined, parts, vec![], false)?;
         if cubes.join_path_instances() && result.named_cubes_count(parts) >= 2 {
-            return Self::resolve_parts(cubes, current_cube, joined, parts, vec![], true);
+            if let Ok(instance) =
+                Self::resolve_parts(cubes, current_cube, joined, parts, vec![], true)
+            {
+                return Ok(instance);
+            }
         }
         Ok(result)
     }
@@ -592,6 +597,19 @@ mod tests {
         }
         let result = SymbolPath::parse(&cubes, "products.name").unwrap();
         assert_eq!(result.cube_id(), &CubeId::cube("products"));
+    }
+
+    #[test]
+    fn test_join_path_instances_keep_a_path_with_an_indirect_hop() {
+        let cubes = aliases_model(true);
+        let result = SymbolPath::parse(&cubes, "orders.products.departments.name").unwrap();
+        assert_eq!(result.cube_id(), &CubeId::cube("departments"));
+
+        let orders = CubeId::cube("orders");
+        let result =
+            SymbolPath::parse_parts(&cubes, Some(&orders), &parts("products.departments.name"))
+                .unwrap();
+        assert_eq!(result.cube_id(), &CubeId::cube("departments"));
     }
 
     #[test]

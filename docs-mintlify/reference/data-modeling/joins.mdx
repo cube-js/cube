@@ -838,9 +838,9 @@ With Tesseract, you can instead set
 [`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] to `true`.
 Then a reference in member `sql` or a view's `join_path` that names two or more
 cubes, such as `{a.b.c.name}` or `{b.c.name}` inside `a`, joins a copy of the cube
-for that path, as if each join along it had an alias. Each cube in such a
-reference must be joined directly to the one before it. A reference that names a
-single cube, such as `{c.name}`, still means the cube itself. A pre-aggregation
+for that path, as if each join along it had an alias. A reference that names a
+single cube, such as `{c.name}`, still means the cube itself, and so does a
+reference in which a cube is not joined directly to the one before it. A pre-aggregation
 serves members of such a copy only when it names them by the same path, e.g.,
 `b.c.name` in a pre-aggregation of `a`.
 

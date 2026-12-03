@@ -2209,7 +2209,7 @@ instead.
 ## `CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`
 
 If `true`, a reference in member `sql` or a view's `join_path` that names two or
-more cubes, such as `{a.b.c.name}`, joins its own copy of the last cube for that path, as if
+more cubes, such as `{a.b.c.name}`, joins its own copy of each cube after the first along that path, as if
 each join along the path had an [`alias`][ref-join-alias]. A query that reaches one
 cube through two paths then joins it twice. A reference that names a single cube
 is not affected. Turning it on changes the SQL of such queries and of
