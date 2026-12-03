@@ -640,7 +640,7 @@ Saving the parent's settings fills in the **first** preset's tab: every row ther
 
 The fill leaves out a control another parent already drives. Its row there [displays **Keep as-is**](#several-parents-on-one-control), so saving a second parent without touching that row leaves the control with the parents that drove it.
 
-Click the indicator to open that control's own settings, at its **Driven by parent** section.
+Click the indicator to open that control's own settings, at its **Driven by parent** section. Hovering the indicator, or moving keyboard focus onto it, outlines the parent controls that drive the control.
 
 ### Driven by parent
 
@@ -1013,6 +1013,30 @@ This section applies to filters, time granularity switchers and field switchers.
 When a control is added to a dashboard, it's automatically wired up to every [chart][ref-charts] built on the same semantic view as the control's member. Charts built on other semantic views are left alone, so a dashboard can mix scoped and unscoped charts by default. Filters and time granularity switchers always target a dimension; a [field switcher](#field-switcher) targets a dimension or a measure depending on its **Field type**, and scopes on whichever it is set to. You can override this default per chart from its [Controls mapping](#controls-mapping) — disable the control for that chart, or remap it onto a different member. A filter that [fills a parameter](#parameter-filters) is wired up differently: it reaches every chart whose SQL uses the parameter.
 
 Adding a chart built on a different semantic view is the case where this needs attention. If at least one control has a [mapping suggestion](#controls-mapping) on the new chart's view, a prompt appears with **Review…**, which opens the chart's [Controls mapping](#controls-mapping) with the suggestions pre-selected, and **Dismiss**, which leaves the mappings as they are. If no control has a suggestion, no prompt appears, and you map controls to the chart by hand.
+
+### Which charts a control applies to {#which-charts-a-control-applies-to}
+
+A filter, time granularity switcher or field switcher shows a mapping icon in its header, after its title. Hover the icon, or move keyboard focus onto it, and after a moment every chart the control applies to is outlined; move away and the outlines go. Its tooltip counts those charts: *Applies to 2 of 3 charts.*, *Applies to all charts.* or, with the icon crossed out, *Applies to no charts.* It reads the same relationship each chart's [Controls mapping](#controls-mapping) sets, from the control's side, so a chart the icon outlines is a chart whose controls icon counts the control.
+
+A control applies to a chart when it changes what that chart shows:
+
+- A [filter](#filter) applies to every chart it's mapped to and not turned off for. A filter that [fills a parameter](#parameter-filters) applies to every chart whose SQL uses the parameter.
+- A [time granularity switcher](#time-granularity-switcher) applies to a chart whose query holds a time dimension it re-buckets: the dimension it's remapped to on that chart; otherwise, on a chart of its own semantic view, its own dimension or any time dimension the chart groups by a granularity. A table by status or city isn't counted.
+- A [field switcher](#field-switcher) applies to a chart whose query holds the member it replaces.
+- A chart on an [advanced query](#advanced-queries) counts only the filters it can take.
+
+On a dashboard with [tabs](/docs/explore-analyze/dashboards/widgets/layout#tabs), the icon counts and outlines only the charts on the tab you're on, and its tooltip says so, as in *Applies to 1 of 2 charts on this tab.* While the tab holds no chart, the controls show no icon.
+
+On a published dashboard, the icon appears while you hover the control or focus it, and it only informs: clicking it does nothing, and on a touch screen a tap on it outlines nothing. In the [dashboard builder][ref-workbooks], the icon is always shown, in the warning color when the control applies to some of the charts or none of them. Its tooltip adds *Click to configure.*, and clicking or tapping it opens the control's settings, where [**Applies to charts**](#applies-to-charts) lists the charts. In the builder the reverse works too: hovering a chart's controls icon, or focusing it, outlines the controls that apply to the chart.
+
+#### Applies to charts {#applies-to-charts}
+
+The settings of a filter, including one that fills a parameter, a time granularity switcher or a field switcher have an **Applies to charts** section, right below [**Driven by parent**](#driven-by-parent) where the control has it. It lists every chart on the dashboard the control applies to, whichever tab the chart is on: a chart on another tab reads as its name and the tab's, as in *Orders by city · Cities*. It reads **None** when the control applies to no chart, and doesn't appear while the dashboard has no charts. Each chart's row has two buttons:
+
+- **Unmap from** *chart name* turns the control off for that chart, wherever the chart sits on the dashboard, as turning it off in the chart's [Controls mapping](#controls-mapping) does. The row goes at once, but nothing is stored until you **Save** the control's settings, and **Cancel** discards the unmap.
+- **Controls mapping:** *chart name* opens that chart's Controls mapping. It closes the control's settings without saving them, so any change you made there, such as a new title, is discarded.
+
+To bring a chart back, or to map the control onto another member for it, open the chart's Controls mapping.
 
 ### Incompatible controls
 
