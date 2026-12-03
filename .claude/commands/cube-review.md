@@ -11,8 +11,9 @@ You orchestrate the review; three reviewer subagents do the reading. Do not
 review the diff yourself first — a reviewer handed your hypothesis returns it
 confirmed, and the diff read twice is the most expensive part of a round.
 
-**1. Route.** List the changed files with `gh pr view <N> --json files` and pick
-the reviewers:
+**1. Route.** List the changed files with `gh pr diff <N> --name-only` and pick
+the reviewers. `gh pr view --json files` stops at 100 files, alphabetically, so
+it shows a large PR as docs-only. If the listing fails, run all three.
 
 | Reviewer | Focus | Runs when |
 |---|---|---|
