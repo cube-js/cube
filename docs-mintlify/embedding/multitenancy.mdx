@@ -295,9 +295,11 @@ results, and pre-aggregation tables.
 
 To isolate those resources per tenant as well, add
 [`pre_aggregations_schema`][ref-config-preagg-schema] for per-tenant
-pre-aggregation tables and [`context_to_orchestrator_id`][ref-config-ctx-to-orch-id]
-for per-tenant connections, queues, and results cache, as shown in the sections
-below.
+pre-aggregation tables (and, if you set it,
+[`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema]
+for their tables in Cube Store) and
+[`context_to_orchestrator_id`][ref-config-ctx-to-orch-id] for per-tenant
+connections, queues, and results cache, as shown in the sections below.
 
 </Warning>
 
@@ -439,6 +441,7 @@ input.
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
 [ref-config-repofactory]: /reference/configuration/config#repository_factory
 [ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-config-cubestore-preagg-schema]: /reference/configuration/config#cube_store_pre_aggregations_schema
 [ref-config-ctx-to-appid]: /reference/configuration/config#context_to_app_id
 [ref-config-ctx-to-orch-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources

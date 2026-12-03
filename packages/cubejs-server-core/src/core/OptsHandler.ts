@@ -423,6 +423,7 @@ export class OptsHandler {
       compilerCacheSize: getEnv('compilerCacheSize'),
       maxCompiledMembers: getEnv('maxCompiledMembers'),
       preAggregationsSchema,
+      cubeStorePreAggregationsSchema: getEnv('cubeStorePreAggregationsSchema'),
       schemaPath: getEnv('schemaPath'),
       scheduledRefreshTimer: getEnv('refreshWorkerMode'),
       sqlCache: true,
@@ -440,6 +441,21 @@ export class OptsHandler {
       },
       fastReload: getEnv('fastReload'),
     };
+
+    // A string names one Cube Store schema for every app id: per-tenant pre-aggregation
+    // schemas would then put all tenants' external pre-aggregations in it under the same
+    // table names, so tenants would read, and drop, each other's tables
+    if (
+      typeof options.preAggregationsSchema === 'function' &&
+      typeof options.cubeStorePreAggregationsSchema === 'string'
+    ) {
+      throw new Error(
+        'preAggregationsSchema is a function, so cubeStorePreAggregationsSchema must be one too: ' +
+        'a string, as CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA sets, would put the external ' +
+        'pre-aggregations of every tenant in one Cube Store schema. ' +
+        'Derive it from the context as well, or unset it to use preAggregationsSchema.'
+      );
+    }
 
     if (
       typeof options.scheduledRefreshTimer === 'number' &&

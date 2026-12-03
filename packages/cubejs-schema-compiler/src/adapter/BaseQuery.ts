@@ -151,6 +151,8 @@ export type BaseQueryOptions = {
   preAggregationQuery?: boolean;
   preAggregationId?: string | null;
   preAggregationsSchema?: string;
+  /** Schema of the tables of external pre-aggregations; unset means `preAggregationsSchema` */
+  cubeStorePreAggregationsSchema?: string;
   disableExternalPreAggregations?: boolean;
   useOriginalSqlPreAggregationsInPreAggregation?: boolean;
   historyQueries?: any[];
@@ -298,6 +300,8 @@ export class BaseQuery {
   public cubeAliasPrefix!: any;
 
   public preAggregationsSchemaOption!: any;
+
+  public cubeStorePreAggregationsSchemaOption: string | undefined;
 
   public externalQueryClass!: any;
 
@@ -454,6 +458,7 @@ export class BaseQuery {
       offset: this.options.offset,
       rowLimit: this.options.rowLimit,
       preAggregationsSchema: this.options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: this.options.cubeStorePreAggregationsSchema,
       className: this.constructor.name,
       externalClassName: this.options.externalQueryClass?.name,
       preAggregationQuery: this.options.preAggregationQuery,
@@ -541,6 +546,7 @@ export class BaseQuery {
 
     this.cubeAliasPrefix = this.options.cubeAliasPrefix;
     this.preAggregationsSchemaOption = this.options.preAggregationsSchema ?? DEFAULT_PREAGGREGATIONS_SCHEMA;
+    this.cubeStorePreAggregationsSchemaOption = this.options.cubeStorePreAggregationsSchema || undefined;
     this.externalQueryClass = this.options.externalQueryClass;
 
     // Set the default order only when options.order is not provided at all
@@ -4560,6 +4566,7 @@ export class BaseQuery {
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
       contextSymbols: this.contextSymbols,
       preAggregationsSchema: this.preAggregationsSchemaOption,
+      cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchemaOption,
       cubeLatticeCache: this.options.cubeLatticeCache,
       historyQueries: this.options.historyQueries,
       externalQueryClass: this.options.externalQueryClass,
@@ -4678,11 +4685,59 @@ export class BaseQuery {
 
   public preAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean) {
     const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
-    return `${skipSchema ? '' : this.preAggregationSchema() && `${this.preAggregationSchema()}.`}${tblName}`;
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchemaFor(cube, preAggregationName);
+    return `${schema ? `${schema}.` : ''}${tblName}`;
   }
 
+  /**
+   * The name a pre-aggregation's tables have in the data source. It differs from
+   * `preAggregationTableName` only for an external one with `cubeStorePreAggregationsSchema`
+   * set: its temp tables are built in the pre-aggregations schema, not the Cube Store one.
+   */
+  protected sourcePreAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean): string {
+    const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchema();
+    return `${schema ? `${schema}.` : ''}${tblName}`;
+  }
+
+  /**
+   * Schema of the tables built in the data source. External pre-aggregations land in
+   * `preAggregationSchemaFor()`, which differs when `cubeStorePreAggregationsSchema` is set.
+   */
   public preAggregationSchema() {
     return this.preAggregationsSchemaOption;
+  }
+
+  public cubeStorePreAggregationSchema(): string | undefined {
+    return this.cubeStorePreAggregationsSchemaOption;
+  }
+
+  /**
+   * Schema the table of `cube`'s pre-aggregation lives in. `preAggregationName` is its
+   * name or its `sqlAlias`, as table names are built from either.
+   */
+  public preAggregationSchemaFor(cube: string, preAggregationName: string): string {
+    const cubeStoreSchema = this.cubeStorePreAggregationSchema();
+    if (cubeStoreSchema && this.isExternalPreAggregation(cube, preAggregationName)) {
+      return cubeStoreSchema;
+    }
+    return this.preAggregationSchema();
+  }
+
+  protected isExternalPreAggregation(cube: string, preAggregationName: string): boolean {
+    if (!this.cubeEvaluator.cubeExists(cube)) {
+      return false;
+    }
+    const preAggregations = this.cubeEvaluator.preAggregationsForCube(cube);
+    const preAggregation = preAggregations[preAggregationName] ||
+      Object.values(preAggregations).find(p => p.sqlAlias === preAggregationName);
+    return !!preAggregation?.external;
   }
 
   public preAggregationLoadSql(cube: string, preAggregation: EvaluatedPreAggregationDefinition, tableName: string) {

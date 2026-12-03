@@ -195,8 +195,10 @@ export class MysqlQuery extends BaseQuery {
 
   public preAggregationTableName(cube: string, preAggregationName: string, skipSchema: boolean): string {
     const name = super.preAggregationTableName(cube, preAggregationName, skipSchema);
-    if (name.length > 64) {
-      throw new UserError(`MySQL can not work with table names that longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${name}.`);
+    // The limit is the data source's, so it applies to the name there, whatever Cube Store's is
+    const sourceName = this.sourcePreAggregationTableName(cube, preAggregationName, skipSchema);
+    if (sourceName.length > 64) {
+      throw new UserError(`MySQL can not work with table names that longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${sourceName}.`);
     }
     return name;
   }

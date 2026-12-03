@@ -73,7 +73,9 @@ tenant as well:
 
 - [`pre_aggregations_schema`][self-pre-aggregations-schema] gives each tenant its
   own pre-aggregation tables. It is resolved per app id, so a schema name derived
-  from the security context requires `context_to_app_id` to be defined as well.
+  from the security context requires `context_to_app_id` to be defined as well. If
+  you set [`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema],
+  it must be per tenant too, since it names the tables in Cube Store.
 - [`context_to_orchestrator_id`][self-orchestrator-id] gives each tenant its own
   database connections, query queues, and query results cache.
 
@@ -386,9 +388,10 @@ requires their own Query Orchestrator.
 <Warning>
 
 Please remember to override
-[`pre_aggregations_schema`][self-pre-aggregations-schema] if you override
-`context_to_orchestrator_id`. Otherwise, you end up with table name clashes for
-your pre-aggregations.
+[`pre_aggregations_schema`][self-pre-aggregations-schema] (and
+[`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema], if
+you set it) if you override `context_to_orchestrator_id`. Otherwise, you end up with
+table name clashes for your pre-aggregations.
 
 </Warning>
 
@@ -829,6 +832,64 @@ module.exports = {
   preAggregationsSchema: ({ securityContext }) => {
     return `pre_aggregations_${securityContext.tenant_id}`
   }
+}
+```
+
+</CodeGroup>
+
+### `cube_store_pre_aggregations_schema`
+
+Database schema name for the pre-aggregation tables stored in Cube Store
+(pre-aggregations with `external` set to `true`, the default for rollups).
+
+By default, Cube Store uses the
+[`pre_aggregations_schema`][self-pre-aggregations-schema]. Set this option to
+use a different schema in Cube Store. The tables Cube builds in the data source,
+such as the temporary tables that external pre-aggregations are exported from
+and pre-aggregations not stored in Cube Store, keep using
+`pre_aggregations_schema`.
+
+Either a string or a function can be passed, like for `pre_aggregations_schema`,
+and it is also called once per [`app_id`][self-opts-ctx-to-appid].
+
+This configuration option can also be set using the
+[`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`][ref-env-cubestore-preagg-schema]
+environment variable.
+
+<Warning>
+
+When this option is set, it, not `pre_aggregations_schema`, separates tenants'
+tables in Cube Store. If `pre_aggregations_schema` is a function of the security
+context, either leave this option unset or pass a function as well: Cube refuses
+to start with a string, such as the one the environment variable sets, because
+it would put the external pre-aggregations of all tenants in one schema.
+
+</Warning>
+
+<Warning>
+
+Cube drops the tables it does not recognise in this schema, as it does in
+`pre_aggregations_schema`. Use a schema in Cube Store that nothing else writes
+to.
+
+Changing this option changes the names of the pre-aggregation tables in Cube
+Store, so all external pre-aggregations are rebuilt in the new schema.
+
+</Warning>
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.pre_aggregations_schema = 'cube_build'
+config.cube_store_pre_aggregations_schema = 'pre_aggregations'
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  preAggregationsSchema: 'cube_build',
+  cubeStorePreAggregationsSchema: 'pre_aggregations'
 }
 ```
 
@@ -1711,6 +1772,7 @@ module.exports = {
 [ref-schema-cube-ref-ctx-sec-ctx]: /reference/data-modeling/context-variables#security_context
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [self-pre-aggregations-schema]: #pre_aggregations_schema
+[self-cube-store-pre-aggregations-schema]: #cube_store_pre_aggregations_schema
 [self-opts-ctx-to-appid]: #context_to_app_id
 [ref-schema-ref-datasource]: /reference/data-modeling/cube#data_source
 [self-repofactory]: #repository_factory
@@ -1733,3 +1795,4 @@ module.exports = {
 [ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
 [ref-environments]: /admin/deployment/environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
+[ref-env-cubestore-preagg-schema]: /reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema

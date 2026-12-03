@@ -413,7 +413,9 @@ export class QueryOrchestrator {
         const { preAggregation } = p.preAggregation;
         const partition = p.partitions[0];
         preAggregation.dataSource = partition?.dataSource || 'default';
-        preAggregation.preAggregationsSchema = preAggregationsSchema;
+        // The compiler resolved the schema of its tables: Cube Store's, when it has one,
+        // for an external pre-aggregation
+        preAggregation.preAggregationsSchema = partition?.preAggregationsSchema || preAggregationsSchema;
         return preAggregation;
       }),
       requestId

@@ -1532,12 +1532,15 @@ class ApiGateway {
     const preaggs = await compiler.preAggregations();
     const preagg = preaggs.find(pa => pa.id === job.preagg);
     if (preagg) {
+      // The target names the schema of its table, which for an external pre-aggregation
+      // is Cube Store's. Table names have no dots, schema names may
+      const schemaEnd = job.target.lastIndexOf('.');
       const [, status]: [boolean, string] =
         await orchestrator.isPartitionExist(
           requestId,
           preagg.preAggregation.external,
           dataSource,
-          compiler.preAggregationsSchema,
+          schemaEnd > 0 ? job.target.substring(0, schemaEnd) : compiler.preAggregationsSchema,
           job.target,
           job.key,
           token,
