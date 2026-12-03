@@ -7,6 +7,12 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-03" description="v0.32.0" tags={["Added"]}>
+  ### Added
+
+  - `workbookId` on `StartDashboardExportInput` (`POST /api/v1/deployments/{deploymentId}/dashboard-exports`) exports a workbook's draft dashboard, unpublished changes included, rendered as the caller. Send it instead of `dashboardId` and `dashboardPublicId`; combining it with either, or with `renderAs`, answers `400`. Access is checked on that workbook, and a draft export that could not start for now answers `503`; submit it again.
+</Update>
+
 <Update label="2026-12-02" description="v0.31.0" tags={["Added"]}>
   ### Added
 
