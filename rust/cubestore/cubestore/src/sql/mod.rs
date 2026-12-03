@@ -7403,15 +7403,25 @@ LIMIT 10000"#,
 
     #[test]
     fn bulk_import_partitions_once() {
+        bulk_import_partitions_once_with("bulk_import_partitions_once", 1);
+    }
+
+    #[test]
+    fn bulk_import_partitions_once_with_parallel_shuffle_merge() {
+        bulk_import_partitions_once_with("bulk_import_partitions_once_parallel_merge", 3);
+    }
+
+    fn bulk_import_partitions_once_with(name: &str, merge_threads: usize) {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_stack_size(4 * 1024 * 1024)
             .build()
             .unwrap()
             .block_on(async {
-                Config::test("bulk_import_partitions_once")
+                Config::test(name)
                     .update_config(|mut config| {
                         config.bulk_import_partitioning = true;
+                        config.bulk_import_shuffle_merge_threads = merge_threads;
                         config.bulk_import_samples_per_chunk = 50;
                         config.partition_split_threshold = 100;
                         config.max_partition_split_threshold = 100;
@@ -7429,8 +7439,7 @@ LIMIT 10000"#,
                         // highest keys: the order that skews boundaries taken from early chunks.
                         let paths = (0..files_count)
                             .map(|f| {
-                                let path = env::temp_dir()
-                                    .join(format!("bulk-import-partitions-once-{}.csv", f));
+                                let path = env::temp_dir().join(format!("{}-{}.csv", name, f));
                                 let mut file = File::create(path.clone()).unwrap();
                                 file.write_all("id,value\n".as_bytes()).unwrap();
                                 let start = (files_count - 1 - f) * rows_per_file;

@@ -47,7 +47,8 @@ use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
 use compaction::{
-    cast_plan_to_schema, merge_chunks, merge_replay_handles, write_chunks_split_into_children,
+    cast_plan_to_schema, merge_chunks, merge_chunks_in_parallel, merge_replay_handles,
+    write_chunks_split_into_children,
 };
 use datafusion::arrow::array::{Array, ArrayRef, Int64Builder, StringBuilder, UInt64Array};
 use datafusion::arrow::error::ArrowError;
@@ -697,6 +698,11 @@ impl ChunkDataStore for ChunkStore {
         if group.is_empty() {
             return Ok(());
         }
+        let merge_threads = if is_bulk_import_table(table.get_row(), self.config.as_ref()) {
+            self.config.bulk_import_shuffle_merge_threads()
+        } else {
+            1
+        };
         self.merge_chunk_group_into_children(
             &partition,
             &index,
@@ -704,6 +710,7 @@ impl ChunkDataStore for ChunkStore {
             &children,
             &boundaries,
             &group,
+            merge_threads,
             data_loaded_size,
         )
         .await
@@ -1054,6 +1061,7 @@ impl ChunkStore {
                 &children,
                 &boundaries,
                 &group,
+                1,
                 data_loaded_size.clone(),
             )
             .await?;
@@ -1164,6 +1172,7 @@ impl ChunkStore {
         children: &[IdRow<Partition>],
         boundaries: &[Row],
         group: &[IdRow<Chunk>],
+        merge_threads: usize,
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
         if group.is_empty() {
@@ -1216,15 +1225,25 @@ impl ChunkStore {
         // ties on the full sort key, i.e. rows with identical (unique key, seq) that are
         // duplicates anyway. Dedup is group-local and re-applied at query/compaction time
         // over the child's chunks, so the final result matches the per-chunk path.
-        let records = merge_chunks(
-            key_size,
-            Arc::new(EmptyExec::new(schema.clone())),
-            chunk_inputs,
-            unique_key,
-            aggregate_columns,
-            task_context,
-        )
-        .await?;
+        let records = if merge_threads > 1 && !merge_collapses_rows {
+            merge_chunks_in_parallel(
+                key_size,
+                schema.clone(),
+                chunk_inputs,
+                merge_threads,
+                task_context,
+            )?
+        } else {
+            merge_chunks(
+                key_size,
+                Arc::new(EmptyExec::new(schema.clone())),
+                chunk_inputs,
+                unique_key,
+                aggregate_columns,
+                task_context,
+            )
+            .await?
+        };
 
         for child in children.iter() {
             self.check_node_disk_space(child).await?;
