@@ -1,3 +1,4 @@
+import fetch from 'node-fetch';
 import { StartedTestContainer } from 'testcontainers';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { afterAll, beforeAll, expect, jest } from '@jest/globals';
@@ -41,6 +42,7 @@ describe('Cube Store pre-aggregations schema', () => {
         CUBEJS_REFRESH_WORKER: 'false',
         CUBEJS_PRE_AGGREGATIONS_SCHEMA: SOURCE_SCHEMA,
         CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA: CUBE_STORE_SCHEMA,
+        CUBEJS_DEFAULT_API_SCOPES: 'graphql,meta,data,sql,jobs',
       },
       {
         schemaDir: 'cubestore-schema/schema',
@@ -129,6 +131,51 @@ describe('Cube Store pre-aggregations schema', () => {
     expect(usedTables(result)).toEqual([
       expect.stringMatching(new RegExp(`^${SOURCE_SCHEMA}\\.orders_in_source_count_in_source`)),
     ]);
+  });
+
+  test('a job finds the partition it built in the Cube Store schema', async () => {
+    const jobs = async (body: Record<string, unknown>): Promise<any> => {
+      for (;;) {
+        const response = await fetch(`${birdbox.configuration.apiUrl}/pre-aggregations/jobs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_API_TOKEN },
+          body: JSON.stringify(body),
+        });
+        const result = await response.json();
+
+        if (result?.error !== 'Continue wait') {
+          expect(response.status).toEqual(200);
+          return result;
+        }
+      }
+    };
+
+    const tokens: string[] = await jobs({
+      action: 'post',
+      selector: {
+        contexts: [{ securityContext: {} }],
+        timezones: ['UTC'],
+        preAggregations: ['Orders.byIdForJobs'],
+      },
+    });
+    expect(tokens).toHaveLength(1);
+
+    // A job looking for its table in the wrong schema never reports `done`
+    const deadline = Date.now() + 60 * 1000;
+    let job: { status: string, table: string };
+
+    for (;;) {
+      [job] = await jobs({ action: 'get', tokens });
+      if (job.status === 'done' || Date.now() > deadline) {
+        break;
+      }
+      expect(['scheduled', 'processing', 'missing_partition']).toContain(job.status);
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+
+    expect(job.status).toEqual('done');
+    expect(job.table).toMatch(new RegExp(`^${CUBE_STORE_SCHEMA}\\.orders_by_id_for_jobs_`));
+    expect(await cubeStoreTables(CUBE_STORE_SCHEMA)).toContain(job.table);
   });
 
   test('tables land in their own schemas, and temp tables are dropped', async () => {

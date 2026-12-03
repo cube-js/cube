@@ -73,7 +73,9 @@ tenant as well:
 
 - [`pre_aggregations_schema`][self-pre-aggregations-schema] gives each tenant its
   own pre-aggregation tables. It is resolved per app id, so a schema name derived
-  from the security context requires `context_to_app_id` to be defined as well.
+  from the security context requires `context_to_app_id` to be defined as well. If
+  you set [`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema],
+  it must be per tenant too, since it names the tables in Cube Store.
 - [`context_to_orchestrator_id`][self-orchestrator-id] gives each tenant its own
   database connections, query queues, and query results cache.
 
@@ -386,9 +388,10 @@ requires their own Query Orchestrator.
 <Warning>
 
 Please remember to override
-[`pre_aggregations_schema`][self-pre-aggregations-schema] if you override
-`context_to_orchestrator_id`. Otherwise, you end up with table name clashes for
-your pre-aggregations.
+[`pre_aggregations_schema`][self-pre-aggregations-schema] (and
+[`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema], if
+you set it) if you override `context_to_orchestrator_id`. Otherwise, you end up with
+table name clashes for your pre-aggregations.
 
 </Warning>
 
@@ -849,6 +852,16 @@ is also called once per [`app_id`][self-opts-ctx-to-appid].
 
 This configuration option can also be set using the [`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema)
 environment variable.
+
+<Warning>
+
+In a multitenant deployment, this option, not `pre_aggregations_schema`, is what
+separates tenants' tables in Cube Store. If `pre_aggregations_schema` is a function
+of the security context, pass a function here as well: Cube refuses to start with a
+string, such as the one the environment variable sets, because it would put the
+external pre-aggregations of all tenants in one schema.
+
+</Warning>
 
 <Warning>
 
@@ -1752,6 +1765,7 @@ module.exports = {
 [ref-schema-cube-ref-ctx-sec-ctx]: /reference/data-modeling/context-variables#security_context
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [self-pre-aggregations-schema]: #pre_aggregations_schema
+[self-cube-store-pre-aggregations-schema]: #cube_store_pre_aggregations_schema
 [self-opts-ctx-to-appid]: #context_to_app_id
 [ref-schema-ref-datasource]: /reference/data-modeling/cube#data_source
 [self-repofactory]: #repository_factory

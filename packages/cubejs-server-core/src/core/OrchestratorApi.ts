@@ -317,13 +317,11 @@ export class OrchestratorApi {
     context: RequestContext,
     preAggregations: Parameters<QueryOrchestrator['getPreAggregationVersionEntries']>[0],
     preAggregationsSchema: string,
-    cubeStorePreAggregationsSchema?: string,
   ): Promise<any> {
     return this.orchestrator.getPreAggregationVersionEntries(
       preAggregations,
       preAggregationsSchema,
-      context.requestId,
-      cubeStorePreAggregationsSchema,
+      context.requestId
     );
   }
 

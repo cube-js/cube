@@ -20,6 +20,14 @@ cube(`Orders`, {
         every: `1 hour`,
       },
     },
+    // Built only by the jobs API test, which checks a job finds its table in Cube Store
+    byIdForJobs: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.id],
+      refreshKey: {
+        every: `1 hour`,
+      },
+    },
     // Table names are built from the alias, which must resolve the schema too
     byIdAliased: {
       sqlAlias: `by_id_al`,
