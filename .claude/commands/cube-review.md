@@ -17,9 +17,14 @@ it shows a large PR as docs-only. If the listing fails, run all three.
 
 | Reviewer | Focus | Runs when |
 |---|---|---|
-| `cube-review-general` | correctness, code quality, performance, tests, comments | anything outside `docs-mintlify/` changed |
-| `cube-review-security` | injection, auth, tenant isolation, secrets, CI and dependencies | anything outside `docs-mintlify/` changed |
+| `cube-review-general` | correctness, code quality, performance, tests, comments | anything but docs content changed |
+| `cube-review-security` | injection, auth, tenant isolation, secrets, CI and dependencies | anything but docs content changed |
 | `cube-review-docs` | user-facing changes are documented; changed docs are accurate | always |
+
+Docs content is, under `docs-mintlify/` only: `*.mdx`, `*.md`, images,
+`docs.json` and `api-reference/*.yaml`. Everything else there is code —
+`package.json`, `yarn.lock`, `consent.js`, `style.css`, `scripts/` — and runs
+all three reviewers like any other path.
 
 **2. Launch** the picked reviewers in a single message, so they run in parallel.
 Give each only the repo, the PR number and the linked issue number if the PR
