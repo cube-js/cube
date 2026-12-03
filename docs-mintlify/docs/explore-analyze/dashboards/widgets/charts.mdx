@@ -133,7 +133,7 @@ Hover a row to highlight its path and dim the rest, or click it to keep the path
 
 When a [pre-aggregation][ref-pre-aggregations] served the query, it is listed in **Source tables** under **Cube Store**, or under the data source for a pre-aggregation stored in that data source. Lines to source tables that this run didn't read are dashed.
 
-- **Open in the data model** on a view or a cube opens its file in the data model: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with a data model permission, such as [**View data model**][ref-custom-roles-actions], get this button.
+- **Open in the data model** on a view or a cube opens its file in the data model: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
 - **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
 - Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Others see the number of tables instead.
 - A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
