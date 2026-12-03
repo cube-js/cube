@@ -1397,12 +1397,24 @@ impl ClusterImpl {
             if runs.is_empty() {
                 return Ok(());
             }
+            let merge_threads = self.config_obj.bulk_import_shuffle_merge_threads().max(1);
             let min_ranges = self
                 .config_obj
                 .bulk_import_shuffle_ranges()
-                .unwrap_or_else(|| self.config_obj.select_workers().len().div_ceil(2))
+                .unwrap_or_else(|| {
+                    self.config_obj
+                        .select_workers()
+                        .len()
+                        .div_ceil(2)
+                        .div_ceil(merge_threads)
+                })
                 .max(1);
-            let max_files = self.config_obj.repartition_merge_max_input_files().max(1);
+            // Each merge thread takes its own share of the inputs.
+            let max_files = self
+                .config_obj
+                .repartition_merge_max_input_files()
+                .max(1)
+                .saturating_mul(merge_threads);
             // Bounds the duration of one merge job, two partitions' worth of rows at most.
             let max_rows = self
                 .config_obj
