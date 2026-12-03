@@ -741,15 +741,26 @@ picks the values the dashboard's controls take in the file:
 - **Default**: every control takes the dashboard's published default, as if you
   had just opened it. None of your selections, added controls or cross-filters
   is in the file.
-- **Custom**: opens a **Custom values** card with one row per control, the same
-  rows a schedule lists under [Control values][ref-schedule-controls],
-  each starting on **Use default**. A row on **Use default** takes the
-  dashboard's published default, **Set to** takes the value you pick, and
-  **Clear** leaves the control unset. Your cross-filters are not part of a
-  download with custom values, and the card says so when the page has any.
-  While a row is on **Set to** with no value picked, **Download** is disabled
-  with the reason "Pick a value for every control set to a value". The ✕ on the
-  card goes back to **Current**.
+- **Custom**: opens a **Custom values** card with one row per control the file
+  opens on, each starting on **Use default**: the controls on the dashboard
+  itself, and those [placed in a tab][ref-controls-in-a-tab] the file opens. A
+  **Snapshot** opens the tabs you have open. A **Print version** opens each tabs
+  container's default tab, so it lists the same rows a schedule lists under
+  [Control values][ref-schedule-controls], and a control in any other tab
+  prints at its own default. A control in a tab has its row titled with the
+  tab's name in parentheses, such as **Status (Retail — EU)**. A row on **Use
+  default** takes the dashboard's published default, **Set to** takes the value
+  you pick, and **Clear** leaves the control unset. Your cross-filters are not
+  part of a download with custom values, and the card says so when the page has
+  any. While a row is on **Set to** with no value picked, **Download** is
+  disabled with the reason "Pick a value for every control set to a value". The
+  ✕ on the card goes back to **Current**.
+
+  Switching **Layout** lists the rows again. A value you set for a field that is
+  still listed stays where the newly listed control can take it: a filter with
+  the same operator, a granularity the switcher allows, or a field the switcher
+  offers. Anywhere else that row goes back to **Use default**, as does a field
+  that is listed again after a switch dropped it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-light.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
