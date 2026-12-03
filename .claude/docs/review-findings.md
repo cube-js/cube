@@ -56,9 +56,14 @@ first:
   finding falls under, written as the slug given there (`performance`, `slop`,
   `tenant-isolation`). A finding that fits none of your criteria is outside
   your focus — drop it.
-- `<path>:<line>` must be a line of the PR diff (new side), because the body is
+- `<path>:<line>` is a line of the PR diff (new side), because the body is
   posted as an inline comment there. When the defect sits outside the diff,
   anchor on the diff line that causes it and cite the real site in the body.
+- When no new-side diff line causes it — a PR that only deletes a page and
+  leaves a dangling link in a file it does not touch — give the real site and
+  append `(outside diff)`: `docs-mintlify/docs.json:412 (outside diff)`. The
+  orchestrator puts that finding in the tracking comment. Never make up an
+  anchor, and never drop a finding for lack of one.
 - The body opens with the defect itself — no preamble, no recap. Cite code as
   `path/to/file.ts:123` rather than pasting it. It keeps whatever length it
   needs to be actionable: the concrete failing input, the full error output,
@@ -76,4 +81,6 @@ found fine, no summary of the PR, no account of your steps. The orchestrator
 reads three of these per round, and every such line is context it pays for.
 The one exception is a `### Notes` block of at most three lines, for what
 changes what the orchestrator does — a check you could not run and why, or a
-finding you dropped as unconfirmed that a human should look at.
+finding you dropped as unconfirmed that a human should look at. It goes after
+the findings and before any extra section your own instructions require, so
+that section stays last.

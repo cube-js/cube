@@ -41,8 +41,9 @@ author comment` or `not applicable`, earlier docs threads are addressed and it
 resolves them — it can't see that from the code at the thread's site.
 
 **5. Post** every finding the threads step marked POST as an inline comment at
-its `path:line`. Use the tracking comment for general observations and for
-findings that have no diff line to anchor on.
+its `path:line`. A finding whose heading ends in `(outside diff)` has no diff
+line to anchor on: put it in the tracking comment, never on a line you pick
+for it. General observations go there too.
 
 Start every finding, inline or in the tracking comment, with a label line
 naming the reviewer in square brackets, the criterion it reported the finding
