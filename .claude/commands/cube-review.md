@@ -59,7 +59,15 @@ Perform a comprehensive code review with the following focus areas:
    - Skip changes users cannot notice: internal refactors, tests, CI, tooling,
      and bug fixes that bring behaviour in line with what the docs already say
 
-6. **Comments**
+6. **Docs prose**
+   - When the PR changes a `.mdx` page under `docs-mintlify/`, launch a subagent
+     with the changed pages and the *Reviewing docs* section of
+     `docs-mintlify/CLAUDE.md`. Give it nothing else from this review, so it reads
+     the pages as a reader would
+   - Post its findings inline, with the severity it gave them. Raise only findings
+     on sections the PR changed; text the PR didn't touch is not its author's to fix
+
+7. **Comments**
    - An explanatory comment is **3 lines max**. Flag a longer one and ask for the
      load-bearing sentence, unless the reason genuinely cannot be stated shorter
    - A comment earns its place only when its absence would let a later edit
