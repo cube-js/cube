@@ -131,7 +131,9 @@ switcher set to **Disabled** still takes its `tg_` or `ms_`. When a member has
 more than one filter, an `f_` with a `type` applies to the enabled filters with
 that condition, and one without a `type` applies to every enabled filter, each
 under its own condition. When no enabled filter has the link's condition, the
-value goes to the first enabled filter. In the dashboard builder, an `f_`
+value goes to the first enabled filter. When the **Allowed values** of those
+filters keep none of the value, it goes to the first other enabled filter that
+keeps it. In the dashboard builder, an `f_`
 applies to the first filter for its member alone. See [Several filters on one
 field](/docs/explore-analyze/dashboards/widgets/controls/reference#several-filters-on-one-field).
 
