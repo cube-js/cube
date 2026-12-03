@@ -87,8 +87,7 @@ API. The same rules apply as in the UI: listing needs **Can view** access to
 the workbook and the other operations need **Can edit** access, a create
 returns `400` when the identifier is already taken (ignoring case), and
 renaming or deleting a parameter doesn't update the reports and dashboard
-filters that use it. Unlike the UI, the API can create a **Date and time**
-parameter.
+filters that use it.
 
 ### Types
 
@@ -108,9 +107,9 @@ A parameter holds a single value. There is no list type, so a parameter can't
 stand for the values of an `IN (…)` list. A **SQL expression** parameter can
 hold the whole condition instead, such as `status IN ('completed', 'shipped')`.
 
-**Type** lists **Date and time** only when you edit a parameter that already
-has that type. A new parameter can't take it. A bare date, such as
-`2026-01-31`, is that day's midnight.
+In the UI, **Type** lists **Date and time** only when you edit a parameter
+that already has that type, so only the [API][ref-api-create-parameter] can
+create one. A bare date, such as `2026-01-31`, is that day's midnight.
 
 Changing the type resets the default.
 
@@ -160,10 +159,9 @@ a single SQL expression, with no subquery or semicolon*, when the default has:
   `EXTRACT(YEAR FROM created_at)`.
 
 Only users who can edit the workbook can set a SQL expression, in this panel
-or through the API.
-Reports, [dashboard filters](#filling-parameters-from-a-dashboard) and
-`?p_<name>=` URL values can't change it, so a viewer can't put SQL into a
-report.
+or through the API. Reports, [dashboard
+filters](#filling-parameters-from-a-dashboard) and `?p_<name>=` URL values
+can't change it, so a viewer can't put SQL into a report.
 
 ### Editing and deleting a parameter
 
