@@ -80,6 +80,15 @@ missing) with a **Create :name** button for the first one. With
 [auto-run][ref-auto-run] on, the report runs as soon as you create the last
 missing parameter.
 
+You can also [list][ref-api-list-parameters],
+[create][ref-api-create-parameter], [update][ref-api-update-parameter] and
+[delete][ref-api-delete-parameter] a workbook's parameters through the REST
+API. The same rules apply as in the UI: listing needs **Can view** access to
+the workbook and the other operations need **Can edit** access, a create
+returns `400` when the identifier is already taken (ignoring case), and
+renaming or deleting a parameter doesn't update the reports and dashboard
+filters that use it.
+
 ### Types
 
 The type decides what the default and every value must be, and how Cube writes
@@ -283,3 +292,7 @@ can't fill a [SQL expression parameter](#sql-expression-parameters).
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
+[ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
+[ref-api-create-parameter]: /api-reference/workbooks/create-a-workbook-parameter
+[ref-api-update-parameter]: /api-reference/workbooks/update-a-workbook-parameter
+[ref-api-delete-parameter]: /api-reference/workbooks/delete-a-workbook-parameter

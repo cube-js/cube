@@ -977,6 +977,10 @@
                   "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/file",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/duplicate",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion",
+                  "GET /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/publish"
                 ]
               },

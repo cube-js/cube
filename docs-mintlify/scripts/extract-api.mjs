@@ -413,8 +413,6 @@ const DROPPED_PROPS = {
   Dashboard: ['useCustomTimeGranularities'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
-  DashboardConfig: ['parameters'],
-  Workbook: ['parameters'],
   UserSettingsInput: ['notificationEmail'],
   // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
   EmbedDashboardBySlugResponse: ['kind'],
@@ -448,7 +446,7 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
     if (Array.isArray(def.required)) def.required = def.required.filter((r) => !props.includes(r));
   };
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
-  for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
+  for (const name of ['NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
   }
   for (const name of Object.keys(sch)) {
@@ -785,7 +783,7 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
   const leaked = [
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
-    /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
+    /notificationEmail|NotificationEmailUserSettingsInput/,
     /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
     /SendEmailTo|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
