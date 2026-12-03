@@ -237,7 +237,9 @@ describe('loadBuildRange', () => {
         );
         const invalidation = jest.spyOn(loader, 'getInvalidationKeyValues');
         const series = timeSeries('day', expectedRange(buildRange), { timestampPrecision });
-        const boundaries = [series[0], series[series.length - 1]];
+        // A reversed range falls back to the partition of its end.
+        const [endPartition] = timeSeries('day', [expectedRange(buildRange)[1], expectedRange(buildRange)[1]], { timestampPrecision });
+        const boundaries = series.length ? [series[0], series[series.length - 1]] : [endPartition, endPartition];
 
         expect(await loader.loadBuildRange(timestampFormat)).toEqual(expectedRange(result));
         expect(cacheQueryResult).toHaveBeenCalledTimes(4);
