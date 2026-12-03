@@ -51,11 +51,12 @@ The **Create parameter** panel has these fields:
 | **Identifier** | The name you write in SQL after a colon, such as `start_date`. Letters, digits and underscores, not starting with a digit, up to 63 characters. Two parameters can't have identifiers that differ only in case. |
 | **Title** | Optional. Shown instead of `:name` in the left pane, on the report's chip and in a dashboard filter. |
 | **Description** | Optional. Shown on the chip's popover. |
-| **Type** | **String**, **Number**, **Date** or **Boolean**. See [Types](#types). |
-| **Default value** | The value a report uses until it sets its own. Only a **String** default can be empty. |
+| **Type** | **String**, **Number**, **Date**, **Boolean** or **SQL expression**. See [Types](#types). |
+| **Default value** | The value a report uses until it sets its own. Up to 1000 characters. Only a **String** default can be empty. |
 
 Click **Create** to save it. **Create** stays disabled while the default isn't
-a valid value for the type.
+a valid value for the type, or is longer than 1000 characters (*Must be 1000
+characters or fewer*).
 
 <Frame>
   <img
@@ -91,9 +92,11 @@ the value into the SQL:
 | **Date** | A fixed date, or a relative one such as `7 days ago` | A date, such as `CAST('2026-01-31' AS DATE)` |
 | **Date and time** | A fixed date and time, such as `2026-01-31 08:30`, or a relative one | A timestamp, such as `CAST('2026-01-31 08:30' AS TIMESTAMP)` |
 | **Boolean** | `true` or `false` | `TRUE` or `FALSE` |
+| **SQL expression** | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')` | The expression as written, in parentheses. See [SQL expression parameters](#sql-expression-parameters). |
 
 A parameter holds a single value. There is no list type, so a parameter can't
-stand for the values of an `IN (…)` list.
+stand for the values of an `IN (…)` list. A **SQL expression** parameter can
+hold the whole condition instead, such as `status IN ('completed', 'shipped')`.
 
 **Type** lists **Date and time** only when you edit a parameter that already
 has that type. A new parameter can't take it. A bare date, such as
@@ -110,6 +113,46 @@ The **Default value** of a **Date** parameter opens the same popover as a
 
 A relative default is resolved again on every run, so a report that opens on
 "7 days ago" always shows the last week without editing.
+
+### SQL expression parameters
+
+A **SQL expression** parameter stands for a piece of SQL instead of a literal
+value: a condition, a calculation or a function call. Cube puts the expression
+in place of `:name`, wrapped in parentheses. With the `finished_orders`
+parameter below, `WHERE :finished_orders` runs as
+`WHERE (status IN ('completed', 'shipped'))`.
+
+Write the **Default value** in the SQL editor in the panel. Cube stores the
+expression on one line, without comments, and shows it formatted when you open
+the parameter again.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-sql-expression-parameter-light.png"
+    alt="Create parameter panel with Type set to SQL expression and an IN condition on the order status as the default value in the SQL editor"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-sql-expression-parameter-dark.png"
+    alt="Create parameter panel with Type set to SQL expression and an IN condition on the order status as the default value in the SQL editor"
+  />
+</Frame>
+
+The default must be one SQL expression. **Create** stays disabled, with *Must be
+a single SQL expression, with no subquery or semicolon*, when the default has:
+
+- a subquery or a `;`;
+- a `:name`, `$1` or `?` placeholder;
+- an unclosed string, parenthesis or bracket;
+- a comma, an alias (`AS`) or a clause keyword such as `FROM`, `WHERE` or
+  `GROUP BY` outside parentheses. Inside a function they're fine, as in
+  `EXTRACT(YEAR FROM created_at)`.
+
+Only users who can edit the workbook set a SQL expression, in this panel.
+Reports, [dashboard filters](#filling-parameters-from-a-dashboard) and
+`?p_<name>=` URL values can't change it, so a viewer can't put SQL into a
+report.
 
 ### Editing and deleting a parameter
 
@@ -175,9 +218,11 @@ and an **End** parameter.
 
 The list offers only the parameters whose type fits the member and the
 operator. The **contains**, **starts with** and **ends with** family takes
-**String** parameters only. Filters on calculated fields and buckets can't take
-a parameter. If the chosen parameter is deleted or no longer fits, the filter
-shows *The :name parameter can't be used for this filter*.
+**String** parameters only. **SQL expression** parameters aren't offered: write
+`:name` in the SQL instead, such as `WHERE :finished_orders`. Filters on
+calculated fields and buckets can't take a parameter. If the chosen parameter is
+deleted or no longer fits, the filter shows *The :name parameter can't be used
+for this filter*.
 
 The filter writes `:name` into the Semantic SQL where its value would go, so
 the parameter behaves as if you had typed it.
@@ -195,6 +240,9 @@ Click the chip to set the report's own value:
   click **Apply**, or press Enter.
 - For a **Date** parameter, the chip opens the date popover with the **Presets**,
   **Relative** and **Fixed** tabs. Its footer shows *Default: …*.
+- A **SQL expression** parameter's chip shows the default and is read-only. It
+  has no **Apply** or **Reset to default**. To change the expression, [edit the
+  parameter](#editing-and-deleting-a-parameter).
 
 The report saves the value and runs again. **Reset to default** removes the
 report's value, so the report uses the parameter's default again. A chip with
@@ -224,7 +272,8 @@ fill an **End of range** parameter, so one date range control sets both
 
 The filter fills every chart whose SQL uses the parameter, whatever semantic
 view the chart is built on, and its value wins over the report's own value. A
-chart can [opt out][ref-parameter-filters] in **Controls mapping**.
+chart can [opt out][ref-parameter-filters] in **Controls mapping**. A filter
+can't fill a [SQL expression parameter](#sql-expression-parameters).
 
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-edit-sql]: /docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand

@@ -349,6 +349,12 @@ says *This workbook has no parameters yet. Create one in the data pane.*
 - **Title** defaults to the parameter's title. For a range, it defaults to the
   part the two titles share, such as *Date* for *Start date* and *End date*.
 
+The **Parameter** list doesn't offer [SQL expression
+parameters][ref-sql-expression-parameters]: a filter's value is picked by
+viewers, and only the workbook's editors can set a SQL expression. A filter made
+before its parameter became a SQL expression shows *The :name parameter is an
+SQL expression, which a filter cannot change* instead of an input.
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -1113,6 +1119,7 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-sql-expression-parameters]: /docs/explore-analyze/workbooks/sql-parameters#sql-expression-parameters
 [ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
 [ref-print-version]: /docs/explore-analyze/dashboards#print-version
 [ref-downloads]: /docs/explore-analyze/dashboards#control-values-in-a-download
