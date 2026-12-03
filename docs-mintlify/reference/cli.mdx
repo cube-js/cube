@@ -1039,7 +1039,8 @@ cube dbx-mv sync DEPLOYMENT_ID default --target production \
 `--wait` prints each view's outcome, with the Databricks error class and statement ID a failed
 view ended on, or the run as the API returns it with `--json`. It exits
 non-zero unless the run is `COMPLETED` with an `incompleteViewCount` of 0: every view in scope
-published with all its measures, which is also what promoting the run requires. It doesn't apply
+published with no withheld members, whether measures, dimensions, or segments, which is also what
+promoting the run requires. It doesn't apply
 the other checks of the [CI recipe](/docs/integrations/databricks-metric-views#trigger-publication-from-ci),
 and a start refused with `409` isn't retried. Every refusal prints the API's reason, which tells a
 temporary `409`, such as while another run of the target is active or during a rollout, from one
