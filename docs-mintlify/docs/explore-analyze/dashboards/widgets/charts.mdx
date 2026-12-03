@@ -129,7 +129,7 @@ The **Lineage** tab, next to **Query**, shows where the chart's numbers come fro
 - **Cubes** — the cubes behind the view's fields, or the cube the query reads directly.
 - **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when no table can be read from its SQL statement.
 
-**Lineage** traces a query on one view or cube. For an [advanced semantic query][ref-advanced-queries] that joins views, or uses unions or subqueries, it says the query can't be traced.
+**Lineage** traces a query that selects from a single view or cube. For an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, it says the query can't be traced, even when it reads only one view.
 
 Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, <kbd>Enter</kbd> keeps a row's path highlighted, and <kbd>Esc</kbd> clears it.
 
