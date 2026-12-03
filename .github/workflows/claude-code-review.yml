@@ -156,8 +156,9 @@ jobs:
           # The action's own log line for the result message is sanitized down to
           # counters, so the failure text is only reachable through this file.
           # First output line is the `::error` annotation (empty on success), the
-          # rest is the step summary.
-          { IFS= read -r annotation; cat >> "$GITHUB_STEP_SUMMARY"; } < <(jq -r '
+          # rest is the step summary. It goes to the job log too: summaries have
+          # no API, and the log is what spend monitoring reads.
+          { IFS= read -r annotation; tee -a "$GITHUB_STEP_SUMMARY"; } < <(jq -r '
             (map(select(.type == "result")) | last) as $r |
             # The log repeats an assistant message once per content block and
             # carries mid-stream usage, so token totals come from modelUsage.
@@ -267,6 +268,9 @@ jobs:
               "",
               "_Each model'"'"'s cost is split across agents by token usage at list-price ratios (output 5×, cache write 1.25× / 2× for 1h, cache read 0.1× of input)._"
           ' >> "$GITHUB_STEP_SUMMARY"
+          # To the job log too, for spend monitoring. The file is this step's
+          # own; a pipe into tee would hide a jq failure.
+          cat "$GITHUB_STEP_SUMMARY"
 
       # Artifacts of a public repo are downloadable by any GitHub user, so the
       # transcript is encrypted to an age key held by the Cube team. Decrypt with
