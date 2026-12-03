@@ -1,0 +1,140 @@
+---
+title: Troubleshooting
+description: Fix Databricks Metric View publication runs that fail, views that Databricks rejects or another object blocks, and Metric Views that fall behind your Cube deployment.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Use this page when a [Databricks Metric View](/docs/integrations/databricks-metric-views)
+publication run doesn't publish what you expect. For a view that **Preview** blocks, look up its
+code in [Preview issue codes](/docs/integrations/databricks-metric-views/issue-codes).
+
+When a view fails, Databricks keeps its previous Metric View, and the other views of the run can
+still publish. You then see the run as **Partial**.
+
+## Databricks rejected a view, or the write failed
+
+In run history, you see the view as **Rejected by Databricks** or **Write failed**. You may also
+see Databricks' error class, such as `UNRESOLVED_COLUMN.WITH_SUGGESTION`, and a **Statement ID**.
+To read Databricks' error message, look up the statement in Databricks Query History.
+
+If the failure code is `AUTHENTICATION_FAILED`, `PERMISSION_DENIED`, `WAREHOUSE_UNAVAILABLE`, or
+`TIMEOUT`, Cube couldn't use Databricks. Check the connection, the warehouse, and the
+[privileges](/docs/integrations/databricks-metric-views/publish#before-you-start) of the identity
+Cube publishes with. Then run **Test access**.
+
+## Another object already exists at the destination {#take-over-an-existing-metric-view}
+
+In run history, you see the view as **Blocked** with one of these codes:
+
+- `unmanaged-target`: no publication in your Cube account manages the object. For example, you
+  created the Metric View by hand, your own pipeline writes it, or a deleted publication target left
+  it behind.
+- `ownership-conflict`: another publication in your account manages it, such as another
+  [publication target](/docs/integrations/databricks-metric-views/staging-and-production) of this
+  data source, or another Databricks data source.
+
+If the destination should belong to this target, take it over. Cube replaces the object with the
+view's Metric View, and you lose the object's current definition. From then on, this target manages
+it. In the target that managed it before, the view is now **Blocked** with `ownership-conflict`.
+Remove the view from that target's scope, or change where it publishes.
+
+First, give the identity Cube publishes with ownership of the object, or `MANAGE` on it. Databricks
+lets only a view's owner, or a principal with `MANAGE`, replace a view. Otherwise, the view ends
+**Write failed**. Then take it over:
+
+- In the card, go to the newest run in run history, select **Take over** next to the blocked view
+  and confirm. Cube starts a run for that destination only.
+- Through the API, [start a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run)
+  with `takeOverTargets`, the destinations as `catalog.schema.name`, such as
+  `{"configurationVersion": 12, "takeOverTargets": ["main.metrics.orders"]}`. List only
+  destinations of views in the run's scope. Otherwise, Cube returns `400` and starts no run.
+
+Replacing the object may remove its Databricks grants, so check afterwards that its users can still
+query it.
+
+While Cube takes over a destination, you can't start another run in your Cube account, and Cube
+returns `409`. You also can't take over a destination while another run is active. Cube treats a run that failed or was
+cancelled in the last 10 minutes as active, because a write it sent may still land.
+
+## Databricks is behind the deployed model {#databricks-behind-the-deployed-model}
+
+You see **Databricks is behind the deployed model** on the **Databricks Metric View sync** card
+when your deployment runs a newer build than the one Databricks last got. Select **Publish now** in the warning to publish the deployed
+build.
+
+Even a **Partial** run clears the warning. Check run history for its **Blocked**, **Rejected by
+Databricks**, and **Write failed** views: Databricks has their earlier definitions.
+
+With [publishing after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment)
+on, you may see the warning for a moment after a deployment, until that run starts. If you keep
+seeing it, the run couldn't start, so select **Publish now**. You don't see the warning while
+publication is off, while a run is active, or before the first run.
+
+To check this from your own automation, [read the settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings).
+Databricks is behind when `deployedBuild` and `publishedBuild` both hold a build, and their
+`buildJobId` values differ.
+
+## An obsolete Metric View isn't dropped
+
+With **Delete the Metric View Cube created** on, you see a Metric View that Cube didn't drop as
+**Obsolete, kept** in run history, with a reason:
+
+- `deletion-cap-exceeded`: the run would drop more than 20 Metric Views, so it drops none. Add
+  some of the views back to the scope, or revert the name change, until 20 or fewer are obsolete.
+  Or switch to **Keep its Metric View in Databricks**. To avoid this, remove at most 20 views from
+  the scope at a time.
+- `create-failed`: Cube couldn't write a new Metric View in the same run, so it drops nothing. That
+  way, a renamed view doesn't lose both names. Fix the failed view first.
+- `no-views`: no view in the run converted, so Cube drops nothing. Fix the blocked views first.
+- `precondition-failed`: the object at that name isn't a view owned by the identity Cube publishes
+  with, for example after you transferred its ownership. Drop it in Databricks yourself, and Cube
+  stops tracking it in the next run.
+- Any other code: the drop failed, and the next run tries again. Dropping needs the same privileges
+  on the target schema as replacing a view.
+
+## Starting a run returns 409
+
+Cube can't start the run right now. Read the message to see why:
+
+- "The integration changed after it was loaded": someone saved the settings after you read them.
+  Read the settings again, and start the run with the new `configurationVersion`.
+- Another run of the target is active, or Cube is taking over a destination: try again once it
+  finishes.
+- The message names two builds: the deployment is still rolling out a new build of a model with
+  Jinja templates. Try again in a few minutes, when the deployment serves the new build.
+
+## A model with Jinja templates fails with 400
+
+Cube couldn't render your templates. In the message, you see what rendering needs, or which file
+failed. See [Jinja templates](/docs/integrations/databricks-metric-views/what-can-be-published#jinja-templates).
+
+## Metric Views are missing after a move to another metastore {#move-to-another-metastore}
+
+When you point the data source, or a target's own connection, at a workspace on another Unity
+Catalog metastore, the next run creates the Metric Views there. If an object there already has a
+view's name, the view is **Blocked** with `unmanaged-target`, and you can
+[take it over](#take-over-an-existing-metric-view). Cube no longer tracks the Metric Views in the
+old metastore, so drop them in Databricks yourself.
+
+## Contact support
+
+If publication doesn't work and this page doesn't help, contact the
+[Cube support team](/admin/account-billing/support). Send the deployment, data source, run ID, and
+each failed view's issue code, error class, and statement ID. Don't send credentials or sensitive
+source data.
+
+## Known limitations
+
+- If you cancel a take-over after Cube sent its write, the write can still land in Databricks
+  without Cube recording it. Run the take-over again, so this target manages the destination.
+- Dropping the obsolete Metric Views in Databricks yourself doesn't clear `deletion-cap-exceeded`.
+  Fix it as [described above](#an-obsolete-metric-view-isnt-dropped).
+- After you change the target catalog or schema, you see the Metric Views in the old location as
+  **Obsolete, kept**, without a reason, in every run. Drop them in Databricks yourself.

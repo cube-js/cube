@@ -1,0 +1,185 @@
+---
+title: What can be published
+description: Which Cube data model features publish to Databricks Metric Views, which members Cube publishes a view without, and which features block a view.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Use this page to check whether your data model can publish to
+[Databricks Metric Views](/docs/integrations/databricks-metric-views), and what to change if it
+can't. For the final answer on your model, run **Preview**. Run it again after each Cube upgrade,
+because supported features may change between releases.
+
+Cube publishes Metric View YAML 1.1. In Preview, you see one of three results for each view:
+
+- **Ready:** the view publishes as it is in Cube.
+- **With warnings:** the view publishes, but without some members or metadata Databricks can't
+  hold. Check the warnings before you publish.
+- **Blocked:** the view can't publish faithfully. You see what to change in each issue, and you can
+  look up its code in [Preview issue codes](/docs/integrations/databricks-metric-views/issue-codes).
+
+## Supported model features
+
+- YAML data models, including ones with [Jinja templates](#jinja-templates). Cube doesn't publish
+  views defined in JavaScript.
+- `extends` between YAML cubes.
+- Views whose cubes all use one Databricks data source.
+- Scalar dimensions, common aggregate measures, and calculated measures.
+- Many-to-one and one-to-one joins.
+
+### Joins
+
+You can use a join condition other than a plain column equality, as long as it reads a column of
+the joined cube. Cube publishes it as written. Examples are an SCD2 date range, an expression such
+as `date_trunc(...)`, or a comparison with a literal.
+
+You can also compare the joined cube with another cube joined from the same cube. For example,
+`{accounts}.plan = {plans}.plan_name` on the `deals` → `plans` join publishes with `plans`
+nested under `accounts`, as `accounts.plans.list_price`. Both joins must be many-to-one or
+one-to-one, and the condition must not read a column of `deals`. If the view also reaches `plans`
+another way, Cube blocks it and names both paths.
+
+### Dimensions
+
+Your dimensions can read a cube joined through many-to-one or one-to-one joins. For example,
+`sql: "{users.name}"`, `{users}.name`, or `coalesce({users.score}, 0)` on `orders` all publish
+through the join path, as `users.name`.
+
+You can use a subquery or a lambda in dimension SQL that reads only its own cube, such as
+`size(filter({CUBE}.tags, t -> t <> ''))`. Cube computes it as a column of the Metric View source.
+
+### Measures
+
+Your measures can read a joined cube through a join path from their own cube, such as
+`{CUBE.users.tier}` on `orders`. You can use a subquery in measure SQL and `filters`, such as
+`{CUBE}.account_id IN (SELECT account_id FROM raw.usage WHERE metric_ts = {CUBE}.metric_ts)`.
+
+Cube publishes a [multi-stage](/reference/data-modeling/measures#multi_stage) measure of
+`type: number` without a stage modifier, such as a ratio of two other measures, as a calculated
+measure. Databricks
+computes it from the measures it references at the query's grain, so the values match Cube's.
+
+In a measure of the view's root cube, you can read a joined cube, such as
+`SUM(CASE WHEN {products.family} = 'CX' THEN {CUBE}.events END)`. Cube publishes it when every
+other join of the view is many-to-one or one-to-one. The view also must not have a
+[root-source override](#measures-that-would-over-count).
+Such joins can't repeat a row of the root cube, so Databricks sums each row once, as Cube does.
+
+## References and subqueries in SQL {#references-and-subqueries-in-sql}
+
+Cube publishes references and subqueries as it compiles them, with these limits:
+
+- In a cube's `sql`, you can read another cube's SQL, such as `SELECT * FROM {orders_base.sql()}`.
+  Cube expands it, so the Metric View source is plain SQL. Cube blocks such a reference when it:
+  - forms a cycle;
+  - names a cube outside the YAML model;
+  - goes through a join path, such as `{orders.users.sql()}`;
+  - names a cube whose own `sql` has any other Cube reference.
+- When you reference a member through a join path, such as `{CUBE.users.tier}` in an `orders`
+  member, Cube publishes it as `users.tier`. Metric Views join each cube once, so Cube blocks the
+  view if its own `join_path` entries reach that cube another way.
+- When you write a plain reference such as `{users.tier}`, `users` needs exactly one join path
+  from the view's root. Or add a view `join_path` entry for it, even with `includes: []`.
+- Cube blocks a measure subquery that reads a joined cube, a measure, or a dimension with a column
+  not written as `{CUBE}.column`. Cube also blocks a subquery in join SQL.
+- Cube blocks a dimension with a subquery or a lambda when it also reads another cube. Cube also
+  blocks such a dimension when, outside the subquery, it aggregates, uses a window function,
+  generates rows (`explode`), or calls a function Cube doesn't recognize.
+
+## Withheld members {#withheld-members}
+
+When a member of a view can't publish faithfully, Cube publishes the view without it. You can still
+query such a withheld member in Cube. In Preview, you see each withheld member under **Members not
+published**, with a [`CUBE_MEMBER_WITHHELD`](/docs/integrations/databricks-metric-views/issue-codes#cube-member-withheld)
+warning. In the API, you get them in `withheldMembers`, with one of these codes:
+
+| Code | Withheld member | How to publish it |
+| --- | --- | --- |
+| `FANOUT_UNSAFE_METRIC` | A measure that would over-count. See [Measures that would over-count](#measures-that-would-over-count). | Depends on the case. |
+| `MULTI_STAGE_UNSUPPORTED` | A multi-stage measure with `time_shift`, `grain`, `group_by`, `reduce_by`, or `add_group_by`, or of a type other than `number`, such as `rank`. Also a `rolling_window` measure, and any measure that references one of these. | Keep it in Cube. For a `time_shift` measure, you can compute the prior period in Databricks with a window function, such as `LAG`, over `MEASURE()` results. |
+| `JOIN_NOT_REPRESENTABLE` | A member of a `cubes` entry whose `join_path` crosses a `one_to_many` join, or a join that reads no column of the joined cube. Also a member whose SQL reads a cube behind such a join. | For a `one_to_many` join, publish it from a view rooted at the many-side cube. For the other joins, see [`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](/docs/integrations/databricks-metric-views/issue-codes#cube-view-join-not-representable). |
+| `JOIN_PATH_UNSUPPORTED` | A member of a `cubes` entry whose `join_path` starts at a cube other than the first entry's, or a member that reads its cubes. | Start the `join_path` at the view's root cube, such as `deals.employees` instead of `employees`. |
+| `SEGMENT_UNSUPPORTED` | A segment. Metric Views have no segments. | Keep it in Cube. |
+| `MEMBER_NOT_PUBLIC` | A member hidden on its cube with `public: false`, or the deprecated `visible: false` or `shown: false`, that the view lists by name. Metric Views have no hidden members. | Make the member public on its cube. |
+
+In a publication run, you get only the member names in `withheldMembers`, as `cube.member`.
+
+Cube withholds members because Metric Views have one source, the root cube of the view's first
+`cubes` entry. Each join can keep at most one row of the joined cube for each source row. Cube joins
+a cube only for a query that reads one of its members, so the other members still match Cube.
+
+### Measures that would over-count
+
+Non-idempotent aggregates, such as `sum`, `avg`, or a `count` of an expression, can over-count
+through joins. So can calculated measures built on them. Cube withholds such a measure in these
+cases:
+
+- It belongs to a joined cube. Publish it from a view rooted at its own cube.
+- It's a calculated measure that references another cube's measure. Keep that view in Cube.
+- It belongs to the root cube and reads a joined cube, and member SQL in the view reaches a
+  one-to-many join. Remove the member reference that reaches that join, or keep the view in Cube.
+- It belongs to the root cube and reads a joined cube, and the view has a root-source override.
+  You set a root-source override through the API to replace the view's root source. Remove the
+  override, or keep the view in Cube.
+
+### When a withheld member blocks the view
+
+Cube blocks the view instead of withholding the member in these cases:
+
+- You include a hidden member under a `prefix` or an `alias`
+  ([`CUBE_MEMBER_NOT_PUBLIC`](/docs/integrations/databricks-metric-views/issue-codes#cube-member-not-public)).
+- Withholding would leave the view without its measures, or without any member
+  ([`CUBE_VIEW_FULLY_WITHHELD`](/docs/integrations/databricks-metric-views/issue-codes#cube-view-fully-withheld)).
+- Another issue also blocks the view. Fix that issue, and Cube withholds the member instead.
+- A member's SQL reads a cube that no `join_path` entry includes. The join to that cube reads none
+  of its columns, or it's a `one_to_many` join that a dimension reads through
+  ([`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](/docs/integrations/databricks-metric-views/issue-codes#cube-view-join-not-representable)).
+- Two entries reach the same cube, and Cube drops one of them
+  ([`CUBE_VIEW_JOIN_PATH_UNSUPPORTED`](/docs/integrations/databricks-metric-views/issue-codes#cube-view-join-path-unsupported)).
+
+## Metadata that isn't published
+
+Some model features don't change query results, and Metric Views have no place for them. Cube
+publishes the view without them, with a warning. You don't need to change the model.
+
+- Presentation settings, such as `format`, `currency`, `drill_members`, `meta`, `folders`, and
+  `view_groups`, hierarchies, and custom `granularities` of a time dimension
+  ([`CUBE_PRESENTATION_METADATA_IGNORED`](/docs/integrations/databricks-metric-views/issue-codes#cube-presentation-metadata-ignored)).
+- `pre_aggregations` and `refresh_key`
+  ([`CUBE_EXECUTION_METADATA_IGNORED`](/docs/integrations/databricks-metric-views/issue-codes#cube-execution-metadata-ignored)).
+
+## Jinja templates {#jinja-templates}
+
+Cube renders [Jinja-templated](/docs/data-modeling/dynamic/jinja) YAML files (`.yml`, `.yaml`,
+`.yml.jinja`, and `.yaml.jinja`) as it compiles them, before converting the views. Cube skips
+files that only define macros. To render templates, you need all of these:
+
+- **Access SQL Runner** (`SqlRunnerRead`) [access](/admin/users-and-permissions/custom-roles) to the
+  deployment.
+- Cube v1.3.11 or later on the deployment.
+- A request from outside an embedded analytics session.
+
+Otherwise, Cube fails the preview or run with `400`, and you see what's missing in the message. If
+a file fails to render, Cube also fails with `400` and names the file. Cube renders files up to
+2 MiB, models up to 20 MiB, and for up to 2 minutes.
+
+## Known limitations
+
+- Metric View joins keep at most one row of the joined cube for each source row, while Cube keeps
+  all of them. You get no warning about a join condition that matches several rows. Make
+  sure each join condition matches at most one row.
+- Cube publishes a view with a withheld member, and the run can still end **Completed**. Check
+  **Members not published** in Preview and in run history. To fail CI on it, use
+  [`cube dbx-mv sync --wait`](/docs/integrations/databricks-metric-views/automate#trigger-publication-from-ci).
+- With `includes: "*"`, Cube leaves the `public: false` members of that cube out of the Metric
+  View, while the Cube view includes them. Cube doesn't treat them as withheld, so you see no
+  warning for them. To publish them, make them
+  public on the cube.
+- Templates render with the deployment's default context. So Jinja that branches on the security
+  context or `COMPILE_CONTEXT` publishes only one variant.

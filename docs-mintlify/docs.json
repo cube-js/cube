@@ -224,7 +224,18 @@
               "docs/integrations/microsoft-excel",
               "docs/integrations/google-sheets",
               "docs/integrations/snowflake-semantic-views",
-              "docs/integrations/databricks-metric-views",
+              {
+                "group": "Databricks Metric Views",
+                "root": "docs/integrations/databricks-metric-views/index",
+                "pages": [
+                  "docs/integrations/databricks-metric-views/publish",
+                  "docs/integrations/databricks-metric-views/automate",
+                  "docs/integrations/databricks-metric-views/staging-and-production",
+                  "docs/integrations/databricks-metric-views/what-can-be-published",
+                  "docs/integrations/databricks-metric-views/troubleshooting",
+                  "docs/integrations/databricks-metric-views/issue-codes"
+                ]
+              },
               "docs/integrations/apache-ossie",
               "docs/integrations/dbt",
               {

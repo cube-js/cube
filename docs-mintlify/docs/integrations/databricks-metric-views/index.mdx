@@ -1,0 +1,75 @@
+---
+title: Databricks Metric Views
+description: Publish Cube views as Databricks Metric Views, so people who work in Databricks query the same metrics as your Cube users.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Cube can publish your Cube views as native Metric Views in your Databricks Unity Catalog. You can
+use it to give people who work in Databricks the same metric definitions your Cube users query,
+without them connecting to Cube.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/LTIQHZ9NXLI"
+  title="Publish Cube Views to Databricks Unity Catalog as Metric Views [Preview]"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+## How publication works
+
+Cube converts your views into Metric Views, and Databricks queries them directly, not through Cube.
+You pick a Databricks data source, a target catalog and schema, and the views to publish. Cube
+converts the latest successful build of your deployment, not unsaved changes in the IDE. You can
+preview the result before Cube writes anything to Databricks.
+
+Because Cube isn't involved at query time, these Cube features don't reach Databricks:
+
+- [Access policies](/reference/data-modeling/data-access-policies). By default, Cube doesn't
+  publish a view that has one.
+- Pre-aggregations. Queries read your source tables on the SQL warehouse.
+- [Context variables](/reference/data-modeling/context-variables), which only Cube can fill in.
+
+## Who can read the Metric Views
+
+Unity Catalog grants decide who can read a published Metric View, not Cube. Publishing grants
+nobody access, so you grant your Databricks users access after you publish.
+
+## Publication is one-way
+
+Your Cube model is the source of truth, and Cube never imports definitions from Databricks. If you
+edit a Metric View in Databricks, the next run that changes its definition replaces your edit. Its
+definition changes when you change the view or a cube it reads. If you drop a Metric View in
+Databricks, Cube creates it again only after its definition changes.
+
+Cube manages only the Metric Views it creates. Cube never overwrites or drops another object in
+Databricks unless you [take that object over](/docs/integrations/databricks-metric-views/troubleshooting#take-over-an-existing-metric-view).
+
+## What Cube publishes
+
+Cube blocks a view it can't publish faithfully and tells you what to change in the model. If only
+some members of a view can't be represented, Cube publishes the view without them, and you can
+still query them in Cube.
+
+## Get started
+
+- To set up publication and publish for the first time, see
+  [Publish views to Databricks](/docs/integrations/databricks-metric-views/publish).
+- To keep Databricks up to date after each deployment, or to check changes in CI, see
+  [Publish automatically](/docs/integrations/databricks-metric-views/automate).
+- To test Metric Views in a staging schema before production, see
+  [Publish to staging, then production](/docs/integrations/databricks-metric-views/staging-and-production).
+- To check whether your model will publish, see
+  [What can be published](/docs/integrations/databricks-metric-views/what-can-be-published).
+- To fix a view or a run that fails, see
+  [Troubleshooting](/docs/integrations/databricks-metric-views/troubleshooting) and
+  [Preview issue codes](/docs/integrations/databricks-metric-views/issue-codes).
