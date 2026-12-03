@@ -3769,3 +3769,42 @@ mod pg_stat_activity {
         Ok(())
     }
 }
+
+// https://github.com/cube-js/cube/issues/9119
+// DBeaver runs this on connect to learn the server's reserved words.
+#[tokio::test]
+async fn dbeaver_pg_get_keywords() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    execute_query(
+        "SELECT pg_catalog.string_agg(word, ',') FROM pg_catalog.pg_get_keywords() WHERE word <> ALL ('{a,abs,absolute,action,ada,add,admin,after,all,allocate,alter}'::text[])"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await?;
+
+    Ok(())
+}
+
+// https://github.com/cube-js/cube/issues/8142
+// psql `\d <table>` uses OPERATOR(pg_catalog.~) and COLLATE pg_catalog.default.
+#[tokio::test]
+async fn psql_describe_table_operator_syntax() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    execute_query(
+        r#"SELECT c.oid,
+  n.nspname,
+  c.relname
+FROM pg_catalog.pg_class c
+     LEFT JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relname OPERATOR(pg_catalog.~) '^(KibanaSampleDataEcommerce)$' COLLATE pg_catalog.default
+  AND pg_catalog.pg_table_is_visible(c.oid)
+ORDER BY 2, 3;"#
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await?;
+
+    Ok(())
+}
