@@ -820,6 +820,20 @@ In case there are multiple join paths that can be used to join the same set of c
 Cube makes join trees as predictable and stable as possible, but this isn't guaranteed in case multiple join paths exist.
 Please use views to address join predictability and stability.
 
+<Warning>
+
+If a query reaches the same cube through different join paths, e.g.,
+`a.b.c.name` and `a.d.c.name`, Cube joins that cube only once, through one of
+the paths, unless the joins define an [`alias`](#alias). Members meant for the
+other path then read the rows of that single join. This also applies when the
+paths are spelled out in member `sql` or in the `join_path` of a
+[view][ref-views].
+
+To join the cube once per path, give the joins an [`alias`](#alias) and reference
+the cube's members through it. Join aliases require Tesseract.
+
+</Warning>
+
 
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-restapi-query-filter-op-set]: /reference/core-data-apis/rest-api/query-format#set
