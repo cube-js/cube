@@ -49,10 +49,26 @@ Each dashboard answers a different question about your account's usage.
 
 | Dashboard | Description |
 | --- | --- |
+| **AI Cost Breakdown** | The cost of every LLM call the AI assistant made: cost over time, by model, by billing line item, and by conversation, embedded end user, and embed tenant. |
+| **AI & Token Usage** | AI messages and conversations by surface, AI adoption, token consumption with estimated cost, and latency. |
+| **Billing and Usage** | Metered usage and what it cost: spend over time by charge source, and charges by usage dimension and deployment. |
+| **Content Usage** | Which dashboards people view and for how long, who views them, who changes them, and which dashboards nobody has viewed in the last 7 days. |
 | **Overview** | High-level health and adoption at a glance: requests, error rate, cache hit rate, response time, and AI activity. |
 | **Query Activity & Performance** | Query volume by API type, latency percentiles, execution-stage breakdown, slowest queries, errors, and activity heatmap. |
 | **Users & Adoption** | Active users over time, new vs. returning users, engagement frequency, seat utilization, and dormant accounts. |
-| **AI & Token Tracking** | AI messages and conversations by surface, AI adoption, token consumption with estimated cost, and latency. |
+
+### Content Usage
+
+Content Usage shows views of your dashboards in Cube and in embedded apps.
+Views in embedded apps are grouped by embed tenant. Keep these limits in mind
+when you read it:
+
+- Dashboard usage history starts on August 4, 2026. A dashboard with no views
+  since then shows "Never" under **Last viewed**.
+- **Unused dashboards** lists the dashboards with no views in the last 7 days.
+  It ignores the **Date range** and **Viewed in** filters.
+- Time per view is tracked in Cube only, not in embedded apps.
+- A dashboard deleted together with its workbook isn't counted as deleted.
 
 ## Build your own dashboards
 
@@ -61,9 +77,8 @@ Usage Analytics runs the full Cube application in
 the pre-built dashboards, you get the complete authoring experience: explore
 the usage data, create workbooks, and assemble your own dashboards from it.
 
-Your dashboards can query every curated view below — including the dashboard,
-billing, and AI Calls & Cost views, which no pre-built dashboard uses.
-Anything you build stays private unless you share it.
+Your dashboards can query every curated view below. Anything you build stays
+private unless you share it.
 
 | View | What it contains |
 | --- | --- |
