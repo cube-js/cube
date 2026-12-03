@@ -5,6 +5,7 @@ mod error;
 mod oauth;
 mod output;
 mod telemetry;
+mod tls;
 mod update;
 mod util;
 mod wait;

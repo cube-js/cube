@@ -21,11 +21,17 @@ log = "0.4"
 serde_repr = "0.1.20"
 
 [dependencies.reqwest]
-version = "0.12.5"
+version = "0.12.28"
 default-features = false
-features = ["json", "multipart", "rustls-tls"]
+features = ["json", "multipart", "rustls-tls-webpki-roots-no-provider"]
+
+[dependencies.rustls]
+version = "0.23.35"
+default-features = false
+features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"]
 
 [dev-dependencies]
 wiremock = "0.6"
 tokio = { version = "1", features = ["macros"] }
 log = "0.4.21"
+rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "pem"] }

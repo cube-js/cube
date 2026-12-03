@@ -57,7 +57,7 @@ pub async fn flush() {
     if events.is_empty() {
         return;
     }
-    let Ok(http) = reqwest::Client::builder()
+    let Ok(http) = crate::tls::http_client_builder()
         .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
         .timeout(Duration::from_secs(2))
         .build()

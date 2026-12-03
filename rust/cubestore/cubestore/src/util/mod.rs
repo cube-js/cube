@@ -14,6 +14,7 @@ pub mod metrics;
 pub mod respawn;
 pub mod strings;
 pub mod time_span;
+pub mod tls;
 
 pub use logger::string_to_level;
 pub use malloc_trim_loop::spawn_malloc_trim_loop;

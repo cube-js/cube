@@ -159,7 +159,6 @@ pub async fn meta_v1(
 
 #[cfg(test)]
 mod tests {
-    use reqwest::Client;
     use reqwest_middleware::ClientBuilder;
     use std::sync::{
         atomic::{AtomicU32, Ordering},
@@ -232,7 +231,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let reqwest_client = Client::builder().build().unwrap();
+        let reqwest_client = crate::apis::tls::http_client_builder().build().unwrap();
         let client = ClientBuilder::new(reqwest_client).build();
 
         let mut configuration = Configuration::new(client);

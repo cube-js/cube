@@ -68,3 +68,4 @@ pub fn urlencode<T: AsRef<str>>(s: T) -> String {
 
 pub mod configuration;
 pub mod default_api;
+pub mod tls;

@@ -53,7 +53,7 @@ pub struct HttpTelemetryTransport {
 
 impl HttpTelemetryTransport {
     pub fn try_new(endpoint_url: String, headers: Option<HeaderMap>) -> Result<Self, CubeError> {
-        let client = reqwest::ClientBuilder::new()
+        let client = crate::util::tls::http_client_builder()
             .use_rustls_tls()
             .user_agent("cubestore")
             .tcp_keepalive(Some(Duration::from_secs(30)))

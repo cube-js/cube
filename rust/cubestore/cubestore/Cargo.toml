@@ -58,15 +58,13 @@ async-stream = "0.3.6"
 indexmap = "2.10.0"
 itertools = "0.14.0"
 bigdecimal = { version = "0.2.0", features = ["serde"] }
-# Right now, it's not possible to use the 0.33 release because it has bugs
-# At the same time, 0.34-rc has a problem with large files uploading because it doesn't control number of parallels put(s)
-# Tracking PR with backports: https://github.com/cube-js/rust-s3/pull/1
-# The fork also includes a fix for AWS_STS_REGIONAL_ENDPOINTS
-# See https://github.com/cube-js/rust-s3/pull/1/commits for more details
-# rev = cubestore-0.32.3-backport tip incl. per-operation SSE header (https://github.com/cube-js/rust-s3/pull/2)
+# Fork of 0.32.3: 0.33 is buggy and 0.34-rc doesn't bound parallel PUTs on large uploads.
+# Adds AWS_STS_REGIONAL_ENDPOINTS and per-operation SSE header fixes:
+# https://github.com/cube-js/rust-s3/pull/1, https://github.com/cube-js/rust-s3/pull/2
 rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963deaa6c30de59771e61af5b15b8f", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
-reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
+reqwest = { version = "0.12.28", features = ["json", "rustls-tls-webpki-roots-no-provider", "stream", "http2"], default-features = false }
+rustls = { version = "0.23.35", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 nanoid = "0.3.0"
 rand = "0.8.0"
 parquet-format = "=2.6.1"
@@ -125,6 +123,7 @@ pretty_assertions = "0.7.1"
 criterion = { version = "0.5.1", features = ["async_tokio", "html_reports"] }
 md5 = "0.8.0"
 insta = "1.34"
+rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [[bench]]
 name = "cachestore_queue"

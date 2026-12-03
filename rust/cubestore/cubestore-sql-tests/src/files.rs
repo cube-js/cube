@@ -22,7 +22,8 @@ pub async fn download_and_unzip(url: &str, dataset: &str) -> Result<Box<Path>, C
     let dataset_path = root.join(dataset);
     if !dataset_path.exists() {
         println!("Downloading {}", dataset);
-        let response = reqwest::get(url).await?;
+        let client = cubestore::util::tls::http_client_builder().build()?;
+        let response = client.get(url).send().await?;
         let content = Cursor::new(response.bytes().await?);
         let tarfile = GzDecoder::new(content);
         let mut archive = Archive::new(tarfile);

@@ -39,7 +39,10 @@ impl Configuration {
 
 impl Default for Configuration {
     fn default() -> Self {
-        let client = ClientBuilder::new(reqwest::Client::new()).build();
+        let reqwest_client = crate::apis::tls::http_client_builder()
+            .build()
+            .expect("failed to build reqwest client");
+        let client = ClientBuilder::new(reqwest_client).build();
 
         Configuration::new(client)
     }

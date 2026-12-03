@@ -969,7 +969,7 @@ impl KsqlClient for KsqlClientImpl {
         user: &Option<String>,
         password: &Option<String>,
     ) -> Result<KsqlResponse, CubeError> {
-        let client = reqwest::ClientBuilder::new()
+        let client = crate::util::tls::http_client_builder()
             .http2_prior_knowledge()
             .use_rustls_tls()
             .user_agent("cubestore")

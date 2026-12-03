@@ -15,7 +15,7 @@ pub struct Args {
 }
 
 pub async fn command(args: Args, _ctx: &Ctx) -> Result<()> {
-    let http = reqwest::Client::builder()
+    let http = crate::tls::http_client_builder()
         .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
         .build()?;
 

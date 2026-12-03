@@ -28,7 +28,8 @@ owo-colors = "4"
 # Native root store (honors SSL_CERT_FILE and OS-installed CAs, e.g. behind
 # corporate TLS-inspecting proxies) with rustls — still no OpenSSL, still
 # fully static on musl.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "multipart", "gzip"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots-no-provider", "json", "multipart", "gzip"] }
+rustls = { version = "0.23.35", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 sha1 = "0.10"
 sha2 = "0.10"
 flate2 = "1"
@@ -41,6 +42,9 @@ etcetera = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [build-dependencies]
 serde_json = "1"

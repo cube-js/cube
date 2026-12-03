@@ -353,7 +353,7 @@ impl LocationHostFilter {
 
     /// An HTTP client whose redirects are held to the same allowlist as the location itself.
     fn http_client(&self) -> Result<reqwest::Client, CubeError> {
-        let mut builder = reqwest::Client::builder();
+        let mut builder = crate::util::tls::http_client_builder();
         if !self.is_unrestricted() {
             let filter = self.clone();
             builder = builder.redirect(reqwest::redirect::Policy::custom(move |attempt| {

@@ -63,7 +63,7 @@ pub async fn command(args: Args, ctx: &mut Ctx) -> Result<()> {
 /// (access_token, refresh_token).
 async fn device_login(url: &str) -> Result<(String, Option<String>)> {
     let cfg = oauth::OAuthConfig::from_env();
-    let http = reqwest::Client::builder()
+    let http = crate::tls::http_client_builder()
         .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
         .build()?;
 

@@ -250,7 +250,7 @@ impl Client {
             bail!("API URL is empty");
         }
         Ok(Self {
-            http: reqwest::Client::builder()
+            http: crate::tls::http_client_builder()
                 .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
                 .build()?,
             base_url,
