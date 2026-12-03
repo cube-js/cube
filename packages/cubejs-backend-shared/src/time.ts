@@ -246,6 +246,11 @@ export const timeSeriesFromCustomInterval = (intervalStr: string, [startStr, end
   const intervalParsed = parseSqlInterval(intervalStr);
   const start = moment(startStr);
   const end = moment(endStr);
+  // Aligning to the origin moves the start back, so a reversed range could still yield buckets; Tesseract returns an empty series
+  if (start.isAfter(end)) {
+    return [];
+  }
+
   let alignedStart = alignToOrigin(start, intervalParsed, origin);
 
   const dates: QueryDateRange[] = [];
