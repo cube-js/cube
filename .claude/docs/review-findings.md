@@ -40,11 +40,11 @@ its own focus. Report only what your focus covers — the others have the rest.
 Your final message is the whole report. One block per finding, most severe
 first:
 
-    ### [<reviewer>] <high|medium|low> — <criterion> — <path>:<line>
+    ### [general|docs|security] <high|medium|low> — <criterion> — <path>:<line>
     <comment body, ready to post as-is>
 
-- `[<reviewer>]` is your own agent name without the `cube-review-` prefix:
-  `[general]`, `[security]` or `[docs]`.
+- `[general|docs|security]` is your own agent name without the `cube-review-`
+  prefix, in square brackets: `[docs]`.
 - `<criterion>` is the one criterion from your own instructions that the
   finding falls under, written as the slug given there (`performance`, `slop`,
   `tenant-isolation`). A finding that fits none of your criteria is outside
