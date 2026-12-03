@@ -868,8 +868,12 @@ it would put the external pre-aggregations of all tenants in one schema.
 
 <Warning>
 
-Changing this option changes the names of the pre-aggregation tables in Cube Store,
-so all external pre-aggregations are rebuilt in the new schema.
+Cube drops the tables it does not recognise in this schema, as it does in
+`pre_aggregations_schema`. Use a schema in Cube Store that nothing else writes
+to.
+
+Changing this option changes the names of the pre-aggregation tables in Cube
+Store, so all external pre-aggregations are rebuilt in the new schema.
 
 </Warning>
 

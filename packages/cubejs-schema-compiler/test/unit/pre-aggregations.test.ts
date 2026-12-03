@@ -2591,12 +2591,19 @@ describe('cubeStorePreAggregationsSchema', () => {
     });
   `;
 
-  const build = async (query: Record<string, unknown>, cubeStorePreAggregationsSchema?: string) => {
+  const build = async (
+    query: Record<string, unknown>,
+    cubeStorePreAggregationsSchema?: string,
+    { queryClass: QueryClass = PostgresQuery, preAggregationsSchema = 'src_pre_aggs' }: {
+      queryClass?: typeof PostgresQuery | typeof MysqlQuery,
+      preAggregationsSchema?: string,
+    } = {},
+  ) => {
     const compilers = prepareJsCompiler(schema);
     await compilers.compiler.compile();
-    const q = compilers.createQuery(PostgresQuery, {
+    const q = compilers.createQuery(QueryClass, {
       ...query,
-      preAggregationsSchema: 'src_pre_aggs',
+      preAggregationsSchema,
       cubeStorePreAggregationsSchema,
       externalQueryClass: CubeStoreQuery,
     });
@@ -2647,5 +2654,18 @@ describe('cubeStorePreAggregationsSchema', () => {
     expect(description.preAggregationsSchema).toEqual('src_pre_aggs');
     expect(description.cubeStorePreAggregationsSchema).toBeUndefined();
     expect(sql).toContain('src_pre_aggs.orders_in_cube_store');
+  });
+
+  // MySQL's 64-symbol limit is on the names of the temp tables it builds, in the
+  // pre-aggregations schema, not on the names the tables get in Cube Store
+  it('checks the MySQL table name length on the name in the data source', async () => {
+    const query = { measures: ['orders.count'], dimensions: ['orders.status'] };
+    const long = 'a_schema_name_long_enough_to_exceed_the_limit';
+
+    const { description } = await build(query, long, { queryClass: MysqlQuery });
+    expect(description.tableName).toEqual(`${long}.orders_in_cube_store`);
+
+    await expect(build(query, 'cs_pre_aggs', { queryClass: MysqlQuery, preAggregationsSchema: long }))
+      .rejects.toThrow(`longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${long}.orders_in_cube_store`);
   });
 });

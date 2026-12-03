@@ -4693,6 +4693,20 @@ export class BaseQuery {
   }
 
   /**
+   * The name a pre-aggregation's tables have in the data source. It differs from
+   * `preAggregationTableName` only for an external one with `cubeStorePreAggregationsSchema`
+   * set: its temp tables are built in the pre-aggregations schema, not the Cube Store one.
+   */
+  protected sourcePreAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean): string {
+    const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchema();
+    return `${schema ? `${schema}.` : ''}${tblName}`;
+  }
+
+  /**
    * Schema of the tables built in the data source. External pre-aggregations land in
    * `preAggregationSchemaFor()`, which differs when `cubeStorePreAggregationsSchema` is set.
    */
