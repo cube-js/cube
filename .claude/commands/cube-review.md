@@ -82,7 +82,8 @@ rest of the review. Only a short one-line headline with the verdict and issue
 counts (e.g. "1 high, 2 medium, 5 low") stays visible outside the spoiler — the
 reader expands when they want details. Inside it, give a table of findings
 per reviewer and criterion with their severities, say which reviewers returned
-none, and name any reviewer skipped by routing.
+none, and name any reviewer skipped by routing. Repeat the docs reviewer's `Accuracy`
+line as it wrote it.
 
 Leave a blank line after `<summary>` and before `</details>`, otherwise GitHub
 won't render the markdown inside (tables and lists especially).
