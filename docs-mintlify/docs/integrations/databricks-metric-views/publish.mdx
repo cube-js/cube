@@ -1,0 +1,215 @@
+---
+title: Publish views to Databricks
+description: Set up Databricks Metric View publication for a data source, preview the result, and publish your Cube views.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Publish your Cube views as [Databricks Metric Views](/docs/integrations/databricks-metric-views),
+so people who work in Databricks query the same metrics. You set up publication on a Databricks
+data source of your deployment.
+
+## Before you start
+
+- Configure a [Databricks data source](/admin/connect-to-data/data-sources/databricks-jdbc) and
+  deploy a YAML data model with views. If `driver_factory` serves the data source, see
+  [Publish from a `driver_factory` data source](#data-sources-served-by-driver_factory).
+- If a cube's `sql_table` is a two-part `schema.table` name, set
+  [`CUBEJS_DB_DATABRICKS_CATALOG`](/reference/configuration/environment-variables#cubejs_db_databricks_catalog)
+  for the data source. Otherwise, Cube can't resolve the table and blocks your views.
+- Get a target catalog and schema just for the Metric Views from your Databricks administrator.
+- Grant the Databricks identity that Cube publishes with these privileges. It's the data source's
+  identity, unless you give Cube a service principal, as for a
+  [`driver_factory` data source](#data-sources-served-by-driver_factory) or
+  [another workspace](/docs/integrations/databricks-metric-views/staging-and-production#publish-to-another-workspace).
+  - `CAN USE` on the SQL warehouse.
+  - `USE CATALOG` and `USE SCHEMA` on the source and target catalogs and schemas.
+  - `SELECT` on the source tables.
+  - `CREATE TABLE` on the target schema.
+  - If Cube already publishes to the target schema, ownership of the Metric Views it manages there.
+
+  See the Databricks [Metric View prerequisites](https://docs.databricks.com/aws/en/uc-semantics/metric-views/create)
+  and [ownership guidance](https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage)
+  for AWS, or the matching pages for Azure or Google Cloud.
+- In Cube, you need `SchemaUpdate` [deployment access](/admin/users-and-permissions/custom-roles) to
+  set up and publish. With `SchemaRead`, you can only run **Preview**. If your data model uses
+  [Jinja templates](/docs/integrations/databricks-metric-views/what-can-be-published#jinja-templates),
+  you also need **Access SQL Runner**.
+
+## Publish your views {#publish-a-view}
+
+<Steps>
+  <Step title="Set up publication">
+    Open **Settings → Data Sources** and edit the Databricks data source.
+    Under **Databricks Metric View sync**, enter the target catalog and schema. Choose the
+    [views to publish](#choose-which-views-to-publish), and choose what happens to the Metric View
+    of a [view you stop publishing](#removed-views). Turn on
+    **Publish to Databricks** and save.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-light.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-dark.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+    </Frame>
+  </Step>
+  <Step title="Preview the Metric Views">
+    Under **Preview**, select **Generate preview**. For each view, check the generated Metric View
+    YAML, its warnings, and any issue that blocks it. To fix a blocked view, follow its
+    [issue code](/docs/integrations/databricks-metric-views/issue-codes). Preview doesn't write to
+    Databricks.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-light.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-dark.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+    </Frame>
+  </Step>
+  <Step title="Test access">
+    Select **Test access** to check that Cube can use the warehouse, read the sources, and write
+    to the target schema. Cube tests the write with a temporary view and doesn't change your
+    Metric Views.
+  </Step>
+  <Step title="Publish">
+    Select **Publish now**, then check each view's result in run history. **Created**,
+    **Updated**, and **Unchanged** mean the view published. For **Blocked**, **Rejected by
+    Databricks**, or **Write failed**, see [Troubleshooting](/docs/integrations/databricks-metric-views/troubleshooting).
+  </Step>
+  <Step title="Give Databricks users access">
+    Publishing grants nobody access. Grant your Databricks users `USE CATALOG` and `USE SCHEMA` on
+    the target, and `SELECT` on the Metric Views they should query.
+  </Step>
+</Steps>
+
+You see the run as **Completed** when every view published, **Partial** when only some did, and
+**Failed** when none did. When a view fails, Databricks still has its previous Metric View.
+
+If you deploy between preview and publication, preview again: each converts the latest build.
+
+## Choose which views to publish
+
+You can publish **All views**, **Specific views**, or the views whose names match a pattern. You
+can also add a prefix to the Metric View names. One run publishes up to 128 views.
+
+- With **All views**, you publish every view of the deployed model, including views with
+  `public: false`. If your model has several data sources, choose **Specific views** or a pattern.
+  Otherwise, Cube blocks the views over other data sources' cubes, so no run ends **Completed**.
+- With **Specific views**, your list changes only when you edit it. When you remove or rename a
+  selected view in the model, deselect it too. Until you do, no run ends **Completed**, and Cube
+  never drops the view's Metric View.
+- In a pattern, you can use literals, `^`, `$`, `.` for any single character, and one `.*`, up to
+  128 characters.
+
+When you deploy a new view that matches **All views** or your pattern, the next run publishes it.
+With **All views** or a pattern, the limit of 128 views applies to the views of every data source
+in the model. If more views match, narrow the scope, or Cube can't start the preview or run.
+
+When you rename a view or change the prefix, Cube publishes the view under its new name, and stops
+publishing [the old one](#removed-views).
+
+## Remove Metric Views you no longer publish {#removed-views}
+
+To have Cube drop the Metric View of a view you stop publishing, choose **Delete the Metric View
+Cube created** under **When a view leaves the scope**. Cube drops it in the next run and labels it
+**Obsolete, deleted**. By default, Cube leaves it in Databricks and labels it **Obsolete, kept**.
+
+You stop publishing a view when you deselect it or your pattern stops matching it. With **All
+views** or a pattern, deleting or renaming the view also stops it.
+Dropping a Metric View removes its grants, so grant access again if you republish its view.
+
+Cube drops only the Metric Views it created in the target's current catalog and schema. After you
+change the catalog or schema, drop the old Metric Views yourself. If Cube doesn't drop a Metric View, see
+[Troubleshooting](/docs/integrations/databricks-metric-views/troubleshooting#an-obsolete-metric-view-isnt-dropped).
+
+## Publish views that have access policies {#views-with-access-policies}
+
+Databricks can't enforce a Cube [`access_policy`](/reference/data-modeling/data-access-policies)
+on a Metric View. So, by default, Cube blocks a view that has one, or whose cubes have one.
+
+If you're an admin, you can publish such views without their policies and control access with Unity
+Catalog grants instead. Set **Cube access policies** to **Publish views without their access
+policy; govern access with Unity Catalog grants**. In Preview, you see each such view with a
+[`CUBE_ACCESS_POLICY_IGNORED`](/docs/integrations/databricks-metric-views/issue-codes#cube-access-policy-ignored)
+warning.
+
+Then only Unity Catalog decides who can read these Metric Views. Give Databricks the same groups
+that your identity provider gives Cube, for example with SCIM provisioning. Grant `SELECT` on each
+Metric View only to the groups that may see all of its rows and members.
+
+<Warning>
+
+If you switch back to **Keep Cube access policies: refuse views that have them**, Cube blocks
+these views in later runs. Metric Views it has already published stay readable until you drop them
+in Databricks.
+
+</Warning>
+
+## Publish from a `driver_factory` data source {#data-sources-served-by-driver_factory}
+
+If [`driver_factory`](/reference/configuration/config#driver_factory) creates the data source's
+connection, give publication a Databricks service principal of its own. `driver_factory` creates a
+connection for the user who runs a query. Previews, access tests, and runs don't run on behalf of a
+user, so they can't use it. Your users' queries keep going through `driver_factory`.
+
+<Warning>
+
+Don't add the service principal to the data source itself. Otherwise, every query runs as the
+service principal: the Databricks driver uses it instead of the per-user `token` that
+`driver_factory` returns. See
+[Data sources served by `driver_factory`](/admin/connect-to-data/multiple-data-sources#data-sources-served-by-driver_factory).
+
+</Warning>
+
+1. In Databricks, create a
+   [service principal with an OAuth secret](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m),
+   and grant it the privileges from [Before you start](#before-you-start).
+2. In **Settings → Data Sources**, select **Set up Metric View sync for a cube.py data source**.
+   Enter the data source name that your cubes set in `data_source`, or `default` for cubes that
+   set none.
+3. Under **Databricks connection**, enter the SQL warehouse's **Server hostname** and **HTTP
+   path**, and the service principal's **OAuth client ID** and **OAuth client secret**. If a cube
+   uses a two-part `schema.table` name, enter the **Default catalog** to resolve it in.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+   </Frame>
+
+4. Continue from [Publish your views](#publish-a-view).
+
+To rotate the secret, enter a new one and save. Re-enter it when you change the hostname or client
+ID. If environment variables configure this data source for a database other
+than Databricks, remove them before you save the connection.
+
+## Set up publication through the API
+
+You can do everything on this page with the
+[Databricks Metric View API](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings).
+When you [save settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings),
+send every setting you want to keep:
+
+- Without `deletionPolicy`, Cube saves `retain`. Send `delete-managed` to drop obsolete Metric
+  Views.
+- Without `syncOnDeploy`, Cube turns off
+  [publishing after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment).
+- Without `accessPolicyMode`, Cube keeps the saved mode. As an admin, send `ignore` to publish
+  [views without their access policies](#views-with-access-policies), or `refuse` to block them.
+- For a separate connection, send `connection` with `host`, `httpPath`, `clientId`,
+  `clientSecret`, and an optional `catalog`. Without it, Cube keeps the saved connection. Send
+  `null` to remove it.
+
+Only the API can set the Metric View name or root source of a single view.
+
+## Roll back a Metric View
+
+To undo a bad Metric View, restore the model you want and deploy it. Then publish again. If you
+[publish after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment),
+wait for that run instead.
+
+To stop an active run, cancel it with the
+[API](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run)
+or `cube dbx-mv cancel`. Cancelling stops further writes, but doesn't undo the Metric Views the run
+already wrote.

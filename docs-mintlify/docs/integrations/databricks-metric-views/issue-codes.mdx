@@ -1,0 +1,668 @@
+---
+title: Preview issue codes
+description: What each CUBE_ issue code in a Databricks Metric View preview means, and how to change your data model to fix it.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+When you run **Preview**, you see an issue with a code for each view that can't publish, or
+publishes with a warning. Use this page to look up a code and change your data model to fix it. In each issue, you also see
+the view, cube, or member to change.
+
+This page lists the codes that start with `CUBE_`. Preview can also show other codes:
+
+- Some name a member that Cube can publish the view without. Their codes contain one of the
+  [withheld-member codes](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members),
+  such as `FANOUT_UNSAFE_METRIC` for a measure that would over-count, or `MULTI_STAGE` for a
+  multi-stage measure. Cube [withholds](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members)
+  such a member only if no other issue blocks the view. Until you fix the other issue, the member's
+  issue blocks the view too.
+- If any other code that doesn't start with `CUBE_` blocks a view, contact the
+  [Cube support team](/admin/account-billing/support).
+
+## `CUBE_VIEW_NOT_FOUND` {#cube-view-not-found}
+
+You selected a view that isn't in the deployed YAML model. Cube publishes only YAML views, so it doesn't
+find a view defined in JavaScript. Define the view in YAML, or select a view the model defines. If
+you removed or renamed the view, deselect it.
+
+<CodeGroup>
+
+```javascript title="Before (model/views/sales.js)"
+view(`sales`, {
+  cubes: [{ join_path: orders, includes: [`status`, `count`] }]
+});
+```
+
+```yaml title="After (model/views/sales.yml)"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [status, count]
+```
+
+</CodeGroup>
+
+## `CUBE_VIEW_INVALID` {#cube-view-invalid}
+
+Your view's definition is malformed. For example, a `cubes` entry has no `join_path`, a `join_path`
+step has no join to the next cube, or `includes` names a member that doesn't exist. Correct the
+entry the issue names. Include a joined cube's members from that cube's own `cubes` entry, not as a
+dotted path.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [status, users.city]
+```
+
+```yaml title="After"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [status]
+      - join_path: orders.users
+        includes: [city]
+```
+
+</CodeGroup>
+
+## `CUBE_MODEL_INVALID` {#cube-model-invalid}
+
+Cube can't read a cube definition. For example, it references a member that doesn't exist, has a
+reference cycle or two joins to the same cube, or has a malformed `case` or multi-stage property.
+You also get this code for a context variable in member SQL, such as `{SECURITY_CONTEXT.region}`.
+Correct
+the cube or member the issue names, and remove context variables from member SQL.
+
+<CodeGroup>
+
+```yaml title="Before"
+measures:
+  - name: avg_order
+    sql: "{revenu} / {count}"
+    type: number
+```
+
+```yaml title="After"
+measures:
+  - name: avg_order
+    sql: "{revenue} / {count}"
+    type: number
+```
+
+</CodeGroup>
+
+## `CUBE_DUPLICATE_CUBE` {#cube-duplicate-cube}
+
+Two files define a cube with the same name, so Cube can't tell which one a view reads. Keep one
+definition, or rename one of the cubes.
+
+<CodeGroup>
+
+```yaml title="Before (model/cubes/orders_v2.yml)"
+cubes:
+  - name: orders
+    sql_table: main.sales.orders_v2
+```
+
+```yaml title="After (model/cubes/orders_v2.yml)"
+cubes:
+  - name: orders_v2
+    sql_table: main.sales.orders_v2
+```
+
+</CodeGroup>
+
+## `CUBE_DUPLICATE_VIEW` {#cube-duplicate-view}
+
+Two files define a view with the same name. Keep one definition, or rename one of the views, as
+for [`CUBE_DUPLICATE_CUBE`](#cube-duplicate-cube).
+
+## `CUBE_REFERENCED_CUBE_NOT_FOUND` {#cube-referenced-cube-not-found}
+
+Your view's `join_path` names a cube the model doesn't define. Correct the name, define the cube,
+or remove it from the view.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders.customer
+        includes: [city]
+```
+
+```yaml title="After"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders.customers
+        includes: [city]
+```
+
+</CodeGroup>
+
+## `CUBE_EXTENDS_UNSUPPORTED` {#cube-extends-unsupported}
+
+Your view `extends` another view, or one of its cubes extends a cube outside the YAML model, such as
+a JavaScript cube. The Metric View would miss the members and access policy that the view or cube
+inherits. List the view's cubes in the view itself, and extend only YAML cubes. Publishing
+[without access policies](/docs/integrations/databricks-metric-views/publish#views-with-access-policies)
+doesn't change this.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales_eu
+    extends: sales
+    cubes:
+      - join_path: orders.regions
+        includes: [name]
+```
+
+```yaml title="After"
+views:
+  - name: sales_eu
+    cubes:
+      - join_path: orders
+        includes: [status, count]
+      - join_path: orders.regions
+        includes: [name]
+```
+
+</CodeGroup>
+
+## `CUBE_ACCESS_POLICY_UNSUPPORTED` {#cube-access-policy-unsupported}
+
+Your view, or one of its cubes, has an `access_policy`, including one inherited through `extends`.
+Databricks can't apply Cube's row and member policies to a Metric View, so publishing it would
+bypass them. Keep
+the governed view in Cube, and publish a view without access policies over cubes without them.
+Then control access to its Metric View with Unity Catalog grants. Or have an admin
+[publish views without their access policy](/docs/integrations/databricks-metric-views/publish#views-with-access-policies).
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales
+    access_policy:
+      - group: analysts
+        row_level:
+          filters:
+            - member: region
+              operator: equals
+              values: ["{ userAttributes.region }"]
+    cubes:
+      - join_path: orders
+        includes: [region, count]
+```
+
+```yaml title="After"
+views:
+  # `sales` keeps its access_policy and stays in Cube.
+  # This view is published; Unity Catalog grants control access to it.
+  - name: sales_all_regions
+    cubes:
+      - join_path: orders
+        includes: [region, count]
+```
+
+</CodeGroup>
+
+## `CUBE_ACCESS_POLICY_IGNORED` {#cube-access-policy-ignored}
+
+A warning. Your target [publishes views without their access policy](/docs/integrations/databricks-metric-views/publish#views-with-access-policies),
+so Cube published this view without the policy the issue names. In the message, you see which rules Cube
+dropped. Without `row_level` filters, everyone who can read the Metric View reads every row. Without
+`member_level` rules, the members they hid are published. Only Unity Catalog grants control who can read the Metric View. Set
+them up, or keep the view in Cube.
+
+## `CUBE_CONTEXT_IN_SQL` {#cube-context-in-sql}
+
+Your cube's `sql` reads a [context variable](/reference/data-modeling/context-variables), such as
+`{FILTER_PARAMS…}`, `{SECURITY_CONTEXT…}`, or `{COMPILE_CONTEXT…}`. Only Cube can fill these in,
+so Databricks can't run that SQL. Remove the variable from the cube's `sql`, or keep the view in
+Cube. In member SQL, Cube reports a context variable as [`CUBE_MODEL_INVALID`](#cube-model-invalid),
+and in a join condition as [`CUBE_VIEW_JOIN_NOT_REPRESENTABLE`](#cube-view-join-not-representable).
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: events
+    sql: >
+      SELECT * FROM main.app.events
+      WHERE {FILTER_PARAMS.events.created_at.filter('created_at')}
+```
+
+```yaml title="After"
+cubes:
+  - name: events
+    sql_table: main.app.events
+```
+
+</CodeGroup>
+
+## `CUBE_MULTIPLE_DATA_SOURCES` {#cube-multiple-data-sources}
+
+Your view's cubes, including cubes that only member SQL references, use more than one data
+source. A Metric View reads one Databricks data source. Publish views whose cubes all use the
+target's data source.
+
+## `CUBE_DATA_SOURCE_MISMATCH` {#cube-data-source-mismatch}
+
+Your view has a cube that uses a data source other than the publication target's. Leave that cube out of
+the view, publish the view from a target on the cube's data source, or set the cube's `data_source`
+to the target's. If you publish **All views** from a model with several data sources, choose
+**Specific views** or a pattern instead.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders         # data_source: default
+        includes: [count]
+      - join_path: orders.leads   # data_source: crm
+        includes: [source]
+```
+
+```yaml title="After"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [count]
+```
+
+</CodeGroup>
+
+## `CUBE_SOURCE_UNSUPPORTED` {#cube-source-unsupported}
+
+Your cube's `sql_table` or `sql` isn't a Databricks table name or a plain `SELECT`. For example, the
+name has an empty or extra part, or it's a two-part `schema.table` name with no default catalog.
+Write `sql_table` as `catalog.schema.table`. For two-part names, you can instead set
+`CUBEJS_DB_DATABRICKS_CATALOG` for the data source, or the **Default catalog** of a target with its
+own connection.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: orders
+    sql_table: sales.orders
+```
+
+```yaml title="After"
+cubes:
+  - name: orders
+    sql_table: main.sales.orders
+```
+
+</CodeGroup>
+
+## `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
+
+Metric Views join each cube once, along one path. Your view reaches a cube along two paths, has
+a cyclic path, or has members that read a cube along a path its joins don't follow. Two paths can
+also come from an entry Cube drops for its [withheld members](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members)
+and an entry it keeps. If two of the view's entries reach one cube, keep one of the paths. If
+members reach a cube that several joins lead to, add a `join_path` entry for it with `includes: []`.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: deals_by_owner
+    cubes:
+      - join_path: deals
+        includes: [amount]
+      - join_path: deals.employees
+        includes: [name]
+      - join_path: deals.accounts.employees
+        includes: [email]
+```
+
+```yaml title="After"
+views:
+  - name: deals_by_owner
+    cubes:
+      - join_path: deals
+        includes: [amount]
+      - join_path: deals.employees
+        includes: [name]
+```
+
+</CodeGroup>
+
+## `CUBE_VIEW_JOIN_NOT_REPRESENTABLE` {#cube-view-join-not-representable}
+
+Metric View joins keep at most one row of the joined cube for each source row, and your join has
+no such form. You see the join in the issue. It's one of these:
+
+- A `one_to_many` join that a dimension reads through member SQL, such as `{line_items.sku}` on
+  `orders`. Leave the dimension out, or publish it from a view rooted at the many-side cube.
+- A join that only member SQL reaches, where the condition reads no column of the joined cube,
+  such as `1 = 1` or `{CUBE}.status = 'open'`. An `OR` branch that reads none counts too. Add a
+  condition on a column of the joined cube, such as `{settings}.id = 1` for a single-row cube. Or
+  leave out the members that read that cube.
+- A join condition that reads a measure, a cube other than the two it joins, or a context variable.
+  Rewrite the condition on columns of the two cubes.
+
+On a view's own `join_path`, these joins don't block the view. Cube
+[withholds](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members) the
+members behind them instead.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: orders
+    joins:
+      - name: layout
+        sql: "1 = 1"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+      - name: first_slot_revenue
+        sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
+        type: sum
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [count, first_slot_revenue]
+```
+
+```yaml title="After"
+cubes:
+  - name: orders
+    joins:
+      - name: layout
+        sql: "{CUBE}.layout_id = {layout}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+      - name: first_slot_revenue
+        sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
+        type: sum
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [count, first_slot_revenue]
+```
+
+</CodeGroup>
+
+## `CUBE_MEMBER_UNSUPPORTED` {#cube-member-unsupported}
+
+Your view includes a member with no Metric View form: a `geo`, `switch`, or `sub_query` dimension,
+or a dimension that references a measure. Leave it out of the view with `excludes`, or remove it
+from `includes`.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: stores_view
+    cubes:
+      - join_path: stores   # stores.location is a geo dimension
+        includes: "*"
+```
+
+```yaml title="After"
+views:
+  - name: stores_view
+    cubes:
+      - join_path: stores
+        includes: "*"
+        excludes: [location]
+```
+
+</CodeGroup>
+
+## `CUBE_MEMBER_SQL_UNSUPPORTED` {#cube-member-sql-unsupported}
+
+Your member's SQL has no Metric View form. In the issue, you see the member and the case:
+
+- A dimension with a subquery or a lambda that also reads another cube. Read the same value from
+  the cube's own columns, or join it in the cube's `sql` and read it as a column.
+- A dimension with a subquery or a lambda that, outside the subquery, aggregates, uses a window
+  function, generates rows (`explode`), or calls a function Cube doesn't recognize. Compute it in
+  the cube's `sql`.
+- An aggregate of a measure, such as a `count_distinct` of `{users.score_max}`. Aggregate a
+  dimension instead, such as `{CUBE.users.score}`.
+- A measure that reads a column outside any aggregate, such as
+  `CASE WHEN {layout.idx} = 1 THEN {count} END`. Move the condition inside the aggregate.
+- A measure subquery that reads a joined cube, a measure, or a column not written as
+  `{CUBE}.column`. Select from the joined cube's table inside the subquery, and write columns as
+  `{CUBE}.column`.
+- A dimension that reads a joined cube in a way the Metric View can't qualify. Define it in the
+  cube whose columns it reads.
+- SQL that doesn't parse as Databricks SQL. Rewrite it in Databricks SQL.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: accounts
+    sql_table: main.crm.accounts
+    joins:
+      - name: owners
+        sql: "{CUBE}.owner_id = {owners}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: owner_product_count
+        sql: >
+          (SELECT count(*) FROM main.crm.entitlements e
+           WHERE e.owner_id = {owners.id})
+        type: number
+```
+
+```yaml title="After"
+cubes:
+  - name: accounts
+    sql_table: main.crm.accounts
+    joins:
+      - name: owners
+        sql: "{CUBE}.owner_id = {owners}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: owner_product_count
+        sql: >
+          (SELECT count(*) FROM main.crm.entitlements e
+           WHERE e.owner_id = {CUBE}.owner_id)
+        type: number
+```
+
+</CodeGroup>
+
+Both versions give the same value while every `owner_id` has a row in `owners`. For an account
+whose `owner_id` has none, the first gives 0, and the second counts the entitlements with that
+`owner_id`.
+
+## `CUBE_MEMBER_NAME_CONFLICT` {#cube-member-name-conflict}
+
+Databricks compares names case-insensitively, so two published names in the view collide. For
+example, two members differ only in case, or a joined cube is named `source`, which Metric Views
+reserve. Rename one of the members in the view with `alias` or `prefix`. If a joined cube's name
+collides, rename the cube in the model: a view alias doesn't change a join's name.
+
+<CodeGroup>
+
+```yaml title="Before"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [Status, count]
+      - join_path: orders.users
+        includes: [status]
+```
+
+```yaml title="After"
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes: [Status, count]
+      - join_path: orders.users
+        includes:
+          - name: status
+            alias: user_status
+```
+
+</CodeGroup>
+
+## `CUBE_MEMBER_NOT_PUBLIC` {#cube-member-not-public}
+
+Your view includes a member that's hidden on its cube, under a `prefix` or an `alias`. Cube
+[withholds](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members)
+hidden members by name, and the published name matches no member of the cube. Make the member
+public on its cube, leave it out of the view, or drop the alias. Dropping a `prefix` renames every
+member of the entry.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+          - name: cost_total
+            alias: total_cost
+```
+
+```yaml title="After"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+```
+
+</CodeGroup>
+
+## `CUBE_PRIMARY_KEY_REQUIRED` {#cube-primary-key-required}
+
+Your `type: count` measure without `sql` counts rows of its cube, and Cube needs the cube's primary
+key to count them correctly through joins. Mark the key dimension with `primary_key: true`.
+
+<CodeGroup>
+
+```yaml title="Before"
+dimensions:
+  - name: id
+    sql: id
+    type: number
+measures:
+  - name: count
+    type: count
+```
+
+```yaml title="After"
+dimensions:
+  - name: id
+    sql: id
+    type: number
+    primary_key: true
+measures:
+  - name: count
+    type: count
+```
+
+</CodeGroup>
+
+## `CUBE_VIEW_FULLY_WITHHELD` {#cube-view-fully-withheld}
+
+Cube would [withhold](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members)
+every measure of the view, or every member, so the Metric View would have nothing to query. In the
+issues, you see each withheld member and why. Fix those members, include a measure that publishes, or
+keep the view in Cube. If your view has no measures, it publishes as long as one member is left.
+
+## `CUBE_MEMBER_WITHHELD` {#cube-member-withheld}
+
+A warning. Cube published the view without a member a Metric View can't hold, and you can still
+query the member in Cube. To publish it, follow the fix for its case in
+[Withheld members](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members).
+
+## `CUBE_PRESENTATION_METADATA_IGNORED` {#cube-presentation-metadata-ignored}
+
+A warning. Databricks has no place for presentation settings, such as `format`, `currency`,
+`drill_members`, `meta`, `folders`, or `view_groups`. Cube also leaves out hierarchies and custom
+`granularities` of time dimensions. Query results don't change, and you don't need to change the
+model.
+
+## `CUBE_EXECUTION_METADATA_IGNORED` {#cube-execution-metadata-ignored}
+
+A warning. `pre_aggregations` and `refresh_key` control how Cube runs queries, and Databricks queries
+the source tables directly. Query results don't change, and you don't need to change the model.
+
+## `CUBE_PROJECTED_DATASET_UNKNOWN` {#cube-projected-dataset-unknown}
+
+Cube produced a Metric View source that matches no cube in the model. You can't fix this in the model. Contact the [Cube support team](/admin/account-billing/support) and name the
+view.
+
+## `CUBE_VIEW_PROJECTION_FAILED` {#cube-view-projection-failed}
+
+Cube refused the view for a reason without a code of its own. If the message names a model change,
+make it. For example, you get this code for a `count` measure on a cube without a primary key. Fix
+it as for [`CUBE_PRIMARY_KEY_REQUIRED`](#cube-primary-key-required). Otherwise, contact the
+[Cube support team](/admin/account-billing/support) and name the view.
