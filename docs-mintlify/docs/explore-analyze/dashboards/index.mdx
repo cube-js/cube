@@ -41,8 +41,8 @@ the [revision history](#revision-history):
 Before the first publish, no button is shown.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-light.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, and the Publish button with its arrow" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-dark.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, and the Publish button with its arrow" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-light.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-dark.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
 </Frame>
 
 A dashboard can require [review][ref-reviews] before it is published, even
@@ -596,6 +596,8 @@ dialog, which asks three things (the dashboard builder downloads your draft the
 same way; see [Download from the dashboard
 builder](#download-from-the-dashboard-builder)):
 
+{/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder (GTM-353) */}
+
 - **Format**: **PNG** or **PDF**.
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab,
   the rows each table shows and the control widgets. **Print version** is the
@@ -607,6 +609,11 @@ builder](#download-from-the-dashboard-builder)):
   dashboard's controls take in the file (see [Control values in a
   download](#control-values-in-a-download)). This row appears only on a
   dashboard with at least one control, including one inside a container.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-light.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-dark.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+</Frame>
 
 Click **Download** to start. The dialog opens on **PDF**, **Snapshot** and
 **Current** every time, whatever you picked at the last download. The file is
@@ -743,6 +750,11 @@ picks the values the dashboard's controls take in the file:
   While a row is on **Set to** with no value picked, **Download** is disabled
   with the reason "Pick a value for every control set to a value". The ✕ on the
   card goes back to **Current**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-light.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-dark.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+</Frame>
 
 On a dashboard where no control can have a row (for example, its only controls
 are a [parent control][ref-parent] and a filter whose visibility is
