@@ -28,16 +28,6 @@ variable "PYTHON_VERSIONS" {
       python_version = "3.11.3"
       python_version_sufix = ""
       python_release = "3.11"
-    },
-    {
-      python_version = "3.10.11"
-      python_version_sufix = ""
-      python_release = "3.10"
-    },
-    {
-      python_version = "3.9.18"
-      python_version_sufix = ""
-      python_release = "3.9"
     }
   ]
 }
