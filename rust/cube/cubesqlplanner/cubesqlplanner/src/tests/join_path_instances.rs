@@ -1,0 +1,183 @@
+use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::test_fixtures::test_utils::TestContext;
+use indoc::indoc;
+
+fn context() -> TestContext {
+    TestContext::new(MockSchema::from_yaml_file(
+        "common/join_path_instances.yaml",
+    ))
+    .unwrap()
+}
+
+fn sql_with_instances(query: &str) -> String {
+    context()
+        .build_sql(&format!("{query}join_path_instances: true\n"))
+        .unwrap()
+}
+
+const TWO_PATHS: &str = indoc! {r#"
+    measures:
+      - orders.count
+    dimensions:
+      - orders.products.brands.name
+      - orders.stores.brands.name
+"#};
+
+#[test]
+fn test_two_paths_share_one_join_without_the_flag() {
+    let sql = context().build_sql(TWO_PATHS).unwrap();
+
+    assert!(!sql.contains("orders__products__brands"), "{sql}");
+    assert!(!sql.contains("orders__stores__brands"), "{sql}");
+}
+
+#[test]
+fn test_two_paths_to_one_cube() {
+    let sql = sql_with_instances(TWO_PATHS);
+
+    assert!(
+        sql.contains(r#"AS "orders__products__brands" ON "orders__products".brand_id = "orders__products__brands".id"#),
+        "{sql}"
+    );
+    assert!(
+        sql.contains(r#"AS "orders__stores__brands" ON "orders__stores".brand_id = "orders__stores__brands".id"#),
+        "{sql}"
+    );
+    assert!(
+        sql.contains(r#""orders__products__brands".name "orders__products__brands__name""#),
+        "{sql}"
+    );
+    assert!(
+        sql.contains(r#""orders__stores__brands".name "orders__stores__brands__name""#),
+        "{sql}"
+    );
+}
+
+#[test]
+fn test_single_cube_reference_keeps_the_cube() {
+    let sql = sql_with_instances(indoc! {r#"
+        measures:
+          - orders.count
+        dimensions:
+          - brands.name
+    "#});
+
+    // Products and stores both lead to brands; either path may be taken.
+    assert!(sql.contains(r#"AS "brands" ON"#), "{sql}");
+    assert!(!sql.contains(r#"AS "orders__"#), "{sql}");
+}
+
+#[test]
+fn test_view_join_path_through_each_path() {
+    let sql = sql_with_instances(indoc! {r#"
+        measures:
+          - orders_view.count
+        dimensions:
+          - orders_view.name
+          - orders_view.id
+    "#});
+
+    assert!(
+        sql.contains(r#""orders__products__brands".name "orders_view__name""#),
+        "{sql}"
+    );
+    assert!(
+        sql.contains(r#""orders__stores__brands".id "orders_view__id""#),
+        "{sql}"
+    );
+}
+
+#[test]
+fn test_member_sql_path_from_its_cube() {
+    let sql = sql_with_instances(indoc! {r#"
+        measures:
+          - orders.count
+        dimensions:
+          - orders.product_brand_name
+          - orders.stores.brands.name
+    "#});
+
+    assert!(
+        sql.contains(r#""orders__products__brands".name "orders__product_brand_name""#),
+        "{sql}"
+    );
+    assert!(sql.contains(r#"AS "orders__stores__brands""#), "{sql}");
+}
+
+#[test]
+fn test_path_below_an_alias() {
+    let sql = sql_with_instances(indoc! {r#"
+        measures:
+          - orders.count
+        dimensions:
+          - orders.customer.regions.name
+          - orders.products.brands.name
+    "#});
+
+    assert!(
+        sql.contains(r#"AS "orders__customer__regions" ON "orders__customer".region_id = "orders__customer__regions".id"#),
+        "{sql}"
+    );
+    assert!(sql.contains(r#"AS "orders__products__brands""#), "{sql}");
+}
+
+#[test]
+fn test_measure_of_a_path_instance() {
+    let sql = sql_with_instances(indoc! {r#"
+        measures:
+          - orders.products.brands.count
+        dimensions:
+          - orders.stores.brands.name
+    "#});
+
+    // Brands repeat across orders, so the count runs over distinct brands.
+    assert!(
+        sql.contains(
+            r#"COUNT(DISTINCT "orders__products__brands".id) "orders__products__brands__count""#
+        ),
+        "{sql}"
+    );
+    assert!(sql.contains(r#"AS "orders__stores__brands""#), "{sql}");
+}
+
+#[test]
+fn test_rollup_naming_the_path_serves_it() {
+    let ctx = context();
+    let (_, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - orders_view.count
+            dimensions:
+              - orders_view.name
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert_eq!(pre_aggregations.len(), 1);
+    assert_eq!(pre_aggregations[0].name(), "by_product_brand");
+
+    let (_, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - orders.count
+            dimensions:
+              - orders.stores.brands.name
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert!(pre_aggregations.is_empty());
+}
+
+#[test]
+fn test_rollup_of_the_cube_serves_only_the_cube() {
+    let ctx = context();
+    let (_, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - brands.count
+            dimensions:
+              - brands.name
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert_eq!(pre_aggregations.len(), 1);
+}

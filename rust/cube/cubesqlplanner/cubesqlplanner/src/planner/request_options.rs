@@ -17,6 +17,9 @@ pub struct RequestOptions {
     multi_stage_leaf_merge: bool,
     // Multi-stage leaves and calculations over the same inputs share one subquery.
     multi_stage_scan_sharing: bool,
+    // Each join path a member reference spells out reaches its own cube instance,
+    // as if every join along it had an alias.
+    join_path_instances: bool,
     // Lets Cube Store combine multi-stage results with `UNION ALL` instead of joins.
     cubestore_union_full_key_aggregate: bool,
     // The same for the data source's own dialect, when it opts in via its templates.
@@ -38,6 +41,7 @@ impl Default for RequestOptions {
             total_query: false,
             multi_stage_leaf_merge: true,
             multi_stage_scan_sharing: true,
+            join_path_instances: false,
             cubestore_union_full_key_aggregate: true,
             union_full_key_aggregate: true,
             max_multi_stage_depth: DEFAULT_MAX_MULTI_STAGE_DEPTH,
@@ -66,6 +70,9 @@ impl RequestOptions {
             multi_stage_scan_sharing: static_data
                 .multi_stage_scan_sharing
                 .unwrap_or(default.multi_stage_scan_sharing),
+            join_path_instances: static_data
+                .join_path_instances
+                .unwrap_or(default.join_path_instances),
             cubestore_union_full_key_aggregate: static_data
                 .cubestore_union_full_key_aggregate
                 .unwrap_or(default.cubestore_union_full_key_aggregate),
@@ -110,6 +117,10 @@ impl RequestOptions {
 
     pub fn multi_stage_scan_sharing(&self) -> bool {
         self.multi_stage_scan_sharing
+    }
+
+    pub fn join_path_instances(&self) -> bool {
+        self.join_path_instances
     }
 
     pub fn cubestore_union_full_key_aggregate(&self) -> bool {

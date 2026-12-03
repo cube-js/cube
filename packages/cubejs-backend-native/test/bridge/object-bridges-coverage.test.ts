@@ -48,6 +48,7 @@ const BRIDGES: BridgeSpec[] = [
       'filters',
       'join_graph',
       'join_hints',
+      'join_path_instances',
       'limit',
       'masked_members',
       'max_member_resolution_depth',

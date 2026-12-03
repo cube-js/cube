@@ -95,6 +95,7 @@ impl QueryTools {
         convert_tz_for_raw_time_dimension: bool,
         masked_members: Option<Vec<MaskedMemberItem>>,
         model_context: QueryModelContext,
+        join_path_instances: bool,
     ) -> Result<Rc<Self>, CubeError> {
         let templates_render = model_context.sql_templates(false, || base_tools.sql_templates())?;
         let timezone = if let Some(timezone) = timezone_name {
@@ -113,7 +114,7 @@ impl QueryTools {
         }
 
         Ok(Rc::new(Self {
-            model_cubes: ModelCubes::new(cube_evaluator.clone()),
+            model_cubes: ModelCubes::new(cube_evaluator.clone(), join_path_instances),
             cube_evaluator,
             base_tools,
             join_graph,

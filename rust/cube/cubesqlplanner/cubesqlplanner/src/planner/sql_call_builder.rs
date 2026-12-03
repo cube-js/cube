@@ -161,7 +161,7 @@ impl<'a> SqlCallBuilder<'a> {
             )));
         }
         for step in steps {
-            let Some(next) = self.model_cubes.step(&current, step)? else {
+            let Some(next) = self.model_cubes.step(&current, step, false)? else {
                 return Err(CubeError::user(format!(
                     "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
                     item.cube_name,

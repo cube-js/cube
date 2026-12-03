@@ -13,6 +13,7 @@ mod filter_member_operand;
 mod filtered_measures;
 mod filters_segments;
 mod join_aliases;
+mod join_path_instances;
 mod joins;
 mod member_expressions;
 mod modifiers;

@@ -1,0 +1,124 @@
+cubes:
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: products
+        sql: "{CUBE}.product_id = {products}.id"
+        relationship: many_to_one
+      - name: stores
+        sql: "{CUBE}.store_id = {stores}.id"
+        relationship: many_to_one
+      - name: users
+        alias: customer
+        sql: "{CUBE}.customer_id = {users}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: status
+        type: string
+        sql: status
+      - name: product_brand_name
+        type: string
+        sql: "{products.brands.name}"
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: by_product_brand
+        measures:
+          - count
+        dimensions:
+          - products.brands.name
+
+  - name: products
+    sql_table: products
+    joins:
+      - name: brands
+        sql: "{CUBE}.brand_id = {brands}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+
+  - name: stores
+    sql_table: stores
+    joins:
+      - name: brands
+        sql: "{CUBE}.brand_id = {brands}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+
+  - name: brands
+    sql_table: brands
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: by_name
+        measures:
+          - count
+        dimensions:
+          - name
+
+  - name: users
+    sql_table: users
+    joins:
+      - name: regions
+        sql: "{CUBE}.region_id = {regions}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: city
+        type: string
+        sql: city
+
+  - name: regions
+    sql_table: regions
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+          - status
+      - join_path: orders.products.brands
+        includes:
+          - name
+      - join_path: orders.stores.brands
+        includes:
+          - id

@@ -63,6 +63,7 @@ impl State {
             convert_tz_for_raw_time_dimension,
             masked_members.clone(),
             model_context,
+            request_options.join_path_instances(),
         )?;
 
         let compiler = Rc::new(RefCell::new(Compiler::new(
