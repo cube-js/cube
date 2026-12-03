@@ -47,7 +47,10 @@ RUN wget https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-
 
 # https://openssl-library.org/source/
 ENV OPENSSL_VERSION=4.1.1
-RUN wget https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz -O - | tar -xz \
+ARG OPENSSL_SHA256=cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+RUN wget https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz \
+    && echo "${OPENSSL_SHA256}  openssl-${OPENSSL_VERSION}.tar.gz" | sha256sum -c - \
+    && tar -xzf openssl-${OPENSSL_VERSION}.tar.gz && rm openssl-${OPENSSL_VERSION}.tar.gz \
     && cd openssl-${OPENSSL_VERSION} \
     && ./Configure no-tests --prefix=/usr/aarch64-linux-gnu --libdir=lib --openssldir=/usr/aarch64-linux-gnu/lib linux-aarch64 \
     && make -j $(nproc) \
