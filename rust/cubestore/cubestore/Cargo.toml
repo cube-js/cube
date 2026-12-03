@@ -66,7 +66,10 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 # rev = cubestore-0.32.3-backport tip incl. per-operation SSE header (https://github.com/cube-js/rust-s3/pull/2)
 rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963deaa6c30de59771e61af5b15b8f", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
-reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
+# reqwest is built without a bundled crypto provider; rustls brings aws-lc-rs,
+# the only provider with ML-KEM, and prefers X25519MLKEM768 key exchange.
+reqwest = { version = "0.12.28", features = ["json", "rustls-tls-webpki-roots-no-provider", "stream", "http2"], default-features = false }
+rustls = { version = "0.23.35", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum"] }
 nanoid = "0.3.0"
 rand = "0.8.0"
 parquet-format = "=2.6.1"

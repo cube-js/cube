@@ -5,6 +5,15 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use url::{Host, Url};
 
+/// Makes aws-lc-rs the process-wide rustls provider unless one is already installed. reqwest
+/// ships without a provider here and panics on `Client::build()` if none is set.
+pub fn install_default_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Losing the race to another installer is fine: a provider is set either way.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+}
+
 /// Allowlist for `http(s)://` import hosts (see `CUBESTORE_LOCATION_ALLOW_HOSTS` docs).
 /// A lone `*` (the default) allows every host; with no entries no host is allowed.
 /// `deny_private_ips` also refuses non-public addresses, for host names after DNS resolution.
@@ -353,6 +362,7 @@ impl LocationHostFilter {
 
     /// An HTTP client whose redirects are held to the same allowlist as the location itself.
     fn http_client(&self) -> Result<reqwest::Client, CubeError> {
+        install_default_crypto_provider();
         let mut builder = reqwest::Client::builder();
         if !self.is_unrestricted() {
             let filter = self.clone();

@@ -39,6 +39,7 @@ impl Configuration {
 
 impl Default for Configuration {
     fn default() -> Self {
+        crate::install_default_crypto_provider();
         let client = ClientBuilder::new(reqwest::Client::new()).build();
 
         Configuration::new(client)
