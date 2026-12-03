@@ -10,22 +10,22 @@ variable "LLVM_VERSION" {
 variable "PYTHON_VERSIONS" {
   default = [
     {
-      python_version = "3.14.7"
+      python_version = "3.14.10"
       python_version_sufix = ""
       python_release = "3.14"
     },
     {
-      python_version = "3.13.5"
+      python_version = "3.13.18"
       python_version_sufix = ""
       python_release = "3.13"
     },
     {
-      python_version = "3.12.4"
+      python_version = "3.12.16"
       python_version_sufix = ""
       python_release = "3.12"
     },
     {
-      python_version = "3.11.3"
+      python_version = "3.11.18"
       python_version_sufix = ""
       python_release = "3.11"
     }

@@ -33,8 +33,12 @@ RUN ln -s /opt/build-python/bin/python${PYTHON_RELEASE} /usr/local/bin/python${P
 # --enable-optimizations is disabled, because it's not supported with CROSS
 # 3.9/3.10 ignore --with-build-python and instead search PATH for python$VERSION, so the build
 # interpreter has to be reachable both ways
+# CPython supports OpenSSL 4 only since 3.15, patches/ backports what _ssl needs to older releases.
+# The aarch64 interpreter cannot be run here to import ssl, so the build checks that _ssl was produced
+COPY patches/python-${PYTHON_RELEASE}-openssl-4.patch /tmp/python-openssl-4.patch
 RUN wget https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX}.tgz -O - | tar -xz \
     && cd Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX} \
+    && git apply /tmp/python-openssl-4.patch \
     && touch config.site-aarch64 \
     && echo "ac_cv_buggy_getaddrinfo=no" >> config.site-aarch64 \
     && echo "ac_cv_file__dev_ptmx=no" >> config.site-aarch64 \
@@ -43,13 +47,15 @@ RUN wget https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VER
       --enable-shared \
       --disable-ipv6 \
       --prefix=/usr/aarch64-linux-gnu \
+      --with-openssl=/usr/aarch64-linux-gnu \
       --without-ensurepip \
       --build=aarch64-unknown-linux-gnu \
       --host=x86_64-linux-gnu \
       --with-build-python=/opt/build-python/bin/python${PYTHON_RELEASE} \
     && make -j $(nproc) \
     && make install \
-    && cd .. && rm -rf Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX};
+    && ls /usr/aarch64-linux-gnu/lib/python${PYTHON_RELEASE}/lib-dynload/_ssl.*.so /usr/aarch64-linux-gnu/lib/python${PYTHON_RELEASE}/lib-dynload/_hashlib.*.so \
+    && cd .. && rm -rf Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX} /tmp/python-openssl-4.patch;
 
 ENV PYO3_CROSS_PYTHON_VERSION=${PYTHON_RELEASE} \
     PYO3_CROSS_INCLUDE_DIR=/usr/aarch64-linux-gnu/include \

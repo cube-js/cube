@@ -4,19 +4,23 @@ ARG PYTHON_VERSION
 ARG PYTHON_VERSION_SUFFIX
 ARG PYTHON_RELEASE
 
-# No --with-openssl: CPython up to 3.14 does not build _ssl against OpenSSL 4, and on 3.12+ that
-# fails the whole build. The interpreter is only here for pyo3, which does not need it.
+# CPython supports OpenSSL 4 only since 3.15, patches/ backports what _ssl needs to older releases.
+# The import at the end is the real check: before 3.12 a broken _ssl does not fail the build.
+COPY patches/python-${PYTHON_RELEASE}-openssl-4.patch /tmp/python-openssl-4.patch
 RUN cd tmp && wget https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX}.tgz -O - | tar -xz \
     && cd Python-${PYTHON_VERSION}${PYTHON_VERSION_SUFFIX} \
+    && git apply /tmp/python-openssl-4.patch \
     && ./configure  \
       --enable-shared \
+      --with-openssl=/openssl \
       --enable-optimizations \
       --disable-ipv6 \
       --prefix=/usr \
     && make -j $(nproc) \
     && make install \
     && ln -f -s /usr/bin/python${PYTHON_RELEASE} /usr/bin/python3 \
-    && cd .. && rm -rf Python-${PYTHON_VERSION};
+    && python${PYTHON_RELEASE} -c 'import ssl, _hashlib; print(ssl.OPENSSL_VERSION)' \
+    && cd .. && rm -rf Python-${PYTHON_VERSION} python-openssl-4.patch;
 
 ENV PYO3_PYTHON=python${PYTHON_RELEASE}
 ENV LANG=C.UTF-8
