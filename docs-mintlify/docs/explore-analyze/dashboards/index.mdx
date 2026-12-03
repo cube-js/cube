@@ -592,7 +592,9 @@ sidebar warns you and lists what references it.)
 Open a published dashboard and click the **Download** button (the download icon)
 in the header. In a window narrower than 920 pixels, the header's **⋮** menu
 holds a **Download** item instead. Either opens the **Download settings**
-dialog, which asks three things:
+dialog, which asks three things (the dashboard builder downloads your draft the
+same way; see [Download from the dashboard
+builder](#download-from-the-dashboard-builder)):
 
 - **Format**: **PNG** or **PDF**.
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab,
@@ -651,6 +653,29 @@ screenshot mechanism powers PNG/PDF attachments on
 delivery][ref-scheduled-refreshes], and is also available programmatically — see
 the [Control Plane API][ref-control-plane-api].
 
+### Download from the dashboard builder {#download-from-the-dashboard-builder}
+
+The dashboard builder has the same downloads, made of the **draft**: the
+dashboard as the builder shows it, unpublished changes included, whether or not
+it has ever been published. The **Download** button (the download icon) in the
+builder's header opens the same **Download settings** dialog, with the same
+**Format**, **Layout** and **Control values** rows, and each chart on the canvas
+has the same **Download** button, before its gear, as described under [Download
+a single chart](#download-a-single-chart).
+
+- Before a PNG or PDF is made, Cube saves the draft, so an edit you made just
+  before clicking **Download** is in the file. If that save fails, nothing is
+  downloaded and an error says so.
+- **Current** takes the values the builder's controls hold and the tab open in
+  the builder. **Default**, and a **Custom** row on **Use default**, take the
+  draft's defaults.
+- A chart's CSV holds the rows the builder chart shows, and its PNG or PDF
+  captures that chart from the draft.
+
+Users who can only view the workbook have these downloads too, of the draft they
+see, under the same **Download data** permission and [data download
+controls][ref-data-download-controls] as on the published dashboard.
+
 ### Download a single chart {#download-a-single-chart}
 
 To download a **single chart** instead of the whole dashboard, hover the chart
@@ -678,10 +703,12 @@ downloads.
 While a PNG, PDF or print download of the dashboard is still being prepared,
 from this chart, another chart or the dashboard header, **Download** is disabled
 for **PNG** and **PDF** with the reason "A download is already in progress";
-**CSV** stays available. A draft preview and a version in version history
-aren't published pages, so their charts' dialogs offer **CSV** only: **PNG** and
+**CSV** stays available. A draft preview and a version in version history aren't
+published pages, so their charts' dialogs offer **CSV** only: **PNG** and
 **PDF** are disabled, with the line "PNG and PDF are available on the published
-dashboard page only".
+dashboard page only". The charts in the dashboard builder itself offer all three
+(see [Download from the dashboard
+builder](#download-from-the-dashboard-builder)).
 
 #### CSV of a chart {#csv-of-a-chart}
 

@@ -793,6 +793,11 @@ paths:
           otherwise `404` is returned.
 
 
+          To export a workbook's draft dashboard instead, unpublished changes included, pass
+          `workbookId` and neither of the other two. The draft renders as the caller, so `renderAs`
+          is refused with `400`; access is checked as below, on that workbook.
+
+
           Returns as soon as the job is accepted, because a render waits for every widget to finish
           querying. Poll `GET /dashboard-exports/{jobId}` until `status` is `completed`, then fetch
           the file from `GET /dashboard-exports/{jobId}/download`. The job and its file are dropped
@@ -838,7 +843,8 @@ paths:
           Returns `403` when the workspace has data downloads restricted — including for an
           on-behalf-of export, which deliberately does **not** bypass that setting the way a
           built-in scheduled notification does — and `429` when there are already too many exports
-          in flight for the identity being rendered as.
+          in flight for the identity being rendered as. Returns `503` when a `workbookId` export
+          could not start for now; submit it again.
   /api/v1/deployments/{deploymentId}/dashboard-exports/{jobId}:
     get:
       operationId: getExportStatus
@@ -18720,6 +18726,15 @@ components:
             - items:
                 $ref: '#/components/schemas/DashboardTimeGrainInput'
               type: array
+            - type: 'null'
+        workbookId:
+          description: >-
+            Numeric id of a workbook whose dashboard to export: exports the workbook's draft,
+            unpublished changes included, as the caller. Provide it instead of `dashboardId` and
+            `dashboardPublicId`; not available with `renderAs`.
+          oneOf:
+            - exclusiveMinimum: 0
+              type: integer
             - type: 'null'
       required:
         - format

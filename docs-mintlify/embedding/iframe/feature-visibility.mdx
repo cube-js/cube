@@ -135,8 +135,8 @@ they are ignored outside `/embed/*`.
 
 | Parameter | Effect | Surface |
 | --- | --- | --- |
-| `allowExport=true` | The grant for export: each chart widget's **Download** button and its **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its **Download settings** dialog, and the **Download** button in the Creator Mode report builder (CSV, PNG, PDF), where a workbook's queries are authored before publishing. | Dashboards, Creator Mode |
-| `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button (in the Creator Mode dashboard header; floating over a published-dashboard embed). A hide switch, not the grant — `allowExport=true` is still what hands out export at all. | Dashboards, Creator Mode |
+| `allowExport=true` | The grant for export: each chart widget's **Download** button and its **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its **Download settings** dialog (on a published dashboard, and in the Creator Mode dashboard builder, where it downloads the draft), and the **Download** button in the Creator Mode report builder (CSV, PNG, PDF), where a workbook's queries are authored before publishing. | Dashboards, Creator Mode |
+| `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button (in the Creator Mode dashboard header and the Creator Mode dashboard builder's header; floating over a published-dashboard embed). Each chart widget keeps its own **Download** button. A hide switch, not the grant — `allowExport=true` is still what hands out export at all. | Dashboards, Creator Mode |
 | `showDashboardHeader=false` | Hides the entire dashboard header bar. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the dashboard header's back button. | Creator Mode |
 | `showDashboardTitle=false` | Hides the dashboard title. | Creator Mode |
