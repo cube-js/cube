@@ -1832,6 +1832,20 @@ describe('PreAggregations', () => {
       expect(full.buildRange).toEqual(['2024-01-04T00:00:00.000', '2024-01-05T12:00:00.000']);
     });
 
+    test.each([
+      ['without a query date range', undefined],
+      ['with a query date range', ['2024-01-01T00:00:00.000', '2024-01-10T23:59:59.999'] as QueryDateRange],
+    ])('falls back to the last partition for a reversed build range %s', async (_name, matchedTimeDimensionDateRange) => {
+      const loader = createLoader({ matchedTimeDimensionDateRange });
+      jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-05T00:00:00.000', '2024-01-03T12:00:00.000']);
+
+      const { partitionRanges } = await loader.partitionRanges();
+      expect(partitionRanges).toEqual([['2024-01-03T00:00:00.000', '2024-01-03T23:59:59.999']]);
+      expect((await loader.partitionPreAggregations()).map(p => p.tableName)).toEqual(['test_table20240103']);
+      // externalRefresh retries with the full build range.
+      expect((await loader.partitionRanges(true)).partitionRanges).toHaveLength(1);
+    });
+
     // https://github.com/cube-js/cube/issues/11317
     test('does not clip the load range of a partition to the query range', async () => {
       const matchedTimeDimensionDateRange: QueryDateRange = ['2024-01-01T00:00:00.000', '2024-01-02T11:59:59.999'];

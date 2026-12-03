@@ -517,7 +517,9 @@ export class PreAggregationPartitionRangeLoader {
       ignoreMatchedDateRange ? undefined : this.preAggregation.matchedTimeDimensionDateRange,
     );
 
-    if (!dateRange) {
+    // A reversed build range (start query returned a later date than end query) is passed through
+    // as-is when there is no query date range to intersect with, and has no partitions either.
+    if (!dateRange || dateRange[0] > dateRange[1]) {
       // If there's no date range intersection between query data range and pre-aggregation build range
       // use last partition so outer query can receive expected table structure.
       dateRange = [buildRange[1], buildRange[1]];
