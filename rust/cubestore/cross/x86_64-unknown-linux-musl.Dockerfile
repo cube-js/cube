@@ -22,12 +22,11 @@ RUN ln -s /usr/include/x86_64-linux-gnu/asm /usr/include/x86_64-linux-musl/asm &
 
 RUN mkdir /musl
 
-# https://www.openssl.org/source/old/1.1.1/
-ARG OPENSSL_VERSION=1.1.1w
-RUN wget https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz -O - | tar -xz \
+# https://openssl-library.org/source/
+ARG OPENSSL_VERSION=4.1.1
+RUN wget https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz -O - | tar -xz \
     && cd openssl-${OPENSSL_VERSION} \
-    && CC="musl-gcc -fPIE -pie" ./Configure no-shared no-async --prefix=/musl --openssldir=/musl/ssl linux-x86_64 \
-    && make depend \
+    && CC="musl-gcc -fPIE -pie" ./Configure no-shared no-async no-tests --prefix=/musl --libdir=lib --openssldir=/musl/ssl linux-x86_64 \
     && make -j $(nproc) \
     && make install_sw \
     && make install_ssldirs \

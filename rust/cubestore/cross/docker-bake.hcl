@@ -1,6 +1,6 @@
 variable "CROSS_VERSION" {
   // dmY
-  default = "08092026"
+  default = "03122026"
 }
 
 variable "LLVM_VERSION" {
