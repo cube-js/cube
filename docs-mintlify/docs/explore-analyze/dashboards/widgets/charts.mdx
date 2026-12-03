@@ -127,11 +127,11 @@ The **Lineage** tab, next to **Query**, shows where the chart's numbers come fro
 - **Cubes** — the cubes behind the view's fields.
 - **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` that names no readable table shows **Custom SQL**.
 
-Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field in **Semantic SQL** to open **Lineage** with that field's path highlighted. The keyboard works too: the arrow keys move between rows, **Enter** acts on a row, and **Esc** clears the highlighted path.
+Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, **Enter** keeps a row's path highlighted, and **Esc** clears it.
 
 When a [pre-aggregation][ref-pre-aggregations] served the query, it appears under Cube Store, or under its data source when it is stored there, and the lines to the source tables this run didn't read are dashed.
 
-- Click a view or a cube to open it in the data model, on the current branch. This needs access to the data model.
+- **Open in the data model** on a view or a cube opens it in the data model, on the current branch. This needs access to the data model.
 - **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
 - Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Others see the number of tables instead.
 - A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
