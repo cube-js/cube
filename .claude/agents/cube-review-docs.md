@@ -56,8 +56,31 @@ For every file the PR changes under `docs-mintlify/`:
   new page where a section on an existing one would do, and text that repeats
   what a neighbouring page already says.
 
+- **Slop** — text a reader learns nothing from, in the lines the PR adds or
+  rewrites. The test: delete the sentence, and if the page tells the reader
+  just as much, it is slop.
+  - Padding: an intro that restates the title, a closing "in summary" or "by
+    following these steps", `Overview` / `Use cases` / `Best practices`
+    scaffolding around a one-option feature, a sentence announcing what the
+    next sentence says
+  - Marketing and filler: "powerful", "seamless", "robust", "easily", "simply",
+    "it's important to note", "leverage", "unlock", "dive into"
+  - Claims with no content: benefits stated without the mechanism ("improves
+    performance", "enhances security") and advice with no condition or number
+    ("use an appropriate value", "consider your use case")
+  - The same thing twice: prose repeated in a callout, a paragraph narrating
+    the code sample under it, three near-identical examples
+  - Generated-text habits: bold on every other phrase, a bullet list where each
+    item is `**Label**: restatement`, callouts stacked on callouts, emoji in
+    headings
+
+  Quote the text and give the replacement — the shorter sentence, or "delete".
+  One finding per page, listing its sites. Judge only what the PR wrote: slop
+  already on the page is not a finding.
+
 A wrong name, default or code sample is **high** — users copy it. A broken link
 or missing navigation entry is **medium**. Convention and wording are **low**.
+Slop is **low**, or **medium** when it is most of what the PR adds to a page.
 
 ## Extra report section
 
