@@ -4714,6 +4714,17 @@ paths:
       summary: Update workbook dashboard
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Replaces the workbook's dashboard draft with `dashboardDraft`. Requires **edit** access to
+          the workbook.
+
+
+          Returns the saved draft and its `dashboardDraftHash`. Send that hash back as
+          `expectedHash` to get `409` instead of replacing a draft that changed since you read it,
+          for example in the dashboard builder or through the MCP server. For a classic dashboard,
+          it equals the `hash` that `GET /workbooks/{workbookId}/dashboard/file` returns. Without
+          `expectedHash`, the write replaces whatever is saved.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread:
     post:
       operationId: updatePublishedDashboardAiWidgetThread
