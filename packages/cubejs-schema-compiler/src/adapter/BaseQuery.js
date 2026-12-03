@@ -2107,7 +2107,10 @@ export class BaseQuery {
    * @return {string}
    */
   dateSeriesSql(timeDimension) {
-    return `(${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
+    const seriesSql = timeDimension.isEmptyTimeSeries() ?
+      `SELECT * FROM (${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} empty_series WHERE 1 = 0` :
+      this.seriesSql(timeDimension);
+    return `(${seriesSql}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
   }
 
   /**

@@ -216,6 +216,11 @@ export const timeSeriesFromCustomInterval = (intervalStr: string, [startStr, end
   const intervalParsed = parseSqlInterval(intervalStr);
   const start = moment(startStr);
   const end = moment(endStr);
+  // Origin alignment moves the start back, so a reversed range could still yield a bucket
+  if (start.isAfter(end)) {
+    return [];
+  }
+
   let alignedStart = alignToOrigin(start, intervalParsed, origin);
 
   const dates: QueryDateRange[] = [];
@@ -250,6 +255,10 @@ export const timeSeries = (granularity: string, dateRange: QueryDateRange, optio
 
   // moment.range works with strings
   const range = moment.range(<any>dateRange[0], <any>dateRange[1]);
+  // moment-range walks a reversed range forward by its length, past the requested end
+  if (range.start.isAfter(range.end)) {
+    return [];
+  }
 
   return TIME_SERIES[granularity](range, options.timestampPrecision);
 };

@@ -432,7 +432,8 @@ export class PreAggregationPartitionRangeLoader {
       ignoreMatchedDateRange ? undefined : this.preAggregation.matchedTimeDimensionDateRange,
     );
 
-    if (!dateRange) {
+    // intersectDateRanges() passes a reversed build range through when there is no query date range
+    if (!dateRange || dateRange[0] > dateRange[1]) {
       // If there's no date range intersection between query data range and pre-aggregation build range
       // use last partition so outer query can receive expected table structure.
       dateRange = [buildRange[1], buildRange[1]];
@@ -469,11 +470,21 @@ export class PreAggregationPartitionRangeLoader {
     }
 
     // startDate & endDate are `localized` here
-    const wholeSeriesRanges = PreAggregationPartitionRangeLoader.timeSeries(
+    const initialRange = this.orNowIfEmpty([startDate, endDate]);
+    let wholeSeriesRanges = PreAggregationPartitionRangeLoader.timeSeries(
       this.preAggregation.partitionGranularity,
-      this.orNowIfEmpty([startDate, endDate]),
+      initialRange,
       this.preAggregation.timestampPrecision,
     );
+    if (!wholeSeriesRanges.length) {
+      // A reversed range has no partitions, and without one the range queries get no renewal key,
+      // so they would be served from cache until they expire even after the refresh key moves.
+      wholeSeriesRanges = PreAggregationPartitionRangeLoader.timeSeries(
+        this.preAggregation.partitionGranularity,
+        [initialRange[1], initialRange[1]],
+        this.preAggregation.timestampPrecision,
+      );
+    }
     const [rangeStart, rangeEnd] = await Promise.all(
       preAggregationStartEndQueries.map(
         async (rangeQuery, i) => PreAggregationPartitionRangeLoader.extractDate(

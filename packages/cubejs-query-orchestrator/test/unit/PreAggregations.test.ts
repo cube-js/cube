@@ -3,6 +3,7 @@ import {
   BUILD_RANGE_END_LOCAL,
   BUILD_RANGE_START_LOCAL,
   FROM_PARTITION_RANGE,
+  QueryDateRange,
   TO_PARTITION_RANGE
 } from '@cubejs-backend/shared';
 import crypto from 'crypto';
@@ -945,6 +946,23 @@ describe('PreAggregations', () => {
         ['partitions', JSON.stringify(['2023-01-01T00:00:00.000', '2023-01-02T23:59:59.999'])],
         expect.any(Function)
       );
+    });
+
+    test.each([
+      ['without a query date range', undefined],
+      ['with a query date range', ['2024-01-01T00:00:00.000', '2024-01-10T23:59:59.999'] as QueryDateRange],
+    ])('falls back to the last partition for a reversed build range %s', async (_name, matchedTimeDimensionDateRange) => {
+      const loader = createLoader(
+        { partitionGranularity: 'day', matchedTimeDimensionDateRange },
+        { compilerCacheFn: (_subKey: any, fn: () => any) => fn() }
+      );
+      jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-05T00:00:00.000', '2024-01-03T12:00:00.000']);
+
+      const { partitionRanges } = await (loader as any).partitionRanges();
+      expect(partitionRanges).toEqual([['2024-01-03T00:00:00.000', '2024-01-03T23:59:59.999']]);
+      expect((await loader.partitionPreAggregations()).map(p => p.tableName)).toEqual(['test_table20240103']);
+      // externalRefresh retries with the full build range.
+      expect((await (loader as any).partitionRanges(true)).partitionRanges).toHaveLength(1);
     });
   });
 
