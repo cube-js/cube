@@ -287,17 +287,13 @@ export class BaseTimeDimension extends BaseFilter {
 
     const series = this.granularitySeries();
     if (series.length === 0) {
-      // An empty VALUES list is invalid SQL. Like Tesseract, render one bucket at the range end,
-      // which dateSeriesSql() then filters out.
+      // An empty VALUES list is invalid SQL; dateSeriesSql() filters this bucket out, as Tesseract does
       return [[this.formatFromDate(this.dateRange[1]), this.formatToDate(this.dateRange[1])]];
     }
 
     return series;
   }
 
-  /**
-   * A reversed date range has no buckets.
-   */
   public isEmptyTimeSeries(): boolean {
     if (!this.dateRange || !this.granularityObj) {
       return false;

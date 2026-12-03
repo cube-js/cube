@@ -246,7 +246,7 @@ export const timeSeriesFromCustomInterval = (intervalStr: string, [startStr, end
   const intervalParsed = parseSqlInterval(intervalStr);
   const start = moment(startStr);
   const end = moment(endStr);
-  // Aligning to the origin moves the start back, so a reversed range could still yield buckets; Tesseract returns an empty series
+  // Origin alignment moves the start back, so a reversed range could still yield a bucket
   if (start.isAfter(end)) {
     return [];
   }
@@ -289,7 +289,7 @@ export const timeSeries = (granularity: string, dateRange: QueryDateRange, optio
 
   // moment.range works with strings
   const range = moment.range(<any>dateRange[0], <any>dateRange[1]);
-  // moment-range would walk a reversed range forward by its length; Tesseract returns an empty series
+  // moment-range walks a reversed range forward by its length, past the requested end
   if (range.start.isAfter(range.end)) {
     return [];
   }
