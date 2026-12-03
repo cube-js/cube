@@ -1642,7 +1642,7 @@ fn parse_flag(value: &str) -> Option<bool> {
 /// [`parse_flag`] does not recognize. Unlike [`env_bool`] it never panics -- a malformed value on a
 /// performance flag must not take a node down on startup, and for a flag that is on by default the
 /// value an operator writes to turn it off is the one path that must work.
-fn env_flag(name: &str, default: bool) -> bool {
+pub(crate) fn env_flag(name: &str, default: bool) -> bool {
     match env::var(name) {
         Err(_) => default,
         Ok(v) => parse_flag(&v).unwrap_or_else(|| {
@@ -2453,7 +2453,7 @@ impl Config {
                 )
                 .ok()
                 .and_then(|v| v.trim().parse::<usize>().ok())
-                .unwrap_or(4)
+                .unwrap_or(1)
                 .max(1),
                 shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
