@@ -82,26 +82,27 @@ missing parameter.
 
 You can also [list][ref-api-list-parameters],
 [create][ref-api-create-parameter], [update][ref-api-update-parameter] and
-[delete][ref-api-delete-parameter] a workbook's parameters through the REST
+[delete][ref-api-delete-parameter] a workbook's parameters through the Platform
 API. The same rules apply as in the UI: listing needs **Can view** access to
 the workbook and the other operations need **Can edit** access, a create
 returns `400` when the identifier is already taken (ignoring case), and
 renaming or deleting a parameter doesn't update the reports and dashboard
-filters that use it.
+filters that use it. Unlike the UI, the API can create a **Date and time**
+parameter.
 
 ### Types
 
 The type decides what the default and every value must be, and how Cube writes
 the value into the SQL:
 
-| Type | Value | Written into the SQL as |
-|---|---|---|
-| **String** | Any text | A quoted string, such as `'completed'`. Single quotes in the value are escaped. |
-| **Number** | A finite number | The number, such as `100`. A negative number is wrapped in parentheses, such as `(-1)`. |
-| **Date** | A fixed date, or a relative one such as `7 days ago` | A date, such as `CAST('2026-01-31' AS DATE)` |
-| **Date and time** | A fixed date and time, such as `2026-01-31 08:30`, or a relative one | A timestamp, such as `CAST('2026-01-31 08:30' AS TIMESTAMP)` |
-| **Boolean** | `true` or `false` | `TRUE` or `FALSE` |
-| **SQL expression** | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')` | The expression as written, in parentheses. See [SQL expression parameters](#sql-expression-parameters). |
+| Type | API `type` | Value | Written into the SQL as |
+|---|---|---|---|
+| **String** | `string` | Any text | A quoted string, such as `'completed'`. Single quotes in the value are escaped. |
+| **Number** | `number` | A finite number | The number, such as `100`. A negative number is wrapped in parentheses, such as `(-1)`. |
+| **Date** | `date` | A fixed date, or a relative one such as `7 days ago` | A date, such as `CAST('2026-01-31' AS DATE)` |
+| **Date and time** | `timestamp` | A fixed date and time, such as `2026-01-31 08:30`, or a relative one | A timestamp, such as `CAST('2026-01-31 08:30' AS TIMESTAMP)` |
+| **Boolean** | `boolean` | `true` or `false` | `TRUE` or `FALSE` |
+| **SQL expression** | `expr` | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')` | The expression as written, in parentheses. See [SQL expression parameters](#sql-expression-parameters). |
 
 A parameter holds a single value. There is no list type, so a parameter can't
 stand for the values of an `IN (…)` list. A **SQL expression** parameter can
@@ -158,7 +159,8 @@ a single SQL expression, with no subquery or semicolon*, when the default has:
   `GROUP BY` outside parentheses. Inside a function they're fine, as in
   `EXTRACT(YEAR FROM created_at)`.
 
-Only users who can edit the workbook set a SQL expression, in this panel.
+Only users who can edit the workbook can set a SQL expression, in this panel
+or through the API.
 Reports, [dashboard filters](#filling-parameters-from-a-dashboard) and
 `?p_<name>=` URL values can't change it, so a viewer can't put SQL into a
 report.
