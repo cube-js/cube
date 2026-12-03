@@ -83,11 +83,11 @@ missing parameter.
 You can also [list][ref-api-list-parameters],
 [create][ref-api-create-parameter], [update][ref-api-update-parameter] and
 [delete][ref-api-delete-parameter] a workbook's parameters through the Platform
-API. The same rules apply as in the UI: listing needs **Can view** access to
+API. Access and naming work as in the UI: listing needs **Can view** access to
 the workbook and the other operations need **Can edit** access, a create or a
 rename returns `400` when the identifier is already taken (ignoring case), and
 renaming or deleting a parameter doesn't update the reports and dashboard
-filters that use it.
+filters that use it. [Types](#types) covers where the API differs.
 
 ### Types
 
