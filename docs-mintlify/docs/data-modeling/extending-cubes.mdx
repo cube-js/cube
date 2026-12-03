@@ -12,6 +12,11 @@ the parent cube, lists of measures, dimensions, and segments are merged.
 For example, if the parent cube defines the `a` measure and the child cube defines the `b`
 measure, the resulting cube will have both measures `a` and `b`.
 
+If the child cube defines a member with the same name as an inherited member of
+the same kind, the child definition replaces the entire inherited definition.
+For example, if you redefine a dimension to change its title, repeat any
+properties you want to keep, such as its description or metadata.
+
 The usual pattern is to extract common measures, dimensions, and joins into
 the parent cube and then extend from it. This helps prevent code duplication
 and makes code easier to maintain and refactor.
