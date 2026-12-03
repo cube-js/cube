@@ -77,3 +77,58 @@ describe('PrestodbQuery', () => {
     expect(params).toEqual(['folder\\\\name\\_\\%']);
   });
 });
+
+// https://github.com/cube-js/cube/issues/4776
+// Every number filter value is cast to DOUBLE, so an integer partition or id
+// column is compared as a double: values above 2^53 are rounded (2^53 + 1
+// matches 2^53) and the comparison can defeat partition pruning.
+// BigqueryQuery already casts whole numbers to INT64 and others to FLOAT64.
+describe('PrestodbQuery number filter params (#4776)', () => {
+  const compilers = prepareJsCompiler(`
+    cube('events', {
+      sql: \`
+        SELECT * FROM events
+        WHERE \${FILTER_PARAMS.events.partition_id.filter('partition_id')}
+      \`,
+      dimensions: {
+        id: {
+          sql: \`id\`,
+          type: 'number',
+          primaryKey: true
+        },
+        partition_id: {
+          sql: \`partition_id\`,
+          type: 'number'
+        }
+      },
+      measures: {
+        count: {
+          type: 'count',
+        }
+      }
+    });
+  `);
+
+  for (const useNativeSqlPlanner of [true, false]) {
+    it(`does not cast integer filter values to DOUBLE (${useNativeSqlPlanner ? 'tesseract' : 'legacy'} planner)`, async () => {
+      await compilers.compile();
+
+      const query = compilers.createQuery(PrestodbQuery, {
+        useNativeSqlPlanner,
+        measures: ['events.count'],
+        filters: [
+          {
+            member: 'events.partition_id',
+            operator: 'equals',
+            values: ['20220601', '9007199254740993'],
+          },
+        ],
+      });
+
+      const [sql] = query.buildSqlAndParams();
+
+      // Both the FILTER_PARAMS pushdown and the outer WHERE are affected.
+      expect(sql).not.toContain('AS DOUBLE');
+    });
+  }
+});
