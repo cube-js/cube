@@ -407,10 +407,12 @@ curl \
 
 Request a server-rendered file of a whole published dashboard as PNG or PDF —
 the same rendering the dashboard's [Download settings][ref-dashboard-download]
-dialog uses — without driving a browser through the console. A draft that
-has never been published can't be exported. Identify the dashboard with
-either `dashboardId` (numeric) or `dashboardPublicId` (string) — exactly one,
-not both. Requires **read** access to the dashboard's workbook and the
+dialog uses — without driving a browser through the console. Identify the
+dashboard with either `dashboardId` (numeric) or `dashboardPublicId` (string) —
+exactly one, not both. To export a workbook's **draft** instead — the dashboard
+as the [dashboard builder downloads it][ref-builder-download], unpublished
+changes included, published or not — pass the workbook's numeric `workbookId`
+in place of both. Requires **read** access to the dashboard's workbook and the
 **Download data** permission on the deployment, the same rule the console's
 whole-dashboard download follows; **manage** access to the workbook also
 passes.
@@ -424,7 +426,8 @@ the dashboard's [print version][ref-print-version] instead: the A4 document
 another, every tab, every row of each table, and the control selections the
 file renders with stated as one summary line in place of the controls. `print`
 is available for PDF only. Without `filters`, `timeGrains` and
-`memberSwitchers`, the dashboard's published defaults apply.
+`memberSwitchers`, the dashboard's published defaults apply, or the draft's
+defaults for a `workbookId` export.
 
 Rendering happens asynchronously, since a capture waits for every widget on
 the dashboard to finish querying: submit a job, poll it until `status` is
@@ -464,20 +467,25 @@ exist yet is provisioned by the call; the `groups`/`userAttributes`/
 `securityContext` passed with it apply to that render only, never to the
 user's stored context. This is meant for scheduled, per-recipient reports:
 one API key produces a correctly-scoped file per person, in either layout,
-instead of one key per person.
+instead of one key per person. A `workbookId` export always renders as the
+caller, so `renderAs` isn't accepted with it.
 
-Submitting returns `400` for a request that supplies both ids or neither, or
-`layout: print` with `format: png`, `404` for a dashboard that doesn't belong
-to the deployment or a deactivated console subject, and `403` when the account
-has data downloads restricted (not bypassed for an on-behalf-of export, unlike
-a built-in scheduled notification) or when an embed subject's tenant doesn't
-have the dashboard's workbook shared with it. It returns `429` when too many
-exports are already in flight for the identity being rendered as, so fan out
-per-recipient reports with a bounded number of jobs open at a time. See the
-[API reference][ref-api-reference] for the full request and response schema.
+Submitting returns `400` for a request that supplies more than one of
+`dashboardId`, `dashboardPublicId` and `workbookId` or none of them,
+`workbookId` with `renderAs`, or `layout: print` with `format: png`, `404` for
+a dashboard or workbook that doesn't belong to the deployment or a deactivated
+console subject, and `403` when the account has data downloads restricted (not
+bypassed for an on-behalf-of export, unlike a built-in scheduled notification)
+or when an embed subject's tenant doesn't have the dashboard's workbook shared
+with it. It returns `429` when too many exports are already in flight for the
+identity being rendered as, so fan out per-recipient reports with a bounded
+number of jobs open at a time. A `workbookId` export returns `503` when it
+could not start for now; submit it again. See the [API
+reference][ref-api-reference] for the full request and response schema.
 
 [ref-dashboard-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
 [ref-print-version]: /docs/explore-analyze/dashboards#print-version
+[ref-builder-download]: /docs/explore-analyze/dashboards#download-from-the-dashboard-builder
 [ref-api-reference]: /api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf
 
 [ref-core-data-apis]: /reference/core-data-apis
