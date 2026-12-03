@@ -18,6 +18,7 @@ The AI agent interprets your questions, generates queries against your semantic 
 - **File attachments** – [Attach files and images](#attaching-files) to a message for the agent to read
 - **Voice input** – [Dictate](#voice-input) a question instead of typing it, then edit it before you send
 - **Queued messages** – Send follow-up messages while the agent is still processing
+- **Copy and rate answers** – [Copy an answer](#copying-and-rating-an-answer) as Markdown, with its query results as tables, and rate it with 👍 or 👎
 - **Save your results** – Ask the agent to save a result as a [report](/docs/explore-analyze/workbooks) inside a workbook, or as a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) when you don't want to create a workbook
 - **Organize saved work** – Ask the agent to save an exploration into a specific [folder](/docs/organize-content/folders), or to list, create, rename, move, or delete folders in your workspace — folder actions run immediately, and deletion [destroys less than the Workspace page but checks less too](/docs/organize-content/folders#deleting-folders)
 - **Link saved artifacts** – The agent can link an existing exploration, workbook, or dashboard to the conversation, on request or automatically when it creates or edits one, so you can reopen it from the thread later
@@ -57,6 +58,54 @@ This allows you to:
   waiting for each response
 - **Provide additional context** to give the agent more information that it
   can incorporate into its next response
+
+## Copying and rating an answer
+
+Under each finished answer, a row shows **Copy**, 👍 and 👎. The row shows
+while the pointer is over the answer, or while one of its controls has
+keyboard focus. On touch screens, it's always visible. If you stop the agent,
+the row stays visible under the answer, next to how long the agent ran and
+**Continue**. **Copy** under your own question follows the same rules.
+
+{/* TODO: video — the actions under a chat answer: Copy with the result tables, and rating the whole answer (GTM-258) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-light.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-dark.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+</Frame>
+
+### Copying an answer
+
+Click **Copy** to copy the answer as Markdown. Each query result in the answer
+becomes a Markdown table, in the same place as its result card. The table has
+the card's columns and shows the values formatted the way the card shows them.
+When the answer is copied, the icon turns into a check mark.
+
+**Copy** leaves the tables out in two cases:
+
+- The chat shows the query as a tool call, not as a result card, for example
+  in the chat panel of a workbook.
+- You can't download query results. This is the same check as for the CSV
+  download on the result card, see
+  [restricting data downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+
+### Rating an answer
+
+Click 👍 or 👎 to rate the whole answer, including an answer with no query
+results. The thumb you pick fills in, and the other one hides. If the rating
+can't be sent, it's taken back, and the chat shows "Failed to send your
+rating".
+
+There are no thumbs where you can't post in the chat, for example in a chat
+that someone [shared](#sharing) with you.
 
 ## Attaching files
 
