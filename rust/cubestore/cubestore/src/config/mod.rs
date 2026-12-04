@@ -2303,11 +2303,8 @@ impl Config {
                 ),
                 cachestore_cache_lfu_log_factor: env_parse("CUBESTORE_CACHE_LFU_LOG_FACTOR", 10),
                 cachestore_cache_lfu_decay_time: env_parse("CUBESTORE_CACHE_LFU_DECAY_TIME", 60),
-                // TEMP(bulk import staging test): a floor the cluster-wide env can't lower,
-                // so the shuffle's uploads and the compaction's downloads get slots. Remove
-                // before merging.
-                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4u64).max(128),
-                download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8u64).max(32),
+                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4),
+                download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
                 import_index_memory_budget: env_parse_size_lenient(
                     "CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET",
