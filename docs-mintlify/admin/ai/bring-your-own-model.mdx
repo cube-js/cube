@@ -231,7 +231,8 @@ built-in models.
 Anthropic, AWS Bedrock, and GCP Vertex AI support extended thinking for
 Claude Sonnet 3.7 and all later Claude models, and so does
 [Custom Anthropic-compatible](#custom-anthropic-compatible). GCP Vertex AI also
-supports it for Gemini models. Turn it on or off
+supports it for Gemini models, where the toggle sets the thinking level (see
+[GCP Vertex AI](#gcp-vertex-ai)). Turn it on or off
 with the **Enable thinking** toggle in the model settings. The toggle is on by
 default when you add a model. With thinking on, the agent's reasoning shows in
 the chat. For the Chat API, see its [`thinking` field][ref-chat-api-thinking].
@@ -287,13 +288,12 @@ See [Vertex AI for bring-your-own LLM][ref-oidc-gcp-vertex] for the GCP setup.
 
 GCP Vertex AI serves Claude and Gemini models. The Gemini models are
 Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Argon and
-Gemini 3.8 Flash. With a Gemini model, every call the agent makes to an LLM,
-short tasks included, goes to your Vertex AI project:
+Gemini 3.8 Flash. With a Gemini model and the small LLM on `auto`, short
+tasks run on Gemini 3.8 Flash in the same Vertex AI project:
 
-- With **Enable thinking** on, Gemini thinks at a high level and the agent's
-  reasoning shows in the chat. With it off, Gemini thinks at a low level and
-  no reasoning shows.
-- With the small LLM on `auto`, short tasks run on Gemini 3.8 Flash.
+- With **Enable thinking** on, Gemini uses its high thinking level and the
+  agent's reasoning shows in the chat. With it off, Gemini still thinks, at
+  its low thinking level, and no reasoning shows.
 - Not every region serves every Gemini model. If a request fails with a
   "model not found" error, set the **Region** to `global`.
 

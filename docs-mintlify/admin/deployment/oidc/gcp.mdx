@@ -477,7 +477,7 @@ rejects. Set a subject claim format as described below.
     ```
 
     Also enable the Claude models you use in the Vertex AI Model Garden of
-    this project.
+    this project. Gemini models need no enabling.
   </Step>
   <Step title="Add the model in Cube">
     Under **Admin → AI → Models**, click **Add model** and configure:
@@ -485,7 +485,7 @@ rejects. Set a subject claim format as described below.
     - **Name** — a human-readable label for this model.
     - **Model type** — `LLM`.
     - **Provider** — `GCP Vertex AI`.
-    - **Model** — the Claude model the agents call.
+    - **Model** — the Claude or Gemini model the agents call.
     - **Region** and **Project ID** — where Vertex AI runs the model.
     - **Use OIDC workload identity** — toggle on. The **Service Account
       Key** field is hidden.
