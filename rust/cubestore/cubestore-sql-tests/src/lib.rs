@@ -10,7 +10,7 @@ use cubestore::CubeError;
 use std::env::args;
 use std::panic::RefUnwindSafe;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use test::TestFn::DynTestFn;
 use test::{ShouldPanic, TestDesc, TestDescAndFn, TestName, TestType};
 use tests::sql_tests;
@@ -70,7 +70,6 @@ pub fn run_sql_tests(
         .into_iter()
         .map(|(name, test_fn)| {
             let runner = runner.clone();
-            let test_fn = Mutex::new(Some(test_fn));
             TestDescAndFn {
                 desc: TestDesc {
                     name: TestName::DynTestName(format!("cubesql::{}::{}", prefix, name)),
@@ -86,14 +85,8 @@ pub fn run_sql_tests(
                     test_type: TestType::IntegrationTest,
                     end_col: 0,
                 },
-                // `runner` takes `TestFn` by value, but libtest now requires `Fn`: hand ownership over on the single call.
                 testfn: DynTestFn(Arc::new(move || {
-                    let test_fn = test_fn
-                        .lock()
-                        .unwrap()
-                        .take()
-                        .ok_or_else(|| format!("test {} executed twice", name))?;
-                    runner(name, test_fn);
+                    runner(name, test_fn.clone());
                     Ok(())
                 })),
             }
@@ -104,7 +97,7 @@ pub fn run_sql_tests(
     let exit_code = test::test_main(&merge_args(args().collect(), extra_args), &tests);
     // libtest no longer exits the process itself on failure.
     if exit_code != ExitCode::SUCCESS {
-        std::process::exit(101);
+        std::process::exit(test::ERROR_EXIT_CODE.into());
     }
 }
 

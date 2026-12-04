@@ -28,7 +28,7 @@ use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::join;
 
-pub type TestFn = Box<
+pub type TestFn = Arc<
     dyn Fn(Box<dyn SqlClient>) -> Pin<Box<dyn Future<Output = Result<(), CubeError>> + Send>>
         + Send
         + Sync
@@ -416,7 +416,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
     where
         F: Future<Output = Result<(), CubeError>> + Send + 'static,
     {
-        (name, Box::new(move |c| Box::pin(f(c))))
+        (name, Arc::new(move |c| Box::pin(f(c))))
     }
 }
 
