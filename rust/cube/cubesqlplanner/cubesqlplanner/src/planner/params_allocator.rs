@@ -88,6 +88,12 @@ impl PlaceholderShape {
                     }
                     i += 2;
                 }
+                // cubesql's own marker, which the SQL API load path leaves
+                // unresolved in SQL it does not run. Not a placeholder to any
+                // driver: the database rejects it instead of binding a param.
+                b'$' if Self::annotated_marker_end(bytes, i).is_some() => {
+                    i = Self::annotated_marker_end(bytes, i).unwrap();
+                }
                 _ => match self {
                     Self::Positional(token) if bytes[i..].starts_with(token.as_bytes()) => {
                         count += 1;
@@ -108,6 +114,16 @@ impl PlaceholderShape {
             }
         }
         count
+    }
+
+    /// End of the `$N$` marker at `start`, if there is one.
+    fn annotated_marker_end(bytes: &[u8], start: usize) -> Option<usize> {
+        let digits = bytes[start + 1..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        let end = start + 1 + digits;
+        (digits > 0 && bytes.get(end) == Some(&b'$')).then_some(end + 1)
     }
 
     /// End of the `$tag$ ... $tag$` string opening at `start`, if one does.
@@ -636,6 +652,24 @@ mod tests {
             )
             .unwrap();
         assert!(sql.ends_with("WHERE a = $1"), "{}", sql);
+    }
+
+    #[test]
+    fn unresolved_annotated_marker_is_not_a_stray_placeholder() {
+        // The SQL API load path plans the query without the values of cubesql's
+        // member expressions and runs cubesql's SQL instead of this one
+        for annotated in [true, false] {
+            let allocator = allocator_with_two_params(annotated);
+
+            allocator
+                .build_sql_and_params(
+                    "SELECT DATE_TRUNC($0$, d), $12$ FROM t WHERE a = $_0_$",
+                    vec![],
+                    false,
+                    &numbered_templates(),
+                )
+                .unwrap();
+        }
     }
 
     #[test]
