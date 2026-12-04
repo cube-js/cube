@@ -630,7 +630,7 @@ PNG and PDF follow the same permission as CSV: the **Download** button is shown 
 
 You can edit the Semantic SQL directly in the editor to refine a query — for example, to add a `WHERE` clause, change `GROUP BY` order, or apply a different sort. After making changes, click **Save and run** to apply them to the query and refresh the results, or **Discard** to revert.
 
-The SQL can use the workbook's [SQL parameters][ref-sql-parameters] as `:name` placeholders.
+Semantic SQL is written in the [Postgres dialect][ref-sql-dialect], regardless of the data source behind the Semantic Model. The SQL can use the workbook's [SQL parameters][ref-sql-parameters] as `:name` placeholders.
 
 <iframe
   width="100%"
@@ -782,6 +782,7 @@ behaves as intended.
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
 [ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
 [ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-auto-run]: /reference/data-modeling/view#auto_run
