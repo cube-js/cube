@@ -2713,13 +2713,13 @@ If `true`, Cube Store workers compute an aggregate over an aggregate when the
 inner group keys cover a prefix of the index sort key, as in multi-stage queries
 that roll a finer grain up to the query grain. Only groups at partition
 boundaries are left for the router to combine, so far less data leaves the
-workers.
+workers. The value on the router applies to the whole query.
 
 <Warning>
 
-Enable it only after every Cube Store node runs a version that supports it. A
-worker on an older version ignores the setting and returns data the router can't
-combine, so such queries fail.
+Enable it on the router only after every Cube Store node runs a version that
+supports it. A worker on an older version ignores the router's request and
+returns data the router can't combine, so such queries fail.
 
 </Warning>
 
