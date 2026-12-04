@@ -70,7 +70,8 @@ Content Usage has these limits:
 - **Unused dashboards** lists the dashboards with no views in the last 7 days.
   It ignores the **Date range** and **Viewed in** filters.
 - Time per view is tracked in Cube only, not in embedded apps.
-- A dashboard deleted together with its workbook isn't counted as deleted.
+- If you delete a workbook, its dashboards don't show as deleted in
+  **Dashboard changes** and **Top authors**.
 
 ## Build your own dashboards
 
@@ -103,9 +104,9 @@ Dashboard Usage, Authoring, and Inventory all carry `embed_tenant_name` — whic
 embed tenant the content itself belongs to. The two can disagree, since a viewer
 from one customer can open a dashboard that lives in another partition. Dashboard
 Engagement and Dashboard Interactions are collected client-side in Cube only.
-Embedded apps send them nothing, so they carry no embed-tenant breakdown and
-return nothing for embed-only traffic. An empty result there means the data
-isn't collected, not that nobody used the dashboard.
+Embedded apps don't send these events, so the two views carry no embed-tenant
+breakdown. For a dashboard viewed only in embedded apps they return nothing:
+the data isn't collected, which doesn't mean nobody used the dashboard.
 
 ## Query programmatically
 
