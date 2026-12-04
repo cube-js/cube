@@ -36,7 +36,8 @@ to activate this feature for your account.
 
 Each user connects Power BI Desktop as themselves, with their own Cube permissions. A
 personal secret, saved once per computer in Windows Credential Manager, lets Power BI
-Desktop sign in over NTLM without a sign-in prompt.
+Desktop sign in over NTLM without a sign-in prompt. Accounts without personal credentials
+use the `runas` flow under [Without personal credentials](#without-personal-credentials).
 
 <Steps>
 <Step title="Copy the command">
@@ -62,8 +63,8 @@ secret included, to a history file.
 </Step>
 <Step title="Connect">
 
-Fully restart Power BI Desktop. Then paste the DAX API endpoint into it and select
-**Connect live**.
+Fully restart Power BI Desktop. Then paste the DAX API endpoint, without a `?token=`
+parameter, into it and select **Connect live**.
 
 </Step>
 </Steps>
@@ -82,8 +83,9 @@ When Power BI Desktop can't sign in, it shows one of these messages:
   The secret was rotated or revoked: copy and run the command again.
 * `The clock on this computer is more than 5 minutes off. Set the correct time, then click Retry.`
 
-If `cmdkey` can't save the credential, or Power BI Desktop still shows the setup message,
-use a [personal connection URL][ref-personal-urls] instead.
+If `cmdkey` can't save the credential, or Power BI Desktop still shows `This computer isn't
+set up for Power BI` after you ran the command, use a [personal connection
+URL][ref-personal-urls] instead.
 
 <Info>
 
@@ -93,6 +95,30 @@ region, only the last one's credential is kept; use a [personal connection
 URL][ref-personal-urls] for the other.
 
 </Info>
+
+#### Without personal credentials
+
+Without personal credentials, Power BI Desktop is launched under a specific user account
+via the `runas` command. It performs an NTLM challenge-response authentication and passes
+the credentials of that account to the Cube Cloud deployment, which [verifies the
+credentials](#verifying-the-credentials).
+
+In the following example, Power BI Desktop is launched under the `cube` user:
+
+```bash
+# Run Power BI Desktop as the `cube` user
+runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe"
+
+# Run a specific report in Power BI Desktop as the `cube` user 
+runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe \"C:\Users\Administrator\Desktop\Dashboard.pbix\""
+```
+
+__This flow should only be used for testing purposes.__ Note that, when Power BI Desktop
+is started as a user different from the currently logged-in Windows account, it may
+encounter permission issues, e.g., when saving files on network drives.
+
+In a production environment, Power BI Desktop should be used with [Kerberos
+authentication][ref-kerberos].
 
 ### Power BI Service
 
@@ -142,7 +168,7 @@ Without personal credentials, all NTLM connections are validated against this si
 shared password, and users other than the service account must exist as Cube users. Once
 personal credentials are activated, this password works only for the service account,
 for example the on-premises data gateway; [Power BI Desktop](#power-bi-desktop) users sign
-in with their own secret. A mismatch fails with
+in with their own secret. A wrong service account password fails with
 `Authentication failed due to invalid username or password`.
 
 Cube changes the session user to the UPN of the interacting user only if the connection
@@ -157,5 +183,6 @@ check.
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [link-power-bi-opdg]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
 [ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
+[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user

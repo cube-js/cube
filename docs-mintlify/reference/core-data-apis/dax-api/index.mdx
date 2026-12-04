@@ -89,10 +89,11 @@ Users can connect Power BI Desktop as themselves, with their own Cube permission
 the **Connect Power BI Desktop** panel in **Integrations → API credentials → DAX API**.
 It offers two options. Try option 1 first:
 
-1. **Save your credential in Windows** (recommended): run a `cmdkey` command once per
-computer, then connect with the plain endpoint. See [NTLM authentication][ref-ntlm-desktop].
+1. **Save your credential in Windows**: run a `cmdkey` command once per computer, then
+connect with the DAX API endpoint without a `?token=` parameter. See [NTLM
+authentication][ref-ntlm-desktop].
 2. **Personal connection URL**: use it when `cmdkey` can't save the credential, or Power
-BI Desktop still shows the setup message.
+BI Desktop still shows `This computer isn't set up for Power BI` after you ran the command.
 
 <Warning>
 
@@ -116,15 +117,17 @@ right away: it's shown only once. Then use it as the endpoint in Power BI Deskto
 {/* TODO: screenshot — the Connect Power BI Desktop panel, option 2, with a connection URL just created */}
 
 A URL is active for 12 hours after you create or resume it, from any network. Using it
-doesn't extend that time. Signing out of Cube pauses all your URLs. The panel shows when
-each URL stops being active (or that it's paused), its last use, and **Revoke**. A URL
-also stops working after 30 days without use or when its owner is deactivated.
+doesn't extend that time. After 12 hours, or when you sign out of Cube, the URL is paused
+until you resume it. The panel shows each URL as active until a given time or paused, its
+last use, and **Revoke**. A URL also stops working after 30 days without use or when its
+owner is deactivated.
 
 When a URL is paused, Power BI Desktop shows an error:
 `This connection URL is paused. Open <console host>/pbi, click Resume, then click Retry.`
 To resume it:
 
-1. Open `/pbi` on your Cube console host and sign in. The page lists your paused URLs.
+1. Open the `/pbi` address shown in the error message and sign in. The page lists your
+paused URLs.
 2. Click **Resume** next to the URL. It's active for the next 12 hours.
 3. Click **Retry** in Power BI Desktop.
 
