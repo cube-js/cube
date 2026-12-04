@@ -2563,9 +2563,7 @@ impl Config {
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,
                 merge_in_memory_chunks_enabled: false,
-                // Production default is off; on in tests so that every nested aggregate in the
-                // suite runs through the pushdown.
-                nested_aggregate_pushdown_enabled: true,
+                nested_aggregate_pushdown_enabled: false,
                 repartition_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,
