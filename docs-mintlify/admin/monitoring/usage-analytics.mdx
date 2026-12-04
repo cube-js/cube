@@ -60,8 +60,8 @@ Each dashboard answers a different question about your account's usage.
 ### Content Usage
 
 Content Usage shows views of your dashboards in Cube and in embedded apps.
-Views in embedded apps are grouped by embed tenant. Keep these limits in mind
-when you read it:
+**Top viewers** groups people who view a dashboard in an embedded app by their
+embed tenant. Its limits:
 
 - Dashboard usage history starts on August 4, 2026. A dashboard with no views
   since then shows "Never" under **Last viewed**.
@@ -100,9 +100,9 @@ If you embed Cube for multiple customers, Dashboard Usage carries
 Dashboard Usage, Authoring, and Inventory all carry `embed_tenant_name` — which
 embed tenant the content itself belongs to. The two can disagree, since a viewer
 from one customer can open a dashboard that lives in another partition. Dashboard
-Engagement and Dashboard Interactions are collected client-side and are suppressed entirely
-for embedded Creator Mode, so they carry no embed-tenant breakdown and return
-nothing for embed-only traffic — that's suppression, not zero usage.
+Engagement and Dashboard Interactions are collected client-side in Cube only.
+Embedded apps send them nothing, so they carry no embed-tenant breakdown and
+return nothing for embed-only traffic — that's suppression, not zero usage.
 
 ## Query programmatically
 
