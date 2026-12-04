@@ -9,7 +9,8 @@ use cubestore::store::DataFrame;
 use cubestore::CubeError;
 use std::env::args;
 use std::panic::RefUnwindSafe;
-use std::sync::Arc;
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 use test::TestFn::DynTestFn;
 use test::{ShouldPanic, TestDesc, TestDescAndFn, TestName, TestType};
 use tests::sql_tests;
@@ -65,10 +66,11 @@ pub fn run_sql_tests(
     extra_args: Vec<String>,
     runner: impl Fn(/*test_name*/ &str, TestFn) + RefUnwindSafe + Send + Sync + Clone + 'static,
 ) {
-    let tests = sql_tests(prefix)
+    let tests: Vec<TestDescAndFn> = sql_tests(prefix)
         .into_iter()
         .map(|(name, test_fn)| {
             let runner = runner.clone();
+            let test_fn = Mutex::new(Some(test_fn));
             TestDescAndFn {
                 desc: TestDesc {
                     name: TestName::DynTestName(format!("cubesql::{}::{}", prefix, name)),
@@ -84,7 +86,13 @@ pub fn run_sql_tests(
                     test_type: TestType::IntegrationTest,
                     end_col: 0,
                 },
-                testfn: DynTestFn(Box::new(move || {
+                // libtest takes `Fn` now, but each test body is `FnOnce`-like and runs once.
+                testfn: DynTestFn(Arc::new(move || {
+                    let test_fn = test_fn
+                        .lock()
+                        .unwrap()
+                        .take()
+                        .ok_or_else(|| format!("test {} executed twice", name))?;
                     runner(name, test_fn);
                     Ok(())
                 })),
@@ -92,7 +100,12 @@ pub fn run_sql_tests(
         })
         .collect();
 
-    test::test_main(&merge_args(args().collect(), extra_args), tests, None);
+    let tests: Vec<&TestDescAndFn> = tests.iter().collect();
+    let exit_code = test::test_main(&merge_args(args().collect(), extra_args), &tests);
+    // libtest no longer exits the process itself on failure.
+    if exit_code != ExitCode::SUCCESS {
+        std::process::exit(101);
+    }
 }
 
 fn merge_args(mut base: Vec<String>, extra: Vec<String>) -> Vec<String> {

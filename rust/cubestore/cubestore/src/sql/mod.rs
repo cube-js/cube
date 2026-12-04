@@ -12,6 +12,7 @@ use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
 use chrono::{ParseResult, TimeZone, Utc};
+use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -1925,7 +1926,7 @@ fn parse_float(cell: &Expr) -> Result<f64, CubeError> {
         }
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
-            expr: box Expr::Value(Value::Number(v, _)),
+            expr: Expr::Value(Value::Number(v, _)),
         } => Ok(-v.parse::<f64>()?),
         _ => Err(CubeError::user(format!(
             "Can't parse float from, {:?}",

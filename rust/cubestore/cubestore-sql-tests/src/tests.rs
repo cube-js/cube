@@ -4705,8 +4705,6 @@ async fn planning_topk_hll(service: Box<dyn SqlClient>) -> Result<(), CubeError>
                          LIMIT 3",
         )
         .await?;
-    let mut show_hints = PPOptions::default();
-    show_hints.show_filters = true;
     assert_eq!(
         pp_phys_plan(p.worker.as_ref()),
         "Projection, [url, cardinality(merge(Data.hits)@1):hits]\
