@@ -4,12 +4,14 @@ description: Move workbooks and dashboards to the Trash, restore them, or delete
 ---
 
 Deleting a workbook or unpublishing a dashboard moves it to the **Trash**. From
-there, you can restore it with its reports, versions, sharing, schedules, and
-alerts, or delete it permanently. Nothing empties the Trash on its own.
+there, you can restore it with its reports, versions, sharing, comments,
+reviews, schedules, and alerts, or delete it permanently. Nothing empties the
+Trash on its own.
 
 Folders and explorations don't go to the Trash: deleting them is permanent. So
-is deleting in [Creator Mode](#creator-mode), and through the [API](#api) unless
-you ask for the Trash.
+is deleting a workbook or unpublishing a dashboard in [Creator
+Mode](#creator-mode) or through the [API](#api), except deleting a workbook
+through the API with `trash`.
 
 ## Moving to the Trash
 
@@ -52,8 +54,8 @@ and [embedded dashboards][ref-embed-dashboards].
   don't run, and you can't create, resume, or run one until you restore it.
 
 Publishing a workbook whose dashboard is in the Trash takes that dashboard out
-of the Trash. It comes back with its link, versions, sharing, schedules, and
-alerts.
+of the Trash. It comes back with its link, versions, sharing, comments,
+reviews, schedules, and alerts.
 
 ## The Trash page
 
@@ -65,7 +67,8 @@ newest first, with these columns:
   **Restore** button.
 - **Moved by** — who moved it to the Trash.
 - **Moved** — when.
-- **Location** — the folder it came from, or **Workspace**.
+- **Location** — the folder it came from, or **Workspace** if it had none or
+  that folder was deleted.
 
 Use the **Search Trash** box to find an item by name. Clicking a row opens the
 item.
@@ -78,8 +81,9 @@ item.
 ## Restoring items
 
 Click **Restore** on a row to put the item back where it was. Cube opens the
-item and says where it went, for example **Restored to Workspace**. To restore
-several items at once, select their rows and click **Restore**.
+item and says where it went, for example **Restored to Workspace**. A workbook
+whose folder was deleted is restored to **Workspace**. To restore several items
+at once, select their rows and click **Restore**.
 
 Restoring an item needs **Full access** to the workbook.
 
@@ -127,16 +131,16 @@ ask it to move them to the Trash:
 - `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}` takes the
   optional `trash=true` query parameter.
 - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`][ref-bulk-delete]
-  takes `"trash": true` in the request body. Reports and folders are deleted
-  permanently either way.
+  takes `"trash": true` in the request body. Explorations (`REPORT` items) and
+  folders are deleted permanently either way.
 
 `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`
 unpublishes a dashboard permanently, with its schedules and alerts. It has no
 `trash` option.
 
-Embedded sessions always delete permanently. Workbook and dashboard listings
-leave out the items in the Trash, and `trashedAt` and `trashedById` say when and
-by whom a workbook or a dashboard was moved there.
+Requests made with an [embed session][ref-embed-session] always delete
+permanently, even with `trash`. Workbook and dashboard listings leave out the
+items in the Trash, and `trashedAt` and `trashedById` say when and by whom a workbook or a dashboard was moved there.
 
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-sharing]: /docs/organize-content/sharing#workbooks-and-dashboards
@@ -150,3 +154,4 @@ by whom a workbook or a dashboard was moved there.
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
+[ref-embed-session]: /reference/embed-apis/generate-session
