@@ -33,11 +33,16 @@ From the IDE, users can pull semantic views from Snowflake and turn them into cu
 
 ### How it works
 
-1. Connect to your Snowflake account from the Cube IDE
-2. Browse available semantic views in Snowflake
-3. Select the semantic views you want to import
-4. Cube generates the corresponding cube and view definitions
-5. The generated code files are added to your Cube repository
+1. In the IDE, enter dev mode, then open **Integrations** → **Snowflake semantic views** → **Pull**
+2. Enter the Snowflake **Schema** that contains the semantic views
+3. In **Views**, list the semantic views to pull, separated by commas, where `*` matches any characters. Leave it empty to pull every semantic view in the schema
+4. Optionally, change the **Path** for the generated files and the **Name prefix** and **Title prefix** of the generated cubes and views. If the deployment has more than one Snowflake data source, pick one under **Data source**
+5. Click **Start pull**. Cube generates the corresponding cube and view definitions and adds the files to your branch
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-light.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-dark.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
+</Frame>
 
 This allows you to leverage existing Snowflake semantic views in Cube without manual conversion, ensuring consistency between your Snowflake and Cube definitions.
 
@@ -47,10 +52,15 @@ Alternatively, you can push Cube views into Snowflake as native semantic views. 
 
 ### How it works
 
-1. Select Cube views you want to push to Snowflake
-2. Cube generates DDL statements from your Cube view definitions
-3. The DDL is executed in your Snowflake account
-4. Native Snowflake Semantic Views are created matching your Cube schema
+1. In the IDE, enter dev mode, then open **Integrations** → **Snowflake semantic views** → **Push**
+2. Select the Cube views you want to push, then set the Snowflake **Schema** and the **Prefix** for the semantic view names
+3. Click **Next**. Cube generates DDL statements from your Cube view definitions and validates them. Each view is marked as valid or not valid, and you can click a view to preview its DDL or see why it can't be pushed
+4. Click **Push to Snowflake**. Cube executes the DDL for the valid views in your Snowflake account, creating native Snowflake Semantic Views that match your Cube views
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-light.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-dark.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
+</Frame>
 
 This enables you to use Cube-authored views directly in Snowflake, maintaining consistency across both platforms.
 
