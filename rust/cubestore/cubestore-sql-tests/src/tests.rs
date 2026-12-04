@@ -59,6 +59,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "nested_aggregate_pushdown_decimal",
             nested_aggregate_pushdown_decimal,
         ),
+        t(
+            "nested_aggregate_pushdown_union",
+            nested_aggregate_pushdown_union,
+        ),
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
@@ -14407,4 +14411,29 @@ async fn nested_aggregate_pushdown_decimal(service: Box<dyn SqlClient>) -> Resul
         queries.push((query.to_string(), to_rows(&expected)));
     }
     check_nested_agg_queries(service.as_ref(), queries, true).await
+}
+
+// A worker holding partitions of only one union branch drops the other scan from its plan; the
+// pushdown must still be decided the same way as on the router.
+async fn nested_aggregate_pushdown_union(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    let big = nested_agg_rows(11, 400, 3);
+    let small = nested_agg_rows(12, 5, 3);
+    for (table, rows) in [("s.big", &big), ("s.small", &small)] {
+        service
+            .exec_query(&format!(
+                "CREATE TABLE {} (a int, b text, c int, v int, w int)",
+                table
+            ))
+            .await?;
+        insert_nested_agg_rows(service.as_ref(), table, rows, 50).await?;
+    }
+    wait_for_repartition(service.as_ref()).await?;
+    let all = big.iter().chain(small.iter()).cloned().collect::<Vec<_>>();
+    let union = "(SELECT * FROM s.big UNION ALL SELECT * FROM s.small)";
+    let queries = nested_agg_queries(union, &all)
+        .into_iter()
+        .filter(|(q, _)| !q.contains("WHERE"))
+        .collect();
+    check_nested_agg_queries(service.as_ref(), queries, false).await
 }

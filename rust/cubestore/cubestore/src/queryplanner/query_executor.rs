@@ -12,7 +12,7 @@ use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
 use crate::queryplanner::metadata_cache::{MetadataCacheFactory, NoopParquetMetadataCache};
 use crate::queryplanner::optimizations::{CubeQueryPlanner, PreOptimizeRule};
 use crate::queryplanner::physical_plan_flags::PhysicalPlanFlags;
-use crate::queryplanner::planning::{get_worker_plan, Snapshot, Snapshots};
+use crate::queryplanner::planning::{get_worker_plan, is_single_index_scan, Snapshot, Snapshots};
 use crate::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, pp_plan, PPOptions};
 use crate::queryplanner::serialized_plan::{IndexSnapshot, RowFilter, RowRange, SerializedPlan};
 use crate::queryplanner::trace_data_loaded::DataLoadedSize;
@@ -579,17 +579,13 @@ impl QueryExecutorImpl {
         cluster: Arc<dyn Cluster>,
         serialized_plan: Arc<PreSerializedPlan>,
     ) -> Result<Arc<SessionContext>, CubeError> {
-        let planning_flags = PlanningFlags::from_config(self.config.as_ref());
-        self.make_context(
-            CubeQueryPlanner::new_on_router(
-                cluster,
-                serialized_plan,
-                self.memory_handler.clone(),
-                planning_flags,
-                self.config.group_by_limit_per_partition(),
-            ),
-            planning_flags,
-        )
+        self.make_context(CubeQueryPlanner::new_on_router(
+            cluster,
+            serialized_plan,
+            self.memory_handler.clone(),
+            PlanningFlags::from_config(self.config.as_ref()),
+            self.config.group_by_limit_per_partition(),
+        ))
     }
 
     /// Only used for create_physical_plan, not executing the plan.  TODO upgrade DF: Make fewer distinct SessionContexts.
@@ -609,26 +605,23 @@ impl QueryExecutorImpl {
         let planning_flags = worker_planning_params
             .flags
             .unwrap_or_else(|| PlanningFlags::from_config(self.config.as_ref()));
-        self.make_context(
-            CubeQueryPlanner::new_on_worker(
-                serialized_plan,
-                worker_planning_params.worker_partition_count,
-                self.memory_handler.clone(),
-                data_loaded_size.clone(),
-                planning_flags,
-                self.config.group_by_limit_per_partition(),
-            ),
+        self.make_context(CubeQueryPlanner::new_on_worker(
+            serialized_plan,
+            worker_planning_params.worker_partition_count,
+            self.memory_handler.clone(),
+            data_loaded_size.clone(),
             planning_flags,
-        )
+            self.config.group_by_limit_per_partition(),
+        ))
     }
 
     /// Currently, only used for physical planning, not even execution.  TODO upgrade DF: Make fewer distinct SessionContexts.
     fn make_context(
         &self,
         query_planner: CubeQueryPlanner,
-        planning_flags: PlanningFlags,
     ) -> Result<Arc<SessionContext>, CubeError> {
         let config = self.session_config();
+        let planning_flags = query_planner.planning_flags();
         let session_state = QueryPlannerImpl::minimal_session_state_from_final_config(config)
             .with_query_planner(Arc::new(query_planner))
             .with_physical_optimizer_rules(self.physical_optimizer_rules(planning_flags))
@@ -1563,6 +1556,9 @@ pub struct ClusterSendExec {
     pub worker_sort_and_limit: Option<(Vec<(usize, bool, bool)>, usize)>,
     /// The flags this node planned with, sent to the worker so it plans its half the same way.
     pub planning_flags: PlanningFlags,
+    /// Reads exactly one index. Unlike the plan below, this doesn't depend on which partitions a
+    /// worker gets.
+    pub single_index_scan: bool,
 }
 
 pub type PartitionWithFilters = (u64, RowRange);
@@ -1608,6 +1604,7 @@ impl ClusterSendExec {
             required_input_ordering,
             worker_sort_and_limit,
             planning_flags,
+            single_index_scan: is_single_index_scan(union_snapshots),
         })
     }
 
@@ -1932,6 +1929,7 @@ impl ClusterSendExec {
             worker_sort_and_limit: self.worker_sort_and_limit.clone(),
             required_input_ordering: new_required_input_ordering,
             planning_flags: self.planning_flags,
+            single_index_scan: self.single_index_scan,
         }
     }
 
@@ -2001,6 +1999,7 @@ impl ExecutionPlan for ClusterSendExec {
             worker_sort_and_limit: self.worker_sort_and_limit.clone(),
             required_input_ordering: self.required_input_ordering.clone(),
             planning_flags: self.planning_flags,
+            single_index_scan: self.single_index_scan,
         }))
     }
 
@@ -2658,6 +2657,7 @@ mod tests {
             required_input_ordering: None,
             worker_sort_and_limit: None,
             planning_flags: flags,
+            single_index_scan: false,
         };
 
         let params = exec.worker_planning_params();

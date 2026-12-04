@@ -93,6 +93,12 @@ impl CubeQueryPlanner {
     }
 }
 
+impl CubeQueryPlanner {
+    pub fn planning_flags(&self) -> PlanningFlags {
+        self.planning_flags
+    }
+}
+
 impl Debug for CubeQueryPlanner {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "CubeQueryPlanner")

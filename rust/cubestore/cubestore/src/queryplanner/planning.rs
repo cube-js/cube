@@ -2229,6 +2229,7 @@ impl CubeExtensionPlanner {
                 required_input_ordering,
                 worker_sort_and_limit,
                 worker_partition_count,
+                is_single_index_scan(snapshots),
             )))
         }
     }
@@ -2243,6 +2244,8 @@ pub struct WorkerExec {
     pub limit_and_reverse: Option<(usize, bool)>,
     pub required_input_ordering: Option<LexRequirement>,
     pub worker_sort_and_limit: Option<WorkerSortAndLimit>,
+    /// Same as [`ClusterSendExec::single_index_scan`].
+    pub single_index_scan: bool,
     properties: PlanProperties,
 }
 
@@ -2254,6 +2257,7 @@ impl WorkerExec {
         required_input_ordering: Option<LexRequirement>,
         worker_sort_and_limit: Option<WorkerSortAndLimit>,
         worker_partition_count: usize,
+        single_index_scan: bool,
     ) -> WorkerExec {
         // This, importantly, gives us the same PlanProperties as ClusterSendExec.
         let properties =
@@ -2264,9 +2268,18 @@ impl WorkerExec {
             limit_and_reverse,
             required_input_ordering,
             worker_sort_and_limit,
+            single_index_scan,
             properties,
         }
     }
+}
+
+/// Whether a cluster send reads a single index and no inline tables.
+pub fn is_single_index_scan(snapshots: &[Snapshots]) -> bool {
+    matches!(
+        snapshots.iter().flatten().collect::<Vec<_>>().as_slice(),
+        [Snapshot::Index(_)]
+    )
 }
 
 impl DisplayAs for WorkerExec {
@@ -2298,6 +2311,7 @@ impl ExecutionPlan for WorkerExec {
         Ok(Arc::new(WorkerExec {
             input,
             max_batch_rows: self.max_batch_rows,
+            single_index_scan: self.single_index_scan,
             limit_and_reverse: self.limit_and_reverse.clone(),
             required_input_ordering: self.required_input_ordering.clone(),
             worker_sort_and_limit: self.worker_sort_and_limit.clone(),

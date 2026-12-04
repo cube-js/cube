@@ -70,14 +70,22 @@ fn try_push_nested_aggregate(
         return Ok(None);
     };
     let send = inner_final.input();
-    // A worker limit is planned for the inner aggregate's groups, which the workers no longer emit.
+    // The worker drops the scans of a union it holds no partitions of, so its plan can match where
+    // the router's doesn't; the snapshots are the same on both. A worker limit is planned for the
+    // inner aggregate's groups, which the workers no longer emit.
     let worker_input = if let Some(cs) = send.as_any().downcast_ref::<ClusterSendExec>() {
-        if cs.limit_and_reverse.is_some() || cs.worker_sort_and_limit.is_some() {
+        if !cs.single_index_scan
+            || cs.limit_and_reverse.is_some()
+            || cs.worker_sort_and_limit.is_some()
+        {
             return Ok(None);
         }
         &cs.input_for_optimizations
     } else if let Some(w) = send.as_any().downcast_ref::<WorkerExec>() {
-        if w.limit_and_reverse.is_some() || w.worker_sort_and_limit.is_some() {
+        if !w.single_index_scan
+            || w.limit_and_reverse.is_some()
+            || w.worker_sort_and_limit.is_some()
+        {
             return Ok(None);
         }
         &w.input
@@ -274,6 +282,7 @@ fn try_push_nested_aggregate(
                 None,
                 None,
                 w.properties().output_partitioning().partition_count(),
+                w.single_index_scan,
             ))
         };
     let mid_final: Arc<dyn ExecutionPlan> = Arc::new(AggregateExec::try_new(
