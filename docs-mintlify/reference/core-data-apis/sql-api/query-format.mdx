@@ -15,11 +15,11 @@ double quotes for identifiers, single quotes for string literals, `::` or
 `CAST` for type casts, and the functions and operators listed in the
 [SQL API reference][ref-ref-sql-api].
 
-Don't use the syntax or functions specific to your data source, e.g., backtick
-identifiers or `SAFE_CAST` from BigQuery. Cube turns each query into queries to
-the data source, written in its SQL dialect, and runs the parts it can't push
-down in Cube itself, as described under
-[Post-processing and pushdown](#post-processing-and-pushdown).
+Don't use syntax or functions that are specific to your data source and aren't
+listed in the SQL API reference, e.g., backtick identifiers or `SAFE_CAST` from
+BigQuery. Cube turns each query into queries to the data source, written in its
+SQL dialect, and runs the parts it can't push down in Cube itself, as described
+under [Post-processing and pushdown](#post-processing-and-pushdown).
 
 ## Data model mapping
 
