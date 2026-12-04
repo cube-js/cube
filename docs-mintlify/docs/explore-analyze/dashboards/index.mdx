@@ -602,9 +602,10 @@ builder](#download-from-the-dashboard-builder)):
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab,
   the rows each table shows and the control widgets. **Print version** is the
   dashboard's [print version](#print-version): every tab and every table row,
-  with the control values listed at the top instead of the control widgets.
-  Print version is PDF only: while **PNG** is picked, the option reads **Print
-  version (PDF only)** and can't be picked, and **Snapshot** is selected.
+  with the control values listed at the top, or under their tab's heading,
+  instead of the control widgets. Print version is PDF only: while **PNG** is
+  picked, the option reads **Print version (PDF only)** and can't be picked, and
+  **Snapshot** is selected.
 - **Control values**: **Current**, **Default** or **Custom**, the values the
   dashboard's controls take in the file (see [Control values in a
   download](#control-values-in-a-download)). This row appears only on a
@@ -773,11 +774,12 @@ are a [parent control][ref-parent] and a filter whose visibility is
 dashboard takes a custom value".
 
 A **Snapshot** shows the open tab whichever values you pick. A **Print version**
-states the picked values on the line under its title, so on **Default** the line
-reads the published defaults. On **Current**, a **Snapshot** takes the values of
-the controls shown on the open tabs, and a **Print version** prints each tab's
-charts as the dashboard shows them with that tab open, since [controls in
-different tabs][ref-controls-in-a-tab] keep their own values.
+states the picked values on the line under its title, or under a tab's heading
+for a control in that tab, so on **Default** those lines read the published
+defaults. On **Current**, a **Snapshot** takes the values of the controls shown
+on the open tabs, and a **Print version** prints each tab's charts as the
+dashboard shows them with that tab open, since [controls in different
+tabs][ref-controls-in-a-tab] keep their own values.
 
 ### Print version {#print-version}
 
