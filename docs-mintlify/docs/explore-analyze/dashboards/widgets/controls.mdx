@@ -122,6 +122,8 @@ Filters can allow either a single value or multiple values. The filter's edit si
 | `top` / `bottom` | One: the number of members to keep |
 | `is null`, `is not null`, `is empty`, `is not empty` | None |
 
+When a filter allows several values, the values you check in its dropdown apply together a moment after your last check, or as soon as the dropdown closes, so the charts don't run again after every check. **Clear** and **Reset** in the dropdown header apply at once.
+
 ### Default values
 
 You can set a default value that's applied when the dashboard loads. Defaults are useful for scoping the dashboard to "this quarter" or "the user's region" without requiring viewers to interact with the filter first.
