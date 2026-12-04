@@ -7,6 +7,23 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-04" description="v0.33.0" tags={["Added","Changed","Deprecated"]}>
+  ### Added
+
+  - Workbook SQL parameters on the public API: `GET` and `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters`, `PATCH` and `DELETE …/parameters/{parameterId}`. A report's SQL reads a parameter as `:name`, and a dashboard filter control sets it. Listing needs read access to the workbook and returns `items` + `pageInfo`; the writes need edit access, and a create answers `400` when the name is already taken (case-insensitive). Renaming or deleting a parameter leaves the reports and controls that use it as they are. New schemas: `WorkbookParameter`, `WorkbookParametersListResponse`, `CreateWorkbookParameterInput`, `UpdateWorkbookParameterInput`.
+  - `trash` on `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}` (`WorkbooksPublicController.deleteWorkbook`, a query parameter) and on `BulkDeleteWorkspaceObjectsInput`: `true` moves workbooks to the Trash, where they can be restored, instead of deleting them permanently. Without it, both delete permanently, as before. Embedded sessions always delete permanently.
+  - `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard` unpublishes a workbook's dashboard, with its scheduled refreshes and alerts; the workbook and its draft stay. It answers `204`, `403` without Full access to the workbook, and `404` when the workbook has no published dashboard. A Creator Mode embed session can call it.
+  - `trashedAt` and `trashedById` on `Workbook`, and `trashedAt`, `trashedById` and `trashedByName` on `Dashboard`: when the item was moved to the Trash, and by whom. `null` when it is not in the Trash.
+
+  ### Changed
+
+  - Workbook, dashboard, report and workspace listings omit workbooks and dashboards in the Trash, and the reports of workbooks in the Trash.
+
+  ### Deprecated
+
+  - `UpdateDashboardInput.status`: publishing sets a dashboard's status. `updateDashboard` still applies a change to it in this release; a later release rejects the change with an error.
+</Update>
+
 <Update label="2026-12-03" description="v0.32.0" tags={["Added"]}>
   ### Added
 

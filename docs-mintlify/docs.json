@@ -1277,6 +1277,13 @@
                 ]
               },
               {
+                "group": "Workbook Dashboards",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard"
+                ]
+              },
+              {
                 "group": "Users (SCIM)",
                 "openapi": "/api-reference/scim.yaml",
                 "pages": [
