@@ -3,7 +3,7 @@ title: Cross-filtering
 description: Let viewers click a chart's data to filter the other charts on a published dashboard.
 ---
 
-With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point, a map region or a table cell and filter every other chart on the dashboard by it; bar, funnel, pie and donut charts [highlight](#highlighting) the selection instead. The chart they clicked isn't filtered: it dims the data outside the selection.
+With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter every other chart on the dashboard by it; bar, funnel, pie and donut charts [highlight](#highlighting) the selection instead. The chart they clicked isn't filtered: it dims the data outside the selection.
 
 <iframe
   width="100%"
@@ -83,7 +83,7 @@ Some charts filter instead, like a line chart: a composite chart that draws a li
 
 ### Adding and removing values
 
-Once a chart has a cross-filter, **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. Cmd/Ctrl+click a selected value to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, Cmd/Ctrl+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, Ctrl+click on a table cell opens the cell's menu instead, as a right-click does. In a table, Shift+click selects a range of cells, and Cmd/Ctrl+click on a link opens it in a new tab.
+Once a chart has a cross-filter, **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. Cmd/Ctrl+click a value already in the cross-filter to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, Cmd/Ctrl+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, Ctrl+click on a table cell opens the cell's menu, as a right-click does; Cmd+click adds the value. In a table, Shift+click selects a range of cells, and Cmd/Ctrl+click on a link opens it in a new tab.
 
 ### Selecting a range
 
