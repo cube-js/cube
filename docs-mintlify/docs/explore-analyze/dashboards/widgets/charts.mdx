@@ -90,18 +90,16 @@ In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Ins
 
 {/* TODO: video — inspecting a dashboard chart's query (GTM-350) */}
 
-{/* TODO: screenshot — the dialog with the Query and Lineage tabs; the images below predate them */}
-
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-light.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/inspect-dialog-light.png"
+    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title, the Query and Lineage switch, and the Semantic SQL and Generated SQL tabs"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-dark.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/inspect-dialog-dark.png"
+    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title, the Query and Lineage switch, and the Semantic SQL and Generated SQL tabs"
   />
 </Frame>
 
@@ -128,6 +126,19 @@ The **Lineage** tab, next to **Query**, shows where the chart's numbers come fro
 - **Views** — the view the query reads. Hidden when the query reads a cube directly.
 - **Cubes** — the cubes behind the view's fields, or the cube the query reads directly.
 - **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when no table can be read from its SQL statement.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/inspect-lineage-light.png"
+    alt="Lineage tab with the Fields, Views, Cubes and Source tables columns, and the path of Line Items Sum Price highlighted from the Orders view through the Line Items cube to the line_items table"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/inspect-lineage-dark.png"
+    alt="Lineage tab with the Fields, Views, Cubes and Source tables columns, and the path of Line Items Sum Price highlighted from the Orders view through the Line Items cube to the line_items table"
+  />
+</Frame>
 
 **Lineage** traces a query that selects from a single view or cube. For an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, it says the query can't be traced, even when it reads only one view.
 
