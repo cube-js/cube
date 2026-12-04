@@ -186,13 +186,17 @@ an [example request](#transport).
 ### Cube Cloud
 
 **SQL API is enabled by default.** To find your SQL API endpoint and credentials
-in Cube Cloud, go to the **Status** page, click **API credentials**,
-and choose the **SQL API** tab.
+in Cube Cloud, go to **Settings → API credentials** and choose the **SQL API** tab.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/sql-api-credentials-light.png" alt="Settings → API credentials, SQL API tab with the host, port, database, user and masked password" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/sql-api-credentials-dark.png" alt="Settings → API credentials, SQL API tab with the host, port, database, user and masked password" />
+</Frame>
 
 By default, the SQL API is enabled on port 5432, the user name is `cube`, and
 a random  string is generated for the password. You can customize these with
 [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
-variables by navigating to **Settings → Configration**.
+variables under **Settings → Environment variables**.
 
 ### Query planning
 
