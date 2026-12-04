@@ -1,0 +1,111 @@
+---
+title: Deprecating workbooks and dashboards
+sidebarTitle: Deprecation
+description: Mark a workbook or dashboard as deprecated, with a note and a replacement, so that everyone knows to stop using it and where to go instead.
+---
+
+When a workbook or dashboard is out of date but you don't want to delete it yet,
+mark it as deprecated. Everyone who sees it in the workspace, in search or on
+Home also sees a marker, and a deprecated dashboard shows a banner with your
+note and a link to its replacement. Deprecation only labels the item: the
+workbook and its dashboard keep working, and nothing is deleted.
+
+{/* TODO: video — marking a dashboard as deprecated (GTM-304) */}
+
+A dashboard is the published version of a [workbook][ref-workbooks], so
+deprecating a workbook also deprecates its dashboard.
+
+## Marking a workbook as deprecated
+
+You need **Full access** to the workbook (see [Sharing][ref-sharing-workbooks]).
+Users without it don't see the menu items below.
+
+1. Open the workbook's menu in either of these places:
+   - On the **Workspace** page, the row's action menu.
+   - The **Workbook actions** menu, the down arrow after the title, in the
+     workbook editor or on the published dashboard (see [Renaming,
+     unpublishing and deleting][ref-workbook-menu]).
+2. Select **Mark as deprecated…**.
+3. Optionally, pick a **Replacement**: another workbook or dashboard in the
+   same deployment. Type to search by name. Workbooks with a published
+   dashboard show the dashboard icon.
+4. Optionally, write a **Note** that says why the workbook is deprecated, up
+   to 500 characters.
+5. Click **Mark as deprecated**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/deprecation/mark-as-deprecated-dialog-light.png"
+    alt="Mark as deprecated dialog with Orders overview picked as the Replacement, a Note, and the Mark as deprecated button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/deprecation/mark-as-deprecated-dialog-dark.png"
+    alt="Mark as deprecated dialog with Orders overview picked as the Replacement, a Note, and the Mark as deprecated button"
+  />
+</Frame>
+
+## Editing or removing a deprecation
+
+On a deprecated workbook, the same menus offer **Edit deprecation…** instead.
+It opens the **Edit deprecation** dialog, where you can change the replacement
+and the note and click **Save**. The marker still names the user who first
+deprecated the workbook, and the date.
+
+To undo the deprecation, click **Remove deprecation** in the **Edit
+deprecation** dialog. The marker and the banner go away, and the workbook, its
+dashboard and the replacement stay as they were.
+
+## What everyone sees
+
+Everyone who can see a deprecated workbook sees that it is deprecated, whatever
+their access.
+
+**A marker after the name.** An amber warning icon follows the workbook's name
+on the **Workspace** page, in workspace search, on Home, in the search dialog
+(**Ctrl+K** or **⌘K**) and in **Favorites** in the sidebar. Hover it to see who
+deprecated the workbook and when.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/deprecation/workspace-marker-tooltip-light.png"
+    alt="Workspace page with the deprecated marker after Legacy orders overview and its tooltip, Deprecated by Igor Lukanin on Dec 4, 2026"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/deprecation/workspace-marker-tooltip-dark.png"
+    alt="Workspace page with the deprecated marker after Legacy orders overview and its tooltip, Deprecated by Igor Lukanin on Dec 4, 2026"
+  />
+</Frame>
+
+**A label in the workbook editor.** The editor's header shows **Deprecated**
+after the workbook's name.
+
+**A banner on the dashboard.** A deprecated dashboard shows a banner under its
+header that reads "Deprecated by _name_ on _date_: _note_ – Use _replacement_
+instead." **Open replacement** opens the replacement's published dashboard, or
+the replacement workbook if it has no dashboard and you can open it. A viewer
+who can't see the replacement gets the banner without it.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/deprecation/deprecated-dashboard-banner-light.png"
+    alt="Deprecated dashboard with the banner Deprecated by Igor Lukanin on Dec 4, 2026, its note, Use Orders overview instead, and the Open replacement button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/deprecation/deprecated-dashboard-banner-dark.png"
+    alt="Deprecated dashboard with the banner Deprecated by Igor Lukanin on Dec 4, 2026, its note, Use Orders overview instead, and the Open replacement button"
+  />
+</Frame>
+
+[Embedded dashboards][ref-embedded-dashboards] show no deprecation: no marker,
+no banner and no menu items.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-embedded-dashboards]: /embedding/iframe/dashboards

@@ -142,27 +142,32 @@ not to Viewers:
   (see [Duplicating workbooks][ref-duplicating-workbooks]).
 - **View all** opens the workspace page.
 - **Create workbook** creates a new workbook and opens it.
+- **Mark as deprecated…** marks the workbook and its dashboard as deprecated,
+  with an optional note and replacement (see [Deprecating workbooks and
+  dashboards][ref-deprecation]). On a deprecated workbook, it reads **Edit
+  deprecation…**.
 - **Unpublish dashboard** takes the dashboard down and opens its workbook.
 - **Delete workbook** deletes the workbook and opens the workspace page.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-light.png"
-    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v2-light.png"
+    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Mark as deprecated, Unpublish dashboard and Move workbook to Trash"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-dark.png"
-    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v2-dark.png"
+    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Mark as deprecated, Unpublish dashboard and Move workbook to Trash"
   />
 </Frame>
 
 An item your access to the workbook doesn't allow is shown but inactive, and
 hovering it says why. **Rename** needs **Can edit**, and **Unpublish dashboard**
 and **Delete workbook** need **Full access**. **Duplicate**, **View all** and
-**Create workbook** need only **Can view**. Anyone with **Full access** can
-unpublish the dashboard, whoever created it.
+**Create workbook** need only **Can view**. **Mark as deprecated…** is shown
+only to users with **Full access**. Anyone with **Full access** can unpublish
+the dashboard, whoever created it.
 
 The same menu, with the same rules, opens from the down arrow after the
 workbook's name on its tabs and in the dashboard builder. There, **Unpublish
@@ -883,3 +888,4 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-duplicating-workbooks]: /docs/explore-analyze/workbooks#duplicating-workbooks
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-alerts]: /docs/explore-analyze/alerts
+[ref-deprecation]: /docs/organize-content/deprecation
