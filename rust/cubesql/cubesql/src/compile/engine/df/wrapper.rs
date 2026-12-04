@@ -18,7 +18,7 @@ use crate::{
     transport::{
         AliasedColumn, DataSource, LoadRequestMeta, MetaContext, SpanId, SqlGenerator, SqlResponse,
         SqlTemplates, TransportLoadRequestQuery, TransportService, V1CubeMetaExt,
-        CUBE_STORE_DATA_SOURCE, PLACEHOLDER_DOLLAR,
+        CUBE_STORE_DATA_SOURCE,
     },
     CubeError,
 };
@@ -214,6 +214,23 @@ fn extract_group_type_from_groupping_set(
 }
 
 impl SqlQuery {
+    /// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
+    /// caller-named identifier could complete one. The native SQL planner
+    /// protects its annotated SQL with the same stand-in: the two must stay equal.
+    ///
+    /// Three Private Use Area code points: Unicode assigns them no character, so
+    /// they show as empty boxes or as whatever icons the font puts there. They
+    /// never reach the database, [`Self::finalize_query`] swaps them back.
+    pub const PLACEHOLDER_DOLLAR: &'static str = "\u{E000}\u{E001}\u{E002}";
+
+    pub fn protect_dollars(text: String) -> String {
+        if text.contains('$') {
+            text.replace('$', Self::PLACEHOLDER_DOLLAR)
+        } else {
+            text
+        }
+    }
+
     pub fn new(sql: String, values: Vec<Option<String>>) -> Self {
         Self {
             sql,
@@ -337,7 +354,7 @@ impl SqlQuery {
 
         match res {
             Ok(()) => {
-                self.sql = replaced_sql.replace(PLACEHOLDER_DOLLAR, "$");
+                self.sql = replaced_sql.replace(Self::PLACEHOLDER_DOLLAR, "$");
                 self.values = params;
                 Ok(())
             }
@@ -5666,7 +5683,7 @@ mod tests {
 
     #[test]
     fn finalize_query_gives_protected_text_its_dollars_back() {
-        let d = PLACEHOLDER_DOLLAR;
+        let d = SqlQuery::PLACEHOLDER_DOLLAR;
         // What the native SQL planner returns for an alias `$0$` and a `'$0$ off'`
         // literal of the data model
         let mut query = SqlQuery::new(

@@ -506,17 +506,6 @@ pub struct TemplateColumn {
     pub index: usize,
 }
 
-/// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
-/// caller-named identifier could complete one. The native SQL planner protects
-/// its annotated SQL with the same stand-in: the two must stay equal.
-///
-/// Three Private Use Area code points: Unicode assigns them no character, so
-/// they show as empty boxes or as whatever icons the font puts there. They never
-/// reach the database, [`SqlQuery::finalize_query`] swaps them back.
-///
-/// [`SqlQuery::finalize_query`]: crate::compile::engine::df::wrapper::SqlQuery::finalize_query
-pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
-
 impl SqlTemplates {
     pub fn new(templates: HashMap<String, String>, reuse_params: bool) -> Result<Self, CubeError> {
         let mut jinja = Environment::new();
@@ -696,12 +685,7 @@ impl SqlTemplates {
         } else {
             column_name.to_string()
         };
-        let column_name = column_name.replace(quote.as_str(), escape);
-        let column_name = if column_name.contains('$') {
-            column_name.replace('$', PLACEHOLDER_DOLLAR)
-        } else {
-            column_name
-        };
+        let column_name = SqlQuery::protect_dollars(column_name.replace(quote.as_str(), escape));
         Ok(format!("{}{}{}", quote, column_name, quote))
     }
 

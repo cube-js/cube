@@ -12,7 +12,7 @@ lazy_static! {
 
 /// Placeholders are plain text, so a `$` in a caller-named identifier could
 /// complete one. cubesql resolves annotated SQL last and swaps the stand-in back
-/// itself: its `PLACEHOLDER_DOLLAR` must stay equal to this one.
+/// itself: its `SqlQuery::PLACEHOLDER_DOLLAR` must stay equal to this one.
 ///
 /// Three Private Use Area code points: Unicode assigns them no character, so
 /// they show as empty boxes or as whatever icons the font puts there. They never
