@@ -2343,7 +2343,8 @@ minus 1 MiB.
 
 If `true`, the Cube Store node that combines a query's partial results reads them from
 each worker batch by batch, so it starts merging before a worker has sent its whole
-result. If `false`, it waits for each worker's whole result.
+result. If `false`, it waits for each worker's whole result. The combining node is
+usually a worker, so set it on the router and the workers.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2858,9 +2859,11 @@ need this setting.
 
 ## `CUBESTORE_SELECT_STREAMING_PIPELINE`
 
-If `true`, a Cube Store worker sends its partial query result on while the query is still
-running, instead of after the whole result is ready. It applies to results that are read
-batch by batch, so use it together with `CUBESTORE_CLUSTER_SEND_STREAMING`.
+If `true`, a Cube Store worker sends its partial query result while the query is still
+running, instead of after the whole result is ready. Set it on the workers. It applies
+only to results the receiving node reads batch by batch, so also set
+[`CUBESTORE_CLUSTER_SEND_STREAMING`](#cubestore_cluster_send_streaming) on the nodes
+that combine the partial results.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |

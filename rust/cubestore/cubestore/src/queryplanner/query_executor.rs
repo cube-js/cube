@@ -286,7 +286,7 @@ impl Drop for WorkerStreamDiagnostics {
         let elapsed = self.started.elapsed().unwrap_or_default();
         if elapsed.as_millis() > 200 && !self.failed {
             warn!(
-                "Slow Partition Query ({:?}, streamed: includes waiting for the reader):\n{}",
+                "Slow Partition Query ({:?}):\n{}",
                 elapsed,
                 pp_plan(&self.logical_plan),
             );

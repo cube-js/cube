@@ -8,7 +8,7 @@ use datafusion::physical_plan::SendableRecordBatchStream;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 /// One message of a select result produced as a stream. A stream that does not end with
@@ -186,17 +186,26 @@ mod ipc {
         }
     }
 
-    /// Moves items from another process into `sink` on a blocking thread, until the producer
-    /// drops its end or the sink's consumer is gone. Dropping the receiver makes the producer's
-    /// next send fail, which is how it learns to stop.
-    pub fn pump_ipc_into(receiver: IpcReceiver<SelectStreamItem>, mut sink: BufferedSender) {
-        let handle = tokio::runtime::Handle::current();
-        std::thread::spawn(move || {
-            while let Ok(item) = receiver.recv() {
-                if !handle.block_on(sink.send(item)) {
-                    break;
-                }
+    /// Once `started` fires, moves items from another process into `sink` on a thread of its
+    /// own, until the producer drops its end or the sink's consumer is gone. Dropping the receiver
+    /// makes the producer's next send fail, which is how it learns to stop.
+    pub fn pump_ipc_into(
+        receiver: IpcReceiver<SelectStreamItem>,
+        sink: BufferedSender,
+        started: oneshot::Receiver<()>,
+    ) {
+        // A request waiting in the select pool's queue holds no thread.
+        tokio::spawn(async move {
+            if started.await.is_err() {
+                return;
             }
+            std::thread::spawn(move || {
+                while let Ok(item) = receiver.recv() {
+                    if sink.tx.send(item).is_err() {
+                        break;
+                    }
+                }
+            });
         });
     }
 }
@@ -209,6 +218,12 @@ mod tests {
     use datafusion::arrow::record_batch::RecordBatch;
     use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
     use std::time::Duration;
+
+    fn started_now() -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        tx.send(()).unwrap();
+        rx
+    }
 
     fn schema() -> SchemaRef {
         Arc::new(Schema::new(vec![Field::new("v", DataType::Int64, true)]))
@@ -317,7 +332,7 @@ mod tests {
     async fn ipc_consumer_leaving_mid_stream_stops_the_producer() -> Result<(), CubeError> {
         let (sender, receiver) = ipc_channel::ipc::channel()?;
         let (sink, mut items) = select_stream_buffer();
-        pump_ipc_into(receiver, sink);
+        pump_ipc_into(receiver, sink, started_now());
         let producer = tokio::spawn(async move {
             let endless = futures::stream::iter((0..).map(|i| Ok(batch(vec![i]))));
             produce_select_stream(
@@ -345,7 +360,7 @@ mod tests {
     async fn ipc_producer_gone_without_end_is_an_error() -> Result<(), CubeError> {
         let (sender, receiver) = ipc_channel::ipc::channel()?;
         let (sink, items) = select_stream_buffer();
-        pump_ipc_into(receiver, sink);
+        pump_ipc_into(receiver, sink, started_now());
         let outcome = tokio::spawn(async move {
             let mut sink = IpcSink::new(sender);
             sink.send(SelectStreamItem::Schema(schema())).await;
@@ -356,6 +371,26 @@ mod tests {
         let mut s = SelectResultStream::new(items, outcome);
         let e = read_all(&mut s).await.unwrap_err();
         assert!(e.message.contains("subprocess lost"), "{}", e);
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn ipc_pump_that_never_starts_lets_the_producer_go() -> Result<(), CubeError> {
+        let (sender, receiver) = ipc_channel::ipc::channel()?;
+        let (sink, _items) = select_stream_buffer();
+        let (started, on_started) = oneshot::channel::<()>();
+        pump_ipc_into(receiver, sink, on_started);
+        // The request left the queue without reaching a process.
+        drop(started);
+        let mut producer = IpcSink::new(sender);
+        let stopped = tokio::time::timeout(Duration::from_secs(10), async {
+            while producer.send(SelectStreamItem::Schema(schema())).await {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(stopped.is_ok(), "the producer must see the receiver gone");
         Ok(())
     }
 }

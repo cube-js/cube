@@ -1917,9 +1917,10 @@ impl ClusterImpl {
                 self.tracing_helper.trace_and_span_id(),
                 Mutex::new(sender),
             );
-            select_stream::pump_ipc_into(receiver, sink);
+            let (started, on_started) = oneshot::channel();
+            select_stream::pump_ipc_into(receiver, sink, on_started);
             return Ok(Box::pin(async move {
-                pool.process(message)
+                pool.process_with_start_signal(message, Some(started))
                     .await
                     .map(|(_, _, data_loaded_size, _)| data_loaded_size)
             }));
