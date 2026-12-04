@@ -2,6 +2,7 @@ use crate::cube_bridge::base_query_options::{FilterItem, FilterValue};
 use crate::cube_bridge::member_expression::MemberExpressionExpressionDef;
 use crate::cube_bridge::member_sql::MemberSql;
 use crate::cube_bridge::options_member::OptionsMember;
+use crate::planner::params_allocator::PLACEHOLDER_DOLLAR;
 use crate::test_fixtures::cube_bridge::{
     members_from_strings, MockBaseQueryOptions, MockMemberExpressionDefinition, MockMemberSql,
     MockSchema,
@@ -44,7 +45,7 @@ fn measure_expression(name: &str) -> OptionsMember {
     OptionsMember::MemberExpression(Rc::new(expr))
 }
 
-fn build(ctx: &TestContext, alias: &str) -> (String, Vec<FilterValue>) {
+fn build(ctx: &TestContext, alias: &str, annotated: bool) -> (String, Vec<FilterValue>) {
     let filter = FilterItem {
         member: None,
         dimension: Some("orders.status".to_string()),
@@ -62,6 +63,7 @@ fn build(ctx: &TestContext, alias: &str) -> (String, Vec<FilterValue>) {
             .measures(Some(vec![measure_expression(alias)]))
             .dimensions(Some(members_from_strings(vec!["orders.status"])))
             .filters(Some(vec![filter]))
+            .export_annotated_sql(annotated)
             .build(),
     );
     ctx.build_sql_and_params_from_options(options)
@@ -84,7 +86,7 @@ fn marker_in_alias_is_not_a_param_on_positional_dialects() {
     for alias in ALIASES {
         let ctx = TestContext::new_with_positional_params(schema()).unwrap();
 
-        let (sql, params) = build(&ctx, alias);
+        let (sql, params) = build(&ctx, alias, false);
 
         assert!(
             sql.contains(&format!("\"{}\"", alias)),
@@ -102,7 +104,7 @@ fn marker_in_alias_is_not_a_param_on_indexed_dialects() {
     for alias in ALIASES {
         let ctx = TestContext::new(schema()).unwrap();
 
-        let (sql, params) = build(&ctx, alias);
+        let (sql, params) = build(&ctx, alias, false);
 
         assert!(
             sql.contains(&format!("\"{}\"", alias)),
@@ -110,6 +112,39 @@ fn marker_in_alias_is_not_a_param_on_indexed_dialects() {
             alias,
             sql
         );
+        // Apart from the alias, the SQL holds `$1` and `$2` once each.
+        let without_alias = sql.replace(&format!("\"{}\"", alias), "");
+        assert_eq!(
+            without_alias.matches('$').count(),
+            2,
+            "alias {}: {}",
+            alias,
+            sql
+        );
+        assert_eq!(without_alias.matches("$1").count(), 1, "sql: {}", sql);
+        assert_eq!(without_alias.matches("$2").count(), 1, "sql: {}", sql);
+        assert_eq!(params, expected_params(), "alias {}: {}", alias, sql);
+    }
+}
+
+/// cubesql resolves `$N$` over the whole annotated SQL, so the alias must not
+/// carry a `$` there: it gets it back from cubesql.
+#[test]
+fn marker_in_alias_stays_protected_in_annotated_sql() {
+    for alias in ALIASES {
+        let ctx = TestContext::new_with_positional_params(schema()).unwrap();
+
+        let (sql, params) = build(&ctx, alias, true);
+
+        assert!(
+            sql.contains(&format!("\"{}\"", alias.replace('$', PLACEHOLDER_DOLLAR))),
+            "alias {}: {}",
+            alias,
+            sql
+        );
+        assert_eq!(sql.matches('$').count(), 4, "alias {}: {}", alias, sql);
+        assert_eq!(sql.matches("$0$").count(), 1, "alias {}: {}", alias, sql);
+        assert_eq!(sql.matches("$1$").count(), 1, "alias {}: {}", alias, sql);
         assert_eq!(params, expected_params(), "alias {}: {}", alias, sql);
     }
 }

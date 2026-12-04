@@ -215,7 +215,7 @@ impl PlanSqlTemplates {
         Ok(format!(
             "{}{}{}",
             quote,
-            protect_identifier(&column_name.replace(quote.as_str(), escape)),
+            protect_identifier(column_name.replace(quote.as_str(), escape)),
             quote
         ))
     }
