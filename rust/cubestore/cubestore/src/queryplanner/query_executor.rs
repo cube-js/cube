@@ -78,8 +78,8 @@ use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
-    collect, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PhysicalExpr,
-    PlanProperties, SendableRecordBatchStream,
+    collect, execute_stream, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning,
+    PhysicalExpr, PlanProperties, SendableRecordBatchStream,
 };
 use datafusion::prelude::{and, SessionConfig, SessionContext};
 use datafusion_datasource::memory::MemorySourceConfig;
@@ -206,6 +206,24 @@ pub trait QueryExecutor: DIService + Send + Sync {
         chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
         memory_pool: Option<Arc<TrackingMemoryPool>>,
     ) -> Result<(SchemaRef, Vec<RecordBatch>, usize), CubeError>;
+
+    /// Like [execute_worker_plan], but yields the result as it is produced, in batches of at most
+    /// the returned row count. The loaded data size is final once the stream ends.
+    async fn execute_worker_plan_stream(
+        &self,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+        remote_to_local_names: HashMap<String, String>,
+        chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
+    ) -> Result<
+        (
+            SchemaRef,
+            SendableRecordBatchStream,
+            usize,
+            Arc<DataLoadedSize>,
+        ),
+        CubeError,
+    >;
 
     async fn router_plan(
         &self,
@@ -473,6 +491,47 @@ impl QueryExecutor for QueryExecutorImpl {
             crate::trace::set_plan_text(pp_phys_plan(worker_plan.as_ref()));
         }
         Ok((worker_plan.schema(), results, data_loaded_size.get()))
+    }
+
+    async fn execute_worker_plan_stream(
+        &self,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+        remote_to_local_names: HashMap<String, String>,
+        chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
+    ) -> Result<
+        (
+            SchemaRef,
+            SendableRecordBatchStream,
+            usize,
+            Arc<DataLoadedSize>,
+        ),
+        CubeError,
+    > {
+        let data_loaded_size = DataLoadedSize::new();
+        let (physical_plan, _) = self
+            .worker_plan(
+                plan,
+                worker_planning_params,
+                remote_to_local_names,
+                chunk_id_to_record_batches,
+                Some(data_loaded_size.clone()),
+            )
+            .await?;
+        let Some((worker_plan, max_batch_rows)) = get_worker_plan(&physical_plan) else {
+            error!("No worker marker in physical plan: {:?}", physical_plan);
+            return Err(CubeError::internal(
+                "Invalid physical plan on worker".to_string(),
+            ));
+        };
+        let session_context = self.execution_context(TrackingMemoryPool::new())?;
+        let stream = execute_stream(worker_plan.clone(), session_context.task_ctx())?;
+        Ok((
+            worker_plan.schema(),
+            stream,
+            max_batch_rows,
+            data_loaded_size,
+        ))
     }
 
     async fn router_plan(

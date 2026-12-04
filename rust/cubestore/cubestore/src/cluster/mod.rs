@@ -9,6 +9,8 @@ pub mod worker_services;
 
 pub mod rate_limiter;
 
+pub mod select_stream;
+
 pub mod ingestion;
 
 #[cfg(not(target_os = "windows"))]
@@ -144,6 +146,12 @@ pub trait Cluster: DIService + Send + Sync {
         plan: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<SendableRecordBatchStream, CubeError>;
+
+    /// Serves a streaming request on this worker, as the worker port does for a remote caller.
+    async fn process_streaming_message_on_worker(
+        &self,
+        m: NetworkMessage,
+    ) -> Box<dyn MessageStream>;
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError>;
 
@@ -287,6 +295,18 @@ pub enum WorkerMessage {
         Option<TraceIdAndSpanId>,
         /// When true the subprocess collects a `SubprocessTrace` for the run.
         bool,
+    ),
+    /// A select that sends its result through the given channel as it is produced; the response
+    /// carries no batches.
+    #[cfg(not(target_os = "windows"))]
+    SelectStream(
+        SerializedPlan,
+        WorkerPlanningParams,
+        HashMap<String, String>,
+        HashMap<u64, Vec<SerializedRecordBatchStream>>,
+        Option<TraceIdAndSpanId>,
+        // The pool needs a `Sync` request, which a bare sender is not.
+        Mutex<ipc_channel::ipc::IpcSender<select_stream::SelectStreamItem>>,
     ),
 }
 
@@ -447,26 +467,7 @@ impl WorkerProcessing for WorkerProcessor {
                     Ok::<_, CubeError>((schema, records, data_loaded_size))
                 };
 
-                let span = trace_id_and_span_id.map(|(t, s)| {
-                    let trace_id = TraceId::from(t);
-                    let span_id = SpanId::from(s);
-                    let span_context = SpanContext::new(
-                        trace_id,
-                        span_id,
-                        TraceFlags::SAMPLED,
-                        true,
-                        Default::default(),
-                    );
-
-                    let context = OtelContext::new().with_remote_span_context(span_context);
-                    let span = crate::work_span!("Process on select worker");
-                    record_trace_obj(&span, trace_obj.as_deref());
-
-                    // Fails only when no OpenTelemetry layer is installed or the span is filtered
-                    // out, and either way the span just stays untraced.
-                    let _ = span.set_parent(context);
-                    span
-                });
+                let span = select_worker_span(trace_id_and_span_id, trace_obj.as_deref());
 
                 let run_span = span.clone();
                 let run = async move {
@@ -499,6 +500,67 @@ impl WorkerProcessing for WorkerProcessor {
                 });
                 Ok((schema, records, data_loaded_size, subtrace))
             }
+            WorkerMessage::SelectStream(
+                plan_node,
+                worker_planning_params,
+                remote_to_local_names,
+                chunk_id_to_record_batches,
+                trace_id_and_span_id,
+                sender,
+            ) => {
+                let span =
+                    select_worker_span(trace_id_and_span_id, plan_node.trace_obj().as_deref());
+                let memory_handler: Arc<dyn MemoryHandler> =
+                    config.injector().get_service_typed().await;
+                let compress = config.config_obj().select_result_compression_enabled();
+                let run = async move {
+                    let chunk_id_to_record_batches = chunk_id_to_record_batches
+                        .into_iter()
+                        .map(|(id, batches)| -> Result<_, CubeError> {
+                            Ok((
+                                id,
+                                batches
+                                    .into_iter()
+                                    .map(|b| b.read())
+                                    .collect::<Result<Vec<_>, _>>()?,
+                            ))
+                        })
+                        .collect::<Result<HashMap<_, _>, _>>()?;
+                    let (schema, stream, max_batch_rows, data_loaded_size) = services
+                        .query_executor
+                        .clone()
+                        .execute_worker_plan_stream(
+                            plan_node,
+                            worker_planning_params,
+                            remote_to_local_names,
+                            chunk_id_to_record_batches,
+                        )
+                        .await?;
+                    select_stream::produce_select_stream(
+                        schema.clone(),
+                        stream,
+                        max_batch_rows,
+                        compress,
+                        &mut select_stream::IpcSink::new(sender.into_inner().unwrap()),
+                    )
+                    .await?;
+                    Ok::<_, CubeError>((schema, data_loaded_size.get()))
+                };
+                let memory_window = ProcessMemoryWindow::start(memory_handler);
+                let result = match &span {
+                    Some(span) => run.instrument(span.clone()).await,
+                    None => run.await,
+                };
+                if let Some(span) = &span {
+                    record_result(span, &result);
+                    memory_window.usage().record(span);
+                    if let Ok((_, data_loaded_size)) = &result {
+                        span.record("cubestore.data_loaded_bytes", *data_loaded_size as u64);
+                    }
+                }
+                let (schema, data_loaded_size) = result?;
+                Ok((schema, Vec::new(), data_loaded_size, None))
+            }
         }
     }
 
@@ -514,10 +576,35 @@ impl WorkerProcessing for WorkerProcessor {
 
     fn request_label(request: &WorkerMessage) -> Option<String> {
         match request {
-            WorkerMessage::Select(plan, ..) => trace_obj_request_id(plan.trace_obj().as_deref())
-                .map(|id| format!("request {}", id)),
+            WorkerMessage::Select(plan, ..) | WorkerMessage::SelectStream(plan, ..) => {
+                trace_obj_request_id(plan.trace_obj().as_deref())
+                    .map(|id| format!("request {}", id))
+            }
         }
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn select_worker_span(
+    trace_id_and_span_id: Option<TraceIdAndSpanId>,
+    trace_obj: Option<&str>,
+) -> Option<tracing::Span> {
+    trace_id_and_span_id.map(|(t, s)| {
+        let span_context = SpanContext::new(
+            TraceId::from(t),
+            SpanId::from(s),
+            TraceFlags::SAMPLED,
+            true,
+            Default::default(),
+        );
+        let context = OtelContext::new().with_remote_span_context(span_context);
+        let span = crate::work_span!("Process on select worker");
+        record_trace_obj(&span, trace_obj);
+        // Fails only when no OpenTelemetry layer is installed or the span is filtered
+        // out, and either way the span just stays untraced.
+        let _ = span.set_parent(context);
+        span
+    })
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -712,6 +799,13 @@ impl Cluster for ClusterImpl {
             .unwrap()
             .run_select_stream_impl(node_name, plan, worker_planning_params)
             .await
+    }
+
+    async fn process_streaming_message_on_worker(
+        &self,
+        m: NetworkMessage,
+    ) -> Box<dyn MessageStream> {
+        ClusterImpl::start_stream_on_worker(self.this.upgrade().unwrap(), m).await
     }
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError> {
@@ -1683,29 +1777,8 @@ impl ClusterImpl {
     > {
         let start = SystemTime::now();
         debug!("Running select");
-        let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
-        let remote_to_local_names = self.warmup_select_worker_files(&plan_node).await?;
-        drop(warmup_guard);
-        let warmup = start.elapsed()?;
-        if warmup.as_millis() > 200 {
-            warn!("Warmup download for select ({:?})", warmup);
-        }
-
-        let chunk_load_guard = crate::trace::OpGuard::start(OpKind::ChunkLoad, "chunks.load");
-        let mut chunk_id_to_record_batches = self.load_in_memory_chunks(&plan_node).await?;
-        drop(chunk_load_guard);
-
-        // Trim in-memory chunks by the dedup-safe pushable predicate before they cross
-        // IPC to the select subprocess (which re-applies the same predicate anyway).
-        if self.config_obj.prefilter_in_memory_chunks_enabled() {
-            let chunk_filter_guard =
-                crate::trace::OpGuard::start(OpKind::Execution, "chunks.prefilter");
-            crate::queryplanner::query_executor::filter_in_memory_chunks_for_worker(
-                &plan_node,
-                &mut chunk_id_to_record_batches,
-            );
-            drop(chunk_filter_guard);
-        }
+        let (remote_to_local_names, chunk_id_to_record_batches) =
+            self.prepare_local_select(&plan_node).await?;
 
         let mut res = None;
         #[cfg(not(target_os = "windows"))]
@@ -1720,42 +1793,8 @@ impl ClusterImpl {
                 .await
                 .clone()
             {
-                let span = tracing::span!(
-                    tracing::Level::TRACE,
-                    "Serialize chunks into SerializedRecordBatchStream"
-                );
-                let chunk_id_to_record_batches = span.in_scope(
-                    || -> Result<HashMap<u64, Vec<SerializedRecordBatchStream>>, CubeError> {
-                        let mut g =
-                            crate::trace::OpGuard::start(OpKind::Serialize, "chunks.serialize");
-                        let result =
-                            chunk_id_to_record_batches
-                                .iter()
-                                .map(
-                                    |(id, b)| -> Result<
-                                        (u64, Vec<SerializedRecordBatchStream>),
-                                        CubeError,
-                                    > {
-                                        Ok((
-                                            *id,
-                                            SerializedRecordBatchStream::write(
-                                                &b.iter().next().unwrap().schema(),
-                                                b.to_vec(),
-                                            )?,
-                                        ))
-                                    },
-                                )
-                                .collect::<Result<HashMap<_, _>, _>>()?;
-                        g.set_bytes(
-                            result
-                                .values()
-                                .flatten()
-                                .map(|r| r.byte_size() as u64)
-                                .sum(),
-                        );
-                        Ok(result)
-                    },
-                )?;
+                let chunk_id_to_record_batches =
+                    serialize_in_memory_chunks(&chunk_id_to_record_batches)?;
                 let pool_result = {
                     let _ipc_guard =
                         crate::trace::OpGuard::start_wrapper(OpKind::Transport, "ipc.select");
@@ -1799,6 +1838,142 @@ impl ClusterImpl {
 
         info!("Running select completed ({:?})", start.elapsed()?);
         res.unwrap()
+    }
+
+    /// Runs a select whose result is sent on as it is produced, through a buffer of at most
+    /// `select_stream_buffer_bytes` between the producer and the caller.
+    pub async fn run_local_select_worker_stream(
+        &self,
+        plan_node: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<select_stream::SelectResultStream, CubeError> {
+        let wait_ms = self
+            .process_rate_limiter
+            .wait_for_allow(
+                TaskType::Select,
+                Some(Duration::from_secs(self.config_obj.query_timeout())),
+            )
+            .await?;
+        let trace_index = TraceIndex {
+            table_id: None,
+            trace_obj: plan_node.trace_obj(),
+        };
+        let rate_limiter = self.process_rate_limiter.clone();
+        let commit = async move |data_loaded_size: usize| {
+            rate_limiter
+                .commit_task_usage(
+                    TaskType::Select,
+                    data_loaded_size as i64,
+                    wait_ms,
+                    trace_index,
+                )
+                .await;
+        };
+        let (sink, items) =
+            select_stream::select_stream_buffer(self.config_obj.select_stream_buffer_bytes());
+        let run = match self
+            .start_local_select_stream(plan_node, worker_planning_params, sink)
+            .await
+        {
+            Ok(run) => run,
+            Err(e) => {
+                commit(0).await;
+                return Err(e);
+            }
+        };
+        let outcome = cube_ext::spawn(
+            async move {
+                let res = run.await;
+                commit(*res.as_ref().unwrap_or(&0)).await;
+                res.map(|_| ())
+            }
+            .instrument(tracing::Span::current()),
+        );
+        Ok(select_stream::SelectResultStream::new(items, outcome))
+    }
+
+    /// Starts feeding the select's result into `sink`; the returned future resolves to the loaded
+    /// data size once the producer is done.
+    async fn start_local_select_stream(
+        &self,
+        plan_node: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+        mut sink: select_stream::BufferedSender,
+    ) -> Result<BoxFuture<'static, Result<usize, CubeError>>, CubeError> {
+        let (remote_to_local_names, chunk_id_to_record_batches) =
+            self.prepare_local_select(&plan_node).await?;
+
+        #[cfg(not(target_os = "windows"))]
+        if let Some(pool) = self.select_process_pool.read().await.clone() {
+            let (sender, receiver) = ipc_channel::ipc::channel()?;
+            let message = WorkerMessage::SelectStream(
+                plan_node,
+                worker_planning_params,
+                remote_to_local_names,
+                serialize_in_memory_chunks(&chunk_id_to_record_batches)?,
+                self.tracing_helper.trace_and_span_id(),
+                Mutex::new(sender),
+            );
+            select_stream::pump_ipc_into(receiver, sink);
+            return Ok(Box::pin(async move {
+                pool.process(message)
+                    .await
+                    .map(|(_, _, data_loaded_size, _)| data_loaded_size)
+            }));
+        }
+
+        let query_executor = self.query_executor.clone();
+        let compress = self.config_obj.select_result_compression_enabled();
+        Ok(Box::pin(async move {
+            let (schema, stream, max_batch_rows, data_loaded_size) = query_executor
+                .execute_worker_plan_stream(
+                    plan_node,
+                    worker_planning_params,
+                    remote_to_local_names,
+                    chunk_id_to_record_batches,
+                )
+                .await?;
+            select_stream::produce_select_stream(
+                schema,
+                stream,
+                max_batch_rows,
+                compress,
+                &mut sink,
+            )
+            .await?;
+            Ok(data_loaded_size.get())
+        }))
+    }
+
+    async fn prepare_local_select(
+        &self,
+        plan_node: &SerializedPlan,
+    ) -> Result<(HashMap<String, String>, HashMap<u64, Vec<RecordBatch>>), CubeError> {
+        let start = SystemTime::now();
+        let warmup_guard = crate::trace::OpGuard::start(OpKind::WarmupIo, "worker.warmup");
+        let remote_to_local_names = self.warmup_select_worker_files(plan_node).await?;
+        drop(warmup_guard);
+        let warmup = start.elapsed()?;
+        if warmup.as_millis() > 200 {
+            warn!("Warmup download for select ({:?})", warmup);
+        }
+
+        let chunk_load_guard = crate::trace::OpGuard::start(OpKind::ChunkLoad, "chunks.load");
+        let mut chunk_id_to_record_batches = self.load_in_memory_chunks(plan_node).await?;
+        drop(chunk_load_guard);
+
+        // Trim in-memory chunks by the dedup-safe pushable predicate before they cross
+        // IPC to the select subprocess (which re-applies the same predicate anyway).
+        if self.config_obj.prefilter_in_memory_chunks_enabled() {
+            let chunk_filter_guard =
+                crate::trace::OpGuard::start(OpKind::Execution, "chunks.prefilter");
+            crate::queryplanner::query_executor::filter_in_memory_chunks_for_worker(
+                plan_node,
+                &mut chunk_id_to_record_batches,
+            );
+            drop(chunk_filter_guard);
+        }
+        Ok((remote_to_local_names, chunk_id_to_record_batches))
     }
 
     async fn run_local_select_detailed_worker(
@@ -2027,6 +2202,17 @@ impl ClusterImpl {
 
     async fn start_stream_on_worker(self: Arc<Self>, m: NetworkMessage) -> Box<dyn MessageStream> {
         match m {
+            NetworkMessage::SelectStart(p, worker_planning_params)
+                if self.config_obj.select_streaming_pipeline_enabled() =>
+            {
+                match self
+                    .run_local_select_worker_stream(p, worker_planning_params)
+                    .await
+                {
+                    Err(e) => Box::new(QueryStream::new_error(e)),
+                    Ok(s) => Box::new(s),
+                }
+            }
             NetworkMessage::SelectStart(p, worker_planning_params) => {
                 let (schema, results) = match self
                     .run_local_select_worker(p, worker_planning_params)
@@ -2234,6 +2420,39 @@ impl RecordBatchStream for SelectStream {
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn serialize_in_memory_chunks(
+    chunk_id_to_record_batches: &HashMap<u64, Vec<RecordBatch>>,
+) -> Result<HashMap<u64, Vec<SerializedRecordBatchStream>>, CubeError> {
+    let span = tracing::span!(
+        tracing::Level::TRACE,
+        "Serialize chunks into SerializedRecordBatchStream"
+    );
+    span.in_scope(|| {
+        let mut g = crate::trace::OpGuard::start(OpKind::Serialize, "chunks.serialize");
+        let result = chunk_id_to_record_batches
+            .iter()
+            .map(|(id, b)| -> Result<_, CubeError> {
+                Ok((
+                    *id,
+                    SerializedRecordBatchStream::write(
+                        &b.iter().next().unwrap().schema(),
+                        b.to_vec(),
+                    )?,
+                ))
+            })
+            .collect::<Result<HashMap<_, _>, _>>()?;
+        g.set_bytes(
+            result
+                .values()
+                .flatten()
+                .map(|r| r.byte_size() as u64)
+                .sum(),
+        );
+        Ok(result)
+    })
 }
 
 struct LoopbackConnection {

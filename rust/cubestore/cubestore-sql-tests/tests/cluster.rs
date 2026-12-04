@@ -15,9 +15,23 @@ use cubestore_sql_tests::{run_sql_tests, BasicSqlClient, TestFn};
 const METASTORE_PORT: u16 = 51336;
 const WORKER_PORTS: [u16; 2] = [51337, 51338];
 
+/// When set, every select result streams end to end through a small buffer.
+const STREAMING_PIPELINE_ENV: &str = "CUBESTORE_TEST_STREAMING_PIPELINE";
+
+fn with_streaming_pipeline(
+    mut c: cubestore::config::ConfigObjImpl,
+) -> cubestore::config::ConfigObjImpl {
+    if std::env::var(STREAMING_PIPELINE_ENV).is_ok() {
+        c.cluster_send_streaming_enabled = true;
+        c.select_streaming_pipeline_enabled = true;
+        c.select_stream_buffer_bytes = 64 * 1024;
+    }
+    c
+}
+
 #[cfg(not(target_os = "windows"))]
 fn main() {
-    register_pushdownable_envs(&["CUBESTORE_TEST_LOG_WORKER"]);
+    register_pushdownable_envs(&["CUBESTORE_TEST_LOG_WORKER", STREAMING_PIPELINE_ENV]);
     respawn::register_handler(multiproc_child_main::<ClusterSqlTest>);
     respawn::init(); // TODO: logs in worker processes.
 
@@ -75,7 +89,7 @@ impl MultiProcTest for ClusterSqlTest {
                     .iter()
                     .map(|p| format!("localhost:{}", p))
                     .collect();
-                c
+                with_streaming_pipeline(c)
             })
             .start_test(|services| async move {
                 (self.test_fn)(Box::new(BasicSqlClient {
@@ -119,7 +133,7 @@ impl WorkerProc<WorkerArgs> for WorkerFn {
                     .iter()
                     .map(|p| format!("localhost:{}", p))
                     .collect();
-                c
+                with_streaming_pipeline(c)
             })
             .start_test_worker(|_| async move {
                 init.signal().await;
