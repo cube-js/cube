@@ -372,6 +372,10 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
 
 A failing delivery keeps running on its schedule; it isn't paused automatically.
 
+While a workbook is in the [Trash][ref-trash], the deliveries of its reports
+don't run, and you can't create, resume, or run one. They run again on schedule
+once you restore the workbook.
+
 ### Transfer ownership
 
 A delivery runs as its owner: the query uses the owner's data access, and the owner's
@@ -493,3 +497,4 @@ create a delivery; access problems show up on the first run.
 [ref-row-limit]: /docs/explore-analyze/workbooks/querying-data#limiting
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-api-deliveries]: /api-reference/report-deliveries/list-report-deliveries
+[ref-trash]: /docs/organize-content/trash

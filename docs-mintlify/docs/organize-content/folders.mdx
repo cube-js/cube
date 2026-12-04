@@ -21,8 +21,8 @@ You can also create folders inside existing folders to build a nested
 hierarchy. Open the parent folder first, then follow the same steps.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/create-folder-light.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/create-folder-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-light.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
 </Frame>
 
 <Info>
@@ -63,8 +63,8 @@ Content that is not placed in a folder appears at the root level of your
 workspace.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-light.png" alt="Sales folder on the Workspace page with two folders, a dashboard, an exploration and a workbook" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-dark.png" alt="Sales folder on the Workspace page with two folders, a dashboard, an exploration and a workbook" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-v2-light.png" alt="Sales folder on the Workspace page with two folders, a dashboard, an exploration and a workbook" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-v2-dark.png" alt="Sales folder on the Workspace page with two folders, a dashboard, an exploration and a workbook" />
 </Frame>
 
 ## Searching your workspace
@@ -93,8 +93,8 @@ folder picker and confirm. You can also move items to the root level by
 selecting the workspace root as the destination.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-light.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-dark.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-light.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-dark.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
 </Frame>
 
 ## Renaming folders
@@ -110,8 +110,8 @@ As when you create a folder, the dialog shows a note if another folder you
 can see in the same location already has that name. You can still rename the folder.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-light.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-dark.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-light.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-dark.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
 </Frame>
 
 ## Moving folders
@@ -138,12 +138,27 @@ To delete a folder:
 2. Select **Delete**.
 3. Confirm the deletion.
 
+The workbooks inside the folder and its subfolders, with their dashboards, move
+to the [Trash][ref-trash], where you can restore them. The confirmation says how
+many.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/delete-folder-light.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/delete-folder-dark.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
+</Frame>
+
 <Warning>
 
-Deleting a folder deletes everything inside it — subfolders, workbooks,
-dashboards, and explorations — along with it; this cannot be undone.
+The folder itself, its subfolders, and the explorations in any of them are
+deleted permanently. This can't be undone.
 
 </Warning>
+
+Selecting several items on the **Workspace** page and choosing **Delete** works
+the same way: workbooks move to the Trash, and folders and explorations are
+deleted permanently. A dashboard's row stands for its workbook, so the workbook
+moves to the Trash with it. Cube asks first only when something would be deleted
+permanently, and the confirmation says which items go where.
 
 If anything inside the folder has its own permissions and you don't have Full
 access there too, deletion is blocked entirely and nothing is deleted.
@@ -151,9 +166,10 @@ access there too, deletion is blocked entirely and nothing is deleted.
 Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
 Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
 to delete a folder is narrower in what it destroys than deleting it here: it only
-removes the folder itself — contents move to the workspace root instead of being
-deleted — and it refuses a folder that still has subfolders, rather than deleting
-the whole subtree.
+removes the folder itself — contents move to the workspace root instead of going
+to the Trash (workbooks) or being deleted permanently (explorations) — and it
+refuses a folder that still has subfolders, rather than deleting the whole
+subtree.
 
 <Warning>
 
@@ -185,3 +201,4 @@ folders — see [Share content][ref-sharing].
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-trash]: /docs/organize-content/trash
