@@ -175,6 +175,13 @@ How it works and what to expect:
   it is and tells you it couldn't change it, while the rest of your request
   still applies. A control whose [visibility][ref-control-visibility] is
   **Disabled** also can't be changed.
+- **A control in a tab changes that tab's charts only.** The agent changes the
+  controls on the tabs you have open, never one in a tab you haven't opened,
+  and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
+  it tells you which tab's charts changed. A field whose only control is in a
+  tab you haven't opened counts as a field with no control, as described above.
+  Where the agent can't add one, it tells you the control is on a tab you
+  haven't opened: open that tab and ask again.
 - **Time granularity stays within the control's allowed granularities.** If a
   time-granularity control restricts which granularities viewers can pick, the
   agent only chooses from that set, the
@@ -364,6 +371,7 @@ read-only.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls

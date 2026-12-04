@@ -149,7 +149,13 @@ granularity switchers, and field switchers, followed by a row for each [added
 control](#added-controls) and each [cross-filter](#cross-filters). A row is
 titled with the control's title, or with its type (**Filter**, **Time
 granularity**, **Dimension** or **Measure**) when the control has none. Controls
-inside a stack, grid, or tabs container get rows too.
+inside a stack or grid get rows too. A run applies its values on the tab each
+tabs container opens on by default, so a control [placed in a
+tab][ref-controls-in-a-tab] gets a row only when it sits in that tab. Its row
+is titled with the control's title followed by the tab's in parentheses, such
+as **Status (Online — EU)**; a tab with no title is named **Tab** and its
+position, such as **Tab 2**. A control in any other tab keeps its own default
+in every run.
 
 <Frame>
   <img
@@ -488,10 +494,10 @@ the email and every Slack post alike:
 - **Layout**: **Snapshot** (the default) captures every tab in turn, with the
   rows each table shows and the control widgets. **Print version** attaches the
   dashboard's [print version][ref-print-version]: every tab and every table
-  row, laid out for A4 pages, with the control values listed at the top instead
-  of the control widgets. Print version is PDF only: while **PNG** is picked,
-  the option reads **Print version (PDF only)** and can't be picked, and
-  **Snapshot** is selected.
+  row, laid out for A4 pages, with the control values listed at the top, or
+  under their tab's heading, instead of the control widgets. Print version is
+  PDF only: while **PNG** is picked, the option reads **Print version (PDF
+  only)** and can't be picked, and **Snapshot** is selected.
 
 These are the **Format** and **Layout** of the **Download settings** dialog you
 use for ad-hoc [downloads from the dashboard header][ref-download].
@@ -898,6 +904,7 @@ an alert skips the check and runs every step.
 [ref-api-update]: /api-reference/notifications/update-a-scheduled-notification
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
