@@ -77,7 +77,7 @@ CUBEJS_DB_PASS=password
 | [`CUBEJS_DB_KAFKA_HOST`](/reference/configuration/environment-variables#cubejs_db_kafka_host) | Kafka broker host(s) for [Kafka streams mode](#kafka-streams-mode). Multiple brokers can be comma-separated. | A valid Kafka broker URL  |    ❌    |
 | [`CUBEJS_DB_KAFKA_USER`](/reference/configuration/environment-variables#cubejs_db_kafka_user) | Username for Kafka broker authentication (SASL PLAIN)                         | A valid Kafka username    |    ❌    |
 | [`CUBEJS_DB_KAFKA_PASS`](/reference/configuration/environment-variables#cubejs_db_kafka_pass) | Password for Kafka broker authentication (SASL PLAIN)                         | A valid Kafka password    |    ❌    |
-| [`CUBEJS_DB_KAFKA_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_kafka_use_ssl) | If `true`, enables SASL_SSL for the Kafka connection                         | `true`, `false`           |    ❌    |
+| [`CUBEJS_DB_KAFKA_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_kafka_use_ssl) | If `true`, enables TLS for the Kafka connection. The username and password are used only when it is enabled | `true`, `false`           |    ❌    |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
 
 ## Pre-Aggregations Support

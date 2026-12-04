@@ -166,32 +166,67 @@ impl<'a> KafkaMessage<'a> {
 mod client {
     use super::{KafkaClientService, KafkaMessage, KafkaOffset};
     use crate::config::ConfigObj;
-    use crate::streaming::kafka_consumer::{self, CloseOnDrop, RawRecord, WeakConsumer};
+    use crate::streaming::kafka_consumer::{self, SharedConsumer, WeakConsumer};
     use crate::table::Row;
     use crate::CubeError;
     use async_trait::async_trait;
     use futures::{stream, Stream};
-    use std::collections::VecDeque;
+    use std::collections::{HashMap, VecDeque};
     use std::pin::Pin;
-    use std::sync::Arc;
-    use std::time::Duration;
-    use tokio::sync::RwLock;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     const SEEK_TIMEOUT: Duration = Duration::from_secs(60);
     const RETRIABLE_ERROR_BACKOFF: Duration = Duration::from_secs(1);
+    /// How long polls may keep failing with retriable errors before the stream fails.
+    const RETRIABLE_ERROR_LIMIT: Duration = Duration::from_secs(60);
+
+    /// Consumers of the live streams by topic and partition, for lag requests. Weak: the row
+    /// stream owns its consumer.
+    type Consumers = Arc<Mutex<HashMap<(String, i32), WeakConsumer>>>;
 
     pub struct KafkaClientServiceImpl {
         config_obj: Arc<dyn ConfigObj>,
-        // Weak: the row stream owns the consumer and closes it when dropped.
-        consumer: RwLock<Option<WeakConsumer>>,
+        consumers: Consumers,
     }
 
     impl KafkaClientServiceImpl {
         pub fn new(config_obj: Arc<dyn ConfigObj>) -> Arc<Self> {
             Arc::new(KafkaClientServiceImpl {
                 config_obj,
-                consumer: RwLock::new(None),
+                consumers: Arc::new(Mutex::new(HashMap::new())),
             })
+        }
+    }
+
+    /// Unregisters and closes the consumer when the row stream that owns it is dropped.
+    struct StreamConsumer {
+        consumer: SharedConsumer,
+        key: (String, i32),
+        consumers: Consumers,
+    }
+
+    impl Drop for StreamConsumer {
+        fn drop(&mut self) {
+            let mut consumers = self.consumers.lock().unwrap();
+            // A newer stream of the same partition may have replaced the entry.
+            if consumers
+                .get(&self.key)
+                .is_some_and(|c| c.ptr_eq(&Arc::downgrade(&self.consumer)))
+            {
+                consumers.remove(&self.key);
+            }
+            drop(consumers);
+            match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => {
+                    runtime.spawn(kafka_consumer::close(self.consumer.clone()));
+                }
+                Err(_) => log::warn!(
+                    "Kafka consumer for topic '{}' partition {} is dropped outside of a runtime and is not closed",
+                    self.key.0,
+                    self.key.1
+                ),
+            }
         }
     }
 
@@ -216,7 +251,11 @@ mod client {
                     e
                 ))
             })?;
-            let guard = CloseOnDrop(consumer.clone());
+            let guard = StreamConsumer {
+                consumer: consumer.clone(),
+                key: (topic.clone(), partition),
+                consumers: self.consumers.clone(),
+            };
 
             let seek_error = |e: String| {
                 CubeError::user(format!(
@@ -230,26 +269,37 @@ mod client {
             )
             .await
             .map_err(|_| seek_error(format!("timed out after {:?}", SEEK_TIMEOUT)))?
-            .map_err(|e| seek_error(e.to_string()))?;
+            .map_err(seek_error)?;
 
-            *self.consumer.write().await = Some(Arc::downgrade(&consumer));
+            self.consumers
+                .lock()
+                .unwrap()
+                .insert(guard.key.clone(), Arc::downgrade(&consumer));
 
             let config_obj = self.config_obj.clone();
             Ok(Box::pin(stream::unfold(
-                (guard, VecDeque::<RawRecord>::new()),
+                (guard, VecDeque::new()),
                 move |(guard, mut buffer)| {
                     let to_row = to_row.clone();
                     let config_obj = config_obj.clone();
                     async move {
+                        let mut failing_since: Option<Instant> = None;
                         loop {
                             let record = match buffer.pop_front() {
                                 Some(record) => record,
-                                None => match kafka_consumer::poll(&guard.0).await {
+                                None => match kafka_consumer::poll(&guard.consumer).await {
                                     Ok(records) => {
+                                        failing_since = None;
                                         buffer.extend(records);
                                         continue;
                                     }
-                                    Err(e) if e.is_retriable_error() => {
+                                    Err(e)
+                                        if e.is_retriable_error()
+                                            && failing_since
+                                                .get_or_insert_with(Instant::now)
+                                                .elapsed()
+                                                < RETRIABLE_ERROR_LIMIT =>
+                                    {
                                         log::warn!(
                                             "Retrying after error during fetching kafka message: {}",
                                             e
@@ -297,7 +347,12 @@ mod client {
             partition: i32,
             current_seq: i64,
         ) -> Option<i64> {
-            let consumer = self.consumer.read().await.as_ref()?.upgrade()?;
+            let consumer = self
+                .consumers
+                .lock()
+                .unwrap()
+                .get(&(topic.clone(), partition))?
+                .upgrade()?;
             // Must exceed the consumer's `fetch.max.wait.ms` (500ms by default): the broker
             // serves requests on a connection serially, so this request can wait behind an
             // in-flight long-poll Fetch.
@@ -453,7 +508,8 @@ impl StreamingSource for KafkaStreamingSource {
         }
     }
     fn reports_lag(&self) -> bool {
-        true
+        // No Kafka client on Windows.
+        cfg!(not(target_os = "windows"))
     }
 
     async fn calulate_lag(&self, current_seq: i64) -> Option<i64> {
@@ -618,6 +674,33 @@ mod broker_tests {
             "{}",
             error
         );
+    }
+
+    #[tokio::test]
+    async fn unknown_partition_fails_stream_creation() {
+        let Some(broker) = Broker::from_env() else {
+            println!("TEST_KAFKA_HOST is not set, skipping");
+            return;
+        };
+        let topic = format!("cubestore_test_unknown_partition_{}", std::process::id());
+        broker.produce(&topic, 0..1).await;
+        let config = Config::test("kafka_unknown_partition_fails_stream_creation");
+        let client = KafkaClientServiceImpl::new(config.config_obj());
+        let result = client
+            .create_message_stream(
+                1,
+                topic,
+                7,
+                KafkaOffset::Offset(0),
+                broker.hosts.clone(),
+                &broker.user,
+                &broker.password,
+                broker.use_ssl,
+                Arc::new(|_| Ok(None)),
+            )
+            .await;
+        let error = result.err().expect("stream creation should fail").message;
+        assert!(error.ends_with("unknown topic or partition"), "{}", error);
     }
 
     #[tokio::test]

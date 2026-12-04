@@ -1,21 +1,21 @@
 use crate::streaming::kafka::KafkaOffset;
 use confluent_kafka::common::serialization::ByteArrayDeserializer;
 use confluent_kafka::common::{Error, TopicPartition};
-use confluent_kafka::consumer::{Consumer, ConsumerConfig, ConsumerRecord, KafkaConsumer};
+use confluent_kafka::consumer::{Consumer, ConsumerConfig, ConsumerRecords, KafkaConsumer};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-pub type RawRecord = ConsumerRecord<Vec<u8>, Vec<u8>>;
+pub type RawRecords = ConsumerRecords<Vec<u8>, Vec<u8>>;
 
-/// The consumer is `!Sync` and every call takes `&mut self`, so the row stream and the lag
-/// reporter share it behind a mutex.
-pub type SharedConsumer = Arc<Mutex<KafkaConsumer<Vec<u8>, Vec<u8>>>>;
-pub type WeakConsumer = Weak<Mutex<KafkaConsumer<Vec<u8>, Vec<u8>>>>;
+/// The consumer is `!Sync` and every call takes `&mut self`, so the row stream and its lag
+/// reporter share it behind a mutex. `None` once closed.
+pub type SharedConsumer = Arc<Mutex<Option<KafkaConsumer<Vec<u8>, Vec<u8>>>>>;
+pub type WeakConsumer = Weak<Mutex<Option<KafkaConsumer<Vec<u8>, Vec<u8>>>>>;
 
 /// The mutex is held for the whole poll, so this bounds how long a lag request waits for it.
-const POLL_TIMEOUT: Duration = Duration::from_secs(1);
+const POLL_TIMEOUT: Duration = Duration::from_millis(500);
 
 fn jaas_quote(value: &str) -> String {
     let mut quoted = String::with_capacity(value.len() + 2);
@@ -62,6 +62,9 @@ pub fn consumer_props(
         } else {
             props.insert("security.protocol".to_string(), "SSL".to_string());
         }
+    } else if user.is_some() {
+        // rdkafka behaved the same way: SASL was configured but never used over PLAINTEXT.
+        log::warn!("Kafka user and password are ignored unless use_ssl is enabled");
     }
     props
 }
@@ -73,7 +76,7 @@ pub fn create(props: &HashMap<String, String>) -> Result<SharedConsumer, Error> 
         ByteArrayDeserializer::new(),
         ByteArrayDeserializer::new(),
     )?;
-    Ok(Arc::new(Mutex::new(consumer)))
+    Ok(Arc::new(Mutex::new(Some(consumer))))
 }
 
 pub async fn assign_and_seek(
@@ -81,36 +84,55 @@ pub async fn assign_and_seek(
     topic: &str,
     partition: i32,
     offset: KafkaOffset,
-) -> Result<(), Error> {
+) -> Result<(), String> {
     let mut consumer = consumer.lock().await;
+    let consumer = consumer.as_mut().ok_or("consumer is closed")?;
+    // Seeking to an explicit offset is local, so without this round trip a missing topic or
+    // rejected credentials would only show up as a stream that never yields.
+    let partitions = consumer
+        .partitions_for(topic)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !partitions.iter().any(|p| p.partition() == partition) {
+        return Err("unknown topic or partition".to_string());
+    }
     let topic_partition = TopicPartition::new(topic, partition);
-    consumer.assign(vec![topic_partition.clone()]).await?;
-    match offset {
+    consumer
+        .assign(vec![topic_partition.clone()])
+        .await
+        .map_err(|e| e.to_string())?;
+    let seek = match offset {
         KafkaOffset::Beginning => {
             consumer
                 .seek_to_beginning(std::slice::from_ref(&topic_partition))
-                .await?
+                .await
         }
         KafkaOffset::End => {
             consumer
                 .seek_to_end(std::slice::from_ref(&topic_partition))
-                .await?
+                .await
         }
         KafkaOffset::Offset(offset) => {
             consumer
                 .seek_with_offset(topic_partition.clone(), offset)
-                .await?
+                .await
         }
-    }
-    // Seeks to the beginning and the end are lazy: resolving the position here reports an
-    // unknown topic or failed authentication now rather than on the first poll.
-    consumer.position(&topic_partition).await?;
+    };
+    seek.map_err(|e| e.to_string())?;
+    // Seeks to the beginning and the end are lazy: resolve them now, so that `End` does not
+    // skip messages produced before the first poll.
+    consumer
+        .position(&topic_partition)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-pub async fn poll(consumer: &SharedConsumer) -> Result<Vec<RawRecord>, Error> {
-    let records = consumer.lock().await.poll(POLL_TIMEOUT).await?;
-    Ok(records.into_iter().collect())
+pub async fn poll(consumer: &SharedConsumer) -> Result<RawRecords, Error> {
+    match consumer.lock().await.as_mut() {
+        Some(consumer) => consumer.poll(POLL_TIMEOUT).await,
+        None => Ok(ConsumerRecords::empty()),
+    }
 }
 
 pub async fn end_offset(
@@ -119,28 +141,23 @@ pub async fn end_offset(
     partition: i32,
     timeout: Duration,
 ) -> Result<Option<i64>, Error> {
+    let mut consumer = consumer.lock().await;
+    let Some(consumer) = consumer.as_mut() else {
+        return Ok(None);
+    };
     let topic_partition = TopicPartition::new(topic, partition);
     let offsets = consumer
-        .lock()
-        .await
         .end_offsets_with_timeout(std::slice::from_ref(&topic_partition), timeout)
         .await?;
     Ok(offsets.get(&topic_partition).copied())
 }
 
-/// Closes the consumer when the row stream that owns it is dropped: the client keeps its
-/// network task and broker connections until `close` is called.
-pub struct CloseOnDrop(pub SharedConsumer);
-
-impl Drop for CloseOnDrop {
-    fn drop(&mut self) {
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let consumer = self.0.clone();
-            runtime.spawn(async move {
-                if let Err(e) = consumer.lock().await.close().await {
-                    log::warn!("Error during closing kafka consumer: {}", e);
-                }
-            });
+/// The client keeps its network task and broker connections until `close` is called.
+pub async fn close(consumer: SharedConsumer) {
+    let consumer = consumer.lock().await.take();
+    if let Some(mut consumer) = consumer {
+        if let Err(e) = consumer.close().await {
+            log::warn!("Error during closing kafka consumer: {}", e);
         }
     }
 }
