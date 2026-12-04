@@ -15,7 +15,7 @@ use cubestore_sql_tests::{run_sql_tests, BasicSqlClient, TestFn};
 const METASTORE_PORT: u16 = 51336;
 const WORKER_PORTS: [u16; 2] = [51337, 51338];
 
-// When set, every select result streams end to end through a small buffer.
+// When set, every select result streams end to end.
 const STREAMING_PIPELINE_ENV: &str = "CUBESTORE_TEST_STREAMING_PIPELINE";
 
 fn with_streaming_pipeline(
@@ -24,7 +24,6 @@ fn with_streaming_pipeline(
     if std::env::var(STREAMING_PIPELINE_ENV).is_ok() {
         c.cluster_send_streaming_enabled = true;
         c.select_streaming_pipeline_enabled = true;
-        c.select_stream_buffer_bytes = 64 * 1024;
     }
     c
 }

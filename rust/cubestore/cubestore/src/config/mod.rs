@@ -677,11 +677,6 @@ pub trait ConfigObj: DIService {
     /// it, instead of after the whole result is ready. Off by default.
     fn select_streaming_pipeline_enabled(&self) -> bool;
 
-    /// Bytes of a streamed select result a worker buffers for a slow reader before the select
-    /// process has to wait (where ipc sends block, as on Linux); batches in flight come on top.
-    /// 0 means no limit.
-    fn select_stream_buffer_bytes(&self) -> usize;
-
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)
     /// are downloaded concurrently before building the merge inputs, instead of one at a time.
     /// The group is already bounded by repartition_merge_max_input_files and the download
@@ -915,7 +910,6 @@ pub struct ConfigObjImpl {
     pub cluster_send_streaming_enabled: bool,
     pub select_result_compression_enabled: bool,
     pub select_streaming_pipeline_enabled: bool,
-    pub select_stream_buffer_bytes: usize,
     pub repartition_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
@@ -1299,9 +1293,6 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn select_streaming_pipeline_enabled(&self) -> bool {
         self.select_streaming_pipeline_enabled
-    }
-    fn select_stream_buffer_bytes(&self) -> usize {
-        self.select_stream_buffer_bytes
     }
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
@@ -2292,10 +2283,6 @@ impl Config {
                     "CUBESTORE_SELECT_STREAMING_PIPELINE",
                     false,
                 ),
-                select_stream_buffer_bytes: env_parse_lenient(
-                    "CUBESTORE_SELECT_STREAM_BUFFER_BYTES",
-                    0,
-                ),
                 repartition_concurrent_download: env_flag(
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
@@ -2600,7 +2587,6 @@ impl Config {
                 cluster_send_streaming_enabled: false,
                 select_result_compression_enabled: false,
                 select_streaming_pipeline_enabled: false,
-                select_stream_buffer_bytes: 0,
                 repartition_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,

@@ -1840,8 +1840,7 @@ impl ClusterImpl {
         res.unwrap()
     }
 
-    /// Runs a select whose result is sent on as it is produced, through a buffer of at most
-    /// `select_stream_buffer_bytes` between the producer and the caller.
+    /// Runs a select whose result is sent on as it is produced.
     pub async fn run_local_select_worker_stream(
         &self,
         plan_node: SerializedPlan,
@@ -1869,8 +1868,7 @@ impl ClusterImpl {
                 )
                 .await;
         };
-        let (sink, items) =
-            select_stream::select_stream_buffer(self.config_obj.select_stream_buffer_bytes());
+        let (sink, items) = select_stream::select_stream_buffer();
         let run = match self
             .start_local_select_stream(plan_node, worker_planning_params, sink)
             .await

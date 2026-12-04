@@ -5788,8 +5788,121 @@ LIMIT 10000"#,
         Ok(())
     }
 
-    // Top-k reads a worker's stream incrementally through a buffer far smaller than the result;
-    // with a single subprocess, the next select only runs if top-k released it.
+    // Concurrent streamed selects merging two workers that each have a single select process: a
+    // select process that waited for its reader would hold the slot the other query waits for.
+    #[tokio::test]
+    async fn cluster_streaming_pipeline_concurrent_merges() -> Result<(), CubeError> {
+        let worker_config = |name: &str, port: u16| {
+            Config::test(name).update_config(move |mut config| {
+                config.worker_bind_address = Some(format!("127.0.0.1:{}", port));
+                config.server_name = format!("127.0.0.1:{}", port);
+                config.metastore_remote_address = Some("127.0.0.1:15326".to_string());
+                config.store_provider = FileStoreProvider::Filesystem {
+                    remote_dir: Some(
+                        env::current_dir()
+                            .unwrap()
+                            .join("cluster_streaming_concurrent_router-upstream"),
+                    ),
+                };
+                config.compaction_chunks_count_threshold = 0;
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+        };
+        Config::test("cluster_streaming_concurrent_router")
+            .update_config(|mut config| {
+                config.select_workers =
+                    vec!["127.0.0.1:14326".to_string(), "127.0.0.1:14327".to_string()];
+                config.metastore_bind_address = Some("127.0.0.1:15326".to_string());
+                config.compaction_chunks_count_threshold = 0;
+                config.partition_split_threshold = 2000;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                worker_config("cluster_streaming_concurrent_worker_1", 14326)
+                    .start_test_worker(async move |_| {
+                        worker_config("cluster_streaming_concurrent_worker_2", 14327)
+                            .start_test_worker(async move |_| {
+                                service
+                                    .exec_query("CREATE SCHEMA foo")
+                                    .await?
+                                    .collect()
+                                    .await?;
+                                for table in ["a", "b"] {
+                                    service
+                                        .exec_query(&format!(
+                                            "CREATE TABLE foo.{} (id int, name text)",
+                                            table
+                                        ))
+                                        .await?
+                                        .collect()
+                                        .await?;
+                                    for chunk in 0..10 {
+                                        let values = (0..1000)
+                                            .map(|i| {
+                                                format!("({}, 'name {}')", chunk * 1000 + i, i)
+                                            })
+                                            .join(", ");
+                                        service
+                                            .exec_query(&format!(
+                                                "INSERT INTO foo.{} (id, name) VALUES {}",
+                                                table, values
+                                            ))
+                                            .await?
+                                            .collect()
+                                            .await?;
+                                    }
+                                }
+                                let ids = |table: &'static str| {
+                                    let service = service.clone();
+                                    async move {
+                                        let rows = service
+                                            .exec_query(&format!(
+                                                "SELECT id, name FROM foo.{} ORDER BY id",
+                                                table
+                                            ))
+                                            .await?
+                                            .collect()
+                                            .await?;
+                                        Ok::<_, CubeError>(
+                                            rows.get_rows()
+                                                .iter()
+                                                .map(|r| match r.values()[0] {
+                                                    TableValue::Int(i) => i,
+                                                    ref v => panic!("unexpected {:?}", v),
+                                                })
+                                                .collect::<Vec<_>>(),
+                                        )
+                                    }
+                                };
+                                for _ in 0..3 {
+                                    let (a, b) = timeout(
+                                        Duration::from_secs(60),
+                                        futures::future::join(ids("a"), ids("b")),
+                                    )
+                                    .await?;
+                                    assert_eq!(a?, (0..10000).collect::<Vec<_>>());
+                                    assert_eq!(b?, (0..10000).collect::<Vec<_>>());
+                                }
+                                Ok::<(), CubeError>(())
+                            })
+                            .await;
+                        Ok::<(), CubeError>(())
+                    })
+                    .await;
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    // Top-k reads a worker's stream incrementally; with a single subprocess, the next select only
+    // runs if top-k released it.
     #[tokio::test]
     async fn streaming_pipeline_topk_frees_select_process() -> Result<(), CubeError> {
         Config::test("streaming_pipeline_topk_frees_select_process")
@@ -5797,7 +5910,6 @@ LIMIT 10000"#,
                 config.select_worker_pool_size = 1;
                 config.cluster_send_streaming_enabled = true;
                 config.select_streaming_pipeline_enabled = true;
-                config.select_stream_buffer_bytes = 1024;
                 config
             })
             .start_test(async move |services| {
@@ -5877,8 +5989,8 @@ LIMIT 10000"#,
         Ok(())
     }
 
-    // A select subprocess streams its result through a buffer far smaller than the result; with a
-    // single subprocess, each select only runs if the previous one released it.
+    // A select subprocess streams its result; with a single subprocess, each select only runs if
+    // the previous one released it.
     #[tokio::test]
     async fn streaming_pipeline_through_select_process() -> Result<(), CubeError> {
         Config::test("streaming_pipeline_through_select_process")
@@ -5886,7 +5998,6 @@ LIMIT 10000"#,
                 config.select_worker_pool_size = 1;
                 config.cluster_send_streaming_enabled = true;
                 config.select_streaming_pipeline_enabled = true;
-                config.select_stream_buffer_bytes = 1024;
                 config
             })
             .start_test(async move |services| {
