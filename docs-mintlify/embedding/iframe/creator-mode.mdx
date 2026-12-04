@@ -162,7 +162,30 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 ## Folders and workbook actions
 
-Embed users in Creator Mode can create, rename, and delete folders in their own workspace — gated by the same permissions as the full Cube app, and disabled inside a folder shared in from the main workspace. Opening a workbook's actions menu from its header (click the workbook name, or its chevron) offers **Rename**, **Duplicate**, and **Delete**, permission-gated the same way as the full app, plus **View all** and **Create workbook** for navigating between workbooks.
+The down arrow after a workbook's name in its header opens the workbook's menu,
+the same one as in the full Cube app: **Rename**, **Duplicate**, **View all**,
+**Create workbook**, **Unpublish dashboard** and **Delete workbook**. [Renaming,
+unpublishing and deleting][ref-workbook-menu] explains what each item does. A
+[dashboard opened in Creator Mode][ref-dashboard-header] has the same menu after
+its title.
+
+{/* TODO: video — the workbook menu in a Creator Mode embed (GTM-352) */}
+
+An item the embed user's access to the workbook doesn't allow is shown but
+inactive, and hovering it says why. **Rename** needs **Can edit**, and
+**Unpublish dashboard** and **Delete workbook** need **Full access** (see
+[Sharing](#sharing-workbooks-explorations-dashboards-and-folders)). So an embed
+user with **Full access** can unpublish a workbook's dashboard from the embed,
+and publish its draft again later.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-menu-light.png" alt="Creator Mode workbook header with the workbook menu open under the name, listing Rename, Duplicate, View all, Create workbook, and inactive Unpublish dashboard and Delete workbook items, with the tooltip Only people with Full access can delete this workbook" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-menu-dark.png" alt="Creator Mode workbook header with the workbook menu open under the name, listing Rename, Duplicate, View all, Create workbook, and inactive Unpublish dashboard and Delete workbook items, with the tooltip Only people with Full access can delete this workbook" />
+</Frame>
+
+Embed users in Creator Mode can also create, rename, and delete folders in their
+own workspace — gated by the same permissions as the full Cube app, and disabled
+inside a folder shared in from the main workspace.
 
 ## Sandboxed iframes
 
@@ -240,3 +263,5 @@ For a complete working example, see the [cube-embedding-demo](https://github.com
 [ref-session-settings]: /reference/embed-apis/generate-session#session-settings
 [ref-localization]: /embedding/iframe/localization
 [ref-localization-supported-languages]: /embedding/iframe/localization#supported-languages
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-dashboard-header]: /embedding/iframe/dashboards#show-or-hide-header-controls
