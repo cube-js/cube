@@ -509,6 +509,12 @@ pub struct TemplateColumn {
 /// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
 /// caller-named identifier could complete one. The native SQL planner protects
 /// its annotated SQL with the same stand-in: the two must stay equal.
+///
+/// Three Private Use Area code points: Unicode assigns them no character, so
+/// they show as empty boxes or as whatever icons the font puts there. They never
+/// reach the database, [`SqlQuery::finalize_query`] swaps them back.
+///
+/// [`SqlQuery::finalize_query`]: crate::compile::engine::df::wrapper::SqlQuery::finalize_query
 pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
 
 impl SqlTemplates {

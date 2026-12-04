@@ -13,6 +13,10 @@ lazy_static! {
 /// Placeholders are plain text, so a `$` in a caller-named identifier could
 /// complete one. cubesql resolves annotated SQL last and swaps the stand-in back
 /// itself: its `PLACEHOLDER_DOLLAR` must stay equal to this one.
+///
+/// Three Private Use Area code points: Unicode assigns them no character, so
+/// they show as empty boxes or as whatever icons the font puts there. They never
+/// reach the database, only annotated SQL on its way to cubesql carries them.
 pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
 
 pub fn protect_identifier(identifier: String) -> String {
