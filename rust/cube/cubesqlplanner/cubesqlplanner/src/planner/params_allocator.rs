@@ -27,6 +27,119 @@ pub fn protect_identifier(identifier: String) -> String {
     }
 }
 
+/// What the dialect renders a param as, to find placeholders the allocator did
+/// not render.
+enum PlaceholderShape {
+    /// The same token for every param, e.g. `?`.
+    Positional(String),
+    /// A prefix followed by the param number, e.g. `$1`, `@_1` or `:b0`.
+    Numbered(String),
+}
+
+impl PlaceholderShape {
+    /// `placeholder` is what the dialect renders some param as.
+    fn of(placeholder: &str) -> Option<Self> {
+        match placeholder.find(|c: char| c.is_ascii_digit()) {
+            None if placeholder.is_empty() => None,
+            None => Some(Self::Positional(placeholder.to_string())),
+            Some(0) => None,
+            Some(digit) => Some(Self::Numbered(placeholder[..digit].to_string())),
+        }
+    }
+
+    fn example(&self) -> String {
+        match self {
+            Self::Positional(token) => token.clone(),
+            Self::Numbered(prefix) => format!("{}1", prefix),
+        }
+    }
+
+    /// Counts placeholders outside string literals, quoted identifiers and
+    /// comments. The text never starts inside a literal: the planner does not
+    /// put params into one. A backslash escapes the next character in quotes in
+    /// every dialect here: where it does not, the scan ends up inside a literal
+    /// and misses placeholders instead of failing a query that is fine.
+    fn count_in(&self, text: &str) -> usize {
+        let bytes = text.as_bytes();
+        let mut count = 0;
+        let mut i = 0;
+        while i < bytes.len() {
+            if let Some(end) = self.dollar_quoted_end(bytes, i) {
+                i = end;
+                continue;
+            }
+            match bytes[i] {
+                quote @ (b'\'' | b'"' | b'`') => {
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != quote {
+                        i += if bytes[i] == b'\\' { 2 } else { 1 };
+                    }
+                    i += 1;
+                }
+                b'-' if bytes.get(i + 1) == Some(&b'-') => {
+                    while i < bytes.len() && bytes[i] != b'\n' {
+                        i += 1;
+                    }
+                }
+                b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                    i += 2;
+                    while i < bytes.len() && !bytes[i..].starts_with(b"*/") {
+                        i += 1;
+                    }
+                    i += 2;
+                }
+                _ => match self {
+                    Self::Positional(token) if bytes[i..].starts_with(token.as_bytes()) => {
+                        count += 1;
+                        i += token.len();
+                    }
+                    Self::Numbered(prefix)
+                        if bytes[i..].starts_with(prefix.as_bytes())
+                            && bytes
+                                .get(i + prefix.len())
+                                .is_some_and(|b| b.is_ascii_digit())
+                            && (i == 0 || !is_identifier_byte(bytes[i - 1])) =>
+                    {
+                        count += 1;
+                        i += prefix.len();
+                    }
+                    _ => i += 1,
+                },
+            }
+        }
+        count
+    }
+
+    /// End of the `$tag$ ... $tag$` string opening at `start`, if one does.
+    /// Such strings exist in the Postgres family only, the same dialects that
+    /// number their params as `$1`. A tag cannot start with a digit, so `$1` is
+    /// never an opening.
+    fn dollar_quoted_end(&self, bytes: &[u8], start: usize) -> Option<usize> {
+        if bytes[start] != b'$'
+            || !matches!(self, Self::Numbered(prefix) if prefix == "$")
+            || (start > 0 && is_identifier_byte(bytes[start - 1]))
+        {
+            return None;
+        }
+        let tag_len = bytes[start + 1..]
+            .iter()
+            .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))?;
+        let tag_end = start + 1 + tag_len;
+        if bytes[tag_end] != b'$' || bytes[start + 1].is_ascii_digit() {
+            return None;
+        }
+        let tag = &bytes[start..=tag_end];
+        let body = tag_end + 1;
+        let close = bytes[body..].windows(tag.len()).position(|w| w == tag)?;
+        Some(body + close + tag.len())
+    }
+}
+
+/// `$` too: Postgres allows it inside unquoted identifiers, `a$1` is not a param.
+fn is_identifier_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80
+}
+
 pub struct ParamsAllocator {
     params: Vec<FilterValue>,
     export_annotated_sql: bool,
@@ -100,6 +213,7 @@ impl ParamsAllocator {
         };
 
         let mut result_sql = String::with_capacity(sql.len());
+        let mut texts = Vec::new();
         let mut text_start = 0;
         for caps in PARAMS_MATCH_RE.captures_iter(&sql) {
             let marker = caps.get(0).unwrap();
@@ -107,6 +221,7 @@ impl ParamsAllocator {
             let Some((ind, param)) = Self::param_by_marker(&caps, &params) else {
                 continue;
             };
+            texts.push(&sql[text_start..marker.start()]);
             push_text(&mut result_sql, &sql[text_start..marker.start()]);
             text_start = marker.end();
 
@@ -121,12 +236,56 @@ impl ParamsAllocator {
             };
             result_sql.push_str(&placeholder(new_index, &mut error));
         }
+        texts.push(&sql[text_start..]);
         push_text(&mut result_sql, &sql[text_start..]);
 
         if let Some(error) = error {
             return Err(error);
         }
+        Self::check_no_stray_placeholders(&texts, params_in_sql_order.len(), templates)?;
         Ok((result_sql, params_in_sql_order))
+    }
+
+    /// The driver binds params to every placeholder it sees, so one in the text
+    /// would shift each param after it to the wrong position. Annotated SQL is
+    /// checked too: cubesql renders its placeholders with the same template.
+    ///
+    /// Without params there is nothing to shift, and the database rejects the
+    /// placeholder itself.
+    fn check_no_stray_placeholders(
+        texts: &[&str],
+        params_count: usize,
+        templates: &PlanSqlTemplates,
+    ) -> Result<(), CubeError> {
+        if params_count == 0 {
+            return Ok(());
+        }
+        let Some(shape) = PlaceholderShape::of(&templates.param(0)?) else {
+            return Ok(());
+        };
+        let stray: usize = texts
+            .iter()
+            .map(|text| {
+                if text.contains(PLACEHOLDER_DOLLAR) {
+                    shape.count_in(&text.replace(PLACEHOLDER_DOLLAR, "$"))
+                } else {
+                    shape.count_in(text)
+                }
+            })
+            .sum();
+        if stray == 0 {
+            return Ok(());
+        }
+        // Neither the SQL nor the values go into the message: they can carry
+        // data of the security context.
+        Err(CubeError::user(format!(
+            "Generated SQL has {} parameter placeholder(s) outside of string literals \
+             that Cube did not allocate, so the {} query parameter(s) would be bound \
+             to the wrong positions. Check the data model SQL for a bare `{}`.",
+            stray,
+            params_count,
+            shape.example(),
+        )))
     }
 
     fn param_by_marker<'a>(
@@ -407,5 +566,125 @@ mod tests {
             );
             assert_eq!(params, vec![FilterValue::Str("beta".to_string())]);
         }
+    }
+
+    fn numbered_templates() -> PlanSqlTemplates {
+        let driver_tools =
+            MockDriverTools::with_sql_templates(MockSqlTemplatesRender::default_templates());
+        PlanSqlTemplates::try_new(Rc::new(driver_tools), false).unwrap()
+    }
+
+    #[test]
+    fn bare_positional_placeholder_in_text_fails_the_query() {
+        let allocator = allocator_with_two_params(false);
+
+        for sql in [
+            "SELECT ? FROM t WHERE a = $_0_$",
+            "SELECT $_1_$ FROM t WHERE a = $_0_$ AND b IN (?)",
+            "SELECT 'it\\'s' ? FROM t WHERE a = $_0_$",
+        ] {
+            let err = allocator
+                .build_sql_and_params(sql, vec![], false, &positional_templates())
+                .unwrap_err();
+            assert!(
+                err.message.contains("1 parameter placeholder"),
+                "{}",
+                err.message
+            );
+            assert!(!err.message.contains("alpha"), "{}", err.message);
+        }
+    }
+
+    #[test]
+    fn positional_placeholder_in_literals_and_comments_is_fine() {
+        let allocator = allocator_with_two_params(false);
+
+        let (sql, params) = allocator
+            .build_sql_and_params(
+                "SELECT split_part(u, '?', 1), 'a''?', \"c?\", `d?`, 'e\\'?' -- ?\n\
+                 /* ? */ FROM t WHERE a = $_0_$",
+                vec![],
+                false,
+                &positional_templates(),
+            )
+            .unwrap();
+
+        assert!(sql.ends_with("WHERE a = ?"), "{}", sql);
+        assert_eq!(params, vec![FilterValue::Str("alpha".to_string())]);
+    }
+
+    #[test]
+    fn bare_numbered_placeholder_in_text_fails_the_query() {
+        let allocator = allocator_with_two_params(false);
+
+        let err = allocator
+            .build_sql_and_params(
+                "SELECT $1 FROM t WHERE a = $_0_$",
+                vec![],
+                false,
+                &numbered_templates(),
+            )
+            .unwrap_err();
+        assert!(err.message.contains("`$1`"), "{}", err.message);
+
+        let (sql, _) = allocator
+            .build_sql_and_params(
+                "SELECT a$1, '$1', $$x$$, \"$_9_$\" FROM t WHERE a = $_0_$",
+                vec![],
+                false,
+                &numbered_templates(),
+            )
+            .unwrap();
+        assert!(sql.ends_with("WHERE a = $1"), "{}", sql);
+    }
+
+    #[test]
+    fn dollar_quoted_strings_are_not_scanned() {
+        let allocator = allocator_with_two_params(false);
+
+        let (sql, _) = allocator
+            .build_sql_and_params(
+                "SELECT $$ $1 $$, $fn$ $2 $$ $fn$, $x FROM t WHERE a = $_0_$",
+                vec![],
+                false,
+                &numbered_templates(),
+            )
+            .unwrap();
+        assert!(sql.ends_with("WHERE a = $1"), "{}", sql);
+
+        allocator
+            .build_sql_and_params(
+                "SELECT $fn$ x $fn$, $1 FROM t WHERE a = $_0_$",
+                vec![],
+                false,
+                &numbered_templates(),
+            )
+            .unwrap_err();
+    }
+
+    #[test]
+    fn annotated_sql_is_checked_against_the_dialect_placeholder() {
+        let allocator = allocator_with_two_params(true);
+
+        allocator
+            .build_sql_and_params("SELECT ?, $_0_$", vec![], false, &positional_templates())
+            .unwrap_err();
+
+        // `$1$` never reaches the database as a param: cubesql gets it protected
+        let (sql, _) = allocator
+            .build_sql_and_params("SELECT '?', $_0_$", vec![], false, &numbered_templates())
+            .unwrap();
+        assert_eq!(sql, "SELECT '?', $0$");
+    }
+
+    #[test]
+    fn query_without_params_is_not_checked() {
+        let allocator = allocator_with_two_params(false);
+
+        let (sql, params) = allocator
+            .build_sql_and_params("SELECT a ? b : c", vec![], false, &positional_templates())
+            .unwrap();
+        assert_eq!(sql, "SELECT a ? b : c");
+        assert!(params.is_empty());
     }
 }
