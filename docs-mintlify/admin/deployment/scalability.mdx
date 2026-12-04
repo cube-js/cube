@@ -9,11 +9,15 @@ Dedicated deployment.
 
 ## Auto-scaling of API instances
 
-With a Dedicated deployment, 2 Cube API Instances are included. That said, it
+The Dedicated deployment rate includes 2 Cube API instances. That said, it
 is very common to use more, and [additional API instances][ref-limits] can be
 added to your deployment to increase the throughput of your queries. A rough
 estimate is that 1 Cube API Instance is needed for every 5-10
 requests-per-second served. Cube API Instances can also auto-scale as needed.
+
+Each additional instance, whether added in **Settings** or by auto-scaling,
+consumes CCUs at the [Cube API Instance rate][ref-pricing-deployment-tiers] for
+the deployment's tier.
 
 To change how many Cube API instances are available in the Dedicated deployment,
 go to the deployment’s **Settings** screen, and open
@@ -56,3 +60,4 @@ dropdown:
 
 
 [ref-limits]: /admin/deployment/limits#resources
+[ref-pricing-deployment-tiers]: /admin/account-billing/pricing#deployment-tiers
