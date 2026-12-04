@@ -1863,7 +1863,7 @@ impl WrappedSelectNode {
     /// Returns `from` with its projection narrowed down to the columns this select reads.
     /// Members nobody reads are not rendered in the inner query, and neither are the cubes
     /// only they would pull in. Join hints are kept: they come from joins the query writes.
-    fn from_with_pruned_projection(&self, meta: &MetaContext) -> Result<Arc<LogicalPlan>> {
+    pub(crate) fn from_with_pruned_projection(&self, meta: &MetaContext) -> Result<Arc<LogicalPlan>> {
         // Subqueries can reference columns of `from` without them showing up in expressions.
         // Join plans can't: they are uncorrelated and read `from` only through their condition
         if !self.subqueries.is_empty() {
@@ -2002,7 +2002,7 @@ impl WrappedSelectNode {
         }
     }
 
-    fn subqueries_names(&self) -> result::Result<HashSet<String>, CubeError> {
+    pub(crate) fn subqueries_names(&self) -> result::Result<HashSet<String>, CubeError> {
         let mut subqueries_names = HashSet::new();
         for subquery in self.subqueries.iter() {
             // TODO why only field 0 is a key?

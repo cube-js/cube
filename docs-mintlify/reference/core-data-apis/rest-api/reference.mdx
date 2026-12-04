@@ -494,6 +494,86 @@ curl \
 }
 ```
 
+## `{base_path}/v1/sql-members`
+
+Lists the members a [SQL API](/reference/core-data-apis/sql-api) query reads,
+without running it. The query is planned, and every part of it that reads a
+view or a cube is reported as one _scan_: each side of a join, each query of a
+`UNION`, each CTE and each subquery, with SQL pushdown or without.
+
+`GET` takes the query in the query string, `POST` in a JSON body, for queries
+longer than a URL allows.
+
+| Parameter, type | Description | Required |
+| --- | --- | --- |
+| `query`, `string` | SQL API query, a single `SELECT` | ✅ Yes |
+
+The response lists the scans in plan order:
+
+| Property, type | Description |
+| --- | --- |
+| `status`, `string` | `ok`, or `error` for a query that can't be planned |
+| `scans`, `array` | One object per scan (only present when `status` is `ok`) |
+| `error`, `string` | Error message (only present when `status` is `error`) |
+
+Each scan is a query in the [REST (JSON) API query format](/reference/core-data-apis/rest-api/query-format),
+with `measures`, `dimensions`, `timeDimensions`, `segments` and `filters`.
+Members have full names, under the view or cube the query reads them from,
+such as `orders_view.channel`, not the cube behind the view. Each member is
+listed under its type in the data model. A time dimension that the query
+truncates with `DATE_TRUNC` carries that `granularity`; one used any other way
+carries none.
+
+A condition that a filter can state, such as a comparison, `IN`, `IS NULL`,
+`LIKE` or `BETWEEN`, is reported with its operator and values. Any other
+condition on a member is reported as `{ "member": ... }` alone. A segment in
+`WHERE` is listed under `segments`, not as a filter. `COUNT(*)` reads no member.
+
+The endpoint requires the `meta` API scope only. Because the query is planned
+under the caller's security context, a member hidden from the caller fails to
+plan instead of being reported. Filters that access policies or `queryRewrite`
+add when the query runs are not part of the plan, so they are not reported.
+
+A query that can't be planned, or a statement other than `SELECT`, is answered
+with a `400` and an `error`. Cube versions without this endpoint answer `404`.
+
+### Example
+
+A query that joins two views through subqueries:
+
+```bash
+curl \
+  -X POST \
+  -H "Authorization: TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "SELECT o.channel, o.revenue, m.spend FROM (SELECT channel, MEASURE(total) AS revenue FROM orders_view GROUP BY 1) o JOIN (SELECT channel, MEASURE(spend) AS spend FROM marketing_view GROUP BY 1) m ON o.channel = m.channel"
+  }' \
+  http://localhost:4000/cubejs-api/v1/sql-members
+```
+
+```json
+{
+  "status": "ok",
+  "scans": [
+    {
+      "measures": ["orders_view.total"],
+      "dimensions": ["orders_view.channel"],
+      "timeDimensions": [],
+      "segments": [],
+      "filters": []
+    },
+    {
+      "measures": ["marketing_view.spend"],
+      "dimensions": ["marketing_view.channel"],
+      "timeDimensions": [],
+      "segments": [],
+      "filters": []
+    }
+  ]
+}
+```
+
 ## `{base_path}/v1/meta`
 
 <Info>

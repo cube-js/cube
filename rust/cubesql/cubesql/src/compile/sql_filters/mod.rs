@@ -1,16 +1,21 @@
 //! The `/v1/sql-filters` API: reads the filters of a SQL API query from
 //! its plan and rewrites the outermost SELECT with a batch of filter
-//! additions, removals and replacements.
+//! additions, removals and replacements. The `/v1/sql-members` API reads
+//! the members of every scan from the same plan.
 
 mod matching;
+mod members;
 mod render;
 mod report;
 mod resolve;
 #[cfg(test)]
 mod test_suite;
 #[cfg(test)]
+mod members_tests;
+#[cfg(test)]
 mod tests;
 
+pub use members::extract_members_from_plan;
 pub use report::extract_filters_from_plan;
 
 use self::{
@@ -26,13 +31,19 @@ use self::{
     resolve::MemberSources,
 };
 use crate::{
-    compile::{convert_sql_to_cube_query, CompilationError},
+    compile::{
+        convert_sql_to_cube_query, describe_statement_to_cube_query, parse_sql_to_statement,
+        CompilationError, QueryPlan,
+    },
     sql::Session,
     transport::MetaContext,
     CubeError,
 };
-use cubeclient::models::V1LoadRequestQueryFilterItem;
-use datafusion::error::{DataFusionError, Result as DFResult};
+use cubeclient::models::{V1LoadRequestQuery, V1LoadRequestQueryFilterItem};
+use datafusion::{
+    error::{DataFusionError, Result as DFResult},
+    logical_plan::LogicalPlan,
+};
 use sqlparser::{ast, dialect::PostgreSqlDialect, parser::Parser};
 use std::{collections::HashSet, sync::Arc};
 
@@ -279,6 +290,32 @@ async fn plan_and_extract_filters(
     session: Arc<Session>,
     error_prefix: &str,
 ) -> Result<Vec<V1LoadRequestQueryFilterItem>, CubeError> {
+    let query_plan = plan_select(sql, meta.clone(), session, error_prefix, false).await?;
+    extract_filters_from_plan(logical_plan(&query_plan)?, &meta)
+}
+
+/// The members every Cube scan of a SQL query reads, one REST query per scan
+/// in plan order. The query is planned to describe its result only, so Cube is
+/// never asked for the SQL of a pushed-down part.
+pub async fn get_sql_members(
+    sql: &str,
+    meta: Arc<MetaContext>,
+    session: Arc<Session>,
+) -> Result<Vec<V1LoadRequestQuery>, CubeError> {
+    let query_plan =
+        plan_select(sql, meta.clone(), session, "Failed to plan the query", true).await?;
+    extract_members_from_plan(logical_plan(&query_plan)?, &meta)
+}
+
+/// Plans a single SELECT. A query that does not plan is the caller's error, a
+/// planner fault an internal one.
+async fn plan_select(
+    sql: &str,
+    meta: Arc<MetaContext>,
+    session: Arc<Session>,
+    error_prefix: &str,
+    describe_only: bool,
+) -> Result<QueryPlan, CubeError> {
     // Other statements act on the session as they plan, as `SET ROLE` does;
     // one that does not parse is left to the planner's own error
     let is_query = Parser::parse_sql(&PostgreSqlDialect {}, sql)
@@ -289,23 +326,31 @@ async fn plan_and_extract_filters(
         ));
     }
 
+    let planned = if describe_only {
+        match parse_sql_to_statement(sql, session.state.protocol.clone(), &mut None) {
+            Ok(stmt) => describe_statement_to_cube_query(stmt, meta, session, &mut None, None).await,
+            Err(e) => Err(e),
+        }
+    } else {
+        convert_sql_to_cube_query(sql, meta, session).await
+    };
     // A planner fault of its own stays internal, so the gateway answers it as
     // one; a query that does not plan is the caller's
-    let query_plan = convert_sql_to_cube_query(sql, meta.clone(), session)
-        .await
-        .map_err(|e| {
-            let message = format!("{}: {}", error_prefix, e);
-            match e {
-                CompilationError::Internal(..) => CubeError::internal(message),
-                _ => CubeError::user(message),
-            }
-        })?;
-    // A query the compiler answers without a logical plan is the caller's to
-    // fix, like the parse error `add` gives the same input
-    let logical_plan = query_plan
+    planned.map_err(|e| {
+        let message = format!("{}: {}", error_prefix, e);
+        match e {
+            CompilationError::Internal(..) => CubeError::internal(message),
+            _ => CubeError::user(message),
+        }
+    })
+}
+
+/// A query the compiler answers without a logical plan is the caller's to
+/// fix, like the parse error `add` gives the same input.
+fn logical_plan(query_plan: &QueryPlan) -> Result<&LogicalPlan, CubeError> {
+    query_plan
         .try_as_logical_plan()
-        .map_err(|_| CubeError::user("Only SELECT queries are supported".to_string()))?;
-    extract_filters_from_plan(logical_plan, &meta)
+        .map_err(|_| CubeError::user("Only SELECT queries are supported".to_string()))
 }
 
 /// Adds the filters to the SQL query and verifies each of them is picked up

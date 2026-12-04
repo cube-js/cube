@@ -213,6 +213,24 @@ export type SqlFiltersResponse = {
   error?: string;
 };
 
+/**
+ * One scan of a SQL query, as the REST query it reads: members by full name,
+ * read from the view or cube the SQL names.
+ */
+export type SqlMembersScan = {
+  measures: string[];
+  dimensions: string[];
+  timeDimensions: { dimension: string; granularity?: string; dateRange?: string | string[] }[];
+  segments: string[];
+  filters: SqlFilterItem[];
+};
+
+export type SqlMembersResponse = {
+  status: 'ok' | 'error';
+  scans?: SqlMembersScan[];
+  error?: string;
+};
+
 let loadedNative: any = null;
 
 export function loadNative() {
@@ -570,6 +588,12 @@ export const getSqlFilters = async (instance: SqlInterfaceInstance, sqlQuery: st
   const native = loadNative();
 
   return native.getSqlFilters(instance, sqlQuery, securityContext ? JSON.stringify(securityContext) : null);
+};
+
+export const getSqlMembers = async (instance: SqlInterfaceInstance, sqlQuery: string, securityContext?: unknown): Promise<SqlMembersResponse> => {
+  const native = loadNative();
+
+  return native.getSqlMembers(instance, sqlQuery, securityContext ? JSON.stringify(securityContext) : null);
 };
 
 export const addSqlFilters = async (instance: SqlInterfaceInstance, sqlQuery: string, filters: SqlFilterItem[], securityContext?: unknown): Promise<SqlFiltersResponse> => {
