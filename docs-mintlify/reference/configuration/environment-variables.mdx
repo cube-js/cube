@@ -2339,6 +2339,16 @@ minus 1 MiB.
 | --------------- | ---------------------- | --------------------- |
 | A size, e.g. `63MiB` | `63MiB`           | `63MiB`               |
 
+## `CUBESTORE_CLUSTER_SEND_STREAMING`
+
+If `true`, the Cube Store node that combines a query's partial results reads them from
+each worker batch by batch, so it starts merging before a worker has sent its whole
+result. If `false`, it waits for each worker's whole result.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
+
 ## `CUBESTORE_COALESCE_UNDER_HASH_AGGREGATE`
 
 If `true`, Cube Store replaces the sort-preserving merge in front of a grouped hash
@@ -2835,6 +2845,26 @@ The path in a AWS S3 bucket to store pre-aggregations. Optional.
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
 | A valid path prefix | N/A                    | N/A                   |
+
+## `CUBESTORE_SELECT_RESULT_COMPRESSION`
+
+If `true`, Cube Store workers compress the partial query results they send to other
+nodes with LZ4. Every node can read compressed results, so only the sending workers
+need this setting.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
+
+## `CUBESTORE_SELECT_STREAMING_PIPELINE`
+
+If `true`, a Cube Store worker sends its partial query result on while the query is still
+running, instead of after the whole result is ready. It applies to results that are read
+batch by batch, so use it together with `CUBESTORE_CLUSTER_SEND_STREAMING`.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
 
 ## `CUBESTORE_SELECT_WORKERS`
 
