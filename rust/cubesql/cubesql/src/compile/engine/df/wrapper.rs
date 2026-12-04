@@ -1863,7 +1863,10 @@ impl WrappedSelectNode {
     /// Returns `from` with its projection narrowed down to the columns this select reads.
     /// Members nobody reads are not rendered in the inner query, and neither are the cubes
     /// only they would pull in. Join hints are kept: they come from joins the query writes.
-    pub(crate) fn from_with_pruned_projection(&self, meta: &MetaContext) -> Result<Arc<LogicalPlan>> {
+    pub(crate) fn from_with_pruned_projection(
+        &self,
+        meta: &MetaContext,
+    ) -> Result<Arc<LogicalPlan>> {
         // Subqueries can reference columns of `from` without them showing up in expressions.
         // Join plans can't: they are uncorrelated and read `from` only through their condition
         if !self.subqueries.is_empty() {

@@ -1031,11 +1031,13 @@ describe('security context argument of the native entry points', () => {
   // native functions directly, the way an out-of-tree consumer could
   const raw = native.loadNative();
   let instance: native.SqlInterfaceInstance;
+  let methods: ReturnType<typeof interfaceMethods>;
 
   beforeAll(async () => {
+    methods = interfaceMethods();
     instance = await native.registerInterface({
       pgPort: 15556,
-      ...interfaceMethods(),
+      ...methods,
       canSwitchUserForSession: (_payload: unknown) => true,
       preAggregationMatch: async ({ queries }: any) => ({ matches: queries.map(() => false) }),
     });
@@ -1048,6 +1050,7 @@ describe('security context argument of the native entry points', () => {
   for (const [entryPoint, args] of [
     ['rest4sql', (context: unknown) => [instance, 'SELECT 1', context]],
     ['getSqlFilters', (context: unknown) => [instance, 'SELECT 1', context]],
+    ['getSqlMembers', (context: unknown) => [instance, 'SELECT 1', context]],
     ['addSqlFilters', (context: unknown) => [instance, 'SELECT 1', '[]', context]],
     ['setSqlFilters', (context: unknown) => [instance, 'SELECT 1', '[]', context]],
     ['deleteSqlFilters', (context: unknown) => [instance, 'SELECT 1', '[]', context]],
@@ -1072,6 +1075,37 @@ describe('security context argument of the native entry points', () => {
         : expect.objectContaining({ status: 'ok' }));
     });
   }
+
+  it('getSqlMembers reports the members of each scan without asking for SQL', async () => {
+    methods.sql.mockClear();
+    methods.sqlApiLoad.mockClear();
+
+    const response = await native.getSqlMembers(
+      instance,
+      'SELECT customer_gender, MEASURE(count) FROM KibanaSampleDataEcommerce WHERE is_male GROUP BY 1',
+      { foo: 'bar' },
+    );
+
+    expect(response).toEqual({
+      status: 'ok',
+      scans: [{
+        measures: ['KibanaSampleDataEcommerce.count'],
+        dimensions: ['KibanaSampleDataEcommerce.customer_gender'],
+        timeDimensions: [],
+        segments: ['KibanaSampleDataEcommerce.is_male'],
+        filters: [],
+      }],
+    });
+    expect(methods.sql).not.toHaveBeenCalled();
+    expect(methods.sqlApiLoad).not.toHaveBeenCalled();
+  });
+
+  it('getSqlMembers answers a query that does not plan in band', async () => {
+    await expect(native.getSqlMembers(instance, 'SELECT no_such_member FROM KibanaSampleDataEcommerce', {}))
+      .resolves.toMatchObject({ status: 'error', error: expect.stringContaining('Failed to plan the query') });
+    await expect(native.getSqlMembers(instance, 'SET ROLE foo', {}))
+      .resolves.toMatchObject({ status: 'error', error: 'Only SELECT queries are supported' });
+  });
 
   it('checks the security context before the filters', () => {
     expect(() => raw.addSqlFilters(instance, 'SELECT 1', '{not json', 42))

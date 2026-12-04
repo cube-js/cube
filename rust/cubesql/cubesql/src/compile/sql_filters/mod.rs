@@ -5,13 +5,13 @@
 
 mod matching;
 mod members;
+#[cfg(test)]
+mod members_tests;
 mod render;
 mod report;
 mod resolve;
 #[cfg(test)]
 mod test_suite;
-#[cfg(test)]
-mod members_tests;
 #[cfg(test)]
 mod tests;
 
@@ -32,8 +32,8 @@ use self::{
 };
 use crate::{
     compile::{
-        convert_sql_to_cube_query, describe_statement_to_cube_query, parse_sql_to_statement,
-        CompilationError, QueryPlan,
+        convert_sql_to_cube_query, describe_statement_to_cube_query,
+        parser::parse_sql_to_statement, CompilationError, QueryPlan,
     },
     sql::Session,
     transport::MetaContext,
@@ -328,7 +328,9 @@ async fn plan_select(
 
     let planned = if describe_only {
         match parse_sql_to_statement(sql, session.state.protocol.clone(), &mut None) {
-            Ok(stmt) => describe_statement_to_cube_query(stmt, meta, session, &mut None, None).await,
+            Ok(stmt) => {
+                describe_statement_to_cube_query(stmt, meta, session, &mut None, None).await
+            }
             Err(e) => Err(e),
         }
     } else {
