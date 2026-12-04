@@ -5788,11 +5788,11 @@ LIMIT 10000"#,
         Ok(())
     }
 
-    // Top-k reads the two streams of one worker incrementally through a buffer far smaller than
-    // either; with a single subprocess, the next select only runs if top-k released it.
+    // Top-k reads a worker's stream incrementally through a buffer far smaller than the result;
+    // with a single subprocess, the next select only runs if top-k released it.
     #[tokio::test]
     async fn streaming_pipeline_topk_frees_select_process() -> Result<(), CubeError> {
-        Config::test("streaming_pipeline_reader_leaving")
+        Config::test("streaming_pipeline_topk_frees_select_process")
             .update_config(|mut config| {
                 config.select_worker_pool_size = 1;
                 config.cluster_send_streaming_enabled = true;
