@@ -4,9 +4,8 @@ description: Move workbooks and dashboards to the Trash, restore them, or delete
 ---
 
 Deleting a workbook or unpublishing a dashboard moves it to the **Trash**. From
-there, you can restore it with its reports, versions, sharing, scheduled
-deliveries, and data alerts, or delete it permanently. Nothing empties the
-Trash on its own.
+there, you can restore it with its reports, versions, sharing, schedules, and
+alerts, or delete it permanently. Nothing empties the Trash on its own.
 
 Folders and explorations don't go to the Trash: deleting them is permanent.
 
@@ -45,8 +44,8 @@ An item in the Trash leaves the workspace, search, Home, Favorites, [Analytics
 Chat][ref-analytics-chat], the listings of the [MCP server][ref-mcp-server],
 and [embedded dashboards][ref-embed-dashboards].
 
-- The [scheduled deliveries][ref-deliveries] and [data alerts][ref-alerts] of
-  its dashboard pause, and they resume when you restore it.
+- The [schedules][ref-deliveries] of its dashboard, [alerts][ref-alerts]
+  included, pause, and they resume when you restore it.
 - The [report deliveries][ref-report-deliveries] of a workbook in the Trash
   don't run, and you can't create, resume, or run one until you restore it.
 
@@ -120,8 +119,8 @@ unpublishing a dashboard there is permanent, after a confirmation.
 
 ## API
 
-The [REST API][ref-api] deletes workbooks permanently unless you ask it to move
-them to the Trash:
+The [Platform API][ref-platform-api] deletes workbooks permanently unless you
+ask it to move them to the Trash:
 
 - `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}` takes the
   optional `trash=true` query parameter.
@@ -143,5 +142,5 @@ by whom a workbook or a dashboard was moved there.
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-creator-mode]: /embedding/iframe/creator-mode
-[ref-api]: /api-reference/introduction
+[ref-platform-api]: /api-reference/introduction#platform-api
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
