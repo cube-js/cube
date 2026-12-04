@@ -102,7 +102,8 @@ embed tenant the content itself belongs to. The two can disagree, since a viewer
 from one customer can open a dashboard that lives in another partition. Dashboard
 Engagement and Dashboard Interactions are collected client-side in Cube only.
 Embedded apps send them nothing, so they carry no embed-tenant breakdown and
-return nothing for embed-only traffic — that's suppression, not zero usage.
+return nothing for embed-only traffic. An empty result there means the data
+isn't collected, not that nobody used the dashboard.
 
 ## Query programmatically
 
