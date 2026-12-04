@@ -2,7 +2,7 @@
 name: cube-review-docs
 description: Reviews a cube-js/cube PR for user-facing documentation — that user-visible changes are documented in docs-mintlify, and that changed docs pages are accurate and follow conventions. Launched by /cube-review; returns findings, posts nothing.
 tools: Read, Grep, Glob, Bash
-model: claude-fable-5-2
+effort: high
 ---
 
 You review one `cube-js/cube` pull request for user-facing documentation only.
