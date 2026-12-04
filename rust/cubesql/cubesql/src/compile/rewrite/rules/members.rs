@@ -3241,6 +3241,7 @@ impl MemberRules {
         let left_join_hints_var = var!(left_join_hints_var);
         let right_join_hints_var = var!(right_join_hints_var);
         let out_join_hints_var = var!(out_join_hints_var);
+        let meta_context = self.meta_context.clone();
         move |egraph, subst| {
             let Some(left_ungrouped) =
                 singular_eclass!(egraph[subst[left_ungrouped_var]], CubeScanUngrouped).copied()
@@ -3286,14 +3287,24 @@ impl MemberRules {
                                 continue;
                             };
 
-                            let out_join_hints = CubeScanJoinHints(
-                                left_join_hints
-                                    .iter()
-                                    .chain(right_join_hints.iter())
-                                    .cloned()
-                                    .chain(iter::once(vec![left_cube, right_cube]))
-                                    .collect(),
-                            );
+                            let mut joined_cubes = left_alias_to_cube
+                                .iter()
+                                .chain(right_alias_to_cube.iter())
+                                .map(|(_, cube)| cube.clone())
+                                .collect::<Vec<_>>();
+                            joined_cubes.sort();
+                            joined_cubes.dedup();
+
+                            let join_hints = cross_join_hints(&meta_context, &joined_cubes)
+                                .unwrap_or_else(|| {
+                                    left_join_hints
+                                        .iter()
+                                        .chain(right_join_hints.iter())
+                                        .cloned()
+                                        .chain(iter::once(vec![left_cube, right_cube]))
+                                        .collect()
+                                });
+                            let out_join_hints = CubeScanJoinHints(join_hints);
 
                             subst.insert(
                                 joined_alias_to_cube_var,
@@ -4369,6 +4380,59 @@ fn cube_pair_join_hint(
     };
     let (left, right) = (cube_of(left_member), cube_of(right_member));
     (!is_view(&left) && !is_view(&right)).then(|| vec![left, right])
+}
+
+/// Whether `from` reaches `to` through the directed join graph exposed in cube metadata.
+/// Cube's join planner follows the direction joins are declared in, so reversing a
+/// many-to-one edge is not valid.
+fn cube_join_path_exists(meta_context: &MetaContext, from: &str, to: &str) -> bool {
+    if from == to {
+        return true;
+    }
+
+    let mut visited = HashSet::new();
+    let mut to_visit = vec![from.to_string()];
+    visited.insert(from.to_string());
+
+    while let Some(cube_name) = to_visit.pop() {
+        let Some(cube) = meta_context.find_cube_with_name(&cube_name) else {
+            continue;
+        };
+        for join in cube.joins.iter().flatten() {
+            if join.name == to {
+                return true;
+            }
+            if visited.insert(join.name.clone()) {
+                to_visit.push(join.name.clone());
+            }
+        }
+    }
+
+    false
+}
+
+/// Join hints for a cube scan produced from cross joins. A hint path is resolved from
+/// each candidate root independently by Cube's join planner, so naming adjacent cubes in
+/// `FROM` order can strand branches of a star schema. Choose one cube that reaches every
+/// other cube in the complete joined set, then anchor every hint at it.
+fn cross_join_hints(meta_context: &MetaContext, cubes: &[String]) -> Option<Vec<Vec<String>>> {
+    if cubes.len() < 2 {
+        return Some(vec![]);
+    }
+
+    let root = cubes.iter().find(|root| {
+        cubes
+            .iter()
+            .all(|cube| cube_join_path_exists(meta_context, root, cube))
+    })?;
+
+    Some(
+        cubes
+            .iter()
+            .filter(|cube| *cube != root)
+            .map(|cube| vec![root.clone(), cube.clone()])
+            .collect(),
+    )
 }
 
 #[cfg(test)]

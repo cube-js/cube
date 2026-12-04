@@ -50,8 +50,8 @@ async fn powerbi_join() {
             segments: Some(vec![]),
             order: Some(vec![]),
             join_hints: Some(vec![vec![
-                "Logs".to_string(),
                 "KibanaSampleDataEcommerce".to_string(),
+                "Logs".to_string(),
             ],]),
             ..Default::default()
         }
@@ -124,7 +124,7 @@ async fn powerbi_transitive_join() {
             segments: Some(vec![]),
             order: Some(vec![]),
             join_hints: Some(vec![
-                vec!["NumberCube".to_string(), "Logs".to_string(),],
+                vec!["KibanaSampleDataEcommerce".to_string(), "Logs".to_string(),],
                 vec![
                     "KibanaSampleDataEcommerce".to_string(),
                     "NumberCube".to_string(),
