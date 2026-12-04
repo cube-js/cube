@@ -248,7 +248,7 @@ mod client {
             let consumer = kafka_consumer::create(&props).map_err(|e| {
                 CubeError::user(format!(
                     "Error during creating kafka stream consumer: {}",
-                    e
+                    kafka_consumer::error_chain(&e)
                 ))
             })?;
             let guard = StreamConsumer {
@@ -302,7 +302,7 @@ mod client {
                                     {
                                         log::warn!(
                                             "Retrying after error during fetching kafka message: {}",
-                                            e
+                                            kafka_consumer::error_chain(&e)
                                         );
                                         tokio::time::sleep(RETRIABLE_ERROR_BACKOFF).await;
                                         continue;
@@ -310,7 +310,7 @@ mod client {
                                     Err(e) => {
                                         let e = CubeError::user(format!(
                                             "Error during fetching kafka message: {}",
-                                            e
+                                            kafka_consumer::error_chain(&e)
                                         ));
                                         break Some((Err(e), (guard, buffer)));
                                     }
@@ -360,7 +360,10 @@ mod client {
             match kafka_consumer::end_offset(&consumer, &topic, partition, timeout).await {
                 Ok(last_offset) => last_offset.map(|lo| lo - current_seq),
                 Err(e) => {
-                    log::error!("KafraService: Error while fetching last_offset: {}", e);
+                    log::error!(
+                        "KafraService: Error while fetching last_offset: {}",
+                        kafka_consumer::error_chain(&e)
+                    );
                     None
                 }
             }

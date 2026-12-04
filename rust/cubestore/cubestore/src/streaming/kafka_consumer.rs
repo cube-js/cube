@@ -46,6 +46,10 @@ pub fn consumer_props(
     // offsets are tracked in the metastore, so no group is joined and nothing is committed.
     props.insert("group.protocol".to_string(), "consumer".to_string());
     props.insert("enable.auto.commit".to_string(), "false".to_string());
+    // The default of 500 caps a single partition at about two thirds of this throughput.
+    props.insert("max.poll.records".to_string(), "5000".to_string());
+    // The client's default would create a missing topic on brokers that allow it.
+    props.insert("allow.auto.create.topics".to_string(), "false".to_string());
     if use_ssl {
         if let Some(user) = user {
             props.insert("security.protocol".to_string(), "SASL_SSL".to_string());
@@ -92,7 +96,7 @@ pub async fn assign_and_seek(
     let partitions = consumer
         .partitions_for(topic)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| error_chain(&e))?;
     if !partitions.iter().any(|p| p.partition() == partition) {
         return Err("unknown topic or partition".to_string());
     }
@@ -100,7 +104,7 @@ pub async fn assign_and_seek(
     consumer
         .assign(vec![topic_partition.clone()])
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| error_chain(&e))?;
     let seek = match offset {
         KafkaOffset::Beginning => {
             consumer
@@ -118,13 +122,13 @@ pub async fn assign_and_seek(
                 .await
         }
     };
-    seek.map_err(|e| e.to_string())?;
+    seek.map_err(|e| error_chain(&e))?;
     // Seeks to the beginning and the end are lazy: resolve them now, so that `End` does not
     // skip messages produced before the first poll.
     consumer
         .position(&topic_partition)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| error_chain(&e))?;
     Ok(())
 }
 
@@ -152,6 +156,21 @@ pub async fn end_offset(
     Ok(offsets.get(&topic_partition).copied())
 }
 
+/// The client's errors often name the cause only in their source chain.
+pub fn error_chain(error: &Error) -> String {
+    let mut message = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        let cause_message = cause.to_string();
+        if !message.contains(&cause_message) {
+            message.push_str(": ");
+            message.push_str(&cause_message);
+        }
+        source = cause.source();
+    }
+    message
+}
+
 /// The client keeps its network task and broker connections until `close` is called.
 pub async fn close(consumer: SharedConsumer) {
     let consumer = consumer.lock().await.take();
@@ -176,6 +195,8 @@ mod tests {
         assert_eq!(props["bootstrap.servers"], "a:9092,b:9092");
         assert_eq!(props["group.protocol"], "consumer");
         assert_eq!(props["enable.auto.commit"], "false");
+        assert_eq!(props["allow.auto.create.topics"], "false");
+        assert_eq!(props["max.poll.records"], "5000");
         assert!(!props.contains_key("security.protocol"));
         assert!(!props.contains_key("sasl.jaas.config"));
         assert!(!props.contains_key("group.id"));
