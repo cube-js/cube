@@ -37,17 +37,13 @@ describe('extractArchive', () => {
   };
 
   /**
-   * Assert a tar fixture really is hostile before extracting it.
-   *
-   * Absolute-path stripping already happens in tar's `WriteEntry` constructor, and
-   * only ordering keeps the `..` name assigned in `onWriteEntry` intact. If a future
-   * tar normalises either, the fixture silently becomes benign and these tests keep
-   * passing while proving nothing. The zip fixtures need no such witness: the
-   * rejection itself proves the hostile name survived into the archive.
+   * Assert a tar fixture really is hostile before extracting it: if tar ever
+   * normalises a name on write, these tests would pass while proving nothing. The zip
+   * fixtures need no witness; their rejection proves the hostile name survived.
    */
   const storedNames = async (archive: string) => {
     const names: string[] = [];
-    await tar.t({ file: archive, onReadEntry: (e) => names.push(e.path) });
+    await tar.t({ file: archive, onEntry: (e) => { names.push(e.path); } });
     return names;
   };
 
@@ -115,36 +111,16 @@ describe('extractArchive', () => {
     await fs.promises.writeFile(file, Buffer.concat([...local, centralBuf, eocd]));
   };
 
-  /** Build a .tar.gz whose entries we control byte-for-byte, including hostile names. */
+  /**
+   * Build a .tar.gz whose entries we control byte-for-byte. `preservePaths` keeps a
+   * leading `/`, which tar otherwise strips on write.
+   */
   const writeTarGz = async (file: string, entries: { name: string; content?: string; symlinkTo?: string }[]) => {
-    const stage = fs.mkdtempSync(path.join(work, 'stage-'));
-    const names: string[] = [];
-
-    for (const entry of entries) {
-      const safe = `entry-${names.length}`;
-      if (entry.symlinkTo !== undefined) {
-        fs.symlinkSync(entry.symlinkTo, path.join(stage, safe));
-      } else {
-        fs.writeFileSync(path.join(stage, safe), entry.content ?? '');
-      }
-      names.push(safe);
-    }
-
     await tar.c(
-      {
-        file,
-        gzip: true,
-        cwd: stage,
-        portable: true,
-        onWriteEntry(e) {
-          const idx = names.indexOf(e.path);
-          if (idx >= 0) {
-            // eslint-disable-next-line no-param-reassign
-            e.path = entries[idx].name;
-          }
-        },
-      },
-      names
+      { file, gzip: true, portable: true, preservePaths: true },
+      entries.map((entry) => (entry.symlinkTo !== undefined
+        ? new tar.WriteEntry({ path: entry.name, type: 'SymbolicLink', linkpath: entry.symlinkTo, mode: 0o777 })
+        : new tar.WriteEntry({ path: entry.name, mode: 0o644 }, entry.content ?? '')))
     );
   };
 
@@ -172,8 +148,6 @@ describe('extractArchive', () => {
       const escapeTo = path.join(work, 'ABS_PWNED.txt');
       await writeTarGz(archive, [{ name: escapeTo, content: 'pwned' }]);
 
-      // tar strips the leading `/` when *extracting*, not when writing, so the absolute
-      // name survives verbatim into the archive and the fixture really is hostile.
       expect(await storedNames(archive)).toContain(escapeTo);
 
       const target = targetDir();

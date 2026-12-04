@@ -4335,7 +4335,7 @@ __metadata:
     node-stream-zip: "npm:^1.16.0"
     proxy-agent: "npm:^6.5.0"
     shelljs: "npm:^0.8.5"
-    tar: "npm:^7.5.22"
+    tar: "npm:^8.0.5"
     throttle-debounce: "npm:^3.0.1"
     ts-jest: "npm:^29.4.12"
     typescript: "npm:~6.0.3"
@@ -4382,7 +4382,7 @@ __metadata:
     node-fetch: "npm:^2.7.0"
     ramda: "npm:^0.32.0"
     source-map-support: "npm:^0.5.19"
-    tar: "npm:^7.5.22"
+    tar: "npm:^8.0.5"
     typescript: "npm:~6.0.3"
   languageName: unknown
   linkType: soft
@@ -26992,6 +26992,13 @@ __metadata:
     minizlib: "npm:^3.1.0"
     yallist: "npm:^5.0.0"
   checksum: 10c0/1311f6be85a8157ac4c9147bae43e13923d2a1aae15e4aa1bd5239e4e03d2cf53cfe103dde7f35832fbb4c938b042856bc8e9a0afd29abd05e2d1608788c4fea
+  languageName: node
+  linkType: hard
+
+"tar@npm:^8.0.5":
+  version: 8.1.0
+  resolution: "tar@npm:8.1.0"
+  checksum: 10c0/aae3ccadce895a36eace9250b788b2b8c2ca577b2e26f5a0852ac2a4ee2fed59ce54f70f44611b5ceae8ac213bd2c863384792f4cdc0305a79f6ec07c66b42cb
   languageName: node
   linkType: hard
 

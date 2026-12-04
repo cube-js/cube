@@ -15,7 +15,7 @@
     "dist/src/*"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "author": "Cube Dev, Inc.",
   "repository": {
@@ -52,7 +52,7 @@
     "node-stream-zip": "^1.16.0",
     "proxy-agent": "^6.5.0",
     "shelljs": "^0.8.5",
-    "tar": "^7.5.22",
+    "tar": "^8.0.5",
     "throttle-debounce": "^3.0.1",
     "uuid": "^11.1.1"
   },
