@@ -2347,9 +2347,9 @@ reads them from each worker batch by batch, so it starts merging before a worker
 its whole result. If `false`, it waits for each worker's whole result, except in queries
 that Cube Store rewrites into a
 [distributed top-k](/docs/pre-aggregations/cube-store-architecture#distribution-aware-rewrites)
-(a `GROUP BY` ordered by a `SUM`, `MIN` or `MAX` with a `LIMIT`), which are always read
-batch by batch. The combining node is usually a worker, so set it on the router and the
-workers.
+(a `GROUP BY` with a `LIMIT`, ordered only by `SUM`, `MIN`, `MAX` or HLL merge
+aggregates), which are always read batch by batch. The combining node is usually a
+worker, so set it on the router and the workers.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2866,9 +2866,10 @@ need this setting.
 
 If `true`, a Cube Store worker sends its partial query result while the query is still
 running, instead of after the whole result is ready. Set it on the workers. It applies to
-results the combining node reads batch by batch: always for distributed top-k queries, and for other
-queries only when [`CUBESTORE_CLUSTER_SEND_STREAMING`](#cubestore_cluster_send_streaming)
-is `true` on the nodes that combine the partial results.
+results the combining node reads batch by batch: always for distributed top-k queries,
+and for other queries only when
+[`CUBESTORE_CLUSTER_SEND_STREAMING`](#cubestore_cluster_send_streaming) is `true` on the
+nodes that combine the partial results.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |

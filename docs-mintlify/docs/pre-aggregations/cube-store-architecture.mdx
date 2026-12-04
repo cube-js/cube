@@ -616,7 +616,8 @@ Workers are assigned their partition subsets by the same consistent
 hashing that governs data placement, so the plan always executes where the
 data already lives. Workers send Arrow record batches to the node
 executing the router plan (by default each worker's result in one piece,
-see [`CUBESTORE_CLUSTER_SEND_STREAMING`](/reference/configuration/environment-variables#cubestore_cluster_send_streaming)),
+except in [distributed top-k](#distribution-aware-rewrites) queries; see
+[`CUBESTORE_CLUSTER_SEND_STREAMING`](/reference/configuration/environment-variables#cubestore_cluster_send_streaming)),
 which merges and returns the result.
 
 Importantly, "router plan" names a *role* in the plan, not the router

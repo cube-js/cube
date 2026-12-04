@@ -411,26 +411,7 @@ impl WorkerProcessing for WorkerProcessor {
                     let time = SystemTime::now();
                     debug!("Running select in worker started");
                     let plan_node_to_send = plan_node.clone();
-                    let result = tracing::trace_span!("Deserialize in_memory chunks").in_scope(
-                        move || {
-                            let _g = crate::trace::OpGuard::start(
-                                OpKind::Deserialize,
-                                "chunks.deserialize",
-                            );
-                            chunk_id_to_record_batches
-                                .into_iter()
-                                .map(|(id, batches)| -> Result<_, CubeError> {
-                                    Ok((
-                                        id,
-                                        batches
-                                            .into_iter()
-                                            .map(|b| b.read())
-                                            .collect::<Result<Vec<_>, _>>()?,
-                                    ))
-                                })
-                                .collect::<Result<HashMap<_, _>, _>>()
-                        },
-                    )?;
+                    let result = deserialize_in_memory_chunks(chunk_id_to_record_batches)?;
                     let res = {
                         let _g = crate::trace::OpGuard::start_wrapper(
                             OpKind::Other,
@@ -514,18 +495,8 @@ impl WorkerProcessing for WorkerProcessor {
                     config.injector().get_service_typed().await;
                 let compress = config.config_obj().select_result_compression_enabled();
                 let run = async move {
-                    let chunk_id_to_record_batches = chunk_id_to_record_batches
-                        .into_iter()
-                        .map(|(id, batches)| -> Result<_, CubeError> {
-                            Ok((
-                                id,
-                                batches
-                                    .into_iter()
-                                    .map(|b| b.read())
-                                    .collect::<Result<Vec<_>, _>>()?,
-                            ))
-                        })
-                        .collect::<Result<HashMap<_, _>, _>>()?;
+                    let chunk_id_to_record_batches =
+                        deserialize_in_memory_chunks(chunk_id_to_record_batches)?;
                     let (schema, stream, max_batch_rows, data_loaded_size) = services
                         .query_executor
                         .clone()
@@ -2424,6 +2395,27 @@ impl RecordBatchStream for SelectStream {
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn deserialize_in_memory_chunks(
+    chunk_id_to_record_batches: HashMap<u64, Vec<SerializedRecordBatchStream>>,
+) -> Result<HashMap<u64, Vec<RecordBatch>>, CubeError> {
+    tracing::trace_span!("Deserialize in_memory chunks").in_scope(move || {
+        let _g = crate::trace::OpGuard::start(OpKind::Deserialize, "chunks.deserialize");
+        chunk_id_to_record_batches
+            .into_iter()
+            .map(|(id, batches)| -> Result<_, CubeError> {
+                Ok((
+                    id,
+                    batches
+                        .into_iter()
+                        .map(|b| b.read())
+                        .collect::<Result<Vec<_>, _>>()?,
+                ))
+            })
+            .collect::<Result<HashMap<_, _>, _>>()
+    })
 }
 
 #[cfg(not(target_os = "windows"))]
