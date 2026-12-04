@@ -88,16 +88,18 @@ impl CubestoreMetadataCacheFactory for CubestoreMetadataCacheFactoryImpl {
 // Readers take the codec from each file's metadata, so files written with any codec can be mixed
 // and the setting can be changed back at any time.
 fn parquet_compression() -> Compression {
+    const DEFAULT: Compression = Compression::LZ4_RAW;
     static COMPRESSION: OnceLock<Compression> = OnceLock::new();
     *COMPRESSION.get_or_init(|| match env::var("CUBESTORE_PARQUET_COMPRESSION") {
-        Err(_) => Compression::UNCOMPRESSED,
+        Err(_) => DEFAULT,
         Ok(v) => Compression::from_str(v.trim()).unwrap_or_else(|e| {
             log::warn!(
-                "Ignoring CUBESTORE_PARQUET_COMPRESSION value '{}' ({}), writing uncompressed",
+                "Ignoring CUBESTORE_PARQUET_COMPRESSION value '{}' ({}), using {:?}",
                 v,
-                e
+                e,
+                DEFAULT
             );
-            Compression::UNCOMPRESSED
+            DEFAULT
         }),
     })
 }
