@@ -36,7 +36,7 @@ Cross-filtering works on published dashboards in Cube and on [embedded dashboard
 
 ## Filtering by a data point
 
-Click a data point and choose **Filter dashboard by this point**. From the keyboard, the same menu opens on a focused table cell or chart point: see [Opening the menu from the keyboard][ref-value-menu-keyboard]. The cross-filter items come after **Drill down** and **Copy value** in the [menu][ref-value-menu], and before the comment items, **Comment on this point** and **Comment on whole chart**, when the chart offers them; a chart with a [drill-through][ref-drill-through] lists its **Open in** item first. The point's values become the chart's cross-filter:
+Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and choose **Filter dashboard by this point**. From the keyboard, the same menu opens on a focused table cell or chart point: see [Opening the menu from the keyboard][ref-value-menu-keyboard]. The cross-filter items come after **Drill down** and **Copy value** in the [menu][ref-value-menu], and before the comment items, **Comment on this point** and **Comment on whole chart**, when the chart offers them; a chart with a [drill-through][ref-drill-through] lists its **Open in** item first. The point's values become the chart's cross-filter:
 
 - a bar, a line or area point, or a pie slice filters by its category, plus its color or series value on a stacked, grouped or multi-series chart;
 - a scatter point filters by every dimension it carries;
@@ -58,7 +58,7 @@ Click a data point and choose **Filter dashboard by this point**. From the keybo
 
 Every other chart that can take the filter re-runs its query with it. A bar, funnel, pie or donut chart [highlights](#highlighting) the filtered part of its data. Any other chart, such as a line, a table or a KPI, shows only the filtered numbers; a table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
 
-A plain click on another value of the same chart opens the menu again, and **Filter dashboard by this point** there replaces the chart's selection with that value.
+On another value of the same chart, **Filter dashboard by this point** replaces the chart's selection with that value.
 
 Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't, but they still take the other charts' cross-filters. Over the bars, lines, areas, points and slices of a chart that can start one, the pointer turns into a hand.
 
@@ -83,7 +83,7 @@ Some charts filter instead, like a line chart: a composite chart that draws a li
 
 ### Adding and removing values
 
-Once a chart has a cross-filter, **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. Cmd/Ctrl+click a selected value to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, Cmd/Ctrl+click opens the menu like a plain click. In a table, Shift+click still selects a range of cells, and Cmd/Ctrl+click on a link still opens it in a new tab.
+Once a chart has a cross-filter, **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. Cmd/Ctrl+click a selected value to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, Cmd/Ctrl+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, Ctrl+click on a table cell opens the cell's menu instead, as a right-click does. In a table, Shift+click selects a range of cells, and Cmd/Ctrl+click on a link opens it in a new tab.
 
 ### Selecting a range
 
@@ -104,7 +104,7 @@ On a chart whose horizontal axis is a date or a number — a line, area or scatt
 
 ### Resetting from the menu
 
-A plain click on a value inside the chart's own cross-filter offers **Reset this filter**. It removes the chart's cross-filter, as the chart's bolt button does.
+The menu of a value inside the chart's own cross-filter offers **Reset this filter**. It removes the chart's cross-filter, as the chart's bolt button does.
 
 - When the cross-filter is exactly the clicked point's values, such as the bar you just picked or the same value in another table row, **Reset this filter** takes the place of **Filter dashboard by this point**.
 - Inside a wider cross-filter, the menu offers **Narrow filter to this point**, then **Reset this filter**. That is a cross-filter holding several values added with Cmd/Ctrl+click, a dragged range, or fewer fields than the point carries, such as only the category of a stacked segment or only the row's dimension value under a measure cell. **Narrow filter to this point** replaces the cross-filter with the point's own values, and **Reset this filter** removes it.
@@ -122,7 +122,7 @@ A plain click on a value inside the chart's own cross-filter offers **Reset this
   />
 </Frame>
 
-A click on a value outside the chart's cross-filter offers only **Filter dashboard by this point**. The items follow the cross-filter however it was set: by a click, from a link or a reload, or by the [Dashboard Agent][ref-dashboard-agent].
+The menu of a value outside the chart's cross-filter offers only **Filter dashboard by this point**. The items follow the cross-filter however it was set: by a click, from a link or a reload, or by the [Dashboard Agent][ref-dashboard-agent].
 
 ### Empty values
 
@@ -202,6 +202,7 @@ Other features read your cross-filters as they read your control selections:
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-drill-down]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
+[ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-value-menu-keyboard]: /docs/explore-analyze/charts#opening-the-menu-from-the-keyboard
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
