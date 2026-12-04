@@ -1,0 +1,63 @@
+---
+title: Certify content
+description: Mark the workbooks and dashboards your team can trust, so people find them first.
+---
+
+Admins can certify a workbook or a dashboard to mark it as trusted. A
+certified item carries a green shield everywhere it appears, and it is listed
+first in search and on the Home page.
+
+## Certifying an item
+
+Only admins can certify content. To certify a workbook or a dashboard, open
+its menu and choose **Certify**. The menu is in any of these places:
+
+- the row in the workspace list,
+- the workbook header,
+- the dashboard's **⋯** menu.
+
+An item can be certified only once its dashboard is published. Until then,
+**Certify** is greyed out.
+
+To remove the certification, choose **Remove certification** from the same
+menu.
+
+<Info>
+
+An item is either certified or deprecated, never both.
+Deprecating a certified item removes its certification, so only an admin can
+deprecate it. A deprecated item can't be certified.
+
+</Info>
+
+## Where the certification shows
+
+A green shield follows the item's name in the workspace list, in search
+results and in **For you** on the Home page. A certified dashboard and the
+workbook header show the shield with the word **Certified**. Hover over the
+shield to see who certified the item and when.
+
+In search and in **For you**, certified items come first, followed by the rest
+in the usual order.
+
+## Publishing a certified dashboard
+
+Certification covers the published version of the dashboard. When a new
+version is published, Cube decides whether the certification still applies:
+
+| What changed | Who stands behind the change | Result |
+| --- | --- | --- |
+| Only the layout, the title or the description | Anyone | The certification stays as it was. |
+| Anything else, such as a chart added, removed or changed, or a dashboard setting | An admin who published it, or an admin who approved its [review][ref-reviews] | The certification stays, renewed in that admin's name with the publish date. |
+| Anything else | No admin | The certification is removed. |
+
+Before a publish that would remove the certification, the dashboard builder
+and the review page ask you to confirm. The dialog names who certified the
+dashboard and when. Publishing through the [API][ref-publish-api] or the AI
+agent follows the same rules without asking.
+
+Publishing the same content again changes nothing. Renaming the workbook keeps
+the certification.
+
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
