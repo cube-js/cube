@@ -7,8 +7,7 @@ use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::physical_plan::SendableRecordBatchStream;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 /// One message of a select result produced as a stream. A stream that does not end with
@@ -155,6 +154,7 @@ pub use ipc::*;
 mod ipc {
     use super::*;
     use ipc_channel::ipc::{IpcReceiver, IpcSender};
+    use tokio::sync::oneshot;
 
     /// A sink across processes. A send fails once the receiver is gone; whether it waits for the
     /// receiver to keep up depends on the platform's ipc transport.
@@ -217,7 +217,9 @@ mod tests {
     use datafusion::arrow::datatypes::{DataType, Field, Schema};
     use datafusion::arrow::record_batch::RecordBatch;
     use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
+    use std::sync::Arc;
     use std::time::Duration;
+    use tokio::sync::oneshot;
 
     fn started_now() -> oneshot::Receiver<()> {
         let (tx, rx) = oneshot::channel();
