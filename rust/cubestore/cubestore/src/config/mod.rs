@@ -667,8 +667,6 @@ pub trait ConfigObj: DIService {
 
     /// When enabled, an aggregate over an aggregate whose group keys cover a prefix of the index
     /// sort key is computed on the workers, except for groups at partition bounds. Off by default.
-    /// Enable only once every node runs a build that knows it: an older worker ignores the flag and
-    /// returns rows the router can't combine, failing such queries.
     fn nested_aggregate_pushdown_enabled(&self) -> bool;
 
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)
