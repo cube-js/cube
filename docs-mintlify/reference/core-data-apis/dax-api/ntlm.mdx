@@ -161,8 +161,9 @@ the gateway needs minimal permissions but must exist in that same directory.
 
 ### Verifying the credentials
 
-NTLM connections are verified against the **XMLA service account** credentials set on
-the **Settings → Power BI** page of your deployment. They are stored in the
+NTLM connections, other than Power BI Desktop connections that use [personal
+credentials](#power-bi-desktop), are verified against the **XMLA service account**
+credentials set on the **Settings → Power BI** page of your deployment. They are stored in the
 `CUBE_XMLA_API_USER` and `CUBE_XMLA_API_PASSWORD` environment variables and default to
 the deployment’s SQL API credentials.
 
