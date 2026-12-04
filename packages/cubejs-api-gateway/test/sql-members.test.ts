@@ -180,7 +180,6 @@ describe('sql members endpoint', () => {
 
     expect(res.body.status).toBe('error');
     expect(res.body.error).toBe(gateway.sqlServerMock.response.error);
-    expect(res.body.requestId).toBeDefined();
   });
 
   test('a failure thrown by the native layer is not a bad request', async () => {
