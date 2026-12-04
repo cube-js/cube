@@ -52,7 +52,7 @@ Each alert watches a single event type:
 
 | Event type | What it detects | Resolved email |
 | --- | --- | --- |
-| **API outages** | The API stops responding | Yes |
+| **API outages** | A [health check](#how-api-outages-are-detected) of the deployment fails, including its data source connection test | Yes |
 | **Database response timeouts** | The database takes too long to answer | Yes |
 | **Pre-aggregation build failures** | A [pre-aggregation](/admin/monitoring/pre-aggregations) build fails | Yes |
 | **Build completed** | A build reaches a terminal state | No |
@@ -70,6 +70,20 @@ subject line reads `Build finished with status: <status>`. It is a point-in-time
 so it has no resolved email.
 
 </Warning>
+
+### How API outages are detected
+
+About once a minute, Cube checks the health of each running deployment. The check
+includes a connection test to each data source of the deployment and a check of Cube
+Store.
+
+An API outage alert is sent when a check fails: the deployment does not answer within
+about 50 seconds, or answers with an error. Because the check tests your data source
+connections, a slow or briefly unavailable data source can trigger this alert even while
+the deployment keeps serving queries.
+
+The resolved email is sent after the next successful data source connection test,
+whichever part of the check failed.
 
 ## Deployments
 
