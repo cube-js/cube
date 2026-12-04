@@ -49,7 +49,7 @@ The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** 
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
 </Frame>
 
-**Inspect** in the chart's settings menu shows the chart's query. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
+**Inspect** in the chart's settings menu shows the chart's query and its lineage. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
 
 **Ask a follow up question** in the chart's settings menu starts a [chat][ref-chart-follow-up] about this chart.
 
@@ -90,6 +90,8 @@ In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Ins
 
 {/* TODO: video — inspecting a dashboard chart's query (GTM-350) */}
 
+{/* TODO: screenshot — the dialog with the Query and Lineage tabs; the images below predate them */}
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -105,16 +107,38 @@ In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Ins
 
 The dialog's title is the chart's title. When filters reach the chart, a line under the title lists them, worded as on the dashboard's filter chips, such as **Status is completed**. Cross-filters come last, as **Filtered by** and the names of the cross-filtered fields.
 
-The query is shown on the **Semantic SQL** and **Generated SQL** tabs, as in a workbook's [SQL panel][ref-inspecting-queries], with a button to copy it:
+On the **Query** tab, the query is shown on the **Semantic SQL** and **Generated SQL** tabs, as in a workbook's [SQL panel][ref-inspecting-queries], with a button to copy it:
 
 - **Semantic SQL** is shown to everyone who gets **Inspect**.
-- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Without it, the dialog shows only Semantic SQL.
+- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Without it, the **Query** tab shows only Semantic SQL.
 
-A chart built on [source SQL][ref-source-sql] shows its SQL as written, without tabs, and only to roles with **Access SQL Runner**. For other roles, such a chart has no **Inspect**. Dashboard filters do not apply to source SQL, so the dialog lists none.
+A chart built on [source SQL][ref-source-sql] has no **Lineage** tab. Its dialog shows the SQL as written, without the **Semantic SQL** and **Generated SQL** tabs, and only to roles with **Access SQL Runner**. For other roles, such a chart has no **Inspect**. Dashboard filters do not apply to source SQL, so the dialog lists none.
 
 On a published dashboard, if a chart's query fails, **Inspect** also appears as an icon button next to the error, so you can read the query that failed.
 
 **Inspect** is not available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history.
+
+The same dialog opens from **Inspect** in a workbook tab's [options menu][ref-inspecting-queries], for a tab with a semantic query. There it shows the tab's own query.
+
+### Tracing a chart's lineage
+
+The **Lineage** tab, next to **Query**, shows where the chart's numbers come from, in four columns from left to right:
+
+- **Fields** — the measures, dimensions and time dimensions the query uses, then its filters, colored by kind as in the data pane. A calculated field says how many of the query's fields it reads.
+- **Views** — the view the query reads. Hidden when the query reads a cube directly.
+- **Cubes** — the cubes behind the view's fields, or the cube the query reads directly.
+- **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when no table can be read from its SQL statement.
+
+**Lineage** traces a query that selects from a single view or cube. For an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, it says the query can't be traced, even when it reads only one view.
+
+Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, <kbd>Enter</kbd> keeps a row's path highlighted, and <kbd>Esc</kbd> clears it.
+
+When a [pre-aggregation][ref-pre-aggregations] served the query, it is listed in **Source tables** under **Cube Store**, or under the data source for a pre-aggregation stored in that data source. Lines to source tables that this run didn't read are dashed.
+
+- **Open in the data model** on a view or a cube opens its file in the data model: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
+- **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
+- Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Others see the number of tables instead.
+- A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
 
 ## Title
 
@@ -134,9 +158,14 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-data-alerts-menu]: /docs/explore-analyze/alerts#from-a-charts-menu
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-chart-follow-up]: /docs/explore-analyze/dashboards/dashboard-agent#focusing-on-a-specific-chart
 [ref-embedding]: /embedding
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-explore]: /docs/explore-analyze/explore
+[ref-content-validator]: /docs/data-modeling/content-validator
+[ref-dev-mode]: /docs/data-modeling/dev-mode
