@@ -21,6 +21,11 @@ To open it, go to **SQL Runner** in the **Model** section of the sidebar. It
 requires the **View data model** and **Access SQL Runner** (`SqlRunnerRead`)
 [permissions][ref-custom-roles].
 
+Admins and users with the Explorer or Developer [role][ref-base-role] who have
+**Access SQL Runner** get source SQL in Explore instead. They don't see
+**SQL Runner** in the sidebar, and a SQL Runner link opens
+[source SQL in Explore](/docs/explore-analyze/explore#querying-source-data).
+
 <video width="100%" controls>
   <source
     src="https://static.cube.dev/docs/data-modeling/sql-runner/8cbdd639.mp4"
@@ -100,3 +105,4 @@ in a data model should be a `numeric`).
 [ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema
 [ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
