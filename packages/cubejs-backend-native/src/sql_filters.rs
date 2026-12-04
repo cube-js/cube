@@ -98,8 +98,12 @@ impl ToJsResponse for SqlFiltersResponse {
 /// The scans of `/v1/sql-members`, each a REST query, or the caller's error.
 #[derive(Debug)]
 enum SqlMembersResponse {
-    Ok { scans: Vec<TransportLoadRequestQuery> },
-    Error { error: String },
+    Ok {
+        scans: Vec<TransportLoadRequestQuery>,
+    },
+    Error {
+        error: String,
+    },
 }
 
 impl ToJsResponse for SqlMembersResponse {
@@ -129,7 +133,10 @@ impl ToJsResponse for SqlMembersResponse {
     }
 }
 
-fn spawn_sql_filters_task<'a, R, Fut>(cx: &mut FunctionContext<'a>, task: Fut) -> JsResult<'a, JsValue>
+fn spawn_sql_filters_task<'a, R, Fut>(
+    cx: &mut FunctionContext<'a>,
+    task: Fut,
+) -> JsResult<'a, JsValue>
 where
     R: ToJsResponse + Send + 'static,
     Fut: Future<Output = Result<R, CubeError>> + Send + 'static,
@@ -171,10 +178,7 @@ async fn handle_get_sql_members(
 
         match sql_filters::get_sql_members(&sql_query, meta_context, session).await {
             Ok(scans) => Ok(SqlMembersResponse::Ok { scans }),
-            Err(err) => match err.cause {
-                CubeErrorCauseType::Internal(_) => Err(err),
-                _ => Ok(SqlMembersResponse::Error { error: err.message }),
-            },
+            Err(err) => in_band_or_thrown(err, |error| SqlMembersResponse::Error { error }),
         }
     })
     .await
@@ -191,7 +195,7 @@ async fn handle_get_sql_filters(
 
         match sql_filters::get_sql_filters(&sql_query, meta_context, session).await {
             Ok(filters) => Ok(SqlFiltersResponse::Ok { sql: None, filters }),
-            Err(err) => in_band_or_thrown(err),
+            Err(err) => in_band_or_thrown(err, |error| SqlFiltersResponse::Error { error }),
         }
     })
     .await
@@ -199,10 +203,10 @@ async fn handle_get_sql_filters(
 
 /// The caller's failures are answered in-band, which the gateway maps to a 400;
 /// internal ones are thrown, so they reach its error handler as a 500.
-fn in_band_or_thrown(err: CubeError) -> Result<SqlFiltersResponse, CubeError> {
+fn in_band_or_thrown<R>(err: CubeError, in_band: impl FnOnce(String) -> R) -> Result<R, CubeError> {
     match err.cause {
         CubeErrorCauseType::Internal(_) => Err(err),
-        _ => Ok(SqlFiltersResponse::Error { error: err.message }),
+        _ => Ok(in_band(err.message)),
     }
 }
 
@@ -230,7 +234,7 @@ where
                 sql: Some(result.sql),
                 filters: result.filters,
             }),
-            Err(err) => in_band_or_thrown(err),
+            Err(err) => in_band_or_thrown(err, |error| SqlFiltersResponse::Error { error }),
         }
     })
     .await

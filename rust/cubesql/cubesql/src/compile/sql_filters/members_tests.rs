@@ -352,6 +352,12 @@ async fn test_sql_members_conditions() {
             "SELECT channel, MEASURE(total) FROM orders_view WHERE LOWER(status) = 'x' GROUP BY 1",
             json!([{"member": "orders_view.status"}]),
         ),
+        // The aggregate of a dimension is a value of its own, not the dimension
+        (
+            "SELECT channel, COUNT(DISTINCT status) FROM orders_view \
+             GROUP BY 1 HAVING COUNT(DISTINCT status) > 5",
+            json!([{"member": "orders_view.status"}]),
+        ),
         // `HAVING` stands over the select that aggregates the measure
         (
             "SELECT LOWER(channel) AS c, MEASURE(total) FROM orders_view \
@@ -406,6 +412,80 @@ async fn test_sql_members_grain_over_a_subquery() {
             &[],
             json!([{"member": "orders_view.total", "operator": "gt", "values": ["5"]}])
         )]
+    );
+}
+
+/// A condition on the joined side of a join stands on that side's scan
+#[tokio::test]
+async fn test_sql_members_condition_on_joined_side() {
+    let scans = members(
+        "SELECT o.channel, o.revenue, m.spend \
+         FROM (SELECT channel, MEASURE(total) AS revenue FROM orders_view GROUP BY 1) o \
+         JOIN (SELECT channel, MEASURE(spend) AS spend FROM marketing_view GROUP BY 1) m \
+         ON o.channel = m.channel \
+         WHERE LOWER(m.channel) = 'x'",
+    )
+    .await;
+    assert_eq!(scans.len(), 2, "{:?}", scans);
+    assert_eq!(scans[0]["filters"], json!([]), "{:?}", scans);
+    assert_eq!(
+        scans[1]["filters"],
+        json!([{"member": "marketing_view.channel"}]),
+        "{:?}",
+        scans
+    );
+}
+
+/// A member the query only sorts by is read
+#[tokio::test]
+async fn test_sql_members_order_only_member() {
+    assert_eq!(
+        members(
+            "SELECT channel, MEASURE(total) FROM orders_view GROUP BY 1 ORDER BY MEASURE(count) DESC"
+        )
+        .await,
+        vec![scan(
+            &["orders_view.total", "orders_view.count"],
+            &["orders_view.channel"],
+            json!([]),
+            &[],
+            json!([])
+        )]
+    );
+}
+
+/// A segment that is not a condition of its own is not applied
+#[tokio::test]
+async fn test_sql_members_negated_segment() {
+    let scans = members(
+        "SELECT channel, MEASURE(total) FROM orders_view \
+         WHERE NOT big_orders OR channel = 'a' GROUP BY 1",
+    )
+    .await;
+    assert_eq!(scans.len(), 1, "{:?}", scans);
+    assert_eq!(scans[0]["segments"], json!([]), "{:?}", scans);
+    let filters = scans[0]["filters"].as_array().unwrap();
+    assert!(
+        filters.contains(&json!({"member": "orders_view.big_orders"})),
+        "{:?}",
+        scans
+    );
+}
+
+/// A range written as two bounds reads back in the form it was written in
+#[tokio::test]
+async fn test_sql_members_date_range_from_bounds() {
+    let scans = members(
+        "SELECT channel, MEASURE(total) FROM orders_view \
+         WHERE created_at >= '2024-01-01' AND created_at < '2024-02-01' GROUP BY 1",
+    )
+    .await;
+    assert_eq!(scans.len(), 1, "{:?}", scans);
+    assert_eq!(
+        scans[0]["timeDimensions"],
+        json!([{"dimension": "orders_view.created_at", "dateRange": ["2024-01-01", "2024-01-31"]}]),
+        "{:?}",
+        scans
     );
 }
 

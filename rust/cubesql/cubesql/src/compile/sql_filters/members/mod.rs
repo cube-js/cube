@@ -6,12 +6,11 @@ mod conditions;
 
 use self::{
     columns::{
-        column_of, extend_outputs, join_outputs, members_of, outputs_of, scan_columns,
-        ColumnMembers, Outputs,
+        extend_outputs, join_outputs, members_of, outputs_of, scan_columns, ColumnMembers, Outputs,
     },
     conditions::{condition_filter, split_conjunction},
 };
-use super::report::report_filter;
+use super::report::{report_date_value, report_filter};
 use crate::{
     compile::{
         engine::df::{
@@ -27,7 +26,7 @@ use cubeclient::models::{
     V1LoadRequestQuery, V1LoadRequestQueryFilterItem, V1LoadRequestQueryTimeDimension,
 };
 use datafusion::logical_plan::{Expr, LogicalPlan};
-use std::{collections::HashSet, iter};
+use std::iter;
 
 /// The members every Cube scan of a plan reads, in plan order: CTEs, joins,
 /// unions and subqueries included, with SQL pushdown and without.
@@ -73,39 +72,44 @@ impl MembersWalk<'_> {
             // What the engine computes over the scans, without SQL pushdown or
             // above what was pushed down, adds granularities and conditions
             LogicalPlan::Projection(projection) => {
-                let input = self.plan(&projection.input)?;
-                let columns = ColumnMembers::new(&input, HashSet::new(), HashSet::new());
-                self.read_expressions(projection.expr.iter(), &columns, false)?;
-                Ok(outputs_of(&projection.schema, &projection.expr, &columns))
+                let columns = ColumnMembers::over(self.plan(&projection.input)?);
+                self.read_expressions(projection.expr.iter(), &columns, None)?;
+                Ok(outputs_of(
+                    &projection.schema,
+                    &projection.expr,
+                    &columns,
+                    self.ctx,
+                ))
             }
             LogicalPlan::Filter(filter) => {
-                let input = self.plan(&filter.input)?;
-                let columns = ColumnMembers::new(&input, HashSet::new(), HashSet::new());
-                self.read_expressions(iter::once(&filter.predicate), &columns, false)?;
+                let columns = ColumnMembers::over(self.plan(&filter.input)?);
+                self.read_expressions(iter::once(&filter.predicate), &columns, None)?;
                 self.read_conditions(iter::once(&filter.predicate), &columns)?;
-                Ok(input)
+                Ok(columns.into_outputs())
             }
             LogicalPlan::Aggregate(aggregate) => {
-                let input = self.plan(&aggregate.input)?;
-                let columns = ColumnMembers::new(&input, HashSet::new(), HashSet::new());
+                let columns = ColumnMembers::over(self.plan(&aggregate.input)?);
                 let expressions = extract_exprlist_from_groupping_set(&aggregate.group_expr)
                     .into_iter()
                     .chain(aggregate.aggr_expr.iter().cloned())
                     .collect::<Vec<_>>();
-                self.read_expressions(expressions.iter(), &columns, false)?;
-                Ok(outputs_of(&aggregate.schema, &expressions, &columns))
+                self.read_expressions(expressions.iter(), &columns, None)?;
+                Ok(outputs_of(
+                    &aggregate.schema,
+                    &expressions,
+                    &columns,
+                    self.ctx,
+                ))
             }
             LogicalPlan::Window(window) => {
-                let input = self.plan(&window.input)?;
-                let columns = ColumnMembers::new(&input, HashSet::new(), HashSet::new());
-                self.read_expressions(window.window_expr.iter(), &columns, false)?;
-                Ok(extend_outputs(input, &window.schema))
+                let columns = ColumnMembers::over(self.plan(&window.input)?);
+                self.read_expressions(window.window_expr.iter(), &columns, None)?;
+                Ok(extend_outputs(columns.into_outputs(), &window.schema))
             }
             LogicalPlan::Sort(sort) => {
-                let input = self.plan(&sort.input)?;
-                let columns = ColumnMembers::new(&input, HashSet::new(), HashSet::new());
-                self.read_expressions(sort.expr.iter(), &columns, false)?;
-                Ok(input)
+                let columns = ColumnMembers::over(self.plan(&sort.input)?);
+                self.read_expressions(sort.expr.iter(), &columns, None)?;
+                Ok(columns.into_outputs())
             }
             LogicalPlan::Limit(limit) => self.plan(&limit.input),
             LogicalPlan::Distinct(distinct) => self.plan(&distinct.input),
@@ -153,12 +157,14 @@ impl MembersWalk<'_> {
                 let mut reads = ScanReads::default();
                 reads.read_request(&scan.request, self.ctx);
                 self.scans.push(reads);
-                (Some(scan_columns(scan, self.scans.len() - 1)), true)
+                let index = self.scans.len() - 1;
+                (Some(scan_columns(scan, index)), Some(index))
             }
-            None => (self.plan(&from)?, false),
+            None => (self.plan(&from)?, None),
         };
+        let mut joined_outputs = Vec::new();
         for (join, _, _) in &select.joins {
-            self.plan(join)?;
+            joined_outputs.extend(self.plan(join)?.into_iter().flatten());
         }
         for subquery in &select.subqueries {
             self.plan(subquery)?;
@@ -174,7 +180,12 @@ impl MembersWalk<'_> {
                     .find_map(|field| field.qualifier().cloned())
             })
             .collect();
-        let columns = ColumnMembers::new(&from_outputs, select.subqueries_names()?, joined);
+        let columns = ColumnMembers::new(
+            from_outputs,
+            joined_outputs,
+            select.subqueries_names()?,
+            joined,
+        );
         let expressions = select
             .projection_expr
             .iter()
@@ -203,21 +214,25 @@ impl MembersWalk<'_> {
                 .chain(select.aggr_expr.iter().cloned())
                 .collect(),
         };
-        Ok(outputs_of(&select.schema, &expressions, &columns))
+        Ok(outputs_of(&select.schema, &expressions, &columns, self.ctx))
     }
 
     /// The members expressions stand on, with the granularity a `DATE_TRUNC`
-    /// gives them. Over another plan rather than the scan itself, only the
-    /// granularities are new: the plan under reads the members.
+    /// gives them. Only the members of the scan read `direct`ly are new;
+    /// elsewhere only the granularities are, as the plan under reads the
+    /// members. A segment is read where a condition applies it, not where an
+    /// expression names it.
     fn read_expressions<'e>(
         &mut self,
         expressions: impl Iterator<Item = &'e Expr>,
         columns: &ColumnMembers,
-        direct: bool,
+        direct: Option<usize>,
     ) -> Result<(), CubeError> {
         for expr in expressions {
             for (member, granularity) in members_of(expr, columns)? {
-                if direct || granularity.is_some() {
+                if (direct == Some(member.scan) || granularity.is_some())
+                    && find_segment(&member.member, self.ctx).is_none()
+                {
                     self.scans[member.scan].read(&member.member, granularity.as_deref(), self.ctx);
                 }
             }
@@ -225,8 +240,9 @@ impl MembersWalk<'_> {
         Ok(())
     }
 
-    /// Conditions as filters on the scan of their members. A segment applies
-    /// by being read; a condition no filter states names its members alone.
+    /// Conditions as filters on the scan of their members. A segment that is
+    /// a condition of its own applies; a condition no filter states, a
+    /// negated segment included, names its members alone.
     fn read_conditions<'e>(
         &mut self,
         conditions: impl Iterator<Item = &'e Expr>,
@@ -237,23 +253,24 @@ impl MembersWalk<'_> {
             let mut conjuncts = Vec::new();
             split_conjunction(condition, &mut conjuncts);
             for conjunct in conjuncts {
-                if column_of(conjunct)
-                    .and_then(|column| columns.member(column))
-                    .is_some_and(|member| find_segment(&member.member, ctx).is_some())
+                // A segment applies by being read, also where it is not pushed
+                // into the scan
+                if let Some(member) = columns
+                    .operand(conjunct, ctx)
+                    .filter(|member| find_segment(&member.member, ctx).is_some())
                 {
+                    self.scans[member.scan].read(&member.member, None, ctx);
                     continue;
                 }
                 if let Some((scan, filter)) = condition_filter(conjunct, columns, ctx) {
                     self.scans[scan].filter(filter);
                     continue;
                 }
-                for (member, _) in members_of(conjunct, columns)? {
-                    if find_segment(&member.member, ctx).is_none() {
-                        self.scans[member.scan].filter(V1LoadRequestQueryFilterItem {
-                            member: Some(canonical_name(&member.member, ctx)),
-                            ..Default::default()
-                        });
-                    }
+                for member in columns.reads_of(conjunct) {
+                    self.scans[member.scan].filter(V1LoadRequestQueryFilterItem {
+                        member: Some(canonical_name(&member.member, ctx)),
+                        ..Default::default()
+                    });
                 }
             }
         }
@@ -268,6 +285,9 @@ fn ungrouped_scan(plan: &LogicalPlan) -> Option<&CubeScanNode> {
     };
     let node = ext.node.as_any();
     if let Some(wrapper) = node.downcast_ref::<CubeScanWrapperNode>() {
+        return ungrouped_scan(&wrapper.wrapped_plan);
+    }
+    if let Some(wrapper) = node.downcast_ref::<CubeScanWrappedSqlNode>() {
         return ungrouped_scan(&wrapper.wrapped_plan);
     }
     node.downcast_ref::<CubeScanNode>()
@@ -311,20 +331,27 @@ impl ScanReads {
         }
     }
 
-    /// One entry per time dimension and granularity; a date range joins the
-    /// entry it belongs to.
+    /// One entry per time dimension, granularity and date range; a read
+    /// without a range is one with any.
     fn read_time_dimension(&mut self, time_dimension: V1LoadRequestQueryTimeDimension) {
-        let existing = self.time_dimensions.iter_mut().find(|entry| {
+        let same = |entry: &V1LoadRequestQueryTimeDimension| {
             entry.dimension == time_dimension.dimension
                 && entry.granularity == time_dimension.granularity
-        });
-        match existing {
-            Some(entry) => {
-                if entry.date_range.is_none() {
-                    entry.date_range = time_dimension.date_range;
+        };
+        if time_dimension.date_range.is_none() && self.time_dimensions.iter().any(same) {
+            return;
+        }
+        let without_range = self
+            .time_dimensions
+            .iter_mut()
+            .find(|entry| same(entry) && entry.date_range.is_none());
+        match without_range {
+            Some(entry) => entry.date_range = time_dimension.date_range,
+            None => {
+                if !self.time_dimensions.contains(&time_dimension) {
+                    self.time_dimensions.push(time_dimension);
                 }
             }
-            None => self.time_dimensions.push(time_dimension),
         }
     }
 
@@ -338,8 +365,16 @@ impl ScanReads {
         {
             self.read(member, None, ctx);
         }
+        // A member the query only sorts by is read too
+        for order in request.order.iter().flatten() {
+            if let Some(member) = order.first() {
+                self.read(member, None, ctx);
+            }
+        }
         for time_dimension in request.time_dimensions.iter().flatten() {
-            self.read_time_dimension(time_dimension.clone());
+            let mut time_dimension = time_dimension.clone();
+            time_dimension.date_range = time_dimension.date_range.map(report_date_range);
+            self.read_time_dimension(time_dimension);
         }
         for filter in request.filters.iter().flatten() {
             self.filter(report_filter(filter.clone(), ctx));
@@ -361,6 +396,26 @@ impl ScanReads {
             filters: Some(self.filters),
             ..V1LoadRequestQuery::new()
         }
+    }
+}
+
+/// A date range in the form its bounds were written in, as filter values
+/// are reported.
+fn report_date_range(range: serde_json::Value) -> serde_json::Value {
+    match range {
+        serde_json::Value::Array(bounds) => serde_json::Value::Array(
+            bounds
+                .into_iter()
+                .enumerate()
+                .map(|(i, bound)| match bound {
+                    serde_json::Value::String(value) => {
+                        serde_json::Value::String(report_date_value(&value, i == 1))
+                    }
+                    other => other,
+                })
+                .collect(),
+        ),
+        other => other,
     }
 }
 

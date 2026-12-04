@@ -1,12 +1,8 @@
 //! Conditions over scan members, as the Cube filters that state them.
 
-use super::{
-    super::report::report_date_value,
-    canonical_name,
-    columns::{column_of, ColumnMembers},
-};
+use super::{super::report::report_date_value, canonical_name, columns::ColumnMembers};
 use crate::transport::MetaContext;
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use cubeclient::models::V1LoadRequestQueryFilterItem;
 use datafusion::{
     logical_plan::{Expr, Operator},
@@ -67,16 +63,33 @@ fn scalar_value(value: &ScalarValue) -> Option<String> {
         ScalarValue::UInt64(Some(value)) => value.to_string(),
         ScalarValue::Float32(Some(value)) => value.to_string(),
         ScalarValue::Float64(Some(value)) => value.to_string(),
-        ScalarValue::Date32(Some(days)) => NaiveDate::from_num_days_from_ce_opt(days + 719_163)?
-            .format("%Y-%m-%d")
-            .to_string(),
-        ScalarValue::TimestampNanosecond(Some(nanos), _) => DateTime::from_timestamp_nanos(*nanos)
-            .naive_utc()
-            .format("%Y-%m-%dT%H:%M:%S%.3f")
-            .to_string(),
+        ScalarValue::Date32(Some(days)) => (NaiveDate::from_ymd_opt(1970, 1, 1)?
+            + Duration::try_days((*days).into())?)
+        .format("%Y-%m-%d")
+        .to_string(),
+        ScalarValue::TimestampSecond(Some(seconds), _) => {
+            timestamp(DateTime::from_timestamp(*seconds, 0)?)
+        }
+        ScalarValue::TimestampMillisecond(Some(millis), _) => {
+            timestamp(DateTime::from_timestamp_millis(*millis)?)
+        }
+        ScalarValue::TimestampMicrosecond(Some(micros), _) => {
+            timestamp(DateTime::from_timestamp_micros(*micros)?)
+        }
+        ScalarValue::TimestampNanosecond(Some(nanos), _) => {
+            timestamp(DateTime::from_timestamp_nanos(*nanos))
+        }
         _ => return None,
     };
     Some(value)
+}
+
+/// A timestamp as the filter values of `/v1/load` write it, in UTC.
+fn timestamp(value: DateTime<Utc>) -> String {
+    value
+        .naive_utc()
+        .format("%Y-%m-%dT%H:%M:%S%.3f")
+        .to_string()
 }
 
 /// A condition that a Cube filter on one scan states: a comparison, `IN`,
@@ -103,7 +116,10 @@ fn scan_filter(
     scans: &RefCell<HashSet<usize>>,
 ) -> Option<V1LoadRequestQueryFilterItem> {
     let member = |operand: &Expr| {
-        let member = column_of(operand).and_then(|column| columns.member(column))?;
+        // A truncated time dimension holds values of its own
+        let member = columns
+            .operand(operand, ctx)
+            .filter(|member| member.granularity.is_none())?;
         scans.borrow_mut().insert(member.scan);
         Some(canonical_name(&member.member, ctx))
     };
@@ -198,6 +214,7 @@ fn scan_filter(
         Expr::IsNull(expr) => leaf(member(expr)?, "notSet", vec![]),
         Expr::IsNotNull(expr) => leaf(member(expr)?, "set", vec![]),
         Expr::Like(like) | Expr::ILike(like) if like.escape_char.is_none() => {
+            let case_insensitive = matches!(expr, Expr::ILike(_));
             let pattern = literal_value(&like.pattern)?;
             if pattern.contains('_') {
                 return None;
@@ -210,7 +227,10 @@ fn scan_filter(
                 (Some(inner), _, _) => (["contains", "notContains"], inner),
                 (None, Some(inner), None) => (["endsWith", "notEndsWith"], inner),
                 (None, None, Some(inner)) => (["startsWith", "notStartsWith"], inner),
-                (None, None, None) => (["equals", "notEquals"], pattern.as_str()),
+                // `equals` is case-sensitive
+                (None, None, None) if !case_insensitive => {
+                    (["equals", "notEquals"], pattern.as_str())
+                }
                 _ => return None,
             };
             if value.contains('%') {

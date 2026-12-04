@@ -6,6 +6,7 @@ use crate::{
         engine::df::scan::{CubeScanNode, MemberField},
         rewrite::rules::utils::granularity_str_to_int_order,
     },
+    transport::MetaContext,
     CubeError,
 };
 use datafusion::{
@@ -20,13 +21,17 @@ use std::collections::HashSet;
 pub(super) struct ScanMember {
     pub(super) scan: usize,
     pub(super) member: String,
+    /// The granularity a time dimension column of the scan is truncated to.
+    pub(super) granularity: Option<String>,
 }
 
-/// An output column of a plan, with the scan member it carries as is.
+/// An output column of a plan, with the scan member it carries as is, and
+/// the members its value is computed from.
 pub(super) struct OutputColumn {
     qualifier: Option<String>,
     name: String,
     member: Option<ScanMember>,
+    reads: Vec<ScanMember>,
 }
 
 /// The output columns of a plan, when they line up with its schema; a plan
@@ -42,10 +47,15 @@ pub(super) fn scan_columns(scan: &CubeScanNode, index: usize) -> Vec<OutputColum
         .map(|(field, member)| OutputColumn {
             qualifier: field.qualifier().cloned(),
             name: field.name().clone(),
+            reads: Vec::new(),
             member: match member {
                 MemberField::Member(member) => Some(ScanMember {
                     scan: index,
                     member: member.member.clone(),
+                    granularity: member
+                        .field_name
+                        .strip_prefix(&format!("{}.", member.member))
+                        .map(|granularity| granularity.to_string()),
                 }),
                 MemberField::Literal(_) => None,
             },
@@ -53,11 +63,16 @@ pub(super) fn scan_columns(scan: &CubeScanNode, index: usize) -> Vec<OutputColum
         .collect()
 }
 
-fn output_column(field: &DFField, member: Option<ScanMember>) -> OutputColumn {
+fn output_column(
+    field: &DFField,
+    member: Option<ScanMember>,
+    reads: Vec<ScanMember>,
+) -> OutputColumn {
     OutputColumn {
         qualifier: field.qualifier().cloned(),
         name: field.name().clone(),
         member,
+        reads,
     }
 }
 
@@ -68,6 +83,7 @@ pub(super) fn outputs_of(
     schema: &DFSchema,
     expressions: &[Expr],
     columns: &ColumnMembers,
+    ctx: &MetaContext,
 ) -> Outputs {
     let fields = schema.fields();
     if fields.len() != expressions.len() {
@@ -78,8 +94,12 @@ pub(super) fn outputs_of(
             .iter()
             .zip(expressions.iter())
             .map(|(field, expr)| {
-                let member = column_of(expr).and_then(|column| columns.member(column));
-                output_column(field, member.cloned())
+                let member = columns.operand(expr, ctx).cloned();
+                let reads = match &member {
+                    Some(_) => Vec::new(),
+                    None => columns.reads_of(expr),
+                };
+                output_column(field, member, reads)
             })
             .collect(),
     )
@@ -95,7 +115,7 @@ pub(super) fn extend_outputs(input: Outputs, schema: &DFSchema) -> Outputs {
     }
     let extra = fields[input.len()..]
         .iter()
-        .map(|field| output_column(field, None));
+        .map(|field| output_column(field, None, Vec::new()));
     Some(input.into_iter().chain(extra).collect())
 }
 
@@ -104,47 +124,113 @@ pub(super) fn join_outputs(left: Outputs, right: Outputs, schema: &DFSchema) -> 
     (columns.len() == schema.fields().len()).then_some(columns)
 }
 
-/// Resolves the columns of expressions to the scan members they carry.
-/// Columns of a select's joined plans and subqueries are theirs.
-pub(super) struct ColumnMembers<'a> {
-    outputs: &'a [OutputColumn],
+/// Resolves the columns of expressions to the scan members they carry: those
+/// of the plan read from, and of a select's joined plans. Columns of a
+/// select's subqueries are theirs.
+pub(super) struct ColumnMembers {
+    outputs: Outputs,
+    joined_outputs: Vec<OutputColumn>,
     subqueries: HashSet<String>,
     joined: HashSet<String>,
 }
 
-impl<'a> ColumnMembers<'a> {
+impl ColumnMembers {
+    /// The columns of the one plan an engine node reads.
+    pub(super) fn over(outputs: Outputs) -> Self {
+        Self::new(outputs, Vec::new(), HashSet::new(), HashSet::new())
+    }
+
     pub(super) fn new(
-        outputs: &'a Outputs,
+        outputs: Outputs,
+        joined_outputs: Vec<OutputColumn>,
         subqueries: HashSet<String>,
         joined: HashSet<String>,
     ) -> Self {
         Self {
-            outputs: outputs.as_deref().unwrap_or_default(),
+            outputs,
+            joined_outputs,
             subqueries,
             joined,
         }
     }
 
-    pub(super) fn member(&self, column: &Column) -> Option<&'a ScanMember> {
-        if self.subqueries.contains(&column.flat_name())
-            || column
-                .relation
-                .as_ref()
-                .is_some_and(|relation| self.joined.contains(relation))
-        {
+    /// The columns read from, given back to pass on.
+    pub(super) fn into_outputs(self) -> Outputs {
+        self.outputs
+    }
+
+    /// The member an operand carries: its column, through casts, or the
+    /// aggregate of a measure, which reads as the measure. The aggregate of a
+    /// dimension is a value of its own.
+    pub(super) fn operand(&self, expr: &Expr, ctx: &MetaContext) -> Option<&ScanMember> {
+        match expr {
+            Expr::Column(column) => self.member(column),
+            Expr::Cast { expr, .. } | Expr::TryCast { expr, .. } | Expr::Alias(expr, _) => {
+                self.operand(expr, ctx)
+            }
+            Expr::AggregateFunction { args, .. } | Expr::AggregateUDF { args, .. } => {
+                match &args[..] {
+                    [Expr::Column(column)] => self
+                        .member(column)
+                        .filter(|member| ctx.find_measure_with_name(&member.member).is_some()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn member(&self, column: &Column) -> Option<&ScanMember> {
+        self.output(column)?.member.as_ref()
+    }
+
+    /// The members an expression's value is computed from: the members its
+    /// columns carry, and those the columns it reads are computed from.
+    pub(super) fn reads_of(&self, expr: &Expr) -> Vec<ScanMember> {
+        struct Visitor<'v> {
+            columns: &'v ColumnMembers,
+            reads: Vec<ScanMember>,
+        }
+
+        impl ExpressionVisitor for Visitor<'_> {
+            fn pre_visit(mut self, expr: &Expr) -> datafusion::error::Result<Recursion<Self>> {
+                if let Expr::Column(column) = expr {
+                    if let Some(output) = self.columns.output(column) {
+                        self.reads.extend(output.member.iter().cloned());
+                        self.reads.extend(output.reads.iter().cloned());
+                    }
+                }
+                Ok(Recursion::Continue(self))
+            }
+        }
+
+        expr.accept(Visitor {
+            columns: self,
+            reads: Vec::new(),
+        })
+        .map_or_else(|_| Vec::new(), |visitor| visitor.reads)
+    }
+
+    fn output(&self, column: &Column) -> Option<&OutputColumn> {
+        if self.subqueries.contains(&column.flat_name()) {
             return None;
         }
-        self.outputs
-            .iter()
-            .find(|output| {
-                output.name == column.name
-                    && column
-                        .relation
-                        .as_ref()
-                        .map_or(true, |relation| Some(relation) == output.qualifier.as_ref())
-            })?
-            .member
+        let joined = column
+            .relation
             .as_ref()
+            .is_some_and(|relation| self.joined.contains(relation));
+        let outputs = if joined {
+            &self.joined_outputs[..]
+        } else {
+            self.outputs.as_deref().unwrap_or_default()
+        };
+        outputs.iter().find(|output| {
+            output.name == column.name
+                && column
+                    .relation
+                    .as_ref()
+                    .map_or(true, |relation| Some(relation) == output.qualifier.as_ref())
+        })
     }
 }
 
@@ -154,12 +240,12 @@ pub(super) fn members_of(
     expr: &Expr,
     columns: &ColumnMembers,
 ) -> Result<Vec<(ScanMember, Option<String>)>, CubeError> {
-    struct Visitor<'v, 'a> {
-        columns: &'v ColumnMembers<'a>,
+    struct Visitor<'v> {
+        columns: &'v ColumnMembers,
         members: Vec<(ScanMember, Option<String>)>,
     }
 
-    impl ExpressionVisitor for Visitor<'_, '_> {
+    impl ExpressionVisitor for Visitor<'_> {
         fn pre_visit(mut self, expr: &Expr) -> datafusion::error::Result<Recursion<Self>> {
             if let Some((column, granularity)) = date_trunc(expr) {
                 if let Some(member) = self.columns.member(column) {
@@ -169,7 +255,8 @@ pub(super) fn members_of(
             }
             if let Expr::Column(column) = expr {
                 if let Some(member) = self.columns.member(column) {
-                    self.members.push((member.clone(), None));
+                    self.members
+                        .push((member.clone(), member.granularity.clone()));
                 }
             }
             Ok(Recursion::Continue(self))
@@ -201,20 +288,4 @@ fn date_trunc(expr: &Expr) -> Option<(&Column, String)> {
     let granularity = granularity.to_ascii_lowercase();
     granularity_str_to_int_order(&granularity, Some(false))?;
     Some((column, granularity))
-}
-
-/// The column an operand stands on, through casts and the aggregate a measure
-/// is read with.
-pub(super) fn column_of(expr: &Expr) -> Option<&Column> {
-    match expr {
-        Expr::Column(column) => Some(column),
-        Expr::Cast { expr, .. } | Expr::TryCast { expr, .. } | Expr::Alias(expr, _) => {
-            column_of(expr)
-        }
-        Expr::AggregateFunction { args, .. } | Expr::AggregateUDF { args, .. } => match &args[..] {
-            [arg] => column_of(arg),
-            _ => None,
-        },
-        _ => None,
-    }
 }
