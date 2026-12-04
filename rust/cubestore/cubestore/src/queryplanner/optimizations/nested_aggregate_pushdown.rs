@@ -354,10 +354,45 @@ fn try_push_nested_aggregate(
         values,
         values_schema,
     )?;
+    let new_outer = narrow_decimals(Arc::new(new_outer), &outer_final.schema())?;
     if !same_fields(&new_outer.schema(), &outer_final.schema()) {
         return Ok(None);
     }
-    Ok(Some(Arc::new(new_outer)))
+    Ok(Some(new_outer))
+}
+
+// A decimal SUM over the partial SUM widens the precision a second time. The values are the
+// original outer sums, so they fit the precision the original plan declared.
+fn narrow_decimals(
+    p: Arc<dyn ExecutionPlan>,
+    expected: &Schema,
+) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
+    let schema = p.schema();
+    if schema.fields().len() != expected.fields().len() {
+        return Ok(p);
+    }
+    let mut changed = false;
+    let mut exprs = Vec::with_capacity(schema.fields().len());
+    for (i, (actual, wanted)) in schema
+        .fields()
+        .iter()
+        .zip(expected.fields().iter())
+        .enumerate()
+    {
+        let column: Arc<dyn PhysicalExpr> = Arc::new(Column::new(actual.name(), i));
+        let expr = match (actual.data_type(), wanted.data_type()) {
+            (DataType::Decimal128(p, s), DataType::Decimal128(wp, ws)) if s == ws && wp < p => {
+                changed = true;
+                Arc::new(CastExpr::new(column, wanted.data_type().clone(), None))
+            }
+            _ => column,
+        };
+        exprs.push((expr, actual.name().clone()));
+    }
+    if !changed {
+        return Ok(p);
+    }
+    Ok(Arc::new(ProjectionExec::try_new(exprs, p)?))
 }
 
 fn final_aggregate(p: &Arc<dyn ExecutionPlan>) -> Option<&AggregateExec> {
@@ -556,7 +591,12 @@ fn partition_bounds(snapshot: &IndexSnapshot, key_len: usize) -> Option<Vec<Row>
         .filter(|p| p.partition.get_row().has_main_table_file() || !p.chunks.is_empty())
         .map(|p| p.partition.get_row())
         .collect();
-    if partitions.iter().any(|p| p.multi_partition_id().is_some()) {
+    let full_bound = |b: &Option<Row>| b.as_ref().map_or(true, |b| b.len() >= sort_key_size);
+    if partitions.iter().any(|p| {
+        p.multi_partition_id().is_some()
+            || !full_bound(p.get_min_val())
+            || !full_bound(p.get_max_val())
+    }) {
         return None;
     }
     partitions.sort_by(|l, r| {
@@ -577,9 +617,6 @@ fn partition_bounds(snapshot: &IndexSnapshot, key_len: usize) -> Option<Vec<Row>
     let mut bounds = Vec::new();
     for p in partitions {
         for bound in [p.get_min_val(), p.get_max_val()].into_iter().flatten() {
-            if bound.len() < key_len {
-                return None;
-            }
             bounds.push(Row::new(bound.values()[..key_len].to_vec()));
         }
     }
@@ -592,7 +629,7 @@ fn partition_bounds(snapshot: &IndexSnapshot, key_len: usize) -> Option<Vec<Row>
 #[derive(Debug)]
 pub struct PartitionBoundaryExpr {
     keys: Vec<Arc<dyn PhysicalExpr>>,
-    sort_fields: Vec<SortField>,
+    converter: Arc<RowConverter>,
     bounds: Arc<HashSet<Box<[u8]>>>,
 }
 
@@ -623,19 +660,17 @@ impl PartitionBoundaryExpr {
                 }
             }
         }
-        let sort_fields = types.into_iter().map(SortField::new).collect::<Vec<_>>();
-        let converter = RowConverter::new(sort_fields.clone())?;
+        let converter = RowConverter::new(types.into_iter().map(SortField::new).collect())?;
         let rows = converter.convert_columns(&bound_arrays)?;
         Ok(Some(Self {
             keys,
-            sort_fields,
+            converter: Arc::new(converter),
             bounds: Arc::new(rows.iter().map(|r| r.as_ref().into()).collect()),
         }))
     }
 
     fn is_boundary(&self, keys: &[ArrayRef]) -> Result<BooleanArray, DataFusionError> {
-        let converter = RowConverter::new(self.sort_fields.clone())?;
-        let rows = converter.convert_columns(keys)?;
+        let rows = self.converter.convert_columns(keys)?;
         Ok(rows
             .iter()
             .map(|r| Some(self.bounds.contains(r.as_ref())))
@@ -703,7 +738,7 @@ impl PhysicalExpr for PartitionBoundaryExpr {
     ) -> Result<Arc<dyn PhysicalExpr>, DataFusionError> {
         Ok(Arc::new(PartitionBoundaryExpr {
             keys: children,
-            sort_fields: self.sort_fields.clone(),
+            converter: self.converter.clone(),
             bounds: self.bounds.clone(),
         }))
     }

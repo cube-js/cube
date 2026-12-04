@@ -55,6 +55,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "nested_aggregate_pushdown_aggregate_index",
             nested_aggregate_pushdown_aggregate_index,
         ),
+        t(
+            "nested_aggregate_pushdown_decimal",
+            nested_aggregate_pushdown_decimal,
+        ),
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
@@ -14356,4 +14360,51 @@ async fn nested_aggregate_pushdown_aggregate_index(
         pp_phys_plan(plans.worker.as_ref())
     );
     check_nested_agg_queries(service.as_ref(), vec![(query, expected)], true).await
+}
+
+async fn nested_aggregate_pushdown_decimal(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.d (a int, b text, c int, d decimal(10, 2))")
+        .await?;
+    let rows = nested_agg_rows(5, 400, 3);
+    for chunk in rows.chunks(50) {
+        let values = chunk
+            .iter()
+            .map(|r| {
+                let d = r.v.map_or("NULL".to_string(), |v| {
+                    format!(
+                        "{}{}.{:02}",
+                        if v < 0 { "-" } else { "" },
+                        v.abs() / 100,
+                        v.abs() % 100
+                    )
+                });
+                format!(
+                    "({}, {}, {}, {})",
+                    sql_int(r.a),
+                    sql_text(&r.b),
+                    sql_int(r.c),
+                    d
+                )
+            })
+            .join(", ");
+        service
+            .exec_query(&format!("INSERT INTO s.d (a, b, c, d) VALUES {}", values))
+            .await?;
+    }
+    wait_for_repartition(service.as_ref()).await?;
+
+    let mut queries = Vec::new();
+    for query in [
+        "SELECT a, sum(s) FROM (SELECT a, b, c, sum(d) s FROM s.d GROUP BY 1, 2, 3) x GROUP BY 1",
+        "SELECT a, b, sum(m), max(s) FROM \
+         (SELECT a, b, c, max(d) m, sum(d) s FROM s.d GROUP BY 1, 2, 3) x GROUP BY 1, 2",
+    ] {
+        let expected = service
+            .exec_query(&without_nested_agg_pushdown(query))
+            .await?;
+        queries.push((query.to_string(), to_rows(&expected)));
+    }
+    check_nested_agg_queries(service.as_ref(), queries, true).await
 }

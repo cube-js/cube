@@ -243,6 +243,8 @@ crate::di_service!(ClusterImpl, [Cluster]);
 pub struct PlanningFlags {
     pub group_by_limit_factor: usize,
     pub topk_strategy: TopKAggregateStrategy,
+    // A receiver that predates this field plans without the pushdown and returns rows the sender
+    // can't combine, so the sender may set it only once every node knows it.
     #[serde(default)]
     pub nested_aggregate_pushdown: bool,
 }
