@@ -7,7 +7,9 @@ Deleting a workbook or unpublishing a dashboard moves it to the **Trash**. From
 there, you can restore it with its reports, versions, sharing, schedules, and
 alerts, or delete it permanently. Nothing empties the Trash on its own.
 
-Folders and explorations don't go to the Trash: deleting them is permanent.
+Folders and explorations don't go to the Trash: deleting them is permanent. So
+is deleting in [Creator Mode](#creator-mode), and through the [API](#api) unless
+you ask for the Trash.
 
 ## Moving to the Trash
 
@@ -127,6 +129,10 @@ ask it to move them to the Trash:
 - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`][ref-bulk-delete]
   takes `"trash": true` in the request body. Reports and folders are deleted
   permanently either way.
+
+`DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`
+unpublishes a dashboard permanently, with its schedules and alerts. It has no
+`trash` option.
 
 Embedded sessions always delete permanently. Workbook and dashboard listings
 leave out the items in the Trash, and `trashedAt` and `trashedById` say when and
