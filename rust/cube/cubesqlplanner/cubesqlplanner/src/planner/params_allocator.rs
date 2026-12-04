@@ -37,17 +37,6 @@ enum PlaceholderShape {
     Numbered(String),
 }
 
-/// Lexical rules that differ between dialects, told apart by the placeholder.
-#[derive(Clone, Copy, PartialEq)]
-enum Lexis {
-    /// `$1`: Postgres and what derives from it.
-    Postgres,
-    /// `@_1`: MSSQL.
-    Mssql,
-    /// `?` and the rest: one placeholder for dialects with different rules.
-    Mixed,
-}
-
 impl PlaceholderShape {
     /// `placeholder` is what the dialect renders some param as.
     fn of(placeholder: &str) -> Option<Self> {
@@ -66,14 +55,6 @@ impl PlaceholderShape {
         }
     }
 
-    fn lexis(&self) -> Lexis {
-        match self {
-            Self::Numbered(prefix) if prefix == "$" => Lexis::Postgres,
-            Self::Numbered(prefix) if prefix.starts_with('@') => Lexis::Mssql,
-            _ => Lexis::Mixed,
-        }
-    }
-
     /// Cheap check that spares most queries the scan.
     fn may_occur_in(&self, text: &str) -> bool {
         match self {
@@ -86,10 +67,9 @@ impl PlaceholderShape {
     }
 
     /// Counts placeholders outside string literals, quoted identifiers and
-    /// comments. Stops at the first construct that dialects read differently:
-    /// a missed placeholder is better than failing a query that is fine.
+    /// comments. Stops at the first construct that dialects read differently
+    /// (`#`, `//`, `\'`): a missed placeholder beats failing a query that is fine.
     fn count_in(&self, sql: &str) -> usize {
-        let lexis = self.lexis();
         let bytes = sql.as_bytes();
         let mut count = 0;
         let mut i = 0;
@@ -99,24 +79,17 @@ impl PlaceholderShape {
             let skipped = match bytes[i] {
                 // A triple-quoted string in BigQuery, a quote inside a string
                 // in the others
-                quote @ (b'\'' | b'"')
-                    if lexis == Lexis::Mixed && rest.starts_with(&[quote; 3]) =>
-                {
-                    None
-                }
-                quote @ (b'\'' | b'"' | b'`') => quoted_len(rest, quote, lexis),
-                b'[' if lexis == Lexis::Mssql => bracketed_len(rest),
+                quote @ (b'\'' | b'"') if rest.starts_with(&[quote; 3]) => None,
+                quote @ (b'\'' | b'"' | b'`') => quoted_len(rest, quote),
                 b'-' if rest.starts_with(b"--") => Some(line_len(rest)),
-                b'/' if rest.starts_with(b"/*") => block_comment_len(rest, lexis),
-                b'/' if lexis == Lexis::Mixed && rest.starts_with(b"//") => Some(line_len(rest)),
-                b'#' if lexis == Lexis::Mixed && !after_identifier => Some(line_len(rest)),
+                b'/' if rest.starts_with(b"/*") => block_comment_len(rest),
+                // Comments in some dialects, operators or a part of a name in others
+                b'/' if rest.starts_with(b"//") => None,
+                b'#' => None,
                 b'$' if !after_identifier && annotated_marker_len(rest).is_some() => {
                     annotated_marker_len(rest)
                 }
-                b'$' if !after_identifier
-                    && lexis != Lexis::Mssql
-                    && dollar_quote_tag(rest).is_some() =>
-                {
+                b'$' if !after_identifier && dollar_quote_tag(rest).is_some() => {
                     dollar_quoted_len(rest)
                 }
                 _ => {
@@ -147,13 +120,13 @@ impl PlaceholderShape {
 }
 
 /// Length of the quoted run `rest` opens with. `None` when it has no end, or
-/// when a `\` before the quote may or may not escape it: MSSQL never escapes
-/// with it, the others depend on the dialect, the literal prefix and settings.
-fn quoted_len(rest: &[u8], quote: u8, lexis: Lexis) -> Option<usize> {
+/// when a `\` stands before the quote: whether it escapes the quote depends on
+/// the dialect, the literal prefix and settings.
+fn quoted_len(rest: &[u8], quote: u8) -> Option<usize> {
     let mut i = 1;
     while i < rest.len() {
         match rest[i] {
-            b'\\' if lexis != Lexis::Mssql => match rest.get(i + 1) {
+            b'\\' => match rest.get(i + 1) {
                 Some(next) if *next == quote => return None,
                 Some(b'\\') => i += 2,
                 _ => i += 1,
@@ -165,46 +138,17 @@ fn quoted_len(rest: &[u8], quote: u8, lexis: Lexis) -> Option<usize> {
     None
 }
 
-/// Length of the MSSQL `[identifier]` that `rest` opens with, `]]` is a `]`.
-fn bracketed_len(rest: &[u8]) -> Option<usize> {
-    let mut i = 1;
-    while i < rest.len() {
-        match rest[i] {
-            b']' if rest.get(i + 1) == Some(&b']') => i += 2,
-            b']' => return Some(i + 1),
-            _ => i += 1,
-        }
-    }
-    None
-}
-
 fn line_len(rest: &[u8]) -> usize {
     rest.iter().position(|b| *b == b'\n').unwrap_or(rest.len())
 }
 
-/// Length of the block comment `rest` opens with. Postgres and MSSQL nest
-/// them; whether `/*` inside one opens another is unknown for the rest.
-fn block_comment_len(rest: &[u8], lexis: Lexis) -> Option<usize> {
-    let mut depth = 1;
-    let mut i = 2;
-    while i < rest.len() {
-        if rest[i..].starts_with(b"*/") {
-            depth -= 1;
-            i += 2;
-            if depth == 0 {
-                return Some(i);
-            }
-        } else if rest[i..].starts_with(b"/*") {
-            if lexis == Lexis::Mixed {
-                return None;
-            }
-            depth += 1;
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    None
+/// Length of the block comment `rest` opens with. `None` when it has no end
+/// or holds a `/*`: only some dialects nest block comments.
+fn block_comment_len(rest: &[u8]) -> Option<usize> {
+    let body = &rest[2..];
+    let close = body.windows(2).position(|window| window == b"*/")?;
+    let nested = body[..close].windows(2).any(|window| window == b"/*");
+    (!nested).then_some(close + 4)
 }
 
 /// Length of the `$N$` marker `rest` opens with. It is cubesql's own, left
@@ -830,8 +774,6 @@ mod tests {
         // The same either way: an escaped backslash or two of them
         assert_eq!(count("?", r"'a\\' ? 'b'"), 1);
         assert_eq!(count("$1", r"$1 || '\'"), 1);
-        // MSSQL never escapes with a backslash
-        assert_eq!(count("@_1", r"'C:\' + @_1 + 'D:\'"), 1);
         assert_eq!(count("@_1", r"'C:\' + '@_1'"), 0);
     }
 
@@ -848,21 +790,17 @@ mod tests {
         ] {
             assert_eq!(count("?", sql), 0, "{}", sql);
         }
-        // `#` is a part of the name in Oracle
-        assert_eq!(count("?", "SELECT emp# + ?"), 1);
-        // Not comments in Postgres
-        assert_eq!(count("$1", "SELECT a # $1, b #> $2"), 2);
-        assert_eq!(count("$1", "/* outer /* inner */ uses $1 here */ $2"), 1);
-        assert_eq!(count("$1", "SELECT ''''"), 0);
+        // An operator in Postgres, a part of the name in Oracle
+        assert_eq!(count("$1", "SELECT $1, a #> '{$2}', $3"), 1);
+        assert_eq!(count("?", "SELECT emp#, '?'"), 0);
+        assert_eq!(count("$1", "/* outer /* inner */ uses $1 here */"), 0);
+        assert_eq!(count("$1", "/* why $1 */ SELECT ''''"), 0);
     }
 
     #[test]
-    fn mssql_brackets_quote_an_identifier() {
-        assert_eq!(
-            count("@_1", "SELECT [col @_1], [O'Brien], [a]]@_2], @_3"),
-            1
-        );
-        assert_eq!(count("@_1", "SELECT @x, a@_1, '@_1'"), 0);
+    fn numbered_placeholder_is_not_a_part_of_a_name() {
+        assert_eq!(count("@_1", "SELECT @x, a@_1, '@_1', @_2"), 1);
+        assert_eq!(count(":b0", "SELECT a::bigint, :b1"), 1);
     }
 
     #[test]
