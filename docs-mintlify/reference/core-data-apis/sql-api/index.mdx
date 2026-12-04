@@ -10,9 +10,8 @@ protocol][postgres-protocol] to a wide range of [data visualization tools][ref-d
 In general, if an application connects to [PostgreSQL][link-postgres] database,
 it can connect to Cube as well.
 
-To a client, Cube looks like a Postgres-compatible database: it speaks the
-Postgres protocol, accepts queries in the [Postgres dialect][ref-sql-dialect],
-and exposes cubes and views as tables via `information_schema` and `pg_catalog`.
+Cube accepts queries in the [Postgres dialect][ref-sql-dialect] and exposes
+cubes and views as tables via `information_schema` and `pg_catalog`.
 
 See [SQL API reference][ref-ref-sql-api] for the list of supported SQL commands,
 functions, and operators. Also, check [query format][ref-sql-query-format] for
