@@ -91,9 +91,7 @@ impl CubeQueryPlanner {
             group_by_limit_per_partition,
         }
     }
-}
 
-impl CubeQueryPlanner {
     pub fn planning_flags(&self) -> PlanningFlags {
         self.planning_flags
     }
