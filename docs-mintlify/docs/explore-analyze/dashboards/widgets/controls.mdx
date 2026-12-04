@@ -136,8 +136,8 @@ Where the default comes from is set by the **Default value** dropdown in the fil
 | **Max value by measure**, **Min value by measure** | The value of the filter's dimension with the highest or lowest value of a measure you pick, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
 </Frame>
 
 Static defaults are configured by interacting with the filter in the dashboard builder — the value you select is saved on the widget and applied to every viewer when the dashboard loads.
@@ -243,6 +243,11 @@ When the next values fail to load, the ones already listed stay, and the bottom 
 
 When the query behind a filter's value list fails, a warning sign appears inside the filter, left of its value. Hover it, or open the filter, to read *Couldn't load this filter's values:* followed by the reason; the open list shows that message instead of values. This applies whether the list failed when the dashboard opened or during a refresh, on a published dashboard and in the dashboard builder alike, and the sign goes away once the list loads. A dashboard refresh — with **Refresh** on the dashboard's [freshness][ref-data-freshness] leaf or by [live refresh][ref-auto-refresh] — in which only filter value lists failed reads **Couldn't load filter values** and points to the filter marked with the warning; when a chart's query fails too, it reads **Failed to refresh dashboard**.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-light.png" alt="Filter with a warning sign left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-dark.png" alt="Filter with a warning sign left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
+</Frame>
+
 ### Faceted filters
 
 When a dashboard carries more than one filter, you can mark one as **faceted**. A faceted filter scopes its value list to what its siblings are set to — selecting a value in one filter narrows the options shown in the faceted one, so viewers only see combinations that exist in the data. A sibling on the same semantic view narrows it directly; one on another semantic view narrows it once you [match it to a dimension of this one](#sources-on-another-semantic-view).
@@ -257,8 +262,8 @@ A faceted filter can take as a source any sibling, on its own semantic view or a
 To pick which siblings a filter listens to, turn the **Facet** switch on in its edit sidebar: the source picker appears with it, reading **All**. The picker lists every other filter on the dashboard and greys out the ones it cannot use — a sibling whose condition cannot be used for faceting — with a tooltip saying so. A filter on another semantic view is selectable, and picking one adds a row under the picker for [matching it to a dimension of this filter's view](#sources-on-another-semantic-view). Left at **All**, the filter listens to every sibling on its own semantic view that the picker leaves selectable; picking entries narrows it to those. A filter you picked that later stops qualifying stays in the list with a warning icon rather than disappearing from it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-dark.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-dark.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
 </Frame>
 
 **Cancel** leaves the filter on the sources it was last saved with — it discards every unsaved edit in the sidebar, not only the source list — while turning **Facet** back off clears the entries you picked, and the dimensions you matched them to, so switching it on again starts from **All**.
@@ -358,13 +363,13 @@ SQL expression, which a filter cannot change* instead of an input.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-light.png"
-    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields, next to a date range filter on the dashboard"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-light.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-dark.png"
-    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields, next to a date range filter on the dashboard"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-dark.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
   />
 </Frame>
 
@@ -522,8 +527,14 @@ A field switcher works on one member kind at a time — set **Field type** to ei
 | Setting | What it does |
 |---|---|
 | **Field type** | Whether this control swaps a dimension or a measure. Switching the type resets the settings below it, since the two draw from different pools. |
+| **Semantic view** | The semantic view the replaced member and its alternatives come from. |
 | **Dimension to replace** / **Measure to replace** | The member the charts are currently built on — the one this control stands in for. |
 | **Alternatives** | The members viewers may switch to. The replaced member is always offered as well, so a viewer can get back to the original view. |
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-light.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-dark.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
+</Frame>
 
 Alternatives come from the control's own semantic view, and must be the same kind as the replaced member — a dimension switcher offers dimensions, a measure switcher offers measures.
 
@@ -613,8 +624,8 @@ Each control on a preset's tab carries a dropdown saying what that preset does t
 | **Keep as-is** | The child is left alone — it keeps whatever value the viewer already had. Use this deliberately when a preset shouldn't have an opinion about a particular child. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-light.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-dark.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-v2-light.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/parent-children-v2-dark.png" alt="Configure parent sidebar for the Region parent control on its West preset tab, with State set to four states, Created at set to Quarter, and the Status row's dropdown open on Set to, Clear, Reset to default and Keep as-is" />
 </Frame>
 
 A control you haven't touched on a tab still reads as one of these: the **first** tab starts every control on **Reset to default**, and every later tab starts them on **Keep as-is**, so a new preset changes only what you actually set. A control [another parent already drives](#several-parents-on-one-control) starts on **Keep as-is** on every tab, the first included. The first tab's displayed defaults become real mappings when you save — see [what a save writes](#mapping-status-on-child-controls).
@@ -634,8 +645,8 @@ When parents share a control, picking a preset in one changes the control's valu
 Once a dashboard has at least one parent control, every filter, time granularity switcher and [field switcher](#field-switcher) on it shows a small indicator reporting how it's driven. Hovering it names every parent that drives the control, in one line: *Driven by Region presets, Time presets.* A parent that drives the control on only some of its presets has the count after its name: *Driven by Region presets, Time presets (1 of 2 presets).*
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-light.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-dark.png" alt="Status, State and Created at controls under a Region parent control, with the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-v2-light.png" alt="Status, State and Created at controls under a Region parent control, each with its mapping icon, and the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/mapping-status-v2-dark.png" alt="Status, State and Created at controls under a Region parent control, each with its mapping icon, and the not driven, fully driven and partly driven indicators, and the tooltip Driven by Region (2 of 3 presets)" />
 </Frame>
 
 | Status | Meaning |
@@ -660,8 +671,8 @@ Once a dashboard has a parent control, every filter, time granularity switcher a
 - **Configure** *parent name* opens that parent's settings. It closes the control's settings without saving them, so any change you made there, such as a new title, is discarded.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-light.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-dark.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-v2-light.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons, followed by Applies to charts listing Orders over time, Orders by state and Orders by status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/driven-by-parent-v2-dark.png" alt="Configure filter sidebar for the State filter with the Driven by parent section listing Region, with its unmap and configure buttons, followed by Applies to charts listing Orders over time, Orders by state and Orders by status" />
 </Frame>
 
 Unmapping the last parent that drives a control also stores **Keep as-is** for it in every parent on the dashboard, so no parent's next save starts driving it again.
@@ -735,8 +746,8 @@ Its menu lists **Reset to published defaults**, then one **Add to** *parent name
 - **Add to new Parent control** first saves them as a preset of a new parent control, described below.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-light.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-v2-light.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-v2-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
 </Frame>
 
 A parent is left out of the menu when one of its presets already matches the values the controls hold — every control it sets holds that value, and every other control holds its published value — so a new preset would repeat it, as after picking that preset in the builder, which [saves its children's values](#default-option). **Add to new Parent control** is always listed. Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
@@ -829,8 +840,8 @@ In the [dashboard builder][ref-workbooks], open the **Controls** menu in the too
 The sidebar lists the three types viewers can add — **Filter**, **Time granularity** and **Field switcher** — all unchecked. Check a type to allow it. A fields dropdown appears under it, listing every field the type can take — every dimension for a filter, every time dimension for a time granularity switcher, and every dimension and measure for a field switcher — grouped by semantic view, with an **All fields** option at the top. Every field starts checked, and the dropdown reads *All fields*; uncheck the fields viewers shouldn't get, and it names the fields left checked instead. **Save** stores the selection in the dashboard draft, and viewers get it once you [publish][ref-publishing]; **Cancel** closes the sidebar without changing anything.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-light.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-dark.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-v2-light.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-v2-dark.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
 </Frame>
 
 <Info>
@@ -1028,6 +1039,13 @@ Adding a chart built on a different semantic view is the case where this needs a
 
 A filter, time granularity switcher or field switcher shows a mapping icon in its header, after its title. Hover the icon, or move keyboard focus onto it, and after a moment every chart the control applies to is outlined; move away and the outlines go. Its tooltip counts those charts: *Applies to 2 of 3 charts.*, *Applies to all charts.* or, with the icon crossed out, *Applies to no charts.* It reads the same relationship each chart's [Controls mapping](#controls-mapping) sets, from the control's side, so a chart the icon outlines is a chart whose controls icon counts the control.
 
+{/* TODO: video — which charts a control applies to (GTM-344) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-applies-to-charts-light.png" alt="Published dashboard with the State filter's mapping icon hovered and its tooltip, Applies to 2 of 3 charts., with the Orders over time and Orders by state charts outlined and Orders by status not" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-applies-to-charts-dark.png" alt="Published dashboard with the State filter's mapping icon hovered and its tooltip, Applies to 2 of 3 charts., with the Orders over time and Orders by state charts outlined and Orders by status not" />
+</Frame>
+
 A control applies to a chart when it changes what that chart shows:
 
 - A [filter](#filter) applies to every chart it's mapped to and not turned off for. A filter that [fills a parameter](#parameter-filters) applies to every chart whose SQL uses the parameter.
@@ -1042,6 +1060,11 @@ On a published dashboard, the icon appears while you hover the control or focus 
 #### Applies to charts {#applies-to-charts}
 
 The settings of a filter, including one that fills a parameter, a time granularity switcher or a field switcher have an **Applies to charts** section, right below [**Driven by parent**](#driven-by-parent) where the control has it. It lists every chart on the dashboard the control applies to, whichever tab the chart is on: a chart on another tab reads as its name and the tab's, as in *Orders by city · Cities*. It reads **None** when the control applies to no chart, and doesn't appear while the dashboard has no charts. Each chart's row has two buttons:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/applies-to-charts-light.png" alt="Configure filter sidebar for the State filter with Driven by parent listing Region and, below it, Applies to charts listing Orders over time and Orders by state · States, each with its unmap and Controls mapping buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/applies-to-charts-dark.png" alt="Configure filter sidebar for the State filter with Driven by parent listing Region and, below it, Applies to charts listing Orders over time and Orders by state · States, each with its unmap and Controls mapping buttons" />
+</Frame>
 
 - **Unmap from** *chart name* turns the control off for that chart, wherever the chart sits on the dashboard, as turning it off in the chart's [Controls mapping](#controls-mapping) does. The row goes at once, but nothing is stored until you **Save** the control's settings, and **Cancel** discards the unmap.
 - **Controls mapping:** *chart name* opens that chart's Controls mapping. It closes the control's settings without saving them, so any change you made there, such as a new title, is discarded.
@@ -1117,13 +1140,13 @@ A chart built on an [advanced semantic query][ref-advanced-queries] takes filter
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-light.png"
-    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically and the chart showing only the selected statuses"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-v2-light.png"
+    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically to the Status dimension and the chart showing only the selected statuses"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-dark.png"
-    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically and the chart showing only the selected statuses"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-advanced-query-v2-dark.png"
+    alt="Controls mapping for a chart on an advanced query, with the Status filter mapped automatically to the Status dimension and the chart showing only the selected statuses"
   />
 </Frame>
 
