@@ -7,6 +7,18 @@ The SQL API is able to execute [regular queries][ref-regular-queries], [queries 
 post-processing][ref-queries-wpp] and [queries with pushdown][ref-queries-wpd]. This page
 explains their format and details if they are handled differently by the SQL API.
 
+## SQL dialect
+
+Queries to the SQL API are written in the Postgres dialect, regardless of the
+[data source][ref-data-sources] behind your data model. Use Postgres syntax:
+double quotes for identifiers, single quotes for string literals, `::` or
+`CAST` for type casts, and the functions and operators listed in the
+[SQL API reference][ref-ref-sql-api].
+
+Don't use the syntax or functions specific to your data source, e.g., backtick
+identifiers or `SAFE_CAST` from BigQuery. Cube translates each query to the SQL
+dialect of the data source before running it.
+
 ## Data model mapping
 
 In the SQL API, each cube or view from the [data model][ref-data-model-concepts]
@@ -463,6 +475,7 @@ If a query of yours has that shape, you can:
 [ref-queries-wpp]: /reference/core-data-apis/queries#query-with-post-processing
 [ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown
 [ref-data-model-concepts]: /docs/data-modeling/overview
+[ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-measure-types]: /reference/data-modeling/measures#type
 [ref-query-default-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-db-query-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
