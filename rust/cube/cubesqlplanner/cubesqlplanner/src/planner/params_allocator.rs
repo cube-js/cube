@@ -29,11 +29,23 @@ pub fn protect_identifier(identifier: String) -> String {
 
 /// What the dialect renders a param as, to find placeholders the allocator did
 /// not render.
+#[derive(Debug, PartialEq)]
 enum PlaceholderShape {
     /// The same token for every param, e.g. `?`.
     Positional(String),
     /// A prefix followed by the param number, e.g. `$1`, `@_1` or `:b0`.
     Numbered(String),
+}
+
+/// Lexical rules that differ between dialects, told apart by the placeholder.
+#[derive(Clone, Copy, PartialEq)]
+enum Lexis {
+    /// `$1`: Postgres and what derives from it.
+    Postgres,
+    /// `@_1`: MSSQL.
+    Mssql,
+    /// `?` and the rest: one placeholder for dialects with different rules.
+    Mixed,
 }
 
 impl PlaceholderShape {
@@ -54,101 +66,172 @@ impl PlaceholderShape {
         }
     }
 
+    fn lexis(&self) -> Lexis {
+        match self {
+            Self::Numbered(prefix) if prefix == "$" => Lexis::Postgres,
+            Self::Numbered(prefix) if prefix.starts_with('@') => Lexis::Mssql,
+            _ => Lexis::Mixed,
+        }
+    }
+
+    /// Cheap check that spares most queries the scan.
+    fn may_occur_in(&self, text: &str) -> bool {
+        match self {
+            Self::Positional(token) => text.contains(token.as_str()),
+            Self::Numbered(prefix) => {
+                text.contains(prefix.as_str())
+                    || (prefix.contains('$') && text.contains(PLACEHOLDER_DOLLAR))
+            }
+        }
+    }
+
     /// Counts placeholders outside string literals, quoted identifiers and
-    /// comments. The text never starts inside a literal: the planner does not
-    /// put params into one. A backslash escapes the next character in quotes in
-    /// every dialect here: where it does not, the scan ends up inside a literal
-    /// and misses placeholders instead of failing a query that is fine.
-    fn count_in(&self, text: &str) -> usize {
-        let bytes = text.as_bytes();
+    /// comments. Stops at the first construct that dialects read differently:
+    /// a missed placeholder is better than failing a query that is fine.
+    fn count_in(&self, sql: &str) -> usize {
+        let lexis = self.lexis();
+        let bytes = sql.as_bytes();
         let mut count = 0;
         let mut i = 0;
         while i < bytes.len() {
-            if let Some(end) = self.dollar_quoted_end(bytes, i) {
-                i = end;
-                continue;
-            }
-            match bytes[i] {
-                quote @ (b'\'' | b'"' | b'`') => {
-                    i += 1;
-                    while i < bytes.len() && bytes[i] != quote {
-                        i += if bytes[i] == b'\\' { 2 } else { 1 };
-                    }
-                    i += 1;
+            let rest = &bytes[i..];
+            let after_identifier = i > 0 && is_identifier_byte(bytes[i - 1]);
+            let skipped = match bytes[i] {
+                // A triple-quoted string in BigQuery, a quote inside a string
+                // in the others
+                quote @ (b'\'' | b'"')
+                    if lexis == Lexis::Mixed && rest.starts_with(&[quote; 3]) =>
+                {
+                    None
                 }
-                b'-' if bytes.get(i + 1) == Some(&b'-') => {
-                    while i < bytes.len() && bytes[i] != b'\n' {
-                        i += 1;
-                    }
+                quote @ (b'\'' | b'"' | b'`') => quoted_len(rest, quote, lexis),
+                b'[' if lexis == Lexis::Mssql => bracketed_len(rest),
+                b'-' if rest.starts_with(b"--") => Some(line_len(rest)),
+                b'/' if rest.starts_with(b"/*") => block_comment_len(rest, lexis),
+                b'/' if lexis == Lexis::Mixed && rest.starts_with(b"//") => Some(line_len(rest)),
+                b'#' if lexis == Lexis::Mixed && !after_identifier => Some(line_len(rest)),
+                b'$' if !after_identifier && annotated_marker_len(rest).is_some() => {
+                    annotated_marker_len(rest)
                 }
-                b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                    i += 2;
-                    while i < bytes.len() && !bytes[i..].starts_with(b"*/") {
-                        i += 1;
-                    }
-                    i += 2;
+                b'$' if !after_identifier
+                    && lexis != Lexis::Mssql
+                    && dollar_quote_tag(rest).is_some() =>
+                {
+                    dollar_quoted_len(rest)
                 }
-                // cubesql's own marker, which the SQL API load path leaves
-                // unresolved in SQL it does not run. Not a placeholder to any
-                // driver: the database rejects it instead of binding a param.
-                b'$' if Self::annotated_marker_end(bytes, i).is_some() => {
-                    i = Self::annotated_marker_end(bytes, i).unwrap();
+                _ => {
+                    let placeholder_len = match self {
+                        Self::Positional(token) if rest.starts_with(token.as_bytes()) => {
+                            Some(token.len())
+                        }
+                        Self::Numbered(prefix)
+                            if !after_identifier
+                                && rest.starts_with(prefix.as_bytes())
+                                && rest.get(prefix.len()).is_some_and(u8::is_ascii_digit) =>
+                        {
+                            Some(prefix.len())
+                        }
+                        _ => None,
+                    };
+                    count += usize::from(placeholder_len.is_some());
+                    Some(placeholder_len.unwrap_or(1))
                 }
-                _ => match self {
-                    Self::Positional(token) if bytes[i..].starts_with(token.as_bytes()) => {
-                        count += 1;
-                        i += token.len();
-                    }
-                    Self::Numbered(prefix)
-                        if bytes[i..].starts_with(prefix.as_bytes())
-                            && bytes
-                                .get(i + prefix.len())
-                                .is_some_and(|b| b.is_ascii_digit())
-                            && (i == 0 || !is_identifier_byte(bytes[i - 1])) =>
-                    {
-                        count += 1;
-                        i += prefix.len();
-                    }
-                    _ => i += 1,
-                },
-            }
+            };
+            let Some(skipped) = skipped else {
+                break;
+            };
+            i += skipped;
         }
         count
     }
+}
 
-    /// End of the `$N$` marker at `start`, if there is one.
-    fn annotated_marker_end(bytes: &[u8], start: usize) -> Option<usize> {
-        let digits = bytes[start + 1..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count();
-        let end = start + 1 + digits;
-        (digits > 0 && bytes.get(end) == Some(&b'$')).then_some(end + 1)
+/// Length of the quoted run `rest` opens with. `None` when it has no end, or
+/// when a `\` before the quote may or may not escape it: MSSQL never escapes
+/// with it, the others depend on the dialect, the literal prefix and settings.
+fn quoted_len(rest: &[u8], quote: u8, lexis: Lexis) -> Option<usize> {
+    let mut i = 1;
+    while i < rest.len() {
+        match rest[i] {
+            b'\\' if lexis != Lexis::Mssql => match rest.get(i + 1) {
+                Some(next) if *next == quote => return None,
+                Some(b'\\') => i += 2,
+                _ => i += 1,
+            },
+            b if b == quote => return Some(i + 1),
+            _ => i += 1,
+        }
     }
+    None
+}
 
-    /// End of the `$tag$ ... $tag$` string opening at `start`, if one does.
-    /// Such strings exist in the Postgres family only, the same dialects that
-    /// number their params as `$1`. A tag cannot start with a digit, so `$1` is
-    /// never an opening.
-    fn dollar_quoted_end(&self, bytes: &[u8], start: usize) -> Option<usize> {
-        if bytes[start] != b'$'
-            || !matches!(self, Self::Numbered(prefix) if prefix == "$")
-            || (start > 0 && is_identifier_byte(bytes[start - 1]))
-        {
-            return None;
+/// Length of the MSSQL `[identifier]` that `rest` opens with, `]]` is a `]`.
+fn bracketed_len(rest: &[u8]) -> Option<usize> {
+    let mut i = 1;
+    while i < rest.len() {
+        match rest[i] {
+            b']' if rest.get(i + 1) == Some(&b']') => i += 2,
+            b']' => return Some(i + 1),
+            _ => i += 1,
         }
-        let tag_len = bytes[start + 1..]
-            .iter()
-            .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))?;
-        let tag_end = start + 1 + tag_len;
-        if bytes[tag_end] != b'$' || bytes[start + 1].is_ascii_digit() {
-            return None;
-        }
-        let tag = &bytes[start..=tag_end];
-        let body = tag_end + 1;
-        let close = bytes[body..].windows(tag.len()).position(|w| w == tag)?;
-        Some(body + close + tag.len())
     }
+    None
+}
+
+fn line_len(rest: &[u8]) -> usize {
+    rest.iter().position(|b| *b == b'\n').unwrap_or(rest.len())
+}
+
+/// Length of the block comment `rest` opens with. Postgres and MSSQL nest
+/// them; whether `/*` inside one opens another is unknown for the rest.
+fn block_comment_len(rest: &[u8], lexis: Lexis) -> Option<usize> {
+    let mut depth = 1;
+    let mut i = 2;
+    while i < rest.len() {
+        if rest[i..].starts_with(b"*/") {
+            depth -= 1;
+            i += 2;
+            if depth == 0 {
+                return Some(i);
+            }
+        } else if rest[i..].starts_with(b"/*") {
+            if lexis == Lexis::Mixed {
+                return None;
+            }
+            depth += 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// Length of the `$N$` marker `rest` opens with. It is cubesql's own, left
+/// unresolved by the SQL API load path in SQL it does not run, and no driver
+/// reads it as a placeholder.
+fn annotated_marker_len(rest: &[u8]) -> Option<usize> {
+    let digits = rest[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+    (digits > 0 && rest.get(digits + 1) == Some(&b'$')).then_some(digits + 2)
+}
+
+/// The `$tag$` that `rest` opens a dollar-quoted string with. A tag cannot
+/// start with a digit, so `$1` is never an opening.
+fn dollar_quote_tag(rest: &[u8]) -> Option<&[u8]> {
+    let tag_len = rest[1..]
+        .iter()
+        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+        .count();
+    let is_tag = rest.get(tag_len + 1) == Some(&b'$') && !rest[1].is_ascii_digit();
+    is_tag.then(|| &rest[..tag_len + 2])
+}
+
+fn dollar_quoted_len(rest: &[u8]) -> Option<usize> {
+    let tag = dollar_quote_tag(rest)?;
+    let close = rest[tag.len()..]
+        .windows(tag.len())
+        .position(|window| window == tag)?;
+    Some(close + 2 * tag.len())
 }
 
 /// `$` too: Postgres allows it inside unquoted identifiers, `a$1` is not a param.
@@ -230,6 +313,7 @@ impl ParamsAllocator {
 
         let mut result_sql = String::with_capacity(sql.len());
         let mut texts = Vec::new();
+        let mut rendered_placeholder = None;
         let mut text_start = 0;
         for caps in PARAMS_MATCH_RE.captures_iter(&sql) {
             let marker = caps.get(0).unwrap();
@@ -250,7 +334,11 @@ impl ParamsAllocator {
                     index
                 }
             };
-            result_sql.push_str(&placeholder(new_index, &mut error));
+            let rendered = placeholder(new_index, &mut error);
+            result_sql.push_str(&rendered);
+            if rendered_placeholder.is_none() && !self.export_annotated_sql {
+                rendered_placeholder = Some(rendered);
+            }
         }
         texts.push(&sql[text_start..]);
         push_text(&mut result_sql, &sql[text_start..]);
@@ -258,42 +346,34 @@ impl ParamsAllocator {
         if let Some(error) = error {
             return Err(error);
         }
-        Self::check_no_stray_placeholders(&texts, params_in_sql_order.len(), templates)?;
+        if !params_in_sql_order.is_empty() {
+            // Annotated SQL renders no placeholder here, cubesql does it later
+            // with the same template. A template that fails is its error to report.
+            let placeholder = rendered_placeholder.or_else(|| templates.param(0).ok());
+            if let Some(shape) = placeholder.as_deref().and_then(PlaceholderShape::of) {
+                Self::check_no_stray_placeholders(&texts, params_in_sql_order.len(), &shape)?;
+            }
+        }
         Ok((result_sql, params_in_sql_order))
     }
 
     /// The driver binds params to every placeholder it sees, so one in the text
-    /// would shift each param after it to the wrong position. Annotated SQL is
-    /// checked too: cubesql renders its placeholders with the same template.
-    ///
-    /// Without params there is nothing to shift, and the database rejects the
-    /// placeholder itself.
+    /// would shift each param after it to the wrong position.
     fn check_no_stray_placeholders(
         texts: &[&str],
         params_count: usize,
-        templates: &PlanSqlTemplates,
+        shape: &PlaceholderShape,
     ) -> Result<(), CubeError> {
-        if params_count == 0 {
+        if !texts.iter().any(|text| shape.may_occur_in(text)) {
             return Ok(());
         }
-        let Some(shape) = PlaceholderShape::of(&templates.param(0)?) else {
-            return Ok(());
-        };
-        let stray: usize = texts
-            .iter()
-            .map(|text| {
-                if text.contains(PLACEHOLDER_DOLLAR) {
-                    shape.count_in(&text.replace(PLACEHOLDER_DOLLAR, "$"))
-                } else {
-                    shape.count_in(text)
-                }
-            })
-            .sum();
+        // One scan over the whole SQL: a literal or a comment can span a param
+        let sql = texts.join(" ").replace(PLACEHOLDER_DOLLAR, "$");
+        let stray = shape.count_in(&sql);
         if stray == 0 {
             return Ok(());
         }
-        // Neither the SQL nor the values go into the message: they can carry
-        // data of the security context.
+        // No SQL and no values here: they can carry data of the security context
         Err(CubeError::user(format!(
             "Generated SQL has {} parameter placeholder(s) outside of string literals \
              that Cube did not allocate, so the {} query parameter(s) would be bound \
@@ -597,7 +677,7 @@ mod tests {
         for sql in [
             "SELECT ? FROM t WHERE a = $_0_$",
             "SELECT $_1_$ FROM t WHERE a = $_0_$ AND b IN (?)",
-            "SELECT 'it\\'s' ? FROM t WHERE a = $_0_$",
+            "SELECT 'it''s' ? FROM t WHERE a = $_0_$",
         ] {
             let err = allocator
                 .build_sql_and_params(sql, vec![], false, &positional_templates())
@@ -617,7 +697,7 @@ mod tests {
 
         let (sql, params) = allocator
             .build_sql_and_params(
-                "SELECT split_part(u, '?', 1), 'a''?', \"c?\", `d?`, 'e\\'?' -- ?\n\
+                "SELECT split_part(u, '?', 1), 'a''?', \"c?\", `d?`, 'e\\\\?' -- ?\n\
                  /* ? */ FROM t WHERE a = $_0_$",
                 vec![],
                 false,
@@ -720,5 +800,83 @@ mod tests {
             .unwrap();
         assert_eq!(sql, "SELECT a ? b : c");
         assert!(params.is_empty());
+    }
+
+    fn count(placeholder: &str, sql: &str) -> usize {
+        PlaceholderShape::of(placeholder).unwrap().count_in(sql)
+    }
+
+    #[test]
+    fn placeholder_shape_comes_from_what_the_dialect_renders() {
+        let numbered = |prefix: &str| Some(PlaceholderShape::Numbered(prefix.to_string()));
+        assert_eq!(
+            PlaceholderShape::of("?"),
+            Some(PlaceholderShape::Positional("?".to_string()))
+        );
+        assert_eq!(PlaceholderShape::of("$4"), numbered("$"));
+        assert_eq!(PlaceholderShape::of("@_1"), numbered("@_"));
+        assert_eq!(PlaceholderShape::of(":b0"), numbered(":b"));
+        assert_eq!(PlaceholderShape::of(""), None);
+        assert_eq!(PlaceholderShape::of("1"), None);
+    }
+
+    #[test]
+    fn backslash_before_a_quote_never_fails_a_query() {
+        // Postgres reads `'\'` as a whole literal, MySQL as an open one
+        let sql = r"replace(path, '\', '/') || to_char(amount, '$999')";
+        assert_eq!(count("$1", sql), 0);
+        assert_eq!(count("?", r"replace(path, '\', '/') || '?'"), 0);
+        assert_eq!(count("?", r"'it\'s' || '?'"), 0);
+        // The same either way: an escaped backslash or two of them
+        assert_eq!(count("?", r"'a\\' ? 'b'"), 1);
+        assert_eq!(count("$1", r"$1 || '\'"), 1);
+        // MSSQL never escapes with a backslash
+        assert_eq!(count("@_1", r"'C:\' + @_1 + 'D:\'"), 1);
+        assert_eq!(count("@_1", r"'C:\' + '@_1'"), 0);
+    }
+
+    #[test]
+    fn dialect_comments_and_strings_hide_placeholders() {
+        for sql in [
+            "# is this right?\nSELECT 1",
+            "# don't drop\nSELECT x LIKE '%?%'",
+            "SELECT 1 // why?\n",
+            "SELECT '''it's done?'''",
+            "SELECT \"\"\"it's done?\"\"\"",
+            "SELECT regexp_like(c, $$^a?b$$)",
+            "/* outer /* inner */ why? */",
+        ] {
+            assert_eq!(count("?", sql), 0, "{}", sql);
+        }
+        // `#` is a part of the name in Oracle
+        assert_eq!(count("?", "SELECT emp# + ?"), 1);
+        // Not comments in Postgres
+        assert_eq!(count("$1", "SELECT a # $1, b #> $2"), 2);
+        assert_eq!(count("$1", "/* outer /* inner */ uses $1 here */ $2"), 1);
+        assert_eq!(count("$1", "SELECT ''''"), 0);
+    }
+
+    #[test]
+    fn mssql_brackets_quote_an_identifier() {
+        assert_eq!(
+            count("@_1", "SELECT [col @_1], [O'Brien], [a]]@_2], @_3"),
+            1
+        );
+        assert_eq!(count("@_1", "SELECT @x, a@_1, '@_1'"), 0);
+    }
+
+    #[test]
+    fn literal_or_comment_spanning_a_param_is_scanned_as_one() {
+        let allocator = allocator_with_two_params(false);
+
+        for sql in [
+            "SELECT 1 /* scoped by $_0_$ - ok? */ WHERE a = $_1_$",
+            "SELECT 1 WHERE a = $_1_$ -- tenant = $_0_$ ?",
+            "SELECT 'prefix $_0_$ it''s ?' WHERE a = $_1_$",
+        ] {
+            allocator
+                .build_sql_and_params(sql, vec![], false, &positional_templates())
+                .unwrap();
+        }
     }
 }
