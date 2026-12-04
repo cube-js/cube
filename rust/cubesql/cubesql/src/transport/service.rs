@@ -506,12 +506,9 @@ pub struct TemplateColumn {
     pub index: usize,
 }
 
-/// Stands in for `$` in generated SQL text that must not be read as a `$N$`
-/// param placeholder; [`SqlQuery::finalize_query`] swaps it back once the
-/// placeholders are resolved. The native SQL planner protects its annotated SQL
-/// the same way, so this must stay equal to its `PLACEHOLDER_DOLLAR`.
-///
-/// [`SqlQuery::finalize_query`]: crate::compile::engine::df::wrapper::SqlQuery::finalize_query
+/// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
+/// caller-named identifier could complete one. The native SQL planner protects
+/// its annotated SQL with the same stand-in: the two must stay equal.
 pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
 
 impl SqlTemplates {
@@ -694,8 +691,6 @@ impl SqlTemplates {
             column_name.to_string()
         };
         let column_name = column_name.replace(quote.as_str(), escape);
-        // `$N$` placeholders are resolved over the whole SQL: a `$` the caller
-        // put in a name must not complete one
         let column_name = if column_name.contains('$') {
             column_name.replace('$', PLACEHOLDER_DOLLAR)
         } else {

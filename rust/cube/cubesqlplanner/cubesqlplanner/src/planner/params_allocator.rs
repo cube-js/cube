@@ -10,13 +10,9 @@ lazy_static! {
     static ref PARAMS_MATCH_RE: Regex = Regex::new(r"\$_(\d+)_\$").unwrap();
 }
 
-/// Stands in for `$` wherever SQL text must not be read as a param placeholder.
-///
-/// Placeholders travel as plain text (`$_N_$` here, `$N$` to and from the JS
-/// side and cubesql), so a `$` the caller wrote, in an alias for one, could
-/// complete one. The stand-in is swapped back by whoever resolves the
-/// placeholders last: this allocator, or cubesql for annotated SQL, which is why
-/// cubesql's `PLACEHOLDER_DOLLAR` must stay equal to this one.
+/// Placeholders are plain text, so a `$` in a caller-named identifier could
+/// complete one. cubesql resolves annotated SQL last and swaps the stand-in back
+/// itself: its `PLACEHOLDER_DOLLAR` must stay equal to this one.
 pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
 
 pub fn protect_identifier(identifier: String) -> String {
@@ -85,9 +81,7 @@ impl ParamsAllocator {
             }
         };
 
-        // Text between the placeholders is not scanned again by this allocator,
-        // but annotated SQL is, by cubesql: there every `$` left in it has to
-        // stay protected. Otherwise the SQL is final and gets its `$` back.
+        // cubesql scans annotated SQL for `$N$` again
         let push_text = |result: &mut String, text: &str| {
             if self.export_annotated_sql {
                 if text.contains('$') {
@@ -105,8 +99,7 @@ impl ParamsAllocator {
         let mut text_start = 0;
         for caps in PARAMS_MATCH_RE.captures_iter(&sql) {
             let marker = caps.get(0).unwrap();
-            // A marker of a param that was never allocated is not the
-            // planner's: it is text from the data model, left as written.
+            // Not allocated by the planner: text from the data model
             let Some((ind, param)) = Self::param_by_marker(&caps, &params) else {
                 continue;
             };
@@ -366,8 +359,6 @@ mod tests {
         let allocator = allocator_with_two_params(true);
         let d = PLACEHOLDER_DOLLAR;
 
-        // cubesql resolves `$N$` over the whole annotated SQL, so neither the
-        // alias nor the literal from the data model may carry a `$` to it.
         let sql = format!(
             "SELECT $_1_$ \"{}\", '$0$ off' FROM t WHERE a = $_0_$",
             protect_identifier("$0$".to_string())

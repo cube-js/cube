@@ -11,9 +11,8 @@ use crate::test_fixtures::test_utils::TestContext;
 use indoc::indoc;
 use std::rc::Rc;
 
-/// The cube SQL reads a security context value, so the query carries a param
-/// allocated on the JS side (`$0$`) next to the one the planner allocates for
-/// the filter (`$_0_$`).
+/// The security context value is a param of the JS allocator (`$0$`), the
+/// filter value one of the planner's (`$_0_$`).
 fn schema() -> MockSchema {
     MockSchema::from_yaml(indoc! {"
         cubes:
@@ -112,7 +111,6 @@ fn marker_in_alias_is_not_a_param_on_indexed_dialects() {
             alias,
             sql
         );
-        // Apart from the alias, the SQL holds `$1` and `$2` once each.
         let without_alias = sql.replace(&format!("\"{}\"", alias), "");
         assert_eq!(
             without_alias.matches('$').count(),
@@ -127,8 +125,6 @@ fn marker_in_alias_is_not_a_param_on_indexed_dialects() {
     }
 }
 
-/// cubesql resolves `$N$` over the whole annotated SQL, so the alias must not
-/// carry a `$` there: it gets it back from cubesql.
 #[test]
 fn marker_in_alias_stays_protected_in_annotated_sql() {
     for alias in ALIASES {
