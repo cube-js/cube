@@ -42,6 +42,19 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             repartition_multi_node_consistency,
         ),
         t("select_test", select_test),
+        t("nested_aggregate_pushdown", nested_aggregate_pushdown),
+        t(
+            "nested_aggregate_pushdown_randomized",
+            nested_aggregate_pushdown_randomized,
+        ),
+        t(
+            "nested_aggregate_pushdown_unique_key",
+            nested_aggregate_pushdown_unique_key,
+        ),
+        t(
+            "nested_aggregate_pushdown_aggregate_index",
+            nested_aggregate_pushdown_aggregate_index,
+        ),
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
@@ -13832,4 +13845,501 @@ fn dec5f1(i: i64, f: u64) -> Decimal {
     assert!(f < 10);
     let f = if i < 0 { -(f as i64) } else { f as i64 };
     Decimal::new((i * 100_000 + 10_000 * f) as i128)
+}
+
+/// Rows of the nested aggregate pushdown tests, with NULLs in every key column.
+#[derive(Clone, Debug)]
+struct NestedAggRow {
+    a: Option<i64>,
+    b: Option<String>,
+    c: Option<i64>,
+    v: Option<i64>,
+    w: i64,
+}
+
+fn nested_agg_rows(seed: u64, count: usize, key_range: i64) -> Vec<NestedAggRow> {
+    let mut state = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    let mut next = move |m: i64| -> i64 {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((state >> 33) % (m as u64)) as i64
+    };
+    (0..count)
+        .map(|_| {
+            let mut key = |range: i64| {
+                let k = next(range + 1);
+                (k != range).then_some(k)
+            };
+            let a = key(key_range);
+            let b = key(3).map(|k| ["x", "y", "z"][k as usize].to_string());
+            let c = key(key_range * 2);
+            let v = (next(5) != 0).then(|| next(1000) - 300);
+            let w = next(1000);
+            NestedAggRow { a, b, c, v, w }
+        })
+        .collect()
+}
+
+fn sql_int(v: Option<i64>) -> String {
+    v.map_or("NULL".to_string(), |v| v.to_string())
+}
+
+fn sql_text(v: &Option<String>) -> String {
+    v.as_ref()
+        .map_or("NULL".to_string(), |v| format!("'{}'", v))
+}
+
+fn int_value(v: Option<i64>) -> TableValue {
+    v.map_or(TableValue::Null, TableValue::Int)
+}
+
+fn text_value(v: &Option<String>) -> TableValue {
+    v.clone().map_or(TableValue::Null, TableValue::String)
+}
+
+fn sorted_rows(mut rows: Vec<Vec<TableValue>>) -> Vec<Vec<TableValue>> {
+    rows.sort_by_key(|r| format!("{:?}", r));
+    rows
+}
+
+fn sum_opt(acc: Option<i64>, v: Option<i64>) -> Option<i64> {
+    match (acc, v) {
+        (None, v) => v,
+        (acc, None) => acc,
+        (Some(a), Some(v)) => Some(a + v),
+    }
+}
+
+fn min_opt(acc: Option<i64>, v: Option<i64>) -> Option<i64> {
+    match (acc, v) {
+        (None, v) => v,
+        (acc, None) => acc,
+        (Some(a), Some(v)) => Some(a.min(v)),
+    }
+}
+
+fn max_opt(acc: Option<i64>, v: Option<i64>) -> Option<i64> {
+    match (acc, v) {
+        (None, v) => v,
+        (acc, None) => acc,
+        (Some(a), Some(v)) => Some(a.max(v)),
+    }
+}
+
+type NestedAggKey = (Option<i64>, Option<String>, Option<i64>);
+
+/// The queries the nested aggregate pushdown applies to, with their results computed in Rust.
+fn nested_agg_queries(table: &str, rows: &[NestedAggRow]) -> Vec<(String, Vec<Vec<TableValue>>)> {
+    use std::collections::BTreeMap;
+    let mut queries = Vec::new();
+
+    // Outer SUM/MIN/MAX over inner MAX/MIN, grouped by a coarser sort key prefix.
+    let mut inner: BTreeMap<NestedAggKey, (Option<i64>, i64)> = BTreeMap::new();
+    for r in rows {
+        let e = inner
+            .entry((r.a, r.b.clone(), r.c))
+            .or_insert((None, i64::MAX));
+        e.0 = max_opt(e.0, r.v);
+        e.1 = e.1.min(r.w);
+    }
+    let mut outer: BTreeMap<(Option<i64>, Option<String>), (Option<i64>, Option<i64>, i64)> =
+        BTreeMap::new();
+    for ((a, b, _), (mv, mw)) in &inner {
+        let e = outer
+            .entry((*a, b.clone()))
+            .or_insert((None, None, i64::MIN));
+        e.0 = sum_opt(e.0, *mv);
+        e.1 = min_opt(e.1, *mv);
+        e.2 = e.2.max(*mw);
+    }
+    queries.push((
+        format!(
+            "SELECT a, b, sum(mv), min(mv), max(mw) FROM \
+             (SELECT a, b, c, max(v) mv, min(w) mw FROM {} GROUP BY 1, 2, 3) x GROUP BY 1, 2",
+            table
+        ),
+        outer
+            .into_iter()
+            .map(|((a, b), (s, mn, mx))| {
+                vec![
+                    int_value(a),
+                    text_value(&b),
+                    int_value(s),
+                    int_value(mn),
+                    TableValue::Int(mx),
+                ]
+            })
+            .collect(),
+    ));
+
+    // Outer SUM over inner COUNT and SUM.
+    let mut inner: BTreeMap<NestedAggKey, (i64, Option<i64>)> = BTreeMap::new();
+    for r in rows {
+        let e = inner.entry((r.a, r.b.clone(), r.c)).or_insert((0, None));
+        e.0 += 1;
+        e.1 = sum_opt(e.1, r.v);
+    }
+    let mut outer: BTreeMap<Option<i64>, (i64, Option<i64>)> = BTreeMap::new();
+    for ((a, _, _), (cnt, sv)) in &inner {
+        let e = outer.entry(*a).or_insert((0, None));
+        e.0 += cnt;
+        e.1 = sum_opt(e.1, *sv);
+    }
+    queries.push((
+        format!(
+            "SELECT a, sum(cnt), sum(sv) FROM \
+             (SELECT a, b, c, count(*) cnt, sum(v) sv FROM {} GROUP BY 1, 2, 3) x GROUP BY 1",
+            table
+        ),
+        outer
+            .into_iter()
+            .map(|(a, (cnt, sv))| vec![int_value(a), TableValue::Int(cnt), int_value(sv)])
+            .collect(),
+    ));
+
+    // Inner keys cover only the first sort key column; outer keys are not a prefix.
+    let mut inner: BTreeMap<(Option<i64>, Option<i64>), Option<i64>> = BTreeMap::new();
+    for r in rows {
+        let e = inner.entry((r.a, r.c)).or_insert(None);
+        *e = max_opt(*e, r.v);
+    }
+    let mut outer: BTreeMap<Option<i64>, Option<i64>> = BTreeMap::new();
+    for ((_, c), mv) in &inner {
+        let e = outer.entry(*c).or_insert(None);
+        *e = sum_opt(*e, *mv);
+    }
+    queries.push((
+        format!(
+            "SELECT c, sum(mv) FROM (SELECT a, c, max(v) mv FROM {} GROUP BY 1, 2) x GROUP BY 1",
+            table
+        ),
+        outer
+            .into_iter()
+            .map(|(c, s)| vec![int_value(c), int_value(s)])
+            .collect(),
+    ));
+
+    // Outer MAX over inner SUM, with a filter and renamed columns between the aggregates.
+    let mut inner: BTreeMap<NestedAggKey, Option<i64>> = BTreeMap::new();
+    for r in rows.iter().filter(|r| r.c.map_or(false, |c| c < 5)) {
+        let e = inner.entry((r.a, r.b.clone(), r.c)).or_insert(None);
+        *e = sum_opt(*e, r.v);
+    }
+    let mut outer: BTreeMap<Option<String>, Option<i64>> = BTreeMap::new();
+    for ((_, b, _), sv) in &inner {
+        let e = outer.entry(b.clone()).or_insert(None);
+        *e = max_opt(*e, *sv);
+    }
+    queries.push((
+        format!(
+            "SELECT bb, max(total) FROM \
+             (SELECT a aa, b bb, c cc, sum(v) total FROM {} WHERE c < 5 GROUP BY 1, 2, 3) x \
+             GROUP BY 1",
+            table
+        ),
+        outer
+            .into_iter()
+            .map(|(b, m)| vec![text_value(&b), int_value(m)])
+            .collect(),
+    ));
+
+    queries
+}
+
+async fn insert_nested_agg_rows(
+    service: &dyn SqlClient,
+    table: &str,
+    rows: &[NestedAggRow],
+    batch: usize,
+) -> Result<(), CubeError> {
+    for chunk in rows.chunks(batch) {
+        let values = chunk
+            .iter()
+            .map(|r| {
+                format!(
+                    "({}, {}, {}, {}, {})",
+                    sql_int(r.a),
+                    sql_text(&r.b),
+                    sql_int(r.c),
+                    sql_int(r.v),
+                    r.w
+                )
+            })
+            .join(", ");
+        service
+            .exec_query(&format!(
+                "INSERT INTO {} (a, b, c, v, w) VALUES {}",
+                table, values
+            ))
+            .await?;
+    }
+    Ok(())
+}
+
+/// Waits until compaction and repartitioning settle: the active partitions and chunks stop
+/// changing and no inactive partition holds active chunks.
+async fn wait_for_repartition(service: &dyn SqlClient) -> Result<(), CubeError> {
+    let mut last = None;
+    let mut stable_polls = 0;
+    for _ in 0..600 {
+        let partitions = service
+            .exec_query("SELECT id, active FROM system.partitions ORDER BY id")
+            .await?;
+        let chunks = service
+            .exec_query(
+                "SELECT id, partition_id FROM system.chunks WHERE active = true ORDER BY id",
+            )
+            .await?;
+        let inactive_ids: HashSet<i64> = to_rows(&partitions)
+            .iter()
+            .filter_map(|r| match (&r[0], &r[1]) {
+                (TableValue::Int(id), TableValue::Boolean(false)) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let pending = to_rows(&chunks).iter().any(|r| match &r[1] {
+            TableValue::Int(v) => inactive_ids.contains(v),
+            _ => false,
+        });
+        let state = (to_rows(&partitions), to_rows(&chunks));
+        if !pending && last.as_ref() == Some(&state) {
+            stable_polls += 1;
+            if stable_polls >= 10 {
+                return Ok(());
+            }
+        } else {
+            stable_polls = 0;
+        }
+        last = Some(state);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Err(CubeError::internal(
+        "repartition did not settle".to_string(),
+    ))
+}
+
+/// The same query with a filter between the aggregates, which the pushdown doesn't apply to.
+fn without_nested_agg_pushdown(query: &str) -> String {
+    let inner = query.find("(SELECT").expect("nested query");
+    let from = inner + query[inner..].find(" FROM ").expect("inner FROM");
+    let query = format!("{}, count(*) keep_cnt{}", &query[..from], &query[from..]);
+    query.replacen(") x", ") x WHERE keep_cnt > 0", 1)
+}
+
+async fn check_nested_agg_queries(
+    service: &dyn SqlClient,
+    queries: Vec<(String, Vec<Vec<TableValue>>)>,
+    expect_pushdown: bool,
+) -> Result<(), CubeError> {
+    for (query, expected) in queries {
+        let expected = sorted_rows(expected);
+        let baseline = without_nested_agg_pushdown(&query);
+        for q in [&query, &baseline] {
+            let actual = service.exec_query(q).await?;
+            let actual = to_rows(&actual);
+            assert_eq!(sorted_rows(actual), expected, "query: {}", q);
+        }
+        let plan = pp_phys_plan(service.plan_query(&baseline).await?.worker.as_ref());
+        assert!(
+            !plan.contains("__boundary"),
+            "query: {}\n{}",
+            baseline,
+            plan
+        );
+        if expect_pushdown {
+            let plan = pp_phys_plan(service.plan_query(&query).await?.worker.as_ref());
+            assert!(
+                plan.contains("__boundary"),
+                "not pushed down: {}\n{}",
+                query,
+                plan
+            );
+        }
+    }
+    Ok(())
+}
+
+async fn nested_aggregate_pushdown(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.t (a int, b text, c int, v int, w int)")
+        .await?;
+    let rows = nested_agg_rows(1, 400, 3);
+    insert_nested_agg_rows(service.as_ref(), "s.t", &rows, 50).await?;
+    let queries = nested_agg_queries("s.t", &rows);
+
+    // Correct while partitions are still being split, when the pushdown may not apply.
+    check_nested_agg_queries(service.as_ref(), queries.clone(), false).await?;
+
+    wait_for_repartition(service.as_ref()).await?;
+    let partitions = service
+        .exec_query("SELECT count(*) FROM system.partitions WHERE active = true")
+        .await?;
+    if service.prefix() == "cluster" {
+        assert!(scalar_i64(&partitions) > 4, "expected many partitions");
+    }
+    check_nested_agg_queries(service.as_ref(), queries, true).await?;
+
+    // Not applied when the outer aggregate isn't decomposable or the inner keys miss the sort key.
+    for query in [
+        "SELECT a, avg(mv) FROM (SELECT a, b, c, max(v) mv FROM s.t GROUP BY 1, 2, 3) x GROUP BY 1",
+        "SELECT a, count(mv) FROM (SELECT a, b, c, max(v) mv FROM s.t GROUP BY 1, 2, 3) x GROUP BY 1",
+        "SELECT b, sum(mv) FROM (SELECT b, c, max(v) mv FROM s.t GROUP BY 1, 2) x GROUP BY 1",
+    ] {
+        let plans = service.plan_query(query).await?;
+        assert!(
+            !pp_phys_plan(plans.worker.as_ref()).contains("__boundary"),
+            "unexpected pushdown: {}",
+            query
+        );
+    }
+    Ok(())
+}
+
+/// Varies data size, key cardinality and insert batches, hence the partition layout.
+async fn nested_aggregate_pushdown_randomized(
+    service: Box<dyn SqlClient>,
+) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    let mut cases = Vec::new();
+    for seed in 0..6u64 {
+        let table = format!("s.r{}", seed);
+        service
+            .exec_query(&format!(
+                "CREATE TABLE {} (a int, b text, c int, v int, w int)",
+                table
+            ))
+            .await?;
+        let count = 30 + (seed as usize * 97) % 500;
+        let key_range = 1 + (seed as i64 % 4);
+        let rows = nested_agg_rows(seed + 100, count, key_range);
+        insert_nested_agg_rows(service.as_ref(), &table, &rows, 7 + seed as usize * 13).await?;
+        cases.push((table, rows));
+    }
+    wait_for_repartition(service.as_ref()).await?;
+    for (table, rows) in cases {
+        check_nested_agg_queries(service.as_ref(), nested_agg_queries(&table, &rows), true).await?;
+    }
+    Ok(())
+}
+
+async fn nested_aggregate_pushdown_unique_key(
+    service: Box<dyn SqlClient>,
+) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.u (a int, b text, c int, v int, w int) UNIQUE KEY (a, b, c)")
+        .await?;
+    let mut latest: std::collections::BTreeMap<(i64, String, i64), NestedAggRow> =
+        std::collections::BTreeMap::new();
+    let mut seq = 0;
+    for round in 0..3u64 {
+        let rows = nested_agg_rows(round + 7, 300, 6)
+            .into_iter()
+            .filter(|r| r.a.is_some() && r.b.is_some() && r.c.is_some())
+            .collect::<Vec<_>>();
+        for chunk in rows.chunks(40) {
+            let values = chunk
+                .iter()
+                .map(|r| {
+                    seq += 1;
+                    latest.insert(
+                        (r.a.unwrap(), r.b.clone().unwrap(), r.c.unwrap()),
+                        r.clone(),
+                    );
+                    format!(
+                        "({}, {}, {}, {}, {}, {})",
+                        sql_int(r.a),
+                        sql_text(&r.b),
+                        sql_int(r.c),
+                        sql_int(r.v),
+                        r.w,
+                        seq
+                    )
+                })
+                .join(", ");
+            service
+                .exec_query(&format!(
+                    "INSERT INTO s.u (a, b, c, v, w, __seq) VALUES {}",
+                    values
+                ))
+                .await?;
+        }
+    }
+    let rows = latest.into_values().collect::<Vec<_>>();
+    wait_for_repartition(service.as_ref()).await?;
+    let queries = nested_agg_queries("s.u", &rows)
+        .into_iter()
+        .filter(|(q, _)| !q.contains("WHERE"))
+        .collect();
+    check_nested_agg_queries(service.as_ref(), queries, true).await
+}
+
+async fn nested_aggregate_pushdown_aggregate_index(
+    service: Box<dyn SqlClient>,
+) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query(
+            "CREATE TABLE s.g (a int, b text, c int, v_max int, w_sum int) \
+             AGGREGATIONS(max(v_max), sum(w_sum)) \
+             AGGREGATE INDEX by_abc (a, b, c)",
+        )
+        .await?;
+    let rows = nested_agg_rows(3, 400, 3);
+    for chunk in rows.chunks(60) {
+        let values = chunk
+            .iter()
+            .map(|r| {
+                format!(
+                    "({}, {}, {}, {}, {})",
+                    sql_int(r.a),
+                    sql_text(&r.b),
+                    sql_int(r.c),
+                    sql_int(r.v),
+                    r.w
+                )
+            })
+            .join(", ");
+        service
+            .exec_query(&format!(
+                "INSERT INTO s.g (a, b, c, v_max, w_sum) VALUES {}",
+                values
+            ))
+            .await?;
+    }
+    wait_for_repartition(service.as_ref()).await?;
+
+    let mut inner: std::collections::BTreeMap<NestedAggKey, (Option<i64>, i64)> =
+        std::collections::BTreeMap::new();
+    for r in &rows {
+        let e = inner.entry((r.a, r.b.clone(), r.c)).or_insert((None, 0));
+        e.0 = max_opt(e.0, r.v);
+        e.1 += r.w;
+    }
+    let mut outer: std::collections::BTreeMap<Option<i64>, (Option<i64>, i64)> =
+        std::collections::BTreeMap::new();
+    for ((a, _, _), (mv, sw)) in &inner {
+        let e = outer.entry(*a).or_insert((None, i64::MIN));
+        e.0 = sum_opt(e.0, *mv);
+        e.1 = e.1.max(*sw);
+    }
+    let query = "SELECT a, sum(mv), max(sw) FROM \
+                 (SELECT a, b, c, max(v_max) mv, sum(w_sum) sw FROM s.g GROUP BY 1, 2, 3) x \
+                 GROUP BY 1"
+        .to_string();
+    let expected = outer
+        .into_iter()
+        .map(|(a, (mv, sw))| vec![int_value(a), int_value(mv), TableValue::Int(sw)])
+        .collect();
+    let plans = service.plan_query(&query).await?;
+    assert!(
+        pp_phys_plan(plans.worker.as_ref()).contains("by_abc"),
+        "{}",
+        pp_phys_plan(plans.worker.as_ref())
+    );
+    check_nested_agg_queries(service.as_ref(), vec![(query, expected)], true).await
 }

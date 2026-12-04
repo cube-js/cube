@@ -579,13 +579,17 @@ impl QueryExecutorImpl {
         cluster: Arc<dyn Cluster>,
         serialized_plan: Arc<PreSerializedPlan>,
     ) -> Result<Arc<SessionContext>, CubeError> {
-        self.make_context(CubeQueryPlanner::new_on_router(
-            cluster,
-            serialized_plan,
-            self.memory_handler.clone(),
-            PlanningFlags::from_config(self.config.as_ref()),
-            self.config.group_by_limit_per_partition(),
-        ))
+        let planning_flags = PlanningFlags::from_config(self.config.as_ref());
+        self.make_context(
+            CubeQueryPlanner::new_on_router(
+                cluster,
+                serialized_plan,
+                self.memory_handler.clone(),
+                planning_flags,
+                self.config.group_by_limit_per_partition(),
+            ),
+            planning_flags,
+        )
     }
 
     /// Only used for create_physical_plan, not executing the plan.  TODO upgrade DF: Make fewer distinct SessionContexts.
@@ -605,36 +609,44 @@ impl QueryExecutorImpl {
         let planning_flags = worker_planning_params
             .flags
             .unwrap_or_else(|| PlanningFlags::from_config(self.config.as_ref()));
-        self.make_context(CubeQueryPlanner::new_on_worker(
-            serialized_plan,
-            worker_planning_params.worker_partition_count,
-            self.memory_handler.clone(),
-            data_loaded_size.clone(),
+        self.make_context(
+            CubeQueryPlanner::new_on_worker(
+                serialized_plan,
+                worker_planning_params.worker_partition_count,
+                self.memory_handler.clone(),
+                data_loaded_size.clone(),
+                planning_flags,
+                self.config.group_by_limit_per_partition(),
+            ),
             planning_flags,
-            self.config.group_by_limit_per_partition(),
-        ))
+        )
     }
 
     /// Currently, only used for physical planning, not even execution.  TODO upgrade DF: Make fewer distinct SessionContexts.
     fn make_context(
         &self,
         query_planner: CubeQueryPlanner,
+        planning_flags: PlanningFlags,
     ) -> Result<Arc<SessionContext>, CubeError> {
         let config = self.session_config();
         let session_state = QueryPlannerImpl::minimal_session_state_from_final_config(config)
             .with_query_planner(Arc::new(query_planner))
-            .with_physical_optimizer_rules(self.physical_optimizer_rules())
+            .with_physical_optimizer_rules(self.physical_optimizer_rules(planning_flags))
             .build();
         let ctx = SessionContext::new_with_state(session_state);
         Ok(Arc::new(ctx))
     }
 
-    fn physical_optimizer_rules(&self) -> Vec<Arc<dyn PhysicalOptimizerRule + Send + Sync>> {
+    fn physical_optimizer_rules(
+        &self,
+        planning_flags: PlanningFlags,
+    ) -> Vec<Arc<dyn PhysicalOptimizerRule + Send + Sync>> {
         vec![
             // Cube rules
             Arc::new(PreOptimizeRule::new(
                 self.config.push_partial_aggregate_below_merge_enabled(),
                 self.config.coalesce_under_hash_aggregate(),
+                planning_flags.nested_aggregate_pushdown,
             )),
             // DF rules without EnforceDistribution.  We do need to keep EnforceSorting.
             Arc::new(OutputRequirements::new_add_mode()),
@@ -2619,6 +2631,7 @@ mod tests {
         let flags = PlanningFlags {
             group_by_limit_factor: 3,
             topk_strategy: TopKAggregateStrategy::FullMerge,
+            nested_aggregate_pushdown: true,
         };
         let input: Arc<dyn ExecutionPlan> = Arc::new(EmptyExec::new(Arc::new(Schema::empty())));
         let plan = PreSerializedPlan::try_new(

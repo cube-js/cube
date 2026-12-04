@@ -2066,9 +2066,31 @@ impl ExtensionPlanner for CubeExtensionPlanner {
             let input = inputs.into_iter().next().unwrap();
 
             pub struct FindClusterSendCutPoint<'n> {
-                pub parent: Option<&'n LogicalPlan>,
+                pub ancestors: Vec<&'n LogicalPlan>,
                 pub cluster_send_to_find: &'n ClusterSendNode,
+                /// The worker must also see an aggregate over the aggregate to plan the nested
+                /// aggregate pushdown the same way as the router.
+                pub include_outer_aggregate: bool,
                 pub result: Option<&'n LogicalPlan>,
+            }
+
+            impl<'n> FindClusterSendCutPoint<'n> {
+                fn cut_point(&self, node: &'n LogicalPlan) -> &'n LogicalPlan {
+                    let mut ancestors = self.ancestors.iter().rev();
+                    let Some(parent @ LogicalPlan::Aggregate(_)) = ancestors.next() else {
+                        return node;
+                    };
+                    if self.include_outer_aggregate {
+                        for a in ancestors {
+                            match a {
+                                LogicalPlan::Projection(_) | LogicalPlan::SubqueryAlias(_) => {}
+                                LogicalPlan::Aggregate(_) => return a,
+                                _ => break,
+                            }
+                        }
+                    }
+                    parent
+                }
             }
 
             impl<'n> TreeNodeVisitor<'n> for FindClusterSendCutPoint<'n> {
@@ -2078,23 +2100,25 @@ impl ExtensionPlanner for CubeExtensionPlanner {
                     if let LogicalPlan::Extension(Extension { node: n }) = node {
                         if let Some(cs) = n.as_any().downcast_ref::<ClusterSendNode>() {
                             if cs.id == self.cluster_send_to_find.id {
-                                if let Some(LogicalPlan::Aggregate(_)) = self.parent {
-                                    self.result = Some(self.parent.clone().unwrap());
-                                } else {
-                                    self.result = Some(node);
-                                }
+                                self.result = Some(self.cut_point(node));
                                 return Ok(TreeNodeRecursion::Stop);
                             }
                         }
                     }
-                    self.parent = Some(node);
+                    self.ancestors.push(node);
+                    Ok(TreeNodeRecursion::Continue)
+                }
+
+                fn f_up(&mut self, _node: &'n Self::Node) -> common::Result<TreeNodeRecursion> {
+                    self.ancestors.pop();
                     Ok(TreeNodeRecursion::Continue)
                 }
             }
 
             let mut find_cluster_send_cut_point = FindClusterSendCutPoint {
-                parent: None,
+                ancestors: Vec::new(),
                 cluster_send_to_find: cs,
+                include_outer_aggregate: self.planning_flags.nested_aggregate_pushdown,
                 result: None,
             };
 
