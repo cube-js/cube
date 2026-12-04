@@ -677,8 +677,8 @@ pub trait ConfigObj: DIService {
     /// it, instead of after the whole result is ready. Off by default.
     fn select_streaming_pipeline_enabled(&self) -> bool;
 
-    /// Bytes of a streamed select result a worker holds for a slow reader before the select
-    /// process has to wait. 0 means no limit.
+    /// Bytes of a streamed select result a worker buffers for a slow reader before the select
+    /// process has to wait; batches in flight come on top. 0 means no limit.
     fn select_stream_buffer_bytes(&self) -> usize;
 
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)

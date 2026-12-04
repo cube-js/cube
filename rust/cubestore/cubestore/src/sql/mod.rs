@@ -5788,6 +5788,89 @@ LIMIT 10000"#,
         Ok(())
     }
 
+    // A select subprocess streams its result through a buffer far smaller than the result; with a
+    // single subprocess, a stream cut short by LIMIT must still free it for the next select.
+    #[tokio::test]
+    async fn streaming_pipeline_through_select_process() -> Result<(), CubeError> {
+        Config::test("streaming_pipeline_through_select_process")
+            .update_config(|mut config| {
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config.select_stream_buffer_bytes = 1024;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA foo")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query("CREATE TABLE foo.t (id int, name text)")
+                    .await?
+                    .collect()
+                    .await?;
+                for chunk in 0..10 {
+                    let values = (0..1000)
+                        .map(|i| {
+                            let id = chunk * 1000 + i;
+                            format!("({}, 'name {}')", id, id % 7)
+                        })
+                        .join(", ");
+                    service
+                        .exec_query(&format!("INSERT INTO foo.t (id, name) VALUES {}", values))
+                        .await?
+                        .collect()
+                        .await?;
+                }
+
+                let rows = service
+                    .exec_query("SELECT id FROM foo.t ORDER BY id")
+                    .await?
+                    .collect()
+                    .await?;
+                let ids = rows
+                    .get_rows()
+                    .iter()
+                    .map(|r| match r.values()[0] {
+                        TableValue::Int(i) => i,
+                        ref v => panic!("unexpected {:?}", v),
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(ids, (0..10000).collect::<Vec<_>>());
+
+                for _ in 0..3 {
+                    let rows = timeout(
+                        Duration::from_secs(30),
+                        service.exec_query("SELECT id, name FROM foo.t ORDER BY id LIMIT 5"),
+                    )
+                    .await??
+                    .collect()
+                    .await?;
+                    assert_eq!(rows.get_rows().len(), 5);
+                }
+
+                let rows = service
+                    .exec_query("SELECT name, count(*) FROM foo.t GROUP BY 1 ORDER BY 1")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(rows.get_rows().len(), 7);
+                assert_eq!(
+                    rows.get_rows()[0],
+                    Row::new(vec![
+                        TableValue::String("name 0".to_string()),
+                        TableValue::Int(1429)
+                    ])
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn table_partition_split_threshold() -> Result<(), CubeError> {
         let test_name = "table_partition_split_threshold";

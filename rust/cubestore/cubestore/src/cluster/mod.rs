@@ -1881,9 +1881,14 @@ impl ClusterImpl {
                 return Err(e);
             }
         };
+        let start = SystemTime::now();
         let outcome = cube_ext::spawn(
             async move {
                 let res = run.await;
+                info!(
+                    "Running streamed select completed ({:?})",
+                    start.elapsed().unwrap_or_default()
+                );
                 commit(*res.as_ref().unwrap_or(&0)).await;
                 res.map(|_| ())
             }

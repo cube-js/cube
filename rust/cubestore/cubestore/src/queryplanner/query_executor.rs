@@ -251,6 +251,57 @@ pub trait QueryExecutor: DIService + Send + Sync {
 
 crate::di_service!(MockQueryExecutor, [QueryExecutor]);
 
+/// The logs and metrics a worker plan reports about its run, for a plan executed as a stream:
+/// errors as they happen, the rest when the stream is dropped.
+struct WorkerStreamDiagnostics {
+    started: SystemTime,
+    worker_plan: Arc<dyn ExecutionPlan>,
+    logical_plan: LogicalPlan,
+    memory_pool: Arc<TrackingMemoryPool>,
+    failed: bool,
+}
+
+impl WorkerStreamDiagnostics {
+    fn report_error(&mut self, e: &DataFusionError) {
+        self.failed = true;
+        error!(
+            "Error Partition Query ({:?}): {}\n{}",
+            self.started.elapsed().unwrap_or_default(),
+            e,
+            pp_plan(&self.logical_plan)
+        );
+        error!(
+            "Error Partition Query Physical Plan: {}",
+            pp_phys_plan(self.worker_plan.as_ref())
+        );
+    }
+}
+
+impl Drop for WorkerStreamDiagnostics {
+    fn drop(&mut self) {
+        record_pool_peak(&self.memory_pool);
+        let elapsed = self.started.elapsed().unwrap_or_default();
+        if elapsed.as_millis() > 200 && !self.failed {
+            warn!(
+                "Slow Partition Query ({:?}):\n{}",
+                elapsed,
+                pp_plan(&self.logical_plan),
+            );
+            debug!(
+                "Slow Partition Query Physical Plan ({:?}): {}",
+                elapsed,
+                pp_phys_plan_ext(
+                    self.worker_plan.as_ref(),
+                    &PPOptions {
+                        show_metrics: true,
+                        ..PPOptions::none()
+                    }
+                ),
+            );
+        }
+    }
+}
+
 pub struct QueryExecutorImpl {
     // TODO: Why do we need a MetadataCacheFactory when we have a ParquetMetadataCache?  (We use its make_session_config() now, TODO rename stuff)
     metadata_cache_factory: Arc<dyn MetadataCacheFactory>,
@@ -483,7 +534,6 @@ impl QueryExecutor for QueryExecutorImpl {
                 pp_phys_plan(worker_plan.as_ref())
             );
         }
-        // TODO: stream results as they become available.
         let results = regroup_batches(results?, max_batch_rows)?;
         // Detailed trace: record per-node metrics + the worker subplan text.
         if memory_pool.is_some() {
@@ -509,7 +559,8 @@ impl QueryExecutor for QueryExecutorImpl {
         CubeError,
     > {
         let data_loaded_size = DataLoadedSize::new();
-        let (physical_plan, _) = self
+        let create_worker_physical_plan_time = SystemTime::now();
+        let (physical_plan, logical_plan) = self
             .worker_plan(
                 plan,
                 worker_planning_params,
@@ -518,17 +569,32 @@ impl QueryExecutor for QueryExecutorImpl {
                 Some(data_loaded_size.clone()),
             )
             .await?;
+        app_metrics::DATA_QUERY_CREATE_WORKER_PHYSICAL_PLAN_US
+            .report(create_worker_physical_plan_time.elapsed()?.as_micros() as i64);
         let Some((worker_plan, max_batch_rows)) = get_worker_plan(&physical_plan) else {
             error!("No worker marker in physical plan: {:?}", physical_plan);
             return Err(CubeError::internal(
                 "Invalid physical plan on worker".to_string(),
             ));
         };
-        let session_context = self.execution_context(TrackingMemoryPool::new())?;
+        let memory_pool = TrackingMemoryPool::new();
+        let session_context = self.execution_context(memory_pool.clone())?;
         let stream = execute_stream(worker_plan.clone(), session_context.task_ctx())?;
+        let mut diagnostics = WorkerStreamDiagnostics {
+            started: SystemTime::now(),
+            worker_plan: worker_plan.clone(),
+            logical_plan,
+            memory_pool,
+            failed: false,
+        };
+        let stream = stream.inspect(move |batch| {
+            if let Err(e) = batch {
+                diagnostics.report_error(e);
+            }
+        });
         Ok((
             worker_plan.schema(),
-            stream,
+            Box::pin(RecordBatchStreamAdapter::new(worker_plan.schema(), stream)),
             max_batch_rows,
             data_loaded_size,
         ))

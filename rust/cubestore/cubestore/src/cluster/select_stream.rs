@@ -100,6 +100,7 @@ impl SelectStreamSink for BufferedSender {
 
 /// `budget_bytes == 0` means no limit.
 pub fn select_stream_buffer(budget_bytes: usize) -> (BufferedSender, BufferedReceiver) {
+    let budget_bytes = budget_bytes.min(Semaphore::MAX_PERMITS);
     let (tx, rx) = mpsc::unbounded_channel();
     let budget = (budget_bytes != 0).then(|| Arc::new(Semaphore::new(budget_bytes)));
     (
