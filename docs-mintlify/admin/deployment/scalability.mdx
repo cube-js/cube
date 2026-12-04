@@ -35,6 +35,10 @@ Workers is required for pre-aggregations; this can be adjusted. For a rough
 estimate, it will take approximately 2 Cube Store Workers per 4 GB of
 pre-aggregated data per day.
 
+A larger [Cube Store Worker tier][ref-cube-store-worker-tiers], not more
+workers, raises the deployment's [Cube Store data processing
+quota][ref-cube-store-quota].
+
 <Info>
 
 Idle workers will automatically hibernate after 10 minutes of inactivity, and
@@ -56,3 +60,5 @@ dropdown:
 
 
 [ref-limits]: /admin/deployment/limits#resources
+[ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
+[ref-cube-store-quota]: /admin/deployment/limits#cube-store-data-processing
