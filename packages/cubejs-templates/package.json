@@ -12,7 +12,7 @@
   "main": "dist/src/index.js",
   "typings": "dist/src/index.d.ts",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "build": "rm -rf dist && npm run tsc",
@@ -32,7 +32,7 @@
     "node-fetch": "^2.7.0",
     "ramda": "^0.32.0",
     "source-map-support": "^0.5.19",
-    "tar": "^7.5.22"
+    "tar": "^8.0.5"
   },
   "devDependencies": {
     "@cubejs-backend/linter": "1.8.37",
