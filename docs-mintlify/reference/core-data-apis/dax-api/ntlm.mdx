@@ -63,8 +63,10 @@ secret included, to a history file.
 </Step>
 <Step title="Connect">
 
-Fully restart Power BI Desktop. Then paste the DAX API endpoint, without a `?token=`
-parameter, into it and select **Connect live**.
+Fully restart Power BI Desktop. Copy the DAX API endpoint from **Integrations → API
+credentials → DAX API** and remove any `?token=` parameter. In Power BI Desktop, choose the
+**SQL Server Analysis Services database** source, paste the endpoint as the server, and
+select **Connect live**.
 
 </Step>
 </Steps>
@@ -100,7 +102,7 @@ URL][ref-personal-urls] for the other.
 
 Without personal credentials, Power BI Desktop is launched under a specific user account
 via the `runas` command. It performs an NTLM challenge-response authentication and passes
-the credentials of that account to the Cube Cloud deployment, which [verifies the
+the credentials of that account to the Cube deployment, which [verifies the
 credentials](#verifying-the-credentials).
 
 In the following example, Power BI Desktop is launched under the `cube` user:
