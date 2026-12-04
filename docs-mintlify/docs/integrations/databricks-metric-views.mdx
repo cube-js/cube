@@ -598,8 +598,12 @@ both workspaces. For example, with cubes that read `prod.sales.orders`, a `partn
 without the map keep reading `prod`. The target's Databricks identity needs the privileges in
 [Before you start](#before-you-start) on the mapped catalog.
 
-The map is set through the API only; the card has no field for it. A save replaces the target's
-settings, so write the saved ones back with the map added:
+In the **Databricks Metric View sync** card, pick the target under **Publication target**. Then,
+under **Source catalogs**, select **Add mapping**, fill in **Catalog in your cubes** and **Catalog
+to read**, and save. **Preview** reads the saved map, so save before you generate one.
+
+Through the API, a save replaces the target's settings, so write the saved ones back with the map
+added:
 
 ```bash
 set -euo pipefail
@@ -632,10 +636,12 @@ curl --fail-with-body -X PUT -H "$auth_header" -H 'Content-Type: application/jso
 - **Not checked:** Cube doesn't check that the mapped catalog holds the same tables. A catalog that
   exists but holds other data publishes without an error, so compare the target's **Preview** with
   the source.
-- **API:** keys and values are identifiers (letters, digits, and `_`, not starting with a digit)
-  of up to 255 characters, keys are unique ignoring case, and a map has at most 50 entries;
-  anything else returns `400`. A save that omits `catalogMap`, such as one from the card, keeps the
-  saved map, and `{}` removes it. Reading settings returns it, absent when the target maps none.
+- **Rules:** keys and values are identifiers (letters, digits, and `_`, not starting with a digit)
+  of up to 255 characters, keys are unique ignoring case, and a map has at most 50 entries; the
+  card shows an error instead of saving, and the API returns `400`.
+- **Saving:** a card save sends the map the card shows, so removing every row and saving clears a
+  map set through the API. An API save that omits `catalogMap` keeps the saved map, and `{}`
+  removes it. Reading settings returns it, absent when the target maps none.
   Anyone who can save the target's settings can set it. If the map changes while a sync is running,
   that run fails; start it again.
 
