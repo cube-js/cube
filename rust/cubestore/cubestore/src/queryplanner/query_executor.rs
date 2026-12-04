@@ -259,6 +259,9 @@ struct WorkerStreamDiagnostics {
     logical_plan: LogicalPlan,
     memory_pool: Arc<TrackingMemoryPool>,
     failed: bool,
+    // The stream is dropped under whatever span its reader runs in, which may not declare the
+    // pool peak field; recording onto an undeclared field is silently lost.
+    span: tracing::Span,
 }
 
 impl WorkerStreamDiagnostics {
@@ -279,11 +282,11 @@ impl WorkerStreamDiagnostics {
 
 impl Drop for WorkerStreamDiagnostics {
     fn drop(&mut self) {
-        record_pool_peak(&self.memory_pool);
+        self.span.in_scope(|| record_pool_peak(&self.memory_pool));
         let elapsed = self.started.elapsed().unwrap_or_default();
         if elapsed.as_millis() > 200 && !self.failed {
             warn!(
-                "Slow Partition Query ({:?}):\n{}",
+                "Slow Partition Query ({:?}, streamed: includes waiting for the reader):\n{}",
                 elapsed,
                 pp_plan(&self.logical_plan),
             );
@@ -586,6 +589,10 @@ impl QueryExecutor for QueryExecutorImpl {
             logical_plan,
             memory_pool,
             failed: false,
+            span: tracing::trace_span!(
+                "execute_worker_plan_stream",
+                cubestore.memory.pool_peak_bytes = tracing::field::Empty
+            ),
         };
         let stream = stream.inspect(move |batch| {
             if let Err(e) = batch {

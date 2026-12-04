@@ -5788,8 +5788,97 @@ LIMIT 10000"#,
         Ok(())
     }
 
+    // Top-k reads the two streams of one worker incrementally through a buffer far smaller than
+    // either; with a single subprocess, the next select only runs if top-k released it.
+    #[tokio::test]
+    async fn streaming_pipeline_topk_frees_select_process() -> Result<(), CubeError> {
+        Config::test("streaming_pipeline_reader_leaving")
+            .update_config(|mut config| {
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config.select_stream_buffer_bytes = 1024;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA s")
+                    .await?
+                    .collect()
+                    .await?;
+                for table in ["Data1", "Data2"] {
+                    service
+                        .exec_query(&format!("CREATE TABLE s.{}(url text, hits int)", table))
+                        .await?
+                        .collect()
+                        .await?;
+                    for chunk in 0..10 {
+                        let values = (0..2000)
+                            .map(|i| {
+                                let id = chunk * 2000 + i;
+                                format!("('url{}', {})", id, id)
+                            })
+                            .join(", ");
+                        service
+                            .exec_query(&format!(
+                                "INSERT INTO s.{}(url, hits) VALUES {}",
+                                table, values
+                            ))
+                            .await?
+                            .collect()
+                            .await?;
+                    }
+                }
+
+                let rows = timeout(
+                    Duration::from_secs(30),
+                    service.exec_query(
+                        "SELECT `url` `url`, SUM(`hits`) `hits` \
+                     FROM (SELECT * FROM s.Data1 UNION ALL SELECT * FROM s.Data2) AS `Data` \
+                     GROUP BY 1 ORDER BY 2 DESC LIMIT 3",
+                    ),
+                )
+                .await??
+                .collect()
+                .await?;
+                assert_eq!(
+                    rows.get_rows(),
+                    &vec![
+                        Row::new(vec![
+                            TableValue::String("url19999".to_string()),
+                            TableValue::Int(39998)
+                        ]),
+                        Row::new(vec![
+                            TableValue::String("url19998".to_string()),
+                            TableValue::Int(39996)
+                        ]),
+                        Row::new(vec![
+                            TableValue::String("url19997".to_string()),
+                            TableValue::Int(39994)
+                        ]),
+                    ]
+                );
+
+                let rows = timeout(
+                    Duration::from_secs(30),
+                    service.exec_query("SELECT count(*) FROM s.Data1"),
+                )
+                .await??
+                .collect()
+                .await?;
+                assert_eq!(
+                    rows.get_rows(),
+                    &vec![Row::new(vec![TableValue::Int(20000)])]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
     // A select subprocess streams its result through a buffer far smaller than the result; with a
-    // single subprocess, a stream cut short by LIMIT must still free it for the next select.
+    // single subprocess, each select only runs if the previous one released it.
     #[tokio::test]
     async fn streaming_pipeline_through_select_process() -> Result<(), CubeError> {
         Config::test("streaming_pipeline_through_select_process")
@@ -5844,7 +5933,9 @@ LIMIT 10000"#,
                 for _ in 0..3 {
                     let rows = timeout(
                         Duration::from_secs(30),
-                        service.exec_query("SELECT id, name FROM foo.t ORDER BY id LIMIT 5"),
+                        service.exec_query(
+                            "SELECT id, count(*) FROM foo.t GROUP BY 1 HAVING count(*) > 0 LIMIT 5",
+                        ),
                     )
                     .await??
                     .collect()
