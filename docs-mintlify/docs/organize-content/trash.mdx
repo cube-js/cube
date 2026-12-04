@@ -11,7 +11,7 @@ Trash on its own.
 Folders and explorations don't go to the Trash: deleting them is permanent. So
 is deleting a workbook or unpublishing a dashboard in [Creator
 Mode](#creator-mode) or through the [API](#api), except deleting a workbook
-through the API with `trash`.
+through the API with `trash` outside an [embed session][ref-embed-session].
 
 ## Moving to the Trash
 
@@ -140,7 +140,8 @@ unpublishes a dashboard permanently, with its schedules and alerts. It has no
 
 Requests made with an [embed session][ref-embed-session] always delete
 permanently, even with `trash`. Workbook and dashboard listings leave out the
-items in the Trash, and `trashedAt` and `trashedById` say when and by whom a workbook or a dashboard was moved there.
+items in the Trash, and `trashedAt` and `trashedById` say when and by whom a
+workbook or a dashboard was moved there.
 
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-sharing]: /docs/organize-content/sharing#workbooks-and-dashboards
