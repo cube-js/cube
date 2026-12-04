@@ -316,16 +316,30 @@ mod tests {
 
     #[tokio::test]
     async fn dropped_consumer_stops_the_producer() {
-        let (mut tx, rx) = select_stream_buffer();
+        let (mut tx, mut rx) = select_stream_buffer();
+        // Yields between batches, so a producer that never stops trips the timeout.
+        let endless = futures::stream::iter(0..).then(|i| async move {
+            tokio::task::yield_now().await;
+            Ok(batch(vec![i]))
+        });
+        let producer = tokio::spawn(async move {
+            produce_select_stream(
+                schema(),
+                Box::pin(RecordBatchStreamAdapter::new(schema(), endless)),
+                10,
+                false,
+                &mut tx,
+            )
+            .await
+        });
+        for _ in 0..3 {
+            rx.rx.recv().await.unwrap();
+        }
         drop(rx);
-        let outcome = produce_select_stream(
-            schema(),
-            input(vec![batch(vec![1]), batch(vec![2])]),
-            10,
-            false,
-            &mut tx,
-        )
-        .await;
+        let outcome = tokio::time::timeout(Duration::from_secs(10), producer)
+            .await
+            .expect("the producer must stop once the consumer is gone")
+            .unwrap();
         assert!(outcome.is_ok());
     }
 
