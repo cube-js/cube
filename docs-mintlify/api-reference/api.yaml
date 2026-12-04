@@ -63,6 +63,7 @@ tags:
   - name: Ossie Conversion
   - name: Query History
   - name: Report Deliveries
+  - name: Workbook Dashboards
 paths:
   /api/v1/api-keys:
     get:
@@ -4501,14 +4502,24 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
             application/json: {}
           description: Successful response
-      summary: Delete workbook
+      summary: Delete a workbook
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Deletes the workbook, its reports and its dashboard permanently. Pass `trash=true` to move
+          it to the Trash instead, where it can be restored. Embedded sessions always delete
+          permanently.
     get:
       operationId: getWorkbook
       parameters:
@@ -4690,6 +4701,32 @@ paths:
           Change a calculated field of a workbook; only the fields you send are changed. Requires
           **edit** access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard:
+    delete:
+      operationId: unpublishWorkbookDashboard
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+      summary: Unpublish a workbook's dashboard
+      tags:
+        - Workbook Dashboards
+      x-mint:
+        content: >-
+          Delete the dashboard published from a workbook; the workbook and its draft stay. Requires
+          **manage** access to the workbook. Returns `404` when the workbook has no published
+          dashboard.
     put:
       operationId: updateWorkbookDashboard
       parameters:
@@ -5509,6 +5546,10 @@ paths:
           - `items` — the items to delete, each `{ type, id }` with `type` one of `WORKBOOK`,
           `REPORT`, `FOLDER`. Repeated references to the same item are collapsed, so the response
           holds exactly one entry per distinct item requested.
+
+          - `trash` — optional. When `true`, workbooks move to the Trash, where they can be
+          restored, instead of being deleted permanently. Reports and folders are always deleted.
+          Embedded sessions always delete permanently.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -9389,6 +9430,10 @@ components:
           maxItems: 100
           minItems: 1
           type: array
+        trash:
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - items
       type: object
@@ -11086,6 +11131,22 @@ components:
         status:
           $ref: '#/components/schemas/DashboardStatus'
         title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedByName:
           oneOf:
             - type: string
             - type: 'null'
@@ -20936,6 +20997,18 @@ components:
         slug:
           oneOf:
             - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
             - type: 'null'
         type:
           $ref: '#/components/schemas/WorkbookType'
