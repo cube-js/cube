@@ -13847,7 +13847,7 @@ fn dec5f1(i: i64, f: u64) -> Decimal {
     Decimal::new((i * 100_000 + 10_000 * f) as i128)
 }
 
-/// Rows of the nested aggregate pushdown tests, with NULLs in every key column.
+// Rows of the nested aggregate pushdown tests, with NULLs in every key column.
 #[derive(Clone, Debug)]
 struct NestedAggRow {
     a: Option<i64>,
@@ -13931,7 +13931,7 @@ fn max_opt(acc: Option<i64>, v: Option<i64>) -> Option<i64> {
 
 type NestedAggKey = (Option<i64>, Option<String>, Option<i64>);
 
-/// The queries the nested aggregate pushdown applies to, with their results computed in Rust.
+// The queries the nested aggregate pushdown applies to, with their results computed in Rust.
 fn nested_agg_queries(table: &str, rows: &[NestedAggRow]) -> Vec<(String, Vec<Vec<TableValue>>)> {
     use std::collections::BTreeMap;
     let mut queries = Vec::new();
@@ -14046,6 +14046,20 @@ fn nested_agg_queries(table: &str, rows: &[NestedAggRow]) -> Vec<(String, Vec<Ve
             .collect(),
     ));
 
+    // An outer aggregate without aggregate functions.
+    let outer: std::collections::BTreeSet<(Option<i64>, Option<String>)> =
+        rows.iter().map(|r| (r.a, r.b.clone())).collect();
+    queries.push((
+        format!(
+            "SELECT a, b FROM (SELECT a, b, c, max(v) mv FROM {} GROUP BY 1, 2, 3) x GROUP BY 1, 2",
+            table
+        ),
+        outer
+            .into_iter()
+            .map(|(a, b)| vec![int_value(a), text_value(&b)])
+            .collect(),
+    ));
+
     queries
 }
 
@@ -14079,8 +14093,8 @@ async fn insert_nested_agg_rows(
     Ok(())
 }
 
-/// Waits until compaction and repartitioning settle: the active partitions and chunks stop
-/// changing and no inactive partition holds active chunks.
+// Waits until compaction and repartitioning settle: the active partitions and chunks stop
+// changing and no inactive partition holds active chunks.
 async fn wait_for_repartition(service: &dyn SqlClient) -> Result<(), CubeError> {
     let mut last = None;
     let mut stable_polls = 0;
@@ -14121,7 +14135,7 @@ async fn wait_for_repartition(service: &dyn SqlClient) -> Result<(), CubeError> 
     ))
 }
 
-/// The same query with a filter between the aggregates, which the pushdown doesn't apply to.
+// The same query with a filter between the aggregates, which the pushdown doesn't apply to.
 fn without_nested_agg_pushdown(query: &str) -> String {
     let inner = query.find("(SELECT").expect("nested query");
     let from = inner + query[inner..].find(" FROM ").expect("inner FROM");
@@ -14199,7 +14213,7 @@ async fn nested_aggregate_pushdown(service: Box<dyn SqlClient>) -> Result<(), Cu
     Ok(())
 }
 
-/// Varies data size, key cardinality and insert batches, hence the partition layout.
+// Varies data size, key cardinality and insert batches, hence the partition layout.
 async fn nested_aggregate_pushdown_randomized(
     service: Box<dyn SqlClient>,
 ) -> Result<(), CubeError> {

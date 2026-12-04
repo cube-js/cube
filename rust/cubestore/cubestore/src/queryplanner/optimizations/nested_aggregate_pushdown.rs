@@ -32,26 +32,9 @@ use std::fmt::{Display, Formatter};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-/// Transforms an aggregate over an aggregate of an index scan
-///     AggregateFinal(outer)
-///     `- AggregatePartial(outer)
-///        `- AggregateFinal(inner)
-///           `- ClusterSend
-///              `- AggregatePartial(inner)
-/// into
-///     AggregateSingle(outer)
-///     `- Projection: value = CASE WHEN boundary THEN inner_merge ELSE outer_partial END
-///        `- AggregateFinal(outer keys, boundary, boundary inner keys)
-///           `- ClusterSend
-///              `- AggregatePartial(outer keys, boundary, boundary inner keys)
-///                 `- Projection: boundary flag, inner keys kept only for boundary groups
-///                    `- AggregateFinal(inner) <- AggregatePartial(inner)
-///
-/// Index partitions are disjoint ranges of the sort key, so when the inner group keys cover a
-/// prefix of it, an inner group spans several partitions (hence possibly several workers) only if
-/// its prefix equals the prefix of a partition bound. Each worker finishes all other inner groups
-/// and folds them into the outer aggregate; groups at a bound keep their inner key and their inner
-/// aggregate state, and the router merges them across workers before folding them in.
+/// Computes an aggregate over an aggregate of an index scan on the workers when the inner group
+/// keys cover a sort key prefix: only inner groups at a partition bound can span workers, so they
+/// keep their inner key and state and are merged on the router before the outer aggregate.
 pub fn push_nested_aggregate_to_workers(
     p: Arc<dyn ExecutionPlan>,
 ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
@@ -142,9 +125,6 @@ fn try_push_nested_aggregate(
     else {
         return Ok(None);
     };
-    if outer_aggregates.is_empty() {
-        return Ok(None);
-    }
 
     let Some((table, prefix_group_columns)) = sort_key_prefix_groups(inner_partial) else {
         return Ok(None);
@@ -205,7 +185,6 @@ fn try_push_nested_aggregate(
     let flagged: Arc<dyn ExecutionPlan> =
         Arc::new(ProjectionExec::try_new(flagged_exprs, worker_inner)?);
 
-    // Worker side: outer keys, the boundary flag, inner keys of boundary groups, inner aggregates.
     let mut mid_input_exprs: Vec<(Arc<dyn PhysicalExpr>, String)> = outer_groups.clone();
     let boundary_index = mid_input_exprs.len();
     let flag =
@@ -307,7 +286,6 @@ fn try_push_nested_aggregate(
     )?);
     let mid_schema = mid_final.schema();
 
-    // Router side: pick the outer partial or the merged inner value per row, finish the outer.
     let mut values_exprs: Vec<(Arc<dyn PhysicalExpr>, String)> = (0..outer_groups.len())
         .map(|i| -> (Arc<dyn PhysicalExpr>, String) {
             let name = mid_schema.field(i).name();
@@ -449,7 +427,7 @@ impl AggregateKind {
         }
     }
 
-    /// Combines finished values of this aggregate computed over disjoint parts of a group.
+    // Combines finished values of this aggregate computed over disjoint parts of a group.
     fn merge_udaf(self) -> Arc<AggregateUDF> {
         match self {
             AggregateKind::Sum | AggregateKind::Count => sum_udaf(),
@@ -482,8 +460,8 @@ fn same_fields(l: &Schema, r: &Schema) -> bool {
         })
 }
 
-/// The scan under the inner aggregate and the inner group columns that cover the longest prefix
-/// of its index sort key, in sort key order.
+// The scan under the inner aggregate and the inner group columns covering the longest prefix of
+// its index sort key, in sort key order.
 fn sort_key_prefix_groups(inner_partial: &AggregateExec) -> Option<(&CubeTableExec, Vec<usize>)> {
     let mut table: Option<&CubeTableExec> = None;
     let mut group_columns = Vec::new();
@@ -524,7 +502,7 @@ fn sort_key_prefix_groups(inner_partial: &AggregateExec) -> Option<(&CubeTableEx
     (!prefix.is_empty()).then_some((table, prefix))
 }
 
-/// Follows a column down to the index scan it reads, if it is passed through unchanged.
+// Follows a column down to the index scan it reads, if it is passed through unchanged.
 fn scan_column(
     mut p: &Arc<dyn ExecutionPlan>,
     mut index: usize,
@@ -563,9 +541,9 @@ fn scan_column(
     }
 }
 
-/// Sort key prefixes of `key_len` columns at which an inner group can span several partitions,
-/// sorted and deduplicated. `None` when the scanned partitions' ranges overlap (a partition being
-/// split still holds chunks over its children's ranges), since then any group can span them.
+// Prefixes of partition bounds, the only keys an inner group spanning partitions can have. `None`
+// when partition ranges overlap (a partition being split still holds chunks over its children's
+// ranges), since then any group can span them.
 fn partition_bounds(snapshot: &IndexSnapshot, key_len: usize) -> Option<Vec<Row>> {
     let index = snapshot.index.get_row();
     if index.multi_index_id().is_some() {
@@ -619,7 +597,7 @@ pub struct PartitionBoundaryExpr {
 }
 
 impl PartitionBoundaryExpr {
-    /// `None` when the bound values can't be represented in the key columns' types.
+    // `None` when the bound values can't be represented in the key columns' types.
     fn try_new(
         keys: Vec<Arc<dyn PhysicalExpr>>,
         snapshot: &IndexSnapshot,
