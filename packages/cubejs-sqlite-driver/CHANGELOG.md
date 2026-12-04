@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+**Note:** Version bump only for package @cubejs-backend/sqlite-driver
+
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+**Note:** Version bump only for package @cubejs-backend/sqlite-driver
+
 ## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
 
 **Note:** Version bump only for package @cubejs-backend/sqlite-driver

@@ -248,7 +248,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch |
+| `deployments build-status` | Show the latest build status for a branch and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -335,9 +335,9 @@ Usage is under [Apache Ossie](#apache-ossie).
 
 | Command | Description |
 | --- | --- |
-| `dbx-mv targets` | List a data source's publication targets, each with its newest run |
+| `dbx-mv targets` | List a data source's publication targets, each with its access policy mode and newest run |
 | `dbx-mv target get` | Show a publication target's settings (`--target`) |
-| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--data`) |
+| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--access-policy-mode`, `--data`) |
 | `dbx-mv target delete` | Delete a publication target; its Metric Views stay in Databricks (`--target`) |
 | `dbx-mv sync` | Start a publication run, or promote a run of another target (`--target`, `--promote-from`, `--idempotency-key`, `--wait`) |
 | `dbx-mv runs` | List a publication target's runs, newest first (`--target`, `--status`, `--first`, `--after`) |
@@ -490,6 +490,19 @@ cube deployments update DEPLOYMENT_ID --release-channel release  # move to a cha
 
 `cube deployments settings DEPLOYMENT_ID` reads back every setting, including
 the version and channel currently in effect.
+
+Dev-mode branches don't take this setting: they run the head of the update
+channel, so a branch can run a newer Cube version than production. `cubeVersion`
+in `build-status` is the version a branch runs, in the same form as the
+deployment's `cubeImageVersion` (`v1.7.33`); it is `null` when the version is
+unknown, for example while the branch has no dev-mode worker. To fail a CI job
+when a branch runs a different version than the deploy branch (`main` here):
+
+```bash
+PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
+BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
+[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+```
 
 ## Discovering the API
 
@@ -1010,7 +1023,9 @@ configuration version it read, so a save that races another fails with `409`. Th
 only what they name. `--data` (inline JSON, `@file`, or `-` for standard input) replaces all
 settings instead, with the flags winning over the same key; it can also carry the target's own
 [`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace) and an
-`expectedConfigurationVersion` to send as given.
+`expectedConfigurationVersion` to send as given. `--access-policy-mode ignore` publishes
+[views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies)
+without them, and `refuse` blocks them again; only an admin can change it.
 
 Publish to staging, run your own checks there, then publish the same build to production:
 

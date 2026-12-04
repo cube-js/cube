@@ -32,6 +32,18 @@ Audit Log displays events in a table with the following information for each eve
 - Event name (see [event types](#event-types) for the full list).
 - Deployment name, if applicable to a particular event.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-light.png"
+    alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-dark.png"
+    alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
+  />
+</Frame>
 
 ### Extended view
 
@@ -39,19 +51,39 @@ You can click on any event to view extended information:
 - IP address from which an event was initiated.
 - Event-specific attributes.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v2-light.png"
+    alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v2-dark.png"
+    alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
+  />
+</Frame>
 
 #### Sanitization
 
 Audit Log uses heuristics to detect sensitive values (e.g., passwords and tokens)
-and sanitize them, i.e., replace them with `[HIDDEN]` in event-specific
-attributes. You can see that a password was sanitized on the screenshot above.
+in event-specific attributes and sanitize them, i.e., hide or mask them as described
+below. On the screenshot above, the value of `CUBEJS_API_SECRET` is shown as
+`[HIDDEN]`, and the value of another environment variable as `[REDACTED]`.
 
 Values of environment variables and encryption keys are never stored in Audit Log,
 whatever their names. They are shown as `[REDACTED]`, or as `[HIDDEN]` when the
 name of the variable or key includes one of the substrings listed below.
 
-For other event-specific attributes, a value is sanitized when the attribute's name
-includes one of the following substrings: `PASS`, `SECRET`, `TOKEN`, `KEY`.
+For other event-specific attributes, a value is replaced with `[HIDDEN]` when the
+attribute's name includes one of the following substrings: `PASS`, `SECRET`, `TOKEN`,
+`KEY`. So is a value that is a token as a whole, e.g., a JSON Web Token.
+
+A secret embedded in a longer value, e.g., a token pasted into a data model file, is
+replaced with `[MASKED]`, and the rest of the value stays readable. This covers JSON
+Web Tokens, `Bearer` tokens, passwords in URLs, API keys of known providers, and long
+random strings. The placeholder can also name the kind of secret it replaced, e.g.,
+`[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 
 ### Filters
 
@@ -60,11 +92,23 @@ You can also customize the table view with filters on the top and in the right s
 - Date range filter.
 - Filters to narrow the view down to a specific user, event, or deployment.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-light.png"
+    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-dark.png"
+    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+  />
+</Frame>
+
 ## Downloading events
 
-You can use the **↓ CSV** button to download a CSV file with all events in the
-current view:
-
+You can use the **CSV** button at the top of the page to download a CSV file with
+all events in the current view.
 
 ## Exporting events via API
 

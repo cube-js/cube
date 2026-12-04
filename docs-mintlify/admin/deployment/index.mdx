@@ -19,6 +19,19 @@ row's&nbsp;**⋯**&nbsp;menu (**Set as default** / **Remove as default**). This 
 lands on when they open Cube without a deployment in the URL and haven't set their own
 [default deployment](/docs/preferences#default-deployment) or previously switched deployments.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/deployment/index/deployment-list-light.png"
+    alt="Deployments page with the Name, Cloud, Type and Status columns, and the row menu of a deployment open with Set as default"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/deployment/index/deployment-list-dark.png"
+    alt="Deployments page with the Name, Cloud, Type and Status columns, and the row menu of a deployment open with Set as default"
+  />
+</Frame>
+
 ## Creating a new deployment
 
 Creating a new deployment is an essential prerequisite to running a Cube
@@ -65,7 +78,8 @@ production data source at the moment, you can click&nbsp;**Create demo
 deployment** above the list of data sources:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-v2.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-light.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-dark.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
 </Frame>
 
 Shortly, Cube Cloud will create and pre-configure a new deployment in your
@@ -107,6 +121,19 @@ click&nbsp;**Status**. The page has three sections:
 * **Activity log** shows the most recent events, such as builds and changes to
   the deployment settings. Click&nbsp;**View all** to see the full log.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png"
+    alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png"
+    alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections"
+  />
+</Frame>
+
 ### Activity log
 
 Each build is shown as **Build #N** with a status icon, the user who triggered
@@ -121,10 +148,8 @@ logs** section, then find that build in the activity log. A build deployed with
 the [Cube CLI][ref-cli] shows **Deployed using CLI** instead of a commit.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/deployment/index/activity-log-v3.png"
-    alt="Activity log with a build from a Git commit, an environment variable change, and the deployment's creation"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/activity-log-light.png" alt="Activity log with a build from a Git commit, an environment variable change, and the deployment's creation" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/activity-log-dark.png" alt="Activity log with a build from a Git commit, an environment variable change, and the deployment's creation" />
 </Frame>
 
 ## Deployment settings
@@ -144,7 +169,8 @@ the [data source][ref-data-sources] configuration and all other variables.
 Browsing environment variables is reflected in the [Audit Log][ref-audit-log].
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/index/environment-variables.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 ## Cube version
@@ -171,7 +197,8 @@ You can view or change the update channel by navigating to **Settings → Genera
 and using the **Update channel** field:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-v2.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
 </Frame>
 
 You can select a specific version in the **Version** drop-down. Only versions that have been used by

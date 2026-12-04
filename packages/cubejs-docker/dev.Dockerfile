@@ -32,7 +32,7 @@ COPY .yarn/releases .yarn/releases
 COPY lerna.json .
 COPY yarn.lock .
 COPY tsconfig.base.json .
-COPY rollup.config.js .
+COPY rollup.config.mjs .
 COPY packages/cubejs-linter packages/cubejs-linter
 
 # Backend

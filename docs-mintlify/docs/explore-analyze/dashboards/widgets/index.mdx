@@ -40,7 +40,14 @@ When the window is narrower than 920 pixels, for example on a phone, the toolbar
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-light.png"
+    alt="Dashboard builder on a phone with the toolbar collapsed to icons"
+    width="390"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-dark.png"
     alt="Dashboard builder on a phone with the toolbar collapsed to icons"
     width="390"
   />
@@ -54,6 +61,11 @@ You can also start from the canvas itself. Hover an empty part of the board — 
 - **Drag** across empty cells to select a rectangle of them. The highlight grows to cover the whole region, and the insert menu opens when you release. Press <kbd>Esc</kbd> before you release to cancel.
 
 The menu lists every widget type, in the toolbar's groups: **KPI** and **Charts**; **Filter**, **Time granularity**, **Field switcher**, **Parent** and **Dynamic controls**; **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**; then **Text**, **Analysis** (where the toolbar offers it), **Spacer** and **Divider**. **KPI** opens a second list of the workbook's KPI reports that aren't on the dashboard yet, and **Charts** a list of its other reports that aren't on it yet; pick one to add it. Press <kbd>Esc</kbd> or click outside the menu to close it without adding anything.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/insert-menu-light.png" alt="Highlighted cell with a plus on an empty part of the canvas and the insert menu open under it, listing KPI, Charts, controls, containers, Text, Analysis, Spacer and Divider" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/insert-menu-dark.png" alt="Highlighted cell with a plus on an empty part of the canvas and the insert menu open under it, listing KPI, Charts, controls, containers, Text, Analysis, Spacer and Divider" />
+</Frame>
 
 Where the widget lands depends on how you opened the menu:
 

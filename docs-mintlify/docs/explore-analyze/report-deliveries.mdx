@@ -37,10 +37,38 @@ Start from either place:
 
 - **Explore**: open the chevron next to **Convert to workbook** and choose **Deliver
   to Sheets**. The exploration becomes the delivered report.
+
+  <Frame>
+    <img
+      className="block dark:hidden"
+      src="https://static.cube.dev/docs/explore-analyze/report-deliveries/explore-deliver-to-sheets-v3-light.png"
+      alt="Explore toolbar with the menu next to Convert to workbook open, showing Copy to clipboard and Deliver to Sheets"
+    />
+    <img
+      className="hidden dark:block"
+      src="https://static.cube.dev/docs/explore-analyze/report-deliveries/explore-deliver-to-sheets-v3-dark.png"
+      alt="Explore toolbar with the menu next to Convert to workbook open, showing Copy to clipboard and Deliver to Sheets"
+    />
+  </Frame>
+
 - **Scheduled → Report deliveries**: click **Create delivery**, or choose **Create delivery
   to this spreadsheet** on an existing delivery's row.
 
 If your Google account isn't connected yet, the dialog offers to connect it first.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-connect-google-light.png"
+    alt="Create delivery dialog with the Google account card showing Not connected and the Connect button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-connect-google-dark.png"
+    alt="Create delivery dialog with the Google account card showing Not connected and the Connect button"
+  />
+</Frame>
+
 Then fill in the dialog:
 
 | Field | Description |
@@ -53,6 +81,19 @@ Then fill in the dialog:
 | **Each run** | The [write mode](#write-modes). |
 | **Schedule** | When the delivery runs. See [Schedule](#schedule). |
 | **Notifications** | How you hear about failures. See [Notifications](#notifications). |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-report-destination-light.png"
+    alt="Create delivery dialog with the Report and Name fields, a pasted Spreadsheet URL with the Opened confirmation, the Tab picker set to Sheet1, and Start at cell A1"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-report-destination-dark.png"
+    alt="Create delivery dialog with the Report and Name fields, a pasted Spreadsheet URL with the Opened confirmation, the Tab picker set to Sheet1, and Start at cell A1"
+  />
+</Frame>
 
 Click **Create**. A new delivery doesn't run until its first scheduled time; use **Run
 now** to write the sheet right away.
@@ -70,6 +111,19 @@ second one is rejected with the name of the delivery that already writes there.
 | Weekly | On the chosen day of the week, at the chosen time. |
 | Monthly | On the chosen day of the month, at the chosen time. |
 | Custom (cron) | On a five-part cron expression: minute, hour, day of month, month, day of week. |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/schedule-daily-light.png"
+    alt="Schedule section of the Create delivery dialog with Frequency set to Daily, Time at 9:00 AM, the Every day at 9:00 AM summary, and the Timezone picker"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/schedule-daily-dark.png"
+    alt="Schedule section of the Create delivery dialog with Frequency set to Daily, Time at 9:00 AM, the Every day at 9:00 AM summary, and the Timezone picker"
+  />
+</Frame>
 
 The timezone defaults to your browser's. Runs of one cron expression must be at least
 15 minutes apart, so `*/15 9-17 * * 1-5` works but `*/10 * * * *` doesn't. The `L`, `W`,
@@ -89,6 +143,19 @@ Choose the channels in the dialog:
 | **Inbox** | On | A notification in the owner's Cube inbox. |
 | **Email** | Off | Sent to the owner's Cube email address. |
 | **Slack** | Off | Posted to the channel you pick. Needs the [Cube Slack app][ref-slack]; invite the bot to a private channel first. |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/notifications-light.png"
+    alt="Notifications section of the Create delivery dialog with the Inbox, Email and Slack checkboxes, Inbox ticked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/notifications-dark.png"
+    alt="Notifications section of the Create delivery dialog with the Inbox, Email and Slack checkboxes, Inbox ticked"
+  />
+</Frame>
 
 With **Inbox** or **Email** on, the owner gets a notification in the
 [inbox][ref-inbox]. With **Email** on, the owner also gets an email, unless they
@@ -139,6 +206,19 @@ history shows that account as the editor.
 3. Optionally, paste a spreadsheet URL under **Test access to a spreadsheet** and click
    **Test access**. Cube opens the spreadsheet as your account and lists its tabs.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/connected-accounts-google-sheets-light.png"
+    alt="Connected accounts page, listed below Preferences in the settings sidebar, with the Google Sheets section and its Connect button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/connected-accounts-google-sheets-dark.png"
+    alt="Connected accounts page, listed below Preferences in the settings sidebar, with the Google Sheets section and its Connect button"
+  />
+</Frame>
+
 The test confirms that the account can open the spreadsheet, not that it can edit it.
 Make sure the account is an editor.
 
@@ -158,6 +238,19 @@ to fix both.
 | **Append** | Adds the run's full result below the rows already written. The header is written on the first run only. |
 | **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's timezone (UTC without a schedule). **Tab** and **Start at cell** don't apply. |
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-light.png"
+    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-dark.png"
+    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
+  />
+</Frame>
+
 Append never removes duplicates, so it suits snapshot reports such as "yesterday's
 orders", not cumulative ones. An append delivery keeps growing until it reaches
 [Google's cell limit](#limits).
@@ -173,6 +266,13 @@ result as a flat table:
   nulls is never dropped;
 - timestamps as date cells, formatted `yyyy-mm-dd` when every value in the column is
   midnight and `yyyy-mm-dd hh:mm:ss` otherwise, with no timezone conversion.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/sheet-run-result.png"
+    alt="Google Sheets tab with the delivered block at A1: a bold header row with status and measure(orders.count), then one row per order status"
+  />
+</Frame>
 
 The write lands all at once: anyone reading the sheet sees either the previous block or
 the new one, never a half-written tab, and formulas that point at the block keep
@@ -206,10 +306,24 @@ with the delivery's timezone, for example "Daily at 9:00 AM Europe/Berlin, Weekl
 Monday at 8:00 AM Europe/Berlin". A schedule too long for its column is cut with "…",
 and hovering it shows the whole schedule.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-light.png"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-dark.png"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+  />
+</Frame>
+
 | Action | Description |
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
 | **Pause** / **Resume** | Stops or restarts scheduled runs. Runs missed while paused aren't caught up. |
+| **Create delivery to this spreadsheet** | Opens the **Create delivery** dialog with this delivery's spreadsheet already filled in. See [Create a delivery](#create-a-delivery). |
 | **Edit** | Changes any setting. An admin or a role granting **Manage all scheduled tasks** editing someone else's delivery doesn't change its owner, so it still runs with the owner's data access and Google account. |
 | **Transfer owner** | Admins and roles granting **Manage all scheduled tasks** only. See [Transfer ownership](#transfer-ownership). |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
@@ -218,6 +332,19 @@ and hovering it shows the whole schedule.
 
 Click a delivery to see its **Run history**: each run's status, trigger (**Manual** or
 **Scheduled**), start and finish time, duration, rows and cells written, and error.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-run-history-light.png"
+    alt="Delivery page with the Active status, the spreadsheet, tab and schedule, and the Run history table listing three succeeded manual runs"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-run-history-dark.png"
+    alt="Delivery page with the Active status, the spreadsheet, tab and schedule, and the Run history table listing three succeeded manual runs"
+  />
+</Frame>
 
 ### Statuses
 
@@ -230,7 +357,24 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
 | **Paused** | Scheduled runs are stopped. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-paused-light.png"
+    alt="Delivery page with the Paused status and the Resume and Run now buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-paused-dark.png"
+    alt="Delivery page with the Paused status and the Resume and Run now buttons"
+  />
+</Frame>
+
 A failing delivery keeps running on its schedule; it isn't paused automatically.
+
+While a workbook is in the [Trash][ref-trash], the deliveries of its reports
+don't run, and you can't create, resume, or run one. They run again on schedule
+once you restore the workbook.
 
 ### Transfer ownership
 
@@ -239,6 +383,19 @@ Google account writes the sheet. An admin, or a role granting **Manage all sched
 owner**. The new owner must be active, be able to read the report, and have a Google
 account connected. A transfer returns an **Orphaned** or **Reconnect Google** delivery
 to **Active**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-light.png"
+    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-dark.png"
+    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+  />
+</Frame>
 
 ## Retries and failures
 
@@ -340,3 +497,4 @@ create a delivery; access problems show up on the first run.
 [ref-row-limit]: /docs/explore-analyze/workbooks/querying-data#limiting
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-api-deliveries]: /api-reference/report-deliveries/list-report-deliveries
+[ref-trash]: /docs/organize-content/trash

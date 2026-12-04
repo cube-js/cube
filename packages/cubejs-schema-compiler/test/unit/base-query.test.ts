@@ -1033,6 +1033,33 @@ describe('SQL Generation', () => {
         });
       });
     });
+
+    describe('reversed date range', () => {
+      beforeAll(async () => {
+        await compilers.compile();
+      });
+
+      it.each([
+        ['day', 'PostgresQuery', PostgresQuery],
+        ['half_year', 'PostgresQuery', PostgresQuery],
+        ['day', 'MssqlQuery', MssqlQuery],
+      ] as const)('renders an empty %s series via %s in the legacy planner', (granularity, _name, queryClass) => {
+        const query = compilers.createQuery(queryClass, {
+          useNativeSqlPlanner: false,
+          measures: ['orders.rollingCountByTrailing2Day'],
+          timeDimensions: [{
+            dimension: 'orders.createdAt',
+            granularity,
+            dateRange: ['2024-03-01', '2024-02-28'],
+          }],
+          timezone: 'UTC',
+        });
+        const [sql] = query.buildSqlAndParams();
+
+        expect(sql).toMatch(/\(VALUES \('2024-02-28T00:00:00\.000', '2024-02-28T23:59:59\.999'\)\)/);
+        expect(sql).toContain('empty_series WHERE 1 = 0');
+      });
+    });
   });
 
   describe('Base joins', () => {

@@ -1023,7 +1023,7 @@ The `cubeSqlApi` tool executes SQL queries and returns data with metadata. The i
 - `totalRows` (number): Total number of rows returned
 - `truncated` (boolean): `true` when `data` holds fewer rows than `totalRows` — see [Loading all results](#loading-all-results)
 - `periodComparisonColumns` (array): Period comparison columns added to `schema` and `data`, each with its `name`, `title`, `measure`, `timeDimension`, `offset` and `output`. Present when the query has period comparisons
-- `periodComparisonErrors` (array of strings): Why a period comparison couldn't be computed. Its columns are left out; the rest of the result is unaffected
+- `periodComparisonErrors` (array of strings): Why a period comparison couldn't be computed, or why it may be incomplete. A comparison that couldn't be computed has its columns left out; the rest of the result is unaffected. A comparison may be incomplete when a `LIMIT` or `OFFSET` in `sqlQuery` cut its earlier period: its columns stay, and rows without an earlier-period partner read `null` — see [Period comparisons][ref-mcp-period-comparisons]
 - `uuid` (string): Unique identifier for this query result
 - `vegaSpec` (string): Vega-Lite v5 visualization specification as JSON string (when visualization is generated)
 

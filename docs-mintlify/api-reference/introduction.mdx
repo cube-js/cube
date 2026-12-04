@@ -73,7 +73,7 @@ Resources by entity:
 | [Deployments](/api-reference/deployments/get-deployments) | `/api/v1/deployments` | v1 |
 | [Deployment Creation](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build) | `/build/api/v1/deployments` | v1 |
 | [Environments](/api-reference/environments/get-deployment-environments) | `/api/v1/deployments/{deploymentId}/environments` | v1 |
-| [Env Variables](/api-reference/env-variables/list-environment-variables%2C-including-the-database-connection-settings) | `/api/v1/deployments/{deploymentId}/env-vars` | v1 |
+| [Env Variables](/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings) | `/api/v1/deployments/{deploymentId}/env-vars` | v1 |
 | [Regions](/api-reference/regions/list-regions) | `/api/v1/regions` | v1 |
 | [Data Model](/api-reference/data-model/list-a-deployments-branches) | `/build/api/v1/deployments/{deploymentId}/*` | v1 |
 | [Data Model Uploads](/api-reference/data-model-uploads/content-hashes-of-the-current-data-model-files-for-upload-diffing) | `/build/api/v1/deployments/{deploymentId}/data-model/*` | v1 |
@@ -82,7 +82,7 @@ Resources by entity:
 | [dbt Sync](/api-reference/dbt-sync/list-dbt-syncs-for-a-deployment) | `/api/v1/deployments/{deploymentId}/dbt-sync` | v1 |
 | [Databricks Metric View Publication](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview) | `/api/v1/deployments/{deploymentId}/databricks-metric-view-previews` | v1 |
 | [Databricks Metric View Integration](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings) | `/api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}` | v1 |
-| [Snowflake Semantic View Sync](/api-reference/snowflake-semantic-view-sync/pull-snowflake-semantic-views-into-cube) | `/api/v1/deployments/{deploymentId}/snowflake-semantic-view-{pulls,syncs}` | v1 |
+| [Snowflake Semantic View Sync](/api-reference/snowflake-semantic-view-sync/list-snowflake-semantic-view-pull-runs) | `/api/v1/deployments/{deploymentId}/snowflake-semantic-view-{pulls,syncs}` | v1 |
 | [Folders](/api-reference/folders/list-folders) | `/api/v1/deployments/{deploymentId}/folders` | v1 |
 | [Reports](/api-reference/reports/list-reports) | `/api/v1/deployments/{deploymentId}/reports` | v1 |
 | [External Documents](/api-reference/external-documents/prove-the-caller-has-an-external-spreadsheet-open) | `/api/v1/external-documents/{externalWorkbookId}/*` | v1 |
@@ -115,6 +115,7 @@ Resources by entity:
 | [Ossie Conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) | `/api/v1/deployments/{deploymentId}/ossie-conversions` | v1 |
 | [Query History](/api-reference/query-history/list-query-history-requests) | `/api/v1/deployments/{deploymentId}/query-history/requests` | v1 |
 | [Report Deliveries](/api-reference/report-deliveries/list-report-deliveries) | `/api/v1/deployments/{deploymentId}/report-deliveries` | v1 |
+| [Workbook Dashboards](/api-reference/workbook-dashboards/unpublish-a-workbooks-dashboard) | `/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard` | v1 |
 | [Users (SCIM)](/api-reference/scim-users/list-users) | `/api/scim/v2/Users` | SCIM 2.0 |
 | [Groups (SCIM)](/api-reference/scim-groups/list-groups) | `/api/scim/v2/Groups` | SCIM 2.0 |
 

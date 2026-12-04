@@ -27,7 +27,13 @@ replies to it.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-panel-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-panel-light.png"
+    alt="Published dashboard with the Comments panel open on the Open tab: a thread with reactions, a thread on the processing bar, which shows a pin on the chart, and a thread on the whole chart"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-panel-dark.png"
     alt="Published dashboard with the Comments panel open on the Open tab: a thread with reactions, a thread on the processing bar, which shows a pin on the chart, and a thread on the whole chart"
   />
 </Frame>
@@ -81,7 +87,13 @@ edit a comment. The toolbar is dimmed until you click in the box.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/formatting-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/formatting-light.png"
+    alt="Reply box under a comment with the formatting toolbar (Bold, Italic, Link, Numbered list, Bulleted list, Quote, Code, Code block) and text with bold, a bulleted list, inline code and italics"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/formatting-dark.png"
     alt="Reply box under a comment with the formatting toolbar (Bold, Italic, Link, Numbered list, Bulleted list, Quote, Code, Code block) and text with bold, a bulleted list, inline code and italics"
   />
 </Frame>
@@ -140,6 +152,11 @@ resolved thread or add reactions to it.
 To open it again, choose **Re-open thread** from the same menu. The thread goes
 back to the **Open** tab.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/resolved-thread-light.png" alt="Resolved tab of the Comments panel with a thread marked Resolved by Alex Morgan and its More actions menu open on Re-open thread" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/resolved-thread-dark.png" alt="Resolved tab of the Comments panel with a thread marked Resolved by Alex Morgan and its More actions menu open on Re-open thread" />
+</Frame>
+
 ## Comments on a chart
 
 A thread can be about one chart instead of the whole dashboard. Open the chart
@@ -151,7 +168,13 @@ next section.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/chart-menu-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/chart-menu-light.png"
+    alt="Chart tile menu with the Comment on this chart item and its count of 2 unresolved threads"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/chart-menu-dark.png"
     alt="Chart tile menu with the Comment on this chart item and its count of 2 unresolved threads"
   />
 </Frame>
@@ -189,7 +212,13 @@ On a published dashboard, a chart with a
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-menu-v3.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-menu-light.png"
+    alt="Data point menu on a bar chart: the point's values, then Copy value, Comment on this point, and Comment on whole chart with its count of 2 unresolved threads"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-menu-dark.png"
     alt="Data point menu on a bar chart: the point's values, then Copy value, Comment on this point, and Comment on whole chart with its count of 2 unresolved threads"
   />
 </Frame>
@@ -226,7 +255,13 @@ On a published dashboard, a chart with a
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-popover-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-popover-light.png"
+    alt="Bar chart with a pin above the processing bar and the Comments on this point popover open, showing the data point and its thread"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/point-popover-dark.png"
     alt="Bar chart with a pin above the processing bar and the Comments on this point popover open, showing the data point and its thread"
   />
 </Frame>
@@ -299,9 +334,10 @@ and while its popover is open, the other ribbons are dimmed. A ribbon that combi
 several rows, for example a ribbon to or from an **Other** node, does not take
 comments.
 
-On a **Table** chart, each cell with a measure value is a data point. Click the
-cell and choose **Comment on this point**. Some things work differently on a
-table:
+On a **Table** chart, each cell with a measure value is a data point. Open the
+cell's [menu](/docs/explore-analyze/charts/chart-types/table#cell-menu), for
+example with a right-click, and choose **Comment on this point**. Some things
+work differently on a table:
 
 - The pin is in the cell, next to the value. It moves with its row when you sort
   the table, scroll it, or go to another page.
@@ -335,7 +371,13 @@ not send notifications.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/reactions-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/reactions-light.png"
+    alt="Comment with a row of three reactions and the Add reaction picker open with its six reactions"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/reactions-dark.png"
     alt="Comment with a row of three reactions and the Add reaction picker open with its six reactions"
   />
 </Frame>
@@ -347,6 +389,11 @@ shows a list of the users in your account, with each user's name and email.
 Your own entry is marked **(you)**. Choose a person to add the mention. In the
 posted comment, the mention is highlighted, and a mention of you has a different
 color.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/mention-light.png" alt="Reply in the Comments panel with a highlighted mention of @Alex Morgan" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/mention-dark.png" alt="Reply in the Comments panel with a highlighted mention of @Alex Morgan" />
+</Frame>
 
 The person you mention gets a notification in their [inbox][ref-inbox], with a
 link to the comment. They also get an email with the same link, unless they
@@ -416,7 +463,13 @@ account.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-setting-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-setting-light.png"
+    alt="Allow comments on dashboards switch, turned on, in Admin Settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/comments/comments-setting-dark.png"
     alt="Allow comments on dashboards switch, turned on, in Admin Settings"
   />
 </Frame>

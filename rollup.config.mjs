@@ -1,11 +1,13 @@
 import babel from '@rollup/plugin-babel';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
-import alias from '@rollup/plugin-alias';
-import tsconfigPaths from 'rollup-plugin-tsconfig-paths';
 import peerDepsExternal from 'rollup-plugin-peer-deps-external';
 import json from '@rollup/plugin-json';
-import { builtinModules } from 'module';
+
+// Keep rollup 2 semantics for CommonJS consumers: always mark named-export bundles with
+// `__esModule` (rollup 3+ only does it when there is a default export) and keep the
+// `'default' in x` check on external default imports (rollup 3+ uses `require(x)` as-is).
+const cjsCompat = { esModule: true, interop: 'compat' };
 
 const bundle = (
   name,
@@ -41,11 +43,6 @@ const bundle = (
           ],
         ],
       }),
-      alias({
-        entries: {
-          '@cubejs-client/core': '../cubejs-client-core/src/index.ts',
-        },
-      }),
     ],
   };
 
@@ -64,6 +61,7 @@ const bundle = (
         {
           file: `packages/${name}/dist/${name}.umd.js`,
           format: 'umd',
+          ...cjsCompat,
           name: globalName,
           exports: 'auto',
           sourcemap: true,
@@ -75,7 +73,6 @@ const bundle = (
       ...baseConfig,
       plugins: [
         json(),
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/],
@@ -104,6 +101,7 @@ const bundle = (
         {
           file: `packages/${name}/dist/${name}.${cjsExtension}`,
           format: 'cjs',
+          ...cjsCompat,
           sourcemap: true,
         },
       ],
@@ -115,7 +113,6 @@ const bundle = (
     config.push({
       ...baseConfig,
       plugins: [
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/],
@@ -177,7 +174,6 @@ export default bundle(
       input: 'packages/cubejs-client-core/src/format.ts',
       plugins: [
         json(),
-        tsconfigPaths(),
         resolve({
           extensions: ['.mjs', '.js', '.jsx', '.ts', '.tsx', '.json'],
           resolveOnly: [/^\.\.?/, /^d3-format/, /^d3-time-format/, /^d3-time/, /^d3-array/, /^internmap/],
@@ -204,6 +200,7 @@ export default bundle(
         {
           file: 'packages/cubejs-client-core/dist/format.cjs',
           format: 'cjs',
+          ...cjsCompat,
           exports: 'named',
           sourcemap: true,
         },

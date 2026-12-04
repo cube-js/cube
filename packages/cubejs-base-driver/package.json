@@ -2,7 +2,7 @@
   "name": "@cubejs-backend/base-driver",
   "description": "Cube Base Driver",
   "author": "Cube Dev, Inc.",
-  "version": "1.8.35",
+  "version": "1.8.37",
   "repository": {
     "type": "git",
     "url": "https://github.com/cube-js/cube.git",
@@ -18,7 +18,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit && npm run integration",
-    "unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --coverage --verbose test/unit"
+    "unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand --verbose test/unit"
   },
   "files": [
     "README.md",
@@ -31,11 +31,11 @@
     "@aws-sdk/s3-request-presigner": "^3.49.0",
     "@azure/identity": "^4.4.1",
     "@azure/storage-blob": "^12.9.0",
-    "@cubejs-backend/shared": "1.8.35",
+    "@cubejs-backend/shared": "1.8.37",
     "@google-cloud/storage": "^8.1.0"
   },
   "devDependencies": {
-    "@cubejs-backend/linter": "1.8.35",
+    "@cubejs-backend/linter": "1.8.37",
     "@types/jest": "^29",
     "@types/node": "^22",
     "jest": "^29",

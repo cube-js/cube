@@ -55,7 +55,8 @@ can pick the production branch, connect a Git repository, and copy the
 commands that set up Cube Cloud as a Git remote:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-v2.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-light.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-dark.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
 </Frame>
 
 Click **Generate Git credentials** to obtain Git credentials. The instructions
@@ -89,6 +90,19 @@ You can connect a GitHub repository to your deployment by clicking the
 **Settings** screen and selecting your repository. This works with both the
 **Deploy with Git** and **Deploy with CLI** deploy modes.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/connect-to-github-light.png"
+    alt="Connect to GitHub dialog with the Organization drop-down, Connect existing selected, and the Repository name, Default branch and Project directory fields"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/connect-to-github-dark.png"
+    alt="Connect to GitHub dialog with the Organization drop-down, Connect existing selected, and the Repository name, Default branch and Project directory fields"
+  />
+</Frame>
+
 <Warning>
 
 If your organization uses SAML SSO for GitHub authentication, make sure to start an active SAML 
@@ -113,8 +127,8 @@ Install the **Cube Cloud GitHub App** on the account that owns the repository:
 your personal account for a personal repository, or the organization for an
 organization repository. Authorizing your GitHub login alone does not give the
 app access to an organization's repositories. If the account is missing in
-**Connect to GitHub**, choose **Add organization** in the account selector
-to open GitHub's app installation dialog.
+**Connect to GitHub**, choose **Add organization** in the **Organization**
+drop-down to open GitHub's app installation dialog.
 
 Grant the installation access to the repository you want to connect, either
 through **Only select repositories** or **All repositories**. GitHub displays the
@@ -131,9 +145,10 @@ that policy or create the repository in GitHub and grant the app access to it.
 
 ### Creating a new repository
 
-In **Connect to GitHub**, choose **Create new repository** to create a repository
-under the selected GitHub account. This flow pushes the deployment's existing Git
-content to GitHub; creating a repository does not itself generate a data model.
+In **Connect to GitHub**, choose **Create new one** under **Repository** to create
+a repository under the selected GitHub account. This flow pushes the deployment's
+existing Git content to GitHub; creating a repository does not itself generate a
+data model.
 
 <Warning>
 

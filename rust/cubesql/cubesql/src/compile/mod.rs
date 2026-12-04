@@ -17774,6 +17774,26 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
     }
 
     #[tokio::test]
+    async fn test_array_agg_distinct() -> Result<(), CubeError> {
+        insta::assert_snapshot!(
+            "array_agg_distinct",
+            execute_query(
+                r#"
+                SELECT k, ARRAY_AGG(DISTINCT v) AS v
+                FROM (VALUES ('a', 1.5), ('a', 1.5), ('b', 2.0)) AS t(k, v)
+                GROUP BY k
+                ORDER BY k
+                "#
+                .to_string(),
+                DatabaseProtocol::PostgreSQL
+            )
+            .await?
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn test_format_function() -> Result<(), CubeError> {
         // Test: Basic usage with a single string
         let result = execute_query(
@@ -18289,11 +18309,8 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         .await
         .as_logical_plan();
 
-        let request = logical_plan.find_cube_scan_wrapped_sql().request;
-        assert_eq!(
-            member_expression_sql(&request.dimensions),
-            ["${Logs.id}", "${Logs.id}"]
-        );
+        let request = logical_plan.find_cube_scan().request;
+        assert_eq!(request.dimensions, Some(vec!["Logs.id".to_string()]));
         assert_eq!(
             request.join_hints,
             Some(vec![
@@ -18306,10 +18323,49 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         assert_eq!(
             request.order,
             Some(vec![
-                vec!["id".to_string(), "asc".to_string()],
-                vec!["id".to_string(), "asc".to_string()],
+                vec!["Logs.id".to_string(), "asc".to_string()],
+                vec!["Logs.id".to_string(), "asc".to_string()],
             ])
         );
+    }
+
+    #[tokio::test]
+    async fn test_self_join_aliases() {
+        init_testing_logger();
+
+        // Both aliases are the one Logs join of the data model, but each column must keep
+        // its own alias instead of being read as the first one
+        for (select, group_by, fields) in [
+            ("q2.id, q3.id", "", vec!["q2.id", "q3.id"]),
+            ("q2.id, q3.id", "GROUP BY 1, 2", vec!["q2.id", "q3.id"]),
+            ("q3.id", "GROUP BY 1", vec!["q3.id"]),
+        ] {
+            let logical_plan = convert_select_to_query_plan(
+                format!(
+                    "SELECT {select}
+                    FROM KibanaSampleDataEcommerce q1
+                    LEFT JOIN Logs q2 ON q1.__cubeJoinField = q2.__cubeJoinField
+                    LEFT JOIN Logs q3 ON q1.__cubeJoinField = q3.__cubeJoinField
+                    {group_by}"
+                ),
+                DatabaseProtocol::PostgreSQL,
+            )
+            .await
+            .as_logical_plan();
+
+            assert_eq!(
+                logical_plan
+                    .schema()
+                    .fields()
+                    .iter()
+                    .map(|f| f.qualified_name())
+                    .collect::<Vec<_>>(),
+                fields,
+                "{select} {group_by}"
+            );
+            let request = logical_plan.find_cube_scan().request;
+            assert_eq!(request.dimensions, Some(vec!["Logs.id".to_string()]));
+        }
     }
 
     #[tokio::test]

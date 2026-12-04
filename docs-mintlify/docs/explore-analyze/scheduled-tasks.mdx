@@ -67,7 +67,13 @@ only one of them, the page shows it without tabs.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/scheduled-tasks-list-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/scheduled-tasks-list-v2-light.png"
+    alt="Tasks tab of the Scheduled page with the Create scheduled task button and three tasks, each with an enable switch, schedule, condition and next run"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/scheduled-tasks-list-v2-dark.png"
     alt="Tasks tab of the Scheduled page with the Create scheduled task button and three tasks, each with an enable switch, schedule, condition and next run"
   />
 </Frame>
@@ -143,6 +149,19 @@ with the creator's data access, and checks the condition:
   - **is unusual** — the last complete period is outside the range of the
     periods before it (their median ± 3 × median absolute deviation). It needs
     at least 8 complete periods before the last one.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-condition-light.png"
+    alt="Task settings with How set to Alert on condition, the Count measure, the Created at time dimension by Week, and the condition changes by 10% vs the previous week"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-condition-dark.png"
+    alt="Task settings with How set to Alert on condition, the Count measure, the Created at time dimension by Week, and the condition changes by 10% vs the previous week"
+  />
+</Frame>
 
 **changes by** and **is unusual** compare periods, so they're unavailable
 without a time dimension. Setting **How** back to **Every time** and saving
@@ -274,7 +293,13 @@ From the list, you can:
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/row-menu-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/row-menu-v2-light.png"
+    alt="Scheduled tasks list with the row menu of a task open, offering Send now and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/row-menu-v2-dark.png"
     alt="Scheduled tasks list with the row menu of a task open, offering Send now and Delete"
   />
 </Frame>
@@ -358,8 +383,14 @@ narrow window, **Show chat** opens it over the page.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-detail-v2.png"
-    alt="Task detail page with the History list, the Settings panel and the agent chat, where the agent has just changed the task's schedule"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-detail-v2-light.png"
+    alt="Task detail page with the History section, the Settings panel and the agent chat, where the agent has just changed the task's schedule"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-detail-v2-dark.png"
+    alt="Task detail page with the History section, the Settings panel and the agent chat, where the agent has just changed the task's schedule"
   />
 </Frame>
 
@@ -398,6 +429,19 @@ finished run, and how:
   **Settings** panel offers to connect it. **Inbox** is unavailable when the
   inbox is off for the workspace, and a task saved with it on then sends no
   inbox notifications but still sends its other channels.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-notify-light.png"
+    alt="Notify section of a task's settings with one person picked and Inbox and Email ticked under Send by"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/scheduled-tasks/task-notify-dark.png"
+    alt="Notify section of a task's settings with one person picked and Inbox and Email ticked under Send by"
+  />
+</Frame>
 
 A new task starts with you picked and **Inbox** on, so it notifies you the way
 it did before; you can remove yourself. With every channel off, nobody is
@@ -448,10 +492,13 @@ you so. With the Platform API, set the task's `notification` field.
 Beyond querying the semantic model, the agent in a scheduled run can:
 
 - **Send email** — for example, *"summarize yesterday's signups and email
-  the summary to me."* This requires the agent email tool to be enabled for
-  the workspace. The task creator's
+  the summary to me"* or *"email the summary to the Finance group."* Each
+  person gets their own copy. This requires the agent email tool to be enabled
+  for the workspace. The task creator's
   [role](/admin/users-and-permissions/custom-roles#global-permissions) decides
-  who the agent can email: only the creator, or any active workspace member.
+  who the agent can email: only the creator, or any active workspace member
+  and user group. If the creator may email only themselves, the agent skips
+  everyone else and says who it skipped.
 - **Use web search**.
 - **Create and update reports, workbooks, and dashboards**, using the task
   creator's permissions.

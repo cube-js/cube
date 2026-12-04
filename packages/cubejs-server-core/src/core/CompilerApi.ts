@@ -39,6 +39,8 @@ export interface CompilerApiOptions {
   dialectClass?: DialectClassFn;
   logger?: LoggerFn;
   preAggregationsSchema?: string;
+  /** Schema of the tables Cube Store holds; unset means `preAggregationsSchema` */
+  cubeStorePreAggregationsSchema?: string;
   allowUngroupedWithoutPrimaryKey?: boolean;
   convertTzForRawTimeDimension?: boolean;
   localRefreshKey?: boolean;
@@ -118,6 +120,8 @@ export class CompilerApi {
 
   protected readonly preAggregationsSchema?: string;
 
+  protected readonly cubeStorePreAggregationsSchema?: string;
+
   protected readonly allowUngroupedWithoutPrimaryKey?: boolean;
 
   protected readonly convertTzForRawTimeDimension?: boolean;
@@ -182,6 +186,7 @@ export class CompilerApi {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     this.logger = this.options.logger || (() => {});
     this.preAggregationsSchema = this.options.preAggregationsSchema;
+    this.cubeStorePreAggregationsSchema = this.options.cubeStorePreAggregationsSchema;
     this.allowUngroupedWithoutPrimaryKey = this.options.allowUngroupedWithoutPrimaryKey;
     this.convertTzForRawTimeDimension = this.options.convertTzForRawTimeDimension;
     this.localRefreshKey = this.options.localRefreshKey;
@@ -1346,6 +1351,7 @@ export class CompilerApi {
         externalDialectClass: this.options.externalDialectClass,
         externalDbType: this.options.externalDbType,
         preAggregationsSchema: this.preAggregationsSchema,
+        cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchema,
         allowUngroupedWithoutPrimaryKey: this.allowUngroupedWithoutPrimaryKey,
         convertTzForRawTimeDimension: this.convertTzForRawTimeDimension,
         localRefreshKey: this.localRefreshKey,

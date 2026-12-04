@@ -1,6 +1,6 @@
 {
   "name": "@cubejs-client/core",
-  "version": "1.8.35",
+  "version": "1.8.37",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -48,7 +48,7 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit",
-    "unit": "vitest run --coverage",
+    "unit": "vitest run",
     "bench": "vitest bench"
   },
   "files": [
@@ -57,7 +57,7 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "@cubejs-backend/linter": "1.8.35",
+    "@cubejs-backend/linter": "1.8.37",
     "@types/d3-format": "^3",
     "@types/d3-time-format": "^4",
     "@types/moment-range": "^4.0.0",

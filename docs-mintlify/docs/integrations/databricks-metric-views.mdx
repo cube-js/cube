@@ -54,9 +54,10 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   grant them `SELECT` on it or access to its catalog and schema.
 - Databricks evaluates access to the published object under Unity Catalog permissions, not
   Cube's query-time authorization. A view with a Cube access policy, or one that references a cube
-  with an access policy, is blocked from publication; Cube access policies are never transferred
-  to Databricks. Review the **Preview** result and configure Databricks grants before exposing a
-  target to consumers.
+  with an access policy, is blocked from publication unless an admin
+  [publishes it without the policy](#views-with-access-policies); Cube access policies are never
+  transferred to Databricks. Review the **Preview** result and configure Databricks grants before
+  exposing a target to consumers.
 - Cube uses Databricks credentials only server-side. Preview returns generated YAML to authorized
   users for review.
 
@@ -74,11 +75,22 @@ also needs **Access SQL Runner** (`SqlRunnerRead`); see [Jinja templates](#jinja
     views, selected views, or a name pattern; optionally add a target-name prefix. Choose what
     happens when a view leaves the scope (see [Removed views](#removed-views)). Turn publication
     on and save. This alone does not start a write.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-light.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-dark.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+    </Frame>
   </Step>
   <Step title="Preview the deployed model">
-    Run **Preview**. Inspect every view's generated YAML, source relation, warnings, and blocking
-    issues. It reads the deployed model and **does not write to Databricks**. Preview payloads and
-    results are retained for at most seven days; run it again if an older result is gone.
+    Under **Preview**, select **Generate preview**. Inspect every view's generated YAML, source
+    relation, warnings, and blocking issues. It reads the deployed model and **does not write to
+    Databricks**. Preview payloads and results are retained for at most seven days; run it again
+    if an older result is gone.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-light.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-dark.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+    </Frame>
   </Step>
   <Step title="Test access">
     With a completed preview selected, run **Test access**. It checks source reads as well as
@@ -144,6 +156,39 @@ When saving settings through the API, `deletionPolicy` is `retain`, the default,
 `delete-managed`, which drops obsolete Metric Views as [Removed views](#removed-views) describes.
 A save that omits it stores `retain`, even when `delete-managed` was stored before.
 
+### Views with access policies {#views-with-access-policies}
+
+A Metric View can't enforce a Cube [`access_policy`](/reference/data-modeling/data-access-policies),
+so by default a view that has one, or that reaches a cube with one, is blocked with
+[`CUBE_ACCESS_POLICY_UNSUPPORTED`](#cube-access-policy-unsupported). To publish such views anyway,
+without their policy, set **Cube access policies** on the publication target to **Publish views
+without their access policy; govern access with Unity Catalog grants**. The default is **Keep Cube
+access policies: refuse views that have them**. Only a user with the
+[Admin role](/admin/users-and-permissions/roles-and-permissions) can change it; others see the
+saved choice read-only. A view that `extends` another view stays blocked with
+[`CUBE_EXTENDS_UNSUPPORTED`](#cube-extends-unsupported) either way.
+
+Each view published this way gets a [`CUBE_ACCESS_POLICY_IGNORED`](#cube-access-policy-ignored)
+warning naming the dropped policy, and run history tags the run **Access policies ignored**. Who
+can read the Metric View then depends only on Unity Catalog. Give Databricks the same groups your
+identity provider gives Cube, for example by SCIM provisioning them into Databricks account groups;
+a policy that matches a role needs an equivalent group. Grant `SELECT` on each Metric View only to
+the groups that should see all of its rows and members.
+
+<Warning>
+
+Switching back to refusing views with access policies blocks them in later previews and syncs,
+but a Metric View already published without its policy keeps that definition, and stays readable
+under its Unity Catalog grants, until you drop it in Databricks.
+
+</Warning>
+
+In the API, the setting is `accessPolicyMode`: `refuse`, the default, or `ignore`. Settings,
+the target list, and runs return it. A save that omits it keeps the saved mode, and a change by
+a user who isn't an admin fails with `403`. If the mode changes while a sync is running, that run
+fails; start it again. With the [Cube CLI](/reference/cli#databricks-metric-views), use
+`cube dbx-mv target set DEPLOYMENT_ID default --target production --access-policy-mode ignore`.
+
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
 Publication can't use a connection that
@@ -173,6 +218,12 @@ Databricks driver prefers a data source's OAuth client variables over the per-us
    **OAuth client secret**. If a cube uses a two-part `schema.table` name, also enter the
    **Default catalog** it resolves in; it replaces `CUBEJS_DB_DATABRICKS_CATALOG` for this
    publication target.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+   </Frame>
+
 4. Configure and run publication as in [Publish a view](#publish-a-view). Preview is available
    once the credential is saved.
 
@@ -401,7 +452,8 @@ body on HTTP errors.
 
 A data source can have several publication targets, such as `staging` and `production`. Each has
 its own settings (target catalog and schema, scope, target-name overrides, `deletionPolicy`,
-`syncOnDeploy`, and a [Databricks connection](#publish-to-another-workspace) of its own, if any),
+`syncOnDeploy`, a [Databricks connection](#publish-to-another-workspace) and a
+[catalog map](#read-sources-from-another-catalog) of its own, if any),
 its own run history, and its own Metric Views. What this page says about a data source's settings,
 runs, and Metric Views holds for each publication target. Give each one its own catalog or schema:
 a Metric View belongs to one publication target, so another that publishes to the same name is
@@ -424,10 +476,8 @@ request body. Without it, a request uses `default`. Reading or cancelling a run 
 needs no `target`.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-v2.png"
-    alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-light.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-dark.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
 </Frame>
 
 - **Names:** a name starts with a letter and has up to 63 letters, digits, `_`, and `-`; Cube
@@ -469,10 +519,8 @@ To publish to production the build you tested in staging:
    the other publication targets with **Publish to Databricks** on.
 
    <Frame>
-     <img
-       src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-v2.png"
-       alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production"
-     />
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-light.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-dark.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
    </Frame>
 
    Through the API, start a production run with production's `configurationVersion` and
@@ -530,10 +578,8 @@ target's Preview, Test access, and runs use this connection; targets without one
 queries, keep using the data source's.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-v2.png"
-    alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
 </Frame>
 
 A target with its own connection doesn't read `CUBEJS_DB_DATABRICKS_CATALOG`: if a cube uses a
@@ -541,6 +587,68 @@ two-part `schema.table` name, enter its **Default catalog**. To go back to the d
 connection, turn **Use a separate connection** off and save, which removes the target's connection
 and deletes its secret. Through the API, send `connection` as for a data source
 [served by `driver_factory`](#data-sources-served-by-driver_factory).
+
+### Read sources from another catalog {#read-sources-from-another-catalog}
+
+If the other workspace sees your source tables under another catalog name, as with a catalog
+shared through Delta Sharing, give that publication target a `catalogMap`: each key is a catalog
+your cubes name, and its value is the catalog the target reads instead. One model then publishes to
+both workspaces. For example, with cubes that read `prod.sales.orders`, a `partner` target with
+`{"prod": "prod_share"}` publishes Metric Views that read `prod_share.sales.orders`, while targets
+without the map keep reading `prod`. The target's Databricks identity needs the privileges in
+[Before you start](#before-you-start) on the mapped catalog.
+
+In the **Databricks Metric View sync** card, pick the target under **Publication target**. Then,
+under **Source catalogs**, select **Add mapping**, fill in **Catalog in your cubes** and **Catalog
+to read**, and save. **Preview** reads the saved map, so save before you generate one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/source-catalogs-light.png" alt="Source catalogs section of the Databricks Metric View sync card with a mapping from prod to prod_share under Catalog in your cubes and Catalog to read, and the Add mapping button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/source-catalogs-dark.png" alt="Source catalogs section of the Databricks Metric View sync card with a mapping from prod to prod_share under Catalog in your cubes and Catalog to read, and the Add mapping button" />
+</Frame>
+
+Through the API, a save replaces the target's settings, so write the saved ones back with the map
+added:
+
+```bash
+set -euo pipefail
+
+integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default?target=partner"
+auth_header="Authorization: Bearer $CUBE_API_TOKEN"
+request=$(curl --fail --silent --show-error -H "$auth_header" "$integration" | jq '
+  . as $settings
+  | $settings.configuration
+  | del(.version, .connection)
+  | with_entries(select(.value != null))
+  + {catalogMap: {prod: "prod_share"}, expectedConfigurationVersion: $settings.configurationVersion}')
+curl --fail-with-body -X PUT -H "$auth_header" -H 'Content-Type: application/json' \
+  --data-binary "$request" "$integration"
+```
+
+- **What is renamed:** the catalog of a `sql_table`, after the default catalog (or the target's
+  own **Default catalog**) completes a one- or two-part name, and the catalog of each three-part
+  table name read by a `SELECT` or `WITH` in a cube's `sql`, a
+  [computed dimension](#references-and-subqueries-in-sql), or a measure. Only that name changes;
+  the rest of the SQL, including string literals, comments, aliases, and function names, is
+  published as written. Two-part names inside SQL are not renamed: Databricks reads them in the
+  catalog the Metric View is published to. A column written as `catalog.schema.table.column` keeps
+  its catalog, so refer to it through the table's alias instead.
+- **Matching:** keys match catalog names ignoring case, and each catalog is renamed once: with
+  `{"a": "b", "b": "c"}`, a source in `a` reads `b`, not `c`.
+- **Blocked:** a cube or member whose SQL names a mapped catalog but can't be parsed, or names a
+  table with `IDENTIFIER('...')`, is blocked in Preview and syncs with
+  [`CUBE_SOURCE_UNSUPPORTED`](#cube-source-unsupported).
+- **Not checked:** Cube doesn't check that the mapped catalog holds the same tables. A catalog that
+  exists but holds other data publishes without an error, so compare the target's **Preview** with
+  the source.
+- **Rules:** keys and values are identifiers (letters, digits, and `_`, not starting with a digit)
+  of up to 255 characters, keys are unique ignoring case, and a map has at most 50 entries; the
+  card shows an error instead of saving, and the API returns `400`.
+- **Saving:** a card save sends the map the card shows, so removing every row and saving clears a
+  map set through the API. An API save that omits `catalogMap` keeps the saved map, and `{}`
+  removes it. Reading settings returns it, absent when the target maps none.
+  Anyone who can save the target's settings can set it. If the map changes while a sync is running,
+  that run fails; start it again.
 
 ## Check a pull request before it merges
 
@@ -749,6 +857,21 @@ references one of these. These measures stay queryable in Cube. For a `time_shif
 can compute the prior period in Databricks with a window function, such as `LAG`, over `MEASURE()`
 results.
 
+A member hidden on its cube, with [`public: false`](/reference/data-modeling/measures#public) or
+the deprecated `visible: false` or `shown: false`, is withheld too. A Metric View has no hidden
+members, so Preview doesn't publish one, even though a view that lists it in `includes` makes it
+[queryable in Cube](/reference/data-modeling/view#includes-and-excludes). To publish the member,
+make it public on its cube. A hidden member that the view includes under a
+[`prefix`](/reference/data-modeling/view#prefix) or an [`alias`](/reference/data-modeling/view#alias)
+can't be withheld, and blocks the view as [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public).
+
+A view with `includes: "*"` leaves every `public: false` member of that cube out of the Metric
+View, with or without a `prefix`, while the Cube view includes them. These members aren't
+withheld: Preview shows no warning for them, `withheldMembers` doesn't list them, and they don't
+make the view count toward the run's `incompleteViewCount`. A member hidden with the deprecated
+`visible: false` or `shown: false` is different: `includes: "*"` keeps it, so Preview withholds it,
+or blocks the view when the entry has a `prefix`, as for a member the view lists by name.
+
 A view that includes measures and has every one withheld, or has none of its members left, is
 blocked instead, as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
@@ -768,6 +891,7 @@ member and its code:
 - `JOIN_PATH_UNSUPPORTED`: a member of an entry that starts at a second root cube, or one that
   reads its cubes.
 - `SEGMENT_UNSUPPORTED`: a segment.
+- `MEMBER_NOT_PUBLIC`: a member hidden on its cube.
 
 In a sync run, `withheldMembers` lists only the members, as `cube.member`.
 
@@ -844,7 +968,9 @@ Each issue in **Preview** names its code, the view, cube or member it applies to
 the change that fixes it. An issue whose code starts with `CUBE_` has a **How to fix** link to its
 section below. Other codes come from the converters.
 
-Five of them name a member Preview can [withhold](#withheld-measures):
+Six codes name a member Preview can [withhold](#withheld-measures):
+[`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), unless the view includes that member under a
+`prefix` or an `alias`, and the converter codes
 `OSSIE_CUBE_FANOUT_UNSAFE_METRIC`, `OSSIE_CUBE_MULTI_STAGE_MEASURE_PARKED`,
 `BRIDGE_JOIN_NOT_REPRESENTABLE`, `BRIDGE_JOIN_PATH_UNSUPPORTED`, and `BRIDGE_SEGMENT_UNSUPPORTED`.
 Preview withholds a view's members only when every blocking issue of the view is one of these. So
@@ -1018,7 +1144,8 @@ The view, or a cube it reaches, has an `access_policy`, including one a cube inh
 `extends`. A Metric View can't reproduce Cube's row and member policies, so publishing it would
 bypass them. Keep that governed view in Cube. To publish the same data, add a view without
 `access_policy`, over cubes without one, and control who can query its Metric View with Unity
-Catalog grants.
+Catalog grants. Or have an admin set the target to
+[publish views without their access policy](#views-with-access-policies).
 
 <CodeGroup>
 
@@ -1048,6 +1175,16 @@ views:
 ```
 
 </CodeGroup>
+
+### `CUBE_ACCESS_POLICY_IGNORED` {#cube-access-policy-ignored}
+
+A warning: the target [publishes views without their access policy](#views-with-access-policies),
+so this view was published without the `access_policy` of the view or cube the issue names,
+including one a cube inherits through `extends`. The message names each dropped policy's groups or
+role, and whether it had `row_level` filters, which the Metric View doesn't apply, or
+`member_level` rules, so members they hid in Cube are published. Unity Catalog grants on the Metric
+View alone control who can read it; set them up as
+[Views with access policies](#views-with-access-policies) describes, or keep the view in Cube.
 
 ### `CUBE_CONTEXT_IN_SQL` {#cube-context-in-sql}
 
@@ -1133,6 +1270,11 @@ cubes:
 ```
 
 </CodeGroup>
+
+With a [catalog map](#read-sources-from-another-catalog), it also blocks a cube or member whose
+SQL names a mapped catalog but can't be parsed, or names a table with `IDENTIFIER('...')`.
+Write each table there as `catalog.schema.table` in a plain `SELECT`, or, when the table lives in
+the catalog every target publishes to, as `schema.table`.
 
 ### `CUBE_VIEW_JOIN_PATH_UNSUPPORTED` {#cube-view-join-path-unsupported}
 
@@ -1401,6 +1543,62 @@ views:
 
 </CodeGroup>
 
+### `CUBE_MEMBER_NOT_PUBLIC` {#cube-member-not-public}
+
+The view includes a member hidden on its cube with `public: false`, or the deprecated
+`visible: false` or `shown: false`, and a Metric View has no hidden members. Preview
+[withholds](#withheld-measures) such a member by name, so this issue blocks the view when the
+view includes the member under a `prefix` or an `alias`: the published name matches no member of
+the cube. It also blocks when another issue blocks the view; fix that issue, and the member is
+withheld instead. Make the member public on its cube, or leave it out of the view. For an `alias`,
+you can also drop the alias. Dropping a `prefix` renames every member of the entry.
+
+<CodeGroup>
+
+```yaml title="Before"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+          - name: cost_total
+            alias: total_cost
+```
+
+```yaml title="After"
+cubes:
+  - name: orders
+    measures:
+      - name: revenue_total
+        sql: amount
+        type: sum
+      - name: cost_total
+        sql: cost
+        type: sum
+        public: false
+
+views:
+  - name: sales
+    cubes:
+      - join_path: orders
+        includes:
+          - revenue_total
+```
+
+</CodeGroup>
+
 ### `CUBE_PRIMARY_KEY_REQUIRED` {#cube-primary-key-required}
 
 A bare `type: count` measure counts rows of its cube, and the conversion needs the cube's primary
@@ -1451,6 +1649,8 @@ queryable in Cube. The member is one of these:
   behind such a join.
 - A member of an entry that starts at a second root cube, or a member that reads its cubes.
 - A segment.
+- A member hidden on its cube with `public: false`, or the deprecated `visible: false` or
+  `shown: false`.
 
 Apply the fix for its case under [Withheld members](#withheld-measures), or keep that member in
 Cube.

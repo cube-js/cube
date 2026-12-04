@@ -126,13 +126,15 @@ Views evolves.
 
 ## Use the Platform API
 
-You can start a push or pull through the [Platform API](/api-reference/introduction) and poll its progress. Use your tenant URL (`https://<tenant>.cubecloud.dev`), deployment ID, and an API key in the `Authorization: Api-Key <key>` header. You can also use `Authorization: Bearer <oauth-token>` with the `deployment.write` scope. Starting a push or pull requires schema-update and SQL Runner read access to the deployment; checking progress requires schema-read or schema-update access. Push additionally requires [DDL operations](#prerequisites) to be enabled.
+You can start a push or pull through the [Platform API](/api-reference/introduction) and poll its progress. Use your tenant URL (`https://<tenant>.cubecloud.dev`), deployment ID, and an API key in the `Authorization: Api-Key <key>` header. You can also use `Authorization: Bearer <oauth-token>` with the `deployment.write` scope. Starting a push or pull requires schema-update and SQL Runner read access to the deployment; checking progress and listing runs require schema-read or schema-update access; cancelling a run requires schema-update access. Push additionally requires [DDL operations](#prerequisites) to be enabled.
 
 | Action | Push | Pull |
 | --- | --- | --- |
 | Start | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
 | Check progress | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
 | Get result | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result` |
+| List runs | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
+| Cancel | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
 
 Set the start-request fields for the direction you need:
 
@@ -160,6 +162,30 @@ curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/s
 ```
 
 Each start request returns HTTP `202` with a `syncJobId` and `workflowId`. Use the `syncJobId` on the corresponding status endpoint above. Its `progress` object contains `stage` and `percentComplete`; `COMPLETED` and `FAILED` are terminal statuses. If a job fails, inspect its `error`. After `COMPLETED`, request the result endpoint. The result returns `viewCount`, `completedAt`, and `durationMs`; pull results also include `generatedFiles` with their paths.
+
+### Run history
+
+Every push and pull is recorded as a run, including runs started from the IDE. The status endpoint returns it as `run` (`null` for runs started before run history was available), and the list endpoints return the deployment's runs newest first as `items` with `pageInfo`. Page through them with the `first` (default `25`, maximum `100`) and `after` query parameters, passing the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
+
+- `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
+- `trigger`: `manual` for a run started in the IDE, `api` otherwise; `client`: `ide`, `api`, or `cli` for the Cube CLI.
+- `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt`, and `durationMs`.
+- `views`: each view's `viewName` and `outcome` (`pushed`, `pulled`, or `skipped`). Pushed views include `ddlSha256`, a hash of the DDL that ran, so you can tell whether a view changed between runs.
+- `error`: set when the run failed, as `code`, `message`, and a `hint` with the next step (`null` for `UNKNOWN`).
+
+| Error code | Meaning |
+| --- | --- |
+| `TIMEOUT` | The run ran out of time. Retry it, or sync fewer views at once. |
+| `UNSUPPORTED_MODEL` | A selected view uses something a Snowflake semantic view cannot express. See [Limitations](#limitations). |
+| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema. |
+| `VIEW_NOT_MATCHED` | A requested view name matched no semantic view in the schema. |
+| `DESCRIBE_FAILED` | Snowflake could not describe a semantic view the pull selected. |
+| `NOT_FOUND_OR_UNAUTHORIZED` | The schema does not exist, or the data source's Snowflake role cannot use it. |
+| `INSUFFICIENT_PRIVILEGES` | The Snowflake role lacks a privilege the run needs. See [Prerequisites](#prerequisites). |
+| `AUTH_FAILED` | Snowflake rejected the data source's credentials. |
+| `UNKNOWN` | Any other failure; `message` has the details. |
+
+To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
 
 See the [Snowflake Semantic View Sync API reference](/api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views) for request and response schemas, including optional fields.
 

@@ -18,8 +18,10 @@ You can also choose a [Query History tier](/admin/account-billing/pricing#query-
 ## Charts
 
 {/*
-  Don't retake these charts: each shows a production pattern the text describes (e.g. 4–6 API
-  instances, saturated Cube Store workers) that a current deployment can't reproduce.
+  Don't retake the API instances, Avg. response time by cache type, Wait time for data model
+  compilation and Cube Store charts: each shows a production pattern the text describes (e.g. 4–6 API
+  instances, saturated Cube Store workers) that a staging deployment can't reproduce. The Requests by
+  cache type and Requests by data model compilation charts were retaken from generated traffic.
 */}
 
 Charts provide insights into different aspects of your deployment.
@@ -39,7 +41,10 @@ sustain just a few infrequent load bursts per day and auto-scaling to 3 API
 instances does the job just fine:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/71de8978.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/71de8978.png"
+    alt="API instances chart with a few short bursts to 3 instances, between a minimum auto-scaling limit of 2 and a maximum of 10"
+  />
 </Frame>
 
 The next chart shows a deployment with auto-scaling limits that definitely
@@ -48,7 +53,10 @@ this deployment has to use at least 4-6 API instances. So, it would be wise
 to increase the minimum auto-scaling limit to 6 API instances:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/e5c074b0.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/e5c074b0.png"
+    alt="API instances chart that swings between the minimum auto-scaling limit of 2 and the maximum of 10 all day"
+  />
 </Frame>
 
 When in doubt, consider using a higher minimum auto-scaling limit: when an
@@ -66,7 +74,10 @@ deployment][ref-dev-instance] that is only accessed a few times
 a day and automatically suspends after a short period of inactivity:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/9bf6760b.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/9bf6760b.png"
+    alt="API instances chart that stays at 0 and rises to 1 instance a few times a day"
+  />
 </Frame>
 
 The next chart shows a misconfigured [Dedicated
@@ -74,7 +85,10 @@ deployment][ref-prod-cluster] that serves the requests throughout the whole
 day but was configured to auto-suspend with a tiny threshold:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/2938ff51.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/2938ff51.png"
+    alt="API instances chart that drops from 2 instances to 0 several times a day"
+  />
 </Frame>
 
 ### Cache type
@@ -86,7 +100,8 @@ following chart shows a deployment that fulfills about 50% of requests by
 using pre-aggregations:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/fe784a74.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-light.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-dark.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
 </Frame>
 
 The&nbsp;**Avg. response time by cache type** shows the difference
@@ -96,7 +111,10 @@ pre-aggregations usually provide sub-second response times while queries to
 the data source take much longer:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/94ac15b6.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/94ac15b6.png"
+    alt="Average response time by cache type chart, where requests with no cache take up to 25 seconds and pre-aggregations in Cube Store stay low"
+  />
 </Frame>
 
 You can use these charts to see if you'd like to have more queries that hit
@@ -114,7 +132,8 @@ only has a tiny fraction of requests that require the data model to be
 compiled:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/022a6a71.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-light.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-dark.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
 </Frame>
 
 The&nbsp;**Wait time for data model compilation** chart
@@ -123,7 +142,10 @@ The next chart shows that at certain points of time requests had to wait
 dozens of seconds while the data model was being compiled:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/520d7e4b.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/520d7e4b.png"
+    alt="Wait time for data model compilation chart with spikes of 10 to 50 seconds"
+  />
 </Frame>
 
 You can use these charts to **fine-tune the [auto-suspension][ref-auto-sus]
@@ -148,7 +170,10 @@ workers and almost never lets them come to saturation, resulting in no wait
 time for queries: 
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/9f33377e.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/9f33377e.png"
+    alt="Saturation for queries by Cube Store workers chart for 4 workers, mostly under 40% with a few short peaks"
+  />
 </Frame>
 
 Similarly, the&nbsp;**Saturation for jobs by Cube Store workers**
@@ -162,14 +187,20 @@ intervals, resulting in huge wait time and, in case of jobs, delayed refresh
 of pre-aggregations:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/eb3f8897.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/eb3f8897.png"
+    alt="Saturation for jobs by Cube Store workers chart for 8 workers, at 100% for long intervals"
+  />
 </Frame>
 
 The next chart shows that oversaturated Cube Store workers might yield
 hours of wait time for queries and jobs:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/monitoring/performance/14edcb1d.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/monitoring/performance/14edcb1d.png"
+    alt="Wait time for jobs by Cube Store workers chart for 8 workers, with peaks of over 1 hour 40 minutes"
+  />
 </Frame>
 
 You can use these charts to **fine-tune the [number of Cube Store

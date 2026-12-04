@@ -613,6 +613,9 @@ pub trait ConfigObj: DIService {
 
     fn cachestore_queue_results_expire(&self) -> u64;
 
+    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, 0 is no limit
+    fn cachestore_queue_max_size(&self) -> u64;
+
     fn cachestore_metrics_interval(&self) -> u64;
 
     fn download_concurrency(&self) -> u64;
@@ -751,6 +754,9 @@ pub trait ConfigObj: DIService {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
 
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
+    fn ws_complete_messages_max_size(&self) -> usize;
+
     fn skip_kafka_parsing_errors(&self) -> bool;
 
     fn dump_dir(&self) -> &Option<PathBuf>;
@@ -859,6 +865,7 @@ pub struct ConfigObjImpl {
     pub cachestore_cache_compaction_trigger_size: u64,
     pub cachestore_cache_threshold_to_force_eviction: u8,
     pub cachestore_queue_results_expire: u64,
+    pub cachestore_queue_max_size: u64,
     pub cachestore_metrics_interval: u64,
     pub cachestore_cache_max_keys: u32,
     pub cachestore_cache_policy: CacheEvictionPolicy,
@@ -914,6 +921,7 @@ pub struct ConfigObjImpl {
     pub max_ws_connections_per_user: usize,
     pub drop_ws_processing_messages_after_secs: u64,
     pub drop_ws_complete_messages_after_secs: u64,
+    pub ws_complete_messages_max_size: usize,
     pub skip_kafka_parsing_errors: bool,
     pub snapshots_deletion_batch_size: u64,
     pub minimum_metastore_snapshots_count: u64,
@@ -1208,6 +1216,10 @@ impl ConfigObj for ConfigObjImpl {
         self.cachestore_queue_results_expire
     }
 
+    fn cachestore_queue_max_size(&self) -> u64 {
+        self.cachestore_queue_max_size
+    }
+
     fn cachestore_metrics_interval(&self) -> u64 {
         self.cachestore_metrics_interval
     }
@@ -1351,6 +1363,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64 {
         self.drop_ws_complete_messages_after_secs
+    }
+
+    fn ws_complete_messages_max_size(&self) -> usize {
+        self.ws_complete_messages_max_size
     }
 
     fn skip_kafka_parsing_errors(&self) -> bool {
@@ -2137,6 +2153,7 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
+                cachestore_queue_max_size: env_parse("CUBESTORE_QUEUE_MAX_SIZE", 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
@@ -2312,6 +2329,12 @@ impl Config {
                 drop_ws_complete_messages_after_secs: env_parse(
                     "CUBESTORE_DROP_WS_COMPLETE_MESSAGES_AFTER",
                     10 * 60,
+                ),
+                ws_complete_messages_max_size: env_parse_size(
+                    "CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE",
+                    1024 << 20,
+                    None,
+                    None,
                 ),
                 skip_kafka_parsing_errors: env_parse("CUBESTORE_SKIP_KAFKA_PARSING_ERRORS", false),
                 // Presently, not useful to make more than upload_concurrency times constant
@@ -2493,6 +2516,7 @@ impl Config {
                 cachestore_cache_compaction_trigger_size: 4096 * 2 << 20,
                 cachestore_cache_threshold_to_force_eviction: 25,
                 cachestore_queue_results_expire: 90,
+                cachestore_queue_max_size: 0,
                 cachestore_metrics_interval: 15,
                 cachestore_cache_max_keys: 100_000,
                 cachestore_cache_policy: CacheEvictionPolicy::SampledLru,
@@ -2557,6 +2581,7 @@ impl Config {
                 max_ws_connections_per_user: 0,
                 drop_ws_processing_messages_after_secs: 60,
                 drop_ws_complete_messages_after_secs: 10,
+                ws_complete_messages_max_size: 1024 << 20,
                 skip_kafka_parsing_errors: false,
                 snapshots_deletion_batch_size: 80,
                 minimum_metastore_snapshots_count: 3,
@@ -3343,6 +3368,7 @@ impl Config {
                         Duration::from_secs(config.check_ws_orphaned_messages_interval_secs()),
                         Duration::from_secs(config.drop_ws_processing_messages_after_secs()),
                         Duration::from_secs(config.drop_ws_complete_messages_after_secs()),
+                        config.ws_complete_messages_max_size(),
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),

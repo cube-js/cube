@@ -29,12 +29,34 @@ When the AI agent returns a query result in Analytics Chat, click **Explore** to
 Hover over a chart widget in a published dashboard, and click **Explore**. The exploration will use the same view and data that feeds into the visualization, giving you access to all measures and dimensions available in that view.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard.png" alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button" />
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-light.png"
+    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-dark.png"
+    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
+  />
 </Frame>
 
 ### Starting a new exploration from scratch
 
 Navigate to the **Explore** page in the sidebar. From here, you can select any semantic view as the data source and start building visualizations from scratch.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/new-exploration-light.png"
+    alt="New exploration on the Explore page with the Views, Workbooks, and Source tables tabs and the Customers and Orders views"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/new-exploration-dark.png"
+    alt="New exploration on the Explore page with the Views, Workbooks, and Source tables tabs and the Customers and Orders views"
+  />
+</Frame>
 
 
 ## Explore functionality
@@ -52,6 +74,19 @@ Explore results carry the same [freshness and pre-aggregation indicators](/docs/
 You can also query your data sources directly with SQL, bypassing the
 semantic layer. Pick **Source SQL query** in the query type picker at the top
 of the data pane, or click **Query source data** in an empty exploration.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/query-type-picker-light.png"
+    alt="Query type picker at the top of the data pane with Semantic query and Source SQL query"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/query-type-picker-dark.png"
+    alt="Query type picker at the top of the data pane with Semantic query and Source SQL query"
+  />
+</Frame>
 
 Source SQL in Explore works the same way as [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs)
 in workbooks, including querying [**Cube Store**](/docs/explore-analyze/workbooks/source-sql-tabs#data-sources)
@@ -78,6 +113,19 @@ way: by leaving the workbook unset.
 - **Save as** — For a saved exploration, open the chevron menu next to
   **Save** and choose **Save as...** to create a copy under a new name.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/save-exploration-light.png"
+    alt="Save exploration dialog with the Name field filled in, over an exploration of order count by status"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/save-exploration-dark.png"
+    alt="Save exploration dialog with the Name field filled in, over an exploration of order count by status"
+  />
+</Frame>
+
 You can also rename a saved exploration at any time by clicking its title
 in the header and typing a new name.
 
@@ -93,6 +141,19 @@ as its first tab.
 You can copy an exploration to your clipboard and paste it as a new tab
 in any [workbook](/docs/explore-analyze/workbooks). Click the chevron
 next to **Convert to workbook** and select **Copy to clipboard**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/copy-to-clipboard-light.png"
+    alt="Menu of the chevron next to Convert to workbook with Copy to clipboard"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/copy-to-clipboard-dark.png"
+    alt="Menu of the chevron next to Convert to workbook with Copy to clipboard"
+  />
+</Frame>
 
 Then navigate to the target workbook and press **Cmd+V** (macOS) or
 **Ctrl+V** (Windows/Linux) to paste the exploration as a new tab.

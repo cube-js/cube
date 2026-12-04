@@ -478,6 +478,12 @@ const variables: Record<string, (...args: any) => any> = {
     .asEnum(['exit', 'log', 'false']),
   preAggregationsSchema: () => get('CUBEJS_PRE_AGGREGATIONS_SCHEMA')
     .asString(),
+  /**
+   * Schema for pre-aggregation tables in Cube Store. Unset: the tables use the
+   * pre-aggregation schema, as in the data source.
+   */
+  cubeStorePreAggregationsSchema: () => get('CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA')
+    .asString(),
   maxPartitionsPerCube: () => get('CUBEJS_MAX_PARTITIONS_PER_CUBE')
     .default('10000')
     .asInt(),

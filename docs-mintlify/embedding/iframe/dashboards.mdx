@@ -20,7 +20,10 @@ To embed a dashboard for internal users:
 2. Click **Share** → **Embed**
 3. Copy the generated iframe code
 
-<img src="https://static.cube.dev/docs/embedding/iframe/dashboards/share-embed-code.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Copy button" />
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/share-embed-code-light.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/share-embed-code-dark.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Copy button" />
+</Frame>
 
 Then paste the iframe code into your application:
 
@@ -107,8 +110,11 @@ snippet above, its raw `"` closes the attribute and truncates the URL.
 
 `f_`, `tg_`, and `ms_` are read in the dashboard builder and on a published
 dashboard, embedded or not, and are applied to the control for that member on
-the dashboard. A `tg_` or `ms_` with no such control is ignored, and so is an
-`f_` in the dashboard builder. On a published dashboard an `f_` with no filter
+the dashboard. On a published dashboard with tabs, they land on the controls
+shown on the tabs the link opens, and a control [placed in another
+tab](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)
+keeps its own default. A `tg_` or `ms_` with no such control is ignored, and so
+is an `f_` in the dashboard builder. On a published dashboard an `f_` with no filter
 for its member goes to a filter on the same cube dimension in another view, or
 to a filter the [Dynamic
 controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls)
@@ -282,6 +288,11 @@ body: JSON.stringify({
 }),
 ```
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/embedded-dashboard-ai-chat-light.png" alt="Embedded dashboard with the AI chat panel open, showing an answer about orders by status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/embedded-dashboard-ai-chat-dark.png" alt="Embedded dashboard with the AI chat panel open, showing an answer about orders by status" />
+</Frame>
+
 This applies to embedded published dashboards; it does not affect the standalone
 [Analytics Chat](/embedding/iframe/analytics-chat) surface, where embedding the
 chat is itself the opt-in. To withhold AI from a session entirely — every surface,
@@ -302,9 +313,11 @@ edit, delete, and resolve.
 
 ## Show or hide header controls
 
-By default, an embedded dashboard's header shows its title, back button, and
-— when the viewer has permission — the Edit and Duplicate actions. Hide any
-of them individually with URL parameters on the embed iframe `src`:
+A dashboard opened in [Creator Mode](/embedding/iframe/creator-mode) has a
+header with its title, a back button, and — when the viewer has permission —
+the Edit and Duplicate actions. A published dashboard embedded on its own shows
+no header. Hide any of these controls individually with URL parameters on the
+embed iframe `src`:
 
 | Parameter | Hides |
 | --- | --- |
@@ -314,8 +327,13 @@ of them individually with URL parameters on the embed iframe `src`:
 | `showDashboardEditButton=false` | The Edit action |
 | `showDashboardDuplicateButton=false` | The Duplicate action |
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+</Frame>
+
 ```text
-https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&showDashboardBackButton=false&showDashboardTitle=false
+https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}&showDashboardBackButton=false&showDashboardTitle=false
 ```
 
 Every one of these defaults to shown. Only the exact literal string `false`
@@ -375,11 +393,11 @@ draft).
 
 Add `autoRefresh` to the embed iframe `src` to refresh the whole dashboard
 every few minutes while the host page shows it, as
-[auto-refresh](/docs/explore-analyze/dashboards#auto-refresh) does in Cube:
+[live refresh](/docs/explore-analyze/dashboards#auto-refresh) does in Cube:
 
 | Value | Refreshes |
 | --- | --- |
-| `autoRefresh=true` | At the interval the dashboard was published with; nothing when it was published with auto-refresh off |
+| `autoRefresh=true` | At the interval the dashboard was published with; nothing when it was published with live refresh off |
 | `autoRefresh=<minutes>` | Every that many minutes, a whole number from 1 to 1440, whatever the dashboard was published with |
 
 ```text
@@ -390,8 +408,8 @@ Without the parameter, or with any other value, the embed doesn't refresh on
 its own. It works the same with private and signed embedding, and in
 [Creator Mode](/embedding/iframe/creator-mode) dashboards. Like the header
 parameters above, it is read from the URL the host loaded the iframe with and
-stays pinned for the life of the embed. An embedded dashboard has no **Auto-refresh**
-or **Stop auto-refresh** item: the host's `src` decides whether it
+stays pinned for the life of the embed. An embedded dashboard has no **Live
+refresh** or **Stop live refresh** item: the host's `src` decides whether it
 refreshes.
 
 ## Set the language

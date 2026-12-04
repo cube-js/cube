@@ -38,8 +38,14 @@ dashboards, [promote it to a workbook field](#promoting-to-a-workbook-field).
 
 ### Aggregations from existing dimensions
 
-Right-click a dimension column header and choose an aggregation to create a
-calculated field automatically. Available aggregations depend on the column type:
+Open the menu on a dimension column header and choose an aggregation in the
+**Aggregations** submenu to create a calculated field automatically. Available
+aggregations depend on the column type:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/aggregations-menu-light.png" alt="Column menu of the Users Age dimension with the Aggregations submenu open on Count Distinct, Sum, Average, Min and Max" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/aggregations-menu-dark.png" alt="Column menu of the Users Age dimension with the Aggregations submenu open on Count Distinct, Sum, Average, Min and Max" />
+</Frame>
 
 | Column type | Available aggregations |
 | --- | --- |
@@ -51,6 +57,11 @@ calculated field automatically. Available aggregations depend on the column type
 
 Open the menu on a measure column header and use the **Calculations** submenu
 for derived calculations:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/calculations-menu-light.png" alt="Column menu of the Count measure with the Calculations submenu open on % of total, % of previous, % change from previous and Running total" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/calculations-menu-dark.png" alt="Column menu of the Count measure with the Calculations submenu open on % of total, % of previous, % change from previous and Running total" />
+</Frame>
 
 | Calculation | Description |
 | --- | --- |
@@ -82,6 +93,11 @@ columns, then open the header menu on a **pivoted measure column** and choose
 column’s slice—for example, from **Count** broken down by **Status**, you get a
 measure that only aggregates rows matching that status (such as completed
 orders only).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-filtered-measure-light.png" alt="Results pivoted by Status, with the menu of the Count column under completed open on Create filtered measure" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-filtered-measure-dark.png" alt="Results pivoted by Status, with the menu of the Count column under completed open on Create filtered measure" />
+</Frame>
 
 The option appears only for **native** measures on pivoted columns, not for
 calculated fields. The same flow works in **Explore** when results are pivoted
@@ -118,23 +134,36 @@ time between two time dimensions, see [durations](#durations-between-dates).
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-bins-panel.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-bins-panel-light.png"
+    alt="Create bins panel on Unit Price with the field name, a distribution histogram, the Boundaries, Bin count and Bin size modes, boundaries 100 and 200, and the resulting bins with their row counts"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/create-bins-panel-dark.png"
     alt="Create bins panel on Unit Price with the field name, a distribution histogram, the Boundaries, Bin count and Bin size modes, boundaries 100 and 200, and the resulting bins with their row counts"
   />
 </Frame>
 
-**Bins** take their boundaries either as a list (**Custom ranges**) or from a
-**Range start** and **Range end** (**Equal intervals**), which are prefilled
-from the column's own minimum and maximum. For equal intervals, choose whether
-the range is split by **Number of bins** or by a fixed **Bin size**. Each
-boundary opens a bucket that includes its lower bound and excludes the upper
-one, and two open-ended buckets are added at the edges—so `0, 18, 25` yields
-`< 0`, `[0, 18)`, `[18, 25)`, `>= 25`, and no row is dropped. **Label style**
-renders a bucket as `[10, 20)`, `>= 10 and < 20`, `10 to 19` (offered only while
-every boundary is a whole number), or **Custom**, which lets you type your own
-label for each bucket. Turn off **Label empty values separately** to fold rows
-where the dimension is `NULL` into the last bucket instead of reporting them
-under their own label (`Unknown` by default).
+**Bins** split a number dimension into ranges. A histogram at the top of the
+panel shows how the column's values are spread, with a pin at each boundary.
+Choose how to define the bins:
+
+- **Boundaries** — type the values to split at under **Split values at these
+  boundaries**. Separate them with commas, spaces, or semicolons.
+- **Bin count** — split a range into a number of equal bins, from 2 to 100.
+- **Bin size** — split a range into bins of a fixed width.
+
+For **Bin count** and **Bin size**, the start and end of the range are prefilled
+from the column's own minimum and maximum. Each boundary opens a bin that
+includes its lower bound and excludes the upper one, and two open-ended bins are
+added at the edges—so `0, 18, 25` yields `Under 0`, `0 to under 18`,
+`18 to under 25`, `25 or more`, and no row is dropped.
+
+The panel lists the bins with the number of rows in each. To rename a bin, type
+over its label; resetting the label brings the generated one back. Rows where the
+dimension is `NULL` always get a bin of their own, listed below the others and
+labeled `Unknown` by default.
 
 **Value groups** collect the dimension's values into named sets. A group is
 defined either by the values you pick or by a rule, chosen with the operator in
@@ -159,18 +188,22 @@ value does not change any rule, so a rule in an earlier group can still catch it
 A value can match more than one group, for example two overlapping rules. It
 joins the first group that matches it, so the order of the groups is their
 precedence. A new group is added after the existing ones, so add the narrower
-rule first. By default, whatever matches no group—including `NULL` values—falls
-under **Everything else**, which defaults to `Other`; turn off **Group remaining
-values** to have those rows return `NULL` instead.
+rule first. Whatever matches no group—including `NULL` values—falls under
+**Everything else**, which defaults to `Other`.
 
-Bucket labels carry their position as a prefix (`1.`, `2.`, zero-padded past nine
-buckets) so that sorting the column sorts it by value rather than alphabetically,
-which would put `>= 25` before `[0, 18)`. The prefix is visible in results, chart
-legends, and axes.
+Bins come back in the order of their ranges, and value groups in the order the
+groups were defined, not in the alphabetical order of their labels. Sorting the
+field descending reverses that order.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/bin-field-results.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/bin-field-results-light.png"
+    alt="Results grouped by the Price band bin field, one row per bin with its Count, and Price band listed under Query fields in the data pane"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/bin-field-results-dark.png"
     alt="Results grouped by the Price band bin field, one row per bin with its Count, and Price band listed under Query fields in the data pane"
   />
 </Frame>
@@ -179,9 +212,9 @@ The panel previews the Semantic SQL it generates as you build:
 
 ```sql
 CASE WHEN orders_view.age IS NULL THEN 'Unknown'
-  WHEN orders_view.age < 0 THEN '1. < 0'
-  WHEN orders_view.age < 18 THEN '2. [0, 18)'
-  ELSE '3. >= 18' END
+  WHEN orders_view.age < 0 THEN 'Under 0'
+  WHEN orders_view.age < 18 THEN '0 to under 18'
+  ELSE '18 or more' END
 ```
 
 Value groups render each group as a branch: picked values as `IN`, text rules as
@@ -195,9 +228,9 @@ CASE WHEN orders_view.status IN ('new', 'processing') THEN 'Open'
 
 <Info>
 
-**Equal intervals** ranges are resolved into boundaries when the field is created, not
-recomputed from the data. Values arriving later outside the range join the first
-and last buckets instead of extending them.
+A **Bin count** or **Bin size** range is resolved into boundaries when the field
+is created, not recomputed from the data. Values arriving later outside the
+range join the first and last bins instead of extending them.
 
 </Info>
 
@@ -248,6 +281,9 @@ The field replaces the dimension in the report and is named like
 ranked the same way as by the [Top N filter][ref-top-n-filter]: after the
 report's other filters, with ties broken by the member's value.
 
+To chart the top members and `Other`, put the Top N field on a bar chart.
+See [Top N with Other](/docs/explore-analyze/charts/chart-types/bar#top-n-with-other).
+
 To hide the rest instead of grouping it, switch **Group remaining values as**
 off. The panel then adds a [Top N filter][ref-top-n-filter] to the report
 instead of a field.
@@ -296,7 +332,7 @@ first. When the end date is earlier than the start date, the value is negative,
 and when either date is empty, the value is empty.
 
 The generated field is a regular calculated field, with no **Edit duration…**
-action: to switch the unit, [edit its SQL expression](#editing-a-calculated-field).
+action: to switch the unit, [edit its expression](#editing-a-calculated-field).
 Like any calculated dimension, you can [promote][ref-promote] it to a workbook field.
 
 <Warning>
@@ -368,10 +404,61 @@ workbook, and reports continue to use it. To move a report to the data model
 member, replace the field in the report, then delete the workbook field if no
 report uses it.
 
+### Writing an expression
+
+The editor of a query field and the **Expression** field of the **Update
+calculated field** dialog help you write the expression: they complete
+functions and members as you type, and they list the SQL functions you can
+call.
+
+{/* TODO: video — the function reference in calculated-field editors: completion, argument hints and Insert function (GTM-346) */}
+
+As you type, completion offers:
+
+- **Functions**, each with its signature and a short description. The
+  description links to the function's category in the
+  [SQL API reference][ref-sql-functions].
+- **Members** of the field's semantic view. Inside `MEASURE(`, only measures
+  are offered.
+- **Keywords** that an expression is built from, such as `CASE`, `WHEN`, `AND`,
+  `IS NULL` and `CAST`.
+
+Picking a function inserts its call with a placeholder for each argument.
+Press **Tab** to move to the next argument. While the cursor is inside a call,
+a hint shows the function's signature with the current argument in bold.
+
+To browse the functions instead, choose **Insert function** next to the
+**Expression** label. The list groups the functions by category, such as
+**Mathematical**, **String**, **Date and time**, **Conditional** and
+**Aggregate**. Search it by a function's name or by what the function does,
+for example `round` or `average`, and pick a function to insert its call at the
+cursor.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/insert-function-date-and-time-light.png"
+    alt="Update calculated field dialog with the Insert function list open on Date and time functions"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/insert-function-date-and-time-dark.png"
+    alt="Update calculated field dialog with the Insert function list open on Date and time functions"
+  />
+</Frame>
+
+Completion and the list leave out statement keywords such as `SELECT` or
+`INSERT`, and window functions.
+
+In a read-only report, the dialog shows the expression without **Insert
+function**, and you cannot change it.
+
 ### Editing a calculated field
 
 Select a query field in the sidebar to open the editor. You can change its
-**SQL expression**, then choose **Update** to apply.
+**Expression**, then choose **Update** to apply. See
+[Writing an expression](#writing-an-expression) for completion and the list of
+functions.
 
 Select a workbook field in the sidebar to open the **Update calculated field**
 dialog. You can change its **Title**, **Description**, **Format**,
@@ -407,3 +494,4 @@ it; publish again to show your edits to viewers.
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators

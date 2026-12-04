@@ -27,6 +27,7 @@ mod multi_stage_multi_fact_root;
 mod multi_stage_stages;
 mod multi_view_join_maps;
 mod no_query_tools_leak;
+mod param_markers_in_identifiers;
 mod plan_inputs;
 mod positional_params;
 mod ref_symbol;

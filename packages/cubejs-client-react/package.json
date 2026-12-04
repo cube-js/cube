@@ -1,6 +1,6 @@
 {
   "name": "@cubejs-client/react",
-  "version": "1.8.35",
+  "version": "1.8.37",
   "author": "Cube Dev, Inc.",
   "license": "MIT",
   "engines": {},
@@ -26,16 +26,16 @@
     "dist"
   ],
   "dependencies": {
-    "@babel/runtime": "^7.13.9",
-    "@cubejs-client/core": "1.8.35",
+    "@babel/runtime": "^7.24.5",
+    "@cubejs-client/core": "1.8.37",
     "core-js": "^3.34.0",
     "ramda": "^0.32.0"
   },
   "devDependencies": {
     "@babel/core": "^7.24.5",
     "@babel/preset-env": "^7.24.5",
-    "@babel/preset-react": "^7.12.13",
-    "@babel/preset-typescript": "^7.13.0",
+    "@babel/preset-react": "^7.24.5",
+    "@babel/preset-typescript": "^7.24.5",
     "@types/jest": "^29",
     "@types/ramda": "^0.32.0",
     "@types/react": "^18.3.0",

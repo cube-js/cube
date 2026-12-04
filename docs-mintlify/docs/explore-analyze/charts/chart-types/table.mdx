@@ -17,7 +17,13 @@ The table visualization presents query results in a structured grid. Unlike the 
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/table-overview-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/table-overview-light.png"
+    alt="Table pivoted by order status, with a two-tier traffic-light conditional format on the counts and a totals row and column"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/table-overview-dark.png"
     alt="Table pivoted by order status, with a two-tier traffic-light conditional format on the counts and a totals row and column"
   />
 </Frame>
@@ -30,6 +36,8 @@ Hide a column with the eye button on its row in the **Fields** section of the **
 
 In a workbook, hover a column header and press **⋮** at its right edge to act on that column
 without opening the chart settings:
+
+{/* TODO: video — the column menu on table chart headers (GTM-343) */}
 
 - **Freeze up to this column**, or **Unfreeze from this column** on a frozen column — the same as
   the pin on the column's card. See [Freezing columns](#freezing-columns). The item is disabled,
@@ -44,6 +52,19 @@ without opening the chart settings:
   [Showing and hiding columns](#showing-and-hiding-columns).
 - **Column style…** — opens the **Style** tab on the column's card, for the options the menu
   doesn't have.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-light.png"
+    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-dark.png"
+    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
+  />
+</Frame>
 
 In a [pivot](#pivots), the titles of the row and column dimensions have the menu too. The title of
 a dimension in **Columns** offers only **Rename…** and **Hide field**. On a measure under a column
@@ -75,7 +96,13 @@ the columns. The **Pivot** section holds:
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pivot-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pivot-light.png"
+    alt="Table with order status values as column headers, beside the Fields tab's Pivot section with Status and Measures in Columns, State in Rows and Count in Values"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pivot-dark.png"
     alt="Table with order status values as column headers, beside the Fields tab's Pivot section with Status and Measures in Columns, State in Rows and Count in Values"
   />
 </Frame>
@@ -161,7 +188,13 @@ row has no **Default state** control until the data makes it a group level.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/row-grouping-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/row-grouping-light.png"
+    alt="Table with rows grouped by state, one group expanded and the rest collapsed with subtotals, beside the Style tab's Row grouping section"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/row-grouping-dark.png"
     alt="Table with rows grouped by state, one group expanded and the rest collapsed with subtotals, beside the Style tab's Row grouping section"
   />
 </Frame>
@@ -239,7 +272,13 @@ You can mix the two: give a label column a fixed width and let the metric column
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-light.png"
+    alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-dark.png"
     alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
   />
 </Frame>
@@ -295,7 +334,13 @@ table shows them unfrozen until the tile is wide enough again.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-light.png"
+    alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-dark.png"
     alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
   />
 </Frame>
@@ -325,7 +370,13 @@ Each card has a **Value** toggle and, where they apply to the column, a **Bars**
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-light.png"
+    alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-dark.png"
     alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
   />
 </Frame>
@@ -345,12 +396,18 @@ There are two ways to get one:
 
 For a column whose dimension declares links, selecting the **Link** button reveals a picker for
 which of the declared links renders inline (inert when the dimension declares only one).
-Clicking the link text opens it; clicking elsewhere in the cell selects it and opens the
-cell menu as usual.
+Clicking the link text opens it; clicking elsewhere in the cell selects the cell, as on any
+other cell.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-light.png"
+    alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-dark.png"
     alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
   />
 </Frame>
@@ -381,7 +438,13 @@ When a column contains both positive and negative values, bars are drawn in both
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-light.png"
+    alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-dark.png"
     alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
   />
 </Frame>
@@ -435,7 +498,13 @@ Internally, sparklines are powered by additional queries grouped by time dimensi
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-light.png"
+    alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-dark.png"
     alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
   />
 </Frame>
@@ -479,14 +548,20 @@ rendered inline and need no network access.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-light.png"
+    alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-dark.png"
     alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
   />
 </Frame>
 
 ## Cell menu
 
-Left-clicking a table cell opens a context menu with any [`links` defined on the
+Each table cell has a menu with any [`links` defined on the
 dimension](/docs/data-modeling/dimensions#links) — drill into another dashboard
 (`dashboard:`) or open an external URL (`url:`) — plus **Copy value** and, where
 they apply, **Drill down** options. On a published dashboard with
@@ -498,6 +573,25 @@ the one that set it, offers only **Reset this filter**. On a published
 dashboard, a table with a
 [drill-through](/docs/explore-analyze/dashboards/drill-through) adds **Open in**
 and the target dashboard's title after the dimension's links.
+
+A click on a cell only selects it. To open the cell's menu:
+
+- **Click the selected cell** when a single cell is selected, or double-click
+  any cell. The menu opens at the pointer. With the menu open, a click on any
+  cell closes the menu and selects that cell, so each click on the selected cell
+  opens or closes its menu in turn.
+- **Right-click a cell**, click it with two fingers on a trackpad, **Ctrl**+click
+  it on a Mac, or long-press it on a touch screen. The cell gets selected and the
+  menu opens at once.
+- **From the keyboard**, press <kbd>Shift</kbd>+<kbd>F10</kbd> or the
+  context-menu key on the focused cell; see
+  [Opening the menu from the keyboard](/docs/explore-analyze/charts#opening-the-menu-from-the-keyboard).
+
+<kbd>Esc</kbd> closes the menu and clears the selection, and a click outside the
+table clears the selection too. A right-click on a link inside a cell, or on text
+you selected in a cell, opens the browser's own context menu. Cells open their
+menu the same way in the **Results** table of a workbook, in the drill-down
+dialog, in the SQL Runner and in the results of a chat.
 
 On a measure cell, the menu opens with a title that names the value: each
 dimension's title and value from the cell's row, then the measure's title and
@@ -525,6 +619,19 @@ a value in a chart opens the same menu; see
   shows the four quarters of 2024. You can keep drilling, then close the view to
   return to the original table.
 
+  The drill-down keeps the table's
+  [period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+  that the finer granularity offers, unchanged, and drops the others.
+  **Previous period** at Year, shown as **Count (1 year earlier)**, stays a
+  1-year comparison at Month and Day, and is dropped at Hour. Each further
+  drill checks the comparisons again, and **Explore from here** opens with the
+  ones the drill-down shows.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+  </Frame>
+
 Because a week can straddle two months or quarters, **Week** is never a drill
 target from a coarser granularity — a week cell drills only to **Day** and finer.
 
@@ -538,10 +645,6 @@ dialog shows its loading state while Cube asks the data source which rows the
 bucket holds. If the data source can't say, the dialog runs no drill and shows
 "Couldn't find which rows belong to this Fiscal Year bucket, so the drill-down
 did not run:" followed by the data source's error.
-
-From the keyboard, press <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key
-on a focused cell to open its menu; see
-[Opening the menu from the keyboard](/docs/explore-analyze/charts#opening-the-menu-from-the-keyboard).
 
 ## Selecting and copying cells
 
@@ -567,10 +670,13 @@ from the [cell menu](#cell-menu). Either way copies that cell's raw
 ### Select and copy a range
 
 - **Click and drag** across the cells to sweep out a rectangle, or **Shift+click**
-  a second cell to extend the selection from the first.
-- Press **Cmd/Ctrl+C** to copy the selected cells. When more than one cell is
-  selected, the cell menu also offers **Copy values** and **Copy values with headers** — the
-  latter prepends a row of column titles.
+  a second cell to extend the selection from the first. Neither opens a menu.
+- Press **Cmd/Ctrl+C** to copy the selected cells. Or right-click inside the
+  range, or use another of the gestures that open the [cell menu](#cell-menu) at
+  once: the range stays selected, and its menu offers **Copy values** and
+  **Copy values with headers** — the latter prepends a row of column titles.
+
+A plain click inside a range selects that one cell.
 
 Copied cells use the raw (unformatted) values. A range is joined by tabs across
 columns and newlines across rows, so it lands in a spreadsheet as a matching
@@ -592,6 +698,11 @@ Each of these sections has a compact formatting toolbar that sets, for that part
 - **Alignment** — left, center, or right.
 - **Vertical alignment** — top, middle, or bottom (**Values** only; headers and totals are always a single line).
 - **Overflow** — truncate or wrap long content.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-light.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-dark.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
+</Frame>
 
 When you don't pick a color, the element uses the theme's default, which adapts to light and dark mode automatically.
 
@@ -633,7 +744,13 @@ Because every border has its own color and width, styles like a financial report
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-light.png"
+    alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-dark.png"
     alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
   />
 </Frame>
@@ -723,7 +840,13 @@ Under a column pivot, a row spans several values of the same measure (one per pi
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-light.png"
+    alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-dark.png"
     alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
   />
 </Frame>
@@ -735,6 +858,11 @@ Picking an entry from the menu next to **Add rule** adds a ready-made rule you c
 - **Indicators** — cases that mark values with an [icon](#indicator-icons) instead of recoloring them.
 - **Conditional formats** — cases that tint the cell: **Above threshold**, **Below threshold**, **2-tier traffic light** (green at or above the threshold, red on the rest), and **3-tier traffic light** (green above the threshold, amber exactly at it, red on the rest).
 - **Color scales** — gradient rules, described under [color scale](#color-scale).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-light.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-dark.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
+</Frame>
 
 Both indicator and conditional-format presets compare against a single threshold, which starts at `0` — adjust it to the value you're comparing against.
 
@@ -814,7 +942,13 @@ The scale is normalized **per column** — each targeted column uses its own val
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-light.png"
+    alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-dark.png"
     alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
   />
 </Frame>

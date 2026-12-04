@@ -28,8 +28,10 @@ workbook takes the name of its first tab.
 />
 
 Rename a workbook to keep its name: Cube never changes a name that you gave it.
-[Duplicated workbooks](#duplicating-workbooks) and workbooks created before Cube started
-naming workbooks also keep their names.
+To rename it, double-click its name, or the title of its published dashboard, or choose
+**Rename** from the [workbook menu][ref-workbook-menu]. [Duplicated
+workbooks](#duplicating-workbooks) and workbooks created before Cube started naming
+workbooks also keep their names.
 
 ## Tabs
 
@@ -102,13 +104,18 @@ The launchpad also offers shortcuts at the bottom:
 Administrators can tailor the launchpad per deployment under **Settings → Configuration**, in the
 **Workbooks and Explore** section. Two settings are available.
 
-**Available tabs** — choose which categories appear on the launchpad. **View groups** and **Views**
+**Available tabs on new page** — choose which categories appear on the launchpad. **View groups** and **Views**
 are always shown and cannot be turned off; **Workbooks** and **Source tables** can each be enabled
 or disabled to simplify the starting points your users see.
 
-**Default view group** — set a default view group so the launchpad opens inside a specific
+**Default view group on new page** — set a default view group so the launchpad opens inside a specific
 top-level view group instead of listing all of them, useful for steering users toward a curated set
 of governed starting points.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/launchpad-settings-light.png" alt="Workbooks and Explore section of deployment settings with the Available tabs on new page dropdown and the Default view group on new page field" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/launchpad-settings-dark.png" alt="Workbooks and Explore section of deployment settings with the Available tabs on new page dropdown and the Default view group on new page field" />
+</Frame>
 
 <Steps>
   <Step title="Open deployment settings">
@@ -159,6 +166,11 @@ Open the tab options menu (the chevron on the tab in the footer) and
 select **Copy to clipboard**. The tab's query, chart configuration, and
 settings are serialized and written to your system clipboard.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-copy-to-clipboard-light.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard and Delete" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-copy-to-clipboard-dark.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard and Delete" />
+</Frame>
+
 ### Pasting a tab
 
 Navigate to the target workbook and press **Cmd+V** (macOS) or
@@ -177,8 +189,9 @@ and paste it as a new tab in any workbook using the same workflow.
 ## Duplicating workbooks
 
 You can duplicate a workbook by selecting **Duplicate** from the row
-actions menu on the workspace page, from the workbook menu while the
-workbook is open, or from a published dashboard's options menu. This
+actions menu on the workspace page, or from the [workbook
+menu][ref-workbook-menu]: the down arrow after the workbook's name while
+the workbook is open, or after its published dashboard's title. This
 creates a full copy of the workbook, including all its tabs, reports, and
 any published dashboard, which the copy has published too. From the
 workspace page you stay on the list; from the workbook menu the copy's
@@ -213,7 +226,13 @@ controls the dialog doesn't ask it.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-light.png"
+    alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/duplicate-dialog-added-controls-dark.png"
     alt="Duplicate dialog with Place the controls you added on the copy checked, above Copy sharing and embedding settings"
   />
 </Frame>
@@ -270,6 +289,11 @@ dashboard; every later promotion to the same deployment updates that copy, inste
 creating another one, and republishes the dashboard. A later promotion into a copy
 whose dashboard [requires review][ref-reviews] is refused.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-light.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-dark.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
+</Frame>
+
 You need read access to the source workbook and access to the target deployment; once a
 linked copy exists there, you also need edit access to it. If the destination copy was
 edited since the last promotion, applying the promotion is blocked until you choose to
@@ -308,4 +332,4 @@ has not been published will be lost.
 [ref-dashboard-agent-copy]: /docs/explore-analyze/dashboards/dashboard-agent#changing-the-dashboard
 [ref-promotions-api]: /api-reference/workbook-promotions/promote-and-publish-a-workbook
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
-
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu

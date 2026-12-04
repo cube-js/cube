@@ -35,7 +35,8 @@ changes to the data model.
 When you make changes to the data model, you can save them by clicking the **Save all** button above the editor.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-light.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-dark.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
 </Frame>
 
 ### Commit, merge or publish changes {#merge-or-create-a-pull-request}
@@ -72,7 +73,8 @@ flowchart BT
 ```
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-dark.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
 </Frame>
 
 If the deploy branch takes changes only through a pull request, the Changes
@@ -106,7 +108,8 @@ to the AI model of the agent. For **Commit**, that diff holds the changes you
 saved since your last commit.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message-light.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message-dark.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
 </Frame>
 
 ### Updating the branch
@@ -116,7 +119,8 @@ If your active branch got updated in the connected repository, you can update it
 In both cases, click **Pull from \<branch\>** above the editor.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent.png" alt="IDE in dev mode with the Pull from button above the editor" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-dark.png" alt="IDE in dev mode with the Pull from button above the editor" />
 </Frame>
 
 ### Resolving conflicts
@@ -127,7 +131,8 @@ show conflict markers. Edit the files and click **Commit & resolve**, or click *
 to discard the merge.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve and Commit & resolve buttons" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-light.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve and Commit & resolve buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-dark.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve and Commit & resolve buttons" />
 </Frame>
 
 ## Deep-link into development mode
@@ -151,6 +156,11 @@ users without permission to use development mode.
 
 In Development Mode, you'll have dedicated endpoints that will track the branch you're on.
 To see them, open the **Status** page and click **API credentials**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-light.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-dark.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
+</Frame>
 
 Read more about the available endpoints on the [Environments][ref-environments-endpoints] page.
 

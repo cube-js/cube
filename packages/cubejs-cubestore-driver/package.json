@@ -2,7 +2,7 @@
   "name": "@cubejs-backend/cubestore-driver",
   "description": "Cube Store driver",
   "author": "Cube Dev, Inc.",
-  "version": "1.8.35",
+  "version": "1.8.37",
   "repository": {
     "type": "git",
     "url": "https://github.com/cube-js/cube.git",
@@ -31,13 +31,13 @@
     "build": "rm -rf dist && npm run tsc",
     "tsc": "tsc",
     "watch": "tsc -w",
-    "unit": "jest --coverage"
+    "unit": "jest"
   },
   "dependencies": {
-    "@cubejs-backend/base-driver": "1.8.35",
-    "@cubejs-backend/cubestore": "1.8.35",
-    "@cubejs-backend/native": "1.8.35",
-    "@cubejs-backend/shared": "1.8.35",
+    "@cubejs-backend/base-driver": "1.8.37",
+    "@cubejs-backend/cubestore": "1.8.37",
+    "@cubejs-backend/native": "1.8.37",
+    "@cubejs-backend/shared": "1.8.37",
     "csv-write-stream": "^2.0.0",
     "flatbuffers": "25.9.23",
     "fs-extra": "^11.1.1",
@@ -47,7 +47,7 @@
     "ws": "^7.5.3"
   },
   "devDependencies": {
-    "@cubejs-backend/linter": "1.8.35",
+    "@cubejs-backend/linter": "1.8.37",
     "@types/csv-write-stream": "^2.0.0",
     "@types/jest": "^29",
     "@types/node": "^22",

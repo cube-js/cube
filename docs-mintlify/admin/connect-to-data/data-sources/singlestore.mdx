@@ -19,7 +19,8 @@ When creating a new deployment in Cube Cloud, at the **Set up a database
 connection** step, choose **SingleStore**.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-v2.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: hostname, port, database, username, password and SSL" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-light.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: hostname, port, database, username, password and SSL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: hostname, port, database, username, password and SSL" />
 </Frame>
 
 Then, provide credetials: host name, database name, user name (`admin` by
@@ -31,14 +32,14 @@ To obtain the host name, navigate to the necessary group and workspace
 in the side bar, then click **Connect** and choose **CLI client**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" alt="SingleStore group overview with the workspace's Connect menu" />
 </Frame>
 
 On the **Connect to Workspace** page, you can find the host name
 (`svc-<UUID>-dml.<REGION>.svc.singlestore.com`):
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/e15ff010.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/e15ff010.png" alt="SingleStore Connect to Workspace panel on the CLI Client tab, with the MySQL command that includes the host name" />
 </Frame>
 
 ### Database name
@@ -47,7 +48,7 @@ To obtain the database name, navigate to the necessary group and workspace
 in the side bar. You'll see databases on the right:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" alt="SingleStore group overview with the workspace on the left and its databases on the right" />
 </Frame>
 
 ### Password

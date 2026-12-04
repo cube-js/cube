@@ -32,8 +32,14 @@ never saved to the dashboard — see
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel.png"
-    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about revenue by category"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-light.png"
+    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-dark.png"
+    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
   />
 </Frame>
 
@@ -72,6 +78,19 @@ and choose an **Agent** on the **Editing** tab. The first item follows the
 deployment's [default agent][ref-default-agent], or the **Auto** agent when no
 default is set.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-picker-light.png"
+    alt="Editing tab of the dashboard options with the Agent picker open, its first item marked deployment default"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-picker-dark.png"
+    alt="Editing tab of the dashboard options with the Agent picker open, its first item marked deployment default"
+  />
+</Frame>
+
 A chart can have its own agent: open the chart's settings menu, choose
 **Agent**, and pick one. A chart without its own agent uses the dashboard's.
 [Analysis][ref-analysis] widgets work the same way, with the agent picker next
@@ -102,6 +121,11 @@ choose **Ask a follow up question**. This starts a new chat with that chart
 
 The attached chart appears as a **removable chip** in the chat input. To drop
 the chart's focus, remove the chip.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-light.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-dark.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+</Frame>
 
 When a chart is attached, the agent receives a read-only snapshot of it — the
 underlying SQL, the data, and the chart spec — along with the dashboard's
@@ -151,6 +175,13 @@ How it works and what to expect:
   it is and tells you it couldn't change it, while the rest of your request
   still applies. A control whose [visibility][ref-control-visibility] is
   **Disabled** also can't be changed.
+- **A control in a tab changes that tab's charts only.** The agent changes the
+  controls on the tabs you have open, never one in a tab you haven't opened,
+  and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
+  it tells you which tab's charts changed. A field whose only control is in a
+  tab you haven't opened counts as a field with no control, as described above.
+  Where the agent can't add one, it tells you the control is on a tab you
+  haven't opened: open that tab and ask again.
 - **Time granularity stays within the control's allowed granularities.** If a
   time-granularity control restricts which granularities viewers can pick, the
   agent only chooses from that set, the
@@ -238,7 +269,7 @@ controls — depends on your access to the dashboard's
   you're an [Explorer][ref-roles] with **Can view** access). The agent makes you
   your own copy of the dashboard, named _Copy of …_, and changes the copy. The
   original dashboard stays as it is. The chat shows **Copy created** with an
-  **Open copy in builder** button. In the same chat, later changes go to the
+  **Open in builder** button. In the same chat, later changes go to the
   same copy. You can also ask for a copy that keeps the controls you added
   to the [Dynamic controls][ref-dynamic-controls] widget: the copy holds
   them as controls of its own, placed as
@@ -340,6 +371,7 @@ read-only.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
 [ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
