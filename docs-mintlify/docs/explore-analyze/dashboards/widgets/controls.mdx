@@ -1049,6 +1049,13 @@ Adding a chart built on a different semantic view is the case where this needs a
 
 A tab holds one chart or container, so a control goes into a tab inside a grid or stack placed there ([Tabs][ref-layout-tabs]). A control placed in a tab applies only to the charts in that tab: a filter, time granularity switcher, field switcher, or [filter that fills a parameter](#parameter-filters) in a tab leaves every chart outside that tab as it is. A control on the dashboard itself, or in a grid or stack that is in no tab, applies to the charts on every tab.
 
+{/* TODO: video — a control in a tab applies only to that tab's charts (GTM-344) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-in-a-tab-light.png" alt="Published dashboard with a tabs container whose Overview tab holds a Status filter set to completed above an Orders by status chart showing only completed, and an Orders by status chart below the tabs showing every status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-in-a-tab-dark.png" alt="Published dashboard with a tabs container whose Overview tab holds a Status filter set to completed above an Orders by status chart showing only completed, and an Orders by status chart below the tabs showing every status" />
+</Frame>
+
 With tabs nested in tabs, a control belongs to the tab that most closely holds it. A control in an outer tab applies to the charts of the tabs nested in it, and a control in a nested tab applies only to that nested tab's charts.
 
 <Warning>
