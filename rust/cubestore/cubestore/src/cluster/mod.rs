@@ -386,6 +386,7 @@ impl WorkerProcessing for WorkerProcessor {
                 let trace_obj = plan_node.trace_obj();
                 let memory_handler: Arc<dyn MemoryHandler> =
                     config.injector().get_service_typed().await;
+                let compress_result = config.config_obj().select_result_compression_enabled();
                 let future = async move {
                     let time = SystemTime::now();
                     debug!("Running select in worker started");
@@ -435,7 +436,11 @@ impl WorkerProcessing for WorkerProcessor {
                     let records = {
                         let mut g =
                             crate::trace::OpGuard::start(OpKind::Serialize, "result.serialize");
-                        let records = SerializedRecordBatchStream::write(schema.as_ref(), records)?;
+                        let records = SerializedRecordBatchStream::write_with_compression(
+                            schema.as_ref(),
+                            records,
+                            compress_result,
+                        )?;
                         g.set_bytes(records.iter().map(|r| r.byte_size() as u64).sum());
                         records
                     };
@@ -1784,7 +1789,11 @@ impl ClusterImpl {
                     None,
                 )
                 .await?;
-            let records = SerializedRecordBatchStream::write(schema.as_ref(), records);
+            let records = SerializedRecordBatchStream::write_with_compression(
+                schema.as_ref(),
+                records,
+                self.config_obj.select_result_compression_enabled(),
+            );
             res = Some(Ok((schema, records?, data_loaded_size, None)))
         }
 
@@ -2038,103 +2047,13 @@ impl ClusterImpl {
         plan: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<SendableRecordBatchStream, CubeError> {
+        // Same budget as a non-streaming select: the whole worker response, not each message.
+        let deadline =
+            tokio::time::Instant::now() + Duration::from_secs(self.config_obj.query_timeout());
         let init_message = NetworkMessage::SelectStart(plan, worker_planning_params);
-        let mut c = self.call_streaming(node_name, init_message).await?;
-        let schema = match c.receive().await? {
-            NetworkMessage::SelectResultSchema(s) => s,
-            _ => panic!("unexpected response to select stream"),
-        }?;
-        return Ok(Box::pin(SelectStream {
-            schema,
-            connection: Some(c),
-            pending: Mutex::new(None),
-            finished: false,
-        }));
-
-        type ConnPtr = Box<dyn WorkerConnection>;
-        struct SelectStream {
-            schema: SchemaRef,
-            connection: Option<ConnPtr>,
-            pending: Mutex<
-                Option<
-                    Pin<
-                        Box<
-                            dyn Future<Output = (Result<NetworkMessage, CubeError>, ConnPtr)>
-                                + Send,
-                        >,
-                    >,
-                >,
-            >,
-            finished: bool,
-        }
-
-        impl Stream for SelectStream {
-            type Item = Result<RecordBatch, DataFusionError>;
-
-            fn poll_next(
-                mut self: Pin<&mut Self>,
-                cx: &mut Context<'_>,
-            ) -> Poll<Option<Self::Item>> {
-                if self.finished {
-                    return Poll::Ready(None);
-                }
-
-                if self.pending.lock().unwrap().is_none() {
-                    let mut connection = self.as_mut().connection.take().unwrap();
-                    *self.pending.lock().unwrap() = Some(Box::pin(async move {
-                        let res = connection.receive().await;
-                        (res, connection)
-                    }));
-                }
-                let (message, connection) = match self
-                    .pending
-                    .lock()
-                    .unwrap()
-                    .as_mut()
-                    .unwrap()
-                    .as_mut()
-                    .poll(cx)
-                {
-                    Poll::Pending => return Poll::Pending,
-                    Poll::Ready(r) => r,
-                };
-                *self.pending.lock().unwrap() = None;
-                self.connection = Some(connection);
-
-                let r = match message {
-                    Err(e) => return self.on_error(e.into()),
-                    Ok(NetworkMessage::SelectResultBatch(r)) => r,
-                    _ => panic!("invalid result message for select"),
-                };
-                match r {
-                    Ok(Some(batch)) => match batch.read() {
-                        Ok(batch) => Poll::Ready(Some(Ok(batch))),
-                        Err(e) => return self.on_error(e.into()),
-                    },
-                    Ok(None) => {
-                        self.finished = true;
-                        Poll::Ready(None)
-                    }
-                    Err(e) => return self.on_error(e.into()),
-                }
-            }
-        }
-
-        impl SelectStream {
-            fn on_error<T>(
-                mut self: Pin<&mut Self>,
-                e: DataFusionError,
-            ) -> Poll<Option<Result<T, DataFusionError>>> {
-                self.as_mut().finished = true;
-                return Poll::Ready(Some(Err(e)));
-            }
-        }
-
-        impl RecordBatchStream for SelectStream {
-            fn schema(&self) -> SchemaRef {
-                self.schema.clone()
-            }
-        }
+        let c = tokio::time::timeout_at(deadline, self.call_streaming(node_name, init_message))
+            .await??;
+        select_result_stream(c, deadline).await
     }
 
     /// Downloads missing data files for the current partition. Will do the downloads sequentially
@@ -2215,6 +2134,105 @@ impl ClusterImpl {
             }
             Err(e) => log::error!("Warmup of {} failed: {:?}", remote_path, e),
         }
+    }
+}
+
+// Every receive of the streamed result, schema included, must finish before `deadline`.
+async fn select_result_stream(
+    mut connection: Box<dyn WorkerConnection>,
+    deadline: tokio::time::Instant,
+) -> Result<SendableRecordBatchStream, CubeError> {
+    let schema = match tokio::time::timeout_at(deadline, connection.receive()).await?? {
+        NetworkMessage::SelectResultSchema(s) => s,
+        _ => panic!("unexpected response to select stream"),
+    }?;
+    Ok(Box::pin(SelectStream {
+        schema,
+        deadline,
+        connection: Some(connection),
+        pending: Mutex::new(None),
+        finished: false,
+    }))
+}
+
+type ConnPtr = Box<dyn WorkerConnection>;
+
+struct SelectStream {
+    schema: SchemaRef,
+    deadline: tokio::time::Instant,
+    connection: Option<ConnPtr>,
+    pending: Mutex<
+        Option<Pin<Box<dyn Future<Output = (Result<NetworkMessage, CubeError>, ConnPtr)> + Send>>>,
+    >,
+    finished: bool,
+}
+
+impl Stream for SelectStream {
+    type Item = Result<RecordBatch, DataFusionError>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if self.finished {
+            return Poll::Ready(None);
+        }
+
+        if self.pending.lock().unwrap().is_none() {
+            let mut connection = self.as_mut().connection.take().unwrap();
+            let deadline = self.deadline;
+            *self.pending.lock().unwrap() = Some(Box::pin(async move {
+                let res = match tokio::time::timeout_at(deadline, connection.receive()).await {
+                    Ok(r) => r,
+                    Err(e) => Err(e.into()),
+                };
+                (res, connection)
+            }));
+        }
+        let (message, connection) = match self
+            .pending
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .as_mut()
+            .poll(cx)
+        {
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(r) => r,
+        };
+        *self.pending.lock().unwrap() = None;
+        self.connection = Some(connection);
+
+        let r = match message {
+            Err(e) => return self.on_error(e.into()),
+            Ok(NetworkMessage::SelectResultBatch(r)) => r,
+            _ => panic!("invalid result message for select"),
+        };
+        match r {
+            Ok(Some(batch)) => match batch.read() {
+                Ok(batch) => Poll::Ready(Some(Ok(batch))),
+                Err(e) => return self.on_error(e.into()),
+            },
+            Ok(None) => {
+                self.finished = true;
+                Poll::Ready(None)
+            }
+            Err(e) => return self.on_error(e.into()),
+        }
+    }
+}
+
+impl SelectStream {
+    fn on_error<T>(
+        mut self: Pin<&mut Self>,
+        e: DataFusionError,
+    ) -> Poll<Option<Result<T, DataFusionError>>> {
+        self.as_mut().finished = true;
+        return Poll::Ready(Some(Err(e)));
+    }
+}
+
+impl RecordBatchStream for SelectStream {
+    fn schema(&self) -> SchemaRef {
+        self.schema.clone()
     }
 }
 
@@ -2617,5 +2635,116 @@ mod tests {
         services.stop_processing_loops().await.unwrap();
         let _ = fs::remove_dir_all(config.local_dir());
         let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    // Replays scripted worker messages; once they run out it never answers again.
+    struct ScriptedConnection {
+        messages: std::collections::VecDeque<Result<NetworkMessage, CubeError>>,
+    }
+
+    #[async_trait]
+    impl WorkerConnection for ScriptedConnection {
+        async fn maybe_send(&mut self, _: NetworkMessage) -> Result<bool, CubeError> {
+            Ok(true)
+        }
+
+        async fn maybe_receive(&mut self) -> Result<Option<NetworkMessage>, CubeError> {
+            match self.messages.pop_front() {
+                Some(m) => m.map(Some),
+                None => futures::future::pending().await,
+            }
+        }
+    }
+
+    fn scripted(messages: Vec<Result<NetworkMessage, CubeError>>) -> Box<dyn WorkerConnection> {
+        Box::new(ScriptedConnection {
+            messages: messages.into(),
+        })
+    }
+
+    fn int_batch(values: Vec<i64>) -> RecordBatch {
+        use datafusion::arrow::array::Int64Array;
+        use datafusion::arrow::datatypes::{DataType, Field, Schema};
+        let schema = Arc::new(Schema::new(vec![Field::new("v", DataType::Int64, true)]));
+        RecordBatch::try_new(schema, vec![Arc::new(Int64Array::from(values))]).unwrap()
+    }
+
+    fn batch_message(batch: &RecordBatch, lz4: bool) -> Result<NetworkMessage, CubeError> {
+        let mut serialized = SerializedRecordBatchStream::write_with_compression(
+            &batch.schema(),
+            vec![batch.clone()],
+            lz4,
+        )?;
+        Ok(NetworkMessage::SelectResultBatch(Ok(Some(
+            serialized.remove(0),
+        ))))
+    }
+
+    fn far_deadline() -> tokio::time::Instant {
+        tokio::time::Instant::now() + Duration::from_secs(60)
+    }
+
+    #[tokio::test]
+    async fn select_stream_reads_compressed_batches() -> Result<(), CubeError> {
+        use futures::StreamExt;
+        let (b1, b2) = (int_batch(vec![1, 2, 3]), int_batch(vec![4, 5]));
+        let connection = scripted(vec![
+            Ok(NetworkMessage::SelectResultSchema(Ok(b1.schema()))),
+            batch_message(&b1, true),
+            batch_message(&b2, false),
+            Ok(NetworkMessage::SelectResultBatch(Ok(None))),
+        ]);
+        let batches = select_result_stream(connection, far_deadline())
+            .await?
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(batches, vec![b1, b2]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn select_stream_ends_with_mid_stream_error() -> Result<(), CubeError> {
+        use futures::StreamExt;
+        let b1 = int_batch(vec![1, 2, 3]);
+        let connection = scripted(vec![
+            Ok(NetworkMessage::SelectResultSchema(Ok(b1.schema()))),
+            batch_message(&b1, true),
+            Err(CubeError::internal("connection reset".to_string())),
+        ]);
+        let mut stream = select_result_stream(connection, far_deadline()).await?;
+        assert_eq!(stream.next().await.unwrap()?, b1);
+        let err = stream.next().await.unwrap().unwrap_err();
+        assert!(err.to_string().contains("connection reset"), "{}", err);
+        assert!(stream.next().await.is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn select_stream_times_out_waiting_for_schema() {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+        let err = match select_result_stream(scripted(vec![]), deadline).await {
+            Ok(_) => panic!("a worker that never answers must time out"),
+            Err(e) => e,
+        };
+        assert!(err.message.contains("timed out"), "{}", err);
+    }
+
+    #[tokio::test]
+    async fn select_stream_times_out_between_batches() -> Result<(), CubeError> {
+        use futures::StreamExt;
+        let b1 = int_batch(vec![1]);
+        let connection = scripted(vec![
+            Ok(NetworkMessage::SelectResultSchema(Ok(b1.schema()))),
+            batch_message(&b1, false),
+        ]);
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(200);
+        let mut stream = select_result_stream(connection, deadline).await?;
+        assert_eq!(stream.next().await.unwrap()?, b1);
+        let err = stream.next().await.unwrap().unwrap_err();
+        assert!(err.to_string().contains("timed out"), "{}", err);
+        assert!(stream.next().await.is_none());
+        Ok(())
     }
 }

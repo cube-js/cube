@@ -33,7 +33,8 @@ use datafusion::arrow::array::{
 use datafusion::arrow::compute::{filter_record_batch, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::ipc::reader::StreamReader;
-use datafusion::arrow::ipc::writer::StreamWriter;
+use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
+use datafusion::arrow::ipc::CompressionType;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::Session;
 use datafusion::common::ToDFSchema;
@@ -2418,10 +2419,25 @@ impl SerializedRecordBatchStream {
         schema: &Schema,
         record_batches: Vec<RecordBatch>,
     ) -> Result<Vec<Self>, CubeError> {
+        Self::write_with_compression(schema, record_batches, false)
+    }
+
+    /// `StreamReader` decompresses by the batch's own metadata, so `read` needs no flag.
+    pub fn write_with_compression(
+        schema: &Schema,
+        record_batches: Vec<RecordBatch>,
+        lz4: bool,
+    ) -> Result<Vec<Self>, CubeError> {
+        let options = if lz4 {
+            IpcWriteOptions::default().try_with_compression(Some(CompressionType::LZ4_FRAME))?
+        } else {
+            IpcWriteOptions::default()
+        };
         let mut results = Vec::with_capacity(record_batches.len());
         for batch in record_batches {
             let file = Vec::new();
-            let mut writer = StreamWriter::try_new(Cursor::new(file), schema)?;
+            let mut writer =
+                StreamWriter::try_new_with_options(Cursor::new(file), schema, options.clone())?;
             writer.write(&batch)?;
             let cursor = writer.into_inner()?;
             results.push(Self {
@@ -2872,6 +2888,48 @@ mod tests {
             rows += batches.iter().map(|b| b.num_rows()).sum::<usize>();
         }
         assert_eq!(rows, 3);
+        Ok(())
+    }
+
+    fn low_cardinality_batch() -> RecordBatch {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("name", DataType::Utf8, true),
+            Field::new("value", DataType::Int64, true),
+        ]));
+        let names = (0..10_000).map(|i| Some(format!("Indication Value Number {}", i % 7)));
+        let values = (0..10_000).map(|i| Some(i as i64));
+        RecordBatch::try_new(
+            schema,
+            vec![
+                Arc::new(StringArray::from_iter(names)),
+                Arc::new(Int64Array::from_iter(values)),
+            ],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn serialized_batch_lz4_round_trip() -> Result<(), CubeError> {
+        let batch = low_cardinality_batch();
+        let mut plain = SerializedRecordBatchStream::write_with_compression(
+            &batch.schema(),
+            vec![batch.clone()],
+            false,
+        )?;
+        let mut lz4 = SerializedRecordBatchStream::write_with_compression(
+            &batch.schema(),
+            vec![batch.clone()],
+            true,
+        )?;
+        let (plain, lz4) = (plain.remove(0), lz4.remove(0));
+        assert!(
+            lz4.byte_size() * 4 < plain.byte_size(),
+            "lz4 {} bytes, plain {} bytes",
+            lz4.byte_size(),
+            plain.byte_size()
+        );
+        assert_eq!(plain.read()?, batch);
+        assert_eq!(lz4.read()?, batch);
         Ok(())
     }
 }
