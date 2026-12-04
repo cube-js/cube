@@ -86,7 +86,7 @@ pub fn run_sql_tests(
                     test_type: TestType::IntegrationTest,
                     end_col: 0,
                 },
-                // libtest takes `Fn` now, but each test body is `FnOnce`-like and runs once.
+                // `runner` takes `TestFn` by value, but libtest now requires `Fn`: hand ownership over on the single call.
                 testfn: DynTestFn(Arc::new(move || {
                     let test_fn = test_fn
                         .lock()
