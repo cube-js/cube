@@ -311,7 +311,7 @@ class ApiGateway {
   public readonly contextToApiScopesFn: ContextToApiScopesFn;
 
   public readonly contextToApiScopesDefFn: ContextToApiScopesFn =
-    async () => ['graphql', 'meta', 'data', 'sql'];
+    async () => ['graphql', 'meta', 'data', 'sql', 'cubesql'];
 
   protected readonly requestLoggerMiddleware: RequestLoggerMiddlewareFn;
 
@@ -657,7 +657,7 @@ class ApiGateway {
         res.setHeader('Transfer-Encoding', 'chunked');
 
         try {
-          await this.assertApiScope('data', req.context?.securityContext);
+          await this.assertApiScope('cubesql', req.context?.securityContext);
 
           const { error, value: body } = cubeSqlRequestSchema.validate(req.body);
           if (error) {
@@ -700,8 +700,8 @@ class ApiGateway {
         const requestStarted = new Date();
 
         try {
-          // The scopes running the query needs; planning reads the data model as `meta`
-          await this.assertApiScope('data', req.context?.securityContext);
+          // Same scope as running the query; planning reads the data model as `meta`
+          await this.assertApiScope('cubesql', req.context?.securityContext);
           await this.assertApiScope('meta', req.context?.securityContext);
 
           const { error, value: body } = cubeSqlParamsRequestSchema.validate(req.body);
@@ -3370,7 +3370,7 @@ class ApiGateway {
           );
         } else {
           scopes.forEach((p) => {
-            if (['graphql', 'meta', 'data', 'sql', 'jobs'].indexOf(p) === -1) {
+            if (['graphql', 'meta', 'data', 'sql', 'jobs', 'cubesql'].indexOf(p) === -1) {
               throw new Error(
                 `A user-defined contextToApiScopes function returns a wrong scope: ${p}`
               );
