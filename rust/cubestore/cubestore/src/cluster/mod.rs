@@ -18,6 +18,10 @@ use crate::cluster::worker_services::{
     Callable, Configurator, DefaultServicesServerProcessor, DefaultServicesTransport,
     WorkerProcessing,
 };
+use crate::store::bulk_partitioning::{
+    bulk_import_root_table, range_jobs_by_start, uncovered_chunk_runs, BulkImports,
+};
+use crate::util::lock::acquire_lock;
 
 use crate::app_metrics;
 use crate::cluster::message::NetworkMessage;
@@ -77,6 +81,7 @@ use std::pin::Pin;
 use std::sync::Weak;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
@@ -231,6 +236,9 @@ pub struct ClusterImpl {
     close_worker_socket_rx: RwLock<watch::Receiver<bool>>,
     tracing_helper: Arc<dyn TracingHelper>,
     process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+    bulk_imports: Arc<BulkImports>,
+    // Serializes load-aware placement so concurrent repartitions don't read the same counts.
+    repartition_placement_lock: tokio::sync::Mutex<()>,
 }
 
 crate::di_service!(ClusterImpl, [Cluster]);
@@ -977,13 +985,18 @@ impl Cluster for ClusterImpl {
 
     async fn schedule_repartition(&self, p: &IdRow<Partition>) -> Result<(), CubeError> {
         let in_memory_node = self.node_name_by_partition(p);
+        // An unkeyed job here would hold back every later keyed job of the bulk imports.
+        let order_key = self.bulk_imports.table_of_index(p.get_row().get_index_id());
         let in_memory_job = self
             .meta_store
-            .add_job(Job::new(
-                RowKey::Table(TableId::Partitions, p.get_id()),
-                JobType::Repartition,
-                in_memory_node.to_string(),
-            ))
+            .add_job(
+                Job::new(
+                    RowKey::Table(TableId::Partitions, p.get_id()),
+                    JobType::Repartition,
+                    in_memory_node.to_string(),
+                )
+                .with_order_key(order_key),
+            )
             .await?;
         if in_memory_job.is_some() {
             self.notify_job_runner(in_memory_node).await?;
@@ -997,7 +1010,15 @@ impl Cluster for ClusterImpl {
             .filter(|c| !c.get_row().in_memory())
             .collect::<Vec<_>>();
 
-        if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
+        let bulk_import_table = if p.get_row().is_active() {
+            None
+        } else {
+            bulk_import_root_table(&self.bulk_imports, p)
+        };
+        if let Some(table_id) = bulk_import_table {
+            self.schedule_bulk_import_shuffle(table_id, p.get_id())
+                .await?;
+        } else if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
             // Slice the parent's persisted chunks into RepartitionRange jobs. Walk ALL
             // chunks (active and inactive) sorted by id so the [start, end] boundaries
             // stay pinned to chunk ids and don't shift when chunks deactivate; cut a
@@ -1102,6 +1123,8 @@ pub trait MessageStream: Send + Sync {
     async fn next(&mut self) -> (NetworkMessage, /*finished*/ bool);
 }
 
+const MISSING_JOB_GRACE: Duration = Duration::from_secs(60);
+
 pub struct JobResultListener {
     receiver: Receiver<MetaStoreEvent>,
     meta_store: Arc<dyn MetaStore>,
@@ -1127,13 +1150,11 @@ impl JobResultListener {
 
     /// Resolve the current outcome of each still-pending job directly from the metastore.
     /// Used when broadcast events can't be relied on (channel lag, or the periodic safety poll).
-    /// A job that is gone from the metastore finished and was deleted, but after the fact we can't
-    /// tell success from orphan/error — report Orphaned so the caller retries rather than treating
-    /// a possibly-incomplete result as success.
     async fn resolve_pending_from_metastore(
         &self,
         results: Vec<(RowKey, JobType)>,
         res: &mut Vec<JobEvent>,
+        missing_since: &mut HashMap<(RowKey, JobType), Instant>,
     ) -> Result<Vec<(RowKey, JobType)>, CubeError> {
         let mut still_pending = Vec::new();
         for (row_key, job_type) in results.into_iter() {
@@ -1142,6 +1163,18 @@ impl JobResultListener {
                 .get_job_by_ref(row_key.clone(), job_type.clone())
                 .await?
             {
+                // A job is deleted right after the status update that finishes it, so its event
+                // may still be on the way: only a job whose event never shows up is orphaned.
+                None => {
+                    let first_missing = *missing_since
+                        .entry((row_key.clone(), job_type.clone()))
+                        .or_insert_with(Instant::now);
+                    if first_missing.elapsed() >= MISSING_JOB_GRACE {
+                        res.push(JobEvent::Orphaned(row_key, job_type));
+                    } else {
+                        still_pending.push((row_key, job_type));
+                    }
+                }
                 Some(job) => match job.get_row().status() {
                     JobStatus::Completed => res.push(JobEvent::Success(row_key, job_type)),
                     JobStatus::Error(e) => {
@@ -1157,7 +1190,6 @@ impl JobResultListener {
                         still_pending.push((row_key, job_type))
                     }
                 },
-                None => res.push(JobEvent::Orphaned(row_key, job_type)),
             }
         }
         Ok(still_pending)
@@ -1181,6 +1213,7 @@ impl JobResultListener {
         poll_interval: Option<Duration>,
     ) -> Result<Vec<JobEvent>, CubeError> {
         let mut res = Vec::new();
+        let mut missing_since = HashMap::new();
         // Independent wall-clock timer for the safety re-check. It must NOT be a per-iteration
         // recv timeout: the receiver sees every metastore event, so on a busy router unrelated
         // events would reset such a timeout and it would never fire — exactly where a missed
@@ -1213,49 +1246,7 @@ impl JobResultListener {
                 }
                 recv_result = self.receiver.recv() => {
                     match recv_result {
-                        Ok(event) => {
-                            if let MetaStoreEvent::UpdateJob(old, new) = &event {
-                                if old.get_row().status() != new.get_row().status() {
-                                    let job_event = match new.get_row().status() {
-                                        JobStatus::Scheduled(_) => None,
-                                        JobStatus::ProcessingBy(_) => None,
-                                        JobStatus::Completed => Some(JobEvent::Success(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                        )),
-                                        JobStatus::Timeout => Some(JobEvent::Error(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                            "Job timed out".to_string(),
-                                        )),
-                                        JobStatus::Orphaned => Some(JobEvent::Orphaned(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                        )),
-                                        JobStatus::Error(e) => Some(JobEvent::Error(
-                                            new.get_row().row_reference().clone(),
-                                            new.get_row().job_type().clone(),
-                                            e.to_string(),
-                                        )),
-                                    };
-                                    if let Some(event) = job_event {
-                                        if let JobEvent::Success(k, t)
-                                        | JobEvent::Orphaned(k, t)
-                                        | JobEvent::Error(k, t, _) = &event
-                                        {
-                                            if let Some((index, _)) =
-                                                results.iter().find_position(|(row_key, job_type)| {
-                                                    k == row_key && t == job_type
-                                                })
-                                            {
-                                                res.push(event);
-                                                results.remove(index);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Ok(event) => Self::take_job_event(&event, &mut results, &mut res),
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                             // The channel overflowed and dropped messages — the completion events
                             // we were waiting for may have been among them. Re-derive pending jobs
@@ -1276,11 +1267,56 @@ impl JobResultListener {
                 }
             }
             if needs_recheck {
+                // A finished job is deleted right after its status update, so events still
+                // queued here must be applied first, or the re-check reads that job as orphaned.
+                loop {
+                    match self.receiver.try_recv() {
+                        Ok(event) => Self::take_job_event(&event, &mut results, &mut res),
+                        Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::TryRecvError::Empty) => break,
+                        Err(tokio::sync::broadcast::error::TryRecvError::Closed) => {
+                            return Err(CubeError::internal(
+                                "JobResultListener event channel closed".to_string(),
+                            ));
+                        }
+                    }
+                }
                 results = self
-                    .resolve_pending_from_metastore(results, &mut res)
+                    .resolve_pending_from_metastore(results, &mut res, &mut missing_since)
                     .await?;
             }
         }
+    }
+
+    // Moves the awaited job an update event finishes from `results` into `res`.
+    fn take_job_event(
+        event: &MetaStoreEvent,
+        results: &mut Vec<(RowKey, JobType)>,
+        res: &mut Vec<JobEvent>,
+    ) {
+        let MetaStoreEvent::UpdateJob(old, new) = event else {
+            return;
+        };
+        if old.get_row().status() == new.get_row().status() {
+            return;
+        }
+        let row_key = new.get_row().row_reference().clone();
+        let job_type = new.get_row().job_type().clone();
+        let Some((index, _)) = results
+            .iter()
+            .find_position(|(k, t)| *k == row_key && *t == job_type)
+        else {
+            return;
+        };
+        let job_event = match new.get_row().status() {
+            JobStatus::Scheduled(_) | JobStatus::ProcessingBy(_) => return,
+            JobStatus::Completed => JobEvent::Success(row_key, job_type),
+            JobStatus::Timeout => JobEvent::Error(row_key, job_type, "Job timed out".to_string()),
+            JobStatus::Orphaned => JobEvent::Orphaned(row_key, job_type),
+            JobStatus::Error(e) => JobEvent::Error(row_key, job_type, e.to_string()),
+        };
+        res.push(job_event);
+        results.remove(index);
     }
 }
 
@@ -1298,6 +1334,7 @@ impl ClusterImpl {
         cluster_transport: Arc<dyn ClusterTransport>,
         tracing_helper: Arc<dyn TracingHelper>,
         process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+        bulk_imports: Arc<BulkImports>,
     ) -> Arc<ClusterImpl> {
         let (close_worker_socket_tx, close_worker_socket_rx) = watch::channel(false);
         Arc::new_cyclic(|this| ClusterImpl {
@@ -1322,7 +1359,99 @@ impl ClusterImpl {
             close_worker_socket_rx: RwLock::new(close_worker_socket_rx),
             tracing_helper,
             process_rate_limiter,
+            repartition_placement_lock: tokio::sync::Mutex::new(()),
+            bulk_imports,
         })
+    }
+
+    // Shuffles a bulk import root into its children, each range on the least loaded worker.
+    // Only active chunks no range job covers are sliced, in runs between covered ones, so
+    // slicing again never overlaps a job that is still queued or running.
+    async fn schedule_bulk_import_shuffle(
+        &self,
+        table_id: u64,
+        root_id: u64,
+    ) -> Result<(), CubeError> {
+        let mut nodes_to_notify = Vec::new();
+        {
+            // On timeout a concurrent slicing may overlap ours; the swap of the slower job then
+            // fails and its output is collected, so this only wastes work.
+            let guard = acquire_lock(
+                "bulk import shuffle placement",
+                self.repartition_placement_lock.lock(),
+            )
+            .await;
+            if let Err(e) = &guard {
+                log::warn!("Slicing bulk import shuffle without serialization: {}", e);
+            }
+            let mut chunks = self
+                .meta_store
+                .get_chunks_by_partition(root_id, false)
+                .await?
+                .into_iter()
+                .filter(|c| !c.get_row().in_memory())
+                .collect::<Vec<_>>();
+            chunks.sort_by_key(|c| c.get_id());
+            let jobs = range_jobs_by_start(self.meta_store.as_ref(), &chunks).await?;
+            let runs = uncovered_chunk_runs(chunks, &jobs);
+            if runs.is_empty() {
+                return Ok(());
+            }
+            let merge_threads = self.config_obj.bulk_import_shuffle_merge_threads().max(1);
+            let min_ranges = self
+                .config_obj
+                .bulk_import_shuffle_ranges()
+                .unwrap_or_else(|| {
+                    self.config_obj
+                        .select_workers()
+                        .len()
+                        .div_ceil(2)
+                        .div_ceil(merge_threads)
+                })
+                .max(1);
+            // Each merge thread takes its own share of the inputs.
+            let max_files = self
+                .config_obj
+                .repartition_merge_max_input_files()
+                .max(1)
+                .saturating_mul(merge_threads);
+            // Bounds the duration of one merge job, two partitions' worth of rows at most.
+            let max_rows = self
+                .config_obj
+                .max_partition_split_threshold()
+                .saturating_mul(2);
+            let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
+            for range in runs
+                .iter()
+                .flat_map(|run| bulk_shuffle_ranges(run, min_ranges, max_files, max_rows))
+            {
+                let start = range.first().unwrap().get_id();
+                let end = range.last().unwrap().get_id();
+                let mut hasher = DefaultHasher::new();
+                (start, end).hash(&mut hasher);
+                let node =
+                    pick_least_loaded_worker(self.config_obj.as_ref(), &counts, hasher.finish());
+                let job = self
+                    .meta_store
+                    .add_job(
+                        Job::new(
+                            RowKey::Table(TableId::Chunks, start),
+                            JobType::RepartitionRange(end),
+                            node.clone(),
+                        )
+                        .with_order_key(Some(table_id)),
+                    )
+                    .await?;
+                if job.is_some() {
+                    *counts.entry(node.clone()).or_insert(0) += 1;
+                    nodes_to_notify.push(node);
+                }
+            }
+        }
+        for node in nodes_to_notify {
+            self.notify_job_runner(node).await?;
+        }
+        Ok(())
     }
 
     pub fn is_select_worker(&self) -> bool {
@@ -2335,6 +2464,19 @@ pub fn pick_import_worker(
     location: &str,
     counts: &HashMap<String, u64>,
 ) -> String {
+    let mut hasher = DefaultHasher::new();
+    table_id.hash(&mut hasher);
+    location.hash(&mut hasher);
+    pick_least_loaded_worker(config, counts, hasher.finish())
+}
+
+/// The worker with the fewest jobs in `counts` (absent workers count as zero); `tie_break`
+/// picks among equally loaded ones.
+pub fn pick_least_loaded_worker(
+    config: &dyn ConfigObj,
+    counts: &HashMap<String, u64>,
+    tie_break: u64,
+) -> String {
     let workers = config.select_workers();
     if workers.is_empty() {
         return config.server_name().to_string();
@@ -2349,11 +2491,42 @@ pub fn pick_import_worker(
         .iter()
         .filter(|w| counts.get(*w).copied().unwrap_or(0) == min_count)
         .collect();
+    min_set[(tie_break % min_set.len() as u64) as usize].to_string()
+}
 
-    let mut hasher = DefaultHasher::new();
-    table_id.hash(&mut hasher);
-    location.hash(&mut hasher);
-    min_set[(hasher.finish() % min_set.len() as u64) as usize].to_string()
+/// Cuts chunks sorted by id into consecutive ranges: at least `min_ranges`, no more than
+/// `max_files` chunks each, and about `max_rows` rows at most (a range closes once it reaches
+/// its share, so it may overshoot by one chunk).
+pub fn bulk_shuffle_ranges(
+    chunks: &[IdRow<Chunk>],
+    min_ranges: usize,
+    max_files: usize,
+    max_rows: u64,
+) -> Vec<&[IdRow<Chunk>]> {
+    let total = chunks.len();
+    if total == 0 {
+        return Vec::new();
+    }
+    let total_rows: u64 = chunks.iter().map(|c| c.get_row().get_row_count()).sum();
+    let ranges = total
+        .div_ceil(max_files.max(1))
+        .max(total_rows.div_ceil(max_rows.max(1)) as usize)
+        .max(min_ranges.min(total));
+    let files_per_range = total.div_ceil(ranges);
+    let rows_per_range = total_rows.div_ceil(ranges as u64).max(1);
+
+    let mut result = Vec::with_capacity(ranges);
+    let mut start = 0;
+    let mut rows = 0;
+    for (i, chunk) in chunks.iter().enumerate() {
+        rows += chunk.get_row().get_row_count();
+        if rows >= rows_per_range || i + 1 - start >= files_per_range || i + 1 == total {
+            result.push(&chunks[start..=i]);
+            start = i + 1;
+            rows = 0;
+        }
+    }
+    result
 }
 
 /// Same as [pick_worker_by_ids], but uses ranges of partitions. This is a hack
@@ -2381,7 +2554,75 @@ pub fn pick_worker_by_partitions<'a>(
 mod tests {
     use super::*;
     use crate::config::Config;
+    use crate::metastore::RocksMetaStore;
     use std::fs;
+
+    #[tokio::test]
+    async fn queued_completion_wins_over_the_recheck_of_a_deleted_job() {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("queued_completion_wins_over_recheck");
+        let (sender, receiver) = tokio::sync::broadcast::channel(100_000);
+        let row = RowKey::Table(TableId::Tables, 1);
+        let job_type = JobType::TableImportCSV("location".to_string());
+        let scheduled = IdRow::new(1, Job::new(row.clone(), job_type.clone(), "n".to_string()));
+        let completed = IdRow::new(1, scheduled.get_row().completed());
+        // The completion sits behind a backlog, and its job is already deleted, as the runner
+        // does right after reporting it.
+        for _ in 0..50_000 {
+            sender
+                .send(MetaStoreEvent::Insert(TableId::Chunks, 1))
+                .unwrap();
+        }
+        sender
+            .send(MetaStoreEvent::UpdateJob(scheduled, completed))
+            .unwrap();
+
+        let listener = JobResultListener {
+            receiver,
+            meta_store,
+        };
+        let events = listener
+            .wait_for_job_results_with_poll(
+                vec![(row.clone(), job_type.clone())],
+                Some(Duration::from_millis(1)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(events, vec![JobEvent::Success(row, job_type)]);
+    }
+
+    #[tokio::test]
+    async fn completion_published_after_the_recheck_of_a_deleted_job_wins() {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("completion_published_after_recheck");
+        let (sender, receiver) = tokio::sync::broadcast::channel(100);
+        let row = RowKey::Table(TableId::Tables, 1);
+        let job_type = JobType::TableImportCSV("location".to_string());
+        let scheduled = IdRow::new(1, Job::new(row.clone(), job_type.clone(), "n".to_string()));
+        let completed = IdRow::new(1, scheduled.get_row().completed());
+        // The job is already gone from the metastore, and its completion reaches the listener
+        // only after several re-checks have seen it missing.
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            sender
+                .send(MetaStoreEvent::UpdateJob(scheduled, completed))
+                .unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+
+        let listener = JobResultListener {
+            receiver,
+            meta_store,
+        };
+        let events = listener
+            .wait_for_job_results_with_poll(
+                vec![(row.clone(), job_type.clone())],
+                Some(Duration::from_millis(10)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(events, vec![JobEvent::Success(row, job_type)]);
+    }
 
     /// The wire shape a node that predates the planning flags writes.
     #[derive(Serialize, Deserialize)]
@@ -2544,6 +2785,46 @@ mod tests {
         let second = pick_import_worker(config.as_ref(), 7, "loc-7", &counts);
         assert_eq!(first, second);
         assert!(config.select_workers().contains(&first));
+    }
+
+    #[test]
+    fn bulk_shuffle_ranges_cover_every_worker_and_cap_fan_in() {
+        let chunks = (1..=10)
+            .map(|id| IdRow::new(id, Chunk::new(1, 10, None, None, false)))
+            .collect::<Vec<_>>();
+        let range_ids = |workers, max_files| {
+            bulk_shuffle_ranges(&chunks, workers, max_files, u64::MAX)
+                .iter()
+                .map(|r| r.iter().map(|c| c.get_id()).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+
+        let by_workers = range_ids(4, 50);
+        assert_eq!(by_workers.len(), 4);
+        assert_eq!(by_workers.concat(), (1..=10).collect::<Vec<_>>());
+
+        let by_fan_in = range_ids(1, 3);
+        assert_eq!(by_fan_in.len(), 4);
+        assert!(by_fan_in.iter().all(|r| r.len() <= 3));
+
+        assert_eq!(range_ids(32, 50).len(), 10);
+        assert_eq!(range_ids(4, 50), by_workers);
+    }
+
+    #[test]
+    fn bulk_shuffle_ranges_cap_rows() {
+        let chunks = [100, 1, 1, 1, 100, 1, 1, 1]
+            .iter()
+            .enumerate()
+            .map(|(i, rows)| IdRow::new(i as u64 + 1, Chunk::new(1, *rows, None, None, false)))
+            .collect::<Vec<_>>();
+        let ranges = bulk_shuffle_ranges(&chunks, 1, 50, 110);
+        assert_eq!(ranges.len(), 2);
+        assert_eq!(ranges.iter().map(|r| r.len()).sum::<usize>(), chunks.len());
+        for range in ranges {
+            let rows: u64 = range.iter().map(|c| c.get_row().get_row_count()).sum();
+            assert!(rows <= 110, "range of {} rows", rows);
+        }
     }
 
     #[test]

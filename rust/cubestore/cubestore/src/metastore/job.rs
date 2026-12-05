@@ -1,7 +1,7 @@
 use super::{IndexId, RocksSecondaryIndex, TableId};
 use crate::base_rocks_secondary_index;
 use crate::metastore::table::Table;
-use crate::metastore::{RocksEntity, RowKey};
+use crate::metastore::{IdRow, RocksEntity, RowKey};
 use crate::rocks_table_impl;
 use byteorder::{BigEndian, WriteBytesExt};
 use chrono::{DateTime, Utc};
@@ -137,6 +137,8 @@ pub struct Job {
     job_type: JobType,
     last_heart_beat: DateTime<Utc>,
     status: JobStatus,
+    #[serde(default)]
+    order_key: Option<u64>,
 }
 
 impl RocksEntity for Job {}
@@ -168,7 +170,17 @@ impl Job {
             job_type,
             last_heart_beat: Utc::now(),
             status: JobStatus::Scheduled(shard),
+            order_key: None,
         }
+    }
+
+    pub fn with_order_key(mut self, order_key: Option<u64>) -> Job {
+        self.order_key = order_key;
+        self
+    }
+
+    pub fn order_key(&self) -> Option<u64> {
+        self.order_key
     }
 
     pub fn job_type(&self) -> &JobType {
@@ -193,6 +205,7 @@ impl Job {
             job_type: self.job_type.clone(),
             last_heart_beat: Utc::now(),
             status,
+            order_key: self.order_key,
         }
     }
 
@@ -233,6 +246,42 @@ impl Job {
     pub fn priority(&self) -> u32 {
         get_job_type_priority(&self.job_type)
     }
+}
+
+/// The shard of CSV file imports that any worker may take. No worker is named this.
+pub const SHARED_IMPORT_QUEUE: &str = "shared-import-queue";
+
+// A job processed by a node outside the worker list is deleted as orphaned, so only workers
+// (or the single node of a cluster without them) take shared imports.
+pub fn takes_shared_imports(workers: &[String], server_name: &str) -> bool {
+    workers.is_empty() || workers.iter().any(|w| w == server_name)
+}
+
+/// Picks the job a runner takes next from `jobs` in scheduling order: the oldest job of the
+/// highest type priority, except that among the keyed jobs queued before the oldest unkeyed
+/// one, the lowest key runs first. No job ever runs ahead of an older unkeyed job.
+pub fn pick_next_job(jobs: impl IntoIterator<Item = IdRow<Job>>) -> Option<IdRow<Job>> {
+    let jobs = jobs.into_iter().collect::<Vec<_>>();
+    let top_priority = jobs.iter().map(|j| j.get_row().priority()).max()?;
+    let mut candidates = jobs
+        .into_iter()
+        .filter(|j| j.get_row().priority() == top_priority);
+    let oldest = candidates.next()?;
+    let mut lowest_key = match oldest.get_row().order_key {
+        None => return Some(oldest),
+        Some(key) => key,
+    };
+    let mut next = oldest;
+    for job in candidates {
+        let Some(key) = job.get_row().order_key else {
+            break;
+        };
+        if key < lowest_key {
+            lowest_key = key;
+            next = job;
+        }
+    }
+    Some(next)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -369,6 +418,14 @@ mod tests {
             job_type,
             "node".to_string(),
         )
+    }
+
+    #[test]
+    fn only_workers_take_shared_imports() {
+        let workers = vec!["worker-1".to_string(), "worker-2".to_string()];
+        assert!(takes_shared_imports(&workers, "worker-2"));
+        assert!(!takes_shared_imports(&workers, "router"));
+        assert!(takes_shared_imports(&[], "single-node"));
     }
 
     #[test]
