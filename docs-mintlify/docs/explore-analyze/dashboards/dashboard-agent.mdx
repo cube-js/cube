@@ -176,9 +176,10 @@ How it works and what to expect:
   still applies. A control whose [visibility][ref-control-visibility] is
   **Disabled** or **Hidden** also can't be changed. On a field with several
   filters, the agent can change the field when any of them is **Visible**. The
-  value then lands on the field's enabled filters that have the agent's
-  condition, Hidden ones included, or on the first enabled filter when none has
-  it, [as a link's does][ref-several-filters].
+  value then lands on the field's enabled filters whose condition, such as `is`
+  or `contains`, matches the one the agent applies, Hidden ones included, or on
+  the first enabled filter when none matches, [as a link's
+  does][ref-several-filters].
 - **A control in a tab changes that tab's charts only.** The agent changes the
   controls on the tabs you have open, never one in a tab you haven't opened,
   and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
