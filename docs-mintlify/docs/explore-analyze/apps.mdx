@@ -613,11 +613,11 @@ from `app/components/CertifiedMarker.js`. The component renders nothing outside
 presentation mode and files, in files for embed users, and when the workbook
 isn't certified. An app built before the marker shipped has no
 `CertifiedMarker.js`: ask the agent to add the certification marker, or draw
-your own. To draw your own marker, call `useCertification()` from
-`app/_cube.js`, which every app has. The hook returns
-`{ label, description }`, such as
+your own with `useCertification()` from `app/_cube.js`, which every app has.
+The hook returns `{ label, description }`, such as
 `{ label: 'Certified', description: 'Certified by Jane Doe on Nov 12, 2026' }`,
-or `null` in the same cases.
+or `null` in the same cases. While `useCapture()` returns `true`, show
+`description` as text, because a file has no tooltip.
 
 ```js
 import { useCertification } from 'app/_cube.js';
