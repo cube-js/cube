@@ -145,6 +145,9 @@ not to Viewers:
   (see [Duplicating workbooks][ref-duplicating-workbooks]).
 - **View all** opens the workspace page.
 - **Create workbook** creates a new workbook and opens it.
+- **Certify** marks the workbook and its dashboard as trusted content, and
+  **Remove certification** takes that back. Only admins see these items (see
+  [Certifying workbooks and dashboards][ref-certification]).
 - **Unpublish dashboard** moves the dashboard to the [Trash][ref-trash] and
   opens its workbook.
 - **Move workbook to Trash** moves the workbook and its dashboard to the
@@ -153,13 +156,13 @@ not to Viewers:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-light.png"
-    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-dark.png"
-    alt="Published dashboard header with the Workbook actions menu open under the title, listing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
   />
 </Frame>
 
@@ -915,3 +918,4 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-trash]: /docs/organize-content/trash
+[ref-certification]: /docs/organize-content/certification

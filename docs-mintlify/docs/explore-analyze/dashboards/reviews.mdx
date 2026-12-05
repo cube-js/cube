@@ -200,6 +200,12 @@ after the request stay in the draft. The dashboard keeps the workbook's
 current title and description, so renaming the workbook during a review is not
 undone. The review becomes **Published**.
 
+If the dashboard is [certified][ref-certification], publishing a review that
+changes more than the layout, the title or the description removes the
+certification, unless an admin publishes it or approved the latest revision.
+Cube asks **Publish and remove certification?** first. With an admin behind the
+publish, the certification stays, renewed in that admin's name.
+
 ## Cancelling a review
 
 The person who requested a review, or anyone with **Full access** to the
@@ -263,3 +269,4 @@ dashboards][ref-embedding].
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-certification]: /docs/organize-content/certification
