@@ -73,7 +73,8 @@ name.
 
 **A marker in apps.** An [app][ref-apps] shows the marker next to its title in
 presentation mode, where the dashboard's header is hidden. In downloads and
-notifications, it reads "Certified by _name_ on _date_" in full.
+notifications, except those for embed users, it reads "Certified by _name_ on
+_date_" in full.
 
 **Certified workbooks first.** Workspace search, the search dialog and **For
 you** on Home list certified workbooks before the others.
@@ -102,8 +103,9 @@ remove certification?** and says who certified the dashboard and when.
 publishes nothing. Cube asks in all these places:
 
 - In the dashboard builder, when you click **Publish**.
-- On the review page, when you publish an approved review that no admin
-  approved.
+- On the review page, when someone who isn't an admin publishes an approved
+  review that changes more than the layout, the title or the description, and
+  no admin approved its latest revision.
 - When you save a [drill-through][ref-drill-through] whose target is a
   certified dashboard, since saving republishes the target.
 
