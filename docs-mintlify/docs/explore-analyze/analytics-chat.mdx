@@ -17,7 +17,7 @@ The AI agent interprets your questions, generates queries against your semantic 
 - **Semantic model integration** – All queries run against your semantic model with proper access control and security, honoring the active [security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context)—including an override applied by a developer or admin. You can also [ask the agent to run a query under a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context)
 - **File attachments** – [Attach files and images](#attaching-files) to a message for the agent to read
 - **Voice input** – [Dictate](#voice-input) a question instead of typing it, then edit it before you send
-- **Queued messages** – [Send follow-up messages](#queued-messages) while the agent is still working, then edit, send or delete them before the agent takes them
+- **Queued messages** – [Send follow-up messages](#queued-messages) while the agent is still working, then reorder, edit, send or delete them before the agent takes them
 - **Copy and rate answers** – [Copy an answer](#copying-and-rating-an-answer) as Markdown, with its query results as tables, and rate it with 👍 or 👎
 - **Save your results** – Ask the agent to save a result as a [report](/docs/explore-analyze/workbooks) inside a workbook, or as a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) when you don't want to create a workbook
 - **Organize saved work** – Ask the agent to save an exploration into a specific [folder](/docs/organize-content/folders), or to list, create, rename, move, or delete folders in your workspace — folder actions run immediately, and deletion [destroys less than the Workspace page but checks less too](/docs/organize-content/folders#deleting-folders)
@@ -50,10 +50,12 @@ You can send messages while the AI agent is still working on a previous one.
 These messages wait in a queue above the message input, under an **N queued**
 toggle. Click the toggle to show or hide them.
 
-The agent takes every queued message after its next tool call, so it can
-change course without starting over. If it finishes its answer first, it
-starts a new answer from the queued messages. A message leaves the queue when
-the agent takes it.
+{/* TODO: video — reordering queued messages by dragging them (GTM-258) */}
+
+The agent takes every queued message after its next tool call, in the order
+the queue shows, so it can change course without starting over. If it finishes
+its answer first, it starts a new answer from the queued messages. A message
+leaves the queue when the agent takes it.
 
 This allows you to:
 
@@ -88,6 +90,16 @@ buttons show while the pointer is over the message.
 - **Send now** (arrow) stops the agent's current answer and sends the message
   right away.
 - **Delete** (trash can) removes the message from the queue.
+
+When two or more messages are queued, each one shows a **Drag to reorder**
+handle (six dots) at its start. Drag the handle to move the message up or down
+the queue. To move a message with the keyboard, press Tab to focus its handle,
+press Space to pick it up, and move it with the arrow keys. Then press Space
+to drop it, or Escape to cancel the move. The queue keeps the new order after
+you reload the page.
+
+When you click **Stop**, the queued messages stay in the queue until you send
+your next message, so you can reorder or edit them first.
 
 If the agent takes a message before you edit or delete it, the chat shows "The
 agent already received this message, so your change wasn't applied."
