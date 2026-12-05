@@ -252,6 +252,7 @@ const EXCLUDE_OPERATIONS = new Set([
   'GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}',
   'POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close',
   'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge',
+  'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch',
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
@@ -410,7 +411,8 @@ const DROPPED_PROPS = {
     'chartDownloadSettingsEnabled',
     'createChartFromBuilderEnabled',
   ],
-  Dashboard: ['useCustomTimeGranularities'],
+  // certifiedAt and certifiedByName feed an app's certified marker in exports; apps are flag-gated.
+  Dashboard: ['useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
   UserSettingsInput: ['notificationEmail'],
