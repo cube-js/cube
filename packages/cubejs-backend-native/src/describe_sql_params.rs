@@ -4,7 +4,7 @@ use neon::prelude::*;
 
 use crate::auth::{parse_security_context_arg, NativeSQLAuthContext};
 use crate::config::NodeCubeServices;
-use crate::cubesql_utils::with_session;
+use crate::cubesql_utils::{rest_session_options, with_session_options};
 use crate::rest4sql::json_value_to_js;
 use crate::tokio_runtime_node;
 use cubesql::compile::parameters::describe_parameters;
@@ -18,12 +18,20 @@ async fn handle_describe_sql_params(
     native_auth_ctx: Arc<NativeSQLAuthContext>,
     sql_query: &str,
 ) -> Result<serde_json::Value, CubeError> {
-    let result = with_session(&services, native_auth_ctx.clone(), |session| async move {
-        let transport = session.server.transport.clone();
-        let meta_context = transport.meta(native_auth_ctx).await?;
-        let stmt = parse_sql_to_statement(sql_query, session.state.protocol.clone(), &mut None)?;
-        Ok(describe_parameters(&stmt, meta_context, session)?)
-    })
+    let options = rest_session_options(&services).await;
+
+    let result = with_session_options(
+        &services,
+        native_auth_ctx.clone(),
+        options,
+        |session| async move {
+            let transport = session.server.transport.clone();
+            let meta_context = transport.meta(native_auth_ctx).await?;
+            let stmt =
+                parse_sql_to_statement(sql_query, session.state.protocol.clone(), &mut None)?;
+            Ok(describe_parameters(&stmt, meta_context, session)?)
+        },
+    )
     .await;
 
     match result {

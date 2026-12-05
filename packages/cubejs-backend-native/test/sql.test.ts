@@ -1024,6 +1024,63 @@ describe('SQLInterface', () => {
       await native.shutdownInterface(instance, 'fast');
     }
   });
+
+  // Jest keeps its own copy of process.env, so the addon only sees the variable when the
+  // whole run is started with it
+  test('pg_catalog tables are resolved only with CUBESQL_REST_PG_CATALOG', async () => {
+    const enabled = process.env.CUBESQL_REST_PG_CATALOG === 'true';
+
+    const instance = await native.registerInterface({
+      ...interfaceMethods(),
+      canSwitchUserForSession: (_payload) => true,
+      preAggregationMatch: async ({ queries }) => ({ matches: queries.map(() => false) }),
+    });
+
+    const exec = async (sql: string) => {
+      const lines: any[] = [];
+      await native.execSql(instance, sql, new Writable({
+        write: (chunk, _, callback) => {
+          lines.push(...chunk.toString('utf-8').split('\n').filter((l: string) => l.trim()).map((l: string) => JSON.parse(l)));
+          callback();
+        },
+      }), { foo: 'bar' });
+      return lines;
+    };
+
+    try {
+      for (const sql of [
+        'SELECT relname FROM pg_catalog.pg_class',
+        'SELECT typname FROM pg_type',
+      ]) {
+        const lines = await exec(sql);
+        const described = await native.describeSqlParams(instance, sql, { foo: 'bar' });
+
+        if (enabled) {
+          expect(lines.find((l) => l.error)).toBeUndefined();
+          expect(lines.find((l) => l.schema)).toBeDefined();
+          expect(described).toEqual({ params: [] });
+        } else {
+          expect(lines.find((l) => l.error)?.error).toMatch(/not found/);
+          expect(lines.find((l) => l.schema)).toBeUndefined();
+          expect(described).toEqual({ error: expect.stringMatching(/not found/) });
+        }
+      }
+
+      // SHOW reads the settings of the session, however it is planned
+      for (const sql of [
+        'SELECT 1 AS a',
+        'SELECT table_name FROM information_schema.tables',
+        'SHOW max_identifier_length',
+        'SHOW ALL',
+      ]) {
+        const lines = await exec(sql);
+        expect(lines.find((l) => l.error)).toBeUndefined();
+        expect(lines.find((l) => l.schema)).toBeDefined();
+      }
+    } finally {
+      await native.shutdownInterface(instance, 'fast');
+    }
+  });
 });
 
 describe('security context argument of the native entry points', () => {

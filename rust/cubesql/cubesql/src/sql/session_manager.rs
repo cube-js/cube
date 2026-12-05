@@ -10,7 +10,7 @@ use std::{
 
 use super::{
     server_manager::ServerManager,
-    session::{Session, SessionState},
+    session::{Session, SessionOptions, SessionState},
 };
 use crate::{compile::DatabaseProtocol, sql::session::SessionExtraId};
 
@@ -52,12 +52,30 @@ impl SessionManager {
         client_port: u16,
         extra_id: Option<SessionExtraId>,
     ) -> Result<Arc<Session>, CubeError> {
+        self.create_session_with_options(
+            protocol,
+            client_addr,
+            client_port,
+            extra_id,
+            SessionOptions::default(),
+        )
+        .await
+    }
+
+    pub async fn create_session_with_options(
+        self: &Arc<Self>,
+        protocol: DatabaseProtocol,
+        client_addr: String,
+        client_port: u16,
+        extra_id: Option<SessionExtraId>,
+        options: SessionOptions,
+    ) -> Result<Arc<Session>, CubeError> {
         let connection_id = self.last_id.fetch_add(1, Ordering::SeqCst);
 
         let session_ref = Arc::new(Session {
             session_manager: self.clone(),
             server: self.server.clone(),
-            state: Arc::new(SessionState::new(
+            state: Arc::new(SessionState::new_with_options(
                 connection_id,
                 extra_id,
                 client_addr,
@@ -66,6 +84,7 @@ impl SessionManager {
                 None,
                 Duration::from_secs(self.server.config_obj.auth_expire_secs()),
                 Arc::downgrade(self),
+                options,
             )),
         });
 

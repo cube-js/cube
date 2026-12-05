@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cubesql::compile::DatabaseProtocol;
 use cubesql::config::ConfigObj;
-use cubesql::sql::{Session, SessionManager};
+use cubesql::sql::{Session, SessionManager, SessionOptions};
 use cubesql::CubeError;
 
 use crate::auth::NativeSQLAuthContext;
@@ -14,6 +14,7 @@ use crate::config::NodeCubeServices;
 pub async fn create_session(
     services: &NodeCubeServices,
     native_auth_ctx: Arc<NativeSQLAuthContext>,
+    options: SessionOptions,
 ) -> Result<Arc<Session>, CubeError> {
     let config = services
         .injector()
@@ -41,7 +42,7 @@ pub async fn create_session(
     };
 
     let session = session_manager
-        .create_session(DatabaseProtocol::PostgreSQL, host, port, None)
+        .create_session_with_options(DatabaseProtocol::PostgreSQL, host, port, None, options)
         .await?;
 
     session
@@ -60,11 +61,38 @@ where
     F: FnOnce(Arc<Session>) -> Fut,
     Fut: Future<Output = Result<T, CubeError>>,
 {
+    with_session_options(services, native_auth_ctx, SessionOptions::default(), f).await
+}
+
+/// Options shared by the sessions of `/v1/cubesql` and `/v1/cubesql/params`, which plan
+/// the same statement and so have to resolve the same tables
+pub async fn rest_session_options(services: &NodeCubeServices) -> SessionOptions {
+    let config = services
+        .injector()
+        .get_service_typed::<dyn ConfigObj>()
+        .await;
+
+    SessionOptions {
+        pg_catalog_disabled: !config.rest_pg_catalog(),
+        ..SessionOptions::default()
+    }
+}
+
+pub async fn with_session_options<T, F, Fut>(
+    services: &NodeCubeServices,
+    native_auth_ctx: Arc<NativeSQLAuthContext>,
+    options: SessionOptions,
+    f: F,
+) -> Result<T, CubeError>
+where
+    F: FnOnce(Arc<Session>) -> Fut,
+    Fut: Future<Output = Result<T, CubeError>>,
+{
     let session_manager = services
         .injector()
         .get_service_typed::<SessionManager>()
         .await;
-    let session = create_session(services, native_auth_ctx).await?;
+    let session = create_session(services, native_auth_ctx, options).await?;
     let connection_id = session.state.connection_id;
 
     // From now there's a session we should close before returning, as in `finally`

@@ -365,6 +365,7 @@ impl DatabaseProtocol {
                 "testing_panic" => return Some(Arc::new(InfoSchemaTestingPanicProvider::new())),
                 _ => return None,
             },
+            "pg_catalog" if context.session_state.pg_catalog_disabled() => return None,
             "pg_catalog" => match table.as_str() {
                 "pg_tables" => {
                     return Some(Arc::new(PgCatalogTableProvider::new(
