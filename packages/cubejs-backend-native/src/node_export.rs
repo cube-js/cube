@@ -24,7 +24,8 @@ use crate::logger::NodeBridgeLogger;
 use crate::rest4sql::rest4sql;
 use crate::sql4sql::sql4sql;
 use crate::sql_filters::{
-    add_sql_filters, delete_sql_filters, get_sql_filters, replace_sql_filters, set_sql_filters,
+    add_sql_filters, delete_sql_filters, get_sql_filters, get_sql_members, replace_sql_filters,
+    set_sql_filters,
 };
 use crate::stream::{OnCloseHandler, OnDrainHandler};
 use crate::tokio_runtime_node;
@@ -1080,6 +1081,7 @@ pub fn register_module_exports<C: NodeConfiguration + 'static>(
     cx.export_function("rest4sql", rest4sql)?;
     cx.export_function("describeSqlParams", describe_sql_params)?;
     cx.export_function("getSqlFilters", get_sql_filters)?;
+    cx.export_function("getSqlMembers", get_sql_members)?;
     cx.export_function("addSqlFilters", add_sql_filters)?;
     cx.export_function("setSqlFilters", set_sql_filters)?;
     cx.export_function("deleteSqlFilters", delete_sql_filters)?;
