@@ -220,7 +220,16 @@ A few rules decide which rows appear:
 - A filter whose [visibility][ref-visibility] is **Disabled** has no row,
   because a disabled filter [ignores a value passed to it in a
   link][ref-link-parameters].
-- Two controls of the same type on the same member share one row.
+- Two controls of the same type on the same member share one row. For filters,
+  that is the row of the first enabled filter on the member. A **Set to** value
+  lands on the member's enabled filters that have the row's operator, or on
+  the first enabled filter when none has it, [as a link's
+  does][ref-several-filters]. **Clear** clears every enabled filter on the
+  member. A **Disabled** filter before the first enabled one doesn't remove the
+  row. When you set a value in any of the member's enabled filters on the
+  dashboard, a new schedule starts the row at the value and operator of the
+  first enabled filter holding a value you set. A published default doesn't
+  count.
 - If no row can appear — the published version of a dashboard has no control, no
   control is [added](#added-controls) or chart [cross-filtered](#cross-filters)
   on the page you opened the dialog from, and the schedule holds no added
@@ -920,6 +929,7 @@ an alert skips the check and runs every step.
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field
 [ref-sharing]: /docs/organize-content/sharing#permission-inheritance
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
