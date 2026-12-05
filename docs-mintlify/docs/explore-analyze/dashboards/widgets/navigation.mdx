@@ -1,0 +1,151 @@
+---
+title: Navigation
+description: A Navigation widget is a row of links that moves dashboard viewers between the tabs of a tabs container, to another dashboard, or to any web page, so one dashboard can read as several pages.
+---
+
+A **Navigation** widget is a menu that viewers of a dashboard use to move around: between the tabs of a [tabs container](/docs/explore-analyze/dashboards/widgets/layout#tabs), to another dashboard, or to any web page. Use it to make one dashboard read as several pages: put each page in a tab, hide the tabs container's own strip, and give viewers a Navigation at the top instead, drawn as tabs, buttons, a list or a dropdown. A dashboard can hold as many Navigations as you want, and one Navigation can switch the tabs of several tabs containers.
+
+Each entry in a Navigation is an **item**, and each item has a **target**, one of:
+
+- **Tab** — shows a tab of a tabs container on this dashboard.
+- **URL** — opens a web page or a path on this site.
+- **Dashboard** — opens another dashboard, or applies control values to this one, optionally passing the values the viewer has picked along.
+
+## Adding a Navigation
+
+In the dashboard builder, open **Controls** in the toolbar and choose **Navigation**, between **Parent** and **Dynamic controls**. The same entry sits in the same place in the menu that opens when you click or drag across [empty cells on the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas). A Navigation is added full width and one row tall, in the **Tabs** style, and its settings sidebar opens. The entry is never disabled, so you can add a second and a third the same way.
+
+When the dashboard has exactly one tabs container, the new Navigation already has one item for each of its tabs, in strip order, and that container's own strip is [hidden](#hiding-a-tabs-containers-own-strip), so viewers see one strip, the Navigation's. With no tabs container, or with several, it starts with no items.
+
+A Navigation goes on the canvas, in a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) or in a [stack](/docs/explore-analyze/dashboards/widgets/layout#stack). Like any control, it isn't placed directly in a tab: one dropped there is [added to the dashboard below the container instead](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget), with the warning *Only a chart or a container can be placed in a tab.* To put a Navigation inside a tab, put a grid or a stack in the tab first.
+
+### Adding one from a tabs container {#add-custom-navigation}
+
+A tabs container's gear menu starts with **Add custom navigation**. It adds a Navigation at the top of the dashboard, full width and in the **Tabs** style, with one item for each of the container's tabs in strip order, moves every other widget on the dashboard down to make room, and hides the container's own strip. The Navigation goes at the top of the dashboard even when the container sits in a grid or in a tab. One **Undo** removes the Navigation, moves the other widgets back and shows the strip again.
+
+A tabs container placed in a tab has no **Resize** or **Delete tabs**, so its gear menu holds only **Add custom navigation**, and **Hide own navigation** once a Navigation drives it. The gear sits to the left of the container's delete button.
+
+## Styles
+
+The **Style** field, at the top of the settings sidebar, offers five looks. Every style draws the same items in the same order, in the builder and on the published dashboard alike:
+
+| Style | Draws the items as |
+| --- | --- |
+| Tabs | A tab strip, with the current item underlined |
+| Buttons | A row of buttons |
+| Horizontal list | A row of links |
+| Vertical list | A column of links |
+| Dropdown | A dropdown showing the current item, or *Go to…* when none is current |
+
+The style also sets the Navigation's size when you save it:
+
+- **Vertical list** and **Dropdown** are saved 2 columns wide.
+- Switching from one of those back to **Tabs**, **Buttons** or **Horizontal list** saves the Navigation at the full width of the dashboard, or of the grid it sits in.
+- Saving without changing the style keeps the width you gave it.
+- A **Vertical list** is as tall as it takes to show every item, and grows or shrinks as you add or remove items. Every other style is one row tall.
+
+A Navigation resizes by width only, and never narrows below 2 columns. The **Tabs**, **Buttons** and **Dropdown** styles are taller than one row, so they draw into the gap below it, the way a tabs container's strip does: a tabs container placed right below them, with its own strip hidden, sits flush under the Navigation, as if the strip were its own. On the bottom row of a grid, where there is no gap below inside the grid's card, they draw into the gap above their row instead.
+
+A label too long for its item is cut with an ellipsis; hover the item to read it whole in a tooltip.
+
+In a window narrower than 920 pixels, such as on a phone, a Navigation in the **Tabs**, **Buttons** or **Horizontal list** style is drawn as a full-width dropdown, so its items never run past the edge of the screen. Open it to see every item, each label wrapped whole; picking one does what pressing that item does on a wider screen. A **Vertical list** stays a list: its labels wrap, and it grows to fit them.
+
+## Setting up the items
+
+Choose **Edit control** in the Navigation's **⋯** menu to open its settings sidebar, **Navigation settings**. Under **Style**, each item is a row:
+
+- **Add item** adds a row at the end, with a **URL** target and an empty URL to fill in.
+- Drag a row by its handle to reorder the items. With the keyboard, focus the handle, press <kbd>Space</kbd> to pick the item up, move it with the arrow keys and press <kbd>Space</kbd> again to drop it, or <kbd>Esc</kbd> to cancel.
+- **Remove**, in the row's **⋯** menu, deletes the item.
+- **Target** chooses **Tab**, **URL** or **Dashboard**; the fields below it change to match.
+
+**Save** stores every change at once, as one step that **Undo** reverses. **Cancel** leaves the Navigation as it was, and renames nothing ([Labels](#labels)). Save stays disabled while an item is incomplete, with the reason in its tooltip.
+
+### Tab items
+
+Pick the tabs container in **Tabs widget**, which lists every tabs container on the dashboard by title, nested ones included, then the tab in **Tab**. Items may point at tabs of different containers, so one Navigation can drive two containers at once.
+
+The last option of **Tabs widget** is **New Tabs widget**. While it is picked, **Tab** gives way to the hint *Save adds one below this Navigation*. **Save** then adds a tabs container with a single tab, **Tab 1**, full width, right below the Navigation (or, for a Navigation in a container, right below the outermost container holding it), points the item at that tab and hides the new container's own strip. **Cancel** adds nothing. On a dashboard with no tabs container, it is the only option.
+
+### URL items
+
+Type a web address starting with `https://` or `http://`, a `mailto:` address, or a path on this site starting with `/`, such as `/d/1/dashboard/abc`. Any other address, such as one starting with `javascript:` or `data:`, or an empty field, shows an error under the field and keeps **Save** disabled.
+
+### Dashboard items
+
+Pick the target in **Dashboard**, a searchable list of every dashboard you can see. **This dashboard**, the one you are editing, comes first; every other dashboard shows its [slug](/docs/explore-analyze/dashboards#dashboard-slug) under its name, or *no slug yet*.
+
+A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so the **Slug** field below the list shows the target's slug and follows the same rules:
+
+- With no dashboard picked, it is disabled, with *Pick a dashboard first* under it. With **This dashboard** picked, it is disabled, with *A link within this dashboard needs no slug*.
+- For a dashboard you can edit, it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty, with the tooltip *Enter a slug for this dashboard*.
+- For a dashboard you can only view, it is read-only. When that dashboard has no slug, the field is empty, *Ask &lt;owner&gt; to set a slug in this dashboard's settings.* is shown under it, and **Save** stays disabled until the owner sets one.
+
+While the target's settings load, **Save** waits, with the tooltip *Loading this dashboard's settings…*; when they fail to load, the list says so with a **Retry**.
+
+**Forward current control values**, when on, passes along the values the viewer has picked in the controls they can see, under the tabs they have open, defaults included. When off, no current value travels.
+
+**Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a field picker and the editor that control type uses for its value. The value stays disabled, reading *Pick a field first*, until you pick a field, and changing the field clears the value. **Save** stays disabled while a row lacks a field or a value. Each row has a **✕** that removes it.
+
+The target applies a custom value only to a field it has a control for, or that its [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget allows. For a field it has neither for, the list says what **Save** does:
+
+- **This dashboard**: **Save** adds the field to this dashboard's Dynamic controls widget, adding the widget if there is none, in the same **Undo** step as the item.
+- **A dashboard you can edit**: *Save lets viewers use &lt;fields&gt; on &lt;dashboard&gt;*. **Save** allows the fields on the target's Dynamic controls widget and publishes that change at once, as drill-through's **Save** does. A target that was never published gets the change in its draft only, and the line reads *This dashboard isn't published yet. Viewers can open it from this Navigation once it is.*
+- **A dashboard you can only view**: *Ask &lt;owner&gt; to allow &lt;fields&gt; on this dashboard*, or, when it also has no slug, one line asking the owner to set a slug and allow the fields. **Save** stays disabled until the owner does.
+
+A field the target already controls or allows needs nothing, and no line is shown.
+
+### Labels
+
+Every item but a URL item has a **Label** and a **Label source**, **Bound** or **Static**. A URL item's label is always static.
+
+- **Bound** — the label is the target's title and follows it: a tab's title, or a dashboard's name. Typing in a bound label renames the target when you press **Save**: the tab, this dashboard, or another dashboard you can edit. For another dashboard you can only view, the label is read-only, with the tooltip *Only &lt;owner&gt; can rename this dashboard*.
+- **Static** — the label is the text you type, and stays as it is when the target is renamed.
+
+A Tab item starts bound. Switching a label to **Static** keeps its current text; switching it back to **Bound** shows the target's title again.
+
+A label bound to another dashboard is read when a viewer opens the published dashboard, with their own access. A viewer who can't open that dashboard sees its slug instead of its title, so a Navigation never shows them the name of a dashboard they can't see.
+
+## What a press does
+
+On the published dashboard, including [embedded views](/embedding/iframe/dashboards):
+
+- **Tab** — shows the tab, as pressing it in the container's own strip does, and writes it into the page URL as `?tab_<widget_id>=<tab_id>`. When the container sits in a tab of another container, the outer tabs holding it are shown too. Browser **Back** returns to the tab you were on, and <kbd>⌘</kbd>/<kbd>Ctrl</kbd>-click opens it in a new browser tab.
+- **URL** — opens the page in place of the dashboard. In an embedded dashboard, a path on the same site opens in place, and a page on another site opens in a new browser tab, so it never replaces the dashboard inside the page that embeds it.
+- **Dashboard**, another dashboard — opens it with the item's custom values, plus the viewer's current values when **Forward current control values** is on. Neither the open tabs nor [cross-filters](/docs/explore-analyze/dashboards/cross-filtering) are passed. Browser **Back** returns to the dashboard.
+- **Dashboard**, **This dashboard** — applies the item's custom values to this dashboard's controls without reloading the page. With forwarding on, the viewer's other values stay as they are; with it off, the item's values replace them. Active cross-filters are kept either way. A value lands only on the controls the viewer can see under the open tabs ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)).
+
+An item pointing at another dashboard is disabled while Cube looks the dashboard up. When no dashboard holds its slug, or the viewer can't open it, it stays disabled, reading the slug, with the tooltip *No dashboard with the slug "&lt;slug&gt;" in this deployment*; when the lookup fails, the tooltip asks them to try again in a moment.
+
+In the dashboard builder, a **Tab** item shows its tab, and a **This dashboard** item applies its values to the builder's controls, saving nothing. A **URL** item and an item pointing at another dashboard open in a new browser tab, so the dashboard you are editing stays open.
+
+### Which item is current
+
+An item is current when its tab is the one shown: the first **Tab** item, in item order, pointing at the tab its container shows, as long as every tab holding that container is shown too. **URL** and **Dashboard** items are never current. A Navigation driving two containers has a current item for each; in the **Tabs** style, each container's items are drawn as a strip of their own, each with its current item underlined. A **Dropdown** shows the first current item, or *Go to…* when there is none.
+
+Opening the dashboard with a `tab_` parameter in its URL marks that tab's item current.
+
+## Hiding a tabs container's own strip {#hiding-a-tabs-containers-own-strip}
+
+Once a Navigation item points at a tabs container's tab, the container's gear menu offers **Hide own navigation**. On the published dashboard, a container with its strip hidden draws no strip and no header band: its tab's content starts at the top of its card, and viewers switch tabs through the Navigation. In the builder, the hidden strip stays, drawn dimmed, so you can still add, rename, reorder and delete tabs from it. **Show own navigation**, in the same menu, brings the strip back.
+
+**Add custom navigation**, a new Navigation added on a dashboard with one tabs container, and **New Tabs widget** hide the strip for you. A container whose strip is hidden shows it again on the published dashboard as soon as no Navigation item points at it, for example once you delete the Navigation, so viewers are never left without a way between its tabs.
+
+In the builder, a strip that a Navigation drives ends with a **Driven by Navigation widget** icon. Hover or focus it to outline every Navigation pointing at the container; press it to open the first one's settings.
+
+## Keeping in step with tabs
+
+A Navigation follows the tabs containers it drives:
+
+- **Adding a tab** to a container a Navigation drives adds a bound item for it at the end of every Navigation driving that container, so a tab added under a hidden strip is still reachable. One **Undo** removes the tab and its items.
+- **Deleting a tab** deletes the items pointing at it, and **deleting a container** deletes every Tab item pointing at it, keeping the Navigation's other items. Each is one **Undo** step with the delete.
+- **Renaming a tab** renames every item bound to it.
+- **Duplicating** the workbook points the copy's Navigation items at the copy's own tabs containers, so each copy drives its own tabs.
+
+## In menus, history and downloads
+
+A Navigation's **⋯** menu holds **Edit control** and **Delete control**, as other controls' do, and [revision history](/docs/explore-analyze/dashboards#revision-history) names it as a navigation. Like the other controls, it is left out of a dashboard's [print version](/docs/explore-analyze/dashboards#print-version) and drawn in a **Snapshot** download. **Play** in [presentation mode](/docs/explore-analyze/dashboards#presentation) steps through the dashboard's charts, tab by tab, so a Navigation is never one of its steps, and a tabs container with its strip hidden still presents every tab.
+
+## Asking the Workbook Agent
+
+The [Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent) in the dashboard builder can add, read and change a Navigation too. Ask it, for example, *"add a navigation above the tabs that switches between them"*: it adds a Navigation with an item for each tab and hides the container's own strip, as **Add custom navigation** does. It can also restyle one (*"make the navigation a dropdown"*), add a tab together with its item, show a container's own strip again, and add a **This dashboard** item with custom values, allowing their fields on this dashboard's Dynamic controls widget as **Save** does. For another dashboard that lacks a field, it tells you which fields that dashboard must allow and who owns it.
