@@ -54,8 +54,8 @@ You can switch between [queries made to the API](#inspecting-api-queries) and
 switching between the **API** and **Database** tabs.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-light.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-dark.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-v2-light.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-v2-dark.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
 </Frame>
 
 ### All queries and top queries
@@ -64,8 +64,8 @@ Clicking **All queries** will show all queries in order of recency,
 while **Top queries** will show the queries with the largest total duration (hits * avg duration) in the selected time frame. Both results are limited to 100 unique queries. 
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-light.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-dark.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-v2-light.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-v2-dark.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
 </Frame>
 
 ### Filtering
@@ -76,7 +76,8 @@ You can use filters to find queries by various criteria:
 - whether the query was accelerated with pre-aggregations,
 - whether the query yielded an error,
 - API type,
-- source.
+- source,
+- user.
 
 The **Source** filter shows the product that sent the query:
 
@@ -93,9 +94,14 @@ The **Source** filter shows the product that sent the query:
 
 The request details page also shows the source of the query.
 
+The **User** filter shows the queries made by a Cube user: pick **Me** for your
+own queries, or find another user of your account with **Search users**.
+Queries made with an API key or a custom token have no Cube user, so they show
+only under **Any**, the default.
+
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-light.png" alt="Query History filters with the Source filter open, listing Cube, Embedding, Cube for Excel, AI agents and other sources" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-dark.png" alt="Query History filters with the Source filter open, listing Cube, Embedding, Cube for Excel, AI agents and other sources" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-v2-light.png" alt="Query History filters with the User filter open, listing Any, Me and other users of the account under the Search users field" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-v2-dark.png" alt="Query History filters with the User filter open, listing Any, Me and other users of the account under the Search users field" />
 </Frame>
 
 ## Inspecting API queries
