@@ -119,6 +119,7 @@
                       "docs/explore-analyze/dashboards/widgets/charts",
                       "docs/explore-analyze/dashboards/widgets/text",
                       "docs/explore-analyze/dashboards/widgets/controls",
+                      "docs/explore-analyze/dashboards/widgets/navigation",
                       "docs/explore-analyze/dashboards/widgets/analysis",
                       "docs/explore-analyze/dashboards/widgets/layout"
                     ]

@@ -548,6 +548,10 @@ workbooks, embedded dashboards, and Explore — offers the same links. A drill-i
 link targets a dashboard by its [slug](#dashboard-slug); see [Dimensions →
 Links][ref-dimension-links] to define them.
 
+To give viewers a menu of links on the dashboard itself, add a
+[Navigation][ref-navigation] widget: its items open other dashboards, by slug,
+and web pages, and switch between the tabs of the dashboard's tabs containers.
+
 ## Cross-filtering
 
 Turn on [cross-filtering][ref-cross-filtering] to let viewers of the published
@@ -565,13 +569,14 @@ dashboard builder rather than on a dimension in the data model.
 A dashboard can have a **slug** — a short, stable, human-readable identifier
 (e.g. `orders-detail`) used to link to it from the data model. Data-model
 [dimension links][ref-dimension-links] with a `dashboard:` value reference a
-dashboard by its slug to drill into it, and so does a chart's
-[drill-through][ref-drill-through].
+dashboard by its slug to drill into it, and so do a chart's
+[drill-through][ref-drill-through] and a [Navigation][ref-navigation] item
+that opens another dashboard.
 
 To set it, open the dashboard in the builder, open the **options sidebar**, and
 fill the **Slug** field, or pick the dashboard as a target in a chart's
-[drill-through][ref-drill-through] dialog, which offers a slug for a dashboard
-you can edit. Slugs are **unique per deployment** and are resolved within the
+[drill-through][ref-drill-through] dialog or a Navigation item's settings,
+which offer a slug for a dashboard you can edit. Slugs are **unique per deployment** and are resolved within the
 current deployment, so the same model works across environments. The
 dashboard's own URL is unaffected (it stays `publicId`-based).
 
@@ -897,6 +902,7 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-navigation]: /docs/explore-analyze/dashboards/widgets/navigation
 [ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
 [ref-tabs-url]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab

@@ -12,6 +12,8 @@ Controls are widgets that let dashboard viewers change what's shown without leav
 
 A [Dynamic controls](#dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](#viewer-parent-controls).
 
+The **Controls** menu also offers the [Navigation](/docs/explore-analyze/dashboards/widgets/navigation) widget, which changes no value of its own: it moves viewers between tabs, to other dashboards or to web pages, and can apply control values as it does so.
+
 The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view, or, for a control placed in a tab, to every such chart in that tab ([Controls in a tab](#controls-in-a-tab)). Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
 
 ## Filter
