@@ -21334,6 +21334,10 @@ components:
       type: object
     WorkspaceFolderPathEntry:
       properties:
+        hidden:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         id:
           type: integer
         name:

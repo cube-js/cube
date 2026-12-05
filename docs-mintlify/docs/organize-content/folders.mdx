@@ -61,6 +61,41 @@ is shortened in the path; hover over it to see the full name.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-menu-dark.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance in the title row and the … menu open, listing Marketing and Campaigns" />
 </Frame>
 
+## Opening an item's folder {#opening-an-items-folder}
+
+A workbook's header and the header of its published dashboard show the folder
+path before the title, for example **Workspace / Marketing / Campaigns / Weekly
+signups**. Click **Workspace** or any folder in the path to open it on the
+**Workspace** page. A workbook at the root of your workspace shows **Workspace**
+and its title.
+
+{/* TODO: video — opening a dashboard's folder from its header (GTM-352) */}
+
+When the workbook sits more than two folders deep, every folder above its parent
+folds into a **…** menu, as on a folder's page. Click **…** to list them from the
+top down, then click one to open it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-light.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-dark.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+</Frame>
+
+When the header is too narrow for the whole path, the path folds further from
+the left, **Workspace** first: **… / Quarterly reviews / Q3 order review**, then
+**… / Q3 order review**. The **…** menu lists the folders that the path hides.
+The path folds before the title is shortened.
+
+You can open a workbook or a dashboard without access to every folder above it,
+for example when you own it or it's shared with you directly. The path shows a
+folder you can't access as an unnamed **…** that isn't a link. Hover over it to
+see **Folders you can't access**. Several such folders in a row show as one
+**…**, and the **…** menu lists only the folders you can open.
+
+When a workbook moves to another folder, its header shows the new path the next
+time you open it. The path doesn't show on [embedded
+dashboards](/embedding/iframe/dashboards), for workbooks in the
+[Trash][ref-trash], or in [presentation mode][ref-presentation].
+
 ## What can go in a folder
 
 Folders can contain the following content types:
@@ -86,6 +121,9 @@ dashboard, or exploration by name, no matter how deeply it's nested. Results
 are grouped by content type and show each item's folder location, so you can
 jump straight to it without browsing the folder tree. Selecting a result
 navigates you directly to that item.
+
+A folder you can't access shows as **…** in a result's location, for example
+**Finance / … / Board pack**.
 
 <iframe
   width="100%"
@@ -214,3 +252,4 @@ folders — see [Share content][ref-sharing].
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
+[ref-presentation]: /docs/explore-analyze/dashboards#presentation
