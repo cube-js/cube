@@ -576,7 +576,8 @@ change what the SQL does, so you can still run it.
 
 ## Result freshness and provenance
 
-Two indicators next to each result describe the data behind it.
+A leaf icon next to each result shows how fresh the data behind it is and where it
+came from.
 
 <iframe
   width="100%"
@@ -588,8 +589,23 @@ Two indicators next to each result describe the data behind it.
   allowFullScreen
 />
 
-- **Freshness** — a leaf icon shows how recently the underlying data was refreshed. Hover over it to see the last refresh time (for example, "Refreshed 5 minutes ago"); its color shifts as the data ages, so you can tell fresh from stale results at a glance. If the refresh time can't be determined, the leaf turns gray with a "Data age unknown" label. When you have access to [Query History](/admin/monitoring/query-history), clicking the leaf opens the underlying request for that result.
-- **Pre-aggregation** — for those same users, a lightning-bolt icon appears next to the leaf with a "Served from a pre-aggregation" label whenever the result was served from a [pre-aggregation](/docs/pre-aggregations). If no icon is shown, the query ran directly against your data source.
+Hover over the leaf to see when the data was last refreshed, for example, "Refreshed 5
+minutes ago". Its color shifts as the data ages, so you can tell fresh from stale
+results at a glance. If the refresh time can't be determined, the leaf turns gray and
+reads "Data age unknown".
+
+If you have access to [Query History](/admin/monitoring/query-history), the same
+tooltip also says where the result came from: "Served from a pre-aggregation", with a
+lightning bolt, when a [pre-aggregation](/docs/pre-aggregations) served it; "Served
+from cache"; or "Queried your database directly".
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the leaf's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the leaf's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+</Frame>
+
+Click the leaf to **Refresh** the result or, with Query History access, to **Open in
+Query History** the request behind it.
 
 ## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
@@ -698,8 +714,14 @@ in the selector: the query runs with your session's claims and the context you a
 for, not with the selector's values.
 
 The query card shows the context the query ran under, for example **Security context:
-tenant_id = 45**. **Load all** loads the rows under the same context. **Explore** isn't
-available on such a card, because Explore doesn't carry over the query's security context.
+tenant_id = 45**. **Load all results** loads the rest of the rows under the same context.
+**Explore** isn't available on such a card, because Explore doesn't carry over the query's
+security context.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/agent-security-context-light.png" alt="The agent's query card with Security context: tenant_id = 45, showing 100 out of 184 rows and the Load all results button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/agent-security-context-dark.png" alt="The agent's query card with Security context: tenant_id = 45, showing 100 out of 184 rows and the Load all results button" />
+</Frame>
 
 The agent can set any claim in the security context, such as `tenant_id`, as well as
 Cube Cloud groups and user attributes. The access rules are the same as for the
