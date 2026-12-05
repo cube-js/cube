@@ -1,4 +1,6 @@
 pub mod kafka;
+#[cfg(not(target_os = "windows"))]
+mod kafka_consumer;
 mod kafka_post_processing;
 pub(crate) mod topic_table_provider;
 mod traffic_sender;
@@ -1096,7 +1098,6 @@ mod tests {
     use std::time::Duration;
 
     use pretty_assertions::assert_eq;
-    use rdkafka::Offset;
 
     use crate::cluster::Cluster;
     use crate::config::Config;
@@ -1107,7 +1108,7 @@ mod tests {
     use crate::scheduler::SchedulerImpl;
     use crate::sql::parser::sql_parser_recursion_limit;
     use crate::sql::MySqlDialectWithBackTicks;
-    use crate::streaming::kafka::KafkaMessage;
+    use crate::streaming::kafka::{KafkaMessage, KafkaOffset};
     use crate::streaming::{KSqlQuery, KSqlQuerySchema, KsqlClient, KsqlResponse};
     use crate::TableId;
     use chrono::{SecondsFormat, TimeZone, Utc};
@@ -1385,7 +1386,7 @@ mod tests {
             _table_id: u64,
             _topic: String,
             partition: i32,
-            offset: Offset,
+            offset: KafkaOffset,
             _hosts: Vec<String>,
             _user: &Option<String>,
             _password: &Option<String>,
@@ -1394,12 +1395,9 @@ mod tests {
         ) -> Result<Pin<Box<dyn Stream<Item = Result<Row, CubeError>> + Send>>, CubeError> {
             let max_offset = 5000;
             let offset = match offset {
-                Offset::Beginning => 0,
-                Offset::End => max_offset,
-                Offset::Stored => 0,
-                Offset::Invalid => 0,
-                Offset::Offset(offset) => offset,
-                Offset::OffsetTail(offset) => max_offset - offset,
+                KafkaOffset::Beginning => 0,
+                KafkaOffset::End => max_offset,
+                KafkaOffset::Offset(offset) => offset,
             };
 
             let mut messages = Vec::new();
