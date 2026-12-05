@@ -347,9 +347,10 @@ also enabled, the pinned totals row shows a grand total for each pivot group.
 
 ## Limiting
 
-Every query in a workbook returns at most a fixed number of rows. By
-default, queries are limited to **5,000 rows**, and you can adjust the
-limit up to **50,000 rows** from the query controls.
+Each query in a workbook fetches at most a fixed number of rows at a
+time. By default, queries are limited to **5,000 rows**, and you can adjust
+the limit up to **50,000 rows** from the query controls. In the **Results**
+tab, you can [page past the limit](#paging-past-the-row-limit).
 
 The default and maximum values available in the workbook are governed by
 the deployment's [Model Configuration][ref-configuration]:
@@ -378,9 +379,12 @@ again, returns to the first page.
 Each block is a query of its own, sorted by every dimension of the query
 after the sort you picked, so that no row repeats or goes missing between
 blocks. Results with a [pivot](#pivoting), a
-[period comparison](#period-over-period-comparison), [missing rows filled
-in](#filling-in-missing-rows), and [advanced semantic
-queries](#advanced-semantic-queries) stop at the row limit.
+[period comparison](#period-over-period-comparison) or [missing rows filled
+in](#filling-in-missing-rows), and results of [advanced semantic
+queries](#advanced-semantic-queries), stop at the row limit.
+
+[Downloads](#download-as-csv) hold the first block only. Rows fetched
+past the row limit aren't written to a CSV, PNG or PDF file.
 
 <Warning>
 
@@ -634,13 +638,13 @@ With **CSV** picked, the **CSV settings** under **Format** choose how the file i
 
 If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
 
-The file holds the rows already loaded in the report, so a [row limit](#limiting) also limits the file. Columns hidden in the chart are not written.
+The file holds the rows the query returned, so a [row limit](#limiting) also limits the file. Rows fetched by [paging past the row limit](#paging-past-the-row-limit) aren't written. Columns hidden in the chart are not written.
 
 ### PNG and PDF of a report {#download-as-png-or-pdf}
 
-With **PNG** or **PDF** picked, the file is a picture of what the report shows when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table. It holds the rows already loaded, under the column titles and in the value formats the report shows, and uses your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
+With **PNG** or **PDF** picked, the file is a picture of what the report shows when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table. It holds the rows the query returned, up to the [row limit](#limiting), under the column titles and in the value formats the report shows, and uses your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
 
-On a table chart, and on the **Results** tab, **PNG** and **PDF** add a **Layout** row: **Snapshot** (the default) is the table as on your screen, and **Print version** prints every loaded row on A4 pages, with the column headers repeated at the top of each page. Print version is PDF only: while **PNG** is picked, the option reads **Print version (PDF only)** and can't be picked, and **Snapshot** is selected. Other charts have no **Layout** row.
+On a table chart, and on the **Results** tab, **PNG** and **PDF** add a **Layout** row: **Snapshot** (the default) is the table as on your screen, and **Print version** prints every row the query returned on A4 pages, with the column headers repeated at the top of each page. Print version is PDF only: while **PNG** is picked, the option reads **Print version (PDF only)** and can't be picked, and **Snapshot** is selected. Other charts have no **Layout** row.
 
 Cube renders PNG and PDF files on the server, so a progress notice (`Preparing PNG…`) stays up until the file arrives. If the report's rows reload while the dialog is open, the dialog's **Download** is disabled with the reason "The data is still loading", and, if that run returns no rows, "There is no data to download"; it is enabled again once rows arrive, with your picks unchanged. A report too large to send for rendering isn't downloaded as PNG or PDF: a notice suggests downloading it as CSV instead. A print version larger than the export limit asks you to lower the report's row limit.
 
