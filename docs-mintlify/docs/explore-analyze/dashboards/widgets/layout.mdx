@@ -148,11 +148,11 @@ A new tab is titled **Tab 1**, **Tab 2** and so on. A few seconds after you put 
 
 Rename a tab to keep its title: Cube never changes a title that you gave it. As [with grids](#grid), Cube titles only the tabs you add in the dashboard builder, so a tab that an AI agent adds keeps its title, and so does a tab that was already on the dashboard before November 2026.
 
-Click the empty part of the strip to select the container, then drag its resize grip to change its size; drag that same empty part to move it on the board. Its gear menu carries **Resize** and **Delete tabs** ([what that removes](#deleting-a-container)).
+Click the empty part of the strip to select the container, then drag its resize grip to change its size; drag that same empty part to move it on the board. Its gear menu carries [**Add custom navigation**](/docs/explore-analyze/dashboards/widgets/navigation#add-custom-navigation), then [**Hide own navigation**](/docs/explore-analyze/dashboards/widgets/navigation#hiding-a-tabs-containers-own-strip) once a Navigation drives the container, then **Resize** and **Delete tabs** ([what that removes](#deleting-a-container)).
 
 A new tabs container is added 6 cells wide and 9 tall, narrowed to where it's placed: a board narrows the width to its own column count, a grid narrows both to its own column and row counts, and neither goes below 4×6. Dropped into a grid, it needs a free block of that narrowed size, and without one it is [added to the dashboard below instead](#when-a-container-refuses-a-widget). [Added at a spot](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas) on the board or inside a grid, it takes a free 4×6 block where that narrowed size doesn't fit. Either way, a grid under 4 columns or 6 rows never takes one at all. You can't resize one below 4×6 anywhere, and a tab holding a grid can't shrink past what that grid's contents need.
 
-A tabs container can sit on the canvas, inside a grid, or inside a tab, but not inside a stack ([nesting rules](#nesting-containers)). Inside a tab, a nested grid keeps **Edit title** and **Delete grid** but drops **Resize**, and a nested stack or tabs container carries a delete button in its top-right corner instead of a menu.
+A tabs container can sit on the canvas, inside a grid, or inside a tab, but not inside a stack ([nesting rules](#nesting-containers)). Inside a tab, a nested grid keeps **Edit title** and **Delete grid** but drops **Resize**, and a nested stack or tabs container carries a delete button in its top-right corner instead. A nested tabs container keeps a gear menu, to the left of that button, holding only its navigation entries.
 
 A tab you haven't opened yet isn't rendered at all, so its charts never query. Once you open it, it stays loaded: switching back to it costs no new queries, and it keeps up with a control or a refresh alongside the tabs already open.
 
@@ -160,7 +160,7 @@ To give a tab controls of its own, put a grid or a stack in the tab and place th
 
 ### Tabs on a published dashboard
 
-On a published dashboard — including [embedded views](/embedding/iframe/dashboards) — the strip still switches tabs by click or arrow keys, but the editing affordances are gone: no **+**, no per-tab menu, no rename or reorder. The container opens on the tab that was selected in the dashboard builder when you published, unless the URL names a tab. Selecting a tab in the builder is an edit like any other: it is saved to the dashboard, and you can undo it. A tab you add becomes the selected one, so it is also the one viewers land on. Reordering the strip doesn't change it. If you delete that tab, the tab after it takes over, or the one before it when it was the last.
+On a published dashboard — including [embedded views](/embedding/iframe/dashboards) — the strip still switches tabs by click or arrow keys, unless you [hid it](/docs/explore-analyze/dashboards/widgets/navigation#hiding-a-tabs-containers-own-strip) for a Navigation that switches them instead, but the editing affordances are gone: no **+**, no per-tab menu, no rename or reorder. The container opens on the tab that was selected in the dashboard builder when you published, unless the URL names a tab. Selecting a tab in the builder is an edit like any other: it is saved to the dashboard, and you can undo it. A tab you add becomes the selected one, so it is also the one viewers land on. Reordering the strip doesn't change it. If you delete that tab, the tab after it takes over, or the one before it when it was the last.
 
 <Frame>
   <img
