@@ -66,10 +66,6 @@ Bar, line, area, scatter, pie and composite charts, maps and tables can start a 
 
 A bar, funnel, pie, donut or stacked area chart that another chart's cross-filter reaches keeps all of its data, dimmed, and draws the filtered part over it at full strength, so you can see each category's share of the selection. Stacked, grouped and small-multiples bars highlight each segment. An area chart highlights when it has a **Break down by** field and is **Stacked** or **Stacked to 100%**, and it fills each band's filtered part from the band's base. An **Overlaid** area, or one without **Break down by**, filters instead. On an area [stacked to 100%](/docs/explore-analyze/charts/chart-types/area#stacking), the dimmed bands still fill the chart to 100%, and each band's filtered part is drawn as its share of that band. The tooltip of a bar, slice or band gives the filtered value next to the full one. Data labels and a donut's center total keep showing the full numbers. A bar chart's axes stay put when you set, change or reset the cross-filter.
 
-A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all of its points, dimmed, and draws a solid circle inside each one. The circle takes up the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. On a map without **Size by**, a point with filtered data is drawn solid. Point sizes stay put, and a tooltip field that is a measure gives the filtered value next to the full one. A region map, and a point map with [density](/docs/explore-analyze/charts/chart-types/map#density) turned on, filter instead.
-
-A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -80,6 +76,36 @@ A table with inline bars on a measure keeps all of its rows and numbers. Each ba
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/highlighting-dashboard-dark.png"
     alt="Dashboard cross-filtered by the us-ca bar of Orders by state: Orders by city and Orders by status draw the filtered part of their data over the dimmed rest, and the Orders KPI and Orders over time show only the filtered numbers"
+  />
+</Frame>
+
+A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all of its points, dimmed, and draws a solid circle inside each one. The circle takes up the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. On a map without **Size by**, a point with filtered data is drawn solid. Point sizes stay put, and a tooltip field that is a measure gives the filtered value next to the full one. A region map, and a point map with [density](/docs/explore-analyze/charts/chart-types/map#density) turned on, filter instead.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-light.png"
+    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-dark.png"
+    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
+  />
+</Frame>
+
+A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-light.png"
+    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-dark.png"
+    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
   />
 </Frame>
 
