@@ -33,7 +33,8 @@ use datafusion::arrow::array::{
 use datafusion::arrow::compute::{filter_record_batch, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::ipc::reader::StreamReader;
-use datafusion::arrow::ipc::writer::StreamWriter;
+use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
+use datafusion::arrow::ipc::CompressionType;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::Session;
 use datafusion::common::ToDFSchema;
@@ -77,8 +78,8 @@ use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
-    collect, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PhysicalExpr,
-    PlanProperties, SendableRecordBatchStream,
+    collect, execute_stream, DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning,
+    PhysicalExpr, PlanProperties, SendableRecordBatchStream,
 };
 use datafusion::prelude::{and, SessionConfig, SessionContext};
 use datafusion_datasource::memory::MemorySourceConfig;
@@ -206,6 +207,24 @@ pub trait QueryExecutor: DIService + Send + Sync {
         memory_pool: Option<Arc<TrackingMemoryPool>>,
     ) -> Result<(SchemaRef, Vec<RecordBatch>, usize), CubeError>;
 
+    /// Like [execute_worker_plan], but yields the result as it is produced, in batches of at most
+    /// the returned row count. The loaded data size is final once the stream ends.
+    async fn execute_worker_plan_stream(
+        &self,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+        remote_to_local_names: HashMap<String, String>,
+        chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
+    ) -> Result<
+        (
+            SchemaRef,
+            SendableRecordBatchStream,
+            usize,
+            Arc<DataLoadedSize>,
+        ),
+        CubeError,
+    >;
+
     async fn router_plan(
         &self,
         plan: SerializedPlan,
@@ -231,6 +250,60 @@ pub trait QueryExecutor: DIService + Send + Sync {
 }
 
 crate::di_service!(MockQueryExecutor, [QueryExecutor]);
+
+/// The logs and metrics a worker plan reports about its run, for a plan executed as a stream:
+/// errors as they happen, the rest when the stream is dropped.
+struct WorkerStreamDiagnostics {
+    started: SystemTime,
+    worker_plan: Arc<dyn ExecutionPlan>,
+    logical_plan: LogicalPlan,
+    memory_pool: Arc<TrackingMemoryPool>,
+    failed: bool,
+    // The stream is dropped under whatever span its reader runs in, which may not declare the
+    // pool peak field; recording onto an undeclared field is silently lost.
+    span: tracing::Span,
+}
+
+impl WorkerStreamDiagnostics {
+    fn report_error(&mut self, e: &DataFusionError) {
+        self.failed = true;
+        error!(
+            "Error Partition Query ({:?}): {}\n{}",
+            self.started.elapsed().unwrap_or_default(),
+            e,
+            pp_plan(&self.logical_plan)
+        );
+        error!(
+            "Error Partition Query Physical Plan: {}",
+            pp_phys_plan(self.worker_plan.as_ref())
+        );
+    }
+}
+
+impl Drop for WorkerStreamDiagnostics {
+    fn drop(&mut self) {
+        self.span.in_scope(|| record_pool_peak(&self.memory_pool));
+        let elapsed = self.started.elapsed().unwrap_or_default();
+        if elapsed.as_millis() > 200 && !self.failed {
+            warn!(
+                "Slow Partition Query ({:?}):\n{}",
+                elapsed,
+                pp_plan(&self.logical_plan),
+            );
+            debug!(
+                "Slow Partition Query Physical Plan ({:?}): {}",
+                elapsed,
+                pp_phys_plan_ext(
+                    self.worker_plan.as_ref(),
+                    &PPOptions {
+                        show_metrics: true,
+                        ..PPOptions::none()
+                    }
+                ),
+            );
+        }
+    }
+}
 
 pub struct QueryExecutorImpl {
     // TODO: Why do we need a MetadataCacheFactory when we have a ParquetMetadataCache?  (We use its make_session_config() now, TODO rename stuff)
@@ -464,7 +537,6 @@ impl QueryExecutor for QueryExecutorImpl {
                 pp_phys_plan(worker_plan.as_ref())
             );
         }
-        // TODO: stream results as they become available.
         let results = regroup_batches(results?, max_batch_rows)?;
         // Detailed trace: record per-node metrics + the worker subplan text.
         if memory_pool.is_some() {
@@ -472,6 +544,67 @@ impl QueryExecutor for QueryExecutorImpl {
             crate::trace::set_plan_text(pp_phys_plan(worker_plan.as_ref()));
         }
         Ok((worker_plan.schema(), results, data_loaded_size.get()))
+    }
+
+    async fn execute_worker_plan_stream(
+        &self,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+        remote_to_local_names: HashMap<String, String>,
+        chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
+    ) -> Result<
+        (
+            SchemaRef,
+            SendableRecordBatchStream,
+            usize,
+            Arc<DataLoadedSize>,
+        ),
+        CubeError,
+    > {
+        let data_loaded_size = DataLoadedSize::new();
+        let create_worker_physical_plan_time = SystemTime::now();
+        let (physical_plan, logical_plan) = self
+            .worker_plan(
+                plan,
+                worker_planning_params,
+                remote_to_local_names,
+                chunk_id_to_record_batches,
+                Some(data_loaded_size.clone()),
+            )
+            .await?;
+        app_metrics::DATA_QUERY_CREATE_WORKER_PHYSICAL_PLAN_US
+            .report(create_worker_physical_plan_time.elapsed()?.as_micros() as i64);
+        let Some((worker_plan, max_batch_rows)) = get_worker_plan(&physical_plan) else {
+            error!("No worker marker in physical plan: {:?}", physical_plan);
+            return Err(CubeError::internal(
+                "Invalid physical plan on worker".to_string(),
+            ));
+        };
+        let memory_pool = TrackingMemoryPool::new();
+        let session_context = self.execution_context(memory_pool.clone())?;
+        let stream = execute_stream(worker_plan.clone(), session_context.task_ctx())?;
+        let mut diagnostics = WorkerStreamDiagnostics {
+            started: SystemTime::now(),
+            worker_plan: worker_plan.clone(),
+            logical_plan,
+            memory_pool,
+            failed: false,
+            span: tracing::trace_span!(
+                "execute_worker_plan_stream",
+                cubestore.memory.pool_peak_bytes = tracing::field::Empty
+            ),
+        };
+        let stream = stream.inspect(move |batch| {
+            if let Err(e) = batch {
+                diagnostics.report_error(e);
+            }
+        });
+        Ok((
+            worker_plan.schema(),
+            Box::pin(RecordBatchStreamAdapter::new(worker_plan.schema(), stream)),
+            max_batch_rows,
+            data_loaded_size,
+        ))
     }
 
     async fn router_plan(
@@ -2418,10 +2551,25 @@ impl SerializedRecordBatchStream {
         schema: &Schema,
         record_batches: Vec<RecordBatch>,
     ) -> Result<Vec<Self>, CubeError> {
+        Self::write_with_compression(schema, record_batches, false)
+    }
+
+    /// `StreamReader` decompresses by the batch's own metadata, so `read` needs no flag.
+    pub fn write_with_compression(
+        schema: &Schema,
+        record_batches: Vec<RecordBatch>,
+        lz4: bool,
+    ) -> Result<Vec<Self>, CubeError> {
+        let options = if lz4 {
+            IpcWriteOptions::default().try_with_compression(Some(CompressionType::LZ4_FRAME))?
+        } else {
+            IpcWriteOptions::default()
+        };
         let mut results = Vec::with_capacity(record_batches.len());
         for batch in record_batches {
             let file = Vec::new();
-            let mut writer = StreamWriter::try_new(Cursor::new(file), schema)?;
+            let mut writer =
+                StreamWriter::try_new_with_options(Cursor::new(file), schema, options.clone())?;
             writer.write(&batch)?;
             let cursor = writer.into_inner()?;
             results.push(Self {
@@ -2872,6 +3020,48 @@ mod tests {
             rows += batches.iter().map(|b| b.num_rows()).sum::<usize>();
         }
         assert_eq!(rows, 3);
+        Ok(())
+    }
+
+    fn low_cardinality_batch() -> RecordBatch {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("name", DataType::Utf8, true),
+            Field::new("value", DataType::Int64, true),
+        ]));
+        let names = (0..10_000).map(|i| Some(format!("Indication Value Number {}", i % 7)));
+        let values = (0..10_000).map(|i| Some(i as i64));
+        RecordBatch::try_new(
+            schema,
+            vec![
+                Arc::new(StringArray::from_iter(names)),
+                Arc::new(Int64Array::from_iter(values)),
+            ],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn serialized_batch_lz4_round_trip() -> Result<(), CubeError> {
+        let batch = low_cardinality_batch();
+        let mut plain = SerializedRecordBatchStream::write_with_compression(
+            &batch.schema(),
+            vec![batch.clone()],
+            false,
+        )?;
+        let mut lz4 = SerializedRecordBatchStream::write_with_compression(
+            &batch.schema(),
+            vec![batch.clone()],
+            true,
+        )?;
+        let (plain, lz4) = (plain.remove(0), lz4.remove(0));
+        assert!(
+            lz4.byte_size() * 4 < plain.byte_size(),
+            "lz4 {} bytes, plain {} bytes",
+            lz4.byte_size(),
+            plain.byte_size()
+        );
+        assert_eq!(plain.read()?, batch);
+        assert_eq!(lz4.read()?, batch);
         Ok(())
     }
 }

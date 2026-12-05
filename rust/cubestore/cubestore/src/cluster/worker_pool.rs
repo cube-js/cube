@@ -47,6 +47,7 @@ pub struct Message<
 > {
     message: T,
     sender: Sender<Result<R, CubeError>>,
+    started: Option<Sender<()>>,
     span: tracing::Span,
     dispatcher: tracing::dispatcher::Dispatch,
 }
@@ -103,10 +104,21 @@ impl<
     }
 
     pub async fn process(&self, message: P::Request) -> Result<P::Response, CubeError> {
+        self.process_with_start_signal(message, None).await
+    }
+
+    /// Like [process]; `started` fires when a process takes the message off the queue, and is
+    /// dropped unfired if none ever does.
+    pub async fn process_with_start_signal(
+        &self,
+        message: P::Request,
+        started: Option<Sender<()>>,
+    ) -> Result<P::Response, CubeError> {
         let (tx, rx) = oneshot::channel();
         self.queue.push(Message {
             message,
             sender: tx,
+            started,
             span: tracing::Span::current(),
             dispatcher: tracing::dispatcher::get_default(|d| d.clone()),
         });
@@ -252,6 +264,7 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
                 let Message {
                     message,
                     sender,
+                    started,
                     span,
                     dispatcher,
                 } = tokio::select! {
@@ -305,6 +318,9 @@ impl<C: Configurator, P: WorkerProcessing, S: ServicesTransport> WorkerProcess<C
                     }
                 };
 
+                if let Some(started) = started {
+                    let _ = started.send(());
+                }
                 let request_label = P::request_label(&message);
                 let oom_kills_before = container_oom_kills();
                 let process_message_res_timeout = tokio::time::timeout(
