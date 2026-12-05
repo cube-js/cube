@@ -221,12 +221,13 @@ A few rules decide which rows appear:
   because a disabled filter [ignores a value passed to it in a
   link][ref-link-parameters].
 - Two controls of the same type on the same member share one row. For filters,
-  that is the row of the first enabled filter on the member, and the value
-  lands on the member's enabled filters that have that filter's condition,
-  [as a link's does][ref-several-filters].
-  A **Disabled** filter before it doesn't remove the row. When you set a value
-  in any of the member's enabled filters on the dashboard, a new schedule
-  starts the row at it.
+  that is the row of the first enabled filter on the member. A **Set to** value
+  lands on the member's enabled filters that have the row's condition,
+  [as a link's does][ref-several-filters], and **Clear** clears every enabled
+  filter on the member. A **Disabled** filter before the first enabled one
+  doesn't remove the row. When you set a value in any of the member's enabled
+  filters on the dashboard, a new schedule starts the row at the value and
+  condition of the first enabled filter that holds one.
 - If no row can appear — the published version of a dashboard has no control, no
   control is [added](#added-controls) or chart [cross-filtered](#cross-filters)
   on the page you opened the dialog from, and the schedule holds no added
