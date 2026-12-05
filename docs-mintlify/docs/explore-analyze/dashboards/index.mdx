@@ -290,7 +290,9 @@ centered on it. Text, controls, Analysis widgets, spacers and dividers show only
 on **Pause**, with the whole dashboard. Each chart uses the dashboard's control
 selections, and a chart in a tab also uses the defaults of the controls in that
 tab. A [cross-filter][ref-cross-filtering] you set on one chart stays on for the
-next ones and for the whole dashboard.
+next ones and for the whole dashboard, on the charts it reaches: the
+cross-filter of a chart in a [tab][ref-cross-filter-tabs] filters only that
+tab's charts.
 
 - **Pause** shows the whole dashboard again, on the tabs it showed before, and
   **Play** after it starts at the first chart once more.
@@ -810,7 +812,8 @@ version rebuilds it for A4 pages:
   the same line, each as its field's name and condition, for example
   `Status is completed`. A dashboard with no control holding a value and no
   cross-filter prints no such line. A control [placed in a
-  tab][ref-controls-in-a-tab] is stated under that tab's heading instead, as
+  tab][ref-controls-in-a-tab], and the cross-filter of a [chart in a
+  tab][ref-cross-filter-tabs], is stated under that tab's heading instead, as
   described below.
 - The controls themselves are left out, as is the [Dynamic
   controls][ref-dynamic-controls] widget: no dropdown, picker or clear button
@@ -827,9 +830,11 @@ version rebuilds it for A4 pages:
   line under the title, leaving out a control that holds none. A control on the
   dashboard itself whose value differs with that tab open is stated there too,
   such as `Order status is shipped`, or `Order status has no value` where that
-  tab clears it. With tabs nested in tabs, each tab prints its own heading, the
-  outer one first, and a control is stated under the heading of the tab that
-  most closely holds it.
+  tab clears it. The cross-filters set on charts in that tab follow on the same
+  line, for example `Status is completed`. With tabs nested in tabs, each tab
+  prints its own heading, the outer one first, and a control or a chart's
+  cross-filter is stated under the heading of the tab that most closely holds
+  it.
 - A table prints every row its query returned, not only the rows its box
   shows on the dashboard, fitted to the page width and under the column names
   the dashboard shows. It continues onto the following pages with its column
@@ -886,6 +891,7 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
