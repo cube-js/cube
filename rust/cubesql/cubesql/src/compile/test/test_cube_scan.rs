@@ -15,7 +15,7 @@ use crate::{
         },
         DatabaseProtocol, Rewriter,
     },
-    transport::{CubeMeta, CubeMetaDimension, CubeMetaMeasure},
+    transport::{CubeMeta, CubeMetaDimension, CubeMetaJoin, CubeMetaMeasure},
 };
 
 /// LIMIT n OFFSET m should be pushed to CubeScan
@@ -951,4 +951,83 @@ async fn select_star_with_sql_filter_is_wrapped() {
         .find_cube_scan_wrapped_sql()
         .request;
     assert_eq!(request.limit, Some(10));
+}
+
+fn star_schema_meta() -> Arc<crate::transport::MetaContext> {
+    let dimension = |name: &str| CubeMetaDimension {
+        name: name.to_string(),
+        r#type: "string".to_string(),
+        ..CubeMetaDimension::default()
+    };
+    let cube = |name: &str, dimensions, measures, joins| CubeMeta {
+        name: name.to_string(),
+        dimensions,
+        measures,
+        joins,
+        segments: vec![],
+        ..CubeMeta::default()
+    };
+
+    get_test_tenant_ctx_with_meta(vec![
+        cube(
+            "Orders",
+            vec![dimension("Orders.status")],
+            vec![CubeMetaMeasure {
+                name: "Orders.total".to_string(),
+                r#type: "number".to_string(),
+                agg_type: Some("sum".to_string()),
+                ..CubeMetaMeasure::default()
+            }],
+            Some(vec![
+                CubeMetaJoin {
+                    name: "Users".to_string(),
+                    relationship: "many_to_one".to_string(),
+                },
+                CubeMetaJoin {
+                    name: "Products".to_string(),
+                    relationship: "many_to_one".to_string(),
+                },
+            ]),
+        ),
+        cube("Users", vec![dimension("Users.name")], vec![], None),
+        cube("Products", vec![dimension("Products.name")], vec![], None),
+    ])
+}
+
+#[tokio::test]
+async fn cross_join_star_schema_is_from_order_independent() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+    let meta = star_schema_meta();
+    for order in [
+        ["Orders", "Users", "Products"],
+        ["Orders", "Products", "Users"],
+        ["Users", "Orders", "Products"],
+        ["Users", "Products", "Orders"],
+        ["Products", "Orders", "Users"],
+        ["Products", "Users", "Orders"],
+    ] {
+        let sql = format!(
+            "SELECT Users.name, Products.name, MEASURE(Orders.total) FROM {} CROSS JOIN {} CROSS JOIN {} GROUP BY 1, 2",
+            order[0], order[1], order[2]
+        );
+        let session = get_test_session(DatabaseProtocol::PostgreSQL, meta.clone()).await;
+        let query_plan = convert_sql_to_cube_query(&sql, meta.clone(), session)
+            .await
+            .unwrap_or_else(|e| panic!("{}: {}", sql, e));
+        assert_eq!(
+            query_plan
+                .as_logical_plan()
+                .find_cube_scan()
+                .request
+                .join_hints,
+            Some(vec![
+                vec!["Orders".to_string(), "Products".to_string()],
+                vec!["Orders".to_string(), "Users".to_string()],
+            ]),
+            "{sql}"
+        );
+    }
 }
