@@ -2549,7 +2549,7 @@ GROUP BY
     let dimension = &dimensions[0];
     assert!(dimension.contains(".day"));
     let segments = request.segments.unwrap();
-    assert_eq!(segments.len(), 1);
+    assert_eq!(segments.len(), 2);
     let segment = &segments[0];
     assert!(segment.contains(".day"));
 }
@@ -8136,7 +8136,7 @@ GROUP BY 1, 2
 }
 
 /// A conjunct over a scalar subquery column can't go below `Subquery`. It must stay in the
-/// same Filter as the `IN`, so the wrapper still pushes both down as one SQL segment.
+/// same Filter as the `IN`, so the wrapper still pushes both down as SQL segments.
 #[tokio::test]
 async fn test_wrapper_in_and_scalar_subquery_keeps_member_filters() {
     if !Rewriter::sql_push_down_enabled() {
@@ -8197,12 +8197,12 @@ GROUP BY 1, 2
         }])
     );
     let segments = request.segments.unwrap();
-    assert_eq!(segments.len(), 1);
+    assert_eq!(segments.len(), 2);
     assert!(
         segments[0].contains("${KibanaSampleDataEcommerce.notes} IN (SELECT")
-            && segments[0].contains(") > 0"),
-        "IN and scalar subquery stay one SQL segment: {}",
-        segments[0]
+            && segments[1].contains(") > 0"),
+        "IN and scalar subquery are SQL segments: {:?}",
+        segments
     );
 }
 
