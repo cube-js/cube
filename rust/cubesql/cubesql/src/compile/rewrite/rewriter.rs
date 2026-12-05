@@ -641,7 +641,7 @@ impl Rewriter {
     }
 
     /// Whether a push down of `best` reads a pre-aggregation with SQL that can return more
-    /// than `max_row_limit` rows. A wrapper inside another renders into that one's SQL
+    /// than `max_row_limit` rows
     fn streams_pre_aggregation(best: &RecExpr<LogicalPlanLanguage>, max_row_limit: usize) -> bool {
         let nodes = best.as_ref();
         let mut stack = vec![nodes.len() - 1];
@@ -675,7 +675,8 @@ impl Rewriter {
     /// At most how many rows the SQL of this node of a push down returns, if bounded
     fn push_down_rows(nodes: &[LogicalPlanLanguage], index: usize) -> Option<usize> {
         match &nodes[index] {
-            LogicalPlanLanguage::CubeScanWrapper(params) => {
+            LogicalPlanLanguage::CubeScanWrapper(params)
+            | LogicalPlanLanguage::WrappedSubquery(params) => {
                 Self::push_down_rows(nodes, usize::from(params[0]))
             }
             LogicalPlanLanguage::CubeScan(params) => match &nodes[usize::from(params[4])] {

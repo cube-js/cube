@@ -1053,9 +1053,6 @@ impl CubeScanWrapperNode {
                         .inputs
                         .iter()
                         .any(|input| Self::has_ungrouped_wrapped_node(input))
-                } else if let Some(wrapper) = node.as_any().downcast_ref::<CubeScanWrapperNode>() {
-                    // A query of a pushed down union, or a joined side of a wrapped select
-                    Self::has_ungrouped_wrapped_node(wrapper.wrapped_plan.as_ref())
                 } else {
                     false
                 }
@@ -1213,6 +1210,7 @@ impl CubeScanWrapperNode {
         node: &CubeScanNode,
         transport: &dyn TransportService,
         load_request_meta: &LoadRequestMeta,
+        keep_column_order: bool,
     ) -> result::Result<SqlGenerationResult, CubeError> {
         // A scan over a pre-aggregation reads Cube Store whatever data sources its members
         // reach (a rollup can join cubes across them), so only a scan over its data
@@ -1305,7 +1303,7 @@ impl CubeScanWrapperNode {
         let pre_aggregations = sql.pre_aggregations;
 
         // TODO is this check necessary?
-        let sql = if has_literal_members || has_duplicated_members {
+        let sql = if has_literal_members || has_duplicated_members || keep_column_order {
             // Need to generate wrapper SELECT with literal columns
             // Generated columns need to have same aliases as targets in `remapper`
             // Because that's what plans higher up would use in generated SQL
@@ -1428,6 +1426,9 @@ impl CubeScanWrapperNode {
                         node,
                         transport.as_ref(),
                         &load_request_meta,
+                        // Only a union keeps names, and it reads its queries' columns by
+                        // position, while Cube orders them its own way
+                        !can_rename_columns,
                     )
                     .await
                 } else if let Some(wrapped_select_node) =
@@ -1457,20 +1458,6 @@ impl CubeScanWrapperNode {
                             parent_data_source,
                         )
                         .await
-                } else if let Some(wrapper) = node_any.downcast_ref::<CubeScanWrapperNode>() {
-                    // The queries of a pushed down union and the joined sides of a wrapped select
-                    // are the wrappers they were pulled up into; each renders as the plan it holds
-                    Self::generate_sql_for_node_rec(
-                        meta,
-                        transport,
-                        load_request_meta,
-                        state,
-                        wrapper.wrapped_plan.clone(),
-                        can_rename_columns,
-                        values,
-                        parent_data_source,
-                    )
-                    .await
                 } else {
                     return Err(CubeError::internal(format!(
                         "Can't generate SQL for node: {node:?}"
@@ -4686,16 +4673,7 @@ impl WrappedSelectNode {
         let join_subqueries = {
             let mut join_subqueries = vec![];
             for (lp, cond, join_type) in &self.joins {
-                // A join can hold a nested wrapper of the joined side
-                let mut joined = lp.as_ref();
-                while let LogicalPlan::Extension(Extension { node }) = joined {
-                    let Some(wrapper) = node.as_any().downcast_ref::<CubeScanWrapperNode>() else {
-                        break;
-                    };
-                    joined = wrapper.wrapped_plan.as_ref();
-                }
-
-                match joined {
+                match lp.as_ref() {
                     LogicalPlan::Extension(Extension { node }) => {
                         if let Some(join_cube_scan) = node.as_any().downcast_ref::<CubeScanNode>() {
                             if join_cube_scan.request.ungrouped == Some(true) {
@@ -4721,7 +4699,7 @@ impl WrappedSelectNode {
                     _ => {
                         // TODO support more grouped cases here
                         return Err(CubeError::unsupported(format!(
-                            "Unsupported logical plan node as join subquery: {joined:?}"
+                            "Unsupported logical plan node as join subquery: {lp:?}"
                         )));
                     }
                 }
