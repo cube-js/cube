@@ -572,7 +572,12 @@ cross-filter, that item reads **Narrow filter to this point** and is followed by
 the one that set it, offers only **Reset this filter**. On a published
 dashboard, a table with a
 [drill-through](/docs/explore-analyze/dashboards/drill-through) adds **Open in**
-and the target dashboard's title after the dimension's links.
+and the target dashboard's title after the dimension's links. On a measure cell
+of a published dashboard, the menu ends with **Comment on this point** and
+**Comment on whole chart**; see
+[Comments on a data point](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point).
+
+{/* TODO: video — opening a table cell's menu with a second click or a right-click, then Drill down (GTM-343) */}
 
 A click on a cell only selects it. To open the cell's menu:
 
@@ -598,6 +603,19 @@ dimension's title and value from the cell's row, then the measure's title and
 formatted value. A dimension cell and a selected range have no title. A click on
 a value in a chart opens the same menu; see
 [Clicking a value](/docs/explore-analyze/charts#clicking-a-value).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/cell-menu-light.png"
+    alt="Table with a selected Count cell and its menu: the row's Status and the Count value, then Copy value, Comment on this point, and Comment on whole chart"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/cell-menu-dark.png"
+    alt="Table with a selected Count cell and its menu: the row's Status and the Count value, then Copy value, Comment on this point, and Comment on whole chart"
+  />
+</Frame>
 
 <iframe
   width="100%"
@@ -650,6 +668,8 @@ did not run:" followed by the data source's error.
 
 You can copy a single cell or a rectangular block of cells straight out of the
 table — copied values paste cleanly into a spreadsheet or text editor.
+
+{/* TODO: video — selecting a range of table cells and copying it from the range menu (GTM-343) */}
 
 <iframe
   width="100%"
