@@ -850,6 +850,7 @@ mod redirect_tests {
 
     #[tokio::test]
     async fn redirects_to_disallowed_hosts_are_refused() {
+        crate::util::install_default_crypto_provider();
         let port = redirecting_server().await;
         let filter = LocationHostFilter::new(&["127.0.0.1".to_string()], false).unwrap();
         let err = LocationHttpClient::new(filter)
@@ -888,6 +889,7 @@ mod resolver_tests {
 
     #[tokio::test]
     async fn hostnames_resolving_to_private_ips_are_refused() {
+        crate::util::install_default_crypto_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let err = client(&["*"])
@@ -907,6 +909,7 @@ mod resolver_tests {
 
     #[tokio::test]
     async fn hostnames_resolving_to_listed_subnets_connect() {
+        crate::util::install_default_crypto_provider();
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
