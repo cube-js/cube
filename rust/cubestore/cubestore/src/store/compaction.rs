@@ -1,13 +1,14 @@
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::metastore::chunks::chunk_file_name;
+use crate::metastore::job::JobType;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::partition::partition_file_name;
 use crate::metastore::replay_handle::{union_seq_pointer_by_location, SeqPointerForLocation};
 use crate::metastore::table::AggregateColumn;
 use crate::metastore::{
     deactivate_table_on_corrupt_data, table::Table, Chunk, IdRow, Index, IndexType, MetaStore,
-    Partition, PartitionData,
+    Partition, PartitionData, RowKey, TableId,
 };
 use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
@@ -493,6 +494,95 @@ impl CompactionServiceImpl {
     }
 }
 
+/// Whether any `TableImportCSV` job of `table` is still scheduled or running.
+pub async fn table_imports_pending(
+    meta_store: &dyn MetaStore,
+    table: &IdRow<Table>,
+) -> Result<bool, CubeError> {
+    let imports = table
+        .get_row()
+        .locations()
+        .into_iter()
+        .flatten()
+        .map(|location| JobType::TableImportCSV(location.clone()))
+        .collect::<Vec<_>>();
+    if imports.is_empty() {
+        return Ok(false);
+    }
+    meta_store
+        .has_active_jobs_by_ref(RowKey::Table(TableId::Tables, table.get_id()), imports)
+        .await
+}
+
+/// Whether `table` splits its partitions only once its imports finish, sized for its full data
+/// instead of the part imported so far.
+// Keyed on import locations rather than readiness: without a compaction readiness threshold the
+// table turns ready as its last import ends, before the split it waited for runs.
+pub fn splits_after_import(config: &dyn ConfigObj, table: &IdRow<Table>, multi_part: bool) -> bool {
+    !multi_part
+        && !table.get_row().is_streaming()
+        && table
+            .get_row()
+            .locations()
+            .map_or(false, |locations| !locations.is_empty())
+        && config.split_after_import_enabled()
+}
+
+/// Whether `partition`'s parent still has persisted chunks waiting to be repartitioned into it.
+pub async fn parent_repartition_pending(
+    meta_store: &dyn MetaStore,
+    partition: &IdRow<Partition>,
+) -> Result<bool, CubeError> {
+    let Some(parent_id) = *partition.get_row().parent_partition_id() else {
+        return Ok(false);
+    };
+    Ok(meta_store
+        .get_chunks_by_partition(parent_id, false)
+        .await?
+        .iter()
+        .any(|c| !c.get_row().in_memory()))
+}
+
+// Picks chunks evenly over the key space by their min, within `max_rows`. A split takes its
+// boundaries from the data it merges, and inputs sorted by key would otherwise cover only the
+// start of the range.
+fn chunks_spread_over_keys(
+    mut chunks: Vec<IdRow<Chunk>>,
+    key_size: usize,
+    max_rows: u64,
+    max_file_bytes: u64,
+) -> Vec<IdRow<Chunk>> {
+    if chunks.is_empty() {
+        return chunks;
+    }
+    chunks.sort_by(|a, b| {
+        cmp_min_rows(
+            key_size,
+            a.get_row().min().as_ref(),
+            b.get_row().min().as_ref(),
+        )
+    });
+    let len = chunks.len() as u64;
+    let rows = chunks
+        .iter()
+        .map(|c| c.get_row().get_row_count())
+        .sum::<u64>();
+    let bytes = chunks
+        .iter()
+        .map(|c| c.get_row().file_size().unwrap_or(0))
+        .sum::<u64>();
+    // The merge stops at the file-size cap, so a sample past it would lose its high keys.
+    let take_by_rows = max_rows / (rows / len).max(1);
+    let take_by_bytes = max_file_bytes / (bytes / len).max(1);
+    let take = (take_by_rows.min(take_by_bytes) as usize).clamp(1, chunks.len());
+    if take == chunks.len() {
+        return chunks;
+    }
+    (0..take)
+        .map(|i| chunks[i * chunks.len() / take].clone())
+        .collect()
+}
+
 #[async_trait]
 impl CompactionService for CompactionServiceImpl {
     async fn compact(
@@ -521,26 +611,65 @@ impl CompactionService for CompactionServiceImpl {
                 return Ok(());
             }
         }
+        let after_import = splits_after_import(self.config.as_ref(), &table, multi_part.is_some());
+        let first_split = after_import && partition.get_row().parent_partition_id().is_none();
+        if first_split {
+            // Splitting before the imports end sizes the partitions for a fraction of the data,
+            // and they re-split as the rest arrives.
+            if table_imports_pending(self.meta_store.as_ref(), &table).await? {
+                return Ok(());
+            }
+        }
         let mut all_pending_chunks = self
             .meta_store
             .get_chunks_by_partition(partition_id, false)
             .await?;
+        if !first_split && after_import {
+            let oldest_chunk_age = all_pending_chunks
+                .iter()
+                .filter(|c| !c.get_row().in_memory())
+                .filter_map(|c| *c.get_row().created_at())
+                .min()
+                .map(|t| Utc::now().signed_duration_since(t).num_seconds());
+            // Compacting now would rewrite the partition again for every piece still to come.
+            // The wait lapses with the chunk lifetime, in case the parent never drains.
+            let outlived = oldest_chunk_age.map_or(false, |age| {
+                age > self.config.compaction_chunks_max_lifetime_threshold() as i64
+            });
+            if !outlived && parent_repartition_pending(self.meta_store.as_ref(), &partition).await?
+            {
+                return Ok(());
+            }
+        }
         all_pending_chunks.sort_by_key(|c| c.get_row().get_row_count());
-        let mut size = 0;
-        let chunks = all_pending_chunks
-            .iter()
-            .filter(|c| !c.get_row().in_memory())
-            .take_while(|c| {
-                if size == 0 {
-                    size += c.get_row().get_row_count();
-                    true
-                } else {
-                    size += c.get_row().get_row_count();
-                    size <= self.config.compaction_chunks_total_size_threshold()
-                }
-            })
-            .map(|c| c.clone())
-            .collect::<Vec<_>>();
+        let chunks = if first_split {
+            chunks_spread_over_keys(
+                all_pending_chunks
+                    .iter()
+                    .filter(|c| !c.get_row().in_memory())
+                    .cloned()
+                    .collect(),
+                index.get_row().sort_key_size() as usize,
+                self.config.compaction_chunks_total_size_threshold(),
+                self.config.compaction_chunks_in_memory_size_threshold(),
+            )
+        } else {
+            let mut size = 0;
+            all_pending_chunks
+                .iter()
+                .filter(|c| !c.get_row().in_memory())
+                .take_while(|c| {
+                    if size == 0 {
+                        size += c.get_row().get_row_count();
+                        true
+                    } else {
+                        size += c.get_row().get_row_count();
+                        size <= self.config.compaction_chunks_total_size_threshold()
+                    }
+                })
+                .map(|c| c.clone())
+                .collect::<Vec<_>>()
+        };
 
         if chunks.is_empty() {
             return Ok(());
@@ -620,7 +749,11 @@ impl CompactionService for CompactionServiceImpl {
                     .partition_split_threshold_or_default(self.config.partition_split_threshold()),
             ) as usize)
                 // Do not allow to much of new partitions to limit partition accuracy trade off
-                .min(16);
+                .min(if first_split {
+                    self.config.split_after_import_max_partitions().max(1)
+                } else {
+                    16
+                });
             // Size the split by file size. By default this counts only the existing main table.
             // When compaction_split_by_total_file_size_enabled is on, the pending chunks merged in
             // this pass are added too, so a partition with a small (or empty) main table but large
@@ -1813,6 +1946,154 @@ mod tests {
     use datafusion::physical_plan::collect;
     use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn spread_sample_fits_file_size_cap() {
+        let chunks = (0..10)
+            .map(|i| {
+                let min = Row::new(vec![TableValue::Int(i * 10)]);
+                let chunk = Chunk::new(1, 100, Some(min.clone()), Some(min), false)
+                    .set_file_size(1000)
+                    .unwrap();
+                IdRow::new(i as u64, chunk)
+            })
+            .collect::<Vec<_>>();
+        let sample = chunks_spread_over_keys(chunks, 1, 1_000_000, 3000);
+        let mins = sample
+            .iter()
+            .map(|c| c.get_row().min().as_ref().unwrap().values()[0].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mins,
+            vec![TableValue::Int(0), TableValue::Int(30), TableValue::Int(60)]
+        );
+    }
+
+    #[tokio::test]
+    async fn split_after_import_waits_for_imports_then_splits_once() {
+        let (remote_fs, metastore) =
+            RocksMetaStore::prepare_test_metastore("split_after_import_waits_for_imports");
+        let mut chunk_store = MockChunkDataStore::new();
+        let mut config = MockConfigObj::new();
+        metastore
+            .create_schema("foo".to_string(), false)
+            .await
+            .unwrap();
+        let cols = vec![Column::new("name".to_string(), ColumnType::String, 0)];
+        let table = metastore
+            .create_table(
+                "foo".to_string(),
+                "bar".to_string(),
+                cols.clone(),
+                Some(vec!["loc".to_string()]),
+                None,
+                vec![],
+                false,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let index = metastore.get_default_index(table.get_id()).await.unwrap();
+        let partition = metastore
+            .get_active_partitions_by_index_id(index.get_id())
+            .await
+            .unwrap()[0]
+            .clone();
+        let mut chunk_rows = std::collections::HashMap::new();
+        for rows in [10, 16, 20] {
+            let chunk = metastore
+                .create_chunk(partition.get_id(), rows, None, None, false)
+                .await
+                .unwrap();
+            metastore.chunk_uploaded(chunk.get_id()).await.unwrap();
+            chunk_rows.insert(chunk.get_id(), rows);
+        }
+        let import = metastore
+            .add_job(crate::metastore::job::Job::new(
+                RowKey::Table(TableId::Tables, table.get_id()),
+                JobType::TableImportCSV("loc".to_string()),
+                "node".to_string(),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+
+        let cols_to_move = cols.clone();
+        chunk_store.expect_chunk_exec().returning(move |c, _p, _i| {
+            let mut strings = (0..chunk_rows[&c.get_id()])
+                .map(|i| format!("foo{:02}", i))
+                .collect::<Vec<_>>();
+            strings.sort();
+            let schema = Arc::new(Schema::new(vec![<&Column as Into<Field>>::into(
+                &cols_to_move[0],
+            )]));
+            let batch =
+                RecordBatch::try_new(schema.clone(), vec![Arc::new(StringArray::from(strings))])?;
+            Ok(try_make_memory_data_source(&[vec![batch]], schema, None)?)
+        });
+        config
+            .expect_split_after_import_enabled()
+            .returning(|| true);
+        config
+            .expect_split_after_import_max_partitions()
+            .returning(|| 128);
+        config.expect_partition_split_threshold().returning(|| 2);
+        config
+            .expect_compaction_chunks_in_memory_size_threshold()
+            .returning(|| 3 * 1024 * 1024 * 1024);
+        config
+            .expect_partition_size_split_threshold_bytes()
+            .returning(|| 100 * 1024 * 1024);
+        config
+            .expect_compaction_chunks_total_size_threshold()
+            .returning(|| 100);
+        config
+            .expect_compaction_split_by_total_file_size_enabled()
+            .returning(|| false);
+        config.expect_metastore_batch_rpc().returning(|| true);
+
+        let compaction_service = CompactionServiceImpl::new(
+            metastore.clone(),
+            Arc::new(chunk_store),
+            remote_fs,
+            Arc::new(config),
+            CubestoreMetadataCacheFactoryImpl::new(Arc::new(BasicMetadataCacheFactory::new())),
+        );
+        let active_partitions = || async {
+            metastore
+                .get_active_partitions_by_index_id(index.get_id())
+                .await
+                .unwrap()
+                .len()
+        };
+
+        compaction_service
+            .compact(partition.get_id(), DataLoadedSize::new())
+            .await
+            .unwrap();
+        assert_eq!(active_partitions().await, 1);
+
+        metastore.delete_job(import.get_id()).await.unwrap();
+        metastore.table_ready(table.get_id(), true).await.unwrap();
+        compaction_service
+            .compact(partition.get_id(), DataLoadedSize::new())
+            .await
+            .unwrap();
+        // 46 rows at 2 rows per partition, past the 16 partitions one regular split may create.
+        assert!(active_partitions().await > 16);
+
+        RocksMetaStore::cleanup_test_metastore("split_after_import_waits_for_imports");
+    }
 
     #[tokio::test]
     async fn compaction() {
