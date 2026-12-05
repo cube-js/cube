@@ -3,7 +3,7 @@ title: Cross-filtering
 description: Let viewers click a chart's data to filter the other charts on a published dashboard.
 ---
 
-With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter every other chart on the dashboard by it; bar, funnel, pie, donut and stacked area charts, point maps and tables with [inline bars](/docs/explore-analyze/charts/chart-types/table#inline-bars) [highlight](#highlighting) the selection instead. The chart they clicked isn't filtered: it dims the data outside the selection.
+With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter every other chart on the dashboard by it; bar, funnel, pie, donut and stacked area charts, point maps and tables with [inline bars](/docs/explore-analyze/charts/chart-types/table#inline-bars) on a measure [highlight](#highlighting) the selection instead. The chart they clicked isn't filtered: it dims the data outside the selection.
 
 <iframe
   width="100%"
@@ -56,7 +56,7 @@ Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and
   />
 </Frame>
 
-Every other chart that can take the filter re-runs its query with it. A bar, funnel, pie, donut or stacked area chart, a point map and a table with inline bars [highlight](#highlighting) the filtered part of their data. Any other chart, such as a line, an area that isn't stacked, a region map, a table without inline bars or a KPI, shows only the filtered numbers; a filtered table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
+Every other chart that can take the filter re-runs its query with it. A bar, funnel, pie, donut or stacked area chart, a point map and a table with inline bars on a measure [highlight](#highlighting) the filtered part of their data. Any other chart, such as a line, an area that isn't stacked, a region map, a table without inline bars on a measure or a KPI, shows only the filtered numbers; a filtered table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
 
 On another value of the same chart, **Filter dashboard by this point** replaces the chart's selection with that value.
 
@@ -68,7 +68,7 @@ A bar, funnel, pie, donut or stacked area chart that another chart's cross-filte
 
 A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all of its points, dimmed, and draws a solid circle inside each one, whose area is the filtered share of the point's **Size by** measure. A cluster does the same with the total of its points. On a map without **Size by**, a point with filtered data is drawn solid. Point sizes stay put, and a tooltip field that is a measure gives the filtered value next to the full one. A region map, and a point map with [density](/docs/explore-analyze/charts/chart-types/map#density) turned on, filter instead.
 
-A table with inline bars on its measures keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
+A table with inline bars on its measures keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
 
 <Frame>
   <img
