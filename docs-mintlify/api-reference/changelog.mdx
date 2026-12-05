@@ -7,6 +7,12 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-05" description="v0.34.0" tags={["Added"]}>
+  ### Added
+
+  - `hidden` on `WorkspaceFolderPathEntry` (the entries of `folderPath` on `Folder`, `Workbook` and `Report`): `true` when the entry stands in for one or more folders in a row that the caller can't see. Its `name` is then `…`, and its `id` is the deepest of those folders, which the caller can't open. Read a missing value as `false`.
+</Update>
+
 <Update label="2026-12-04" description="v0.33.0" tags={["Added","Changed","Deprecated"]}>
   ### Added
 
