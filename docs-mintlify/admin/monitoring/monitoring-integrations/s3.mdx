@@ -56,6 +56,68 @@ See [Keyless authentication][ref-keyless-auth].
 
 </Note>
 
+### File format
+
+The sink options are passed to Vector as written (see [sink
+options][ref-sink-options]), so every encoding and compression option of the
+[`aws_s3`](https://vector.dev/docs/reference/configuration/sinks/aws_s3/) sink
+is available. This applies to all inputs, including `query-history`.
+
+By default, the `aws_s3` sink compresses files with `gzip`. To make files
+smaller, change `compression` to `zstd`. Other values are `snappy`, `zlib`, and
+`none`. Set `encoding.codec` to `csv`, `avro`, or
+another Vector codec for a different record format.
+
+To write [Parquet](https://parquet.apache.org/) files, add a `batch_encoding`
+section to the sink. For example, for [Query History
+export][ref-query-history-export]:
+
+```toml
+[sinks.query_history_s3]
+type = "aws_s3"
+inputs = [
+  "query-history"
+]
+bucket = "your-s3-bucket-name"
+region = "us-east-1"
+key_prefix = "query-history/date=%F/"
+
+[sinks.query_history_s3.auth]
+access_key_id = "$CUBE_CLOUD_MONITORING_AWS_ACCESS_KEY_ID"
+secret_access_key = "$CUBE_CLOUD_MONITORING_AWS_SECRET_ACCESS_KEY"
+
+[sinks.query_history_s3.encoding]
+codec = "json"
+
+[sinks.query_history_s3.batch_encoding]
+codec = "parquet"
+schema_mode = "auto_infer"
+
+[sinks.query_history_s3.batch_encoding.compression]
+algorithm = "zstd"
+level = 3
+
+[sinks.query_history_s3.healthcheck]
+enabled = false
+```
+
+Each batch becomes one `.parquet` file. Keep the following in mind:
+
+- Parquet compresses its own data, so the top-level `compression` option is
+  ignored. Set the algorithm under `batch_encoding.compression` instead
+  (`snappy` by default, or `zstd`, `gzip`, `lz4`, `none`).
+- Use `schema_mode = "auto_infer"`. The other schema modes need a schema file,
+  and you can't add files to the Vector agent.
+- The schema is inferred separately for every file. A field that is empty in
+  every record of a batch, such as `error_message` when no query failed, gets
+  the `null` type in that file and the `string` type in another. Read the files
+  with schema merging, e.g. `union_by_name` in DuckDB or `mergeSchema` in Spark,
+  or define the table schema yourself in AWS Glue or Amazon Athena.
+- Parquet adds fixed metadata to every file, so small batches can produce files
+  larger than compressed JSON. Keep the default batching, or raise
+  `batch.timeout_secs` and `batch.max_bytes`, so that each file holds many
+  records.
+
 ## Troubleshooting
 
 ### Bucket region mismatch
@@ -76,3 +138,5 @@ from the one you’ve specified in the configuration for Vector.
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#configuration
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
+[ref-sink-options]: /admin/monitoring/monitoring-integrations#sink-options
+[ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
