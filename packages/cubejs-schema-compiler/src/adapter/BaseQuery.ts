@@ -164,6 +164,7 @@ export type BaseQueryOptions = {
   convertTzForRawTimeDimension?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
+  joinPathInstances?: boolean;
   cubestoreSupportMultistage?: boolean;
   cubestoreUnionFullKeyAggregate?: boolean;
   unionFullKeyAggregate?: boolean;
@@ -1185,6 +1186,7 @@ export class BaseQuery {
       cubestoreSupportMultistage: this.options.cubestoreSupportMultistage ?? getEnv('cubeStoreRollingWindowJoin'),
       multiStageLeafMerge: this.options.multiStageLeafMerge ?? getEnv('tesseractMultiStageLeafMerge'),
       multiStageScanSharing: this.options.multiStageScanSharing ?? getEnv('tesseractMultiStageScanSharing'),
+      joinPathInstances: this.options.joinPathInstances ?? getEnv('tesseractJoinPathInstances'),
       cubestoreUnionFullKeyAggregate: this.options.cubestoreUnionFullKeyAggregate ?? getEnv('tesseractCubeStoreUnionFullKeyAggregate'),
       unionFullKeyAggregate: this.options.unionFullKeyAggregate ?? this.unionFullKeyAggregateEnabled(),
       maxMultiStageDepth: this.options.maxMultiStageDepth ?? getEnv('maxMultiStageDepth'),

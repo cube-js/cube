@@ -17,6 +17,7 @@ mod filter_params_time_shifts;
 mod filter_placement;
 mod join_aliases;
 mod join_hints_collector;
+mod join_path_instances;
 mod logical_from;
 mod measure_symbol;
 mod member_expressions_on_views;

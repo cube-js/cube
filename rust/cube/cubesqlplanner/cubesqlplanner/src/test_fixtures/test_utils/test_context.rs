@@ -579,6 +579,7 @@ impl TestContext {
                 .cubestore_support_multistage(yaml_options.cubestore_support_multistage)
                 .multi_stage_leaf_merge(yaml_options.multi_stage_leaf_merge)
                 .multi_stage_scan_sharing(yaml_options.multi_stage_scan_sharing)
+                .join_path_instances(yaml_options.join_path_instances)
                 .cubestore_union_full_key_aggregate(yaml_options.cubestore_union_full_key_aggregate)
                 .union_full_key_aggregate(yaml_options.union_full_key_aggregate)
                 .max_multi_stage_depth(yaml_options.max_multi_stage_depth)

@@ -40,14 +40,22 @@ impl CubeJoin {
 pub struct ModelCubes {
     evaluator: Rc<dyn CubeEvaluator>,
     joins: RefCell<HashMap<String, Rc<Vec<CubeJoin>>>>,
+    join_path_instances: bool,
 }
 
 impl ModelCubes {
-    pub fn new(evaluator: Rc<dyn CubeEvaluator>) -> Rc<Self> {
+    pub fn new(evaluator: Rc<dyn CubeEvaluator>, join_path_instances: bool) -> Rc<Self> {
         Rc::new(Self {
             evaluator,
             joins: RefCell::new(HashMap::new()),
+            join_path_instances,
         })
+    }
+
+    /// Whether a join a reference path walks through reaches its own instance
+    /// of the joined cube even without an alias.
+    pub fn join_path_instances(&self) -> bool {
+        self.join_path_instances
     }
 
     pub fn evaluator(&self) -> &Rc<dyn CubeEvaluator> {
