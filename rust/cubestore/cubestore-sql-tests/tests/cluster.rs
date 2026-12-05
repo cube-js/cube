@@ -10,7 +10,7 @@ use cubestore::util::respawn::register_pushdownable_envs;
 use cubestore_sql_tests::multiproc::{
     multiproc_child_main, run_multiproc_test, MultiProcTest, SignalInit, WaitCompletion, WorkerProc,
 };
-use cubestore_sql_tests::{run_sql_tests, BasicSqlClient, TestFn};
+use cubestore_sql_tests::{nested_aggregate_pushdown_test, run_sql_tests, BasicSqlClient, TestFn};
 
 const METASTORE_PORT: u16 = 51336;
 const WORKER_PORTS: [u16; 2] = [51337, 51338];
@@ -75,6 +75,8 @@ impl MultiProcTest for ClusterSqlTest {
                     .iter()
                     .map(|p| format!("localhost:{}", p))
                     .collect();
+                c.nested_aggregate_pushdown_enabled =
+                    nested_aggregate_pushdown_test(&self.test_name);
                 c
             })
             .start_test(|services| async move {

@@ -185,5 +185,6 @@ pub fn plan_panic_worker() -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
         // NOT important for panic worker planning.)
         /* worker_partition_count */
         1,
+        /* single_index_scan */ false,
     )))
 }
