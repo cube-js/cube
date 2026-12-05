@@ -773,6 +773,13 @@ The **Pagination** section holds a single toggle, off unless you turn it on. Wit
 
 Totals are pinned to the bottom of the table rather than being part of the paged rows, so a totals row stays visible on every page.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-light.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+</Frame>
+
+A table with [grouped rows](#row-grouping), or a [pivot](#pivots) with a dimension in **Columns**, has a simpler pager in place of this footer. It shows a **Page Size** picker, the rows on the current page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, that count includes the group header rows.
+
 ## Conditional formatting
 
 The **Formatting** tab applies cell or row styling based on conditions you define. A **rule** picks the field to evaluate, and holds one or more **cases** — each pairing a condition with the styling to apply when it is met. Configure:
