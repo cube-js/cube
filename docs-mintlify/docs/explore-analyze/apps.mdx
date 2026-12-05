@@ -551,7 +551,8 @@ the published page, the header already shows the marker, so the app shows none.
 The workbook editor and [embeds](#apps-in-embedded-analytics) show no marker in
 the app either.
 
-The app templates put the marker next to the title. If the app shows no marker
+The app templates put the marker next to the title, or under the subtitle on
+the cover of a [slide deck](#present-a-slide-deck). If the app shows no marker
 in presentation mode or in a downloaded file, ask the agent to add the
 certification marker to the app's header.
 
@@ -608,10 +609,11 @@ import { useCapture } from 'app/_cube.js';
 ```
 
 To show the marker in a custom header, render the `CertifiedMarker` component
-from `app/components/CertifiedMarker.js`. It reads `useCertification()` from
-`app/_cube.js`, which returns the marker's label and tooltip in presentation
-mode and in files. It returns `null` elsewhere, in files for embed users, or when
-the workbook isn't certified.
+from `app/components/CertifiedMarker.js`. The component renders nothing outside
+presentation mode and files, in files for embed users, and when the workbook
+isn't certified. To draw your own marker, call `useCertification()` from
+`app/_cube.js`. The hook returns the marker's label and tooltip, or `null` in
+the same cases.
 
 ```js
 import { useCertification } from 'app/_cube.js';
