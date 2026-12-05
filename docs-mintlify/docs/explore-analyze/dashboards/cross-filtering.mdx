@@ -3,7 +3,7 @@ title: Cross-filtering
 description: Let viewers click a chart's data to filter the other charts on a published dashboard.
 ---
 
-With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter every other chart on the dashboard by it; bar, funnel, pie and donut charts [highlight](#highlighting) the selection instead. The chart they clicked isn't filtered: it dims the data outside the selection.
+With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter every other chart on the dashboard by it; bar, funnel, pie, donut and stacked area charts, point maps and tables with [inline bars](/docs/explore-analyze/charts/chart-types/table#inline-bars) on a measure [highlight](#highlighting) the selection instead, with a few exceptions. The chart they clicked isn't filtered: it dims the data outside the selection.
 
 <iframe
   width="100%"
@@ -56,7 +56,7 @@ Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and
   />
 </Frame>
 
-Every other chart that can take the filter re-runs its query with it. A bar, funnel, pie or donut chart [highlights](#highlighting) the filtered part of its data. Any other chart, such as a line, a table or a KPI, shows only the filtered numbers; a table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
+Every other chart that can take the filter re-runs its query with it. A bar, funnel, pie, donut or stacked area chart, a point map and a table with inline bars on a measure [highlight](#highlighting) the filtered part of their data, with a few exceptions. Any other chart, such as a line chart, a KPI, a region map, a point map with density, an area that is **Overlaid** or has no **Break down by**, or a table without inline bars on a measure, shows only the filtered numbers; a filtered table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
 
 On another value of the same chart, **Filter dashboard by this point** replaces the chart's selection with that value.
 
@@ -64,7 +64,11 @@ Bar, line, area, scatter, pie and composite charts, maps and tables can start a 
 
 ### Highlighting
 
-A bar, funnel, pie or donut chart that another chart's cross-filter reaches keeps all of its data, dimmed, and draws the filtered part over it at full strength, so you can see each category's share of the selection. Stacked, grouped and small-multiples bars highlight each segment. The tooltip of a bar or slice gives the filtered value next to the full one. Data labels and a donut's center total keep showing the full numbers. A bar chart's axes stay put when you set, change or reset the cross-filter.
+A bar, funnel, pie, donut or stacked area chart that another chart's cross-filter reaches keeps all of its data, dimmed, and draws the filtered part over it at full strength, so you can see each category's share of the selection. Stacked, grouped and small-multiples bars highlight each segment. An area chart highlights when it has a **Break down by** field and is **Stacked** or **Stacked to 100%**, and it fills each band's filtered part from the band's base. An **Overlaid** area, or one without **Break down by**, filters instead. On an area [stacked to 100%](/docs/explore-analyze/charts/chart-types/area#stacking), the dimmed bands still fill the chart to 100%, and each band's filtered part is drawn as its share of that band. The tooltip of a bar, slice or band gives the filtered value next to the full one. Data labels and a donut's center total keep showing the full numbers. A bar chart's axes stay put when you set, change or reset the cross-filter.
+
+A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all of its points, dimmed, and draws a solid circle inside each one. The circle takes up the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. On a map without **Size by**, a point with filtered data is drawn solid. Point sizes stay put, and a tooltip field that is a measure gives the filtered value next to the full one. A region map, and a point map with [density](/docs/explore-analyze/charts/chart-types/map#density) turned on, filter instead.
+
+A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
 
 <Frame>
   <img
