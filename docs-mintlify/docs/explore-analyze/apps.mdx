@@ -322,6 +322,9 @@ in a notification, each slide goes on its own page, without the slide number,
 dots, arrows, and **Full screen** button. A PNG shows all slides, one under
 another, in one image.
 
+A deck of a [certified workbook](#certified-workbooks) shows the **Certified**
+marker on its cover, under the subtitle.
+
 ## Preview and edit the code
 
 The app editor has two modes:
@@ -535,6 +538,18 @@ Apps use your account's [app theme][ref-app-theme] for colors and fonts, and the
 account's [default chart palette][ref-default-palette] for charts, so they match
 your brand without code changes. New apps also show the theme's logo.
 
+### Certified workbooks
+
+If an admin certified the app's workbook, the app shows a green shield and
+**Certified** next to its title in [presentation mode][ref-presentation], where
+the dashboard's header is hidden. Hover it to see "Certified by _name_ on
+_date_". On the published page, the header already shows the marker, so the app
+shows none. The workbook editor and [embeds](#apps-in-embedded-analytics) show
+no marker in the app either.
+
+The app templates put the marker next to the title. If your app has no marker,
+ask the agent to add the certification marker to the app's header.
+
 ## Download and schedule the app
 
 Download a published app as a PNG or PDF file from the **Download** button, the
@@ -566,6 +581,10 @@ for apps the same way as for dashboards. They run the reports of the published
 version, and their [notifications][ref-notifications] attach the whole app as a
 PNG or PDF file.
 
+In a file, the marker of a [certified workbook](#certified-workbooks) reads
+"Certified by _name_ on _date_" in full, because nobody can hover a file.
+Downloads by embed users and deliveries to them show no marker.
+
 The PDF depends on the app's layout:
 
 - A dashboard or a [story](#build-the-app-with-the-agent) is one tall page.
@@ -581,6 +600,16 @@ In a PDF, each element with the `data-app-page` attribute starts a new page.
 
 ```js
 import { useCapture } from 'app/_cube.js';
+```
+
+To show the marker in a custom header, render the `CertifiedMarker` component
+from `app/components/CertifiedMarker.js`. It reads `useCertification()` from
+`app/_cube.js`, which returns the marker's label and tooltip in presentation
+mode and in files, and `null` elsewhere or when the workbook isn't certified.
+
+```js
+import { useCertification } from 'app/_cube.js';
+import { CertifiedMarker } from 'app/components/CertifiedMarker.js';
 ```
 
 ## Governed data access
@@ -703,6 +732,7 @@ responsible for what its code does with the data.
 [ref-app-theme]: /admin/customization/app-theme#apps
 [ref-default-palette]: /admin/customization/chart-palettes#set-a-default-palette
 [ref-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
+[ref-presentation]: /docs/explore-analyze/dashboards#presentation
 [ref-scheduled-refreshes]: /docs/explore-analyze/dashboard-deliveries
 [ref-notifications]: /docs/explore-analyze/dashboard-deliveries#notifications
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
