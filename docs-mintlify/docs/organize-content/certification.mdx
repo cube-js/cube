@@ -5,10 +5,8 @@ description: Certify a workbook and its dashboard so that everyone can tell whic
 ---
 
 Admins can certify a workbook and its dashboard to show that the company trusts
-it. Everyone who sees a certified workbook in the workspace, in search or on
-Home also sees a **Certified** marker, and certified workbooks come first in
-search. Certification only labels the workbook: it doesn't change who can open
-or edit it.
+it. Certification only labels the workbook: it doesn't change who can open or
+edit it.
 
 {/* TODO: video — certifying a dashboard, the Certified marker, and publishing a change to it (GTM-304) */}
 
@@ -23,12 +21,23 @@ menu items below.
 
 1. Open the workbook's menu in either of these places:
    - On the **Workspace** page, the row's action menu.
-   - The **Workbook actions** menu, the down arrow after the title, in the
-     workbook editor or on the published dashboard (see [Renaming,
-     unpublishing and moving to the Trash][ref-workbook-menu]).
+   - The **Workbook actions** menu, the down arrow after the title, on the
+     workbook's tabs, in the dashboard builder or on the published dashboard
+     (see [Renaming, unpublishing and moving to the Trash][ref-workbook-menu]).
 2. Select **Certify**.
 
-{/* TODO: screenshot — the workspace row menu with Certify */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/certification/certify-row-menu-light.png"
+    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/certification/certify-row-menu-dark.png"
+    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+  />
+</Frame>
 
 A notification confirms with **Certified**. **Certify** is inactive until the
 workbook's dashboard is published, and hovering it says "Publish the dashboard
@@ -45,10 +54,22 @@ menus. A notification confirms with **Certification removed**.
 (**Ctrl+K** or **⌘K**) and in **Favorites** in the sidebar. Hover it to see who
 certified the workbook and when: "Certified by _name_ on _date_".
 
-{/* TODO: screenshot — the workspace list with the Certified marker and its tooltip */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/certification/workspace-marker-tooltip-light.png"
+    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 4, 2026"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/certification/workspace-marker-tooltip-dark.png"
+    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 4, 2026"
+  />
+</Frame>
 
-**A label in the header.** The workbook editor and the published dashboard
-show the shield and **Certified** after the workbook's name.
+**A label in the header.** The workbook's tabs, the dashboard builder and the
+published dashboard show the shield and **Certified** after the workbook's
+name.
 
 **A marker in apps.** An [app][ref-apps] shows the marker next to its title in
 presentation mode, where the dashboard's header is hidden. In downloads and
@@ -86,7 +107,18 @@ publishes nothing. Cube asks in all these places:
 - When you save a [drill-through][ref-drill-through] whose target is a
   certified dashboard, since saving republishes the target.
 
-{/* TODO: screenshot — the Publish and remove certification? dialog in the dashboard builder */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/certification/publish-remove-certification-dialog-light.png"
+    alt="Dashboard builder with the Publish and remove certification? dialog, which says who certified the dashboard and when, with Cancel and Publish buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/certification/publish-remove-certification-dialog-dark.png"
+    alt="Dashboard builder with the Publish and remove certification? dialog, which says who certified the dashboard and when, with Cancel and Publish buttons"
+  />
+</Frame>
 
 Unpublishing the dashboard removes its certification. Publishing the workbook
 again doesn't bring it back: an admin has to certify it again.
@@ -98,7 +130,7 @@ workbook** dialog says so: "This removes its certification."
 
 Only an admin can deprecate a certified workbook. For other users, **Deprecate…**
 is inactive on a certified workbook, and hovering it says "Only an admin can
-deprecate a certified item". A deprecated workbook can't be certified.
+deprecate a certified item".
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
