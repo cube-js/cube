@@ -10462,8 +10462,10 @@ components:
           description: >-
             Cross-filters the notification renders with: each is one chart's selection ("Filter
             dashboard by this"), as the dashboard's `xf_<sourceWidgetId>` link param holds it, and
-            every other chart renders filtered by it. The chart must be on the published dashboard,
-            with Cross-filtering on.
+            the charts it reaches render filtered by it: every other chart for a chart on the board,
+            only the charts in its tab and the tabs nested in it for a chart inside a tab. The chart
+            must be on the published dashboard, with Cross-filtering on; one from a chart alone in
+            its tab filters no chart and is dropped.
           oneOf:
             - items:
                 $ref: '#/components/schemas/DashboardCrossFilterInput'
@@ -15536,8 +15538,10 @@ components:
           description: >-
             Cross-filters the notification renders with: each is one chart's selection ("Filter
             dashboard by this"), as the dashboard's `xf_<sourceWidgetId>` link param holds it, and
-            every other chart renders filtered by it. The chart must be on the published dashboard,
-            with Cross-filtering on.
+            the charts it reaches render filtered by it: every other chart for a chart on the board,
+            only the charts in its tab and the tabs nested in it for a chart inside a tab. The chart
+            must be on the published dashboard, with Cross-filtering on; one from a chart alone in
+            its tab filters no chart and is dropped.
           oneOf:
             - items:
                 $ref: '#/components/schemas/DashboardCrossFilter'
@@ -19685,8 +19689,11 @@ components:
           description: >-
             Cross-filters the notification renders with: each is one chart's selection ("Filter
             dashboard by this"), as the dashboard's `xf_<sourceWidgetId>` link param holds it, and
-            every other chart renders filtered by it. The chart must be on the published dashboard,
-            with Cross-filtering on. Replaces the stored set when provided; [] clears it.
+            the charts it reaches render filtered by it: every other chart for a chart on the board,
+            only the charts in its tab and the tabs nested in it for a chart inside a tab. The chart
+            must be on the published dashboard, with Cross-filtering on; one from a chart alone in
+            its tab filters no chart and is dropped. Replaces the stored set when provided; []
+            clears it.
           oneOf:
             - items:
                 $ref: '#/components/schemas/DashboardCrossFilterInput'

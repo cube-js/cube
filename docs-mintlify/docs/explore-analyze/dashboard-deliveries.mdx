@@ -318,17 +318,21 @@ cross-filtered, or choose **Create alert** in a chart's menu there, and the
 **Control values** card is shown from the start. It lists a row for each field
 of each cross-filter, after the rows of the placed and added controls. A row is
 titled with the field, and a line under the title names the chart the
-cross-filter comes from, for example `Cross-filter from "Orders by status"`. A
-point that holds two fields, such as a category and a color, gives two rows,
-each naming the same chart.
+cross-filter comes from, for example `Cross-filter from "Orders by status"`.
+For a chart in a tab, the line also names the tab, as
+`Cross-filter from "Orders by status" (Overview)`. A point that holds two
+fields, such as a category and a color, gives two rows, each naming the same
+chart.
 
 A cross-filter row's dropdown offers only **Use default** and **Set to**, and a
 new schedule's row starts on **Set to** with the selection made on the page.
 **Set to** makes the schedule apply the cross-filter as the page does, without
-the page: every chart except the one it comes from is filtered by it in the
-attachment, the [AI summary](#ai-summary), the dashboard link in the message,
-and an alert's check. **Use default** leaves it out. Of a cross-filter with two
-fields, the schedule keeps only the fields on **Set to**.
+the page: the charts it [reaches][ref-cross-filter-tabs] are filtered by it in
+the attachment, the [AI summary](#ai-summary), the dashboard link in the
+message, and an alert's check. Those are every chart except the one it comes
+from, or, for a chart in a tab, the other charts in that tab. **Use default**
+leaves it out. Of a cross-filter with two fields, the schedule keeps only the
+fields on **Set to**.
 
 On **Set to**, the row shows a filter editor holding the selection, with only
 the operators a cross-filter can hold: **equals**, and on a date a range. A
@@ -354,11 +358,13 @@ save.
 
 A schedule applies a cross-filter only while the dashboard's published version
 allows it. Once an editor publishes a version without the chart it comes from,
-or with **Cross-filtering** off, the next run goes without it, and the
-schedule's summary line leaves it out. In the dialog its rows are read-only,
-with the reason under them, for example "The chart this cross-filter comes from
-is no longer on the dashboard. The refresh runs without it, and saving removes
-it."
+with that chart alone in its tab, or with **Cross-filtering** off, the next run
+goes without it, and the schedule's summary line leaves it out. In the dialog
+its rows are read-only, with the reason under them, for example "The chart this
+cross-filter comes from is no longer on the dashboard. The refresh runs without
+it, and saving removes it." or "The chart this cross-filter comes from is alone
+in its tab, so it filters no chart. The refresh runs without it, and saving
+removes it."
 
 </Info>
 
@@ -366,7 +372,8 @@ The [Platform API][ref-api-update] sets a schedule's cross-filters through a
 notification's `crossFilters` field: one entry per chart, with the chart's
 widget ID, its view, and the selected values of each field. A write naming a
 chart that isn't on the published dashboard, or a dashboard with
-**Cross-filtering** off, is refused.
+**Cross-filtering** off, is refused. A cross-filter from a chart alone in its
+tab is not refused but dropped: the schedule is saved without it.
 
 ### How: every time or on a condition {#alert-condition}
 
@@ -624,12 +631,14 @@ in the order listed here:
   example "Control values: Status is completed · Region cleared · Date grain:
   Month · Break down by: Status". Each control is named by its title, or by its
   type when it has none, and an [added](#added-controls) filter without a title
-  by its field. A [cross-filter](#cross-filters) is named by its field too, with
-  a clicked month worded as its month, for example "Created at is Jun 2016", and
-  a brushed range by its days, for example "Created at between 2016-04-01 –
-  2016-05-31". A line too long for the card or the column is cut with "…", and
-  hovering it shows the whole line. Viewers with view-only permission see it
-  too, so they know which slice they subscribe to. While the dashboard's
+  by its field. A [cross-filter](#cross-filters) is named by its field too,
+  with a clicked month worded as its month, for example "Created at is Jun
+  2016", and a brushed range by its days, for example "Created at between
+  2016-04-01 – 2016-05-31"; one from a chart in a tab is followed by the tab,
+  for example "Status is completed (Overview)". A line too long for the card
+  or the column is cut with "…", and hovering it shows the whole line. Viewers
+  with view-only permission see it too, so they know which slice they
+  subscribe to. While the dashboard's
   controls and the deployment's data model load, a placeholder stands in for the
   line. If the data model can't load, for example on a stopped deployment or one
   still starting after a few seconds, a member the line names (the one a field
@@ -918,6 +927,7 @@ an alert skips the check and runs every step.
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
 [ref-following-alert]: /docs/explore-analyze/alerts#following-an-alert-in-the-sidebar

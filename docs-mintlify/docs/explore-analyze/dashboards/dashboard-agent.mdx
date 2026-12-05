@@ -205,7 +205,10 @@ How it works and what to expect:
   chart's [cross-filter][ref-cross-filtering], or remove every cross-filter,
   only on a dashboard with cross-filtering on; otherwise it tells you it's off.
   Removing one chart's cross-filter leaves the other charts' cross-filters and
-  the controls as they are.
+  the controls as they are. A cross-filter it sets from a chart in a
+  [tab][ref-cross-filter-tabs] filters only that tab's charts, as one you set by
+  hand does, and the agent tells you which tab's charts changed. From a chart
+  alone in its tab it sets none, since that chart has no other chart to filter.
 - **Changes apply to your session only.** They're applied the same way as
   changing a control by hand: reflected in the dashboard's URL — so you can
   share or bookmark the filtered view — but **not** saved to the dashboard. They
@@ -392,5 +395,6 @@ read-only.
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/controls#allowed-granularities
 [ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/controls#granularities-no-longer-defined
