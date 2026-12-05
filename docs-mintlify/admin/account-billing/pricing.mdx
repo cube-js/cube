@@ -9,6 +9,8 @@ using [Cube Consumption Units](#cube-consumption-unit) in 5 minute intervals.
 Each [product tier](#product-tiers) has different features and functionality
 that you should review as you think about what is right for your business.
 
+_Last updated: December 1, 2026._
+
 ## Cube Consumption Unit
 
 _Cube Consumption Unit_ (CCU) is a way to measure resource consumption
@@ -32,7 +34,9 @@ card, and start using Cube Cloud right away. [Starter](#starter) and [Premium](#
 product tiers are available on the on-demand payment plan.
 * _Commit payment plan_ allows you to have a contract with a CCU amount specified
 in that contract. [Premium](#premium) and [Enterprise](#enterprise) product tiers are available on the
-commit payment plan. [Contact us][link-contact-us] to learn more.
+commit payment plan. [Contact us][link-contact-us] to learn more. See
+[Enterprise subscriptions](#enterprise-subscriptions) for how an order form's fees
+cover your usage.
 
 ## Product tiers
 
@@ -83,6 +87,42 @@ control][ref-cloud-acl]. Cube Cloud provides a 99.99% uptime SLA for this produc
 You can review its [pricing][cube-pricing], [support
 terms][ref-enterprise-tier-support], and [limits][ref-cloud-limits].
 
+## Enterprise subscriptions
+
+An Enterprise subscription is set out in an order form. The order form pays for
+your usage in two parts: a _platform fee_ and _committed consumption_.
+
+**The platform fee includes a listed set of resources.** The order form lists each
+included resource with its quantity, for example, 1 Dedicated deployment or 2
+Shared deployments. A quantity of 1 covers one instance of the resource running
+all the time. Included resources don't consume CCUs. Each Dedicated deployment
+also includes 2 [Cube API instances][ref-api-instance-scaling].
+Shared deployments are included as an allowance of hours (see
+[Shared deployment hours](#shared-deployment-hours)).
+
+**The platform fee includes seats.** The order form lists the seats it includes.
+Seats don't consume CCUs. Seats added beyond the included ones are charged at the
+per-seat prices in the order form.
+
+**The platform fee can include an AI token allowance.** The allowance is prepaid
+and drawn down by AI requests served by Cube-hosted models, at the
+[price of AI tokens](#ai-tokens). Requests served by your [own model][ref-byom]
+don't draw it down. AI usage doesn't consume CCUs. You can buy more of the
+allowance as [token packages][ref-ai-token-packages].
+
+**Committed consumption is prepaid CCUs.** You buy them at the price per CCU in
+the order form. All other usage is measured in CCUs at the rates under
+[Resources](#resources) and draws down the commit. This includes additional
+deployments, Cube API instances beyond the 2 included with each Dedicated
+deployment, and any Cube Store workers, Query History, Monitoring Integrations,
+Audit Log, or single-tenant infrastructure that the order form doesn't list.
+
+**The order form sets out the rest.** It states how usage beyond the commit is
+billed, and what happens to unused CCUs at the end of the subscription term.
+
+You can track your usage and the remaining balance under **Billing → Cost and
+usage**, and set [Budgets](#cost-controls) to get notified as usage grows.
+
 ## Resources
 
 The following resource types incur CCU consumption and apply to _individual resources_
@@ -126,6 +166,22 @@ You can upgrade to a chosen tier in the
 **Settings** of your deployment.
 Upgrading to the Performance M tier is only available on the [Enterprise][cube-pricing] product tier.
 
+### Shared deployment hours
+
+A [Shared deployment][ref-development-instance] consumes CCUs only while it runs.
+It auto-suspends after 30 minutes without API requests, and it resumes on the next
+request. While it is suspended, it doesn't consume CCUs.
+
+On an [Enterprise subscription](#enterprise-subscriptions), the order form lists
+Shared deployments as a quantity. Each one is an allowance of 720 hours a month,
+shared by all Shared deployments of that tier in your account. For example,
+2 Shared deployments cover 1,440 hours a month: 2 deployments that run all the
+time, or more deployments that are suspended part of the time.
+
+* Hours beyond the allowance consume CCUs and draw down the commit.
+* Unused hours don't carry over to the next month.
+* The allowance for the first month of the subscription is prorated.
+
 ### Cube Store Worker tiers
 
 [Cube Store workers][ref-cube-store-architecture] are involved in building
@@ -142,6 +198,12 @@ pre-aggregations and executing queries against them under the following tiers:
 
 You can upgrade to a chosen tier in the
 **Settings** of your deployment.
+
+A deployment that uses pre-aggregations runs at least 2 Cube Store workers. You
+can [set a higher number][ref-cube-store-sizing] in the **Settings** of your
+deployment. Idle workers hibernate after 10 minutes of inactivity and don't
+consume CCUs while they hibernate. They resume when a query should be accelerated
+by a pre-aggregation, or when a scheduled refresh runs.
 
 ### Query History tiers
 
@@ -193,6 +255,22 @@ when using AI features.
 You can control the cost by setting the token limit on the **Billing** page of
 your Cube Cloud account. When the limit is [reached](#token-limit-exceeded), you can
 increase it to continue using AI features.
+
+## Cost controls
+
+Use these settings to keep your consumption within the amount you expect:
+
+* **[Budgets][ref-cloud-budgets]** notify you when your account's usage exceeds a
+threshold that you set. They don't stop or limit usage.
+* **The maximum number of Cube API instances** caps how far a Dedicated deployment
+[auto-scales][ref-api-instance-scaling]. Instances beyond the 2 included with
+each Dedicated deployment consume CCUs, so the maximum also caps their
+consumption. Set the minimum and the maximum in **Settings → Configuration** of
+your deployment.
+* **The number of Cube Store workers** is set in **Settings → Configuration** of
+your deployment. See [Cube Store Worker tiers](#cube-store-worker-tiers).
+* **The AI token limit** caps AI spend on [on-demand](#payment-plans) plans. See
+[AI tokens](#ai-tokens).
 
 ## Payment terms
 
@@ -268,3 +346,7 @@ for the AI token consumption at the **Billing** page of their Cube Cloud account
 [ref-customer-managed-keys]: /admin/deployment/encryption-keys
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export
+[ref-byom]: /admin/ai/bring-your-own-model
+[ref-ai-token-packages]: /admin/account-billing/ai-tokens#token-packages
+[ref-cube-store-sizing]: /admin/deployment/scalability#sizing-cube-store-workers
+[ref-api-instance-scaling]: /admin/deployment/scalability#auto-scaling-of-api-instances
