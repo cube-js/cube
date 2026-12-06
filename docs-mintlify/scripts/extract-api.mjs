@@ -284,6 +284,13 @@ const EXCLUDE_OPERATIONS = new Set([
 // loosely) is the real safety net if this ever stops matching.
 const SUPER_ADMIN_ONLY_MARKER = 'Cube super admin only';
 
+// Preview APIs: cubejs-enterprise's @PreviewApi() decorator marks every operation of
+// a preview controller with this OpenAPI extension. The operations stay in the public
+// spec (clients are typed from it) but must not be published until they ship. They
+// are dropped before anything else is derived, so their paths, tags, nav groups,
+// intro rows and schemas no other operation references disappear with them.
+const PREVIEW_MARKER = 'x-cube-preview';
+
 // Explicit display names for tags whose auto-cleaned form would be unclear or
 // collide. Everything else is cleaned by cleanTag() below.
 const TAG_MAP = {
@@ -522,6 +529,7 @@ const paths = {};
 const operationIds = new Map();
 const matchedExcludes = new Set();
 let autoExcludedCount = 0;
+let previewExcludedCount = 0;
 for (const [key, val] of Object.entries(src.paths)) {
   if (!INCLUDE_PREFIXES.some((prefix) => key.startsWith(prefix))) continue;
   let newKey = key.length > 1 ? key.replace(/\/$/, '') : key; // drop trailing slash
@@ -541,6 +549,13 @@ for (const [key, val] of Object.entries(src.paths)) {
       delete val[m];
       continue;
     }
+    // Drop preview operations — see PREVIEW_MARKER above.
+    if (val[m][PREVIEW_MARKER] === true) {
+      previewExcludedCount++;
+      delete val[m];
+      continue;
+    }
+    delete val[m][PREVIEW_MARKER];
     kept++;
     if (Array.isArray(val[m].tags)) {
       val[m].tags = val[m].tags.map(cleanTag);
@@ -919,6 +934,9 @@ writeOrCheck(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length, '| tags:', orderedTags.length);
 if (autoExcludedCount) {
   console.log(`(${autoExcludedCount} Cube-staff-only operation(s) auto-excluded via SUPER_ADMIN_ONLY_MARKER)`);
+}
+if (previewExcludedCount) {
+  console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
 // The tag's representative page for the intro table: its first operation, unless
