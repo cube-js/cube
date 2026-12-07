@@ -1445,10 +1445,6 @@ impl ClusterImpl {
                 .max_partition_split_threshold()
                 .saturating_mul(2)
                 .saturating_mul(merge_threads as u64);
-            // Smaller after a range of this table timed out, so its retry can finish.
-            let divisor = self.bulk_imports.range_divisor(table_id);
-            let max_files = (max_files / divisor as usize).max(1);
-            let max_rows = (max_rows / divisor).max(1);
             let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
             for range in runs
                 .iter()
