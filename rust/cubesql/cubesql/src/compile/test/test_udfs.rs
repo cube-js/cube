@@ -1718,6 +1718,8 @@ async fn test_math_and_position_udfs() -> Result<(), CubeError> {
                 ATAN2(1, 1) AS atan2,
                 COT(1) AS cot,
                 WIDTH_BUCKET(5.35, 0.024, 10.06, 5) AS bucket,
+                WIDTH_BUCKET(0.5e308, -1.7e308, 1.7e308, 10) AS bucket_wide,
+                ATAN2(1, NULL) AS atan2_null,
                 POSITION('om' IN 'Thomas') AS position
             "
             .to_string(),
@@ -1783,8 +1785,20 @@ async fn test_math_udf_errors() -> Result<(), CubeError> {
             "operand, lower bound, and upper bound cannot be NaN",
         ),
         (
+            "SELECT WIDTH_BUCKET(x, 0, 1, 2147483647) FROM (SELECT 2.0 AS x) t",
+            "integer out of range",
+        ),
+        (
+            "SELECT WIDTH_BUCKET(x, 0, 10, 3000000000) FROM (SELECT 1.0 AS x) t",
+            "integer out of range",
+        ),
+        (
             "SELECT DEGREES(x) FROM (SELECT 1e308 AS x) t",
             "value out of range: overflow",
+        ),
+        (
+            "SELECT RADIANS(x) FROM (SELECT 1e-322 AS x) t",
+            "value out of range: underflow",
         ),
         (
             "SELECT COT(x) FROM (SELECT CAST('Infinity' AS DOUBLE PRECISION) AS x) t",

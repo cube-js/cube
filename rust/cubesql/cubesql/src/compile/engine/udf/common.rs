@@ -3823,9 +3823,7 @@ pub fn create_width_bucket_udf() -> ScalarUDF {
 
     let return_type: ReturnTypeFunction = Arc::new(move |_| Ok(Arc::new(DataType::Int32)));
 
-    // In Postgres the bucket count is int4, but integer literals are parsed as Int64 here,
-    // and Int64 is never coerced down to Int32. Accept both so that a plain literal count
-    // like "width_bucket(x, 0, 100, 10)" plans.
+    // Postgres types the count as int4, but literal counts are Int64 here and never coerce to Int32
     // TODO: "width_bucket" also has a two-arg variant with anyarray args
     ScalarUDF::new(
         "width_bucket",
