@@ -148,11 +148,10 @@ format:
 ```
 
 Because of this transformation, not all functions and expressions are supported
-in query fragments performing `SELECT` from cube tables. Please refer to the
-[SQL API reference][ref-ref-sql-api] to see whether a specific expression or function
-is supported and whether it can be used in [selection][link-selection-projection]
-(e.g., `WHERE`) or [projection][link-selection-projection] (e.g., `SELECT`) parts
-of SQL queries.
+in query fragments performing `SELECT` from cube tables. See [where functions
+work][ref-sql-api-functions] to check whether a function works in the `SELECT`
+list, in the `WHERE` clause, or only in an outer query, with and without
+pushdown.
 
 Expressions over dimensions, such as a `CASE` expression used as a grouping key,
 can't be translated into a [regular query][ref-regular-queries] or
@@ -230,7 +229,8 @@ all target database capabilities for data processing.
 During the rewrite process, Cube validates that the target database would support transpired SQL queries.
 If direct conversion is not possible, different SQL transformation rewrite rules can be applied to achieve successful translation.
 Please refer to the [SQL API reference][ref-ref-sql-api] for the list of supported SQL functions and clauses.
-Support varies based on the target database.
+Support varies based on the target database: see [pushdown by data
+source][ref-sql-api-pushdown-by-data-source].
 
 Query pushdown also covers set operations. If all queries in a `UNION` or
 `UNION ALL` read cubes of the same data source, the whole union runs in that
@@ -485,6 +485,7 @@ If a query of yours has that shape, you can:
 [ref-env-non-streaming-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
 [ref-ref-sql-api]: /reference/core-data-apis/sql-api/reference
 [ref-sql-api-union]: /reference/core-data-apis/sql-api/reference#union
+[ref-sql-api-functions]: /reference/core-data-apis/sql-api/reference#where-functions-work
+[ref-sql-api-pushdown-by-data-source]: /reference/core-data-apis/sql-api/reference#pushdown-by-data-source
 [ref-env-var-push-down]: /reference/configuration/environment-variables#cubesql_sql_push_down
 [link-postgres-boolean]: https://www.postgresql.org/docs/current/datatype-boolean.html
-[link-selection-projection]: https://stackoverflow.com/a/1031101
