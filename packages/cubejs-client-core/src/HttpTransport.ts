@@ -66,6 +66,8 @@ export interface ITransport<R> {
   authorization: TransportOptions['authorization'];
 }
 
+const isTimeoutReason = (reason: any): boolean => reason === 'TimeoutError' || reason?.name === 'TimeoutError';
+
 /**
  * Default transport implementation.
  */
@@ -164,16 +166,12 @@ export class HttpTransport implements ITransport<Response> {
         } catch (e: any) {
           let errorMessage = 'network Error';
 
-          if (e.name === 'AbortError' || e.name === 'TimeoutError') {
-            if (
-              e.name === 'TimeoutError' ||
-              actualSignal?.reason === 'TimeoutError' ||
-              actualSignal?.reason?.name === 'TimeoutError'
-            ) {
-              errorMessage = 'timeout';
-            } else {
-              errorMessage = 'aborted';
-            }
+          // fetch rejects with the signal's abort reason, whatever it is, so an aborted
+          // signal decides the outcome. A retry on it would fail at once.
+          if (isTimeoutReason(e) || isTimeoutReason(actualSignal?.reason)) {
+            errorMessage = 'timeout';
+          } else if (actualSignal?.aborted || e?.name === 'AbortError') {
+            errorMessage = 'aborted';
           }
 
           const result: ErrorResponse = { error: errorMessage };
