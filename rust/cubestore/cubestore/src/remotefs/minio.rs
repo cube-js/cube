@@ -94,7 +94,7 @@ impl MINIORemoteFs {
             bucket: arc_swap::ArcSwap::new(Arc::new(bucket)),
             sub_path,
             delete_mut: Mutex::new(()),
-            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", true),
+            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", false),
         });
         spawn_creds_refresh_loop(access_key, secret_key, bucket_name, region, &fs);
 
