@@ -404,3 +404,175 @@ describe('CompilerApi member level access to a cube excluded member next to its 
     expect(denied).toBe(false);
   });
 });
+
+const middleStepModel = `
+cubes:
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: customers
+        sql: "{CUBE.customer_id} = {customers.id}"
+        relationship: many_to_one
+      - name: products
+        sql: "{CUBE}.product_id = {products}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: customer_id
+        sql: customer_id
+        type: number
+      - name: number
+        sql: number
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - number
+            - customer_id
+
+  - name: customers
+    sql_table: customers
+    joins:
+      - name: regions
+        sql: "{CUBE.region_id} = {regions.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region_id
+        sql: region_id
+        type: number
+      - name: status
+        sql: status
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - status
+        row_level:
+          filters:
+            - member: status
+              operator: equals
+              values: ["active"]
+
+  - name: regions
+    sql_table: regions
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - city
+            - id
+
+  - name: products
+    sql_table: products
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: title
+        sql: title
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - title
+
+views:
+  - name: orders_by_region
+    cubes:
+      - join_path: orders
+        includes:
+          - number
+      - join_path: orders.customers.regions
+        includes:
+          - city
+
+  - name: products_view
+    cubes:
+      - join_path: products
+        includes:
+          - title
+`;
+
+describe('CompilerApi member level access to a cube that is only a middle step of a view join path', () => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: middleStepModel }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  const viewMembers = ['orders_by_region.number', 'orders_by_region.city'];
+  const customersRowFilter = '"member":"customers.status","operator":"equals","values":["active"]';
+
+  test('grants a view whose join path crosses a cube with hidden join keys, with the row filter of that cube', async () => {
+    const { query, denied } = await applyRls({ dimensions: viewMembers });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+  });
+
+  test('grants the view next to a granted member of a cube outside its join path', async () => {
+    const { query, denied } = await applyRls({ dimensions: [...viewMembers, 'products.title'] });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+  });
+
+  test('denies the view next to a member of the middle cube read directly', async () => {
+    const { denied } = await applyRls({ dimensions: [...viewMembers, 'customers.status'] });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a member of the middle cube read directly after the view was queried on its own', async () => {
+    const viewOnly = await applyRls({ dimensions: viewMembers });
+    expect(viewOnly.denied).toBe(false);
+
+    const mixed = await applyRls({ dimensions: [...viewMembers, 'customers.status'] });
+    expect(mixed.denied).toBe(true);
+  });
+
+  test('requires a grant on the join keys of the middle cube without the view', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders.number', 'regions.city'] });
+    expect(denied).toBe(true);
+  });
+
+  test('requires a grant on the join keys of the middle cube next to a view that does not cross it', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['products_view.title', 'orders.number', 'regions.city'],
+    });
+    expect(denied).toBe(true);
+  });
+});
