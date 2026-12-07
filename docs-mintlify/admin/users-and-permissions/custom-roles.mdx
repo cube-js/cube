@@ -150,7 +150,7 @@ Global permissions are org-wide. Check any number of them on the **Global permis
 | AI                                   | Send email to yourself              | Have the agent send email to the address on your Cube account only. |
 | AI                                   | Send email to workspace members     | Have the agent send email to yourself, to other active members of the workspace, and to user groups. |
 
-The email permissions decide who the agent can email, in chats and in [scheduled runs][ref-scheduled-tasks-agent], and who you can email with `POST /api/v1/email` in the [Platform API][ref-platform-api]. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
+The email permissions decide who the agent can email, in chats and in [scheduled runs][ref-scheduled-tasks-agent], and who you can email with [`POST /api/v1/email`][ref-email-api] in the Platform API. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
 
 **Send email to workspace members** also reaches [user groups][ref-user-groups], named by name. Each active member of a group gets their own copy, and a person named twice or in several groups gets one copy. An unknown or ambiguous group name, or an address that isn't an active workspace member, fails the request, and nothing is sent.
 
@@ -264,7 +264,7 @@ A custom role saved before the automation actions existed holds none of them, so
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
 [ref-scheduled-tasks-agent]: /docs/explore-analyze/scheduled-tasks#what-the-agent-can-do-in-a-scheduled-run
-[ref-platform-api]: /api-reference/introduction#platform-api
+[ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 
 ## Walkthroughs

@@ -1021,6 +1021,13 @@
                 ]
               },
               {
+                "group": "Email",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /api/v1/email"
+                ]
+              },
+              {
                 "group": "Scheduled Tasks",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
