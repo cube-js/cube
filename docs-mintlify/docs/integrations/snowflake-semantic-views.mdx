@@ -35,7 +35,7 @@ From the IDE, users can pull semantic views from Snowflake and turn them into cu
 
 1. In the IDE, enter dev mode, then open **Integrations** → **Snowflake semantic views** → **Pull**
 2. Enter the Snowflake **Schema** that contains the semantic views
-3. In **Views**, list the semantic views to pull, separated by commas, where `*` matches any characters. Leave it empty to pull every semantic view in the schema
+3. In **Views**, list the semantic views to pull, separated by commas, where `*` matches any characters. Leave it empty to pull every semantic view in the schema. Cube then skips any semantic view it can't describe or convert into cubes, and pulls the rest
 4. Optionally, change the **Path** for the generated files and the **Name prefix** and **Title prefix** of the generated cubes and views. If the deployment has more than one Snowflake data source, pick one under **Data source**
 5. Click **Start pull**. Cube generates the corresponding cube and view definitions and adds the files to your branch
 
@@ -177,7 +177,7 @@ Each start request returns HTTP `202` with a `syncJobId` and `workflowId`. Use t
 
 Every push and pull is recorded as a run, including runs started from the IDE. The status endpoint returns it as `run` (`null` for runs started before run history was available), and the list endpoints return the deployment's runs newest first as `items` with `pageInfo`. Page through them with the `first` (default `25`, maximum `100`) and `after` query parameters, passing the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
 
-- `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
+- `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe or convert. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
 - `trigger`: `manual` for a run started in the IDE, `api` otherwise; `client`: `ide`, `api`, or `cli` for the Cube CLI.
 - `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt`, and `durationMs`.
 - `views`: each view's `viewName` and `outcome` (`pushed`, `pulled`, or `skipped`). Pushed views include `ddlSha256`, a hash of the DDL that ran, so you can tell whether a view changed between runs.
@@ -186,13 +186,16 @@ Every push and pull is recorded as a run, including runs started from the IDE. T
 | Error code | Meaning |
 | --- | --- |
 | `TIMEOUT` | The run ran out of time. Retry it, or sync fewer views at once. |
-| `UNSUPPORTED_MODEL` | A selected view uses something a Snowflake semantic view cannot express. See [Limitations](#limitations). |
+| `UNSUPPORTED_MODEL` | In a push, a selected view uses something a Snowflake semantic view cannot express. See [Limitations](#limitations). In a pull, Cube cannot convert a semantic view into cubes: one the pull names, or every semantic view in the schema. |
 | `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema. |
 | `VIEW_NOT_MATCHED` | A requested view name matched no semantic view in the schema. |
 | `DESCRIBE_FAILED` | Snowflake could not describe a semantic view the pull selected. |
+| `VIEW_NAME_COLLISION` | A pull would write two semantic views to the same file: their names differ only in case or in characters other than letters, digits, and underscores. Rename one of them in Snowflake, or leave one out of the pull. |
 | `NOT_FOUND_OR_UNAUTHORIZED` | The schema does not exist, or the data source's Snowflake role cannot use it. |
 | `INSUFFICIENT_PRIVILEGES` | The Snowflake role lacks a privilege the run needs. See [Prerequisites](#prerequisites). |
 | `AUTH_FAILED` | Snowflake rejected the data source's credentials. |
+| `NO_CURRENT_DATABASE` | Snowflake ran the run's statement in a session with no current database. Set a database on the data source with [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name). |
+| `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statement in a session with no active warehouse. Set a warehouse on the data source with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse), and check that its role can use it. |
 | `UNKNOWN` | Any other failure; `message` has the details. |
 
 To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
