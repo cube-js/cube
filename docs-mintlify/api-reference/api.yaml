@@ -5688,10 +5688,11 @@ paths:
       x-mint:
         content: >-
           Sends a plain-text email from Cube, a separate copy to each person. Omit recipients and
-          groups to email yourself. Who you can send to depends on your [email
-          permissions](/admin/users-and-permissions/custom-roles#global-permissions); admins can
-          email any active workspace member. The email tool must be enabled for the workspace: while
-          it is off, nobody can send email, admins included. OAuth requires the `email.send` scope.
+          groups to email yourself. Admins can email any active workspace member, and the other
+          built-in roles can email only themselves. Custom roles set who you can send to with the
+          [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The
+          email tool must be enabled for the workspace: while it is off, nobody can send email,
+          admins included. OAuth requires the `email.send` scope.
   /api/v1/embed-tenants:
     get:
       operationId: listEmbedTenants

@@ -536,7 +536,7 @@ const DROPPED_PARAMS = [
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
     ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
-      'Who you can send to depends on your [email permissions](/admin/users-and-permissions/custom-roles#global-permissions); admins can email any active workspace member. The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
+      'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
     const op = src.paths[p]?.[m];
