@@ -2378,6 +2378,7 @@ mod tests {
                 TableValue::String("NULL".to_string()),
                 TableValue::String("NULL".to_string()),
                 TableValue::String("NULL".to_string()),
+                TableValue::String("false".to_string()),
             ]));
         }
 
@@ -2499,6 +2500,7 @@ mod tests {
                 TableValue::String("NULL".to_string()),
                 TableValue::String("NULL".to_string()),
                 TableValue::String("NULL".to_string()),
+                TableValue::String("false".to_string()),
             ]));
         }
 
@@ -7509,6 +7511,10 @@ LIMIT 10000"#,
                             // a compaction that split the child again would leave several.
                             let mut compacted_into = HashMap::<u64, usize>::new();
                             for (partition, chunks) in partitions {
+                                if !partition.get_row().is_active() {
+                                    assert!(chunks.is_empty(), "{:?} is not drained", partition);
+                                    continue;
+                                }
                                 assert!(chunks.len() <= 1, "{:?} is not compacted", partition);
                                 assert!(partition.get_row().main_table_row_count() <= 100);
                                 rows += partition.get_row().main_table_row_count()

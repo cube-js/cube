@@ -5785,7 +5785,7 @@ mod tests {
 
     #[test]
     fn test_structures_size() {
-        assert_eq!(std::mem::size_of::<MetaStoreEvent>(), 640);
+        assert_eq!(std::mem::size_of::<MetaStoreEvent>(), 656);
     }
 
     #[tokio::test]
