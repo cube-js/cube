@@ -132,6 +132,11 @@
   },
   "skip": [
     "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
+    "---------------------------------------",
     "SKIPPED FOR MS SQL (total not supported)",
     "---------------------------------------",
     "querying Customers: dimensions + total",
@@ -231,6 +236,11 @@
     "filtering ECommerce: gte a number in exponent notation"
   ],
   "tesseractSkip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "---------------------------------------",
     "SKIPPED FOR MS SQL (total not supported)",
     "---------------------------------------",

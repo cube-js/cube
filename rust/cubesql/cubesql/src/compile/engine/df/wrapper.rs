@@ -4319,7 +4319,12 @@ impl WrappedSelectNode {
         Ok((
             sql_generator
                 .get_sql_templates()
-                .scalar_function(fun.to_string(), sql_args, date_part, None)
+                .scalar_function(
+                    SqlTemplates::scalar_function_name(&fun),
+                    sql_args,
+                    date_part,
+                    None,
+                )
                 .map_err(|e| {
                     DataFusionError::Internal(format!(
                         "Can't generate SQL for scalar function: {}",

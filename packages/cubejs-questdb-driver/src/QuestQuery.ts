@@ -327,6 +327,8 @@ export class QuestQuery extends BaseQuery {
       '{% elif limit is not none %}\nLIMIT {{ limit }}{% endif %}';
 
     delete templates.functions.WIDTH_BUCKET;
+    // QuestDB has no LOG10; LOG is the base 10 logarithm
+    templates.functions.DLOG10 = 'LOG({{ args_concat }})';
 
     return templates;
   }

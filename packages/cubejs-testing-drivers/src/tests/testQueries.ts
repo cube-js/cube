@@ -3211,6 +3211,39 @@ from
       expect(res.rows.map(row => Number(row.categories))).toEqual([3]);
     });
 
+    executePg('SQL API: LOG10 push down', async (connection) => {
+      const res = await connection.query(`
+        SELECT LOG10("quantity") AS "log", MEASURE("count") AS "count"
+        FROM "ECommerce"
+        WHERE LOG10("quantity") > 0.9
+        GROUP BY 1
+        ORDER BY 1
+      `);
+      // Quantities 8, 9 and 11, one order each
+      expect(res.rows.map(row => Number(row.count))).toEqual([1, 1, 1]);
+      [Math.log10(8), Math.log10(9), Math.log10(11)].forEach((expected, i) => {
+        expect(Number(res.rows[i].log)).toBeCloseTo(expected, 6);
+      });
+    });
+
+    executePg('SQL API: COVAR_POP and COVAR_SAMP push down', async (connection) => {
+      const res = await connection.query(`
+        SELECT "city",
+          COVAR_POP("quantity", "quantity") AS "pop",
+          COVAR_SAMP("quantity", "quantity") AS "samp"
+        FROM "ECommerce"
+        WHERE "city" IN ('Columbus', 'New York City')
+        GROUP BY 1
+        ORDER BY 1
+      `);
+      expect(res.rows.map(row => row.city)).toEqual(['Columbus', 'New York City']);
+      // The covariance of a column with itself is its variance
+      expect(Number(res.rows[0].pop)).toBeCloseTo(7.909722, 5);
+      expect(Number(res.rows[0].samp)).toBeCloseTo(8.628788, 5);
+      expect(Number(res.rows[1].pop)).toBeCloseTo(5.84, 5);
+      expect(Number(res.rows[1].samp)).toBeCloseTo(7.3, 5);
+    });
+
     executePg('SQL API: Timeshift measure from cube', async (connection) => {
       const res = await connection.query(`
         SELECT

@@ -4496,31 +4496,58 @@ async fn test_wrapper_multi_arg_aggregate_function() {
     }
 }
 
-/// DataFusion names the variance and standard deviation aggregates `VARIANCE`, `VARIANCEPOP`,
-/// `STDDEV` and `STDDEVPOP`, while dialects define them as `VAR_SAMP`, `VAR_POP`,
-/// `STDDEV_SAMP` and `STDDEV_POP`.
+/// DataFusion names the variance, standard deviation and covariance aggregates `VARIANCE`,
+/// `VARIANCEPOP`, `STDDEV`, `STDDEVPOP`, `COVARIANCE` and `COVARIANCEPOP`, while dialects
+/// define them as `VAR_SAMP`, `VAR_POP`, `STDDEV_SAMP`, `STDDEV_POP`, `COVAR_SAMP` and
+/// `COVAR_POP`.
 #[tokio::test]
-async fn test_wrapper_variance_and_stddev_aggregate_functions() {
+async fn test_wrapper_statistical_aggregate_functions() {
     if !Rewriter::sql_push_down_enabled() {
         return;
     }
     init_testing_logger();
 
-    let templates = ["VAR_SAMP", "VAR_POP", "STDDEV_SAMP", "STDDEV_POP"]
-        .iter()
-        .map(|name| {
-            (
-                format!("functions/{name}"),
-                format!("{name}({{{{ args_concat }}}})"),
-            )
-        })
-        .collect::<Vec<_>>();
+    let templates = [
+        "VAR_SAMP",
+        "VAR_POP",
+        "STDDEV_SAMP",
+        "STDDEV_POP",
+        "COVAR_SAMP",
+        "COVAR_POP",
+    ]
+    .iter()
+    .map(|name| {
+        (
+            format!("functions/{name}"),
+            format!("{name}({{{{ args_concat }}}})"),
+        )
+    })
+    .collect::<Vec<_>>();
 
+    let price = "${KibanaSampleDataEcommerce.taxful_total_price}";
     for (call, expected) in [
-        ("VAR_SAMP(taxful_total_price)", "VAR_SAMP"),
-        ("VAR_POP(taxful_total_price)", "VAR_POP"),
-        ("STDDEV(taxful_total_price)", "STDDEV_SAMP"),
-        ("STDDEV_POP(taxful_total_price)", "STDDEV_POP"),
+        ("VAR_SAMP(taxful_total_price)", format!("VAR_SAMP({price})")),
+        ("VAR_POP(taxful_total_price)", format!("VAR_POP({price})")),
+        (
+            "STDDEV(taxful_total_price)",
+            format!("STDDEV_SAMP({price})"),
+        ),
+        (
+            "STDDEV_POP(taxful_total_price)",
+            format!("STDDEV_POP({price})"),
+        ),
+        (
+            "COVAR_SAMP(taxful_total_price, taxful_total_price)",
+            format!("COVAR_SAMP({price}, {price})"),
+        ),
+        (
+            "COVAR(taxful_total_price, taxful_total_price)",
+            format!("COVAR_SAMP({price}, {price})"),
+        ),
+        (
+            "COVAR_POP(taxful_total_price, taxful_total_price)",
+            format!("COVAR_POP({price}, {price})"),
+        ),
     ] {
         let query_plan = convert_select_to_query_plan_customized(
             format!("SELECT customer_gender, {call} FROM KibanaSampleDataEcommerce GROUP BY 1"),
@@ -4537,13 +4564,70 @@ async fn test_wrapper_variance_and_stddev_aggregate_functions() {
                     .request
                     .measures
             ),
-            vec![format!(
-                "{expected}(${{KibanaSampleDataEcommerce.taxful_total_price}})"
-            )],
+            vec![expected],
             "{} is not pushed down",
             call
         );
     }
+}
+
+/// DataFusion names the base 10 logarithm `log10`, while dialects define its template as
+/// `DLOG10`.
+#[tokio::test]
+async fn test_wrapper_log10_function() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let templates = vec![(
+        "functions/DLOG10".to_string(),
+        "LOG10({{ args_concat }})".to_string(),
+    )];
+    let expected = "LOG10(${KibanaSampleDataEcommerce.taxful_total_price})";
+
+    let query_plan = convert_select_to_query_plan_customized(
+        "SELECT LOG10(taxful_total_price) AS x, MEASURE(count) \
+         FROM KibanaSampleDataEcommerce GROUP BY 1"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+        templates.clone(),
+    )
+    .await;
+
+    assert_eq!(
+        member_expression_sql(
+            &query_plan
+                .as_logical_plan()
+                .find_cube_scan_wrapped_sql()
+                .request
+                .dimensions
+        ),
+        vec![expected.to_string()],
+        "LOG10 in projection is not pushed down"
+    );
+
+    let query_plan = convert_select_to_query_plan_customized(
+        "SELECT customer_gender, MEASURE(count) FROM KibanaSampleDataEcommerce \
+         WHERE LOG10(taxful_total_price) > 1 GROUP BY 1"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+        templates,
+    )
+    .await;
+
+    let segments = member_expression_sql(
+        &query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .request
+            .segments,
+    );
+    assert!(
+        segments.iter().any(|segment| segment.contains(expected)),
+        "LOG10 in WHERE is not pushed down: {:?}",
+        segments
+    );
 }
 
 /// NTILE is the one built-in window function that cannot be pushed down. DataFusion types

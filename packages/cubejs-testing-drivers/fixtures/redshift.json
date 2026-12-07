@@ -178,6 +178,11 @@
   },
   "skip": [
     "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
+    "---------------------------------------",
     "Error: Complex intervals like \"3 months 2 weeks 3 days\" are not supported. @see dateBin impl in ReshiftQuery",
     "---------------------------------------",
     "querying custom granularities ECommerce: count by three_months_by_march + no dimension",
@@ -257,6 +262,11 @@
     "filtering ECommerce: gte a number in exponent notation"
   ],
   "tesseractSkip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "querying custom granularities ECommerce: count by three_months_by_march + no dimension",
     "querying custom granularities ECommerce: count by three_months_by_march + dimension",
     "querying Products: dimensions -- doesn't work wo ordering",
