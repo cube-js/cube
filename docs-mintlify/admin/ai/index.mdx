@@ -134,10 +134,10 @@ See [Memories](/admin/ai/memory-isolation) for details on how memories are store
 ## Query timeout
 
 The `query_timeout_seconds` property sets how long the agent waits for a SQL
-query in chat to return, from `1` to `600` seconds. A query that runs longer
+query to return, from `1` to `600` seconds. A query that runs longer
 fails with a timeout error, and the agent tells the user.
 
-When the property is not set, a query times out after 120 seconds. The agent
+When the property is not set, a query in chat times out after 120 seconds. The agent
 can then offer to run it again with a longer timeout, up to 600 seconds. When
 the property is set, even to `120`, every query runs with that timeout and the
 agent cannot change it.
@@ -166,9 +166,13 @@ a fast failure is better than a long wait, for example in an embedded chat.
 
 The timeout also applies when [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
 in chat loads its data, and to SQL that an MCP client runs with the
-[MCP server](/docs/integrations/mcp-server)'s `runQuery` tool. When the property
-is not set, Python analysis loads its data with a 120-second timeout, and
-`runQuery` gives a query up to 300 seconds.
+[MCP server](/docs/integrations/mcp-server)'s `runQuery` tool. `runQuery` uses
+the timeout of the session's agent: the one
+[pinned for the session](/docs/integrations/mcp-server#pin-an-agent-for-the-session),
+or else the deployment's default agent or Auto. When the property is not set,
+Python analysis loads its data with a 120-second timeout, and `runQuery` gives a
+query up to 300 seconds. Auto has no `query_timeout_seconds`, so it gets these
+defaults.
 
 ## Suggestions
 
