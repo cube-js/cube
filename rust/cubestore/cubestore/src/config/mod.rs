@@ -672,6 +672,14 @@ pub trait ConfigObj: DIService {
     /// pool by download_concurrency, so no extra budget is needed.
     fn repartition_concurrent_download(&self) -> bool;
 
+    /// Upload the files a repartition merge group writes concurrently, bounded by
+    /// upload_concurrency, instead of one at a time.
+    fn repartition_concurrent_upload(&self) -> bool;
+
+    /// Download a compaction's chunk parquets concurrently, bounded by download_concurrency,
+    /// before the merge reads them, instead of one at a time as the merge reaches each.
+    fn compaction_concurrent_download(&self) -> bool;
+
     /// Which repartition strategy to use for an inactive parent's persisted chunks.
     /// Defaults to Range.
     fn repartition_strategy(&self) -> RepartitionStrategy;
@@ -916,6 +924,8 @@ pub struct ConfigObjImpl {
     pub prefilter_in_memory_chunks_enabled: bool,
     pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
+    pub repartition_concurrent_upload: bool,
+    pub compaction_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
     pub repartition_merge_max_rows: u64,
@@ -1297,6 +1307,12 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
+    }
+    fn repartition_concurrent_upload(&self) -> bool {
+        self.repartition_concurrent_upload
+    }
+    fn compaction_concurrent_download(&self) -> bool {
+        self.compaction_concurrent_download
     }
     fn repartition_strategy(&self) -> RepartitionStrategy {
         self.repartition_strategy
@@ -2299,6 +2315,14 @@ impl Config {
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
                 ),
+                repartition_concurrent_upload: env_flag(
+                    "CUBESTORE_REPARTITION_CONCURRENT_UPLOAD",
+                    true,
+                ),
+                compaction_concurrent_download: env_flag(
+                    "CUBESTORE_COMPACTION_CONCURRENT_DOWNLOAD",
+                    true,
+                ),
                 repartition_strategy: env_repartition_strategy(),
                 repartition_merge_max_input_files: env_parse(
                     "CUBESTORE_REPARTITION_MERGE_MAX_INPUT_FILES",
@@ -2464,17 +2488,16 @@ impl Config {
                     "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
                     128,
                 ),
-                bulk_import_shuffle_ranges: env::var("CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES")
-                    .ok()
-                    .and_then(|v| v.trim().parse::<usize>().ok())
-                    .filter(|v| *v > 0),
-                bulk_import_shuffle_merge_threads: env::var(
+                // Unset, malformed and 0 (warned about) all mean the half-the-workers default.
+                bulk_import_shuffle_ranges: Some(env_parse_positive_lenient(
+                    "CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES",
+                    0,
+                ))
+                .filter(|v| *v > 0),
+                bulk_import_shuffle_merge_threads: env_parse_positive_lenient(
                     "CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS",
-                )
-                .ok()
-                .and_then(|v| v.trim().parse::<usize>().ok())
-                .unwrap_or(1)
-                .max(1),
+                    1,
+                ),
                 shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
@@ -2614,6 +2637,8 @@ impl Config {
                 prefilter_in_memory_chunks_enabled: true,
                 merge_in_memory_chunks_enabled: false,
                 repartition_concurrent_download: true,
+                repartition_concurrent_upload: true,
+                compaction_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,
                 repartition_merge_max_rows: 400_000,

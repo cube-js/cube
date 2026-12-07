@@ -529,10 +529,13 @@ impl CompactionService for CompactionServiceImpl {
                 return Ok(());
             }
         }
-        let bulk_import =
-            multi_part.is_none() && is_bulk_import_table(table.get_row(), self.config.as_ref());
-        // A bulk import child is sized to fit one partition, so merge all of it in one pass.
-        let max_rows_per_pass = if bulk_import {
+        // A bulk import child is sized to fit one partition, so merge all of it in one pass. A
+        // root is not sized at all: it is compacted only if the import started before the
+        // scheduler began holding it.
+        let bulk_import_child = multi_part.is_none()
+            && partition.get_row().parent_partition_id().is_some()
+            && is_bulk_import_table(table.get_row(), self.config.as_ref());
+        let max_rows_per_pass = if bulk_import_child {
             u64::MAX
         } else {
             self.config.compaction_chunks_total_size_threshold()
@@ -585,7 +588,9 @@ impl CompactionService for CompactionServiceImpl {
         }
         let chunks = chunks_to_use;
 
-        prefetch_chunk_files(&self.remote_fs, &chunks).await;
+        if self.config.compaction_concurrent_download() {
+            prefetch_chunk_files(&self.remote_fs, &chunks).await;
+        }
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(chunks.len());
         for chunk in chunks.iter() {
             let chunk_exec = self
@@ -2039,6 +2044,9 @@ mod tests {
             .returning(|| 30);
 
         config.expect_bulk_import_partitioning().returning(|| false);
+        config
+            .expect_compaction_concurrent_download()
+            .returning(|| true);
 
         config
             .expect_compaction_split_by_total_file_size_enabled()

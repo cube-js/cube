@@ -1195,11 +1195,9 @@ impl ChunkStore {
         let schema = Arc::new(arrow_schema(index.get_row()));
         let started = std::time::Instant::now();
 
-        // Download the group's chunk parquets into the local cache concurrently before
-        // building the merge inputs, so downloads overlap instead of running one-at-a-time
-        // in chunk_exec below. The group is bounded by max_input_files and the download
-        // pool by download_concurrency. download_file is idempotent so chunk_exec then hits
-        // the cache.
+        // Download the group's chunk parquets into the local cache concurrently, so chunk_exec
+        // below hits the cache. The whole group lands on local disk at once: up to
+        // max_input_files chunks, times the merge threads for a bulk import shuffle.
         if self.config.repartition_concurrent_download() {
             prefetch_chunk_files(&self.remote_fs, group).await;
         }
@@ -1330,18 +1328,26 @@ impl ChunkStore {
                 files_and_chunks.push((w.file, chunk));
             }
         }
+        let upload = |(file, chunk): (String, IdRow<Chunk>)| {
+            let remote_fs = self.remote_fs.clone();
+            async move {
+                let remote = ChunkStore::chunk_file_name(chunk.clone());
+                let file_size = remote_fs.upload_file(file, remote).await?;
+                Ok::<_, CubeError>((chunk.get_id(), Some(file_size)))
+            }
+        };
         // A group writes about one file per child, and uploading them one by one dominated the
         // job; the remote fs queue bounds how many run at once.
-        let new_chunk_ids: Vec<(u64, Option<u64>)> =
-            try_join_all(files_and_chunks.into_iter().map(|(file, chunk)| {
-                let remote_fs = self.remote_fs.clone();
-                async move {
-                    let remote = ChunkStore::chunk_file_name(chunk.clone());
-                    let file_size = remote_fs.upload_file(file, remote).await?;
-                    Ok::<_, CubeError>((chunk.get_id(), Some(file_size)))
-                }
-            }))
-            .await?;
+        let new_chunk_ids: Vec<(u64, Option<u64>)> = if self.config.repartition_concurrent_upload()
+        {
+            try_join_all(files_and_chunks.into_iter().map(upload)).await?
+        } else {
+            let mut ids = Vec::with_capacity(files_and_chunks.len());
+            for file_and_chunk in files_and_chunks {
+                ids.push(upload(file_and_chunk).await?);
+            }
+            ids
+        };
         let uploaded = started.elapsed();
         log::info!(
             "Repartition of {} chunks of partition {} into {} files: download {:?}, merge and write {:?}, register and upload {:?}",

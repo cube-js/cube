@@ -1300,9 +1300,7 @@ impl SchedulerImpl {
         partition: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
         // Checked before reading the chunks: a held bulk import root's chunks carry key samples.
-        if bulk_import_holds_compaction(&self.bulk_imports, self.meta_store.as_ref(), partition)
-            .await?
-        {
+        if bulk_import_holds_compaction(&self.bulk_imports, partition) {
             return Ok(());
         }
         let partition_id = partition.get_id();

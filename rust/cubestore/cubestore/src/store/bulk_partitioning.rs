@@ -97,27 +97,12 @@ pub fn bulk_import_root_table(imports: &BulkImports, p: &IdRow<Partition>) -> Op
     imports.table_of_index(p.get_row().get_index_id())
 }
 
-/// Whether compaction of `p` must wait: a bulk import root is never compacted, and its
-/// children only once it has handed all of its chunks over.
-pub async fn bulk_import_holds_compaction(
-    imports: &BulkImports,
-    meta_store: &dyn MetaStore,
-    p: &IdRow<Partition>,
-) -> Result<bool, CubeError> {
-    if p.get_row().multi_partition_id().is_some()
-        || imports.table_of_index(p.get_row().get_index_id()).is_none()
-    {
-        return Ok(false);
-    }
-    let parent_id = match p.get_row().parent_partition_id() {
-        None => return Ok(true),
-        Some(id) => *id,
-    };
-    let parent = meta_store.get_partition(parent_id).await?;
-    if parent.get_row().is_active() || parent.get_row().parent_partition_id().is_some() {
-        return Ok(false);
-    }
-    Ok(meta_store.get_partition_chunk_sizes(parent_id).await? > 0)
+/// Whether the scheduler must leave compaction of `p` alone: while a bulk import runs, its
+/// finalization schedules the compaction of every partition of the table itself, once the
+/// shuffle has drained the roots.
+pub fn bulk_import_holds_compaction(imports: &BulkImports, p: &IdRow<Partition>) -> bool {
+    p.get_row().multi_partition_id().is_none()
+        && imports.table_of_index(p.get_row().get_index_id()).is_some()
 }
 
 /// The range jobs already queued over `chunks`, by the id of their first chunk.
