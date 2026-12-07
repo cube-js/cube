@@ -357,19 +357,14 @@ impl BulkPartitioner {
             .split_partition_by_keys(root.get_id(), boundaries)
             .await
         {
-            // A compaction scheduled before the import was tracked may have swapped the root
-            // meanwhile; its children then drain like any other partition.
-            if self
-                .meta_store
-                .get_partition(root.get_id())
-                .await?
-                .get_row()
-                .is_active()
-            {
+            // A compaction scheduled before the import was tracked may have changed the root
+            // meanwhile; the partitions it left drain and compact like any other.
+            let current = self.meta_store.get_partition(root.get_id()).await?;
+            if current.get_row().is_active() && current.get_row().main_table_row_count() == 0 {
                 return Err(e);
             }
             log::warn!(
-                "Bulk partitioning skips index {} of table {}: the root was replaced: {}",
+                "Bulk partitioning skips index {} of table {}: the root changed before the split: {}",
                 index.get_id(),
                 table.get_id(),
                 e
@@ -379,7 +374,7 @@ impl BulkPartitioner {
     }
 
     // Sized below the split thresholds by the worst-case sampling error, so compaction of a
-    // child never splits it again.
+    // child does not split it again, as long as that error stays under half the target.
     fn target_partition_rows(
         &self,
         table: &IdRow<Table>,
