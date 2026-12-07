@@ -42,8 +42,8 @@ pub struct S3RemoteFs {
     /// even when the bucket has default encryption. Never sent on read/list
     /// operations — S3 rejects it there.
     server_side_encryption: Option<String>,
-    /// S3 reads are strongly consistent after a write, so listing every uploaded object back
-    /// only doubles the request count of an upload.
+    // AWS S3 reads are strongly consistent after a write, so listing every uploaded object back
+    // only doubles the request count of an upload.
     verify_upload: bool,
 }
 

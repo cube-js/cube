@@ -342,9 +342,29 @@ impl BulkPartitioner {
             chunks.len(),
             boundaries.len() + 1
         );
-        self.meta_store
+        if let Err(e) = self
+            .meta_store
             .split_partition_by_keys(root.get_id(), boundaries)
-            .await?;
+            .await
+        {
+            // A compaction scheduled before the import was tracked may have swapped the root
+            // meanwhile; its children then drain like any other partition.
+            if self
+                .meta_store
+                .get_partition(root.get_id())
+                .await?
+                .get_row()
+                .is_active()
+            {
+                return Err(e);
+            }
+            log::warn!(
+                "Bulk partitioning skips index {} of table {}: the root was replaced: {}",
+                index.get_id(),
+                table.get_id(),
+                e
+            );
+        }
         Ok(())
     }
 

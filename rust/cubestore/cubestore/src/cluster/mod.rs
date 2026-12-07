@@ -1155,21 +1155,25 @@ impl JobResultListener {
         results: Vec<(RowKey, JobType)>,
         res: &mut Vec<JobEvent>,
         missing_since: &mut HashMap<(RowKey, JobType), Instant>,
+        missing_job_grace: Duration,
     ) -> Result<Vec<(RowKey, JobType)>, CubeError> {
         let mut still_pending = Vec::new();
         for (row_key, job_type) in results.into_iter() {
-            match self
+            let job = self
                 .meta_store
                 .get_job_by_ref(row_key.clone(), job_type.clone())
-                .await?
-            {
+                .await?;
+            if job.is_some() {
+                missing_since.remove(&(row_key.clone(), job_type.clone()));
+            }
+            match job {
                 // A job is deleted right after the status update that finishes it, so its event
                 // may still be on the way: only a job whose event never shows up is orphaned.
                 None => {
                     let first_missing = *missing_since
                         .entry((row_key.clone(), job_type.clone()))
                         .or_insert_with(Instant::now);
-                    if first_missing.elapsed() >= MISSING_JOB_GRACE {
+                    if first_missing.elapsed() >= missing_job_grace {
                         res.push(JobEvent::Orphaned(row_key, job_type));
                     } else {
                         still_pending.push((row_key, job_type));
@@ -1214,6 +1218,12 @@ impl JobResultListener {
     ) -> Result<Vec<JobEvent>, CubeError> {
         let mut res = Vec::new();
         let mut missing_since = HashMap::new();
+        // Without a poll a missing job would never be checked again, so it is orphaned at once.
+        let missing_job_grace = if poll_interval.is_some() {
+            MISSING_JOB_GRACE
+        } else {
+            Duration::ZERO
+        };
         // Independent wall-clock timer for the safety re-check. It must NOT be a per-iteration
         // recv timeout: the receiver sees every metastore event, so on a busy router unrelated
         // events would reset such a timeout and it would never fire — exactly where a missed
@@ -1282,7 +1292,12 @@ impl JobResultListener {
                     }
                 }
                 results = self
-                    .resolve_pending_from_metastore(results, &mut res, &mut missing_since)
+                    .resolve_pending_from_metastore(
+                        results,
+                        &mut res,
+                        &mut missing_since,
+                        missing_job_grace,
+                    )
                     .await?;
             }
         }
