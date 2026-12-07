@@ -15460,7 +15460,7 @@ ORDER BY "source"."str0" ASC
         init_testing_logger();
 
         // The bucket count is an Int64 literal here, while Postgres types it as int4:
-        // the stub signature has to accept both, otherwise planning fails on coercion.
+        // the signature has to accept both, otherwise planning fails on coercion.
         let query_plan = convert_select_to_query_plan(
             "
             SELECT WIDTH_BUCKET(k.taxful_total_price, -301, 2200, 36) AS b, COUNT(1)
@@ -15488,7 +15488,7 @@ ORDER BY "source"."str0" ASC
             ));
 
         // Same call with an Int32 bucket count, which matches the other arm of the
-        // stub signature. It has to render identically.
+        // signature. It has to render identically.
         let query_plan = convert_select_to_query_plan(
             "
             SELECT WIDTH_BUCKET(k.taxful_total_price, -301, 2200, CAST(36 AS INT)) AS b, COUNT(1)

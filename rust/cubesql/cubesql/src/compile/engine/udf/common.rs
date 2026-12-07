@@ -3661,12 +3661,34 @@ fn create_float64_unary_udf(name: &'static str, f: fn(f64) -> Result<f64>) -> Sc
     )
 }
 
+const RADIANS_PER_DEGREE: f64 = std::f64::consts::PI / 180.0;
+
+/// Postgres raises an error where a float8 operation leaves the finite or nonzero range
+fn check_float64_range(input: f64, result: f64) -> Result<f64> {
+    if result.is_infinite() && input.is_finite() {
+        return Err(DataFusionError::Execution(
+            "value out of range: overflow".to_string(),
+        ));
+    }
+    if result == 0.0 && input != 0.0 {
+        return Err(DataFusionError::Execution(
+            "value out of range: underflow".to_string(),
+        ));
+    }
+    Ok(result)
+}
+
+// Same formulas as Postgres, so results match it to the last digit
 pub fn create_degrees_udf() -> ScalarUDF {
-    create_float64_unary_udf("degrees", |x| Ok(x.to_degrees()))
+    create_float64_unary_udf("degrees", |x| {
+        check_float64_range(x, x / RADIANS_PER_DEGREE)
+    })
 }
 
 pub fn create_radians_udf() -> ScalarUDF {
-    create_float64_unary_udf("radians", |x| Ok(x.to_radians()))
+    create_float64_unary_udf("radians", |x| {
+        check_float64_range(x, x * RADIANS_PER_DEGREE)
+    })
 }
 
 // Unlike f64::signum, Postgres returns 0 for zero (either sign) and for NaN
@@ -3804,6 +3826,7 @@ pub fn create_width_bucket_udf() -> ScalarUDF {
     // In Postgres the bucket count is int4, but integer literals are parsed as Int64 here,
     // and Int64 is never coerced down to Int32. Accept both so that a plain literal count
     // like "width_bucket(x, 0, 100, 10)" plans.
+    // TODO: "width_bucket" also has a two-arg variant with anyarray args
     ScalarUDF::new(
         "width_bucket",
         &Signature::one_of(

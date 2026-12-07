@@ -1766,7 +1766,7 @@ async fn test_math_and_position_udfs_over_rows() -> Result<(), CubeError> {
 }
 
 #[tokio::test]
-async fn test_width_bucket_errors() -> Result<(), CubeError> {
+async fn test_math_udf_errors() -> Result<(), CubeError> {
     init_testing_logger();
 
     for (query, error) in [
@@ -1781,6 +1781,14 @@ async fn test_width_bucket_errors() -> Result<(), CubeError> {
         (
             "SELECT WIDTH_BUCKET(x, 0, 10, 3) FROM (SELECT CAST('NaN' AS DOUBLE PRECISION) AS x) t",
             "operand, lower bound, and upper bound cannot be NaN",
+        ),
+        (
+            "SELECT DEGREES(x) FROM (SELECT 1e308 AS x) t",
+            "value out of range: overflow",
+        ),
+        (
+            "SELECT COT(x) FROM (SELECT CAST('Infinity' AS DOUBLE PRECISION) AS x) t",
+            "input is out of range",
         ),
     ] {
         let result = execute_query(query.to_string(), DatabaseProtocol::PostgreSQL).await;
