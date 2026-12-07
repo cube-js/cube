@@ -440,6 +440,9 @@ cubes:
       - name: regions
         sql: "{CUBE.region_id} = {regions.id}"
         relationship: many_to_one
+      - name: payments
+        sql: "{CUBE.id} = {payments.customer_id}"
+        relationship: one_to_many
     dimensions:
       - name: id
         sql: id
@@ -478,6 +481,20 @@ cubes:
           includes:
             - city
             - id
+
+  - name: payments
+    sql_table: payments
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: customer_id
+        sql: customer_id
+        type: number
+      - name: amount
+        sql: amount
+        type: number
 
   - name: products
     sql_table: products
@@ -566,6 +583,21 @@ describe('CompilerApi member level access to a cube that is only a middle step o
 
   test('requires a grant on the join keys of the middle cube without the view', async () => {
     const { denied } = await applyRls({ dimensions: ['orders.number', 'regions.city'] });
+    expect(denied).toBe(true);
+  });
+
+  test('requires a grant on the join keys of the middle cube next to a view member that does not cross it', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders_by_region.number', 'regions.city'] });
+    expect(denied).toBe(true);
+  });
+
+  test('grants the cubes of the view read directly next to the view members that cross the middle cube', async () => {
+    const { denied } = await applyRls({ dimensions: [...viewMembers, 'orders.number', 'regions.city'] });
+    expect(denied).toBe(false);
+  });
+
+  test('requires a grant on the join key of the middle cube for a join the view does not make', async () => {
+    const { denied } = await applyRls({ dimensions: [...viewMembers, 'payments.amount'] });
     expect(denied).toBe(true);
   });
 
@@ -671,7 +703,7 @@ views:
           - city
 `;
 
-describe('CompilerApi member level access to a middle step of a view join path through a join alias', () => {
+describe('CompilerApi member level access to a view over cubes with hidden join keys behind a join alias', () => {
   let compilerApi: CompilerApi;
 
   const repository: SchemaFileRepository = {
@@ -695,12 +727,12 @@ describe('CompilerApi member level access to a middle step of a view join path t
     return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
   };
 
-  test('grants a view whose join path crosses an aliased cube with hidden join keys', async () => {
+  test('does not check the join keys of an aliased cube', async () => {
     const { denied } = await applyRls({ dimensions: ['staff_view.number', 'staff_view.departments_name'] });
     expect(denied).toBe(false);
   });
 
-  test('grants a view whose join path crosses a cube with hidden join keys below an alias', async () => {
+  test('does not check the join keys of a cube below an alias', async () => {
     const { denied } = await applyRls({ dimensions: ['regions_view.number', 'regions_view.city'] });
     expect(denied).toBe(false);
   });
