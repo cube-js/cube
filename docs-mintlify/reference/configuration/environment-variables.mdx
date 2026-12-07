@@ -2319,8 +2319,9 @@ It only applies when
 is set and [`CUBESTORE_REPARTITION_STRATEGY`](#cubestore_repartition_strategy) is
 `range`. Tables with a unique key or a stream location are not affected.
 
-The Cube Store router decides it for each table when the table is created, so workers
-follow the router's setting.
+Only the value on the Cube Store router matters: when it creates a table, it decides
+whether that table is partitioned in bulk, and workers follow that decision whatever their
+own value.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
