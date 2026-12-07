@@ -59,6 +59,11 @@ impl fmt::Debug for S3RemoteFs {
     }
 }
 
+/// Lets every S3 and MinIO request of the process reuse pooled connections.
+pub(crate) fn configure_http_client_reuse() {
+    s3::request::set_http_client_reuse(env_flag("CUBESTORE_S3_REUSE_HTTP_CLIENT", true));
+}
+
 impl S3RemoteFs {
     pub fn new(
         dir: PathBuf,
@@ -66,6 +71,7 @@ impl S3RemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        configure_http_client_reuse();
         let access_key = env::var("CUBESTORE_AWS_ACCESS_KEY_ID").ok();
         let secret_key = env::var("CUBESTORE_AWS_SECRET_ACCESS_KEY").ok();
         let token_file = env::var("CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE").ok();
