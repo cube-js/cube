@@ -66,6 +66,8 @@ Every conversion returns a list of issues:
 A measure such as `sum` or `avg`, read through a join that fans out, converts with a warning, since
 an Ossie expression cannot carry Cube's fan-out correction. Set `strictFanout` to `true` in the
 conversion request to fail instead. It defaults to `true` for a view export and `false` otherwise.
+In the IDE, [**Export with warnings**](#export) exports a view again with `strictFanout` set to
+`false`.
 
 ## Jinja templates
 
@@ -114,6 +116,15 @@ choose **Integrations** → **Apache Ossie**.
 Choose **Export**. Pick a view to export only its public members, or leave it empty to export the
 whole data model, then click **Export**. The dialog shows the counts and issues, and on success lets
 you download `ossie.yaml`.
+
+A view export fails when one of its measures could over-count through a join that fans out (see
+[Issues](#issues)). The dialog then offers **Export with warnings**, which exports the view again
+and converts that measure with a warning.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/apache-ossie/export-with-warnings-light.png" alt="Export to Apache Ossie dialog with a fan-out error for a view and the Export and Export with warnings buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/apache-ossie/export-with-warnings-dark.png" alt="Export to Apache Ossie dialog with a fan-out error for a view and the Export and Export with warnings buttons" />
+</Frame>
 
 The export uses the latest successful build, so changes in
 [development mode](/docs/data-modeling/data-model-ide#development-mode) are not included.
