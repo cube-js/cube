@@ -1715,6 +1715,23 @@ pub fn env_parse_positive_lenient(name: &str, default: usize) -> usize {
     }
 }
 
+/// Like [`env_parse_positive_lenient`] for a setting without a default: unset reads as `None`,
+/// and a malformed or `0` value is warned about and read as `None` too.
+pub fn env_optparse_positive_lenient(name: &str) -> Option<usize> {
+    let value = env::var(name).ok()?;
+    match value.trim().parse::<usize>() {
+        Ok(n) if n > 0 => Some(n),
+        _ => {
+            log::warn!(
+                "Ignoring environment variable '{}' with '{}' value: it must be a positive number",
+                name,
+                value
+            );
+            None
+        }
+    }
+}
+
 /// Lenient numeric env read for opt-in performance toggles: an unparseable value logs a warning and
 /// falls back to the default instead of panicking, so a typo can't take a node down on startup.
 /// Surrounding whitespace is ignored, which a value coming from YAML easily carries.
@@ -2488,12 +2505,9 @@ impl Config {
                     "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
                     128,
                 ),
-                // Unset, malformed and 0 (warned about) all mean the half-the-workers default.
-                bulk_import_shuffle_ranges: Some(env_parse_positive_lenient(
+                bulk_import_shuffle_ranges: env_optparse_positive_lenient(
                     "CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES",
-                    0,
-                ))
-                .filter(|v| *v > 0),
+                ),
                 bulk_import_shuffle_merge_threads: env_parse_positive_lenient(
                     "CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS",
                     1,

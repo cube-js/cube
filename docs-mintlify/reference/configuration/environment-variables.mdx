@@ -2849,7 +2849,7 @@ production usage
 
 If `true`, Cube Store lists every file it uploads to AWS S3 or MinIO and checks its
 size before it uses the file. If `false`, it relies on the upload response alone,
-which halves the number of requests per upload. Keep it `true` for S3-compatible
+which saves one listing request per upload. Keep it `true` for S3-compatible
 storage that does not guarantee strong read-after-write consistency.
 
 | Possible Values | Default in Development | Default in Production |
