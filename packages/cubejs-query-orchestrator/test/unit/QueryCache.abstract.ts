@@ -892,21 +892,24 @@ export const QueryCacheTest = (name: string, options: QueryCacheTestOptions) => 
         const cancel = jest.fn(async (): Promise<void> => undefined);
         const client: any = { query: () => Object.assign(Promise.resolve(rows), { cancel }) };
 
-        const result = QueryCacheOpened.columnarQuery(client, 'SELECT 1', [], {});
+        const result = QueryCacheOpened.columnarQuery(client, 'SELECT 1', [], {}, true);
         await result.cancel?.();
 
         expect(cancel).toHaveBeenCalledTimes(1);
         expect(ColumnarBatch.isColumnarBatch(await result)).toBe(true);
       });
 
-      it('stores rows and does not ask the driver for a batch when disabled', async () => {
-        const query = jest.fn(async (..._args: any[]) => rows);
+      it.each([
+        { type: 'rows', response: () => rows },
+        { type: 'a ColumnarBatch, which it turns into rows', response: () => ColumnarBatch.fromRows(rows) },
+      ])('still asks the driver for a batch but stores rows when disabled and the driver answers with $type', async ({ response }) => {
+        const query = jest.fn(async (..._args: any[]) => response());
         const localCache = newCache(false, query);
         const queryBody = newQueryBody();
 
         try {
           expect((await localCache.cachedQueryResult(queryBody, [])).data).toEqual(rows);
-          expect(query.mock.calls.map(([, , queryOptions]) => queryOptions.columnar)).toEqual([undefined]);
+          expect(query.mock.calls.map(([, , queryOptions]) => queryOptions.columnar)).toEqual([true]);
           expect((await localCache.storedEntry(QueryCache.queryCacheKey(queryBody)))?.result).toEqual(rows);
         } finally {
           await localCache.cleanup();
