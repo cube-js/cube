@@ -232,13 +232,20 @@ impl TableCreator {
             let _bulk_import = if listener.is_some()
                 && is_bulk_import_table(table.get_row(), self.config_obj.as_ref())
             {
-                let index_ids = self
-                    .db
-                    .get_table_indexes(table.get_id())
-                    .await?
-                    .iter()
-                    .map(|i| i.get_id())
-                    .collect();
+                let index_ids = match self.db.get_table_indexes(table.get_id()).await {
+                    Ok(indexes) => indexes.iter().map(|i| i.get_id()).collect(),
+                    Err(e) => {
+                        // Its imports are already scheduled, so a kept table would load data.
+                        if let Err(inner) = self.db.drop_table(table.get_id()).await {
+                            log::error!(
+                                "Drop table ({}) after error failed: {}",
+                                table.get_id(),
+                                inner
+                            );
+                        }
+                        return Err(e);
+                    }
+                };
                 Some(self.bulk_imports.track(table.get_id(), index_ids))
             } else {
                 None

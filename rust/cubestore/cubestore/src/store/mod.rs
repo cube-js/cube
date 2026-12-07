@@ -57,7 +57,7 @@ use datafusion::arrow::row::{RowConverter, SortField};
 use datafusion::cube_ext;
 use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, PhysicalGroupBy};
 use deepsize::DeepSizeOf;
-use futures::future::{join_all, try_join_all};
+use futures::future::join_all;
 use itertools::Itertools;
 use log::trace;
 use mockall::automock;
@@ -1340,7 +1340,12 @@ impl ChunkStore {
         // job; the remote fs queue bounds how many run at once.
         let new_chunk_ids: Vec<(u64, Option<u64>)> = if self.config.repartition_concurrent_upload()
         {
-            try_join_all(files_and_chunks.into_iter().map(upload)).await?
+            // Every upload settles before an error returns: a dropped multipart upload is never
+            // aborted and its parts stay stored.
+            join_all(files_and_chunks.into_iter().map(upload))
+                .await
+                .into_iter()
+                .collect::<Result<_, _>>()?
         } else {
             let mut ids = Vec::with_capacity(files_and_chunks.len());
             for file_and_chunk in files_and_chunks {

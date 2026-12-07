@@ -1171,6 +1171,9 @@ pub trait MetaStore: DIService + Send + Sync {
         &self,
         refs: Vec<(RowKey, JobType)>,
     ) -> Result<Vec<IdRow<Job>>, CubeError>;
+    /// The inactive partitions of `index_ids` that still hold active persisted chunks, i.e.
+    /// whose rows queries can't see until a repartition moves them.
+    async fn get_draining_partitions(&self, index_ids: Vec<u64>) -> Result<Vec<u64>, CubeError>;
     async fn get_orphaned_jobs(
         &self,
         orphaned_timeout: Duration,
@@ -4569,6 +4572,36 @@ impl MetaStore for RocksMetaStore {
                 )?);
             }
             Ok(jobs)
+        })
+        .await
+    }
+
+    async fn get_draining_partitions(&self, index_ids: Vec<u64>) -> Result<Vec<u64>, CubeError> {
+        self.read_operation_out_of_queue("get_draining_partitions", move |db_ref| {
+            let partitions = PartitionRocksTable::new(db_ref.clone());
+            let chunks = ChunkRocksTable::new(db_ref);
+            let mut draining = Vec::new();
+            for index_id in index_ids {
+                for p in partitions.get_rows_by_index(
+                    &PartitionIndexKey::ByIndexId(index_id),
+                    &PartitionRocksIndex::IndexId,
+                )? {
+                    if p.get_row().is_active() {
+                        continue;
+                    }
+                    let holds_chunks = chunks
+                        .get_rows_by_index(
+                            &ChunkIndexKey::ByPartitionId(p.get_id()),
+                            &ChunkRocksIndex::PartitionId,
+                        )?
+                        .iter()
+                        .any(|c| c.get_row().active() && !c.get_row().in_memory());
+                    if holds_chunks {
+                        draining.push(p.get_id());
+                    }
+                }
+            }
+            Ok(draining)
         })
         .await
     }
