@@ -1632,6 +1632,7 @@ describe('QueryOrchestrator', () => {
         requestId: preAggregationExternalRefreshKey.requestId,
         useCsvQuery: undefined,
         inlineTables: undefined,
+        columnar: true,
       }
     ]);
 
@@ -1651,6 +1652,7 @@ describe('QueryOrchestrator', () => {
         requestId: preAggregationExternalRefreshKey.requestId,
         useCsvQuery: undefined,
         inlineTables: undefined,
+        columnar: true,
       }
     ]);
   });
