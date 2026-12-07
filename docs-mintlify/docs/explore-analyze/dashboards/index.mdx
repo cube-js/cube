@@ -602,14 +602,14 @@ builder](#download-from-the-dashboard-builder)):
 {/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder (GTM-353) */}
 
 - **Format**: **PNG** or **PDF**.
-- **Layout**: **Snapshot** is the dashboard as on your screen: the open tab,
-  the rows each table shows from its first row, whatever page you're on, and
-  the control widgets. **Print version** is the dashboard's [print
-  version](#print-version): every tab and every table row up to its row limit,
-  with the control values listed at the top, or under their tab's heading,
-  instead of the control widgets. Print version is PDF only: while **PNG** is
-  picked, the option reads **Print version (PDF only)** and can't be picked, and
-  **Snapshot** is selected.
+- **Layout**: **Snapshot** is the dashboard as on your screen: the open tab, the
+  rows each table shows and the control widgets. A paged table is captured on
+  its first page, whatever page you're on. **Print version** is the dashboard's
+  [print version](#print-version): every tab and every table row up to its row
+  limit, with the control values listed at the top, or under their tab's
+  heading, instead of the control widgets. Print version is PDF only: while
+  **PNG** is picked, the option reads **Print version (PDF only)** and can't be
+  picked, and **Snapshot** is selected.
 - **Control values**: **Current**, **Default** or **Custom**, the values the
   dashboard's controls take in the file (see [Control values in a
   download](#control-values-in-a-download)). This row appears only on a
@@ -681,8 +681,8 @@ a single chart](#download-a-single-chart).
 - **Current** takes the values the builder's controls hold and the tab open in
   the builder. **Default**, and a **Custom** row on **Use default**, take the
   draft's defaults.
-- A chart's CSV holds the rows the builder chart shows, and its PNG or PDF
-  captures that chart from the draft.
+- A chart's CSV holds the builder chart's rows up to its row limit, and its PNG
+  or PDF captures that chart from the draft.
 
 Users who can only view the workbook have these downloads too, of the draft they
 see, under the same **Download data** permission and [data download
@@ -698,13 +698,12 @@ right, beside **⋮**). It opens a **Download settings** dialog for that chart:
   the **CSV settings** and a preview of the file (see [CSV of a
   chart](#csv-of-a-chart)).
 - **Layout**, on a table with **PNG** or **PDF** picked: **Snapshot** is the
-  table as on your screen, with the rows it shows from its first row, whatever
-  page you're on. **Print version** is the [print version of that
-  table](#print-a-single-table): every row of the table up to its row limit,
-  on printable pages, with the control values listed at the top. Print version
-  is PDF only: while **PNG** is picked, the option reads **Print version (PDF
-  only)** and can't be picked, and **Snapshot** is selected. Other charts and
-  KPIs have no **Layout** row.
+  table as on your screen, on its first page, whatever page you're on. **Print
+  version** is the [print version of that table](#print-a-single-table): every
+  row of the table up to its row limit, on printable pages, with the control
+  values listed at the top. Print version is PDF only: while **PNG** is picked,
+  the option reads **Print version (PDF only)** and can't be picked, and
+  **Snapshot** is selected. Other charts and KPIs have no **Layout** row.
 
 The dialog has no **Control values** row: a chart's file always carries your
 current control selections and [cross-filters][ref-cross-filtering]. Click
@@ -725,8 +724,9 @@ builder](#download-from-the-dashboard-builder)).
 
 #### CSV of a chart {#csv-of-a-chart}
 
-The CSV file is generated from the data already loaded in the chart, so it holds
-the rows on your screen. With **CSV** picked, the dialog's **CSV settings**
+The CSV file is generated from the data already loaded in the chart, up to its
+row limit: on a table you [paged past the limit][ref-table-pagination], it holds
+the first block only. With **CSV** picked, the dialog's **CSV settings**
 choose the headers and the value format, with a preview of the file. See
 [Downloading results as
 CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv). While the
