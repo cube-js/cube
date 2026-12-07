@@ -56,7 +56,7 @@ suggestions:
 | `embedding_llm`     | string or object | `text-embedding-3-large` | Embedding model — a predefined name or a BYOM reference.                                                                |
 | `accessible_views`  | array            | _all views_              | List of view names exposed to the agent as context guidance for which views to query. This is not a security control — if omitted or empty, all views are exposed. Use [access policies](/reference/data-modeling/data-access-policies) to enforce actual access restrictions. |
 | `memory_mode`       | string           | `space`                  | [Memory isolation mode](#memory) — `space`, `user`, or `disabled`.                                                      |
-| `query_timeout_seconds` | integer      | _none_                   | [Query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. When not set, a query in chat times out after 120 seconds and the agent can offer to run it again with a longer timeout, up to `600` (except for Python analysis). |
+| `query_timeout_seconds` | integer      | _none_                   | [Query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. When not set, a query the agent runs in chat times out after 120 seconds and the agent can offer to run it again with a longer timeout, up to `600` (except for Python analysis). |
 | `suggestions`       | array            | _none_                   | [Starter prompts](#suggestions) offered on the agent's empty chat screen.                                               |
 
 Rules and certified queries have their own dedicated pages:
@@ -133,14 +133,15 @@ See [Memories](/admin/ai/memory-isolation) for details on how memories are store
 
 ## Query timeout
 
-The `query_timeout_seconds` property sets how long the agent waits for a SQL
-query to return, from `1` to `600` seconds. A query that runs longer fails
-with a timeout error, and the agent tells the user.
+The `query_timeout_seconds` property sets how long a SQL query run for the
+agent can take, from `1` to `600` seconds. A query that runs longer fails with
+a timeout error.
 
-When the property is not set, a SQL query in chat times out after 120 seconds.
-Except for Python analysis (see below), the agent can then offer to run it
-again with a longer timeout, up to 600 seconds. When the property is set, even
-to `120`, every query runs with that timeout and the agent cannot change it.
+When the property is not set, a SQL query the agent runs in chat times out
+after 120 seconds, and the agent can offer to run it again with a longer
+timeout, up to 600 seconds. Python analysis and `runQuery` have other defaults
+(see below). When the property is set, even to `120`, every query runs with
+that timeout and the agent cannot change it.
 
 To set the timeout for the agent, place the property at the root of
 `agents/config.yml`:
@@ -169,11 +170,16 @@ in chat loads its data, and to SQL that an MCP client runs with the
 [MCP server](/docs/integrations/mcp-server)'s `runQuery` tool. `runQuery` uses
 the timeout of the session's agent: the one
 [pinned for the session](/docs/integrations/mcp-server#pin-an-agent-for-the-session),
-or else the deployment's default agent or Auto. When the property is not set,
-Python analysis loads its data with a 120-second timeout, and the agent cannot
-offer to run it again with a longer one. Without it, `runQuery` gives a query
-up to 300 seconds. Auto has no `query_timeout_seconds`, so it gets these
-defaults.
+or else the deployment's
+[default agent or Auto](/admin/ai/multi-agent#default-agent-and-auto). In the
+single-agent setup, the root of `agents/config.yml` configures Auto, so
+`runQuery` on Auto uses the root-level `query_timeout_seconds`. In a
+[multi-agent setup](/admin/ai/multi-agent#agents), Auto has no
+`query_timeout_seconds` and gets the defaults below.
+
+When the property is not set, Python analysis loads its data with a 120-second
+timeout, and the agent cannot offer to run it again with a longer one.
+`runQuery` then gives a query up to 300 seconds.
 
 ## Suggestions
 
