@@ -1125,8 +1125,7 @@ dependencies = [
 [[package]]
 name = "confluent-kafka"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7d6a28c69d7f6612d1ad4610dac1acb4022d382d127caa7e609f5ee45e21ea1"
+source = "git+https://github.com/cube-js/kafka-clients.git?rev=31f330ec0947f030607d03b7323470aec3ef9986#31f330ec0947f030607d03b7323470aec3ef9986"
 dependencies = [
  "ambassador",
  "async-trait",

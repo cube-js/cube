@@ -14,7 +14,8 @@ ipc-channel = { version = "0.18.0" }
 libc = { version = "0.2.97", optional = true }
 # Does not support Windows. No "zstd" feature: it needs zstd-sys 2.1, while parquet pins
 # zstd-sys < 2.0.14 and only one crate can link the native zstd library.
-confluent-kafka = { version = "1.1", default-features = false, features = ["gzip", "snappy", "lz4", "rustls", "platform-verifier"] }
+# The `cube` branch of the fork: 1.1.0 plus cube-js/kafka-clients#1 (fewer idle wake-ups).
+confluent-kafka = { git = "https://github.com/cube-js/kafka-clients.git", rev = "31f330ec0947f030607d03b7323470aec3ef9986", default-features = false, features = ["gzip", "snappy", "lz4", "rustls", "platform-verifier"] }
 
 [dependencies]
 base64 = "0.13.0"
