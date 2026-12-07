@@ -609,6 +609,150 @@ describe('CompilerApi member level access to a cube that is only a middle step o
   });
 });
 
+const twoPathsModel = `
+cubes:
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: customers
+        sql: "{CUBE.customer_id} = {customers.id}"
+        relationship: many_to_one
+      - name: stores
+        sql: "{CUBE.store_id} = {stores.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: customer_id
+        sql: customer_id
+        type: string
+      - name: store_id
+        sql: store_id
+        type: string
+      - name: number
+        sql: number
+        type: string
+
+  - name: customers
+    sql_table: customers
+    joins:
+      - name: regions
+        sql: "{CUBE.region_id} = {regions.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region_id
+        sql: region_id
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+
+  - name: stores
+    sql_table: stores
+    joins:
+      - name: regions
+        sql: "{CUBE.region_id} = {regions.id}"
+        relationship: many_to_one
+      - name: store_owners
+        sql: "{CUBE.owner_id} = {store_owners.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region_id
+        sql: region_id
+        type: string
+      - name: owner_id
+        sql: owner_id
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - owner_id
+
+  - name: regions
+    sql_table: regions
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+
+  - name: store_owners
+    sql_table: store_owners
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
+views:
+  - name: orders_cities
+    cubes:
+      - join_path: orders
+        includes:
+          - number
+      - join_path: orders.customers.regions
+        includes:
+          - name: city
+            alias: home_city
+      - join_path: orders.stores.regions
+        includes:
+          - name: city
+            alias: store_city
+`;
+
+describe('CompilerApi member level access to middle steps of two view join paths to one cube', () => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: twoPathsModel }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  test.each(['home_city', 'store_city'])('grants the view member %s through its own join path', async (member) => {
+    const { denied } = await applyRls({ dimensions: ['orders_cities.number', `orders_cities.${member}`] });
+    expect(denied).toBe(false);
+  });
+
+  test('requires a grant on the join key of the middle cube of the path the query does not read', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders_cities.home_city', 'store_owners.name'] });
+    expect(denied).toBe(true);
+  });
+});
+
 const aliasedMiddleStepModel = `
 cubes:
   - name: orders

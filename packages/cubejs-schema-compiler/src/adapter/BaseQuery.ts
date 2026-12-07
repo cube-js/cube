@@ -4093,8 +4093,8 @@ export class BaseQuery {
       viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
     }
 
-    // A view member reads one cube of its view, so the query uses only the join
-    // paths of the view that end at that cube
+    // A view member is included through one join path, so the query uses only
+    // the join paths of the view members it reads
     const viewJoins = new Set<string>();
 
     for (const access of accesses) {
@@ -4102,13 +4102,8 @@ export class BaseQuery {
       const view = this.cubeEvaluator.cubeFromPath(viewName);
 
       if (view.isView) {
-        const target = (view.includedMembers || []).find(m => m.name === memberName)?.memberPath.split('.')[0];
-
-        for (const path of view.joinMap || []) {
-          if (path[path.length - 1] === target) {
-            path.slice(1).forEach((to, i) => viewJoins.add(`${path[i]}.${to}`));
-          }
-        }
+        const path = (view.includedMembers || []).find(m => m.name === memberName)?.joinPath || [];
+        path.slice(1).forEach((to, i) => viewJoins.add(`${path[i]}.${to}`));
       }
     }
 

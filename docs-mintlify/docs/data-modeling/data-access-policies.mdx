@@ -203,7 +203,8 @@ view. If the same query also references a cube member directly (as a dimension,
 measure, segment, or filter), that member is checked against the member-level security rules of its cube.
 
 Members referenced in join conditions, e.g., `{customers.id}`, are checked too,
-and they follow their cube:
+except in a join that defines an [`alias`](/reference/data-modeling/joins#alias)
+and in joins reached through one. They follow their cube:
 
 - If the query reads the members of a cube only through views, its join keys
   need no grant in the cube.
