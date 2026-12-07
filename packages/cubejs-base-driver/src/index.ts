@@ -1,4 +1,5 @@
 export * from './BaseDriver';
+export * from './ColumnarBatch';
 export * from './type-detection';
 export * from './utils';
 export * from './trace-comment';

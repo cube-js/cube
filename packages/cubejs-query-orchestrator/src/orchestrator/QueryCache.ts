@@ -20,6 +20,8 @@ import {
   DriverInterface, QueryKey,
   QueuePriority,
   addTraceComment,
+  ColumnarBatch,
+  rowsFromColumnar,
 } from '@cubejs-backend/base-driver';
 
 import { QueryQueue, QueryQueueOptions } from './QueryQueue';
@@ -234,6 +236,12 @@ export class QueryCache {
 
   protected readonly sqlIncludeTraceId: boolean;
 
+  /**
+   * Query results travel through the queue and sit in the cache as a `ColumnarBatch`. Reading
+   * does not depend on it: a batch is always recognized, whoever wrote it.
+   */
+  protected readonly columnarEnabled: boolean = getEnv('cacheAndQueueColumnar');
+
   public constructor(
     protected readonly cachePrefix: string,
     protected readonly driverFactory: DriverFactoryByDataSource,
@@ -358,7 +366,7 @@ export class QueryCache {
         );
       } else {
         return {
-          data: await this.queryWithRetryAndRelease(
+          data: rowsFromColumnar(await this.queryWithRetryAndRelease(
             query,
             values,
             {
@@ -371,7 +379,7 @@ export class QueryCache {
               inlineTables,
               primaryQuery: true,
             }
-          ),
+          )),
         };
       }
     }
@@ -737,6 +745,40 @@ export class QueryCache {
     };
   }
 
+  /**
+   * Runs the query asking the driver for a `ColumnarBatch`, and pivots the rows of a driver which
+   * does not produce one. Anything that is not a row set is left as is.
+   */
+  protected static columnarQuery(
+    client: DriverInterface,
+    query: string,
+    values: unknown[],
+    options: Record<string, unknown>,
+  ): MaybeCancelablePromise<unknown> {
+    const queryPromise: MaybeCancelablePromise<unknown> = client.query(query, values, { ...options, columnar: true });
+    const result: MaybeCancelablePromise<unknown> = queryPromise.then(
+      (res) => (ColumnarBatch.isColumnarBatch(res) || Array.isArray(res) ? ColumnarBatch.from(res) : res)
+    );
+
+    // `then` returns a plain promise, and the queue cancels a query through this handle
+    if (queryPromise.cancel) {
+      result.cancel = (waitExecution) => queryPromise.cancel!(waitExecution);
+    }
+
+    return result;
+  }
+
+  /**
+   * A cache entry as its readers expect it: with rows, whatever form the result was stored in.
+   */
+  protected static entryWithRows<T extends CacheEntry | null | undefined>(entry: T): T {
+    if (entry && (ColumnarBatch.isColumnarBatch(entry.result) || ColumnarBatch.isSerialized(entry.result))) {
+      return { ...entry, result: rowsFromColumnar(entry.result) };
+    }
+
+    return entry;
+  }
+
   public async getQueue(dataSource = 'default') {
     if (!this.queue[dataSource]) {
       const queueOptions = await this.options.queueOptions(dataSource);
@@ -748,6 +790,8 @@ export class QueryCache {
             this.logger('Executing SQL', QueryCache.payloadForLog(req));
             if (req.useCsvQuery) {
               return this.csvQuery(client, req);
+            } else if (this.columnarEnabled) {
+              return QueryCache.columnarQuery(client, this.traceQuery(req), req.values, req);
             } else {
               return client.query(this.traceQuery(req), req.values, req);
             }
@@ -816,6 +860,10 @@ export class QueryCache {
         this.options.externalDriverFactory,
         (client, q) => {
           this.logger('Executing SQL', QueryCache.payloadForLog(q));
+          // Without the queue the result goes straight back to the caller, which wants rows
+          if (this.columnarEnabled && !this.options.skipExternalCacheAndQueue) {
+            return QueryCache.columnarQuery(client, q.query, q.values, q);
+          }
           return client.query(q.query, q.values, q);
         },
         {
@@ -1255,7 +1303,7 @@ export class QueryCache {
             bytes,
             cacheKey,
           });
-          return res;
+          return rowsFromColumnar(res);
         });
     }).catch(e => {
       if (!(e instanceof ContinueWaitError)) {
@@ -1339,7 +1387,7 @@ export class QueryCache {
     let entry: CacheEntry | null = options.useInMemory ? this.getFromMemoryCache(ctx) : null;
 
     if (!entry) {
-      entry = await this.cacheDriver.get(ctx.redisKey);
+      entry = QueryCache.entryWithRows(await this.cacheDriver.get<CacheEntry>(ctx.redisKey));
     }
 
     if (!entry) {
@@ -1390,7 +1438,7 @@ export class QueryCache {
     const cachedValue = await this.cacheDriver.get<CacheEntry>(this.queryCacheKey(cacheKey));
     if (cachedValue) {
       return {
-        data: cachedValue.result,
+        data: rowsFromColumnar(cachedValue.result),
         lastRefreshTime: new Date(cachedValue.time)
       };
     }

@@ -175,6 +175,11 @@ export type UnloadOptions = {
 export type QueryOptions = {
   inlineTables?: InlineTables,
   requestId?: string,
+  /**
+   * Asks `query()` for a `ColumnarBatch` instead of an array of rows. A driver which does not
+   * know the option still answers with rows, so pass the result through `ColumnarBatch.from()`.
+   */
+  columnar?: boolean,
   [key: string]: any
 };
 
@@ -250,7 +255,10 @@ export interface DriverInterface {
     table: string, columns: TableStructure, tableData: DownloadTableData, indexesSql: IndexesSQL, uniqueKeyColumns: string[], queryTracingObj: any, externalOptions: ExternalCreateTableOptions
   ): Promise<void>;
   loadPreAggregationIntoTable: (preAggregationTableName: string, loadSql: string, params: any, options: any) => Promise<any>;
-  //
+  /**
+   * Resolves with a `ColumnarBatch` when `options.columnar` is set and the driver supports it,
+   * see `QueryOptions.columnar`.
+   */
   query<R = unknown>(query: string, params: unknown[], options?: QueryOptions): Promise<R[]>;
   //
   tableColumnTypes: (table: string) => Promise<TableStructure>;

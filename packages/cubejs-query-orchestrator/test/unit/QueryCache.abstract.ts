@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { CacheMode, createCancelablePromise, pausePromise } from '@cubejs-backend/shared';
-import { QueuePriority } from '@cubejs-backend/base-driver';
+import { ColumnarBatch, QueuePriority } from '@cubejs-backend/base-driver';
 
 import { CacheEntry, CacheKey, ContinueWaitError, QueryCache, QueryCacheOptions, QueryWithParams } from '../../src';
 import { evaluateLocalRefreshKey } from '../../src/orchestrator/utils';
@@ -12,6 +12,14 @@ export type QueryCacheTestOptions = QueryCacheOptions & {
 
 class QueryCacheOpened extends QueryCache {
   public readonly logger = jest.fn(super.logger);
+
+  public static columnarQuery(...args: Parameters<typeof QueryCache.columnarQuery>) {
+    return super.columnarQuery(...args);
+  }
+
+  public storedEntry(cacheKey: CacheKey): Promise<CacheEntry | null> {
+    return this.cacheDriver.get<CacheEntry>(this.queryCacheKey(cacheKey));
+  }
 }
 
 export const QueryCacheTest = (name: string, options: QueryCacheTestOptions) => {
@@ -797,6 +805,144 @@ export const QueryCacheTest = (name: string, options: QueryCacheTestOptions) => 
       expect(key4[3]).toBeUndefined();
       // @ts-ignore
       expect(key4.persistent).toEqual(false);
+    });
+
+    describe('columnar results', () => {
+      const rows = [
+        { id: 1, name: 'a', amount: '10.5' },
+        { id: 2, name: null, amount: '0' },
+      ];
+
+      const newCache = (columnar: boolean, query: jest.Mock) => {
+        const client: any = { query };
+
+        process.env.CUBEJS_CACHE_AND_QUEUE_COLUMNAR = `${columnar}`;
+
+        try {
+          return new QueryCacheOpened(
+            crypto.randomBytes(16).toString('hex'),
+            async () => client,
+            jest.fn(),
+            { ...options, externalDriverFactory: async () => client, queueOptions: async () => ({ concurrency: 2 }) },
+          );
+        } finally {
+          delete process.env.CUBEJS_CACHE_AND_QUEUE_COLUMNAR;
+        }
+      };
+
+      const newQueryBody = () => ({
+        query: `SELECT columnar-${crypto.randomBytes(8).toString('hex')}`,
+        values: [] as string[],
+        cacheKeyQueries: [] as QueryWithParams[],
+        requestId: 'columnar-req',
+        dataSource: 'default',
+      });
+
+      it.each([
+        { type: 'rows, which it pivots', response: () => rows },
+        { type: 'a ColumnarBatch', response: () => ColumnarBatch.fromRows(rows) },
+      ])('stores a batch and returns rows when the driver answers with $type', async ({ response }) => {
+        const query = jest.fn(async (..._args: any[]) => response());
+        const localCache = newCache(true, query);
+        const queryBody = newQueryBody();
+
+        try {
+          expect((await localCache.cachedQueryResult(queryBody, [])).data).toEqual(rows);
+          expect(query.mock.calls.map(([, , queryOptions]) => queryOptions.columnar)).toEqual([true]);
+
+          const stored = await localCache.storedEntry(QueryCache.queryCacheKey(queryBody));
+          expect(Array.isArray(stored?.result)).toBe(false);
+          expect(ColumnarBatch.from(stored?.result).members).toEqual(['id', 'name', 'amount']);
+
+          // Served from the cache
+          expect((await localCache.cachedQueryResult(queryBody, [])).data).toEqual(rows);
+          expect((await localCache.resultFromCacheIfExists(queryBody))?.data).toEqual(rows);
+          expect(query).toHaveBeenCalledTimes(1);
+        } finally {
+          await localCache.cleanup();
+        }
+      });
+
+      it('returns rows for a query that bypasses the cache', async () => {
+        const query = jest.fn(async (..._args: any[]) => rows);
+        const localCache = newCache(true, query);
+
+        try {
+          const result = await localCache.cachedQueryResult({ ...newQueryBody(), cacheKeyQueries: undefined }, []);
+
+          expect(result.data).toEqual(rows);
+          expect(query.mock.calls.map(([, , queryOptions]) => queryOptions.columnar)).toEqual([true]);
+        } finally {
+          await localCache.cleanup();
+        }
+      });
+
+      it('leaves a result that is not a row set as is', async () => {
+        const response = { types: [] as unknown[], csvRows: 'a,b', rowCount: 1 };
+        const localCache = newCache(true, jest.fn(async () => response));
+
+        try {
+          expect((await localCache.cachedQueryResult(newQueryBody(), [])).data).toEqual(response);
+        } finally {
+          await localCache.cleanup();
+        }
+      });
+
+      it('keeps the cancel handle of the driver query', async () => {
+        const cancel = jest.fn(async (): Promise<void> => undefined);
+        const client: any = { query: () => Object.assign(Promise.resolve(rows), { cancel }) };
+
+        const result = QueryCacheOpened.columnarQuery(client, 'SELECT 1', [], {});
+        await result.cancel?.();
+
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(ColumnarBatch.isColumnarBatch(await result)).toBe(true);
+      });
+
+      it('stores rows and does not ask the driver for a batch when disabled', async () => {
+        const query = jest.fn(async (..._args: any[]) => rows);
+        const localCache = newCache(false, query);
+        const queryBody = newQueryBody();
+
+        try {
+          expect((await localCache.cachedQueryResult(queryBody, [])).data).toEqual(rows);
+          expect(query.mock.calls.map(([, , queryOptions]) => queryOptions.columnar)).toEqual([undefined]);
+          expect((await localCache.storedEntry(QueryCache.queryCacheKey(queryBody)))?.result).toEqual(rows);
+        } finally {
+          await localCache.cleanup();
+        }
+      });
+
+      it('reads an entry written in the columnar format when disabled', async () => {
+        const queryBody = newQueryBody();
+        const cacheKey = QueryCache.queryCacheKey(queryBody);
+        const prefix = crypto.randomBytes(16).toString('hex');
+        const driverFactory = async () => {
+          throw new Error('driverFactory is not implemented, mock should be used...');
+        };
+        const writer = new QueryCacheOpened(prefix, driverFactory, jest.fn(), options);
+        const reader = new QueryCacheOpened(prefix, driverFactory, jest.fn(), options);
+
+        try {
+          await writer.cacheQueryResult(queryBody.query, [], cacheKey, 3600, {
+            dataSource: 'default',
+            fetchResult: async () => ColumnarBatch.fromRows(rows),
+          });
+
+          const cached = await reader.cacheQueryResult(queryBody.query, [], cacheKey, 3600, {
+            dataSource: 'default',
+            fetchResult: async () => {
+              throw new Error('the entry must be served from the cache');
+            },
+          });
+
+          expect(cached).toEqual(rows);
+          expect((await reader.resultFromCacheIfExists(queryBody))?.data).toEqual(rows);
+        } finally {
+          await writer.cleanup();
+          await reader.cleanup();
+        }
+      });
     });
   });
 };
