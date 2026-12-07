@@ -674,12 +674,8 @@ export class CompilerApi {
       }
     }
 
-    // Identify cubes that are accessed through views.
-    // Similar to PostgreSQL views: views act as a security boundary for member access.
-    // When a cube is accessed via a view, we skip the cube's member-level restrictions
-    // and only apply row-level filters. The view controls what members are exposed.
-    // That holds for reads through the view only: a member the same query reads directly
-    // is held to the cube's own member-level restrictions.
+    // Views are a security boundary (as in PostgreSQL): a member read through a view skips its
+    // cube's member-level restrictions and keeps only row-level filters; a direct read does not.
     const cubesAccessedViaView = new Set<string>();
 
     for (const cubeName of queryCubes) {
