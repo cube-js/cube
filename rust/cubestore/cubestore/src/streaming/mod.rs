@@ -719,7 +719,7 @@ pub fn parse_json_value(column: &Column, value: &JsonValue) -> Result<TableValue
         ColumnType::Int => match value {
             JsonValue::Number(v) => Ok(TableValue::Int(
                 v.as_fixed_point_i64(0)
-                    .ok_or(CubeError::user(format!("Can't convert {:?} to int", v)))?,
+                    .ok_or_else(|| CubeError::user(format!("Can't convert {:?} to int", v)))?,
             )),
             JsonValue::Null => Ok(TableValue::Null),
             x => Err(CubeError::internal(format!(
@@ -744,10 +744,9 @@ pub fn parse_json_value(column: &Column, value: &JsonValue) -> Result<TableValue
             JsonValue::Short(v) => Ok(TableValue::Timestamp(timestamp_from_string(v.as_str())?)),
             JsonValue::String(v) => Ok(TableValue::Timestamp(timestamp_from_string(v.as_str())?)),
             JsonValue::Number(v) => Ok(TableValue::Timestamp(TimestampValue::new(
-                v.as_fixed_point_i64(0).ok_or(CubeError::user(format!(
-                    "Can't convert {:?} to timestamp",
-                    v
-                )))? * 1000000,
+                v.as_fixed_point_i64(0).ok_or_else(|| {
+                    CubeError::user(format!("Can't convert {:?} to timestamp", v))
+                })? * 1000000,
             ))),
             JsonValue::Null => Ok(TableValue::Null),
             x => Err(CubeError::internal(format!(
@@ -759,7 +758,7 @@ pub fn parse_json_value(column: &Column, value: &JsonValue) -> Result<TableValue
             JsonValue::Number(v) => Ok(TableValue::Decimal(Decimal::new(
                 v.as_fixed_point_i64(*scale as u16)
                     .map(|v| v as i128)
-                    .ok_or(CubeError::user(format!("Can't convert {:?} to decimal", v)))?,
+                    .ok_or_else(|| CubeError::user(format!("Can't convert {:?} to decimal", v)))?,
             ))),
             JsonValue::Null => Ok(TableValue::Null),
             x => Err(CubeError::internal(format!(

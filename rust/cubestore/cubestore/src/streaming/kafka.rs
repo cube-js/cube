@@ -317,8 +317,8 @@ mod client {
                                 },
                             };
                             let mut row = to_row(KafkaMessage::Record {
-                                key: record.key().map(|k| k.as_slice()),
-                                payload: record.value().map(|v| v.as_slice()),
+                                key: record.key().map(|k| k.as_ref()),
+                                payload: record.value().map(|v| v.as_ref()),
                                 offset: record.offset(),
                             });
                             if config_obj.skip_kafka_parsing_errors() {

@@ -1,5 +1,6 @@
 use crate::streaming::kafka::KafkaOffset;
-use confluent_kafka::common::serialization::ByteArrayDeserializer;
+use bytes::Bytes;
+use confluent_kafka::common::serialization::BytesDeserializer;
 use confluent_kafka::common::{Error, TopicPartition};
 use confluent_kafka::consumer::{Consumer, ConsumerConfig, ConsumerRecords, KafkaConsumer};
 use std::collections::HashMap;
@@ -7,12 +8,13 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-pub type RawRecords = ConsumerRecords<Vec<u8>, Vec<u8>>;
+/// `Bytes` keys and values are slices of the fetch response: no copy per record.
+pub type RawRecords = ConsumerRecords<Bytes, Bytes>;
 
 /// The consumer is `!Sync` and every call takes `&mut self`, so the row stream and its lag
 /// reporter share it behind a mutex. `None` once closed.
-pub type SharedConsumer = Arc<Mutex<Option<KafkaConsumer<Vec<u8>, Vec<u8>>>>>;
-pub type WeakConsumer = Weak<Mutex<Option<KafkaConsumer<Vec<u8>, Vec<u8>>>>>;
+pub type SharedConsumer = Arc<Mutex<Option<KafkaConsumer<Bytes, Bytes>>>>;
+pub type WeakConsumer = Weak<Mutex<Option<KafkaConsumer<Bytes, Bytes>>>>;
 
 /// The mutex is held for the whole poll, so this bounds how long a lag request waits for it.
 const POLL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -48,6 +50,10 @@ pub fn consumer_props(
     props.insert("enable.auto.commit".to_string(), "false".to_string());
     // The default of 500 caps a single partition at about two thirds of this throughput.
     props.insert("max.poll.records".to_string(), "5000".to_string());
+    // Rows are flushed once a second anyway, so let the broker gather up to 1 MiB, or
+    // `fetch.max.wait.ms` (500 ms), per fetch. With the default of 1 byte a slow topic costs
+    // a fetch round trip per produced batch.
+    props.insert("fetch.min.bytes".to_string(), "1048576".to_string());
     // The client's default would create a missing topic on brokers that allow it.
     props.insert("allow.auto.create.topics".to_string(), "false".to_string());
     if use_ssl {
@@ -75,11 +81,7 @@ pub fn consumer_props(
 
 pub fn create(props: &HashMap<String, String>) -> Result<SharedConsumer, Error> {
     let config = ConsumerConfig::new(props)?;
-    let consumer = KafkaConsumer::new(
-        config,
-        ByteArrayDeserializer::new(),
-        ByteArrayDeserializer::new(),
-    )?;
+    let consumer = KafkaConsumer::new(config, BytesDeserializer::new(), BytesDeserializer::new())?;
     Ok(Arc::new(Mutex::new(Some(consumer))))
 }
 
@@ -197,6 +199,7 @@ mod tests {
         assert_eq!(props["enable.auto.commit"], "false");
         assert_eq!(props["allow.auto.create.topics"], "false");
         assert_eq!(props["max.poll.records"], "5000");
+        assert_eq!(props["fetch.min.bytes"], "1048576");
         assert!(!props.contains_key("security.protocol"));
         assert!(!props.contains_key("sasl.jaas.config"));
         assert!(!props.contains_key("group.id"));
