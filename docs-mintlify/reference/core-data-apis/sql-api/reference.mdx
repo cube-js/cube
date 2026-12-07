@@ -658,7 +658,7 @@ measure of type `count` of the relevant cube.
 | `SUM` | Computes the sum of the non-`NULL` input values | ✅ Anywhere | ✅ Outer query |
 | `MEASURE` | Works with measures of [any type][ref-sql-api-aggregate-functions] | ✅ `SELECT` | ✅ `SELECT` |
 | `STRING_AGG` | Concatenates the input values into a string, separated by a delimiter (supports `DISTINCT`) | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Outer query |
-| `PERCENTILE_CONT` | Computes a continuous percentile, used with `WITHIN GROUP (ORDER BY ...)` | ✅ `SELECT`, [by data source](#pushdown-by-data-source) | ❌ |
+| `PERCENTILE_CONT` | Computes a continuous percentile, used with `WITHIN GROUP (ORDER BY ...)` | ✅ `SELECT`, outer query, [by data source](#pushdown-by-data-source) | ✅ Outer query |
 | `APPROX_PERCENTILE_CONT` | Computes an approximate continuous percentile, e.g., `APPROX_PERCENTILE_CONT(expr, 0.5)` | ✅ Outer query; anywhere with Amazon Athena, Presto, and Trino | ✅ Outer query |
 | `APPROX_MEDIAN` | Computes an approximate median, same as `APPROX_PERCENTILE_CONT(expr, 0.5)` | ✅ Outer query; anywhere with Amazon Athena, Presto, and Trino | ✅ Outer query |
 
