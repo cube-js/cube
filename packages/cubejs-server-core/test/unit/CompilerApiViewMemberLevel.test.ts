@@ -139,20 +139,49 @@ describe('CompilerApi member level access to the cubes of a view', () => {
     expect(denied).toBe(true);
   });
 
-  test('denies a hidden cube member read by a member expression on the view', async () => {
-    const { denied } = await applyRls({
-      dimensions: [
-        'employees_public.department',
-        {
-          cubeName: 'employees_public',
-          name: 'leak',
-          expressionName: 'leak',
-          expression: (employees: any) => `${employees.salary}`,
-        },
-      ],
-    });
-    expect(denied).toBe(true);
+  const viewExpression = (expression: (...cubes: any[]) => string) => ({
+    cubeName: 'employees_public',
+    name: 'expr',
+    expressionName: 'expr',
+    expression,
   });
+
+  const hiddenMemberExpressions: [string, any][] = [
+    ['dimension', { dimensions: [viewExpression((employees: any) => `${employees.salary}`)] }],
+    ['dimension next to a view member', {
+      dimensions: [
+        viewExpression((employees_public: any, employees: any) => `CONCAT(${employees_public.department}, ${employees.salary})`),
+      ],
+    }],
+    ['measure', {
+      measures: [viewExpression((employees: any) => `SUM(${employees.salary})`)],
+      dimensions: ['employees_public.department'],
+    }],
+    ['measure over a hidden measure', {
+      measures: [viewExpression((employees: any) => `${employees.total_salary}`)],
+      dimensions: ['employees_public.department'],
+    }],
+    ['segment', {
+      dimensions: ['employees_public.department'],
+      segments: [viewExpression((employees: any) => `${employees.salary} > 100`)],
+    }],
+  ];
+
+  hiddenMemberExpressions.forEach(([kind, query]) => {
+    test(`denies a hidden cube member read by a ${kind} expression on the view`, async () => {
+      const { denied } = await applyRls(query);
+      expect(denied).toBe(true);
+    });
+  });
+
+  test('grants a member expression on the view that reads view members, with the row filter of the cube', async () => {
+    const { query, denied } = await applyRls({
+      dimensions: [viewExpression((employees_public: any) => `UPPER(${employees_public.department})`)],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
+  });
+
   test('denies a hidden cube member in a nested filter next to a view member', async () => {
     const { denied } = await applyRls({
       dimensions: ['employees_public.department'],

@@ -3618,8 +3618,14 @@ export class BaseQuery {
 
     this.safeEvaluateSymbolContext().currentMember = memberPath;
     const parentAccessViaView = this.safeEvaluateSymbolContext().memberAccessViaView;
-    if (this.safeEvaluateSymbolContext().memberAccesses && this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
-      this.safeEvaluateSymbolContext().memberAccessViaView = true;
+    if (this.safeEvaluateSymbolContext().memberAccesses) {
+      // A member expression is the query's own SQL, whatever cube it is attributed to:
+      // what it references is read directly unless it goes through a member of a view
+      if (memberExpressionType) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = false;
+      } else if (this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = true;
+      }
     }
 
     try {
