@@ -1,0 +1,377 @@
+import { SchemaFileRepository } from '@cubejs-backend/shared';
+import { CompilerApi } from '../../src/core/CompilerApi';
+import { DbTypeInternalFn } from '../../src/core/types';
+
+const model = `
+cubes:
+  - name: employees
+    sql_table: employees
+    joins:
+      - name: offices
+        sql: "{CUBE}.office_id = {offices.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: department
+        sql: department
+        type: string
+      - name: salary
+        sql: salary
+        type: number
+      - name: salary_band
+        sql: "CASE WHEN {salary} > 100 THEN 'high' ELSE 'low' END"
+        type: string
+      - name: hired_at
+        sql: hired_at
+        type: time
+    measures:
+      - name: count
+        type: count
+      - name: total_salary
+        sql: salary
+        type: sum
+    segments:
+      - name: well_paid
+        sql: "{CUBE}.salary > 100"
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+        row_level:
+          filters:
+            - member: "{CUBE}.department"
+              operator: equals
+              values: ["Sales"]
+
+  - name: offices
+    sql_table: offices
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+
+views:
+  - name: employees_public
+    cubes:
+      - join_path: employees
+        includes:
+          - department
+          - salary_band
+          - count
+      - join_path: employees.offices
+        includes:
+          - city
+`;
+
+describe('CompilerApi member level access to the cubes of a view', () => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  test('denies a hidden cube member on its own', async () => {
+    const { denied } = await applyRls({ dimensions: ['employees.salary'] });
+    expect(denied).toBe(true);
+  });
+
+  test('grants the members a view exposes, with the row filter of the cube', async () => {
+    const { query, denied } = await applyRls({
+      measures: ['employees_public.count'],
+      dimensions: ['employees_public.department', 'employees_public.city'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
+  });
+
+  test('grants a view member that reads a hidden cube member', async () => {
+    const { denied } = await applyRls({ dimensions: ['employees_public.salary_band'] });
+    expect(denied).toBe(false);
+  });
+
+  test('denies a hidden cube member queried next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department', 'employees.salary'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube member the view exposes when it is named on the cube', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department', 'employees.department'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube member in a filter next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department'],
+      filters: [{ member: 'employees.salary', operator: 'gt', values: ['100'] }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube member read by a member expression on the view', async () => {
+    const { denied } = await applyRls({
+      dimensions: [
+        'employees_public.department',
+        {
+          cubeName: 'employees_public',
+          name: 'leak',
+          expressionName: 'leak',
+          expression: (employees: any) => `${employees.salary}`,
+        },
+      ],
+    });
+    expect(denied).toBe(true);
+  });
+  test('denies a hidden cube member in a nested filter next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department'],
+      filters: [{
+        or: [
+          { member: 'employees_public.department', operator: 'equals', values: ['Sales'] },
+          { and: [{ member: 'employees.salary', operator: 'gt', values: ['100'] }] },
+        ],
+      }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube measure in a filter next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department'],
+      filters: [{ member: 'employees.total_salary', operator: 'gt', values: ['100'] }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube time dimension used as a date range next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department'],
+      timeDimensions: [{ dimension: 'employees.hired_at', dateRange: ['2024-01-01', '2024-12-31'] }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube segment next to a view member', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['employees_public.department'],
+      segments: ['employees.well_paid'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a hidden cube member after the same view was queried on its own', async () => {
+    const viewOnly = await applyRls({ dimensions: ['employees_public.department'] });
+    expect(viewOnly.denied).toBe(false);
+
+    const mixed = await applyRls({
+      dimensions: ['employees_public.department'],
+      filters: [{ member: 'employees.salary', operator: 'gt', values: ['100'] }],
+    });
+    expect(mixed.denied).toBe(true);
+  });
+});
+
+const tenantModel = `
+cubes:
+  - name: orders
+    sql_table: orders
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: tenant_id
+        sql: tenant_id
+        type: string
+      - name: secret
+        sql: secret
+        type: string
+      - name: amount
+        sql: amount
+        type: number
+    measures:
+      - name: count
+        type: count
+      - name: total_amount
+        sql: amount
+        type: sum
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+          excludes:
+            - secret
+        row_level:
+          filters:
+            - member: tenant_id
+              operator: equals
+              values: ["{ securityContext.tenant }"]
+
+  - name: customers
+    sql_table: customers
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: tenant_id
+        sql: tenant_id
+        type: string
+      - name: plan
+        sql: plan
+        type: string
+      - name: ssn
+        sql: ssn
+        type: string
+    measures:
+      - name: count
+        type: count
+    access_policy:
+      - group: "*"
+        member_level:
+          includes:
+            - tenant_id
+            - plan
+            - count
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - tenant_id
+          - count
+          - total_amount
+
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes:
+          - plan
+          - count
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+`;
+
+describe('CompilerApi member level access to a cube excluded member next to its view', () => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: tenantModel }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: { tenant: 'A' }, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  const secretFilter = (operator: string) => ({ member: 'orders.secret', operator, values: ['AAA-secret-1'] });
+
+  test('denies a filter on the excluded member on its own', async () => {
+    const { denied } = await applyRls({
+      measures: ['orders.count'],
+      filters: [secretFilter('startsWith')],
+    });
+    expect(denied).toBe(true);
+  });
+
+  ['startsWith', 'equals', 'contains', 'gt', 'lt', 'set'].forEach((operator) => {
+    test(`denies a ${operator} filter on the excluded member next to a view member`, async () => {
+      const { query, denied } = await applyRls({
+        measures: ['orders.count'],
+        dimensions: ['orders_view.tenant_id'],
+        filters: [operator === 'set' ? { member: 'orders.secret', operator } : secretFilter(operator)],
+      });
+      expect(denied).toBe(true);
+      expect((query.segments || []).map((s: any) => s.name)).toContain('rlsAccessDenied');
+    });
+  });
+
+  test('denies the excluded member as a dimension next to a view member', async () => {
+    const { denied } = await applyRls({
+      measures: ['orders_view.count'],
+      dimensions: ['orders.secret'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('keeps the row filter of the cube for a query through the view', async () => {
+    const { query, denied } = await applyRls({
+      measures: ['orders_view.count'],
+      dimensions: ['orders_view.tenant_id'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
+  });
+
+  test('keeps the row filter of the cube for granted members read directly next to the view', async () => {
+    const { query, denied } = await applyRls({
+      measures: ['orders.count'],
+      dimensions: ['orders_view.tenant_id', 'orders.amount'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
+  });
+
+  test('denies a filter on a member the cube does not include next to a view with its own policy', async () => {
+    const { denied } = await applyRls({
+      measures: ['customers.count'],
+      dimensions: ['customers_view.plan'],
+      filters: [{ member: 'customers.ssn', operator: 'startsWith', values: ['B-999'] }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('grants members the cube includes next to a view with its own policy', async () => {
+    const { denied } = await applyRls({
+      measures: ['customers_view.count'],
+      dimensions: ['customers_view.plan', 'customers.plan', 'customers.tenant_id'],
+    });
+    expect(denied).toBe(false);
+  });
+});

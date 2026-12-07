@@ -943,6 +943,7 @@ export class CompilerApi {
     // Query filters prove nothing about rows read outside them: time shifts move them,
     // and any exclude / keepOnly directive drops them — whatever it lists, since filters
     // on members that only reference a listed member are dropped too.
+    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
     const readsRowsOutsideFilters = memberNames.some((member) => {
       const path = targetPath(member);
       if (cubeEvaluator.isMeasure(path)) {
