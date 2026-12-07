@@ -449,27 +449,29 @@ impl BulkPartitioner {
         // A small import compacts in seconds, so polling starts often and backs off.
         let mut poll_interval = Duration::from_secs(1);
         loop {
-            let pending = self
+            // Lists every partition of the indexes, inactive ones included, in one snapshot, so
+            // a swap between two reads can't make the table look done.
+            let partitions = self
                 .meta_store
                 .get_active_partitions_and_chunks_by_index_id_for_select(index_ids.clone())
                 .await?
                 .into_iter()
                 .flatten()
-                .filter(|(p, chunks)| {
-                    p.get_row().is_active()
-                        && chunks.iter().filter(|c| !c.get_row().in_memory()).count() as u64
-                            > threshold
-                })
-                .map(|(p, _)| p)
+                .collect::<Vec<_>>();
+            let persisted = |chunks: &[IdRow<Chunk>]| {
+                chunks.iter().filter(|c| !c.get_row().in_memory()).count() as u64
+            };
+            let pending = partitions
+                .iter()
+                .filter(|(p, chunks)| p.get_row().is_active() && persisted(chunks) > threshold)
+                .map(|(p, _)| p.clone())
                 .collect::<Vec<_>>();
             if pending.is_empty() {
-                // A compaction that splits a child deactivates it while its chunks still move.
-                if self
-                    .meta_store
-                    .get_draining_partitions(index_ids.clone())
-                    .await?
-                    .is_empty()
-                {
+                // A compaction that splits a partition deactivates it while its chunks still move.
+                let draining = partitions
+                    .iter()
+                    .any(|(p, chunks)| !p.get_row().is_active() && persisted(chunks) > 0);
+                if !draining {
                     return Ok(());
                 }
                 tokio::time::sleep(SHUFFLE_POLL_INTERVAL).await;
