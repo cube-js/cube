@@ -2043,7 +2043,6 @@ mod tests {
             .expect_compaction_chunks_total_size_threshold()
             .returning(|| 30);
 
-        config.expect_bulk_import_partitioning().returning(|| false);
         config
             .expect_compaction_concurrent_download()
             .returning(|| true);

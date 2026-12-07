@@ -227,8 +227,9 @@ impl TableCreator {
                 )
                 .await?;
 
-            // Tracked through finalization, so the scheduler holds compaction from the first
-            // imported chunk; the guard releases it on every exit, timeouts included.
+            // Tracked through finalization, so the scheduler holds compaction of chunks imported
+            // from here on; one queued earlier is handled by split_index. The guard releases the
+            // hold on every exit, timeouts included.
             let _bulk_import = if listener.is_some() && is_bulk_import_table(table.get_row()) {
                 let index_ids = match self.db.get_table_indexes(table.get_id()).await {
                     Ok(indexes) => indexes.iter().map(|i| i.get_id()).collect(),
