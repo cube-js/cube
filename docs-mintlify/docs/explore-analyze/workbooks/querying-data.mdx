@@ -688,6 +688,42 @@ Semantic SQL is written in the [Postgres dialect][ref-sql-dialect], regardless o
 
 When you save a hand-edited query, the workbook keeps the Semantic SQL as the source of truth, and the visual controls (members panel, sort, pivot) stay in sync with what's expressible in the UI. Anything that goes beyond the interactive controls — see [Advanced semantic queries](#advanced-semantic-queries) below — disables the affected UI controls but keeps the rest of the workbook fully functional.
 
+### Function reference
+
+The Semantic SQL editor helps you write the query: it completes functions,
+semantic views and members as you type, and it lists the SQL functions you can
+call. These are the functions of the [SQL API][ref-sql-functions], the same
+ones that [calculated fields][ref-calculated-fields-expression] use.
+
+{/* TODO: video — the function reference in the Semantic SQL editor: completion, argument hints and Insert function (GTM-371) */}
+
+As you type, completion offers:
+
+- **Functions**, each with its signature and a short description. The
+  description links to the function's category in the SQL API reference.
+- **Semantic views** and their **members**. Inside `MEASURE(`, only measures
+  are offered.
+- **Keywords** of a query, such as `SELECT`, `WHERE` and `GROUP BY`. Keywords
+  that change data, such as `INSERT`, `UPDATE` and `DELETE`, are not offered.
+
+Picking a function inserts its call with a placeholder for each argument.
+Press **Tab** to move to the next argument. While the cursor is inside a call,
+a hint shows the function's signature with the current argument in bold.
+
+To browse the functions instead, choose **Insert function** in the SQL panel's
+toolbar. The list groups the functions by category. Search it by a function's
+name or by what the function does, for example `round` or `average`, and pick
+a function to insert its call at the cursor.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-light.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-dark.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+</Frame>
+
+**Insert function** shows only while you edit Semantic SQL. It is not on the
+**Generated SQL** tab, on the **Semantic JSON** and **Semantic GraphQL** views,
+or in a read-only report.
+
 ## Advanced semantic queries
 
 Advanced semantic queries typically can contain CTEs (Common Table Expressions) and unions, and can contain multiple semantic views. In many cases for advanced semantic queries, the interactive components of the UI would be disabled—not the whole UI—as these complex queries require manual SQL editing.
@@ -820,6 +856,8 @@ behaves as intended.
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-calculated-fields-expression]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
+[ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
 [ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
 [ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
