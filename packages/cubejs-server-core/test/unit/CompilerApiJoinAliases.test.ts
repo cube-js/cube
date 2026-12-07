@@ -410,6 +410,64 @@ views:
           - code
 `;
 
+describe('CompilerApi member level access to the join keys of a join alias', () => {
+  // The alias joins name the key as a member, and the policy of users doesn't grant it
+  const memberKeyModel = model
+    .replace('"{CUBE}.customer_id = {users}.id"', '"{CUBE}.customer_id = {users.id}"')
+    .replace('"{CUBE}.manager_id = {users}.id"', '"{CUBE}.manager_id = {users.id}"')
+    .replace('          includes:\n            - id\n            - city', '          includes:\n            - city');
+
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: memberKeyModel }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  const instanceRowFilter = '"member":"orders.customer.city","operator":"equals","values":["Berlin"]';
+
+  test('the model names the join key as a member the policy does not grant', () => {
+    expect(memberKeyModel).toContain('{CUBE}.customer_id = {users.id}');
+    expect(memberKeyModel).toContain('{CUBE}.manager_id = {users.id}');
+    expect(memberKeyModel).not.toContain('includes:\n            - id\n            - city');
+  });
+
+  test('exposes a view of the alias and constrains only the instance it joins', async () => {
+    const { query, denied } = await applyRls({
+      measures: ['orders_view.count'],
+      dimensions: ['orders_view.customer_secret'],
+    });
+    expect(denied).toBe(false);
+    const rendered = JSON.stringify(query.filters);
+    expect(rendered).toContain(instanceRowFilter);
+    expect(rendered).not.toContain('"users.');
+  });
+
+  test('still denies a hidden member of the instance read directly next to the view', async () => {
+    const { denied } = await applyRls({
+      measures: ['orders_view.count'],
+      dimensions: ['orders_view.customer_city', 'orders.customer.secret'],
+    });
+    expect(denied).toBe(true);
+  });
+});
+
 describe('CompilerApi row level security through plain joins below a join alias', () => {
   let compilerApi: CompilerApi;
 
