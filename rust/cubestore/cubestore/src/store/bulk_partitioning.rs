@@ -54,6 +54,8 @@ fn bulk_import_enabled(config: &dyn ConfigObj) -> bool {
 #[derive(Default)]
 pub struct BulkImports {
     table_by_index: std::sync::Mutex<HashMap<u64, u64>>,
+    // Per table, how many times its shuffle ranges were halved after a range job timed out.
+    range_halvings: std::sync::Mutex<HashMap<u64, u32>>,
 }
 
 crate::di_service!(BulkImports, []);
@@ -71,6 +73,7 @@ impl BulkImports {
         }
         BulkImportGuard {
             imports: self.clone(),
+            table_id,
             index_ids,
         }
     }
@@ -78,10 +81,32 @@ impl BulkImports {
     pub fn table_of_index(&self, index_id: u64) -> Option<u64> {
         self.table_by_index.lock().unwrap().get(&index_id).copied()
     }
+
+    /// Makes the table's later shuffle ranges half as large, so a range that timed out is not
+    /// retried at the same size until CREATE TABLE times out.
+    pub fn halve_ranges(&self, table_id: u64) {
+        let mut halvings = self.range_halvings.lock().unwrap();
+        let count = halvings.entry(table_id).or_insert(0);
+        *count = (*count + 1).min(MAX_RANGE_HALVINGS);
+    }
+
+    /// The factor to divide the table's shuffle range limits by.
+    pub fn range_divisor(&self, table_id: u64) -> u64 {
+        1 << self
+            .range_halvings
+            .lock()
+            .unwrap()
+            .get(&table_id)
+            .copied()
+            .unwrap_or(0)
+    }
 }
+
+const MAX_RANGE_HALVINGS: u32 = 16;
 
 pub struct BulkImportGuard {
     imports: Arc<BulkImports>,
+    table_id: u64,
     index_ids: Vec<u64>,
 }
 
@@ -91,6 +116,11 @@ impl Drop for BulkImportGuard {
         for index_id in self.index_ids.iter() {
             table_by_index.remove(index_id);
         }
+        self.imports
+            .range_halvings
+            .lock()
+            .unwrap()
+            .remove(&self.table_id);
     }
 }
 
@@ -632,6 +662,19 @@ mod tests {
         assert!(is_bulk_import_table(
             &eligible.clone().with_bulk_import(true)
         ));
+    }
+
+    #[test]
+    fn range_halvings_last_until_the_import_ends() {
+        let imports = BulkImports::new();
+        let guard = imports.track(7, vec![1]);
+        assert_eq!(imports.range_divisor(7), 1);
+        imports.halve_ranges(7);
+        imports.halve_ranges(7);
+        assert_eq!(imports.range_divisor(7), 4);
+        assert_eq!(imports.range_divisor(8), 1);
+        drop(guard);
+        assert_eq!(imports.range_divisor(7), 1);
     }
 
     #[test]

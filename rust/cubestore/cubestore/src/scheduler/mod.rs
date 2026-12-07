@@ -1086,21 +1086,26 @@ impl SchedulerImpl {
                             // A bulk import root gets no tail chunks, so only a range that left
                             // some of its chunks active (it failed, or lost a swap to an
                             // overlapping range) needs a re-slice.
-                            let bulk_range_done =
-                                if bulk_import_root_table(&self.bulk_imports, &p).is_some() {
-                                    let end = match job.get_row().job_type() {
-                                        JobType::RepartitionRange(end) => *end,
-                                        _ => c.get_id(),
-                                    };
-                                    !self
-                                        .meta_store
-                                        .get_chunks_by_partition(p.get_id(), false)
-                                        .await?
-                                        .iter()
-                                        .any(|a| (c.get_id()..=end).contains(&a.get_id()))
-                                } else {
-                                    false
+                            let bulk_table = bulk_import_root_table(&self.bulk_imports, &p);
+                            if let (Some(table_id), JobStatus::Timeout) =
+                                (bulk_table, job.get_row().status())
+                            {
+                                self.bulk_imports.halve_ranges(table_id);
+                            }
+                            let bulk_range_done = if bulk_table.is_some() {
+                                let end = match job.get_row().job_type() {
+                                    JobType::RepartitionRange(end) => *end,
+                                    _ => c.get_id(),
                                 };
+                                !self
+                                    .meta_store
+                                    .get_chunks_by_partition(p.get_id(), false)
+                                    .await?
+                                    .iter()
+                                    .any(|a| (c.get_id()..=end).contains(&a.get_id()))
+                            } else {
+                                false
+                            };
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
@@ -2221,6 +2226,19 @@ mod tests {
             .unwrap();
         scheduler.process_event(range_deleted(0, 1)).await.unwrap();
         assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(scheduler.bulk_imports.range_divisor(table_id), 1);
+
+        // A range that timed out is sliced again at half the size.
+        let timed_out = match range_deleted(0, 1) {
+            MetaStoreEvent::DeleteJob(job) => MetaStoreEvent::DeleteJob(IdRow::new(
+                job.get_id(),
+                job.get_row().update_status(JobStatus::Timeout),
+            )),
+            _ => unreachable!(),
+        };
+        scheduler.process_event(timed_out).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(scheduler.bulk_imports.range_divisor(table_id), 2);
 
         RocksMetaStore::cleanup_test_metastore(name);
         let _ = fs::remove_dir_all(config.local_dir());

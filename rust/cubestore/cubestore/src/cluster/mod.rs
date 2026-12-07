@@ -1445,6 +1445,10 @@ impl ClusterImpl {
                 .max_partition_split_threshold()
                 .saturating_mul(2)
                 .saturating_mul(merge_threads as u64);
+            // Smaller after a range of this table timed out, so its retry can finish.
+            let divisor = self.bulk_imports.range_divisor(table_id);
+            let max_files = (max_files / divisor as usize).max(1);
+            let max_rows = (max_rows / divisor).max(1);
             let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
             for range in runs
                 .iter()
@@ -2537,17 +2541,24 @@ pub fn bulk_shuffle_ranges(
         .div_ceil(max_files.max(1))
         .max(total_rows.div_ceil(max_rows.max(1)) as usize)
         .max(min_ranges.min(total));
-    let files_per_range = total.div_ceil(ranges);
-    let rows_per_range = total_rows.div_ceil(ranges as u64).max(1);
 
     let mut result = Vec::with_capacity(ranges);
     let mut start = 0;
     let mut rows = 0;
+    let mut rows_left = total_rows;
     for (i, chunk) in chunks.iter().enumerate() {
+        // Each range takes its share of what is left, so rounding up early ranges can't leave
+        // fewer ranges than planned.
+        let ranges_left = ranges.saturating_sub(result.len()).max(1);
+        let files_per_range = (total - start).div_ceil(ranges_left).min(max_files.max(1));
+        let rows_per_range = rows_left
+            .div_ceil(ranges_left as u64)
+            .clamp(1, max_rows.max(1));
         rows += chunk.get_row().get_row_count();
         if rows >= rows_per_range || i + 1 - start >= files_per_range || i + 1 == total {
             result.push(&chunks[start..=i]);
             start = i + 1;
+            rows_left -= rows;
             rows = 0;
         }
     }
@@ -2863,6 +2874,12 @@ mod tests {
 
         assert_eq!(range_ids(32, 50).len(), 10);
         assert_eq!(range_ids(4, 50), by_workers);
+
+        // Nine chunks into four ranges: rounding the first range up must not leave three.
+        let nine = &chunks[..9];
+        let ranges = bulk_shuffle_ranges(nine, 4, 50, u64::MAX);
+        assert_eq!(ranges.len(), 4);
+        assert_eq!(ranges.iter().map(|r| r.len()).sum::<usize>(), 9);
     }
 
     #[test]

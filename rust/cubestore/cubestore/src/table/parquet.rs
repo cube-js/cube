@@ -92,16 +92,36 @@ fn parquet_compression() -> Compression {
     static COMPRESSION: OnceLock<Compression> = OnceLock::new();
     *COMPRESSION.get_or_init(|| match env::var("CUBESTORE_PARQUET_COMPRESSION") {
         Err(_) => DEFAULT,
-        Ok(v) => Compression::from_str(v.trim()).unwrap_or_else(|e| {
-            log::warn!(
-                "Ignoring CUBESTORE_PARQUET_COMPRESSION value '{}' ({}), using {:?}",
-                v,
-                e,
+        Ok(v) => match Compression::from_str(v.trim()) {
+            Ok(c) if writer_supports(c) => c,
+            parsed => {
+                log::warn!(
+                    "Ignoring CUBESTORE_PARQUET_COMPRESSION value '{}' ({}), using {:?}",
+                    v,
+                    match parsed {
+                        Ok(c) => format!("{:?} can't be written", c),
+                        Err(e) => e.to_string(),
+                    },
+                    DEFAULT
+                );
                 DEFAULT
-            );
-            DEFAULT
-        }),
+            }
+        },
     })
+}
+
+// The parser also accepts codecs the writer has no implementation for, like LZO.
+fn writer_supports(compression: Compression) -> bool {
+    matches!(
+        compression,
+        Compression::UNCOMPRESSED
+            | Compression::SNAPPY
+            | Compression::GZIP(_)
+            | Compression::BROTLI(_)
+            | Compression::LZ4
+            | Compression::LZ4_RAW
+            | Compression::ZSTD(_)
+    )
 }
 
 pub struct ParquetTableStore {
@@ -199,6 +219,18 @@ pub fn arrow_schema(i: &Index) -> Schema {
 #[cfg(test)]
 mod tests {
     use crate::assert_eq_columns;
+
+    #[test]
+    fn only_codecs_the_writer_implements_are_accepted() {
+        use super::writer_supports;
+        use datafusion::parquet::basic::Compression;
+        use std::str::FromStr;
+        for supported in ["uncompressed", "snappy", "lz4_raw", "zstd(3)", "gzip(6)"] {
+            assert!(writer_supports(Compression::from_str(supported).unwrap()));
+        }
+        assert!(!writer_supports(Compression::from_str("lzo").unwrap()));
+    }
+
     use crate::metastore::table::Table;
     use crate::metastore::{Column, ColumnType, IdRow, Index};
     use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
