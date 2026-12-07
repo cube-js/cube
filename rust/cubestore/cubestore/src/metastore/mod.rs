@@ -6589,6 +6589,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn draining_partitions_are_inactive_ones_with_active_chunks() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("draining_partitions_inactive_with_chunks");
+        let (root, chunks) = root_with_chunks(&meta_store, 2).await?;
+        let index_ids = vec![root.get_row().get_index_id()];
+        // An active partition with chunks is not draining.
+        assert!(meta_store
+            .get_draining_partitions(index_ids.clone())
+            .await?
+            .is_empty());
+
+        meta_store
+            .split_partition_by_keys(root.get_id(), vec![Row::new(vec![TableValue::Int(5)])])
+            .await?;
+        assert_eq!(
+            meta_store
+                .get_draining_partitions(index_ids.clone())
+                .await?,
+            vec![root.get_id()]
+        );
+
+        meta_store
+            .deactivate_chunks(vec![chunks[0].get_id()])
+            .await?;
+        assert_eq!(
+            meta_store
+                .get_draining_partitions(index_ids.clone())
+                .await?,
+            vec![root.get_id()]
+        );
+        meta_store
+            .deactivate_chunks(vec![chunks[1].get_id()])
+            .await?;
+        assert!(meta_store
+            .get_draining_partitions(index_ids)
+            .await?
+            .is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn split_partition_by_keys_refuses_a_root_with_a_partition_file() -> Result<(), CubeError>
     {
         init_test_logger().await;

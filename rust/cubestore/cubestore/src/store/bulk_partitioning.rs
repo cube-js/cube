@@ -564,6 +564,75 @@ mod tests {
     }
 
     #[test]
+    fn only_fresh_file_imports_without_a_unique_key_are_bulk() {
+        use crate::config::Config;
+        use crate::metastore::{Column, ColumnType};
+        let table = |locations: Option<Vec<&str>>, is_ready: bool, seq: Option<u64>| {
+            Table::new(
+                "t".to_string(),
+                1,
+                vec![Column::new("n".to_string(), ColumnType::Int, 0)],
+                locations.map(|l| l.into_iter().map(|l| l.to_string()).collect()),
+                None,
+                is_ready,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                vec![],
+                seq,
+                None,
+                None,
+            )
+        };
+        let config = |update: fn(&mut crate::config::ConfigObjImpl)| {
+            Config::test("only_fresh_file_imports_are_bulk")
+                .update_config(|mut c| {
+                    c.bulk_import_partitioning = true;
+                    c.compaction_readiness_chunks_threshold = Some(1);
+                    c.repartition_strategy = RepartitionStrategy::Range;
+                    update(&mut c);
+                    c
+                })
+                .config_obj()
+        };
+        let enabled = config(|_| {});
+        assert!(should_bulk_import(
+            &table(Some(vec!["a.csv"]), false, None),
+            enabled.as_ref()
+        ));
+
+        for excluded in [
+            table(Some(vec!["a.csv"]), false, Some(1)),
+            table(Some(vec!["stream:topic"]), false, None),
+            table(Some(vec!["a.csv", "stream:topic"]), false, None),
+            table(Some(vec![]), false, None),
+            table(None, false, None),
+            table(Some(vec!["a.csv"]), true, None),
+        ] {
+            assert!(
+                !should_bulk_import(&excluded, enabled.as_ref()),
+                "{:?}",
+                excluded
+            );
+        }
+        let eligible = table(Some(vec!["a.csv"]), false, None);
+        for disabled in [
+            config(|c| c.bulk_import_partitioning = false),
+            config(|c| c.compaction_readiness_chunks_threshold = None),
+            config(|c| c.repartition_strategy = RepartitionStrategy::PerPartition),
+        ] {
+            assert!(!should_bulk_import(&eligible, disabled.as_ref()));
+        }
+        assert!(!is_bulk_import_table(&eligible));
+        assert!(is_bulk_import_table(
+            &eligible.clone().with_bulk_import(true)
+        ));
+    }
+
+    #[test]
     fn only_storage_and_corrupt_data_errors_fail_the_import() {
         let job_with = |status: JobStatus| {
             let job = Job::new(
