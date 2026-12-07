@@ -350,7 +350,8 @@ also enabled, the pinned totals row shows a grand total for each pivot group.
 Each query in a workbook fetches at most a fixed number of rows at a
 time. By default, queries are limited to **5,000 rows**, and you can adjust
 the limit up to **50,000 rows** from the query controls. In the **Results**
-tab, you can [page past the limit](#paging-past-the-row-limit).
+tab and in a [paged table chart][ref-table-pagination], you can [page past
+the limit](#paging-past-the-row-limit).
 
 The default and maximum values available in the workbook are governed by
 the deployment's [Model Configuration][ref-configuration]:
@@ -390,6 +391,9 @@ blocks. Results with a [pivot](#pivoting), a
 [period comparison](#period-over-period-comparison) or [missing rows filled
 in](#filling-in-missing-rows), and results of [advanced semantic
 queries](#advanced-semantic-queries), stop at the row limit.
+
+A table chart with pagination on pages past the limit the same way, in the
+**Chart** tab and on dashboards. See [Pagination][ref-table-pagination].
 
 [Downloads](#download-as-csv) as CSV, PNG or PDF hold the first block only.
 
@@ -830,4 +834,4 @@ behaves as intended.
 [ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
-
+[ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
