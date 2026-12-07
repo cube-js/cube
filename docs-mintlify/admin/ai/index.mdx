@@ -139,9 +139,10 @@ a timeout error.
 
 When the property is not set, a SQL query the agent runs in chat times out
 after 120 seconds, and the agent can offer to run it again with a longer
-timeout, up to 600 seconds. Python analysis gets no such retry, and `runQuery`
-has a different default (see below). When the property is set, even to `120`, every query runs with
-that timeout and the agent cannot change it.
+timeout, up to 600 seconds. Python analysis in chat gets 120 seconds with no
+retry, and the MCP server's `runQuery` tool gets 300 seconds. When the property
+is set, even to `120`, every query runs with that timeout and the agent cannot
+change it.
 
 To set the timeout for the agent, place the property at the root of
 `agents/config.yml`:
@@ -175,11 +176,7 @@ or else the deployment's
 single-agent setup, the root of `agents/config.yml` configures Auto, so
 `runQuery` on Auto uses the root-level `query_timeout_seconds`. In a
 [multi-agent setup](/admin/ai/multi-agent#agents), Auto has no
-`query_timeout_seconds` and gets the defaults below.
-
-When the property is not set, Python analysis loads its data with a 120-second
-timeout, and the agent cannot offer to run it again with a longer one.
-`runQuery` then gives a query up to 300 seconds.
+`query_timeout_seconds` and gets the defaults above.
 
 ## Suggestions
 
