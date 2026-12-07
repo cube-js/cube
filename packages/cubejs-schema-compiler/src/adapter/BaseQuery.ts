@@ -3521,8 +3521,7 @@ export class BaseQuery {
         name: context.memberInstance ?
           this.instanceMemberName(context.memberInstance, cubeName, name) :
           this.cubeEvaluator.pathFromArray([cubeName, name]),
-        // Views enforce their own policies even when reached through another view.
-        viaView: !!context.memberAccessViaView && !this.cubeEvaluator.getCubeDefinition(cubeName).isView,
+        viaView: !!context.memberAccessViaView,
       });
     }
     // A member of a cube instance: the planner joins the instance itself, so

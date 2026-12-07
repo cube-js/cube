@@ -634,9 +634,12 @@ views:
         expect(sql[1]).toEqual(['EU']);
       });
 
-      test('does not expose a member hidden by an inner view policy', async () => {
-        const { denied } = await applyRls(['outer_orders_view.status']);
-        expect(denied).toBe(true);
+      test('exposes a member the outer view includes, with the inner view row filter', async () => {
+        const { query, denied } = await applyRls(['outer_orders_view.status']);
+        expect(denied).toBe(false);
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".region = $1');
+        expect(sql[1]).toEqual(['EU']);
       });
     });
   });
