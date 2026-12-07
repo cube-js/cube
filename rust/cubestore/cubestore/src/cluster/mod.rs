@@ -801,6 +801,7 @@ impl Cluster for ClusterImpl {
         JobResultListener {
             receiver: self.meta_store_sender.subscribe(),
             meta_store: self.meta_store.clone(),
+            missing_job_grace: MISSING_JOB_GRACE,
         }
     }
 
@@ -1134,6 +1135,8 @@ const MISSING_JOB_GRACE: Duration = Duration::from_secs(60);
 pub struct JobResultListener {
     receiver: Receiver<MetaStoreEvent>,
     meta_store: Arc<dyn MetaStore>,
+    // How long a polled wait keeps a job missing from the metastore pending for its event.
+    missing_job_grace: Duration,
 }
 
 impl JobResultListener {
@@ -1226,7 +1229,7 @@ impl JobResultListener {
         let mut missing_since = HashMap::new();
         // Without a poll a missing job would never be checked again, so it is orphaned at once.
         let missing_job_grace = if poll_interval.is_some() {
-            MISSING_JOB_GRACE
+            self.missing_job_grace
         } else {
             Duration::ZERO
         };
@@ -2602,6 +2605,7 @@ mod tests {
         let listener = JobResultListener {
             receiver,
             meta_store,
+            missing_job_grace: MISSING_JOB_GRACE,
         };
         let events = listener
             .wait_for_job_results_with_poll(
@@ -2635,6 +2639,7 @@ mod tests {
         let listener = JobResultListener {
             receiver,
             meta_store,
+            missing_job_grace: MISSING_JOB_GRACE,
         };
         let events = listener
             .wait_for_job_results_with_poll(
@@ -2644,6 +2649,33 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(events, vec![JobEvent::Success(row, job_type)]);
+    }
+
+    #[tokio::test]
+    async fn job_missing_past_the_grace_is_orphaned() {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("job_missing_past_the_grace_is_orphaned");
+        // Kept open, but no event ever arrives: the job was deleted without a status update.
+        let (_sender, receiver) = tokio::sync::broadcast::channel(100);
+        let row = RowKey::Table(TableId::Tables, 1);
+        let job_type = JobType::TableImportCSV("location".to_string());
+
+        let listener = JobResultListener {
+            receiver,
+            meta_store,
+            missing_job_grace: Duration::from_millis(50),
+        };
+        let events = tokio::time::timeout(
+            Duration::from_secs(10),
+            listener.wait_for_job_results_with_poll(
+                vec![(row.clone(), job_type.clone())],
+                Some(Duration::from_millis(10)),
+            ),
+        )
+        .await
+        .expect("a missing job must be orphaned once the grace passes")
+        .unwrap();
+        assert_eq!(events, vec![JobEvent::Orphaned(row, job_type)]);
     }
 
     /// The wire shape a node that predates the planning flags writes.
