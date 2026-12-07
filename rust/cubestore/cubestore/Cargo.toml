@@ -63,8 +63,8 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 # Tracking PR with backports: https://github.com/cube-js/rust-s3/pull/1
 # The fork also includes a fix for AWS_STS_REGIONAL_ENDPOINTS
 # See https://github.com/cube-js/rust-s3/pull/1/commits for more details
-# rev = reuse-http-client: pooled HTTP client + checked multipart completion (https://github.com/cube-js/rust-s3/pull/6)
-rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "014cfd495d026ad075aa59dd460c2cbdf0be3dd3", default-features = false, features = ["tokio", "tokio-native-tls"] }
+# rev = cubestore-0.32.3-backport tip incl. pooled HTTP client and checked multipart completion (https://github.com/cube-js/rust-s3/pull/6)
+rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "b758e8084aa9d4b0dd390d091b2978a5e6e2a887", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
 reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
 nanoid = "0.3.0"
