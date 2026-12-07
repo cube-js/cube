@@ -196,6 +196,22 @@ columns in the table are public or not, the view will expose them anyway.
 
 </Info>
 
+This applies only to members read through the view. If the same query also
+references a cube member directly (as a dimension, measure, segment, or filter),
+that member is checked against the member-level security rules of its cube.
+
+Members referenced in join conditions, e.g., `{customers.id}`, are checked too,
+and they follow their cube:
+
+- If the members of a cube are read only through views, its join keys need no
+  grant in the cube. The same is true for a cube that a view only passes through
+  on its `join_path` without including any of its members.
+- If any member of a cube is read directly, its join keys must be granted by the
+  member-level security rules of that cube. Otherwise, access is denied and the
+  query returns no rows.
+
+Join conditions that reference columns, e.g., `{customers}.id`, are not checked.
+
 ### Row-level access
 
 Row-level filters in access policies are _combined together_ with filters defined
