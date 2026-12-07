@@ -1737,7 +1737,13 @@ impl RocksMetaStore {
     }
 
     pub fn prepare_test_metastore(test_name: &str) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
-        let config = Config::test(test_name);
+        Self::prepare_test_metastore_with_config(test_name, Config::test(test_name))
+    }
+
+    pub fn prepare_test_metastore_with_config(
+        test_name: &str,
+        config: Config,
+    ) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
         let store_path = env::current_dir()
             .unwrap()
             .join(format!("test-{}-local", test_name));
@@ -6678,6 +6684,39 @@ mod tests {
             .start_processing_job("worker-2".to_string(), JobRunnerPool::CsvImport)
             .await?
             .is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn router_never_takes_a_shared_import() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let name = "router_never_takes_a_shared_import";
+        let config = Config::test(name).update_config(|mut c| {
+            c.server_name = "router".to_string();
+            c.select_workers = vec!["worker-1".to_string()];
+            c
+        });
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore_with_config(name, config);
+        meta_store
+            .add_job(Job::new(
+                RowKey::Table(TableId::Tables, 1),
+                JobType::TableImportCSV("a.csv".to_string()),
+                SHARED_IMPORT_QUEUE.to_string(),
+            ))
+            .await?;
+
+        for pool in [JobRunnerPool::CsvImport, JobRunnerPool::Regular] {
+            assert!(meta_store
+                .start_processing_job("router".to_string(), pool)
+                .await?
+                .is_none());
+        }
+        assert!(meta_store.get_jobs_on_non_exists_nodes().await?.is_empty());
+        assert!(meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::CsvImport)
+            .await?
+            .is_some());
         Ok(())
     }
 
