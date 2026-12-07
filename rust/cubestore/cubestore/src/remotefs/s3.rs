@@ -42,8 +42,8 @@ pub struct S3RemoteFs {
     /// even when the bucket has default encryption. Never sent on read/list
     /// operations — S3 rejects it there.
     server_side_encryption: Option<String>,
-    // AWS S3 reads are strongly consistent after a write, so listing every uploaded object back
-    // only doubles the request count of an upload.
+    // Listing every uploaded object back doubles the request count of an upload; a store with
+    // strong read-after-write consistency, like AWS S3, can skip it.
     verify_upload: bool,
 }
 
@@ -61,7 +61,7 @@ impl fmt::Debug for S3RemoteFs {
 
 /// Lets every S3 and MinIO request of the process reuse pooled connections.
 pub(crate) fn configure_http_client_reuse() {
-    s3::request::set_http_client_reuse(env_flag("CUBESTORE_S3_REUSE_HTTP_CLIENT", true));
+    s3::request::set_http_client_reuse(env_flag("CUBESTORE_S3_REUSE_HTTP_CLIENT", false));
 }
 
 impl S3RemoteFs {
@@ -124,7 +124,7 @@ impl S3RemoteFs {
             web_identity_token_file: token_file,
             web_identity_role_arn: role_arn,
             server_side_encryption,
-            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", false),
+            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", true),
         });
         spawn_creds_refresh_loop(
             access_key,

@@ -2317,11 +2317,11 @@ impl Config {
                 ),
                 repartition_concurrent_upload: env_flag(
                     "CUBESTORE_REPARTITION_CONCURRENT_UPLOAD",
-                    true,
+                    false,
                 ),
                 compaction_concurrent_download: env_flag(
                     "CUBESTORE_COMPACTION_CONCURRENT_DOWNLOAD",
-                    true,
+                    false,
                 ),
                 repartition_strategy: env_repartition_strategy(),
                 repartition_merge_max_input_files: env_parse(
@@ -2483,7 +2483,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
-                bulk_import_partitioning: env_flag("CUBESTORE_BULK_IMPORT_PARTITIONING", true),
+                bulk_import_partitioning: env_flag("CUBESTORE_BULK_IMPORT_PARTITIONING", false),
                 bulk_import_samples_per_chunk: env_parse_positive_lenient(
                     "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
                     128,
@@ -2498,7 +2498,7 @@ impl Config {
                     "CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS",
                     1,
                 ),
-                shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", true),
+                shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", false),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
