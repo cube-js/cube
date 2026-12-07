@@ -114,7 +114,7 @@ every region granted by every matching policy:
   access through `member_level`, but some matching policy lists it under
   `member_masking`.
 - **Access is denied** (an empty result) only when a queried member, or a
-  member referenced in a join condition (see
+  member referenced in a join condition that needs a grant (see
   [Member-level access](#member-level-access)), is granted by **no** matching
   policy at all.
 
@@ -198,9 +198,9 @@ columns in the table are public or not, the view will expose them anyway.
 
 </Info>
 
-This applies only to members read through the view. If the same query also
-references a cube member directly (as a dimension, measure, segment, or filter),
-that member is checked against the member-level security rules of its cube.
+The view's member-level security rules apply only to members read through the
+view. If the same query also references a cube member directly (as a dimension,
+measure, segment, or filter), that member is checked against the member-level security rules of its cube.
 
 Members referenced in join conditions, e.g., `{customers.id}`, are checked too,
 and they follow their cube:
