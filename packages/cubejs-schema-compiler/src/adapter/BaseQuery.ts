@@ -4089,12 +4089,29 @@ export class BaseQuery {
       viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
     }
 
-    // Join keys inherit view access only for instances read solely through views.
+    // A cube the query reads no members of is still joined when a view's join path
+    // crosses it: the view put it there, so its join keys are read through the view
+    const viewPathCubes = new Set<string>();
+
+    for (const viewName of new Set(accesses.map(access => access.name.split('.')[0]))) {
+      const view = this.cubeEvaluator.cubeFromPath(viewName);
+      if (view.isView) {
+        (view.joinMap || []).flat().forEach(cubeName => viewPathCubes.add(cubeName));
+      }
+    }
+
+    // A join key follows its cube: it inherits view access only when every read of the
+    // instance goes through views, or the instance has no reads and is on a view's join path.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
+    const joinKeyViaView = (name: string) => {
+      const instance = instanceOf(name);
+      const viewOnly = viewOnlyInstances.get(instance);
+      return viewOnly === undefined ? viewPathCubes.has(instance) : viewOnly;
+    };
     const joinAccesses = this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false);
     return R.uniq(accesses.concat(joinAccesses.map(access => ({
       ...access,
-      viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
+      viaView: access.viaView || joinKeyViaView(access.name),
     }))));
   }
 
