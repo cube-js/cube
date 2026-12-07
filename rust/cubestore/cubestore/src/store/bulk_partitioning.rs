@@ -460,8 +460,10 @@ impl BulkPartitioner {
                 .await?
                 .into_iter()
                 .flatten()
-                .filter(|(_, chunks)| {
-                    chunks.iter().filter(|c| !c.get_row().in_memory()).count() as u64 > threshold
+                .filter(|(p, chunks)| {
+                    p.get_row().is_active()
+                        && chunks.iter().filter(|c| !c.get_row().in_memory()).count() as u64
+                            > threshold
                 })
                 .map(|(p, _)| p)
                 .collect::<Vec<_>>();
