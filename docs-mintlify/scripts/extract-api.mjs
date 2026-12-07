@@ -512,6 +512,25 @@ const DROPPED_PARAMS = [
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);
     }
   }
+  // Schema property descriptions to reword. The email schemas double as the AI agent's tool
+  // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
+  // for an API caller.
+  const PROP_PROSE = [
+    ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
+      'Members not sent to are listed in `skipped`.'],
+    ['AgentEmailResponse', 'queued', /:\s*do\s+not\s+say\s+it\s+was\s+delivered\./, '. Delivery is not yet confirmed.'],
+    ['AgentEmailResponse', 'skipped', /\s*Tell\s+the\s+user;\s+never\s+resend\s+to\s+a\s+listed\s+group\./, ''],
+    ['AgentEmailSkipped', 'reason', /\s*Retry\s+only\s+failed\s+emails;\s+for\s+a\s+group,\s+tell\s+the\s+user\s+how\s+many\s+members\s+were\s+missed\s+and\s+never\s+resend\s+to\s+the\s+group\./,
+      ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
+  ];
+  for (const [name, prop, re, repl] of PROP_PROSE) {
+    const p = sch[name]?.properties?.[prop];
+    if (typeof p?.description !== 'string' || !re.test(p.description)) {
+      console.error(`Aborting: PROP_PROSE ${name}.${prop} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    p.description = p.description.replace(re, repl);
+  }
 }
 
 // 1. Filter to v1 REST paths, normalize keys (keep the real absolute path; drop a

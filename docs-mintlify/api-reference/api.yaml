@@ -8974,7 +8974,7 @@ components:
           description: >-
             User groups, named by name. Every active member gets their own copy; a person in several
             groups or also listed in recipients gets it once. Large sends go out in the background
-            (see `queued`). Always tell the user about anyone in `skipped`.
+            (see `queued`). Members not sent to are listed in `skipped`.
           oneOf:
             - items:
                 $ref: '#/components/schemas/AgentEmailGroup'
@@ -9005,8 +9005,8 @@ components:
       properties:
         queued:
           description: >-
-            True when the email was accepted and is still being sent in the background: do not say
-            it was delivered.
+            True when the email was accepted and is still being sent in the background. Delivery is
+            not yet confirmed.
           type: boolean
         recipientCount:
           description: How many people the email is being sent to, each separately.
@@ -9014,9 +9014,7 @@ components:
         sent:
           type: boolean
         skipped:
-          description: >-
-            Requested emails and groups not sent to, with the reason. Tell the user; never resend to
-            a listed group.
+          description: Requested emails and groups not sent to, with the reason.
           items:
             $ref: '#/components/schemas/AgentEmailSkipped'
           type: array
@@ -9047,8 +9045,8 @@ components:
           $ref: '#/components/schemas/AgentEmailSkippedReason'
           description: >-
             `noPermission`: you may only email yourself. `deliveryFailed`: that copy failed and the
-            rest went out. Retry only failed emails; for a group, tell the user how many members
-            were missed and never resend to the group.
+            rest went out. To retry, resend only to the listed `email` entries. For a group, `count`
+            is how many members were missed; resending to the group emails every member again.
       required:
         - reason
       type: object
