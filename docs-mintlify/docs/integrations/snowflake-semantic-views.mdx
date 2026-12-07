@@ -195,7 +195,7 @@ Every push and pull is recorded as a run, including runs started from the IDE. T
 | `INSUFFICIENT_PRIVILEGES` | The Snowflake role lacks a privilege the run needs. See [Prerequisites](#prerequisites). |
 | `AUTH_FAILED` | Snowflake rejected the data source's credentials. |
 | `NO_CURRENT_DATABASE` | Snowflake ran the run's statement in a session with no current database. Set a database on the data source with [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name). |
-| `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statement in a session with no active warehouse. Set a warehouse on the data source with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse), and check that its role can use it. |
+| `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statement in a session with no active warehouse. Set a warehouse on the data source with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse), and check that the data source's Snowflake role has `USAGE` on it. |
 | `UNKNOWN` | Any other failure; `message` has the details. |
 
 To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
