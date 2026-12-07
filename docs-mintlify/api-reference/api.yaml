@@ -5688,8 +5688,10 @@ paths:
       x-mint:
         content: >-
           Sends a plain-text email from Cube, a separate copy to each person. Omit recipients and
-          groups to email yourself. Your email permissions determine who you can send to. OAuth
-          requires the `email.send` scope.
+          groups to email yourself. Who you can send to depends on your [email
+          permissions](/admin/users-and-permissions/custom-roles#global-permissions); admins can
+          email any active workspace member. The email tool must be enabled for the workspace: while
+          it is off, nobody can send email, admins included. OAuth requires the `email.send` scope.
   /api/v1/embed-tenants:
     get:
       operationId: listEmbedTenants
@@ -9044,9 +9046,10 @@ components:
         reason:
           $ref: '#/components/schemas/AgentEmailSkippedReason'
           description: >-
-            `noPermission`: you may only email yourself. `deliveryFailed`: that copy failed and the
-            rest went out. To retry, resend only to the listed `email` entries. For a group, `count`
-            is how many members were missed; resending to the group emails every member again.
+            `noPermission`: you may only email yourself. `deliveryFailed`: sending to this `email`,
+            or to `count` members of this `group`, failed; the other copies went out. To retry,
+            resend only to the listed `email` entries. For a group, `count` is how many members were
+            missed; resending to the group emails every member again.
       required:
         - reason
       type: object

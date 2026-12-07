@@ -522,6 +522,8 @@ const DROPPED_PARAMS = [
     ['AgentEmailResponse', 'skipped', /\s*Tell\s+the\s+user;\s+never\s+resend\s+to\s+a\s+listed\s+group\./, ''],
     ['AgentEmailSkipped', 'reason', /\s*Retry\s+only\s+failed\s+emails;\s+for\s+a\s+group,\s+tell\s+the\s+user\s+how\s+many\s+members\s+were\s+missed\s+and\s+never\s+resend\s+to\s+the\s+group\./,
       ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
+    ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
+      '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
   ];
   for (const [name, prop, re, repl] of PROP_PROSE) {
     const p = sch[name]?.properties?.[prop];
@@ -530,6 +532,19 @@ const DROPPED_PARAMS = [
       process.exit(1);
     }
     p.description = p.description.replace(re, repl);
+  }
+  // Operation descriptions to complete with rules stated only on the docs pages.
+  const OP_PROSE = [
+    ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
+      'Who you can send to depends on your [email permissions](/admin/users-and-permissions/custom-roles#global-permissions); admins can email any active workspace member. The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
+  ];
+  for (const [p, m, re, repl] of OP_PROSE) {
+    const op = src.paths[p]?.[m];
+    if (typeof op?.description !== 'string' || !re.test(op.description)) {
+      console.error(`Aborting: OP_PROSE ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    op.description = op.description.replace(re, repl);
   }
 }
 
