@@ -1415,11 +1415,12 @@ impl ClusterImpl {
                 .repartition_merge_max_input_files()
                 .max(1)
                 .saturating_mul(merge_threads);
-            // Bounds the duration of one merge job, two partitions' worth of rows at most.
+            // Bounds the duration of one merge job: two partitions' worth of rows per thread.
             let max_rows = self
                 .config_obj
                 .max_partition_split_threshold()
-                .saturating_mul(2);
+                .saturating_mul(2)
+                .saturating_mul(merge_threads as u64);
             let mut counts = self.meta_store.in_flight_jobs_by_node().await?;
             for range in runs
                 .iter()
