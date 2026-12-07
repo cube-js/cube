@@ -1083,10 +1083,24 @@ impl SchedulerImpl {
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
                                 .await?;
-                            // A bulk import root gets no tail chunks, so only a range that
-                            // failed (its first chunk still active) leaves chunks to re-slice.
-                            let bulk_range_done = !c.get_row().active()
-                                && bulk_import_root_table(&self.bulk_imports, &p).is_some();
+                            // A bulk import root gets no tail chunks, so only a range that left
+                            // some of its chunks active (it failed, or lost a swap to an
+                            // overlapping range) needs a re-slice.
+                            let bulk_range_done =
+                                if bulk_import_root_table(&self.bulk_imports, &p).is_some() {
+                                    let end = match job.get_row().job_type() {
+                                        JobType::RepartitionRange(end) => *end,
+                                        _ => c.get_id(),
+                                    };
+                                    !self
+                                        .meta_store
+                                        .get_chunks_by_partition(p.get_id(), false)
+                                        .await?
+                                        .iter()
+                                        .any(|a| (c.get_id()..=end).contains(&a.get_id()))
+                                } else {
+                                    false
+                                };
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).

@@ -140,7 +140,8 @@ pub fn uncovered_chunk_runs(
         let id = chunk.get_id();
         if let Some(job) = jobs.get(&id) {
             if let JobType::RepartitionRange(end) = job.get_row().job_type() {
-                covered_until = Some(*end);
+                // A range nested in a longer one must not shrink the coverage.
+                covered_until = covered_until.max(Some(*end));
             }
         }
         if covered_until.map_or(false, |end| id <= end) {
@@ -267,29 +268,30 @@ impl BulkPartitioner {
         }
     }
 
-    /// Splits the root of every index, waits until the shuffle drains the roots, then waits
-    /// until every child is compacted.
+    /// Splits the root of every index, waits until the shuffle drains every inactive partition,
+    /// then waits until every partition is compacted.
     pub async fn partition_table(&self, table: &IdRow<Table>) -> Result<(), CubeError> {
         let indexes = self.meta_store.get_table_indexes(table.get_id()).await?;
-        let roots = join_all(indexes.iter().map(|index| self.split_index(table, index)))
+        join_all(indexes.iter().map(|index| self.split_index(table, index)))
             .await
             .into_iter()
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .flatten()
+            .collect::<Result<Vec<_>, _>>()?;
+        let index_ids = indexes
+            .iter()
+            .filter(|i| i.get_row().multi_index_id().is_none())
+            .map(|i| i.get_id())
             .collect::<Vec<_>>();
-        self.wait_shuffle_drained(&roots).await?;
-        self.compact_children(table, &indexes).await
+        self.wait_shuffle_drained(&index_ids).await?;
+        self.compact_children(table, &index_ids).await
     }
 
-    // Returns the id of the root that was split, if any.
     async fn split_index(
         &self,
         table: &IdRow<Table>,
         index: &IdRow<Index>,
-    ) -> Result<Option<u64>, CubeError> {
+    ) -> Result<(), CubeError> {
         if index.get_row().multi_index_id().is_some() {
-            return Ok(None);
+            return Ok(());
         }
         let partitions = self
             .meta_store
@@ -304,7 +306,7 @@ impl BulkPartitioner {
                     table.get_id(),
                     partitions.len()
                 );
-                return Ok(None);
+                return Ok(());
             }
         };
         let chunks = self
@@ -316,7 +318,7 @@ impl BulkPartitioner {
             .collect::<Vec<_>>();
         let total_rows: u64 = chunks.iter().map(|c| c.get_row().get_row_count()).sum();
         if total_rows == 0 {
-            return Ok(None);
+            return Ok(());
         }
 
         let target_rows = self.target_partition_rows(table, &chunks, total_rows);
@@ -343,7 +345,7 @@ impl BulkPartitioner {
         self.meta_store
             .split_partition_by_keys(root.get_id(), boundaries)
             .await?;
-        Ok(Some(root.get_id()))
+        Ok(())
     }
 
     // Sized below the split thresholds by the worst-case sampling error, so compaction of a
@@ -376,29 +378,34 @@ impl BulkPartitioner {
         target.saturating_sub(sampling_error).max(target / 2).max(1)
     }
 
-    async fn wait_shuffle_drained(&self, roots: &[u64]) -> Result<(), CubeError> {
-        for root in roots {
-            loop {
+    // Queries read only active partitions, so the rows of any inactive one, not only of a root
+    // split here, stay invisible until the shuffle moves them.
+    async fn wait_shuffle_drained(&self, index_ids: &[u64]) -> Result<(), CubeError> {
+        loop {
+            let draining = self
+                .meta_store
+                .get_draining_partitions(index_ids.to_vec())
+                .await?;
+            if draining.is_empty() {
+                return Ok(());
+            }
+            for partition_id in draining {
                 let remaining = self
                     .meta_store
-                    .get_chunks_by_partition(*root, false)
+                    .get_chunks_by_partition(partition_id, false)
                     .await?
                     .into_iter()
                     .filter(|c| !c.get_row().in_memory())
                     .collect::<Vec<_>>();
-                if remaining.is_empty() {
-                    break;
-                }
                 for job in range_jobs_by_start(self.meta_store.as_ref(), &remaining)
                     .await?
                     .values()
                 {
                     fail_on_permanent_error(job)?;
                 }
-                tokio::time::sleep(SHUFFLE_POLL_INTERVAL).await;
             }
+            tokio::time::sleep(SHUFFLE_POLL_INTERVAL).await;
         }
-        Ok(())
     }
 
     // Compacts the children until none has chunks left. A child gets a job only while it has
@@ -406,13 +413,9 @@ impl BulkPartitioner {
     async fn compact_children(
         &self,
         table: &IdRow<Table>,
-        indexes: &[IdRow<Index>],
+        index_ids: &[u64],
     ) -> Result<(), CubeError> {
-        let index_ids = indexes
-            .iter()
-            .filter(|i| i.get_row().multi_index_id().is_none())
-            .map(|i| i.get_id())
-            .collect::<Vec<_>>();
+        let index_ids = index_ids.to_vec();
         loop {
             let pending = self
                 .meta_store
@@ -424,7 +427,17 @@ impl BulkPartitioner {
                 .map(|(p, _)| p)
                 .collect::<Vec<_>>();
             if pending.is_empty() {
-                return Ok(());
+                // A compaction that splits a child deactivates it while its chunks still move.
+                if self
+                    .meta_store
+                    .get_draining_partitions(index_ids.clone())
+                    .await?
+                    .is_empty()
+                {
+                    return Ok(());
+                }
+                tokio::time::sleep(SHUFFLE_POLL_INTERVAL).await;
+                continue;
             }
             let in_flight = self
                 .meta_store
@@ -656,13 +669,19 @@ mod tests {
                 ),
             )
         };
-        let jobs = HashMap::from([range_job(3, 4), range_job(7, 8)]);
+        let runs_of = |jobs: HashMap<u64, IdRow<Job>>| {
+            uncovered_chunk_runs(chunks.clone(), &jobs)
+                .into_iter()
+                .map(|run| run.iter().map(|c| c.get_id()).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
 
-        let runs = uncovered_chunk_runs(chunks, &jobs)
-            .into_iter()
-            .map(|run| run.iter().map(|c| c.get_id()).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-        assert_eq!(runs, vec![vec![1, 2], vec![5, 6]]);
+        let jobs = HashMap::from([range_job(3, 4), range_job(7, 8)]);
+        assert_eq!(runs_of(jobs), vec![vec![1, 2], vec![5, 6]]);
+
+        // Overlapping slicings can leave a range nested in a longer one.
+        let nested = HashMap::from([range_job(2, 6), range_job(3, 4)]);
+        assert_eq!(runs_of(nested), vec![vec![1], vec![7, 8]]);
     }
 
     #[test]

@@ -649,6 +649,10 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn get_draining_partitions(&self, _index_ids: Vec<u64>) -> Result<Vec<u64>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn get_orphaned_jobs(
         &self,
         _orphaned_timeout: Duration,
