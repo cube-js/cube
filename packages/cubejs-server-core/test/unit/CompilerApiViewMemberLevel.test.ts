@@ -576,3 +576,132 @@ describe('CompilerApi member level access to a cube that is only a middle step o
     expect(denied).toBe(true);
   });
 });
+
+const aliasedMiddleStepModel = `
+cubes:
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: users
+        alias: manager
+        sql: "{CUBE.manager_id} = {users.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: manager_id
+        sql: manager_id
+        type: number
+      - name: number
+        sql: number
+        type: string
+
+  - name: users
+    sql_table: users
+    joins:
+      - name: departments
+        sql: "{CUBE.department_id} = {departments.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: department_id
+        sql: department_id
+        type: number
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+
+  - name: departments
+    sql_table: departments
+    joins:
+      - name: regions
+        sql: "{CUBE.region_id} = {regions.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region_id
+        sql: region_id
+        type: number
+      - name: name
+        sql: name
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+
+  - name: regions
+    sql_table: regions
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+
+views:
+  - name: staff_view
+    cubes:
+      - join_path: orders
+        includes:
+          - number
+      - join_path: orders.manager.departments
+        prefix: true
+        includes:
+          - name
+
+  - name: regions_view
+    cubes:
+      - join_path: orders
+        includes:
+          - number
+      - join_path: orders.manager.departments.regions
+        includes:
+          - city
+`;
+
+describe('CompilerApi member level access to a middle step of a view join path through a join alias', () => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: aliasedMiddleStepModel }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext: {}, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  const applyRls = async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+
+  test('grants a view whose join path crosses an aliased cube with hidden join keys', async () => {
+    const { denied } = await applyRls({ dimensions: ['staff_view.number', 'staff_view.departments_name'] });
+    expect(denied).toBe(false);
+  });
+
+  test('grants a view whose join path crosses a cube with hidden join keys below an alias', async () => {
+    const { denied } = await applyRls({ dimensions: ['regions_view.number', 'regions_view.city'] });
+    expect(denied).toBe(false);
+  });
+});
