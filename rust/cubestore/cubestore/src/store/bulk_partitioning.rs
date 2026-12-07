@@ -417,7 +417,7 @@ impl BulkPartitioner {
             for partition_id in draining {
                 let remaining = self
                     .meta_store
-                    .get_chunks_by_partition(partition_id, false)
+                    .get_chunks_by_partition_out_of_queue(partition_id, false)
                     .await?
                     .into_iter()
                     .filter(|c| !c.get_row().in_memory())

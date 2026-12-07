@@ -1166,8 +1166,8 @@ pub trait MetaStore: DIService + Send + Sync {
         row_reference: RowKey,
         job_type: JobType,
     ) -> Result<Option<IdRow<Job>>, CubeError>;
-    /// The jobs found for each of `refs`, in one read; a reference without a job yields
-    /// nothing.
+    /// The jobs found for each of `refs`, in one read outside the write queue; a reference
+    /// without a job yields nothing.
     async fn get_jobs_by_refs(
         &self,
         refs: Vec<(RowKey, JobType)>,
@@ -4569,7 +4569,7 @@ impl MetaStore for RocksMetaStore {
         &self,
         refs: Vec<(RowKey, JobType)>,
     ) -> Result<Vec<IdRow<Job>>, CubeError> {
-        self.read_operation("get_jobs_by_refs", move |db_ref| {
+        self.read_operation_out_of_queue("get_jobs_by_refs", move |db_ref| {
             let jobs_table = JobRocksTable::new(db_ref);
             let mut jobs = Vec::new();
             for (row_reference, job_type) in refs {
