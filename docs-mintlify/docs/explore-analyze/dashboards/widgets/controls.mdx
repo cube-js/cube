@@ -339,6 +339,28 @@ A [field switcher](#choosing-what-it-switches) with an alternative that became T
 
 Until you save each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to save. A dashboard published through the API or by the [agent][ref-dashboard-agent], or copied along with its workbook, keeps such a control as it was saved, with the field's previous expression and type, so it runs as before the change.
 
+#### After a field is deleted {#calculated-dimension-deleted}
+
+When you [delete a workbook dimension][ref-calculated-fields-on-dashboards], the confirmation names the filters and field switchers that use it, on the draft and on the published dashboard. Once you delete it, or rename it through the [API][ref-api-update-calculated-field], each of these controls shows a warning icon in the dashboard builder. Select the icon to open the control's settings:
+
+- A filter's settings name the field. Pick another field in the filter, or delete the filter.
+- A field switcher's settings name the fields it no longer offers. Saving it removes them from **Alternatives**, and if one of them was the [default option](#field-switcher-default-option), the switcher opens on the member it replaces.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/calculated-dimension-deleted-light.png"
+    alt="Dashboard builder with a filter flagged by a warning icon, and its Configure filter sidebar saying the workbook field was renamed or deleted"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/calculated-dimension-deleted-dark.png"
+    alt="Dashboard builder with a filter flagged by a warning icon, and its Configure filter sidebar saying the workbook field was renamed or deleted"
+  />
+</Frame>
+
+Until you fix each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to fix. The published dashboard keeps its published definition until you publish again, so viewers see these controls work as before. As with a type change, a dashboard published through the API or by the [agent][ref-dashboard-agent] isn't refused.
+
 ### Filling a SQL parameter
 
 A filter can fill a workbook [SQL parameter][ref-sql-parameters] instead of
@@ -1213,6 +1235,8 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-calculated-fields-editing]: /docs/explore-analyze/workbooks/calculated-fields#editing-a-calculated-field
+[ref-calculated-fields-on-dashboards]: /docs/explore-analyze/workbooks/calculated-fields#using-calculated-fields-on-dashboards
+[ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
 [ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields

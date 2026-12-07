@@ -486,10 +486,30 @@ A control on a calculated dimension has some limitations: see the
 published dashboard keeps the field's definition from the moment you publish
 it; publish again to show your edits to viewers.
 
+To delete a workbook field, choose **Delete** from its menu in the field picker
+sidebar. If dashboard controls use the field, the **Delete calculated field**
+confirmation names them. Once the field is deleted, the dashboard can't be
+published until you update them: see
+[After a field is deleted][ref-field-deleted].
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/delete-calculated-field-used-by-light.png"
+    alt="Delete calculated field confirmation naming the dashboard controls that use the field"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/calculated-fields/delete-calculated-field-used-by-dark.png"
+    alt="Delete calculated field confirmation naming the dashboard controls that use the field"
+  />
+</Frame>
+
 [ref-promote]: #promoting-to-a-workbook-field
 [ref-filter]: /docs/explore-analyze/dashboards/widgets/controls#calculated-dimensions
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#choosing-what-it-switches
 [ref-type-change]: /docs/explore-analyze/dashboards/widgets/controls#calculated-dimension-type-change
+[ref-field-deleted]: /docs/explore-analyze/dashboards/widgets/controls#calculated-dimension-deleted
 [ref-model-agent]: /docs/getting-started/develop-in-ide#ai-assisted-development
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
