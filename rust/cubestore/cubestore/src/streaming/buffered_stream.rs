@@ -2,19 +2,19 @@ use core::pin::Pin;
 use futures::stream::{Fuse, FusedStream};
 use futures::{Stream, StreamExt};
 use pin_project_lite::pin_project;
+use std::future::Future;
 use std::task::{Context, Poll};
-use tokio::time::{interval, Duration, Instant, Interval};
+use tokio::time::{sleep, Duration, Instant, Sleep};
 
 pin_project! {
     pub struct BufferedStream<St: StreamExt> {
         #[pin]
         stream: Fuse<St>,
-        #[pin]
-        delay: Interval,
+        // Fires at the deadline of the current batch. Boxed to keep the stream `Unpin`.
+        delay: Pin<Box<Sleep>>,
         items: Vec<St::Item>,
         cap: usize,
         period: Duration,
-        send_deadline: Instant,
     }
 }
 
@@ -26,9 +26,8 @@ impl<St: StreamExt> BufferedStream<St> {
             stream: stream.fuse(),
             items: Vec::with_capacity(capacity),
             cap: capacity,
-            delay: interval(period),
+            delay: Box::pin(sleep(period)),
             period,
-            send_deadline: Instant::now() + period,
         }
     }
 }
@@ -45,15 +44,12 @@ impl<St: StreamExt> Stream for BufferedStream<St> {
                     if this.items.is_empty() {
                         return Poll::Pending;
                     }
-                    if Instant::now() <= *this.send_deadline {
-                        // The source may stay pending past the deadline, so the timer has
-                        // to wake this task then.
-                        this.delay.as_mut().reset_at(*this.send_deadline);
-                        if this.delay.as_mut().poll_tick(cx).is_pending() {
-                            return Poll::Pending;
-                        }
+                    // The source may stay pending past the deadline, so the timer has to
+                    // wake this task then.
+                    if this.delay.as_mut().poll(cx).is_pending() {
+                        return Poll::Pending;
                     }
-                    *this.send_deadline = Instant::now() + *this.period;
+                    this.delay.as_mut().reset(Instant::now() + *this.period);
                     return Poll::Ready(Some(std::mem::replace(
                         this.items,
                         Vec::with_capacity(*this.cap),
@@ -64,7 +60,7 @@ impl<St: StreamExt> Stream for BufferedStream<St> {
                     this.items.push(item);
 
                     if this.items.len() >= *this.cap {
-                        *this.send_deadline = Instant::now() + *this.period;
+                        this.delay.as_mut().reset(Instant::now() + *this.period);
 
                         return Poll::Ready(Some(std::mem::replace(
                             this.items,
@@ -96,7 +92,7 @@ impl<St: FusedStream> FusedStream for BufferedStream<St> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::future::Future;
+    use tokio::time::{interval, Interval};
 
     pin_project! {
         struct TestNonPendingStream {

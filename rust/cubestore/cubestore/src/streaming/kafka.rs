@@ -118,6 +118,7 @@ pub trait KafkaClientService: DIService + Send + Sync {
 
     async fn calulate_lag(
         &self,
+        _table_id: u64,
         _topic: String,
         _partition: i32,
         _current_seq: i64,
@@ -166,14 +167,15 @@ impl<'a> KafkaMessage<'a> {
 mod client {
     use super::{KafkaClientService, KafkaMessage, KafkaOffset};
     use crate::config::ConfigObj;
-    use crate::streaming::kafka_consumer::{self, SharedConsumer, WeakConsumer};
+    use crate::streaming::kafka_consumer::{self, LagConsumer, SharedConsumer};
     use crate::table::Row;
     use crate::CubeError;
     use async_trait::async_trait;
     use futures::{stream, Stream};
     use std::collections::{HashMap, VecDeque};
     use std::pin::Pin;
-    use std::sync::{Arc, Mutex};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex, Weak};
     use std::time::{Duration, Instant};
 
     const SEEK_TIMEOUT: Duration = Duration::from_secs(60);
@@ -181,13 +183,38 @@ mod client {
     /// How long polls may keep failing with retriable errors before the stream fails.
     const RETRIABLE_ERROR_LIMIT: Duration = Duration::from_secs(60);
 
-    /// Consumers of the live streams by topic and partition, for lag requests. Weak: the row
-    /// stream owns its consumer.
-    type Consumers = Arc<Mutex<HashMap<(String, i32), WeakConsumer>>>;
+    /// Table id, topic and partition: several tables can stream the same partition.
+    type StreamKey = (u64, String, i32);
+
+    struct LagEntry {
+        stream_id: u64,
+        consumer: Weak<LagConsumer>,
+    }
+
+    /// Lag consumers of the live streams. Weak: the streams of a cluster own its lag consumer,
+    /// so it is closed with the last of them.
+    type LagConsumers = Arc<Mutex<HashMap<StreamKey, LagEntry>>>;
 
     pub struct KafkaClientServiceImpl {
         config_obj: Arc<dyn ConfigObj>,
-        consumers: Consumers,
+        consumers: LagConsumers,
+        next_stream_id: AtomicU64,
+    }
+
+    /// Failing polls and empty ones alternate while a broker is down, so only records end a
+    /// streak of retriable errors. Errors further apart than the limit are separate streaks:
+    /// a quiet topic returns nothing but empty polls for hours.
+    fn retry_poll_error(
+        failing_since: &mut Option<Instant>,
+        last_error: &mut Option<Instant>,
+        now: Instant,
+        limit: Duration,
+    ) -> bool {
+        if last_error.is_some_and(|last| now.duration_since(last) >= limit) {
+            *failing_since = None;
+        }
+        *last_error = Some(now);
+        now.duration_since(*failing_since.get_or_insert(now)) < limit
     }
 
     impl KafkaClientServiceImpl {
@@ -195,6 +222,7 @@ mod client {
             Arc::new(KafkaClientServiceImpl {
                 config_obj,
                 consumers: Arc::new(Mutex::new(HashMap::new())),
+                next_stream_id: AtomicU64::new(0),
             })
         }
     }
@@ -202,17 +230,19 @@ mod client {
     /// Unregisters and closes the consumer when the row stream that owns it is dropped.
     struct StreamConsumer {
         consumer: SharedConsumer,
-        key: (String, i32),
-        consumers: Consumers,
+        stream_id: u64,
+        key: StreamKey,
+        _lag_consumer: Arc<LagConsumer>,
+        consumers: LagConsumers,
     }
 
     impl Drop for StreamConsumer {
         fn drop(&mut self) {
             let mut consumers = self.consumers.lock().unwrap();
-            // A newer stream of the same partition may have replaced the entry.
+            // A newer stream of the same table may have replaced the entry.
             if consumers
                 .get(&self.key)
-                .is_some_and(|c| c.ptr_eq(&Arc::downgrade(&self.consumer)))
+                .is_some_and(|entry| entry.stream_id == self.stream_id)
             {
                 consumers.remove(&self.key);
             }
@@ -223,8 +253,8 @@ mod client {
                 }
                 Err(_) => log::warn!(
                     "Kafka consumer for topic '{}' partition {} is dropped outside of a runtime and is not closed",
-                    self.key.0,
-                    self.key.1
+                    self.key.1,
+                    self.key.2
                 ),
             }
         }
@@ -234,7 +264,7 @@ mod client {
     impl KafkaClientService for KafkaClientServiceImpl {
         async fn create_message_stream(
             &self,
-            _table_id: u64,
+            table_id: u64,
             topic: String,
             partition: i32,
             offset: KafkaOffset,
@@ -251,9 +281,29 @@ mod client {
                     kafka_consumer::error_chain(&e)
                 ))
             })?;
+            let key = (table_id, topic.clone(), partition);
+            let stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
+            let lag_consumer = {
+                let mut consumers = self.consumers.lock().unwrap();
+                let lag_consumer = consumers
+                    .values()
+                    .filter_map(|entry| entry.consumer.upgrade())
+                    .find(|lag_consumer| lag_consumer.props() == &props)
+                    .unwrap_or_else(|| Arc::new(LagConsumer::new(props.clone())));
+                consumers.insert(
+                    key.clone(),
+                    LagEntry {
+                        stream_id,
+                        consumer: Arc::downgrade(&lag_consumer),
+                    },
+                );
+                lag_consumer
+            };
             let guard = StreamConsumer {
                 consumer: consumer.clone(),
-                key: (topic.clone(), partition),
+                stream_id,
+                key,
+                _lag_consumer: lag_consumer,
                 consumers: self.consumers.clone(),
             };
 
@@ -271,12 +321,11 @@ mod client {
             .map_err(|_| seek_error(format!("timed out after {:?}", SEEK_TIMEOUT)))?
             .map_err(seek_error)?;
 
-            self.consumers
-                .lock()
-                .unwrap()
-                .insert(guard.key.clone(), Arc::downgrade(&consumer));
-
             let config_obj = self.config_obj.clone();
+            // The caller gives up on a stream that yields nothing for the stale stream timeout
+            // and reports it as idle, so a failing one has to end with its error before that.
+            let retriable_error_limit = RETRIABLE_ERROR_LIMIT
+                .min(Duration::from_secs(config_obj.stale_stream_timeout()) / 2);
             Ok(Box::pin(stream::unfold(
                 (guard, VecDeque::new()),
                 move |(guard, mut buffer)| {
@@ -284,21 +333,26 @@ mod client {
                     let config_obj = config_obj.clone();
                     async move {
                         let mut failing_since: Option<Instant> = None;
+                        let mut last_error: Option<Instant> = None;
                         loop {
                             let record = match buffer.pop_front() {
                                 Some(record) => record,
                                 None => match kafka_consumer::poll(&guard.consumer).await {
                                     Ok(records) => {
-                                        failing_since = None;
                                         buffer.extend(records);
+                                        if !buffer.is_empty() {
+                                            failing_since = None;
+                                        }
                                         continue;
                                     }
                                     Err(e)
                                         if e.is_retriable_error()
-                                            && failing_since
-                                                .get_or_insert_with(Instant::now)
-                                                .elapsed()
-                                                < RETRIABLE_ERROR_LIMIT =>
+                                            && retry_poll_error(
+                                                &mut failing_since,
+                                                &mut last_error,
+                                                Instant::now(),
+                                                retriable_error_limit,
+                                            ) =>
                                     {
                                         log::warn!(
                                             "Retrying after error during fetching kafka message: {}",
@@ -343,6 +397,7 @@ mod client {
 
         async fn calulate_lag(
             &self,
+            table_id: u64,
             topic: String,
             partition: i32,
             current_seq: i64,
@@ -351,21 +406,60 @@ mod client {
                 .consumers
                 .lock()
                 .unwrap()
-                .get(&(topic.clone(), partition))?
+                .get(&(table_id, topic.clone(), partition))?
+                .consumer
                 .upgrade()?;
-            // Must exceed the consumer's `fetch.max.wait.ms` (500ms by default): the broker
-            // serves requests on a connection serially, so this request can wait behind an
-            // in-flight long-poll Fetch.
             let timeout = Duration::from_millis(self.config_obj.streaming_lag_timeout_ms());
-            match kafka_consumer::end_offset(&consumer, &topic, partition, timeout).await {
+            match consumer.end_offset(&topic, partition, timeout).await {
                 Ok(last_offset) => last_offset.map(|lo| lo - current_seq),
                 Err(e) => {
-                    log::error!(
-                        "KafraService: Error while fetching last_offset: {}",
-                        kafka_consumer::error_chain(&e)
-                    );
+                    log::error!("KafraService: Error while fetching last_offset: {}", e);
                     None
                 }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn empty_polls_do_not_end_an_error_streak() {
+            let limit = Duration::from_secs(60);
+            let start = Instant::now();
+            let (mut failing_since, mut last_error) = (None, None);
+            for secs in [0, 2, 30, 59] {
+                let now = start + Duration::from_secs(secs);
+                assert!(retry_poll_error(
+                    &mut failing_since,
+                    &mut last_error,
+                    now,
+                    limit
+                ));
+            }
+            let now = start + Duration::from_secs(61);
+            assert!(!retry_poll_error(
+                &mut failing_since,
+                &mut last_error,
+                now,
+                limit
+            ));
+        }
+
+        #[test]
+        fn errors_far_apart_are_separate_streaks() {
+            let limit = Duration::from_secs(60);
+            let start = Instant::now();
+            let (mut failing_since, mut last_error) = (None, None);
+            for secs in [0, 3600, 7200] {
+                let now = start + Duration::from_secs(secs);
+                assert!(retry_poll_error(
+                    &mut failing_since,
+                    &mut last_error,
+                    now,
+                    limit
+                ));
             }
         }
     }
@@ -517,7 +611,12 @@ impl StreamingSource for KafkaStreamingSource {
 
     async fn calulate_lag(&self, current_seq: i64) -> Option<i64> {
         self.kafka_client
-            .calulate_lag(self.topic.clone(), self.partition as i32, current_seq)
+            .calulate_lag(
+                self.table_id,
+                self.topic.clone(),
+                self.partition as i32,
+                current_seq,
+            )
             .await
     }
 
@@ -600,9 +699,19 @@ mod broker_tests {
             topic: &str,
             offset: KafkaOffset,
         ) -> Pin<Box<dyn Stream<Item = Result<Row, CubeError>> + Send>> {
+            self.table_stream(client, 1, topic, offset).await
+        }
+
+        async fn table_stream(
+            &self,
+            client: &Arc<KafkaClientServiceImpl>,
+            table_id: u64,
+            topic: &str,
+            offset: KafkaOffset,
+        ) -> Pin<Box<dyn Stream<Item = Result<Row, CubeError>> + Send>> {
             client
                 .create_message_stream(
-                    1,
+                    table_id,
                     topic.to_string(),
                     0,
                     offset,
@@ -707,6 +816,35 @@ mod broker_tests {
     }
 
     #[tokio::test]
+    async fn unknown_topic_fails_stream_creation() {
+        let Some(broker) = Broker::from_env() else {
+            println!("TEST_KAFKA_HOST is not set, skipping");
+            return;
+        };
+        let config = Config::test("kafka_unknown_topic_fails_stream_creation");
+        let client = KafkaClientServiceImpl::new(config.config_obj());
+        let result = client
+            .create_message_stream(
+                1,
+                format!("cubestore_test_unknown_topic_{}", std::process::id()),
+                0,
+                KafkaOffset::Offset(0),
+                broker.hosts.clone(),
+                &broker.user,
+                &broker.password,
+                broker.use_ssl,
+                Arc::new(|_| Ok(None)),
+            )
+            .await;
+        let error = result.err().expect("stream creation should fail").message;
+        assert!(
+            error.starts_with("Error during kafka seek operation") && !error.contains("timed out"),
+            "{}",
+            error
+        );
+    }
+
+    #[tokio::test]
     async fn stream_from_real_broker() {
         let Some(broker) = Broker::from_env() else {
             println!("TEST_KAFKA_HOST is not set, skipping");
@@ -738,7 +876,7 @@ mod broker_tests {
             take(&mut stream, 5).await,
             (15..20).map(row).collect::<Vec<_>>()
         );
-        assert_eq!(client.calulate_lag(topic.clone(), 0, 14).await, Some(6));
+        assert_eq!(client.calulate_lag(1, topic.clone(), 0, 14).await, Some(6));
         drop(stream);
 
         let mut stream = broker.stream(&client, &topic, KafkaOffset::End).await;
@@ -747,7 +885,37 @@ mod broker_tests {
             take(&mut stream, 2).await,
             (20..22).map(row).collect::<Vec<_>>()
         );
-        assert_eq!(client.calulate_lag(topic.clone(), 0, 21).await, Some(1));
+        assert_eq!(client.calulate_lag(1, topic.clone(), 0, 21).await, Some(1));
+    }
+
+    #[tokio::test]
+    async fn lag_of_tables_sharing_a_partition() {
+        let Some(broker) = Broker::from_env() else {
+            println!("TEST_KAFKA_HOST is not set, skipping");
+            return;
+        };
+        let topic = format!("cubestore_test_shared_partition_{}", std::process::id());
+        let config = Config::test("kafka_lag_of_tables_sharing_a_partition");
+        let client = KafkaClientServiceImpl::new(config.config_obj());
+        broker.produce(&topic, 0..10).await;
+
+        let mut first = broker
+            .table_stream(&client, 1, &topic, KafkaOffset::Beginning)
+            .await;
+        let mut second = broker
+            .table_stream(&client, 2, &topic, KafkaOffset::Offset(5))
+            .await;
+        assert_eq!(take(&mut first, 10).await.len(), 10);
+        assert_eq!(take(&mut second, 5).await.len(), 5);
+        assert_eq!(client.calulate_lag(1, topic.clone(), 0, 3).await, Some(7));
+        assert_eq!(client.calulate_lag(2, topic.clone(), 0, 9).await, Some(1));
+
+        drop(second);
+        assert_eq!(client.calulate_lag(2, topic.clone(), 0, 9).await, None);
+        assert_eq!(client.calulate_lag(1, topic.clone(), 0, 9).await, Some(1));
+
+        drop(first);
+        assert_eq!(client.calulate_lag(1, topic.clone(), 0, 9).await, None);
     }
 }
 

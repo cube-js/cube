@@ -4,20 +4,22 @@ use confluent_kafka::common::serialization::BytesDeserializer;
 use confluent_kafka::common::{Error, TopicPartition};
 use confluent_kafka::consumer::{Consumer, ConsumerConfig, ConsumerRecords, KafkaConsumer};
 use std::collections::HashMap;
-use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// `Bytes` keys and values are slices of the fetch response: no copy per record.
 pub type RawRecords = ConsumerRecords<Bytes, Bytes>;
 
-/// The consumer is `!Sync` and every call takes `&mut self`, so the row stream and its lag
-/// reporter share it behind a mutex. `None` once closed.
+/// Every call of the consumer takes `&mut self`, and closing it is async, so the stream shares
+/// it with the task that closes it. `None` once closed.
 pub type SharedConsumer = Arc<Mutex<Option<KafkaConsumer<Bytes, Bytes>>>>;
-pub type WeakConsumer = Weak<Mutex<Option<KafkaConsumer<Bytes, Bytes>>>>;
 
-/// The mutex is held for the whole poll, so this bounds how long a lag request waits for it.
 const POLL_TIMEOUT: Duration = Duration::from_millis(500);
+const METADATA_RETRY_BACKOFF: Duration = Duration::from_secs(1);
+/// How long a topic may stay absent from the metadata before the stream fails: a topic that
+/// was just created, or whose brokers restart, shows up within seconds.
+const METADATA_RETRY_LIMIT: Duration = Duration::from_secs(10);
 
 fn jaas_quote(value: &str) -> String {
     let mut quoted = String::with_capacity(value.len() + 2);
@@ -95,12 +97,22 @@ pub async fn assign_and_seek(
     let consumer = consumer.as_mut().ok_or("consumer is closed")?;
     // Seeking to an explicit offset is local, so without this round trip a missing topic or
     // rejected credentials would only show up as a stream that never yields.
-    let partitions = consumer
-        .partitions_for(topic)
-        .await
-        .map_err(|e| error_chain(&e))?;
-    if !partitions.iter().any(|p| p.partition() == partition) {
-        return Err("unknown topic or partition".to_string());
+    let started = Instant::now();
+    loop {
+        let error = match consumer.partitions_for(topic).await {
+            Ok(partitions) if partitions.iter().any(|p| p.partition() == partition) => break,
+            // The topic is known, so waiting would not add the partition.
+            Ok(partitions) if !partitions.is_empty() => {
+                return Err("unknown topic or partition".to_string())
+            }
+            Ok(_) => "unknown topic or partition".to_string(),
+            Err(e) if e.is_retriable_error() => error_chain(&e),
+            Err(e) => return Err(error_chain(&e)),
+        };
+        if started.elapsed() >= METADATA_RETRY_LIMIT {
+            return Err(error);
+        }
+        tokio::time::sleep(METADATA_RETRY_BACKOFF).await;
     }
     let topic_partition = TopicPartition::new(topic, partition);
     consumer
@@ -141,21 +153,76 @@ pub async fn poll(consumer: &SharedConsumer) -> Result<RawRecords, Error> {
     }
 }
 
-pub async fn end_offset(
-    consumer: &SharedConsumer,
-    topic: &str,
-    partition: i32,
-    timeout: Duration,
-) -> Result<Option<i64>, Error> {
-    let mut consumer = consumer.lock().await;
-    let Some(consumer) = consumer.as_mut() else {
-        return Ok(None);
-    };
-    let topic_partition = TopicPartition::new(topic, partition);
-    let offsets = consumer
-        .end_offsets_with_timeout(std::slice::from_ref(&topic_partition), timeout)
-        .await?;
-    Ok(offsets.get(&topic_partition).copied())
+/// Serves the lag requests of every stream of one cluster. A request on a stream's own
+/// consumer would hold it, and pause the stream, until the broker answers.
+pub struct LagConsumer {
+    props: HashMap<String, String>,
+    consumer: Mutex<Option<KafkaConsumer<Bytes, Bytes>>>,
+}
+
+impl LagConsumer {
+    /// Connects on the first request: lag is only requested when metrics are enabled.
+    pub fn new(props: HashMap<String, String>) -> Self {
+        Self {
+            props,
+            consumer: Mutex::new(None),
+        }
+    }
+
+    pub fn props(&self) -> &HashMap<String, String> {
+        &self.props
+    }
+
+    /// `timeout` also covers the wait for the requests of the other streams.
+    pub async fn end_offset(
+        &self,
+        topic: &str,
+        partition: i32,
+        timeout: Duration,
+    ) -> Result<Option<i64>, String> {
+        let request = async {
+            let mut consumer = self.consumer.lock().await;
+            if consumer.is_none() {
+                let config = ConsumerConfig::new(&self.props)?;
+                *consumer = Some(KafkaConsumer::new(
+                    config,
+                    BytesDeserializer::new(),
+                    BytesDeserializer::new(),
+                )?);
+            }
+            let topic_partition = TopicPartition::new(topic, partition);
+            let offsets = consumer
+                .as_mut()
+                .unwrap()
+                .end_offsets_with_timeout(std::slice::from_ref(&topic_partition), timeout)
+                .await?;
+            Ok::<_, Error>(offsets.get(&topic_partition).copied())
+        };
+        match tokio::time::timeout(timeout, request).await {
+            Ok(result) => result.map_err(|e| error_chain(&e)),
+            Err(_) => Err(format!("timed out after {:?}", timeout)),
+        }
+    }
+}
+
+impl Drop for LagConsumer {
+    fn drop(&mut self) {
+        let Some(mut consumer) = self.consumer.get_mut().take() else {
+            return;
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn(async move {
+                    if let Err(e) = consumer.close().await {
+                        log::warn!("Error during closing kafka lag consumer: {}", e);
+                    }
+                });
+            }
+            Err(_) => {
+                log::warn!("Kafka lag consumer is dropped outside of a runtime and is not closed")
+            }
+        }
+    }
 }
 
 /// The client's errors often name the cause only in their source chain.
