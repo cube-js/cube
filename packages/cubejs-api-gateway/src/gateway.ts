@@ -666,10 +666,13 @@ class ApiGateway {
 
           await this.sqlServer.execSql(body.query, res, req.context?.securityContext, body.cache, body.timezone, body.throwContinueWait, req.context?.requestId, body.responseFormat, body.params);
         } catch (e: any) {
-          // Quickfix for https://github.com/cube-js/cube/issues/10450,
-          // Right now, it's too complicated to fix the issue correctly, because
-          // native side control stream, without understanding that it's Express.response
-          res.removeHeader('Transfer-Encoding');
+          const { headersSent } = res;
+          if (!headersSent) {
+            // Quickfix for https://github.com/cube-js/cube/issues/10450,
+            // Right now, it's too complicated to fix the issue correctly, because
+            // native side control stream, without understanding that it's Express.response
+            res.removeHeader('Transfer-Encoding');
+          }
 
           this.handleError({
             e,
@@ -678,7 +681,12 @@ class ApiGateway {
             },
             redactedQuery: this.redactedSqlForLog(query),
             context: req.context,
-            res: this.resToResultFn(res),
+            // Rows are already streamed: end the stream with an error line, as the native side does
+            res: headersSent ? (message) => {
+              if (!res.writableEnded) {
+                res.end(`${JSON.stringify(message)}\n`);
+              }
+            } : this.resToResultFn(res),
             requestStarted
           });
         }
@@ -1524,12 +1532,15 @@ class ApiGateway {
     const preaggs = await compiler.preAggregations();
     const preagg = preaggs.find(pa => pa.id === job.preagg);
     if (preagg) {
+      // The target names the schema of its table, which for an external pre-aggregation
+      // is Cube Store's. Table names have no dots, schema names may
+      const schemaEnd = job.target.lastIndexOf('.');
       const [, status]: [boolean, string] =
         await orchestrator.isPartitionExist(
           requestId,
           preagg.preAggregation.external,
           dataSource,
-          compiler.preAggregationsSchema,
+          schemaEnd > 0 ? job.target.substring(0, schemaEnd) : compiler.preAggregationsSchema,
           job.target,
           job.key,
           token,
@@ -2555,7 +2566,10 @@ class ApiGateway {
     try {
       this.log({ type: 'Load Request', query, streaming: true }, context);
       const [, normalizedQueries] = await this.getNormalizedQueries(query, context, true);
-      const sqlQuery = (await this.getSqlQueriesInternal(context, normalizedQueries))[0];
+      const sqlQuery = (await this.getSqlQueriesInternal(
+        context,
+        normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations: true }))
+      ))[0];
       const q: QueryBody = {
         ...sqlQuery,
         query: sqlQuery.sql[0],
@@ -2754,10 +2768,13 @@ class ApiGateway {
       // on, so its cube query can only read a Cube Store rollup when cubesql rendered the
       // SQL on top for Cube Store and says so with `external`
       const external = Boolean(request.sqlQuery && request.external);
+      // Cube Store returns a whole result in one message, so a streamed query reads the
+      // data source instead of a Cube Store rollup
+      const disableExternalPreAggregations = Boolean(request.streaming) || (Boolean(request.sqlQuery) && !external);
       const sqlQueries = await this
         .getSqlQueriesInternal(
           context,
-          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations: Boolean(request.sqlQuery) && !external }))
+          normalizedQueries.map(q => ({ ...q, disableExternalPreAggregations }))
         );
 
       let results: any[];
@@ -2793,15 +2810,13 @@ class ApiGateway {
           ...sqlQueries[0],
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
+          ...(external ? { external: true } : {}),
           // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
           // one of them: the rollups the others read come along with the request
-          ...(external ? {
-            external: true,
-            preAggregations: mergePreAggregationDescriptions(
-              sqlQueries[0].preAggregations,
-              request.preAggregations,
-            ),
-          } : {}),
+          preAggregations: mergePreAggregationDescriptions(
+            sqlQueries[0].preAggregations,
+            request.preAggregations,
+          ),
         };
 
         if (request.streaming) {

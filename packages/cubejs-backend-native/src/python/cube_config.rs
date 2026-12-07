@@ -61,6 +61,7 @@ impl CubeConfigPy {
             "logger",
             "orchestrator_options",
             "pre_aggregations_schema",
+            "cube_store_pre_aggregations_schema",
             "query_rewrite",
             "repository_factory",
             "scheduled_refresh_contexts",

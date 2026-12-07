@@ -10,7 +10,8 @@ refreshed][ref-caching-using-preaggs-refresh], along with the last 24 hours of
 build history.
 
 <Frame>
-  <img src="https://ucarecdn.com/eb10de99-4ff6-4a9f-abd5-736971497583/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
 </Frame>
 
 The built-in Admin and Developer roles can open this page and build
@@ -18,7 +19,7 @@ pre-aggregations; the Explorer and Viewer roles can't open it. To let other user
 check pre-aggregation status without building, give them a [custom
 role][ref-custom-roles-deployment-permissions] (Enterprise plan) with
 **Access deployment** and **View pre-aggregations**. They see the page
-read-only: **Build all**, **Build Selected**, and the controls that cancel
+read-only: **Build all**, **Build N selected**, and the controls that cancel
 queued or running builds are hidden.
 
 ## Exploring pre-aggregations
@@ -44,14 +45,16 @@ pre-aggregation. In the example below, the pre-aggregation has a single
 partition:
 
 <Frame>
-  <img src="https://ucarecdn.com/d65d5910-3561-4101-9317-2c9f8366694e/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
 </Frame>
 
 Pre-aggregations with multiple partitions show a list of all partitions, which
 is helpful for checking pre-aggregation partition build times and sizes:
 
 <Frame>
-  <img src="https://ucarecdn.com/84c2989b-cbd1-469c-aca6-127fc97f074b/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-light.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-dark.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
 </Frame>
 
 Ideally partitions should be of a similar size and build time. If a partition is
@@ -60,17 +63,14 @@ why.
 
 If the pre-aggregation requires rebuilding (usually due to the underlying data
 changing in a significant way), clicking **Build all** rebuilds **all**
-partitions of the pre-aggregation:
-
-<Frame>
-  <img src="https://ucarecdn.com/d65d5910-3561-4101-9317-2c9f8366694e/" />
-</Frame>
+partitions of the pre-aggregation.
 
 You can also choose to rebuild **specific** partitions by selecting them and
-then clicking the **Build Selected** button:
+then clicking the **Build N selected** button:
 
 <Frame>
-  <img src="https://ucarecdn.com/99c72537-51d4-44ce-8df1-ea1a9cc3feaf/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-selected-light.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
 </Frame>
 
 Builds started from a staging or development environment land in the same
@@ -87,7 +87,8 @@ data model][ref-model-ref-preaggs] without having to switch to the **Data
 Model** page:
 
 <Frame>
-  <img src="https://ucarecdn.com/4e8f203a-bd6b-4316-86ff-b742ccbc78a4/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/definition-light.png" alt="Definition tab of a pre-aggregation showing its definition as JSON" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/definition-dark.png" alt="Definition tab of a pre-aggregation showing its definition as JSON" />
 </Frame>
 
 ### Preview
@@ -96,7 +97,8 @@ To see a sample of the data contained in the pre-aggregation, click the 
 ​**Preview** tab:
 
 <Frame>
-  <img src="https://ucarecdn.com/7f5059bb-3bc9-492e-9c69-3b614f3feca5/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/preview-light.png" alt="Preview tab of a pre-aggregation showing sample rows of pre-aggregated data" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/preview-dark.png" alt="Preview tab of a pre-aggregation showing sample rows of pre-aggregated data" />
 </Frame>
 
 This can be used to verify that the data within the pre-aggregation is being
@@ -108,7 +110,8 @@ The **Used by** tab shows recent queries that used this pre-aggregation
 for acceleration:
 
 <Frame>
-  <img src="https://ucarecdn.com/1dcef348-af33-434a-9ef7-7a4c5f30c26c/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/used-by-v2-light.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/used-by-v2-dark.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
 </Frame>
 
 This is especially useful for checking that the pre-aggregation is being used as
@@ -121,7 +124,8 @@ configured pre-aggregations. The **Indexes** tab displays any configured
 indexes for this pre-aggregation:
 
 <Frame>
-  <img src="https://ucarecdn.com/f7e306e2-4245-46b4-8785-3e7fc1be518e/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/indexes-light.png" alt="Indexes tab of a pre-aggregation listing an index and its columns" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/indexes-dark.png" alt="Indexes tab of a pre-aggregation listing an index and its columns" />
 </Frame>
 
 ## Build History
@@ -132,13 +136,15 @@ pre-aggregation build succeeded (or failed), how the build was triggered, when
 the build started, and how long it took to complete.
 
 <Frame>
-  <img src="https://ucarecdn.com/9a9f88fb-9977-4aed-a0a8-52494d1d8e6b/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
 </Frame>
 
 To see more information about a specific build, click on it:
 
 <Frame>
-  <img src="https://ucarecdn.com/2f2d4366-35a6-42be-aac6-f554d824f8d3/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-light.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-dark.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
 </Frame>
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations

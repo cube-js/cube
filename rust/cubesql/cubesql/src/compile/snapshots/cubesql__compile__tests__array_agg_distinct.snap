@@ -1,0 +1,10 @@
+---
+source: cubesql/src/compile/mod.rs
+expression: "execute_query(r#\"\n                SELECT k, ARRAY_AGG(DISTINCT v) AS v\n                FROM (VALUES ('a', 1.5), ('a', 1.5), ('b', 2.0)) AS t(k, v)\n                GROUP BY k\n                ORDER BY k\n                \"#.to_string(),\nDatabaseProtocol::PostgreSQL).await?"
+---
++---+-------+
+| k | v     |
++---+-------+
+| a | {1.5} |
+| b | {2}   |
++---+-------+

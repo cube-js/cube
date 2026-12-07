@@ -11,13 +11,19 @@ Heatmaps render data as a grid where each cell's color encodes a measure value a
 
 One dimension on the X axis, one on the Y axis, and one measure mapped to the **Color** channel. Each cell's color encodes that measure's value for its row/column pair.
 
-{/* Screenshot: heatmap — order count by product category (Y) and month (X), colored from light to dark. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-light.png" alt="Heatmap of monthly order count by status, colored from light to dark" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-dark.png" alt="Heatmap of monthly order count by status, colored from light to dark" />
+</Frame>
 
 ## Color palette
 
-A continuous gradient palette is applied by default — low values map to the lighter end, high values to the darker end. Change or reverse the palette in the **Color** section of the Style tab.
+A continuous gradient palette is applied by default — low values map to the lighter end, high values to the darker end. To change it, click the **Color scale** swatch in the **Color** section of the Style tab. The popover sets the start and end colors, and **Reverse** swaps them.
 
-{/* Screenshot: Style tab Color section open — showing the palette picker and Reverse colors toggle. Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-light.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-dark.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
+</Frame>
 
 For custom palettes, see [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
 

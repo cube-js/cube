@@ -147,10 +147,8 @@ Whichever method you use, the secret is stored encrypted and resolved server-sid
 at pull time — your Git credentials never reach the browser.
 
 <Frame>
-  <img
-    src="https://ucarecdn.com/4b82b61a-ff32-4483-999c-310f5a6907bb/42acfc1b-light.png"
-    alt="dbt project settings card with the SSH authentication method selected and the generated public deploy key"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token method selected and the Repository URL, Access token and Project path fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token method selected and the Repository URL, Access token and Project path fields" />
 </Frame>
 
 </Step>
@@ -433,7 +431,7 @@ env, are resolved server-side at sync time, and never reach the browser.
 
 <Step title="Define the variable on the deployment">
 
-In **Settings → Configuration**, add the environment variable (e.g.
+In **Settings → Environment variables**, add the environment variable (e.g.
 `DBT_PACKAGES_TOKEN`) with its value, if it isn't set already.
 
 </Step>
@@ -473,7 +471,7 @@ Cube — the artifact is produced by whatever dbt version your pipeline runs.
 The sandbox runs a pinned dbt Core version — currently **1.12.3** — together with the
 adapter for your deployment's warehouse. To run a pull on a different version — to match
 the version your dbt project is built against — set `DBT_SANDBOX_VERSION` on the
-deployment under **Settings → Configuration**:
+deployment under **Settings → Environment variables**:
 
 ```text
 DBT_SANDBOX_VERSION=1.9.2
@@ -540,7 +538,7 @@ cubes**:
 
 - **Cube commits them** — a sync creates a fresh review branch in your Cube data model,
   so a person can approve the update before it reaches production. Repository webhooks
-  and Analytics Chat use this mode. Webhook syncs can
+  and Analytics Chat use this mode. Webhook syncs
   [skip the review branch when generated files are unchanged](#skip-unchanged-webhook-syncs).
 - **Your CI commits them** — [`cube dbt generate`](#generate-into-your-own-repository)
   writes the cubes into your own working copy and commits nothing, so they go through
@@ -570,10 +568,8 @@ The dbt settings card shows the exact REST endpoint for your deployment if your
 pipeline calls the API directly.
 
 <Frame>
-  <img
-    src="https://ucarecdn.com/2c278503-75cc-474b-920e-877ac5f530d7/2a32f0e7-light.png"
-    alt="API trigger section of the dbt settings card showing the sync endpoint URL"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-light.png" alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-dark.png" alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button" />
 </Frame>
 
 The [Cube CLI](/reference/cli#dbt-sync) parses and uploads the manifest, then can
@@ -735,25 +731,38 @@ signature, de-duplicated (redeliveries and no-op ref changes are ignored), and s
 to the branch you're syncing.
 
 <Frame>
-  <img
-    src="https://ucarecdn.com/aba67409-ac67-471a-b7b5-ed55b644a466/22806854-light.png"
-    alt="Webhook section of the dbt settings card with the signing secret and callback URL"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-light.png" alt="Automated sync webhook section of the dbt settings card with the Callback URL and the Regenerate secret button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-dark.png" alt="Automated sync webhook section of the dbt settings card with the Callback URL and the Regenerate secret button" />
 </Frame>
 
 #### Skip unchanged webhook syncs
 
-By default, each webhook sync creates a review branch even when the generated cube
-files are identical to those on your Cube data model's default branch. To avoid empty
-reviews and their notification emails:
+By default, a webhook sync skips the review branch when its generated files are
+unchanged. It creates a review branch and sends the review notification only when the
+generated cube files differ from those on your Cube data model's default branch, so
+pushes that change no cubes produce no empty reviews and no notification emails.
+Regardless of this option, a webhook sync that fails before it generates any files
+creates no review branch.
+
+To create a review branch for every push instead, turn the option off:
 
 1. Go to **Settings → Data Sources**, edit the **default data source**, and expand
    **dbt project**.
-2. Expand [**Review notifications**](#review-notifications) and enable
+2. Expand [**Review notifications**](#review-notifications) and clear
    **Skip unchanged webhook syncs**.
 3. Click **Save dbt settings**.
 
-When enabled, Cube still parses the dbt project and converts the selected models.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-light.png" alt="Review notifications section of the dbt settings card with the Notification emails field and Skip unchanged webhook syncs checked" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-dark.png" alt="Review notifications section of the dbt settings card with the Notification emails field and Skip unchanged webhook syncs checked" />
+</Frame>
+
+Settings saved with the option cleared keep it off, including settings saved while
+the option was off by default. If webhook syncs still create a review
+branch for every push, select **Skip unchanged webhook syncs** and click
+**Save dbt settings**.
+
+When the option is on, Cube still parses the dbt project and converts the selected models.
 It then compares the generated file paths and contents with the **default branch of
 your Cube data model**, using the configured output path.
 An added file, changed file content, or deletion of a file for a removed dbt model
@@ -782,12 +791,32 @@ progress, opens the review branch it produces, and summarizes the generated cube
 
 ### Review notifications
 
-When an automated sync produces a branch that's ready to review, Cube emails the
-recipients you configure — a comma-separated list in the settings card — with a link
-straight to the review. No one has to poll the UI to notice that dbt changed. Recipients
-who can edit the data model land on the branch in [development
-mode](/docs/data-modeling/dev-mode), ready to make changes; recipients without edit access
-see a read-only diff instead.
+When a sync that a webhook started produces a branch that's ready to review, Cube
+emails the recipients you configure — a comma-separated list in the settings card — with
+a link straight to the changes on that branch. No one has to poll the UI to notice that
+dbt changed.
+
+With no list configured, Cube notifies the admins instead. Each admin gets a
+notification in the [inbox](/docs/inbox) and an email. To keep the inbox notification
+and stop the email, turn off **Model syncs** under [Preferences →
+Notifications](/docs/preferences#notifications), or click **Unsubscribe from Model syncs
+emails** at the bottom of the email.
+
+When a sync that a webhook started fails, Cube emails the first failure in a row. The
+email names the deployment, shows the sync's error, and has an **Open dbt settings**
+button. It goes to every Cube user on the notification list, admin or not, or to all
+admins when no list is configured. An address on the list that doesn't belong to a Cube
+user gets nothing.
+
+Later failures send no email, so a broken integration doesn't flood anyone's mailbox.
+After any sync succeeds, including a manual pull or a webhook sync that finds no
+changes, the next failure of a webhook sync emails again. Syncs that start manually,
+from Analytics Chat, or through the CLI or API never send a failure email, since
+someone is already watching them. **Model syncs** under [Preferences →
+Notifications](/docs/preferences#notifications) and the unsubscribe link in the email
+turn this email off as well. Users who aren't admins don't see **Model syncs** in
+Preferences, so they turn the email off with the unsubscribe link and can't turn it
+back on.
 
 ## Review sync history
 
@@ -809,10 +838,8 @@ Click a row to see its details: the **dbt ref** of a sync pinned to a ref, the
 failed sync, and the duration of each step.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/sync-history.png"
-    alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/sync-history-light.png" alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/sync-history-dark.png" alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
 </Frame>
 
 To read the same history from the command line, run `cube dbt history DEPLOYMENT_ID`.
@@ -1216,6 +1243,24 @@ Check [sync history](#review-sync-history), or run
 `cube dbt history DEPLOYMENT_ID --trigger webhook`: an unchanged run has completed
 status and no branch. If no matching run appears, follow
 **A webhook push doesn't trigger a sync** above.
+
+If the branch exists but an admin got no email and the dbt project has no notification list,
+that admin may have turned off **Model syncs** under [Preferences →
+Notifications](/docs/preferences#notifications) or unsubscribed from the email. The
+notification is still in their [inbox](/docs/inbox).
+
+</Accordion>
+
+<Accordion title="A webhook sync failed but nobody got an email">
+
+Only the first failure in a row of a webhook sync sends an email, to the users on the
+notification list, or to all admins when there is no list (see
+[Review notifications](#review-notifications)). Check
+[sync history](#review-sync-history): if the last finished sync before it also failed,
+no email is expected. If the list only has addresses that don't belong to Cube users,
+nobody gets the email. A recipient who got no email may have turned off **Model syncs**
+under [Preferences → Notifications](/docs/preferences#notifications) or unsubscribed
+from the email. The failure is still in their [inbox](/docs/inbox).
 
 </Accordion>
 

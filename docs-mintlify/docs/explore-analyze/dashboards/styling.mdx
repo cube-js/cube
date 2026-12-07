@@ -13,6 +13,11 @@ Styling is **per-dashboard**: settings are saved to the dashboard's configuratio
 2. Click the **Builder** tab in the top bar
 3. Click the gear icon, then the **Theme** tab
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/styling/theme-tab-v2-light.png" alt="Theme tab of the dashboard options with the theme picker and the Background and Widgets settings" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/styling/theme-tab-v2-dark.png" alt="Theme tab of the dashboard options with the theme picker and the Background and Widgets settings" />
+</Frame>
+
 Changes show in the builder as you make them. Click **Reset** to discard them and return to the theme's defaults. Publish the dashboard for the styling to take effect in embedded views.
 
 ## Options
@@ -32,7 +37,7 @@ When neither the dashboard nor its [theme](/admin/customization/dashboard-themes
 
 ### Widgets
 
-Settings that apply to every widget (chart card) on the dashboard.
+Settings that apply to every widget card on the dashboard. A [text widget](/docs/explore-analyze/dashboards/widgets/text#background) has no card by default, so it uses the background and border settings only after you choose **Show background** for it. Padding applies to it either way, except that a text widget without a background has no bottom padding.
 
 | Option       | Description                                        | Example     |
 |--------------|----------------------------------------------------|-------------|
@@ -59,4 +64,6 @@ Typography for widget titles.
 | Color        | Title text color             | `#1a1a2e`     |
 | Font Size    | Title font size              | `18px`        |
 | Font Weight  | Title font weight            | `600`         |
-| Font Family  | Title font family            | `system-ui`   |
+| Font Family  | Title font family            | `Georgia, serif` |
+
+Leave **Font Family** empty to use the title font of the dashboard's [theme](/admin/customization/dashboard-themes), or set it to `system-ui` to use the heading font of the [app theme](/admin/customization/app-theme#fonts). A theme with no title font, or with `system-ui` like the built-in **Cube** theme, also uses the app theme's heading font.

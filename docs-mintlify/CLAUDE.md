@@ -135,9 +135,10 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
     - **Dashboard**
       - Cross-filtering
       - Drill-through
-      - Full screen
+      - Presentation mode (the `⋮` menu's **Present**; formerly Full screen)
+      - Live refresh (the `⋮` menu's **Live refresh**; formerly Auto-refresh; the `autoRefresh` link parameter keeps its name)
       - Schedules ("Refreshes, deliveries and alerts"; "schedule" where the kind is unknown)
-        - Refresh (notifies nobody; not the dashboard's auto-refresh)
+        - Refresh (notifies nobody; not the dashboard's live refresh)
         - Dashboard delivery (sends by Email and/or Slack; How: "Every time")
           - Alert (a dashboard delivery with a condition; How: "Alert on condition")
       - Review (revisions, reviewers, approvals)
@@ -350,8 +351,11 @@ served from `https://static.cube.dev/<key>`. Reference that URL from the `.mdx`.
 Wrap screenshots in `<Frame>`. When a screenshot is needed but not yet available, leave
 an MDX comment placeholder: `{/* TODO: screenshot — ... */}`.
 
-> The `images/` directory holds a handful of older assets that predate this rule. Don't
-> add to it — and don't take it as precedent.
+The `Docs` workflow runs `scripts/check_media_hosts.py`, which fails the PR when an
+`<img>`, `<video>`, `<source>`, `poster`, `<Card img>` or Markdown image points anywhere other than
+`https://static.cube.dev/`, including files committed under `/images/`. Embeds in an
+`<iframe>` are allowed only from YouTube (on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as
+string literals: `src={url}` can't be checked, so the workflow fails it too.
 
 ### Uploading
 

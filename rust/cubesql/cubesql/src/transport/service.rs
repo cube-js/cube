@@ -685,12 +685,8 @@ impl SqlTemplates {
         } else {
             column_name.to_string()
         };
-        Ok(format!(
-            "{}{}{}",
-            quote,
-            column_name.replace(quote.as_str(), escape),
-            quote
-        ))
+        let column_name = SqlQuery::protect_dollars(column_name.replace(quote.as_str(), escape));
+        Ok(format!("{}{}{}", quote, column_name, quote))
     }
 
     fn render_template(&self, name: &str, ctx: Value) -> Result<String, CubeError> {

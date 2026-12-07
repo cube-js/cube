@@ -7,6 +7,20 @@ The SQL API is able to execute [regular queries][ref-regular-queries], [queries 
 post-processing][ref-queries-wpp] and [queries with pushdown][ref-queries-wpd]. This page
 explains their format and details if they are handled differently by the SQL API.
 
+## SQL dialect
+
+Queries to the SQL API are written in the Postgres dialect, regardless of the
+[data source][ref-data-sources] behind your data model. Use Postgres syntax:
+double quotes for identifiers, single quotes for string literals, `::` or
+`CAST` for type casts, and the functions and operators listed in the
+[SQL API reference][ref-ref-sql-api].
+
+Don't use syntax or functions that are specific to your data source and aren't
+listed in the SQL API reference, e.g., backtick identifiers or `SAFE_CAST` from
+BigQuery. Cube turns each query into queries to the data source, written in its
+SQL dialect, and runs the parts it can't push down in Cube itself, as described
+under [Post-processing and pushdown](#post-processing-and-pushdown).
+
 ## Data model mapping
 
 In the SQL API, each cube or view from the [data model][ref-data-model-concepts]
@@ -431,11 +445,12 @@ As you can see, the sorting operation is done after the regular query and the pr
 over a regular query that isn't bounded by a small enough limit behaves the same way, so
 `EXPLAIN` is the reliable way to tell. `CubeScanExecutionPlan` prints the query it will
 run: `CubeScanExecutionPlan, Request:` followed by JSON, or `CubeScanExecutionPlan, SQL:`
-followed by SQL where the query is pushed down. Pushdown can be partial, so operations
-may still sit above a scan that prints `SQL:`. If the JSON has no `limit` key, or the
-limit in the JSON or the printed SQL is larger than the number of rows you expect, the
-row limit is applied when the query runs and every operation above the scan sees at most
-that many rows.
+followed by SQL where the query is pushed down. The `SQL:` line also names where the SQL
+runs, as JSON such as `{"dataSource":"default","external":false,"preAggregations":[]}`.
+Pushdown can be partial, so operations may still sit above a scan that prints `SQL:`. If
+the request JSON has no `limit` key, or the limit in the request JSON or the printed SQL
+is larger than the number of rows you expect, the row limit is applied when the query
+runs and every operation above the scan sees at most that many rows.
 
 If a query of yours has that shape, you can:
 
@@ -462,6 +477,7 @@ If a query of yours has that shape, you can:
 [ref-queries-wpp]: /reference/core-data-apis/queries#query-with-post-processing
 [ref-queries-wpd]: /reference/core-data-apis/queries#query-with-pushdown
 [ref-data-model-concepts]: /docs/data-modeling/overview
+[ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-measure-types]: /reference/data-modeling/measures#type
 [ref-query-default-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-db-query-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit

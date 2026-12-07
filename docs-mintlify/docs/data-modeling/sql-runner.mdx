@@ -23,7 +23,7 @@ requires the **View data model** and **Access SQL Runner** (`SqlRunnerRead`)
 
 <video width="100%" controls>
   <source
-    src="https://ucarecdn.com/8cbdd639-e86b-4190-bbaa-37122c39bc01/video.mp4"
+    src="https://static.cube.dev/docs/data-modeling/sql-runner/8cbdd639.mp4"
     type="video/mp4"
   />
 </video>
@@ -36,7 +36,8 @@ and click **Run**, or press **Cmd+Enter** (macOS) or **Ctrl+Enter**
 with the row count and query execution time:
 
 <Frame>
-  <img src="https://ucarecdn.com/2f910abf-5b94-43cd-87f8-14c86bd98f77/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/sql-runner/sql-runner-results-light.png" alt="SQL Runner with a query in the SQL editor and its results" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/sql-runner/sql-runner-results-dark.png" alt="SQL Runner with a query in the SQL editor and its results" />
 </Frame>
 
 Use **Limit** to set the maximum number of rows to return: 100 (default),
@@ -63,7 +64,8 @@ results.
 You can switch data source(s) by clicking the dropdown under **Data source**:
 
 <Frame>
-  <img src="https://ucarecdn.com/5bd43e2c-c8e6-4300-a89b-036398e92175/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/sql-runner/data-source-dropdown-light.png" alt="Data source dropdown in SQL Runner with the default and cache data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/sql-runner/data-source-dropdown-dark.png" alt="Data source dropdown in SQL Runner with the default and cache data sources" />
 </Frame>
 
 DDL statements, such as `CREATE` or `DROP`, run only when **Enable DDL
@@ -93,10 +95,6 @@ The Schema Explorer allows you to view details of the data source's schema,
 including tables and their columns and types. This is useful for ensuring that
 properties of data models match the underlying schema (i.e. a `number` property
 in a data model should be a `numeric`).
-
-<Frame>
-  <img src="https://ucarecdn.com/c2735f7c-d5e7-4b6b-903b-8d0db07b668e/" />
-</Frame>
 
 [ref-conf-ref-driverfactory]: /reference/configuration/config#driver_factory
 [ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema

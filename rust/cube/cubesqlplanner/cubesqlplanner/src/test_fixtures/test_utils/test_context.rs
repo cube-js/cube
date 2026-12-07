@@ -624,7 +624,14 @@ impl TestContext {
         &self,
         query: &str,
     ) -> Result<(String, Vec<FilterValue>), CubeError> {
-        let options = self.create_query_options_from_yaml(query);
+        self.build_sql_and_params_from_options(self.create_query_options_from_yaml(query))
+    }
+
+    #[allow(dead_code)]
+    pub fn build_sql_and_params_from_options(
+        &self,
+        options: Rc<dyn BaseQueryOptions>,
+    ) -> Result<(String, Vec<FilterValue>), CubeError> {
         let ctx = self.for_options(options.as_ref())?;
         let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
         let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());

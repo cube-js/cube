@@ -63,6 +63,7 @@ tags:
   - name: Ossie Conversion
   - name: Query History
   - name: Report Deliveries
+  - name: Workbook Dashboards
 paths:
   /api/v1/api-keys:
     get:
@@ -571,6 +572,18 @@ paths:
                 maxItems: 100
               - type: 'null'
         - in: query
+          name: dashboardPublicId
+          schema:
+            description: >-
+              Public ids of the published dashboards the threads were started on, as in the
+              dashboard's URL. Repeat the parameter to match any of several values, up to 100.
+            oneOf:
+              - items:
+                  type: string
+                type: array
+                maxItems: 100
+              - type: 'null'
+        - in: query
           name: agentId
           schema:
             description: >-
@@ -781,6 +794,11 @@ paths:
           otherwise `404` is returned.
 
 
+          To export a workbook's draft dashboard instead, unpublished changes included, pass
+          `workbookId` and neither of the other two. The draft renders as the caller, so `renderAs`
+          is refused with `400`; access is checked as below, on that workbook.
+
+
           Returns as soon as the job is accepted, because a render waits for every widget to finish
           querying. Poll `GET /dashboard-exports/{jobId}` until `status` is `completed`, then fetch
           the file from `GET /dashboard-exports/{jobId}/download`. The job and its file are dropped
@@ -797,8 +815,8 @@ paths:
           default `screenshot` is Snapshot: the board as laid out, with the rows each table shows
           and the control widgets. Pass `layout: print` with `format: pdf` for Print version — a
           paginated A4 document with every tab and every table row, and the control values listed at
-          the top instead of the control widgets — instead of the default `screenshot`. Print
-          version is PDF only: `print` with `format: png` returns `400`.
+          the top, or under their tab's heading, instead of the control widgets — instead of the
+          default `screenshot`. Print version is PDF only: `print` with `format: png` returns `400`.
 
 
           By default the dashboard renders under the calling user's own security context, so the
@@ -826,7 +844,8 @@ paths:
           Returns `403` when the workspace has data downloads restricted — including for an
           on-behalf-of export, which deliberately does **not** bypass that setting the way a
           built-in scheduled notification does — and `429` when there are already too many exports
-          in flight for the identity being rendered as.
+          in flight for the identity being rendered as. Returns `503` when a `workbookId` export
+          could not start for now; submit it again.
   /api/v1/deployments/{deploymentId}/dashboard-exports/{jobId}:
     get:
       operationId: getExportStatus
@@ -3986,6 +4005,39 @@ paths:
           as `GET /workspace`. Folders reachable only because a nested item inside them was shared
           are surfaced as navigation, but their unshared siblings stay hidden.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls:
+    get:
+      operationId: listSnowflakeSemanticViewPullRuns
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunListResponse'
+          description: ''
+      summary: List Snowflake Semantic View pull runs
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: The deployment's pull runs, newest first. A run stays listed after it finishes.
     post:
       operationId: startSnowflakeSemanticViewPull
       parameters:
@@ -4017,6 +4069,34 @@ paths:
           files are committed to the branch. Requires an API key or OAuth deployment.write token,
           SQL runner access, and preview enablement.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}:
+    delete:
+      operationId: cancelSnowflakeSemanticViewPull
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: syncJobId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncCancelResponse'
+          description: ''
+      summary: Cancel a Snowflake Semantic View pull
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Requests cancellation of a running pull; poll it until `run.status` is CANCELLED, or
+          another terminal status if it ended first. Files already committed stay on the branch.
+          Returns 409 when the run has already ended.
     get:
       operationId: getSnowflakeSemanticViewPullStatus
       parameters:
@@ -4042,8 +4122,9 @@ paths:
         - Snowflake Semantic View Sync
       x-mint:
         content: >-
-          Poll the syncJobId returned by the pull start request. COMPLETED and FAILED are terminal;
-          a 404 means the job is not visible to this deployment.
+          Poll the syncJobId returned by the pull start request. COMPLETED and FAILED are terminal,
+          and a cancelled pull reads FAILED: `run.status` tells them apart. A 404 means the job is
+          not visible to this deployment.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result:
     get:
       operationId: getSnowflakeSemanticViewPullResult
@@ -4073,6 +4154,39 @@ paths:
           Returns the generated file paths committed to the Cube branch, view count, and duration.
           Poll status first; this endpoint returns 404 until the pull completes.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs:
+    get:
+      operationId: listSnowflakeSemanticViewPushRuns
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunListResponse'
+          description: ''
+      summary: List Snowflake Semantic View push runs
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: The deployment's push runs, newest first. A run stays listed after it finishes.
     post:
       operationId: startSnowflakeSemanticViewPush
       parameters:
@@ -4104,6 +4218,34 @@ paths:
           Requires an API key or OAuth deployment.write token, Semantic View sync, SQL DDL access,
           and preview enablement.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}:
+    delete:
+      operationId: cancelSnowflakeSemanticViewPush
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: syncJobId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnowflakeSemanticViewSyncCancelResponse'
+          description: ''
+      summary: Cancel a Snowflake Semantic View push
+      tags:
+        - Snowflake Semantic View Sync
+      x-mint:
+        content: >-
+          Requests cancellation of a running push; poll it until `run.status` is CANCELLED, or
+          another terminal status if it ended first. Semantic views already pushed stay in
+          Snowflake. Returns 409 when the run has already ended.
     get:
       operationId: getSnowflakeSemanticViewPushStatus
       parameters:
@@ -4129,8 +4271,9 @@ paths:
         - Snowflake Semantic View Sync
       x-mint:
         content: >-
-          Poll the syncJobId returned by the push start request. COMPLETED and FAILED are terminal;
-          a 404 means the job is not visible to this deployment.
+          Poll the syncJobId returned by the push start request. COMPLETED and FAILED are terminal,
+          and a cancelled push reads FAILED: `run.status` tells them apart. A 404 means the job is
+          not visible to this deployment.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result:
     get:
       operationId: getSnowflakeSemanticViewPushResult
@@ -4359,14 +4502,24 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
             application/json: {}
           description: Successful response
-      summary: Delete workbook
+      summary: Delete a workbook
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Deletes the workbook, its reports and its dashboard permanently. Pass `trash=true` to move
+          it to the Trash instead, where it can be restored. Embedded sessions always delete
+          permanently.
     get:
       operationId: getWorkbook
       parameters:
@@ -4548,6 +4701,32 @@ paths:
           Change a calculated field of a workbook; only the fields you send are changed. Requires
           **edit** access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard:
+    delete:
+      operationId: unpublishWorkbookDashboard
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+      summary: Unpublish a workbook's dashboard
+      tags:
+        - Workbook Dashboards
+      x-mint:
+        content: >-
+          Delete the dashboard published from a workbook; the workbook and its draft stay. Requires
+          **manage** access to the workbook. Returns `404` when the workbook has no published
+          dashboard.
     put:
       operationId: updateWorkbookDashboard
       parameters:
@@ -4755,6 +4934,13 @@ paths:
           published dashboard (`400` otherwise); `403` for non-creator-mode callers.
 
 
+          Pass `addedControls` to place the controls a viewer added through the published
+          dashboard's Dynamic controls widget on the copy, as controls of its own right below that
+          widget, in both its draft and its published dashboard. Each must name a field the source's
+          published Dynamic controls widget allows, else the request is rejected with `400` and no
+          copy is made.
+
+
           If the deployment's plan enforces a workbook limit and it has been reached, the request is
           rejected with `400`. Returns `404` if the workbook does not exist or belongs to a
           different deployment.
@@ -4876,6 +5062,152 @@ paths:
 
 
           Requires **edit** access to the workbook.
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters:
+    get:
+      operationId: getWorkbookParameters
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParametersListResponse'
+          description: ''
+      summary: List workbook parameters
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          List a workbook's SQL parameters. A report's SQL reads one as `:name`, and a dashboard
+          filter control sets it. Requires **read** access to the workbook.
+    post:
+      operationId: createWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkbookParameterInput'
+        description: CreateWorkbookParameterInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParameter'
+          description: ''
+      summary: Create a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Add a SQL parameter to a workbook. Requires **edit** access to the workbook. Returns `400`
+          when the workbook already has a parameter with the same name (case-insensitive).
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}:
+    delete:
+      operationId: deleteWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: parameterId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+      summary: Delete a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Remove a SQL parameter from a workbook. Reports and filter controls that use it are left
+          as they are. Requires **edit** access to the workbook.
+    patch:
+      operationId: updateWorkbookParameter
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: parameterId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkbookParameterInput'
+        description: UpdateWorkbookParameterInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkbookParameter'
+          description: ''
+      summary: Update a workbook parameter
+      tags:
+        - Workbooks
+      x-mint:
+        content: >-
+          Change a SQL parameter of a workbook; only the fields you send are changed. Renaming one
+          does not rewrite the reports and filter controls that use its old name. Requires **edit**
+          access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/promotion:
     get:
       operationId: getWorkbookPromotion
@@ -5214,6 +5546,10 @@ paths:
           - `items` — the items to delete, each `{ type, id }` with `type` one of `WORKBOOK`,
           `REPORT`, `FOLDER`. Repeated references to the same item are collapsed, so the response
           holds exactly one entry per distinct item requested.
+
+          - `trash` — optional. When `true`, workbooks move to the Trash, where they can be
+          restored, instead of being deleted permanently. Reports and folders are always deleted.
+          Embedded sessions always delete permanently.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -6497,12 +6833,11 @@ paths:
           (`resultLocation`/`sheetId`/`sheetName`/`anchorCell`/`endResultCell`/`host`), its opaque
           `reportId`/`placementId`, the owning `deploymentId`, the placement's
           `placedAt`/`refreshedAt` timestamps, and the exploration's `owner` — including their email
-          address, so the recipient can ask for access. `owner` is `null` for an embed-partition
-          exploration whose owning user record no longer exists — embed report ownership carries no
-          foreign key, so the row can outlive its owner; a main-workspace exploration's owner always
-          exists, since deleting the owner cascades to delete the report. `reportName` is `null` on
-          a denied entry — the name is withheld along with the exploration — and reading the report
-          itself still answers `403`.
+          address, so the recipient can ask for access. `owner` is `null` when the exploration's
+          owning user no longer exists, in the main workspace and in embed partitions alike:
+          deleting a user keeps the explorations they wrote. `reportName` is `null` on a denied
+          entry — the name is withheld along with the exploration — and reading the report itself
+          still answers `403`.
 
 
           Results are returned in pages using cursor-based pagination: pass `first` to set the page
@@ -9041,6 +9376,10 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+        cubeVersion:
+          oneOf:
+            - type: string
+            - type: 'null'
         deploymentId:
           type: integer
         deploymentStatus:
@@ -9091,6 +9430,10 @@ components:
           maxItems: 100
           minItems: 1
           type: array
+        trash:
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - items
       type: object
@@ -9270,6 +9613,21 @@ components:
         - max
         - geo
       type: string
+    ChatHistoryDashboard:
+      properties:
+        publicId:
+          description: The dashboard's public id, as in its URL.
+          type: string
+        title:
+          description: >-
+            The dashboard's current title; null when it has none, or no longer exists in the
+            deployment.
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - publicId
+      type: object
     ChatHistoryQuery:
       properties:
         columns:
@@ -9424,6 +9782,13 @@ components:
           type: string
         createdAt:
           type: string
+        dashboard:
+          description: >-
+            The published or embedded dashboard the thread was started on; null for other threads,
+            and for threads started before this was recorded.
+          oneOf:
+            - $ref: '#/components/schemas/ChatHistoryDashboard'
+            - type: 'null'
         initialContext:
           description: The surface inside the app the thread began on; null when it was not recorded.
           oneOf:
@@ -10531,6 +10896,39 @@ components:
       enum:
         - default
       type: string
+    CreateWorkbookParameterInput:
+      properties:
+        defaultValue:
+          maxLength: 1000
+          type: string
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          maxLength: 63
+          pattern: ^[A-Za-z_]\w*$
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/CreateWorkbookParameterInputType'
+      required:
+        - name
+        - type
+        - defaultValue
+      type: object
+    CreateWorkbookParameterInputType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     CreatedDeploymentEnvironmentToken:
       properties:
         created_at:
@@ -10733,6 +11131,22 @@ components:
         status:
           $ref: '#/components/schemas/DashboardStatus'
         title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedByName:
           oneOf:
             - type: string
             - type: 'null'
@@ -10980,6 +11394,12 @@ components:
         layout:
           oneOf:
             - $ref: '#/components/schemas/DashboardLayout'
+            - type: 'null'
+        parameters:
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/DashboardParameter'
+              type: array
             - type: 'null'
         settings:
           oneOf:
@@ -11255,6 +11675,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardFilterOperator'
             - type: 'null'
+        rankMeasure:
+          oneOf:
+            - type: string
+            - type: 'null'
         startInclusive:
           oneOf:
             - {}
@@ -11294,6 +11718,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardFilterInputOperator'
             - type: 'null'
+        rankMeasure:
+          description: >-
+            For top_n / bottom_n: the measure to rank by, a name on the member's own view with no
+            view prefix, e.g. "revenue". Applied only when the control offers that measure to
+            viewers; otherwise, or when omitted, the control ranks by its own measure.
+          oneOf:
+            - type: string
+            - type: 'null'
         startInclusive:
           description: 'For between filters: whether the start bound is inclusive'
           oneOf:
@@ -11303,9 +11735,9 @@ components:
           description: >-
             Filter value. Omit for is_null / is_not_null / is_empty / is_not_empty; provide a
             2-element [start, end] array for between; a whole number of members of at least 1 for
-            top_n / bottom_n, which set a Top N control and rank by the measure it is configured
-            with. An empty array or empty string with no operator renders the filter cleared; with
-            an operator, the filter keeps that operator.
+            top_n / bottom_n, which set a Top N control and rank by rankMeasure, or by the measure
+            the control is configured with. An empty array or empty string with no operator renders
+            the filter cleared; with an operator, the filter keeps that operator.
           oneOf:
             - oneOf:
                 - type: string
@@ -11452,6 +11884,35 @@ components:
         - member
         - selected
       type: object
+    DashboardParameter:
+      properties:
+        defaultValue:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/DashboardParameterType'
+      required:
+        - id
+        - name
+        - type
+        - defaultValue
+      type: object
+    DashboardParameterType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     DashboardResponsiveLayouts:
       properties:
         lg:
@@ -11867,6 +12328,17 @@ components:
       type: object
     DatabricksMetricViewIntegrationConfigurationResponse:
       properties:
+        catalogMap:
+          description: >-
+            Source catalog to the catalog a publication reads instead, for sources that name their
+            catalog: with {"prod": "prod_share"}, a source in prod reads the same schema and table
+            in prod_share. Keys match ignoring case. At most 50 entries; keys and values are
+            identifiers. Absent when the target maps none.
+          oneOf:
+            - type: object
+              additionalProperties:
+                type: string
+            - type: 'null'
         connection:
           description: >-
             The integration's own credential, without its secret. Absent when the datasource's
@@ -12387,7 +12859,7 @@ components:
         outcome:
           $ref: '#/components/schemas/DatabricksMetricViewPublicationViewResultOutcome'
           description: >-
-            'partial' means the view published without measures it cannot represent; read
+            'partial' means the view published without members it cannot represent; read
             withheldMembers for which.
         source:
           oneOf:
@@ -12395,8 +12867,8 @@ components:
             - type: 'null'
         withheldMembers:
           description: >-
-            Measures this view could not publish, each named with the cube it comes from. A view
-            with entries here is queryable but incomplete.
+            Members this view could not publish, each named with the cube it comes from. A view with
+            entries here is queryable but incomplete.
           items:
             $ref: '#/components/schemas/DatabricksMetricViewPublicationWithheldMember'
           type: array
@@ -12496,10 +12968,10 @@ components:
             - type: 'null'
         incompleteViewCount:
           description: >-
-            How many published views are missing measures the conversion could not represent. A run
+            How many published views are missing members the conversion could not represent. A run
             reports COMPLETED with this above zero, because every view published — so automation
             that treats COMPLETED as "fully published" should assert this is 0. Read
-            views[].withheldMembers for which measures, and why.
+            views[].withheldMembers for which members, and why.
           minimum: 0
           type: integer
         integrationPublicId:
@@ -12623,8 +13095,22 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        errorClass:
+          description: >-
+            Databricks' error class for that statement, such as `UNRESOLVED_COLUMN.WITH_SUGGESTION`;
+            never its message. Null when Databricks named none.
+          oneOf:
+            - type: string
+            - type: 'null'
         outcome:
           $ref: '#/components/schemas/DatabricksMetricViewSyncViewOutcomeResponseOutcome'
+        statementId:
+          description: >-
+            The Databricks statement a failed publish ended on; find it in Databricks Query History.
+            Null when no statement ran.
+          oneOf:
+            - type: string
+            - type: 'null'
         target:
           description: The destination, as catalog.schema.name; null when conversion blocked the view.
           oneOf:
@@ -12632,7 +13118,7 @@ components:
             - type: 'null'
         withheldMembers:
           description: >-
-            Measures this view published without, as 'cube.member'. Non-empty means the Metric View
+            Members this view published without, as 'cube.member'. Non-empty means the Metric View
             is queryable but incomplete.
           items:
             type: string
@@ -13632,6 +14118,19 @@ components:
       type: object
     DuplicateWorkbookInput:
       properties:
+        addedControls:
+          description: >-
+            Controls the viewer added through the published dashboard's Dynamic controls widget,
+            each placed on the copy as a control of its own right below that widget, in the order
+            given. A control the viewer added is a widget of the dashboard whose id is
+            `dynamic_<key>`: send that key with the widget's own type and config. Each needs a field
+            that widget allows (`400` otherwise).
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/DashboardAddedControlInput'
+              type: array
+              maxItems: 50
+            - type: 'null'
         shared:
           oneOf:
             - type: boolean
@@ -15897,6 +16396,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage
@@ -16691,9 +17193,13 @@ components:
             - format: date-time
               type: string
         user:
-          $ref: '#/components/schemas/ResourceOwner'
+          oneOf:
+            - $ref: '#/components/schemas/ResourceOwner'
+            - type: 'null'
         userId:
-          type: integer
+          oneOf:
+            - type: integer
+            - type: 'null'
         version:
           oneOf:
             - type: integer
@@ -16704,8 +17210,6 @@ components:
             - type: 'null'
       required:
         - publicId
-        - userId
-        - user
         - name
         - refreshedByUser
         - id
@@ -17608,6 +18112,9 @@ components:
               - ScheduledTaskRead
               - ScheduledTasksRead
               - ScheduledTasksManage
+              - AutomationsCreate
+              - AutomationsRead
+              - AutomationsManage
               - OAuthIntegrationsManage
               - OAuthIntegrationsIssueTokens
               - McpToolsManage
@@ -17657,6 +18164,15 @@ components:
       type: object
     SaveDatabricksMetricViewIntegrationInput:
       properties:
+        catalogMap:
+          additionalProperties:
+            type: string
+          description: >-
+            Source catalog to the catalog a publication reads instead, for sources that name their
+            catalog: with {"prod": "prod_share"}, a source in prod reads the same schema and table
+            in prod_share. Keys match ignoring case. At most 50 entries; keys and values are
+            identifiers. Omitted, it keeps the saved map; {} removes it.
+          type: object
         connection:
           description: >-
             The integration's own Databricks service-principal credential, for a datasource with no
@@ -18236,6 +18752,13 @@ components:
         - completedAt
         - durationMs
       type: object
+    SnowflakeSemanticViewSyncCancelResponse:
+      properties:
+        syncJobId:
+          type: string
+      required:
+        - syncJobId
+      type: object
     SnowflakeSemanticViewSyncProgressResponse:
       properties:
         message:
@@ -18250,6 +18773,131 @@ components:
         - stage
         - percentComplete
       type: object
+    SnowflakeSemanticViewSyncRunErrorResponse:
+      properties:
+        code:
+          description: >-
+            Why the run failed, from a fixed set: TIMEOUT, UNSUPPORTED_MODEL, NO_SEMANTIC_VIEWS,
+            VIEW_NOT_MATCHED, DESCRIBE_FAILED, NOT_FOUND_OR_UNAUTHORIZED, INSUFFICIENT_PRIVILEGES,
+            AUTH_FAILED or UNKNOWN.
+          type: string
+        hint:
+          description: A next step for the code, or null when there is none.
+          oneOf:
+            - type: string
+            - type: 'null'
+        message:
+          type: string
+      required:
+        - code
+        - message
+      type: object
+    SnowflakeSemanticViewSyncRunListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
+    SnowflakeSemanticViewSyncRunResponse:
+      properties:
+        cancelRequestedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        client:
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseClient'
+            - type: 'null'
+        completedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        createdAt:
+          type: string
+        durationMs:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        error:
+          description: Set when the run FAILED.
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunErrorResponse'
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseStatus'
+          description: >-
+            QUEUED, RUNNING and CANCELLING are active. COMPLETED, PARTIAL (a whole-schema pull that
+            left out views it could not describe), FAILED and CANCELLED are terminal.
+        syncJobId:
+          type: string
+        trigger:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseTrigger'
+          description: '`manual` for a run started in the IDE.'
+        views:
+          items:
+            $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunViewResponse'
+          type: array
+      required:
+        - syncJobId
+        - status
+        - trigger
+        - createdAt
+        - views
+      type: object
+    SnowflakeSemanticViewSyncRunResponseClient:
+      enum:
+        - ide
+        - api
+        - cli
+      type: string
+    SnowflakeSemanticViewSyncRunResponseStatus:
+      enum:
+        - QUEUED
+        - RUNNING
+        - CANCELLING
+        - COMPLETED
+        - PARTIAL
+        - FAILED
+        - CANCELLED
+      type: string
+    SnowflakeSemanticViewSyncRunResponseTrigger:
+      enum:
+        - manual
+        - api
+      type: string
+    SnowflakeSemanticViewSyncRunViewResponse:
+      properties:
+        ddlSha256:
+          description: >-
+            SHA-256 of the semantic view DDL a push ran, to tell whether a view changed between
+            runs. Null for a pull.
+          oneOf:
+            - type: string
+            - type: 'null'
+        outcome:
+          $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunViewResponseOutcome'
+        viewName:
+          type: string
+      required:
+        - viewName
+        - outcome
+      type: object
+    SnowflakeSemanticViewSyncRunViewResponseOutcome:
+      enum:
+        - pushed
+        - pulled
+        - skipped
+      type: string
     SnowflakeSemanticViewSyncStartResponse:
       properties:
         syncJobId:
@@ -18269,6 +18917,15 @@ components:
             - type: 'null'
         progress:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncProgressResponse'
+        run:
+          description: >-
+            The run's durable record, with its run status, views and error. It stays available after
+            the run's live status expires; null for a run started before run records existed. Once
+            the live status has expired, the fields above come from it: COMPLETED and PARTIAL read
+            COMPLETED, every other run status FAILED.
+          oneOf:
+            - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponse'
+            - type: 'null'
         status:
           description: COMPLETED and FAILED are terminal. Treat other values as in progress.
           type: string
@@ -18338,8 +18995,9 @@ components:
             How the dashboard is laid out, the Layout of the dashboard's Download settings.
             `screenshot` (the default) is Snapshot: the board as laid out, with the rows each table
             shows and the control widgets. `print` is Print version: a paginated A4 document with
-            every tab and every table row, and the control values listed at the top instead of the
-            control widgets. `print` is available for `format: 'pdf'` only.
+            every tab and every table row, and the control values listed at the top, or under their
+            tab's heading, instead of the control widgets. `print` is available for `format: 'pdf'`
+            only.
           oneOf:
             - $ref: '#/components/schemas/StartDashboardExportInputLayout'
             - type: 'null'
@@ -18364,6 +19022,15 @@ components:
             - items:
                 $ref: '#/components/schemas/DashboardTimeGrainInput'
               type: array
+            - type: 'null'
+        workbookId:
+          description: >-
+            Numeric id of a workbook whose dashboard to export: exports the workbook's draft,
+            unpublished changes included, as the caller. Provide it instead of `dashboardId` and
+            `dashboardPublicId`; not available with `renderAs`.
+          oneOf:
+            - exclusiveMinimum: 0
+              type: integer
             - type: 'null'
       required:
         - format
@@ -19468,6 +20135,41 @@ components:
             - type: boolean
             - type: 'null'
       type: object
+    UpdateWorkbookParameterInput:
+      properties:
+        defaultValue:
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          oneOf:
+            - pattern: ^[A-Za-z_]\w*$
+              type: string
+              maxLength: 63
+            - type: 'null'
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          oneOf:
+            - $ref: '#/components/schemas/UpdateWorkbookParameterInputType'
+            - type: 'null'
+      type: object
+    UpdateWorkbookParameterInputType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
     UploadFileBody:
       properties:
         fileName:
@@ -20278,6 +20980,12 @@ components:
           type: object
         name:
           type: string
+        parameters:
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/WorkbookParameter'
+              type: array
+            - type: 'null'
         promotion:
           oneOf:
             - $ref: '#/components/schemas/WorkbookPromotionSummary'
@@ -20289,6 +20997,18 @@ components:
         slug:
           oneOf:
             - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
             - type: 'null'
         type:
           $ref: '#/components/schemas/WorkbookType'
@@ -20322,10 +21042,17 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
             - type: 'null'
+        dashboardDraftHash:
+          description: >-
+            SHA-256 of the saved draft. Send it back as `expectedHash` to refuse a write over a
+            draft that changed since.
+          type: string
         dashboardPublished:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
             - type: 'null'
+      required:
+        - dashboardDraftHash
       type: object
     WorkbookDashboardInput:
       properties:
@@ -20333,6 +21060,76 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfigDraftInput'
             - type: 'null'
+        expectedHash:
+          description: >-
+            The `dashboardDraftHash` of the draft this write replaces. On a mismatch the write is
+            refused with 409; omit it to overwrite whatever is saved.
+          oneOf:
+            - type: string
+            - type: 'null'
+      type: object
+    WorkbookParameter:
+      properties:
+        createdAt:
+          oneOf:
+            - format: date
+              type: string
+            - format: date-time
+              type: string
+        createdBy:
+          type: number
+        defaultValue:
+          type: string
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/WorkbookParameterType'
+        updatedAt:
+          oneOf:
+            - format: date
+              type: string
+            - format: date-time
+              type: string
+      required:
+        - id
+        - name
+        - type
+        - defaultValue
+        - createdBy
+        - createdAt
+        - updatedAt
+      type: object
+    WorkbookParameterType:
+      enum:
+        - string
+        - number
+        - date
+        - timestamp
+        - boolean
+        - expr
+      type: string
+    WorkbookParametersListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/WorkbookParameter'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
       type: object
     WorkbookPromotion:
       properties:
@@ -20537,6 +21334,10 @@ components:
       type: object
     WorkspaceFolderPathEntry:
       properties:
+        hidden:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         id:
           type: integer
         name:

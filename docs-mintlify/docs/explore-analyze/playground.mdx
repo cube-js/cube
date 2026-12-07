@@ -35,7 +35,8 @@ You can see a list of all cubes or views in the sidebar on the left. Choose eith
 on a cube or a view to view a list of its members.
 
 <Frame>
-  <img src="https://ucarecdn.com/08d5cc69-431d-43d9-8da4-804029adf1fa/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/data-model-sidebar-light.png" alt="Playground sidebar with the Views tab selected, the orders view expanded, and its description in a tooltip" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/data-model-sidebar-dark.png" alt="Playground sidebar with the Views tab selected, the orders view expanded, and its description in a tooltip" />
 </Frame>
 
 Members of cubes and views (i.e., measures, dimensions, hierarchies, folders, etc.)
@@ -58,7 +59,8 @@ change the security context. Changing the security context can affect the conten
 of the sidebar that you see:
 
 <Frame>
-  <img src="https://ucarecdn.com/1a0721e8-8f7c-44ce-ad02-d688721a73f1/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-light.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-dark.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
 </Frame>
 
 ## Searching the data model
@@ -68,28 +70,31 @@ sidebar on the left. Click on the element in the search results to add it to a n
 or existing query.
 
 <Frame>
-  <img src="https://ucarecdn.com/c9e3a8e5-d9f5-4a15-82c1-859bbebd8493/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/member-search-light.png" alt="Playground sidebar search for 'count' with matching members highlighted in two views" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/member-search-dark.png" alt="Playground sidebar search for 'count' with matching members highlighted in two views" />
 </Frame>
 
 ## Composing queries
 
 You can compose a new query by selecting desired measures, dimensions, and segments
-in the sidebar on the left. Click on the _funnel_ icon next to any member to add a filter
+in the sidebar on the left. Click on the _filter_ icon next to any member to add a filter
 for it to the query or use the **Filters** pane to add filters, including filters
 with [advanced boolean logic][ref-boolean-filters].
 
-Click **All members** or **Used members** to show only members of the
-query or all available members. Click **Reset** to remove all members from the query.
+Click **All members** or **Used only** to switch between all available members
+and only members of the query. Click **Reset** to remove all members from the query.
 
 <Frame>
-  <img src="https://ucarecdn.com/1f052da4-1e7d-46c0-98b5-616eabbaa128/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/compose-query-light.png" alt="Playground with a query composed in the sidebar and its members as columns on the Results tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/compose-query-dark.png" alt="Playground with a query composed in the sidebar and its members as columns on the Results tab" />
 </Frame>
 
 Use the **Order** drop-down on the right to specify how the
 [results](#viewing-results) shall be sorted.
 
 <Frame>
-  <img src="https://ucarecdn.com/82719c33-8881-42c6-9353-acd2e678014b/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/order-dropdown-light.png" alt="Order drop-down in Playground with a sort direction for each member of the query" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/order-dropdown-dark.png" alt="Order drop-down in Playground with a sort direction for each member of the query" />
 </Frame>
 
 Use the **Options** drop-down on the right to specify if the query shall be
@@ -98,7 +103,8 @@ a [row limit][ref-row-limit] and an offset. You can also request the count of al
 in the result set as if there's no limit present.
 
 <Frame>
-  <img src="https://ucarecdn.com/92dac6aa-f260-4ee3-9065-f1b29fe0d99f/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/options-dropdown-light.png" alt="Options drop-down in Playground with Ungrouped, Show total number of rows, Time zone, Limit, and Offset" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/options-dropdown-dark.png" alt="Options drop-down in Playground with Ungrouped, Show total number of rows, Time zone, Limit, and Offset" />
 </Frame>
 
 ### Pasting a query
@@ -108,7 +114,8 @@ left and pasting a [REST (JSON) API][ref-rest-api] query or a [GraphQL API][ref-
 query from the clipboard and clicking **Apply**.
 
 <Frame>
-  <img src="https://ucarecdn.com/d34949a1-40a7-4cb5-b180-efa63f94b201/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/apply-query-dialog-light.png" alt="Apply query dialog in Playground with JSON and GraphQL tabs and a pasted JSON query" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/apply-query-dialog-dark.png" alt="Apply query dialog in Playground with JSON and GraphQL tabs and a pasted JSON query" />
 </Frame>
 
 Pasting a [SQL API][ref-sql-api] query is not supported.
@@ -139,7 +146,8 @@ View query results on the **Results** tab. Check the number of rows in the resul
 set on the bottom and use the pagination control in the bottom right corner, if needed.
 
 <Frame>
-  <img src="https://ucarecdn.com/399016dc-06de-4652-a86f-ca98f944725e/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/results-tab-light.png" alt="Results tab in Playground with query results, the querying time, and pagination at the bottom" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/results-tab-dark.png" alt="Results tab in Playground with query results, the querying time, and pagination at the bottom" />
 </Frame>
 
 Expand the **Chart** pane to visualize the results. Choose one of visualization
@@ -147,16 +155,21 @@ types and pivot data via the **Pivot** drop-down, if needed. Click **Code**
 to generate front-end code in [Chart Prototyping][ref-chart-prototyping].
 
 <Frame>
-  <img src="https://ucarecdn.com/368ceb39-c3b9-45c4-8a7a-873cee571d69/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/chart-pane-pivot-v2-light.png" alt="Chart pane in Playground with a bar chart, the Pivot drop-down open, and the Code button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/chart-pane-pivot-v2-dark.png" alt="Chart pane in Playground with a bar chart, the Pivot drop-down open, and the Code button" />
 </Frame>
 
 ## Viewing a generated query
 
-View the SQL query that Cube did (or will) run against the data source to get the results
+View the SQL query that Cube did (or will) run to get the results
 on the **Generated SQL** tab. Click **Copy** to put it into your clipboard.
+The legend under the query names each place that runs part of it: a data source,
+or **Cube Store** when a pre-aggregation serves it. See [where each part of Generated SQL
+runs][ref-where-each-part-runs] for details.
 
 <Frame>
-  <img src="https://ucarecdn.com/d2b6e514-9219-49ea-bae6-bcd0f1936542/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/generated-sql-light.png" alt="Generated SQL tab in Playground with the Copy and Open in Explore buttons and the data source legend under the SQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/generated-sql-dark.png" alt="Generated SQL tab in Playground with the Copy and Open in Explore buttons and the data source legend under the SQL" />
 </Frame>
 
 <Info>
@@ -168,11 +181,12 @@ that Cube passes to an underlying data source driver later when executing the qu
 
 ## Copying API queries
 
-View the queries for respective data APIs on the **SQL API**, **REST (JSON) API**,
+View the queries for respective data APIs on the **SQL API**, **REST API**,
 and **GraphQL API** tabs. Click **Copy** to put one of them into your clipboard.
 
 <Frame>
-  <img src="https://ucarecdn.com/1b32fe0d-9a2a-4251-a650-6226a3006e86/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/sql-api-tab-light.png" alt="SQL API tab in Playground with the equivalent SQL API query and the Copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/sql-api-tab-dark.png" alt="SQL API tab in Playground with the equivalent SQL API query and the Copy button" />
 </Frame>
 
 {/*
@@ -214,3 +228,4 @@ manually.
 [ref-chart-prototyping]: /embedding/vizard
 [ref-boolean-filters]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/querying-data#where-each-part-runs

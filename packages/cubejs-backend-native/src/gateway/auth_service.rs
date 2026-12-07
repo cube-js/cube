@@ -24,6 +24,9 @@ pub struct GatewayAuthenticateResponse {
 #[derive(Debug, Serialize)]
 pub struct GatewayCheckAuthRequest {
     pub protocol: String,
+    // Set by transports that know the client's address, so checkAuth can bind a token to it
+    #[serde(rename = "ip", skip_serializing_if = "Option::is_none")]
+    pub client_ip: Option<String>,
 }
 
 #[derive(Debug)]

@@ -27,15 +27,24 @@ back out for a given customer or a given placement:
   (AI entry points), `allowChatWorkspaceAuthoring` (whether the agent may author
   workbooks, explorations, and dashboards at all), and `allowAi` (AI entirely).
 - **Per iframe**, via URL parameters: `showWorkbookBackButton=false` on the
-  workbook header, and the dashboard header controls — which render the same in
-  Creator Mode as in a standalone dashboard embed.
+  workbook header, and the [dashboard header
+  controls](/embedding/iframe/dashboards#show-or-hide-header-controls) on a
+  dashboard opened in Creator Mode.
 - **Account-wide**, under **Embed → Settings**: the workspace header title and
   whether it shows at all, and whether embed users may see Semantic SQL and
   Generated SQL.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-light.png" alt="Creator Mode workbook with the back button, Publish changes and Share in the header, the data pane, and the chat side panel" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-dark.png" alt="Creator Mode workbook with the back button, Publish changes and Share in the header, the data pane, and the chat side panel" />
+</Frame>
+
 Export works the other way: it's hidden by default, and the iframe URL parameter
-`allowExport=true` grants it, adding **Download as CSV** in the report builder
-alongside the dashboard download actions it already controls. In a sandboxed
+`allowExport=true` grants it, adding the **Download** button in the report
+builder, which downloads a report as CSV, PNG or PDF (see [Downloading results
+as CSV, PNG, or
+PDF](/docs/explore-analyze/workbooks/querying-data#download-as-csv)), alongside
+the dashboard download actions it already controls. In a sandboxed
 iframe, add `allow-downloads` — see [Sandboxed iframes](#sandboxed-iframes).
 
 [Show and hide features](/embedding/iframe/feature-visibility) documents all of
@@ -51,10 +60,15 @@ that is the Cube app's own surface, with its own separate setting.
 
 Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's "Ask Cube Agent" button, "Fix in chat" on a failed report, and Analysis widgets — unless you turn them off.
 
-Three account-wide switches under **Embed → Settings** control this, each overridable per session via [Generate Session][ref-generate-session]:
+Three account-wide switches in the **AI chat** section under **Embed → Settings** control this, each overridable per session via [Generate Session][ref-generate-session]:
 
-- **AI** (`allowAi`) is the master switch. Turning it off is enforced server-side — a denied session can't obtain AI credentials at all, so it can't spend AI tokens, and it overrides the toggles below.
-- **Workbook chat** (`showWorkbookChat`) and **Analysis widgets** (`showAiWidgets`) hide those specific entry points without disabling AI as a whole. While the master switch is off, these are disabled rather than cleared, so turning AI back on restores their configured state.
+- **Allow AI features in embeds** (`allowAi`) is the master switch. Turning it off is enforced server-side — a denied session can't obtain AI credentials at all, so it can't spend AI tokens, and it overrides the toggles below.
+- **Show AI chat in the embedded workspace** (`showWorkbookChat`) and **Allow AI summary widgets in embeds** (`showAiWidgets`) hide those specific entry points without disabling AI as a whole. While the master switch is off, these are disabled rather than cleared, so turning AI back on restores their configured state.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+</Frame>
 
 The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true` — an embedded dashboard, an [embedded chat](/embedding/iframe/analytics-chat), or a [Chat API](/reference/embed-apis/chat-api) session — it can answer questions with queries, tables, and charts, but it does not save them.
 
@@ -67,6 +81,11 @@ To let users present an app's [slide deck](/docs/explore-analyze/apps#present-a-
 ## Workspace appearance and SQL visibility
 
 Four account-wide switches under **Embed → Settings**, in the **Creator Mode** section, control the embedded workspace's chrome and how much of the underlying query embed users can see. Each auto-saves.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-creator-mode-light.png" alt="Creator Mode section under Embed → Settings with Show workspace title, Workspace title with Edit titles, Show Semantic SQL and Show generated SQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-creator-mode-dark.png" alt="Creator Mode section under Embed → Settings with Show workspace title, Workspace title with Edit titles, Show Semantic SQL and Show generated SQL" />
+</Frame>
 
 - **Show workspace title** (`showWorkspaceTitle`, boolean, default `true`) — whether the header row at the embedded workspace root renders at all.
 - **Workspace title** (`workspaceTitle`, string, default `Workspace`) — the header's text; breadcrumbs reuse it as the root label. **Edit titles** opens per-language overrides (`localizedTitles`, up to 50 entries), picked from [Cube's list of supported languages][ref-localization-supported-languages] — the same list the account-wide UI language is set from.

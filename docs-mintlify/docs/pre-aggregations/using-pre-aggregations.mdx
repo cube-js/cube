@@ -38,6 +38,11 @@ It can be useful to prevent queries from your end users from ever hitting the
 upstream data source, e.g., if you prefer to use your data warehouse only to
 build and refresh pre-aggregations and keep it suspended the rest of the time.
 
+Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations in Cube
+Store, so in the rollup-only mode they fail unless a pre-aggregation stored in the data
+source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode] for queries that
+are not streamed.
+
 <Warning>
 
 When the rollup-only mode is used with a single-node deployment (where the API
@@ -206,6 +211,16 @@ definition][ref-schema-ref-preaggs]. In the example below, the
 `partition_granularity` is set to `month`, which means Cube will generate
 separate tables for each month's worth of data. Once built, it will continue to
 refresh on a daily basis the last 3 months of data.
+
+```mermaid actions={false}
+flowchart LR
+  accTitle: Partitions and the update window
+  accDescr: Older partitions are built once. The current partition and partitions that ended less than update_window ago are rebuilt on each refresh.
+  O["<b>Older partitions</b><br/>built once"]:::tile
+  U["<b>Current partition and those that<br/>ended less than <code>update_window</code> ago</b><br/>rebuilt on each refresh"]:::out
+  N(["<b>Now</b>"]):::start
+  O --> U --> N
+```
 
 <CodeGroup>
 
@@ -1147,28 +1162,34 @@ or [Export Bucket][self-export-bucket] strategies instead.
 
 </Info>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/9aee19aa-2d52-4022-928d-5c97be9417e5/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Simple build strategy
+  accDescr: 1. Cube runs the pre-aggregation query against the source database and gets the results. 2. Cube sends the results to Cube Store. 3. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C <-->|"1. Run pre-aggregation<br/>query, get results"| DB
+  C -->|"2. Send<br/>results"| CS
+  C <-->|"3. Query<br/>pre-aggregations"| CS
+```
 
 ### Batching
 
 Batching is a more performant strategy where Cube sends compressed CSVs for Cube
 Store to ingest.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/deb0194a-f7cb-49bc-84a6-d07bdeb8bd36/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Batching build strategy
+  accDescr: 1. Cube runs the pre-aggregation query against the source database and gets the results. 2. Cube sends the results to Cube Store in batches. 3. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C <-->|"1. Run pre-aggregation<br/>query, get results"| DB
+  C -->|"2. Send results<br/>in batches"| CS
+  C <-->|"3. Query<br/>pre-aggregations"| CS
+```
 
 The performance scales to the amount of memory available on the Cube instance.
 Batching is automatically enabled for any databases that can support it.
@@ -1194,14 +1215,19 @@ be significantly improved by using an export bucket. This allows the source
 database to temporarily materialize the data locally, which is then loaded into
 Cube Store in parallel:
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/f43999c4-cf91-4d36-9650-3078312fb9c9/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Export bucket build strategy
+  accDescr: 1. Cube runs an UNLOAD query against the source database. 2. The database materializes the query's data into an export bucket in cloud storage. 3. Cube Store loads the materialized data. 4. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  B["<b>Export bucket</b><br/>cloud storage"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C -->|"1. Run <code>UNLOAD</code> query"| DB
+  DB -->|"2. Materialize data<br/>from query"| B
+  B -->|"3. Load materialized data"| CS
+  C <-->|"4. Query<br/>pre-aggregations"| CS
+```
 
 Enabling the export bucket functionality requires extra configuration and is 
 not available for all data sources. Please
@@ -1286,3 +1312,5 @@ or a decimal type, depending on the nature of your data.
 [ref-cube-store-storage]: /docs/pre-aggregations/running-in-production#storage
 [ref-member-sql]: /reference/data-modeling/dimensions#sql
 [ref-incremental-refresh-recipe]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode

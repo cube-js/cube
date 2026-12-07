@@ -17,7 +17,7 @@ Available on [Enterprise plan](https://cube.dev/pricing).
 On the diagram below, NTLM is used to authenticate requests from Power BI Service that
 come through the [on-premises data gateway][link-power-bi-opdg] (step 6):
 
-![](https://ucarecdn.com/a1928cd7-51b5-4d0c-b6b3-7f97eb94b41e/)
+![](https://static.cube.dev/docs/shared/a1928cd7.png)
 
 ## Authentication flow
 
@@ -26,12 +26,84 @@ the [on-premises data gateway][link-power-bi-opdg].
 
 ### Power BI Desktop
 
-Initiated by Power BI Desktop, NTLM authentication works as follows:
+<Warning>
 
-* Power BI Desktop is launched under a specific user account via the `runas` command.
-* Power BI Desktop performs an NTLM challenge-response authentication and passes the
-credentials of that account to the Cube Cloud deployment.
-* The Cube Cloud deployment [verifies the credentials](#verifying-the-credentials).
+Personal credentials for Power BI Desktop are currently in preview, and the user
+experience may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Each user connects Power BI Desktop as themselves, with their own Cube permissions. A
+personal secret, saved once per computer in Windows Credential Manager, lets Power BI
+Desktop sign in over NTLM without a sign-in prompt. Accounts without personal credentials
+use the `runas` flow under [Without personal credentials](#without-personal-credentials).
+
+<Steps>
+<Step title="Copy the command">
+
+In Cube, open **Integrations → API credentials → DAX API**, and under **Connect Power BI
+Desktop** click **Copy command**. It copies a command with your email and a personal
+secret that starts with `cxs_`:
+
+```text
+cmdkey /add:<deployment host> /user:<your email> /pass:<secret>
+```
+
+On deployments hosted on AWS, the command saves the credential twice: for the deployment
+host and, joined with `&`, for the load balancer name the host resolves to, because Windows
+looks the credential up under that name.
+
+</Step>
+<Step title="Run it in Command Prompt">
+
+Paste the command into Command Prompt, not PowerShell: PowerShell saves commands, the
+secret included, to a history file.
+
+</Step>
+<Step title="Connect">
+
+Fully restart Power BI Desktop. Copy the DAX API endpoint from **Integrations → API
+credentials → DAX API** and remove any `?token=` parameter. In Power BI Desktop, choose the
+**SQL Server Analysis Services database** source, paste the endpoint as the server, and
+select **Connect live**.
+
+</Step>
+</Steps>
+
+{/* TODO: screenshot — the Connect Power BI Desktop panel on Integrations → API credentials → DAX API, option 1 */}
+
+**Rotate** replaces your secret: the old one stops working within about 15 seconds, so run
+the new command on each computer you use. **Revoke** stops Power BI Desktop from connecting
+as you on every computer that saved the secret.
+
+When Power BI Desktop can't sign in, it shows one of these messages:
+
+* `This computer isn't set up for Power BI. In Cube Cloud, open Integrations → DAX API → Connect Power BI Desktop, then click Retry.`
+  No secret was found for this computer: run the command from the panel.
+* `The Power BI secret saved on this computer is out of date. Copy the command from Cube Cloud → Integrations → DAX API again, then click Retry.`
+  The secret was rotated or revoked: copy and run the command again.
+* `The clock on this computer is more than 5 minutes off. Set the correct time, then click Retry.`
+
+If `cmdkey` can't save the credential, or Power BI Desktop still shows `This computer isn't
+set up for Power BI` after you ran the command, use a [personal connection
+URL][ref-personal-urls] instead.
+
+<Info>
+
+On AWS, deployments in the same region share one load balancer name, and Windows keeps one
+credential per name. If you set up Power BI Desktop for two deployments in the same AWS
+region, only the last one's credential is kept; use a [personal connection
+URL][ref-personal-urls] for the other.
+
+</Info>
+
+#### Without personal credentials
+
+Without personal credentials, Power BI Desktop is launched under a specific user account
+via the `runas` command. It performs an NTLM challenge-response authentication and passes
+the credentials of that account to the Cube deployment, which [verifies the
+credentials](#verifying-the-credentials).
 
 In the following example, Power BI Desktop is launched under the `cube` user:
 
@@ -89,14 +161,17 @@ the gateway needs minimal permissions but must exist in that same directory.
 
 ### Verifying the credentials
 
-NTLM connections are verified against the **XMLA service account** credentials set on
-the **Settings → Power BI** page of your deployment. They are stored in the
+NTLM connections, other than Power BI Desktop connections that use [personal
+credentials](#power-bi-desktop), are verified against the **XMLA service account**
+credentials set on the **Settings → Power BI** page of your deployment. They are stored in the
 `CUBE_XMLA_API_USER` and `CUBE_XMLA_API_PASSWORD` environment variables and default to
 the deployment’s SQL API credentials.
 
-All NTLM connections are validated against this single shared password — per-user
-passwords are not supported with NTLM. Users other than the service account must exist
-as Cube users. A mismatch fails with
+Without personal credentials, all NTLM connections are validated against this single
+shared password, and users other than the service account must exist as Cube users. Once
+personal credentials are activated, this password works only for the service account,
+for example the on-premises data gateway; [Power BI Desktop](#power-bi-desktop) users sign
+in with their own secret. A wrong service account password fails with
 `Authentication failed due to invalid username or password`.
 
 Cube changes the session user to the UPN of the interacting user only if the connection
@@ -110,6 +185,7 @@ check.
 [ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [link-power-bi-opdg]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
+[ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user

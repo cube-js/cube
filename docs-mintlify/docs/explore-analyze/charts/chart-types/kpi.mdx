@@ -1,21 +1,43 @@
 ---
 title: KPI
-description: Highlight key metrics with composable blocks — numbers, comparisons, progress bars, sparklines, text, and HTML.
+description: Highlight key metrics with composable blocks — numbers, comparisons, progress bars, sparklines, and HTML.
 ---
 
 KPI tiles highlight important metrics and key performance indicators. Rather than a single fixed layout, KPIs are **row-based and composable** — you build the tile by stacking blocks of different types, each configured independently.
 
-{/* TODO screenshot: KPI tile with Number + Comparison + Sparkline blocks stacked (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-tile-light.png"
+    alt="KPI tile with a Number block, a Comparison block and a Sparkline block stacked vertically"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-tile-dark.png"
+    alt="KPI tile with a Number block, a Comparison block and a Sparkline block stacked vertically"
+  />
+</Frame>
 
 ## Getting started
 
-The KPI visualization starts with a **Number** block that compares the first and second rows of your result for the first numeric column.
+The KPI visualization starts with a **Number** block that shows the first row of your result for the first numeric column.
 
-To add a new block, click the **+** button inside the visualization and choose the block type. To edit a block, click it in the visualization — the configuration panel updates to show that block's settings.
+Click **Design** to open the chart builder. It lists every block of the tile as a card, in the order the blocks appear, with each block's settings on its **Data** and **Style** tabs. To add a block, click **Add block** below the cards and choose the block type.
 
-Reorder blocks by dragging the handle on the left side of each block. Delete a block with the trash icon in its configuration panel.
+Reorder blocks by dragging the handle on the left side of a card's title. Remove a block with the **×** button on the right side of its title.
 
-{/* TODO screenshot: KPI builder panel showing block list with drag handles (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-light.png"
+    alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-builder-dark.png"
+    alt="KPI chart with the Design panel listing its Number and Comparison blocks as cards, each with a drag handle and a remove button, above the Add block button and the Chart layout settings"
+  />
+</Frame>
 
 ## Block types
 
@@ -25,13 +47,25 @@ Displays a single value from your query result.
 
 | Setting | Description |
 |---|---|
-| **Field** | The measure or dimension to display |
+| **Column** | The measure or dimension to display |
+| **Label** | The title shown above the value |
 | **Row** | Which row of the result to read from |
 | **Format** | Number formatting (currency, percent, etc.) |
 | **Font size / color** | Text appearance |
 | **Alignment** | Left, center, or right |
 
-{/* TODO screenshot: Number block (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-number-block-light.png"
+    alt="Number block showing revenue, with its Column, Label, Row and Format settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-number-block-dark.png"
+    alt="Number block showing revenue, with its Column, Label, Row and Format settings"
+  />
+</Frame>
 
 ### Comparison
 
@@ -39,14 +73,25 @@ Displays a current value alongside a previous value with a calculated difference
 
 | Setting | Description |
 |---|---|
-| **Current field / row** | The primary value |
-| **Previous field / row** | The value to compare against — can be a different column or a different row from the same column |
+| **Current column / row** | The primary value |
+| **Previous column / row** | The value to compare against — can be a different column or a different row from the same column |
 | **Difference format** | Absolute, percentage, or both |
 | **Positive color / Negative color** | Colors applied based on whether the change is positive or negative |
 
-To compare to a static goal, add a column to your query that always returns the same number (e.g. a calculated field with a constant), then select it as the **Previous** field.
+To compare to a static goal, add a column to your query that always returns the same number (e.g. a calculated field with a constant), then select it as the **Previous column**.
 
-{/* TODO screenshot: Comparison block showing current vs. previous with colored delta (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-comparison-block-light.png"
+    alt="Comparison block showing a green percentage change under a Number block, with its Current column and Previous column settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-comparison-block-dark.png"
+    alt="Comparison block showing a green percentage change under a Number block, with its Current column and Previous column settings"
+  />
+</Frame>
 
 ### Progress bar
 
@@ -54,45 +99,77 @@ Shows a value relative to a target as a progress bar or circle. Useful for goal 
 
 | Setting | Description |
 |---|---|
-| **Value field / row** | The current progress value |
-| **Target field / row** | The goal or maximum value |
+| **Value column / row** | The current progress value |
+| **Target column / row** | The goal or maximum value |
+| **Use custom goal / Custom goal** | A fixed number to use as the goal instead of a target column |
 | **Style** | Bar or circle |
 | **Color** | Fill color for the progress indicator |
 
 <Tip>
-To compare against a static number like a quarterly goal, add a calculated field that always returns that number and use it as the **Target** field.
+To compare against a static number like a quarterly goal, turn on **Use custom goal** and type the number in **Custom goal**.
 </Tip>
 
-{/* TODO screenshot: Progress bar block (bar style) and circle style (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-progress-bar-block-light.png"
+    alt="Two Progress bar blocks against a custom goal, one in the bar style and one in the circle style, with the Progress bar settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-progress-bar-block-dark.png"
+    alt="Two Progress bar blocks against a custom goal, one in the bar style and one in the circle style, with the Progress bar settings"
+  />
+</Frame>
 
 ### Sparkline
 
-Renders a compact trend chart — either a bar or line — within the KPI tile. Use this to show the trend behind the headline number.
+Renders a compact trend chart — either a bar or line — within the KPI tile. Use this to show the trend behind a value.
+
+Above the chart, the block shows a headline value. By default, it's the sparkline measure from the first row of the query result. Turn off **Headline uses sparkline measure** and pick a **Headline column** to show a different measure. If you turn it off and leave **Headline column** empty, the headline shows the last point of the trend.
 
 | Setting | Description |
 |---|---|
-| **Series measure** | The measure to plot |
-| **Series dimension** | The dimension to use as the X axis (typically a time dimension) |
+| **Sparkline measure** | The measure to plot |
+| **Headline uses sparkline measure** | Shows the sparkline measure in the headline. Turn it off to pick a different measure |
+| **Headline column** | The measure the headline shows when **Headline uses sparkline measure** is off |
+| **Headline row** | Which row of the query result the headline reads: 1st or 2nd, in the order the query returns rows |
+| **Show value** | Shows or hides the headline value |
+| **Sparkline dimension** | The dimension to use as the X axis (typically a time dimension) |
 | **Chart type** | Bar or line |
 | **Height / Width** | Dimensions of the sparkline in the tile |
 | **Max points** | Limits the number of data points rendered |
 | **Colors** | Line/fill colors |
 
-{/* TODO screenshot: Sparkline block showing a trend line (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
-
-### Text
-
-A Markdown-enabled text field for titles, headings, or descriptions within the tile. Supports standard Markdown formatting.
-
-Use text blocks for short labels and headings inside the KPI. For complex layouts with Markdown, use the [HTML block](#html) or consider the [Custom visualization](/docs/explore-analyze/charts/custom) instead.
-
-{/* TODO screenshot: Text block with a heading (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-sparkline-block-light.png"
+    alt="Sparkline block with a headline value, a trend delta and a trend line over months, with its Sparkline measure and Sparkline dimension settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-sparkline-block-dark.png"
+    alt="Sparkline block with a headline value, a trend delta and a trend line over months, with its Sparkline measure and Sparkline dimension settings"
+  />
+</Frame>
 
 ### HTML
 
-A free-form HTML block rendered inside the KPI tile. Use this for advanced custom layouts that go beyond what the other block types support.
+A free-form block rendered inside the KPI tile. It accepts Markdown and HTML with CSS styling, so use it for titles, headings and descriptions, as well as custom layouts that go beyond what the other block types support. For complex layouts, consider the [Custom visualization](/docs/explore-analyze/charts/custom) instead.
 
-{/* TODO screenshot: HTML block with custom content (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-html-block-light.png"
+    alt="HTML block with its code editor under a Number block, next to the KPI tile with the rendered goal text"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/kpi/kpi-html-block-dark.png"
+    alt="HTML block with its code editor under a Number block, next to the KPI tile with the rendered goal text"
+  />
+</Frame>
 
 ## Layout controls
 
@@ -108,9 +185,9 @@ KPI tiles have a layout panel that controls how blocks are arranged:
 
 ## Drill down
 
-Clicking a **Number** block opens the rows behind its value, as clicking a measure cell does in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). The block must show a measure with [`drill_members`](/reference/data-modeling/measures#drill_members) defined in the data model. Other block types are not clickable.
+Clicking the value of a **Number** block that shows a measure, or the headline value of a **Sparkline** block, opens the [value menu](/docs/explore-analyze/charts#clicking-a-value), the same menu a measure cell has in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). Choose **Drill down** there to open the rows behind the value. **Drill down** is offered when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members) defined in the data model. Other blocks don't open the value menu. On a published dashboard with [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point), a click elsewhere on the KPI opens a menu with only **Comment on whole chart**.
 
-Drill down works on dashboards, including published and embedded ones, but not in a workbook or while you edit a dashboard.
+The menu opens in workbooks and on dashboards, including published and embedded ones. While you edit a dashboard, a click on a KPI value doesn't open the menu, because the tile can be dragged.
 
 ## Converting to raw Markdown
 

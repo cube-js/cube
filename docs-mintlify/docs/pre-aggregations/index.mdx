@@ -8,7 +8,7 @@ title: Overview
 <div style={{ textAlign: "center" }}>
   <img
     alt="Request vs Cube caching layers"
-    src="https://ucarecdn.com/532e9ffd-390c-42b4-9f56-f6080c587414/"
+    src="https://static.cube.dev/docs/pre-aggregations/index/532e9ffd.png"
     style={{ border: "none" }}
     width="100%"
   />
@@ -120,6 +120,22 @@ If an existing value is present in the cache and the `refresh_key` value for the
 query hasn't changed, the cached value will be returned. Otherwise, an SQL query
 will be executed against either the pre-aggregations storage or the source
 database to populate the cache with the results and return them.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: In-memory cache flowchart
+  accDescr: When a query arrives, Cube returns the cached result if it is in the in-memory cache and its refresh_key value hasn't changed. Otherwise, it runs the query against pre-aggregations or the data source, caches the result and returns it.
+  A(["<b>A query arrives</b>"]):::start
+  Q1{{"Is the result of this query<br/>in the in-memory cache?"}}:::ask
+  Q2{{"Has the <code>refresh_key</code><br/>value changed?"}}:::ask
+  R1["<b>Run the query against pre-aggregations or<br/>the data source, cache the result, return it</b>"]:::out
+  R2["<b>Return the cached result</b>"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=no>No</b>| R1
+  Q1 -.->|<b class=yes>Yes</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R1
+  Q2 -.->|<b class=no>No</b>| R2
+```
 
 ### Refresh Keys
 
@@ -240,13 +256,24 @@ show you the information about the `refresh_key` for the query and whether the
 query uses any pre-aggregations. To inspect multiple queries or list existing
 pre-aggregations, you can use [Cube Cloud][link-cube-cloud].
 
-To inspect queries in the Cube Cloud, navigate to the "History" page. You can
+To inspect queries in Cube, navigate to the **Query History** page. You can
 filter queries by multiple parameters on this page, including whether they hit
-the cache, pre-aggregations, or raw data. Additionally, you can click on the
-query to see its details, such as time spent in the database, the database
-queue's size at the point of query execution, generated SQL, query timeline, and
-more. It will also show you the optimal pre-aggregations that could be used for
-this query.
+the cache, pre-aggregations, or raw data.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+</Frame>
+
+Additionally, you can click on the query to see its details, such as time spent
+in the database, the database queue's size at the point of query execution,
+generated SQL, query timeline, and more. It will also show you the optimal
+pre-aggregations that could be used for this query.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-light.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-dark.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+</Frame>
 
 To see existing pre-aggregations, navigate to the "Pre-Aggregations" page in the
 Cube Cloud. The table shows all the pre-aggregations, the last refresh
@@ -285,7 +312,8 @@ Insights][ref-perf-insights] provide an overview of API requests by specific
 cache types.
 
 <Frame>
-  <img src="https://ucarecdn.com/cd63c899-3f0d-444d-9476-7d60001ff113/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-light.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-dark.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
 </Frame>
 
 

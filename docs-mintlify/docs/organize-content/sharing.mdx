@@ -48,9 +48,11 @@ the folder inherits those permissions. See
 
 ### Workbooks and dashboards
 
-On a workbook, **Can edit** lets a user edit its dashboard in the
-dashboard builder and publish it. Deleting or moving the workbook and
-changing who it is shared with require **Full access**.
+On a workbook, **Can edit** lets a user rename it, edit its dashboard in
+the dashboard builder and publish it. Deleting or moving the workbook,
+[unpublishing its dashboard][ref-workbook-menu] and changing who it is
+shared with require **Full access**. Anyone with **Full access** can
+unpublish the dashboard, whoever created it.
 
 On a dashboard that requires [review][ref-reviews], **Can edit** lets a
 user request a review, comment on it and publish it once a reviewer has
@@ -95,49 +97,80 @@ To share content with specific people or groups:
 2. Click the **Share** button.
 3. In the **Share** dialog, type a name or email in the search field to
    find users or [user groups][ref-groups].
-4. Select the desired [access level](#access-levels) from the dropdown
-   next to the user or group.
-5. Click **Invite**.
+4. Pick the user or group. It's added under **Additional access**, the list
+   above the search field, with **Can view**.
+5. To give a different [access level](#access-levels), select it from the
+   dropdown next to the user or group.
 
-{/* Screenshot: Share dialog showing the user/group search input, access level
-dropdown, and Invite button. A user and a group should be visible in the
-"People with access" list with different access levels. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-light.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-dark.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+</Frame>
 
-Invited users and groups appear in the **People with access** list. You
-can change their access level or remove their access at any time from the
-same dialog.
+You can change a collaborator's access level or remove their access at any
+time from the same dialog, as described in
+[Changing access for existing collaborators](#changing-access-for-existing-collaborators).
 
 Each person you share with, including each member of a group, gets an
 [inbox][ref-inbox] notification and an email that links to the item, unless
 they turned off **Shared with you** under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
+Unless they turned off [Skip email if already read][ref-skip-email], the email
+waits 5 minutes and isn't sent if they read or delete the notification in their
+inbox by then.
 
 ### Changing access for existing collaborators
 
 To update a collaborator's access level:
 
 1. Open the **Share** dialog for the content.
-2. Find the user or group in the **People with access** list.
+2. Find the user or group under **Additional access**.
 3. Select a new access level from the dropdown next to their name.
 
-To remove access entirely, select **Remove** from the dropdown.
+To remove access entirely, select **Remove access** from the dropdown.
 
-{/* Screenshot: Share dialog "People with access" list showing the access level
-dropdown open for one user, with "Can view", "Can edit", "Full access", and
-"Remove" options visible. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/change-access-level-v2-light.png"
+    alt="Share dialog with the access level dropdown of a group under Additional access open, showing Full access, Can edit (selected), Can view, and Remove access"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/change-access-level-v2-dark.png"
+    alt="Share dialog with the access level dropdown of a group under Additional access open, showing Full access, Can edit (selected), Can view, and Remove access"
+  />
+</Frame>
 
 ## Sharing with your organization
 
 You can make content available to everyone in your Cube Cloud account:
 
 1. Open the **Share** dialog for the content.
-2. In the **General access** section, change the setting from **Only
-   people invited** to **Organization**.
+2. In the **General access** section at the top of the dialog, change the
+   setting from **Only people invited** to **Organization**.
 3. Select the access level that all organization members should receive.
 
-{/* Screenshot: Share dialog with the "General access" section expanded, showing
-the dropdown changed from "Only people invited" to "Organization" with a
-"Can view" access level selected. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-light.png"
+    alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-dark.png"
+    alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit"
+  />
+</Frame>
 
 When organization-wide access is set, individual users and groups can
 still be granted higher access levels. For example, the organization
@@ -166,13 +199,21 @@ Marketing (Full access for Marketing team)
   permissions for the same user, the nearest folder in the hierarchy
   determines the effective access level.
 - **Inherited permissions are visible in the Share dialog.** Users and
-  groups with inherited access appear in the collaborator list with an
+  groups with inherited access appear under **Additional access** with an
   indication of which folder the permission comes from.
 
-{/* Screenshot: Share dialog for a workbook inside a folder, showing the "People
-with access" list where some users have a "via Marketing folder" inherited
-access badge next to their access level, distinguished from users with direct
-access. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/inherited-access-v2-light.png"
+    alt="Share dialog of a workbook in the Marketing folder, with the tooltip of a group's info icon under Additional access saying its Can view access is inherited from Marketing"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/inherited-access-v2-dark.png"
+    alt="Share dialog of a workbook in the Marketing folder, with the tooltip of a group's info icon under Additional access saying its Can view access is inherited from Marketing"
+  />
+</Frame>
 
 ### Folder visibility
 
@@ -200,9 +241,28 @@ groups, and organization-wide access on the copy, and carries over
 the original inherits from a folder is not copied — the duplicate derives
 it from the folder it is created in, like any other new content there.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/duplicate-copy-sharing-light.png"
+    alt="Duplicate workbook dialog with the Copy sharing and embedding settings checkbox"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/duplicate-copy-sharing-dark.png"
+    alt="Duplicate workbook dialog with the Copy sharing and embedding settings checkbox"
+  />
+</Frame>
+
 The option requires **Full access** to the original, since copying its
-sharing means granting that access again. With **Can edit** or
-**Can view**, duplicating still works and the copy starts unshared.
+sharing means granting that access again. With **Can edit**, or with
+**Can view** and the Explorer [role][ref-roles] or higher, duplicating
+still works and the copy starts unshared, with signed embedding off. A
+Viewer with **Can view** can't duplicate.
+
+On a published dashboard where you added controls, the duplicate dialog
+asks whether the copy places them, above the sharing option when that
+shows too; see [Keeping the controls you added][ref-duplicate-added-controls].
 
 ## Sharing folders
 
@@ -214,8 +274,18 @@ collection of related content:
    and click the **Share** button).
 3. Add users, groups, or set organization-wide access as described above.
 
-{/* Screenshot: Workspace page showing a folder's action menu with the "Share"
-option highlighted. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-light.png"
+    alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-dark.png"
+    alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+  />
+</Frame>
 
 All current and future content added to the folder will inherit its
 permissions. This makes folders ideal for organizing content by team or
@@ -225,7 +295,8 @@ project, where everyone on the team needs the same level of access.
 
 When you open a link to a workbook, a dashboard, a folder, or a chat that
 you can't access, Cube shows **Request access** instead of the content. A
-deleted item shows that it was not found.
+workbook or a dashboard in the [Trash][ref-trash] that you can access opens
+read-only, and an item deleted permanently shows that it was not found.
 
 <iframe
   width="100%"
@@ -247,8 +318,10 @@ The screen then shows **Request sent** with the date. Sending again
 doesn't create a second request. A dashboard's access comes from its
 workbook, so a request for a dashboard asks for access to the workbook.
 
-{/* Screenshot: the no-access screen of a workbook with the Request access card:
-the Access level select, the Message field, and the Send and Go back buttons. */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/sharing/request-access-light.png" alt="No-access screen of a workbook with the Request access card: the Message field, the access level select, and the Send and Go back buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/sharing/request-access-dark.png" alt="No-access screen of a workbook with the Request access card: the Message field, the access level select, and the Send and Go back buttons" />
+</Frame>
 
 ### Who gets the request
 
@@ -258,12 +331,20 @@ owner gets one. Click **Open** in the notification to open the item with
 its **Share** dialog open. They also get an email with the same link,
 unless they turned off **Access requests** under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
+Unless they turned off [Skip email if already read][ref-skip-email], the email
+waits 5 minutes and isn't sent if they read or delete the notification in their
+inbox by then.
 
 ### Approving or declining
 
-Pending requests appear under **Requests** at the top of the **Share**
-dialog, and a badge on the **Share** button shows how many are pending.
+Pending requests appear under **Requests**, below the search field in the
+**Share** dialog, and a badge on the **Share** button shows how many are pending.
 Only users who can change who the item is shared with see them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-requests-v2-light.png" alt="Share dialog with one pending request under Requests, between the search field and the Embed and Copy link buttons: the requester, their message, the Can edit level, and the Decline and Approve buttons, below the Share button with its badge" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-requests-v2-dark.png" alt="Share dialog with one pending request under Requests, between the search field and the Embed and Copy link buttons: the requester, their message, the Can edit level, and the Decline and Approve buttons, below the Share button with its badge" />
+</Frame>
 
 - To grant access, choose the access level, then click **Approve**. The
   level starts at the requested one. The requester gets a "shared with
@@ -273,7 +354,10 @@ Only users who can change who the item is shared with see them.
 
 The requester also gets an email about the approval or the decline, unless
 they turned off **Shared with you** (approval) or **Access requests** (decline)
-under [Notifications][ref-preferences-notifications].
+under [Notifications][ref-preferences-notifications]. Like the other emails,
+unless they turned off [Skip email if already read][ref-skip-email], it waits
+5 minutes and isn't sent if they read or delete the notification in their inbox
+by then.
 
 Sharing the item with the requester in any other way, for example from
 the **Share** dialog or through a group or a folder, also resolves the
@@ -296,6 +380,7 @@ interface.
 [ref-folders]: /docs/organize-content/folders
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-signed-embedding]: /embedding/iframe/auth/signed
@@ -305,3 +390,6 @@ interface.
 [ref-comments-toggle]: /docs/explore-analyze/dashboards/comments#turn-it-on
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-skip-email]: /docs/preferences#skip-email-if-already-read
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-trash]: /docs/organize-content/trash

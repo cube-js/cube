@@ -58,7 +58,7 @@ use datafusion::{
         plan::{Aggregate, Extension, Filter, Join, Projection, Sort, TableUDFs, Window},
         replace_col_to_expr, Column, CrossJoin, DFField, DFSchema, DFSchemaRef, Distinct,
         EmptyRelation, Expr, ExprRewritable, ExprRewriter, GroupingSet, Like, Limit, LogicalPlan,
-        LogicalPlanBuilder, Repartition, Subquery, TableScan, Union,
+        LogicalPlanBuilder, Operator, Repartition, Subquery, TableScan, Union,
     },
     physical_plan::planner::DefaultPhysicalPlanner,
     scalar::ScalarValue,
@@ -206,6 +206,44 @@ static EXCLUDED_PARAM_VALUES: LazyLock<HashSet<ScalarValue>> = LazyLock::new(|| 
     .collect()
 });
 
+/// Chains of ORs at least this long are added balanced, see [`add_balanced_or`]
+const MIN_BALANCED_OR_CHAIN: usize = 4;
+
+/// The operands of a chain of ORs, left to right, however the chain nests
+fn or_chain_operands(expr: &Expr) -> Vec<&Expr> {
+    let mut operands = Vec::new();
+    let mut stack = vec![expr];
+    while let Some(expr) = stack.pop() {
+        match expr {
+            Expr::BinaryExpr {
+                left,
+                op: Operator::Or,
+                right,
+            } => {
+                stack.push(right);
+                stack.push(left);
+            }
+            _ => operands.push(expr),
+        }
+    }
+    operands
+}
+
+/// A chain of ORs as a balanced tree of its operands, in their order: rules walking an
+/// expression go one level down per iteration, so a chain as deep as it is long costs an
+/// iteration per operand. ANDs keep their nesting, the date range rules pair up neighbors
+fn add_balanced_or(graph: &mut CubeEGraph, operands: &[Id]) -> Id {
+    if let [operand] = operands {
+        return *operand;
+    }
+    // The left half takes the middle operand: three operands keep the nesting SQL gives them
+    let (left, right) = operands.split_at(operands.len().div_ceil(2));
+    let left = add_balanced_or(graph, left);
+    let right = add_balanced_or(graph, right);
+    let op = add_expr_data_node!(graph, Operator::Or, BinaryExprOp);
+    graph.add(LogicalPlanLanguage::BinaryExpr([left, op, right]))
+}
+
 pub struct LogicalPlanToLanguageConverter {
     graph: CubeEGraph,
     cube_context: Arc<CubeContext>,
@@ -301,6 +339,23 @@ impl LogicalPlanToLanguageConverter {
                 graph.add(LogicalPlanLanguage::AnyExpr([left, op, right, all]))
             }
             Expr::BinaryExpr { left, op, right } => {
+                if *op == Operator::Or {
+                    let operands = or_chain_operands(expr);
+                    if operands.len() >= MIN_BALANCED_OR_CHAIN {
+                        let operands = operands
+                            .into_iter()
+                            .map(|operand| {
+                                Self::add_expr_replace_params(
+                                    graph,
+                                    operand,
+                                    query_params,
+                                    flat_list,
+                                )
+                            })
+                            .collect::<Result<Vec<_>, _>>()?;
+                        return Ok(add_balanced_or(graph, &operands));
+                    }
+                }
                 let left = Self::add_expr_replace_params(graph, left, query_params, flat_list)?;
                 let op = add_expr_data_node!(graph, op, BinaryExprOp);
                 let right = Self::add_expr_replace_params(graph, right, query_params, flat_list)?;
@@ -1960,9 +2015,28 @@ impl LanguageToLogicalPlanConverter {
                     for f in filters {
                         match f {
                             LogicalPlanLanguage::FilterOp(params) => {
-                                let filters =
-                                    match_list_node!(node_by_id, params[0], FilterOpFilters);
                                 let op = match_data_node!(node_by_id, params[1], FilterOpOp);
+                                // An operand with the same operator is spliced in: `(a OR b) OR c`
+                                // is one `or` of three filters
+                                let mut filters = Vec::new();
+                                let mut operands =
+                                    match_list_node!(node_by_id, params[0], FilterOpFilters);
+                                operands.reverse();
+                                while let Some(operand) = operands.pop() {
+                                    if let LogicalPlanLanguage::FilterOp(nested) = &operand {
+                                        if match_data_node!(node_by_id, nested[1], FilterOpOp) == op
+                                        {
+                                            let nested = match_list_node!(
+                                                node_by_id,
+                                                nested[0],
+                                                FilterOpFilters
+                                            );
+                                            operands.extend(nested.into_iter().rev());
+                                            continue;
+                                        }
+                                    }
+                                    filters.push(operand);
+                                }
                                 let is_and_op = op == "and";
                                 let (filters, segments, change_user) = to_filter(
                                     query_time_dimensions,

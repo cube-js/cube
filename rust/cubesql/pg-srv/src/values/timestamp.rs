@@ -125,10 +125,9 @@ pub(crate) fn pg_base_date_epoch() -> NaiveDateTime {
 
 impl ToProtocolValue for TimestampValue {
     fn to_text(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
-        let ndt = match self.tz_ref() {
-            None => self.to_naive_datetime(),
-            Some(_) => self.to_fixed_datetime()?.naive_utc(),
-        };
+        // The value is a UTC instant and is printed in UTC, whatever zone it is labelled with.
+        // The zone is not parsed: Arrow also allows fixed offsets like `+00:00`.
+        let ndt = self.to_naive_datetime();
 
         // 2022-04-25 15:36:49.397050+00
         let mut out = [0u8; MAX_TEXT_LEN];
@@ -147,10 +146,9 @@ impl ToProtocolValue for TimestampValue {
 
     // https://github.com/postgres/postgres/blob/REL_14_4/src/backend/utils/adt/timestamp.c#L267
     fn to_binary(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
-        let ndt = match self.tz_ref() {
-            None => self.to_naive_datetime(),
-            Some(_) => self.to_fixed_datetime()?.naive_utc(),
-        };
+        // The value is a UTC instant and is printed in UTC, whatever zone it is labelled with.
+        // The zone is not parsed: Arrow also allows fixed offsets like `+00:00`.
+        let ndt = self.to_naive_datetime();
 
         let n = ndt
             .signed_duration_since(pg_base_date_epoch())
@@ -324,7 +322,13 @@ mod tests {
         ];
 
         for (unix_nano, text, display) in cases {
-            for (tz, suffix) in [(None, ""), (Some("UTC".to_string()), "+00")] {
+            // A fixed offset is a valid Arrow zone too; the instant is printed in UTC either way
+            for (tz, suffix) in [
+                (None, ""),
+                (Some("UTC".to_string()), "+00"),
+                (Some("+00:00".to_string()), "+00"),
+                (Some("+03:00".to_string()), "+00"),
+            ] {
                 let ts = TimestampValue::new(unix_nano, tz);
                 assert_eq!(ts.to_string(), display);
 

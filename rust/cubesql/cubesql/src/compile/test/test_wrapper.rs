@@ -3915,6 +3915,74 @@ async fn test_wrapper_union_different_data_sources_not_pushed_down() {
     );
 }
 
+/// `EXPLAIN` names the data source each pushed-down query runs in, on the line that
+/// introduces its SQL
+#[tokio::test]
+async fn test_wrapper_explain_names_data_source_of_each_scan() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let meta = get_test_tenant_ctx_with_cube_data_sources(vec![("Logs", "other")]);
+    let session = get_test_session_with_config(
+        DatabaseProtocol::PostgreSQL,
+        Arc::new(ConfigObjImpl::default()),
+        meta.clone(),
+    )
+    .await;
+
+    let query_plan = convert_sql_to_cube_query(
+        // `ROW_NUMBER` makes each query push down, to its own data source
+        &"SELECT customer_gender AS market, ROW_NUMBER() OVER (ORDER BY customer_gender) AS rn \
+          FROM (SELECT customer_gender FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 10) a \
+          UNION ALL \
+          SELECT content AS market, ROW_NUMBER() OVER (ORDER BY content) AS rn \
+          FROM (SELECT content FROM Logs GROUP BY 1 LIMIT 10) b"
+            .to_string(),
+        meta,
+        session,
+    )
+    .await
+    .expect("union of two data sources should compile");
+
+    let physical_plan = query_plan.as_physical_plan().await.unwrap();
+    let plan = format!("{}", displayable(physical_plan.as_ref()).indent());
+    let lines = plan.lines().collect::<Vec<_>>();
+    for (data_source, cube) in [("default", "KibanaSampleDataEcommerce"), ("other", "Logs")] {
+        let prefix = format!(
+            r#"CubeScanExecutionPlan, SQL: {{"dataSource":"{data_source}","external":false,"preAggregations":[]}}"#
+        );
+        let scans = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.trim_start() == prefix)
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            scans.len(),
+            1,
+            "one scan runs in {}:\n{}",
+            data_source,
+            plan
+        );
+        // The scan's SQL runs until the next scan
+        let sql = lines[scans[0] + 1..]
+            .iter()
+            .take_while(|line| !line.contains("CubeScanExecutionPlan"))
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            sql.contains(&format!("\"{cube}.")),
+            "the SQL under the {} line reads {}:\n{}",
+            data_source,
+            cube,
+            plan
+        );
+    }
+}
+
 /// A data source with no union template cannot render a set operation. The rule has to
 /// know that before the plan is chosen, because SQL generation has no way back to post
 /// processing.
@@ -7460,6 +7528,40 @@ async fn test_wrapper_cube_store_pre_aggregation() {
     assert_eq!(context.pre_aggregation_match_calls().await.len(), 1);
 }
 
+/// A query over a Cube Store pre-aggregation is named as one in `EXPLAIN`, with the
+/// pre-aggregations it reads
+#[tokio::test]
+async fn test_wrapper_cube_store_pre_aggregation_explain() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let context = pre_aggregation_test_context(true, vec![cube_store_row_number_template()]).await;
+    let cube_query = pre_aggregation_cube_query(&context).await;
+    let mut description = pre_aggregation_description();
+    description["preAggregationId"] = json!("KibanaSampleDataEcommerce.main");
+    context
+        .add_cube_store_pre_aggregation_mock(cube_query, description)
+        .await;
+
+    let physical_plan = context
+        .convert_sql_to_cube_query(PRE_AGGREGATION_QUERY)
+        .await
+        .unwrap()
+        .as_physical_plan()
+        .await
+        .unwrap();
+    let plan = format!("{}", displayable(physical_plan.as_ref()).indent());
+    assert!(
+        plan.contains(
+            r#"CubeScanExecutionPlan, SQL: {"dataSource":null,"external":true,"preAggregations":["KibanaSampleDataEcommerce.main"]}"#
+        ),
+        "the scan runs in Cube Store over the rollup:\n{}",
+        plan
+    );
+}
+
 #[tokio::test]
 async fn test_wrapper_cube_store_pre_aggregation_no_match() {
     if !Rewriter::sql_push_down_enabled() {
@@ -7669,7 +7771,13 @@ async fn test_wrapper_cube_store_pre_aggregation_count_distinct_dimension() {
 /// A test context with one external rollup holding only `members` of
 /// `KibanaSampleDataEcommerce`, which Cube matches for any query it can serve
 async fn pre_aggregation_test_context_with_rollup(members: &[&str]) -> TestContext {
-    let mut config = ConfigObjImpl::default();
+    pre_aggregation_test_context_with_rollup_and_config(ConfigObjImpl::default(), members).await
+}
+
+async fn pre_aggregation_test_context_with_rollup_and_config(
+    mut config: ConfigObjImpl,
+    members: &[&str],
+) -> TestContext {
     config.sql_push_down_pre_aggregations = true;
     let context = TestContext::with_config_and_meta(
         DatabaseProtocol::PostgreSQL,
@@ -7734,6 +7842,150 @@ async fn test_wrapper_cube_store_pre_aggregation_push_to_cube() {
         assert!(!source_sql.external, "{}", query);
         assert!(source_sql.sql.contains("SqlFunction"));
         assert!(context.pre_aggregation_match_calls().await.is_empty());
+    }
+}
+
+/// Cube Store can't stream, so in stream mode a query that is streamed reads the data source,
+/// and one under the non-streaming row limit still reads the rollup
+#[tokio::test]
+async fn test_wrapper_cube_store_pre_aggregation_stream_mode() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    // Pushed to Cube with the limit, and SQL over a grouped scan the limit stays outside of
+    let queries = [
+        "SELECT customer_gender, SUM(sumPrice) FROM KibanaSampleDataEcommerce WHERE customer_gender ILIKE '%fe%ale%' GROUP BY customer_gender ORDER BY 2 DESC",
+        "SELECT customer_gender, s, ROW_NUMBER() OVER (ORDER BY s) rn FROM (SELECT customer_gender, SUM(sumPrice) s FROM KibanaSampleDataEcommerce GROUP BY 1) a ORDER BY rn",
+    ];
+    let limits = [("", false), (" LIMIT 50001", false), (" LIMIT 5000", true)];
+    for (query, (limit, external)) in queries
+        .iter()
+        .flat_map(|query| limits.iter().map(move |limit| (query, limit)))
+    {
+        let mut config = ConfigObjImpl::default();
+        config.stream_mode = true;
+        let context = pre_aggregation_test_context_with_rollup_and_config(
+            config,
+            &["customer_gender", "sumPrice"],
+        )
+        .await;
+        let query = format!("{query}{limit}");
+        let wrapped_sql = wrapped_sql(&context, &query).await;
+
+        assert_eq!(wrapped_sql.external, *external, "{}", query);
+        assert_eq!(
+            wrapped_sql
+                .sql
+                .contains("dev_pre_aggregations.kibana_sample_data_ecommerce_main"),
+            *external,
+            "{}",
+            query
+        );
+        assert_eq!(
+            !context.pre_aggregation_match_calls().await.is_empty(),
+            *external,
+            "{}",
+            query
+        );
+    }
+}
+
+/// A `LIMIT` below a join doesn't bound the rows the join returns, so in stream mode such a
+/// push down reads the data source unless a `LIMIT` is above the join
+#[tokio::test]
+async fn test_wrapper_cube_store_pre_aggregation_stream_mode_join() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    // One side limited, and both
+    let queries = [
+        "WITH o AS (SELECT gender, total, ROW_NUMBER() OVER (ORDER BY total) rn FROM (SELECT customer_gender AS gender, SUM(sumPrice) AS total FROM KibanaSampleDataEcommerce GROUP BY 1) x ORDER BY rn LIMIT 10), l AS (SELECT content AS gender, MEASURE(agentCount) AS agents FROM Logs GROUP BY 1) SELECT o.gender, o.total, l.agents FROM o INNER JOIN l ON o.gender = l.gender",
+        "WITH a AS (SELECT customer_gender AS gender, SUM(sumPrice) AS total FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 5000), b AS (SELECT content AS gender, MEASURE(agentCount) AS agents FROM Logs GROUP BY 1 LIMIT 5000) SELECT a.gender, a.total, b.agents FROM a INNER JOIN b ON a.gender = b.gender",
+    ];
+    let limits = [("", false), (" LIMIT 5000", true)];
+    for (query, (limit, external)) in queries
+        .iter()
+        .flat_map(|query| limits.iter().map(move |limit| (query, limit)))
+    {
+        assert_stream_mode_push_down(&format!("{query}{limit}"), *external).await;
+    }
+}
+
+/// Plans `query` in stream mode against a rollup matching any query, and checks that it is
+/// pushed down, and to Cube Store only when `external`, without asking Cube otherwise
+async fn assert_stream_mode_push_down(query: &str, external: bool) {
+    let mut config = ConfigObjImpl::default();
+    config.sql_push_down_pre_aggregations = true;
+    config.stream_mode = true;
+    let context = TestContext::with_config_and_meta(
+        DatabaseProtocol::PostgreSQL,
+        Arc::new(config),
+        get_test_tenant_ctx_with_cube_store_templates(vec![], vec![]),
+    )
+    .await;
+    context
+        .add_cube_store_pre_aggregation_mock_for_any_query(pre_aggregation_description())
+        .await;
+    let wrapped_sqls = context
+        .convert_sql_to_cube_query(query)
+        .await
+        .unwrap()
+        .as_logical_plan()
+        .find_cube_scan_wrapped_sqls_deep();
+
+    assert!(!wrapped_sqls.is_empty(), "{}", query);
+    assert_eq!(
+        wrapped_sqls.iter().any(|node| node.wrapped_sql.external),
+        external,
+        "{}",
+        query
+    );
+    if !external {
+        assert!(
+            context.pre_aggregation_match_calls().await.is_empty(),
+            "{}",
+            query
+        );
+    }
+}
+
+/// A push down's rows are bounded by a `LIMIT` on its chain of `FROM`s, unless a join or
+/// grouping sets above it multiply them, and the queries of a union add up. A plan sharing a
+/// node between a bounded and an unbounded push down reads the data source
+#[tokio::test]
+async fn test_wrapper_cube_store_pre_aggregation_stream_mode_bound() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let grouped =
+        "(SELECT customer_gender, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1)";
+    let core = "(SELECT customer_gender, notes FROM KibanaSampleDataEcommerce GROUP BY 1, 2)";
+    let queries = [
+        // Unions of bounded queries, over the limit together and under it, and one bounded by
+        // an outer limit
+        ("SELECT customer_gender, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT customer_gender, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 100) a UNION ALL SELECT notes, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT notes, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 100) a".to_string(), true),
+        ("SELECT customer_gender, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT customer_gender, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 50000) a UNION ALL SELECT notes, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT notes, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 50000) a".to_string(), false),
+        (format!("SELECT customer_gender, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM {grouped} a UNION ALL SELECT notes, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT notes, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1) a LIMIT 10"), true),
+        // A join over a union of bounded queries
+        ("WITH u AS (SELECT * FROM (SELECT customer_gender AS g, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT customer_gender, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 5000) a UNION ALL SELECT notes AS g, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM (SELECT notes, AVG(avgPrice) mp FROM KibanaSampleDataEcommerce GROUP BY 1 LIMIT 5000) a) uu), l AS (SELECT content AS lg, MEASURE(agentCount) AS agents FROM Logs GROUP BY 1 LIMIT 5000) SELECT u.g, u.mp, l.agents FROM u INNER JOIN l ON u.g = l.lg".to_string(), false),
+        // Grouping sets over a bounded query
+        ("SELECT customer_gender, notes, SUM(s) FROM (SELECT customer_gender, notes, SUM(sumPrice) s FROM KibanaSampleDataEcommerce GROUP BY 1, 2 LIMIT 50000) t GROUP BY ROLLUP(customer_gender, notes)".to_string(), false),
+        // A query used under a limit and without one
+        (format!("WITH base AS {grouped} SELECT base.customer_gender, base.mp, tp.rn FROM base LEFT JOIN (SELECT customer_gender, ROW_NUMBER() OVER (ORDER BY mp) rn FROM base ORDER BY rn LIMIT 10) tp ON base.customer_gender = tp.customer_gender"), false),
+        // A matrix of Power BI: top rows joined to the numbered top columns over the core
+        (format!("SELECT l.customer_gender, r.ci FROM (SELECT customer_gender FROM {core} c0 GROUP BY 1 ORDER BY 1 LIMIT 101) l LEFT JOIN (SELECT c.customer_gender, s.ci FROM {core} c INNER JOIN (SELECT notes, ROW_NUMBER() OVER (ORDER BY notes) - 1 AS ci FROM (SELECT notes FROM {core} c2 GROUP BY 1 ORDER BY 1 LIMIT 102) s0) s ON c.notes = s.notes) r ON l.customer_gender = r.customer_gender ORDER BY 1, 2"), false),
+        // A limit at the non-streaming row limit, and with an offset
+        (format!("SELECT customer_gender, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM {grouped} a ORDER BY rn LIMIT 50000"), true),
+        (format!("SELECT customer_gender, mp, ROW_NUMBER() OVER (ORDER BY mp) rn FROM {grouped} a ORDER BY rn LIMIT 50000 OFFSET 100"), true),
+    ];
+    for (query, external) in queries {
+        assert_stream_mode_push_down(&query, external).await;
     }
 }
 
@@ -8681,4 +8933,90 @@ async fn test_wrapper_pre_aggregation_unconvertible_candidate() {
     )
     .await;
     assert!(!wrapped_sql.external);
+}
+
+/// A cube query joined with a grouped subquery over another cube, both over pre-aggregations
+/// in the data source: the pushed down query carries the pre-aggregations of both
+#[tokio::test]
+async fn test_wrapper_join_subquery_source_pre_aggregations() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let context = pre_aggregation_test_context(false, vec![]).await;
+    let kibana = json!({ "tableName": "dev_pre_aggregations.kibana_sample_data_ecommerce_main" });
+    let logs = json!({ "tableName": "dev_pre_aggregations.logs_main" });
+    context
+        .add_source_pre_aggregation_mock("KibanaSampleDataEcommerce", kibana.clone())
+        .await;
+    context
+        .add_source_pre_aggregation_mock("Logs", logs.clone())
+        .await;
+
+    let wrapped_sql = wrapped_sql(
+        &context,
+        "SELECT k.customer_gender, l.content \
+         FROM KibanaSampleDataEcommerce k \
+         JOIN (SELECT content FROM Logs GROUP BY 1) l ON k.customer_gender = l.content \
+         GROUP BY 1, 2",
+    )
+    .await;
+    assert!(
+        wrapped_sql.sql.contains("subqueryJoins"),
+        "{}",
+        wrapped_sql.sql
+    );
+    assert_eq!(wrapped_sql.pre_aggregations, vec![logs, kibana]);
+}
+
+/// `EXPLAIN` lists the pre-aggregations in the data source that a pushed-down query
+/// reads, including those of a joined subquery
+#[tokio::test]
+async fn test_wrapper_source_pre_aggregations_explain() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let context = pre_aggregation_test_context(false, vec![]).await;
+    context
+        .add_source_pre_aggregation_mock(
+            "KibanaSampleDataEcommerce",
+            json!({
+                "tableName": "dev_pre_aggregations.kibana_sample_data_ecommerce_main",
+                "preAggregationId": "KibanaSampleDataEcommerce.main",
+            }),
+        )
+        .await;
+    context
+        .add_source_pre_aggregation_mock(
+            "Logs",
+            json!({
+                "tableName": "dev_pre_aggregations.logs_main",
+                "preAggregationId": "Logs.main",
+            }),
+        )
+        .await;
+
+    let physical_plan = context
+        .convert_sql_to_cube_query(
+            "SELECT k.customer_gender, l.content \
+             FROM KibanaSampleDataEcommerce k \
+             JOIN (SELECT content FROM Logs GROUP BY 1) l ON k.customer_gender = l.content \
+             GROUP BY 1, 2",
+        )
+        .await
+        .unwrap()
+        .as_physical_plan()
+        .await
+        .unwrap();
+    let plan = format!("{}", displayable(physical_plan.as_ref()).indent());
+    assert!(
+        plan.contains(
+            r#"CubeScanExecutionPlan, SQL: {"dataSource":"default","external":false,"preAggregations":["Logs.main","KibanaSampleDataEcommerce.main"]}"#
+        ),
+        "the scan runs in the data source over both rollups:\n{}",
+        plan
+    );
 }
