@@ -59,6 +59,7 @@ use crate::metastore::trace_object::{
 };
 use crate::metastore::wal::{WALIndexKey, WALRocksIndex};
 
+use crate::store::bulk_partitioning::should_bulk_import;
 use crate::table::{Row, TableValue};
 
 use crate::util::lock::acquire_lock_duration;
@@ -2400,6 +2401,7 @@ impl MetaStore for RocksMetaStore {
         drop_if_exists: bool,
         extension: Option<String>,
     ) -> Result<IdRow<Table>, CubeError> {
+        let config = self.store.config.clone();
         self.write_operation("create_table", move |db_ref, batch_pipe| {
             batch_pipe.set_post_commit_callback(|metastore| {
                 metastore.cached_tables.reset();
@@ -2507,7 +2509,8 @@ impl MetaStore for RocksMetaStore {
                 partition_split_threshold,
                 extension,
             );
-            let table_id = rocks_table.insert(table, batch_pipe)?;
+            let bulk_import = should_bulk_import(&table, config.as_ref());
+            let table_id = rocks_table.insert(table.with_bulk_import(bulk_import), batch_pipe)?;
 
             if let Some(trace_obj) = trace_obj {
                 let trace_object = TraceObject::new(table_id.get_id(), trace_obj);
@@ -2876,9 +2879,13 @@ impl MetaStore for RocksMetaStore {
             let partitions = PartitionRocksTable::new(db_ref.clone());
             let chunks = ChunkRocksTable::new(db_ref);
             let root = partitions.get_row_or_not_found(partition_id)?;
-            if !root.get_row().is_active() || root.get_row().parent_partition_id().is_some() {
+            // The shuffle moves only chunks, so the rows of a partition file would be lost.
+            if !root.get_row().is_active()
+                || root.get_row().parent_partition_id().is_some()
+                || root.get_row().main_table_row_count() != 0
+            {
                 return Err(CubeError::internal(format!(
-                    "Only an active root partition can be split by keys: {:?}",
+                    "Only an active root partition without a partition file can be split by keys: {:?}",
                     root
                 )));
             }
@@ -6578,6 +6585,33 @@ mod tests {
             .split_partition_by_keys(root.get_id(), vec![])
             .await
             .is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn split_partition_by_keys_refuses_a_root_with_a_partition_file() -> Result<(), CubeError>
+    {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("split_partition_by_keys_partition_file");
+        let (root, _) = root_with_chunks(&meta_store, 1).await?;
+        let with_file = meta_store
+            .create_partition(
+                Partition::new(root.get_row().get_index_id(), None, None, None)
+                    .update_min_max_and_row_count(None, None, 5, None, None)
+                    .to_active(true),
+            )
+            .await?;
+
+        assert!(meta_store
+            .split_partition_by_keys(with_file.get_id(), vec![])
+            .await
+            .is_err());
+        assert!(meta_store
+            .get_partition(with_file.get_id())
+            .await?
+            .get_row()
+            .is_active());
         Ok(())
     }
 
