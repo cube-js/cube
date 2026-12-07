@@ -952,3 +952,64 @@ async fn select_star_with_sql_filter_is_wrapped() {
         .request;
     assert_eq!(request.limit, Some(10));
 }
+
+/// Without pushdown, an aliased function of a dimension in a query without `GROUP BY` is grouped
+/// by in post-processing over a regular query, and the measures next to it are aggregated again.
+/// With pushdown, the queries only have to plan
+#[tokio::test]
+async fn function_of_dimension_without_group_by() {
+    init_testing_logger();
+
+    let cases = [
+        (
+            "SELECT EXTRACT(YEAR FROM order_date) AS year FROM KibanaSampleDataEcommerce WHERE customer_gender = 'female'",
+            V1LoadRequestQuery {
+                measures: Some(vec![]),
+                dimensions: Some(vec![]),
+                segments: Some(vec![]),
+                time_dimensions: Some(vec![V1LoadRequestQueryTimeDimension {
+                    dimension: "KibanaSampleDataEcommerce.order_date".to_string(),
+                    granularity: Some("year".to_string()),
+                    date_range: None,
+                }]),
+                order: Some(vec![]),
+                filters: Some(vec![V1LoadRequestQueryFilterItem {
+                    member: Some("KibanaSampleDataEcommerce.customer_gender".to_string()),
+                    operator: Some("equals".to_string()),
+                    values: Some(vec!["female".to_string()]),
+                    or: None,
+                    and: None,
+                }]),
+                ..Default::default()
+            },
+            r#"Aggregate: groupBy=[[datepart(Utf8("year"), #KibanaSampleDataEcommerce.KibanaSampleDataEcommerce.order_date_year AS KibanaSampleDataEcommerce.order_date) AS year]], aggr=[[]]"#,
+        ),
+        (
+            "SELECT LEFT(customer_gender, 1) AS gender, count AS orders FROM KibanaSampleDataEcommerce",
+            V1LoadRequestQuery {
+                measures: Some(vec!["KibanaSampleDataEcommerce.count".to_string()]),
+                dimensions: Some(vec!["KibanaSampleDataEcommerce.customer_gender".to_string()]),
+                segments: Some(vec![]),
+                order: Some(vec![]),
+                ..Default::default()
+            },
+            "Aggregate: groupBy=[[left(#KibanaSampleDataEcommerce.customer_gender, Int64(1)) AS gender]], aggr=[[SUM(#KibanaSampleDataEcommerce.count) AS orders]]",
+        ),
+    ];
+
+    for (sql, request, aggregate) in cases {
+        let query_plan =
+            convert_select_to_query_plan(sql.to_string(), DatabaseProtocol::PostgreSQL).await;
+        if Rewriter::sql_push_down_enabled() {
+            continue;
+        }
+
+        let logical_plan = query_plan.as_logical_plan();
+        assert_eq!(logical_plan.find_cube_scan().request, request, "{}", sql);
+        let plan = logical_plan.display_indent().to_string();
+        let aggregate_line = plan
+            .lines()
+            .find(|line| line.trim_start().starts_with("Aggregate:"));
+        assert_eq!(aggregate_line.map(str::trim), Some(aggregate), "{}", plan);
+    }
+}
