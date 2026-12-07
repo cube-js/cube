@@ -256,8 +256,6 @@ const EXCLUDE_OPERATIONS = new Set([
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
-  // Email: flag-gated. Remove once it ships.
-  'POST /api/v1/email',
   // Inbox: flag-gated (the tenant's useNotificationInbox). Remove once it ships.
   'POST /api/v1/deployments/{deploymentId}/inbox',
   // Named Databricks Metric View publication targets: their descriptions say
@@ -315,7 +313,7 @@ const TAG_ORDER = [
   'Data Model', 'Data Model Uploads', 'GitHub', 'GitHub Connection', 'dbt Sync',
   'Databricks Metric View Publication', 'Databricks Metric View Integration',
   'Snowflake Semantic View Sync',
-  'Folders', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
+  'Folders', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Email', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
   'Users', 'Users Admin', 'Groups', 'User Groups', 'API Keys', 'Roles',
   'User Attributes', 'User Attribute Values', 'Resource Policies', 'Tenant Settings',
   'OAuth Integrations', 'User OAuth Tokens', 'OIDC Token Configs',
@@ -441,8 +439,6 @@ const DROPPED_PARAMS = [
   // Named Databricks Metric View publication targets.
   { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
 ];
-// Enum values of flag-gated features (email permissions). Remove once they ship.
-const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMembers']);
 {
   const sch = src.components.schemas;
   const dropProps = (name, props) => {
@@ -492,27 +488,6 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
       process.exit(1);
     }
   }
-  const seenEnumValues = new Set();
-  const dropEnumValues = (node) => {
-    if (Array.isArray(node)) {
-      node.forEach(dropEnumValues);
-    } else if (node && typeof node === 'object') {
-      if (Array.isArray(node.enum)) {
-        node.enum = node.enum.filter((v) => {
-          if (!DROPPED_ENUM_VALUES.has(v)) return true;
-          seenEnumValues.add(v);
-          return false;
-        });
-      }
-      Object.values(node).forEach(dropEnumValues);
-    }
-  };
-  dropEnumValues(src);
-  const unseenEnumValues = [...DROPPED_ENUM_VALUES].filter((v) => !seenEnumValues.has(v));
-  if (unseenEnumValues.length) {
-    console.error(`Aborting: DROPPED_ENUM_VALUES ${unseenEnumValues.join(', ')} matched nothing (renamed upstream?)`);
-    process.exit(1);
-  }
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
   }
@@ -536,6 +511,40 @@ const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMem
     for (const m of METHODS) {
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);
     }
+  }
+  // Schema property descriptions to reword. The email schemas double as the AI agent's tool
+  // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
+  // for an API caller.
+  const PROP_PROSE = [
+    ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
+      'Members not sent to are listed in `skipped`.'],
+    ['AgentEmailResponse', 'queued', /:\s*do\s+not\s+say\s+it\s+was\s+delivered\./, '. Delivery is not yet confirmed.'],
+    ['AgentEmailResponse', 'skipped', /\s*Tell\s+the\s+user;\s+never\s+resend\s+to\s+a\s+listed\s+group\./, ''],
+    ['AgentEmailSkipped', 'reason', /\s*Retry\s+only\s+failed\s+emails;\s+for\s+a\s+group,\s+tell\s+the\s+user\s+how\s+many\s+members\s+were\s+missed\s+and\s+never\s+resend\s+to\s+the\s+group\./,
+      ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
+    ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
+      '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
+  ];
+  for (const [name, prop, re, repl] of PROP_PROSE) {
+    const p = sch[name]?.properties?.[prop];
+    if (typeof p?.description !== 'string' || !re.test(p.description)) {
+      console.error(`Aborting: PROP_PROSE ${name}.${prop} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    p.description = p.description.replace(re, repl);
+  }
+  // Operation descriptions to complete with rules stated only on the docs pages.
+  const OP_PROSE = [
+    ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
+      'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
+  ];
+  for (const [p, m, re, repl] of OP_PROSE) {
+    const op = src.paths[p]?.[m];
+    if (typeof op?.description !== 'string' || !re.test(op.description)) {
+      console.error(`Aborting: OP_PROSE ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    op.description = op.description.replace(re, repl);
   }
 }
 
@@ -802,7 +811,7 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
     /notificationEmail|NotificationEmailUserSettingsInput/,
     /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
-    /SendEmailTo|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
+    /promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
   for (const { pathIncludes, name } of DROPPED_PARAMS) {
