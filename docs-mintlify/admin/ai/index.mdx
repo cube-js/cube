@@ -56,7 +56,7 @@ suggestions:
 | `embedding_llm`     | string or object | `text-embedding-3-large` | Embedding model — a predefined name or a BYOM reference.                                                                |
 | `accessible_views`  | array            | _all views_              | List of view names exposed to the agent as context guidance for which views to query. This is not a security control — if omitted or empty, all views are exposed. Use [access policies](/reference/data-modeling/data-access-policies) to enforce actual access restrictions. |
 | `memory_mode`       | string           | `space`                  | [Memory isolation mode](#memory) — `space`, `user`, or `disabled`.                                                      |
-| `query_timeout_seconds` | integer      | _none_                   | [Query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. When not set, a query in chat times out after 120 seconds and the agent can offer to run it again with a longer timeout, up to `600`. |
+| `query_timeout_seconds` | integer      | _none_                   | [Query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. When not set, a query in chat times out after 120 seconds and the agent can offer to run it again with a longer timeout, up to `600` (except for Python analysis). |
 | `suggestions`       | array            | _none_                   | [Starter prompts](#suggestions) offered on the agent's empty chat screen.                                               |
 
 Rules and certified queries have their own dedicated pages:
@@ -138,9 +138,9 @@ query to return, from `1` to `600` seconds. A query that runs longer fails
 with a timeout error, and the agent tells the user.
 
 When the property is not set, a SQL query in chat times out after 120 seconds.
-The agent can then offer to run it again with a longer timeout, up to 600
-seconds. When the property is set, even to `120`, every query runs with that
-timeout and the agent cannot change it.
+Except for Python analysis (see below), the agent can then offer to run it
+again with a longer timeout, up to 600 seconds. When the property is set, even
+to `120`, every query runs with that timeout and the agent cannot change it.
 
 To set the timeout for the agent, place the property at the root of
 `agents/config.yml`:
