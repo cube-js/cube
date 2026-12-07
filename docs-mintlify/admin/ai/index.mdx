@@ -134,13 +134,13 @@ See [Memories](/admin/ai/memory-isolation) for details on how memories are store
 ## Query timeout
 
 The `query_timeout_seconds` property sets how long the agent waits for a SQL
-query to return, from `1` to `600` seconds. A query that runs longer
-fails with a timeout error, and the agent tells the user.
+query to return, from `1` to `600` seconds. A query that runs longer fails
+with a timeout error, and the agent tells the user.
 
-When the property is not set, a query in chat times out after 120 seconds. The agent
-can then offer to run it again with a longer timeout, up to 600 seconds. When
-the property is set, even to `120`, every query runs with that timeout and the
-agent cannot change it.
+When the property is not set, a SQL query in chat times out after 120 seconds.
+The agent can then offer to run it again with a longer timeout, up to 600
+seconds. When the property is set, even to `120`, every query runs with that
+timeout and the agent cannot change it.
 
 To set the timeout for the agent, place the property at the root of
 `agents/config.yml`:
@@ -170,8 +170,9 @@ in chat loads its data, and to SQL that an MCP client runs with the
 the timeout of the session's agent: the one
 [pinned for the session](/docs/integrations/mcp-server#pin-an-agent-for-the-session),
 or else the deployment's default agent or Auto. When the property is not set,
-Python analysis loads its data with a 120-second timeout, and `runQuery` gives a
-query up to 300 seconds. Auto has no `query_timeout_seconds`, so it gets these
+Python analysis loads its data with a 120-second timeout, and the agent cannot
+offer to run it again with a longer one. Without it, `runQuery` gives a query
+up to 300 seconds. Auto has no `query_timeout_seconds`, so it gets these
 defaults.
 
 ## Suggestions
