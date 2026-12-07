@@ -173,6 +173,130 @@ ORDER BY n
     );
 }
 
+/// With too few values, `COVAR_SAMP` and `CORR` are NULL and `COVAR_POP` is 0 for one row.
+/// See https://www.postgresql.org/docs/current/functions-aggregate.html
+#[tokio::test]
+async fn test_covariance_too_few_values() {
+    init_testing_logger();
+
+    // language=PostgreSQL
+    let query = r#"
+SELECT
+    n,
+    COVAR_POP(x, y) AS covar_pop,
+    COVAR_SAMP(x, y) AS covar_samp,
+    CORR(x, y) AS corr
+FROM (
+    SELECT 0 AS n, NULL::float8 AS x, NULL::float8 AS y
+    UNION ALL SELECT 1, 1.0::float8, 2.0::float8
+    UNION ALL SELECT 2, 1.0::float8, 2.0::float8
+    UNION ALL SELECT 2, 3.0::float8, 5.0::float8
+    UNION ALL SELECT 3, 1.0::float8, 2.0::float8
+    UNION ALL SELECT 3, 3.0::float8, 2.0::float8
+    UNION ALL SELECT 3, 5.0::float8, 2.0::float8
+) t
+GROUP BY n
+ORDER BY n
+;
+        "#;
+
+    insta::assert_snapshot!(
+        execute_query(query.to_string(), DatabaseProtocol::PostgreSQL)
+            .await
+            .unwrap()
+    );
+}
+
+/// A row with NULL in either argument is skipped as a whole.
+#[tokio::test]
+async fn test_covariance_skips_one_sided_nulls() {
+    init_testing_logger();
+
+    // language=PostgreSQL
+    let query = r#"
+SELECT
+    COVAR_POP(x, y) AS covar_pop,
+    COVAR_SAMP(x, y) AS covar_samp,
+    CORR(x, y) AS corr
+FROM (
+    SELECT 1.0::float8 AS x, 2.0::float8 AS y
+    UNION ALL SELECT NULL::float8, 100.0::float8
+    UNION ALL SELECT 3.0::float8, 5.0::float8
+    UNION ALL SELECT 50.0::float8, NULL::float8
+    UNION ALL SELECT 4.0::float8, 5.0::float8
+) t
+;
+        "#;
+
+    insta::assert_snapshot!(
+        execute_query(query.to_string(), DatabaseProtocol::PostgreSQL)
+            .await
+            .unwrap()
+    );
+}
+
+/// `PERCENTILE_CONT` interpolates between the nearest values, ignores NULLs and is NULL for
+/// an empty group. `DESC` reads the percentile from the other end.
+#[tokio::test]
+async fn test_percentile_cont() {
+    init_testing_logger();
+
+    // language=PostgreSQL
+    let query = r#"
+SELECT
+    n,
+    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY v) AS p50,
+    PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY v) AS p25,
+    PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY v DESC) AS p25_desc,
+    PERCENTILE_CONT(0.0) WITHIN GROUP (ORDER BY v) AS p0,
+    PERCENTILE_CONT(1) WITHIN GROUP (ORDER BY v) AS p100
+FROM (
+    SELECT 0 AS n, NULL::float8 AS v
+    UNION ALL SELECT 1, 5.0::float8
+    UNION ALL SELECT 2, 4.0::float8
+    UNION ALL SELECT 2, NULL::float8
+    UNION ALL SELECT 2, 1.0::float8
+    UNION ALL SELECT 2, 2.0::float8
+    UNION ALL SELECT 2, 10.0::float8
+) t
+GROUP BY n
+ORDER BY n
+;
+        "#;
+
+    insta::assert_snapshot!(
+        execute_query(query.to_string(), DatabaseProtocol::PostgreSQL)
+            .await
+            .unwrap()
+    );
+}
+
+/// Integer and numeric input is read as float8, as in Postgres.
+#[tokio::test]
+async fn test_percentile_cont_numeric_input() {
+    init_testing_logger();
+
+    // language=PostgreSQL
+    let query = r#"
+SELECT
+    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY i) AS p50_int,
+    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY d) AS p50_numeric
+FROM (
+    SELECT 1 AS i, 1.5::numeric AS d
+    UNION ALL SELECT 2, 2.5::numeric
+    UNION ALL SELECT 5, 4.0::numeric
+    UNION ALL SELECT 7, 10.0::numeric
+) t
+;
+        "#;
+
+    insta::assert_snapshot!(
+        execute_query(query.to_string(), DatabaseProtocol::PostgreSQL)
+            .await
+            .unwrap()
+    );
+}
+
 #[tokio::test]
 async fn test_date_part_interval() {
     init_testing_logger();

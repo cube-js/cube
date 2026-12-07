@@ -1,0 +1,9 @@
+---
+source: cubesql/src/compile/test/test_df_execution.rs
+expression: "execute_query(query.to_string(), DatabaseProtocol::PostgreSQL).await.unwrap()"
+---
++--------------------+------------+--------------------+
+| covar_pop          | covar_samp | corr               |
++--------------------+------------+--------------------+
+| 1.6666666666666667 | 2.5        | 0.9449111825230682 |
++--------------------+------------+--------------------+
