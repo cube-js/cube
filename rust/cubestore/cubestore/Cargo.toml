@@ -64,7 +64,7 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 # The fork also includes a fix for AWS_STS_REGIONAL_ENDPOINTS
 # See https://github.com/cube-js/rust-s3/pull/1/commits for more details
 # rev = reuse-http-client: pooled HTTP client + checked multipart completion (https://github.com/cube-js/rust-s3/pull/6)
-rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "8efbc086fc58aebe46fc44e7eb4a51f40ee106eb", default-features = false, features = ["tokio", "tokio-native-tls"] }
+rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "b47aa2d46050af8b24eaa2ace16a89628fac3752", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
 reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
 nanoid = "0.3.0"

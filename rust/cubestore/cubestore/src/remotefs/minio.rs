@@ -51,6 +51,7 @@ impl MINIORemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        crate::remotefs::s3::configure_http_client_reuse();
         // Incorrect naming for ENV variables...
         let access_key = env::var("CUBESTORE_MINIO_ACCESS_KEY_ID").ok();
         let secret_key = env::var("CUBESTORE_MINIO_SECRET_ACCESS_KEY").ok();
