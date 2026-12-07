@@ -82,6 +82,8 @@ Sorting is set on the query, not on the table — use the column header menus or
 
 Pivot columns are the exception: they can also be sorted from the table itself, as described under [Pivots](#pivots).
 
+On a published dashboard, viewers can also sort a table by clicking a column header. This sort runs in the browser over the rows the table has fetched and isn't saved. It isn't available on a table that [groups rows](#row-grouping).
+
 ## Pivots
 
 Pivoting a dimension turns its unique values into columns, creating a cross-tab view. Pivots are
@@ -770,6 +772,8 @@ Use **Reset** in the section header to clear all border settings.
 ### Pagination
 
 The **Pagination** section holds a single toggle, off unless you turn it on. With it off, the table renders every row in one scrollable grid; with it on, rows are split into pages of **50** by default, with a footer below the table. The footer shows the number of rows, a page size picker with **20**, **50** and **100** rows per page, and a page picker that reads, for example, **Page 3 of 87**. A page size you pick isn't saved with the chart, so the table goes back to 50 rows per page when it's reloaded. Touch screens leave out the page size picker.
+
+When the result reaches its row limit, **Next** on the last page fetches the next block of rows, as in the **Results** tab when you [page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit). This works in the **Chart** tab and on dashboards. Until the last row is reached, the page picker shows the page number without the total, for example **Page 20** instead of **Page 20 of 20**. A table pages only through the rows it has fetched when it groups rows, has a dimension in its pivot's **Columns**, shows values as rows, or has been [sorted by clicking a column header](#sorting) on a published dashboard. A table whose query [stops at the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit) in the **Results** tab stops at it here too. Downloads and printed dashboards hold the first block only.
 
 Totals are pinned to the bottom of the table rather than being part of the paged rows, so a totals row stays visible on every page.
 
