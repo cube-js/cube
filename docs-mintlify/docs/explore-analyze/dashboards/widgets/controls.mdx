@@ -359,7 +359,7 @@ When you [delete a workbook dimension][ref-calculated-fields-on-dashboards], the
   />
 </Frame>
 
-Until you fix each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to fix. The published dashboard keeps its published definition until you publish again, so viewers see these controls work as before. As with a type change, a dashboard published through the API or by the [agent][ref-dashboard-agent] isn't refused.
+Until you fix each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to fix. The published dashboard keeps its published definition until you publish again, so viewers see these controls work as before. A dashboard published through the API or by the [agent][ref-dashboard-agent], or copied along with its workbook, isn't refused: it keeps such a control as it was saved, with the deleted field's expression, so it runs as before the deletion.
 
 ### Filling a SQL parameter
 
