@@ -39,28 +39,25 @@ impl<St: StreamExt> Stream for BufferedStream<St> {
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let mut this = self.project();
 
-        match this.delay.as_mut().poll_tick(cx) {
-            Poll::Pending => {}
-            Poll::Ready(_) => {}
-        }
         loop {
             match this.stream.as_mut().poll_next(cx) {
                 Poll::Pending => {
-                    this.delay.as_mut().reset();
-
-                    return if this.items.is_empty() {
-                        Poll::Pending
-                    } else {
-                        if Instant::now() > *this.send_deadline {
-                            *this.send_deadline = Instant::now() + *this.period;
-                            Poll::Ready(Some(std::mem::replace(
-                                this.items,
-                                Vec::with_capacity(*this.cap),
-                            )))
-                        } else {
-                            Poll::Pending
+                    if this.items.is_empty() {
+                        return Poll::Pending;
+                    }
+                    if Instant::now() <= *this.send_deadline {
+                        // The source may stay pending past the deadline, so the timer has
+                        // to wake this task then.
+                        this.delay.as_mut().reset_at(*this.send_deadline);
+                        if this.delay.as_mut().poll_tick(cx).is_pending() {
+                            return Poll::Pending;
                         }
-                    };
+                    }
+                    *this.send_deadline = Instant::now() + *this.period;
+                    return Poll::Ready(Some(std::mem::replace(
+                        this.items,
+                        Vec::with_capacity(*this.cap),
+                    )));
                 }
 
                 Poll::Ready(Some(item)) => {
@@ -68,7 +65,6 @@ impl<St: StreamExt> Stream for BufferedStream<St> {
 
                     if this.items.len() >= *this.cap {
                         *this.send_deadline = Instant::now() + *this.period;
-                        this.delay.as_mut().reset();
 
                         return Poll::Ready(Some(std::mem::replace(
                             this.items,
@@ -100,6 +96,7 @@ impl<St: FusedStream> FusedStream for BufferedStream<St> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::future::Future;
 
     pin_project! {
         struct TestNonPendingStream {
@@ -162,6 +159,45 @@ mod tests {
                 Poll::Ready(None)
             }
         }
+    }
+
+    pin_project! {
+        /// Yields one item after `delay`, then stays pending without ever waking the task.
+        struct TestSilentStream {
+            #[pin]
+            delay: tokio::time::Sleep,
+            sent: bool,
+        }
+    }
+
+    impl Stream for TestSilentStream {
+        type Item = u64;
+
+        fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            let this = self.project();
+            if *this.sent || this.delay.poll(cx).is_pending() {
+                return Poll::Pending;
+            }
+            *this.sent = true;
+            Poll::Ready(Some(1))
+        }
+    }
+
+    #[tokio::test]
+    async fn flushes_at_deadline_when_source_goes_quiet() {
+        let stream = TestSilentStream {
+            delay: tokio::time::sleep(Duration::from_millis(300)),
+            sent: false,
+        };
+        let mut buff_stream = Box::pin(BufferedStream::new(stream, 20, Duration::from_millis(400)));
+        let started = Instant::now();
+        assert_eq!(buff_stream.next().await, Some(vec![1]));
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(390) && elapsed < Duration::from_millis(600),
+            "{:?}",
+            elapsed
+        );
     }
 
     #[tokio::test]
