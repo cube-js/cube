@@ -1002,6 +1002,17 @@ impl Cluster for ClusterImpl {
             self.notify_job_runner(in_memory_node).await?;
         }
 
+        let bulk_import_table = if p.get_row().is_active() {
+            None
+        } else {
+            bulk_import_root_table(&self.bulk_imports, p)
+        };
+        if let Some(table_id) = bulk_import_table {
+            return self
+                .schedule_bulk_import_shuffle(table_id, p.get_id())
+                .await;
+        }
+
         let chunks = self
             .meta_store
             .get_chunks_by_partition(p.get_id(), false)
@@ -1010,15 +1021,7 @@ impl Cluster for ClusterImpl {
             .filter(|c| !c.get_row().in_memory())
             .collect::<Vec<_>>();
 
-        let bulk_import_table = if p.get_row().is_active() {
-            None
-        } else {
-            bulk_import_root_table(&self.bulk_imports, p)
-        };
-        if let Some(table_id) = bulk_import_table {
-            self.schedule_bulk_import_shuffle(table_id, p.get_id())
-                .await?;
-        } else if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
+        if self.config_obj.repartition_strategy() == RepartitionStrategy::Range {
             // Slice the parent's persisted chunks into RepartitionRange jobs. Walk ALL
             // chunks (active and inactive) sorted by id so the [start, end] boundaries
             // stay pinned to chunk ids and don't shift when chunks deactivate; cut a
@@ -1064,11 +1067,14 @@ impl Cluster for ClusterImpl {
                         pick_worker_by_ids(self.config_obj.as_ref(), [start, end]).to_string();
                     let job = self
                         .meta_store
-                        .add_job(Job::new(
-                            RowKey::Table(TableId::Chunks, start),
-                            JobType::RepartitionRange(end),
-                            node.clone(),
-                        ))
+                        .add_job(
+                            Job::new(
+                                RowKey::Table(TableId::Chunks, start),
+                                JobType::RepartitionRange(end),
+                                node.clone(),
+                            )
+                            .with_order_key(order_key),
+                        )
                         .await?;
                     if job.is_some() {
                         self.notify_job_runner(node).await?;
