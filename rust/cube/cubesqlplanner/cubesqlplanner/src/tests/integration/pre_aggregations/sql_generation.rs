@@ -1252,7 +1252,7 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
     assert_eq!(pre_aggrs.len(), 1);
     assert_eq!(pre_aggrs[0].name(), "approx_rolling");
 
-    // Leaf reads the rollup column as a bare merged state (hll_merge).
+    // Leaf reads the rollup column as a bare merged state (hll_merge_only).
     assert!(
         sql.contains("merge(\"orders__rolling_unique_customers_approx_7d\")"),
         "Rolling leaf should keep the merged HLL state, got:\n{}",
@@ -1278,7 +1278,7 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
 //
 // The mock driver renders these as distinct, CubeStore-style forms:
 //   hll_init               -> hll_add_agg(hll_hash_any(x))
-//   hll_merge              -> merge(x)                       (state only)
+//   hll_merge_only         -> merge(x)                       (state only)
 //   hll_cardinality_merge  -> cardinality(merge(x))
 //   count_distinct_approx  -> round(hll_cardinality(hll_add_agg(hll_hash_any(x))))
 
@@ -1476,6 +1476,62 @@ fn test_rollup_build_without_use_original_sql_pre_aggregations_in_pre_aggregatio
         "Build SQL should not source from the originalSql pre-agg table without the flag, got:\n{}",
         sql
     );
+    Ok(())
+}
+
+// With external pre-aggregations disabled, the query runs on the data source, so an
+// `originalSql` pre-aggregation stored in Cube Store is skipped and one in the data source
+// is still read
+#[test]
+fn test_original_sql_pre_aggregation_with_external_pre_aggregations_disabled(
+) -> Result<(), CubeError> {
+    for (external, disabled, reads_pre_aggregation) in [
+        (true, false, true),
+        (true, true, false),
+        (false, true, true),
+    ] {
+        let ctx = TestContext::new(MockSchema::from_yaml(&format!(
+            indoc! {"
+                cubes:
+                  - name: foo
+                    sql: SELECT * FROM foo_table
+                    dimensions:
+                      - name: time
+                        type: time
+                        sql: timestamp
+                    measures:
+                      - name: total
+                        type: sum
+                        sql: amount
+                    pre_aggregations:
+                      - name: main
+                        type: originalSql
+                        external: {}
+            "},
+            external
+        ))?)?;
+        let query_yaml = format!(
+            indoc! {"
+                measures:
+                  - foo.total
+                disable_external_pre_aggregations: {}
+            "},
+            disabled
+        );
+
+        let sql = ctx.build_sql(&query_yaml)?;
+
+        assert_eq!(
+            sql.contains("foo__main"),
+            reads_pre_aggregation,
+            "external: {external}, disabled: {disabled}, got:\n{sql}"
+        );
+        assert_eq!(
+            sql.contains("foo_table"),
+            !reads_pre_aggregation,
+            "external: {external}, disabled: {disabled}, got:\n{sql}"
+        );
+    }
     Ok(())
 }
 

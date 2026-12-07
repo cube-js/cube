@@ -9,6 +9,7 @@ use cubestore::store::DataFrame;
 use cubestore::CubeError;
 use std::env::args;
 use std::panic::RefUnwindSafe;
+use std::process::ExitCode;
 use std::sync::Arc;
 use test::TestFn::DynTestFn;
 use test::{ShouldPanic, TestDesc, TestDescAndFn, TestName, TestType};
@@ -65,7 +66,7 @@ pub fn run_sql_tests(
     extra_args: Vec<String>,
     runner: impl Fn(/*test_name*/ &str, TestFn) + RefUnwindSafe + Send + Sync + Clone + 'static,
 ) {
-    let tests = sql_tests(prefix)
+    let tests: Vec<TestDescAndFn> = sql_tests(prefix)
         .into_iter()
         .map(|(name, test_fn)| {
             let runner = runner.clone();
@@ -84,15 +85,20 @@ pub fn run_sql_tests(
                     test_type: TestType::IntegrationTest,
                     end_col: 0,
                 },
-                testfn: DynTestFn(Box::new(move || {
-                    runner(name, test_fn);
+                testfn: DynTestFn(Arc::new(move || {
+                    runner(name, test_fn.clone());
                     Ok(())
                 })),
             }
         })
         .collect();
 
-    test::test_main(&merge_args(args().collect(), extra_args), tests, None);
+    let tests: Vec<&TestDescAndFn> = tests.iter().collect();
+    let exit_code = test::test_main(&merge_args(args().collect(), extra_args), &tests);
+    // libtest no longer exits the process itself on failure.
+    if exit_code != ExitCode::SUCCESS {
+        std::process::exit(test::ERROR_EXIT_CODE.into());
+    }
 }
 
 fn merge_args(mut base: Vec<String>, extra: Vec<String>) -> Vec<String> {

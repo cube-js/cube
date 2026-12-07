@@ -37,22 +37,56 @@ Each dashboard answers a different question about your account's usage.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/70ac173a-7e90-4adc-be4e-bb72022c37e8/"
-    alt="Usage Analytics overview dashboard"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/overview-v2-light.png"
+    alt="Usage Analytics Overview dashboard with the date range, granularity and deployment filters and the user, AI and request KPIs"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/f87796f9-f005-4277-8606-147308adb4b8/"
-    alt="Usage Analytics overview dashboard"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/overview-v2-dark.png"
+    alt="Usage Analytics Overview dashboard with the date range, granularity and deployment filters and the user, AI and request KPIs"
   />
 </Frame>
 
 | Dashboard | Description |
 | --- | --- |
+| **AI Cost Breakdown** | The cost of every LLM call the AI assistant made: cost over time, by model, by billing line item, and by conversation, embedded end user, and embed tenant. |
+| **AI & Token Usage** | AI messages and conversations by surface, AI adoption, token consumption with estimated cost, and latency. |
+| **Billing and Usage** | Metered usage and what it cost: spend over time by charge source, and charges by usage dimension and deployment. |
+| **Content Usage** | Which dashboards people view and for how long, who views them, who changes them, and which dashboards nobody has viewed in the last 7 days. |
 | **Overview** | High-level health and adoption at a glance: requests, error rate, cache hit rate, response time, and AI activity. |
 | **Query Activity & Performance** | Query volume by API type, latency percentiles, execution-stage breakdown, slowest queries, errors, and activity heatmap. |
 | **Users & Adoption** | Active users over time, new vs. returning users, engagement frequency, seat utilization, and dormant accounts. |
-| **AI & Token Tracking** | AI messages and conversations by surface, AI adoption, token consumption with estimated cost, and latency. |
+
+### Content Usage
+
+Content Usage shows views of your dashboards in Cube and in embedded apps.
+**Top viewers** groups people who view a dashboard in an embedded app by their
+embed tenant.
+
+{/* TODO: video — the Content Usage dashboard: views, viewers, authors and unused dashboards (GTM-368) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-light.png"
+    alt="Content Usage dashboard with the date range, time grain, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-dark.png"
+    alt="Content Usage dashboard with the date range, time grain, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+  />
+</Frame>
+
+Content Usage has these limits:
+
+- Dashboard usage history starts on August 4, 2026. A dashboard with no views
+  since then shows "Never" under **Last viewed**.
+- **Unused dashboards** lists the dashboards with no views in the last 7 days.
+  It ignores the **Date range** and **Viewed in** filters.
+- Time per view is tracked in Cube only, not in embedded apps.
+- If you delete a workbook, its dashboards don't show as deleted in
+  **Dashboard changes** and **Top authors**.
 
 ## Build your own dashboards
 
@@ -61,9 +95,21 @@ Usage Analytics runs the full Cube application in
 the pre-built dashboards, you get the complete authoring experience: explore
 the usage data, create workbooks, and assemble your own dashboards from it.
 
-Your dashboards can query every curated view below — including the dashboard,
-billing, and AI Calls & Cost views, which no pre-built dashboard uses.
-Anything you build stays private unless you share it.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/build-your-own-light.png"
+    alt="New workbook in Usage Analytics with the list of curated views to build a report from"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/build-your-own-dark.png"
+    alt="New workbook in Usage Analytics with the list of curated views to build a report from"
+  />
+</Frame>
+
+Your dashboards can query every curated view below. Anything you build stays
+private unless you share it.
 
 | View | What it contains |
 | --- | --- |
@@ -85,9 +131,10 @@ If you embed Cube for multiple customers, Dashboard Usage carries
 Dashboard Usage, Authoring, and Inventory all carry `embed_tenant_name` — which
 embed tenant the content itself belongs to. The two can disagree, since a viewer
 from one customer can open a dashboard that lives in another partition. Dashboard
-Engagement and Dashboard Interactions are collected client-side and are suppressed entirely
-for embedded Creator Mode, so they carry no embed-tenant breakdown and return
-nothing for embed-only traffic — that's suppression, not zero usage.
+Engagement and Dashboard Interactions are collected client-side in Cube only.
+Embedded apps don't send these events, so the two views carry no embed-tenant
+breakdown. For a dashboard viewed only in embedded apps they return nothing:
+the data isn't collected, which doesn't mean nobody used the dashboard.
 
 ## Query programmatically
 

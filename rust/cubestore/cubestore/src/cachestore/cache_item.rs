@@ -24,6 +24,28 @@ pub const CACHE_ITEM_SIZE_WITHOUT_VALUE: u32 = (15 * 3) + 58 + (8 + 18) + (13 + 
 
 impl RocksEntity for CacheItem {}
 
+#[derive(Clone, Serialize, Deserialize, Debug, Eq, PartialEq)]
+pub enum CacheRemoveKey {
+    Key(String),
+    ByPrefix(String),
+}
+
+impl CacheRemoveKey {
+    /// Stricter than [`CacheItem::parse_path_to_prefix`], so removing `a:` or
+    /// `a` stays a single-key remove. Other trailing `*` look like a wildcard
+    /// that would silently match nothing.
+    pub fn parse(path: String) -> Result<Self, CubeError> {
+        match path.strip_suffix(":*") {
+            Some(prefix) if !prefix.is_empty() => Ok(Self::ByPrefix(prefix.to_string())),
+            _ if path.ends_with('*') => Err(CubeError::user(format!(
+                "Unsupported key pattern '{}' for CACHE REMOVE: keys can be removed by prefix only as 'prefix:*'",
+                path
+            ))),
+            _ => Ok(Self::Key(path)),
+        }
+    }
+}
+
 impl CacheItem {
     pub fn parse_path_to_prefix(mut path: String) -> String {
         if path.ends_with(":*") {
@@ -206,5 +228,24 @@ mod tests {
         assert_eq!(row.prefix, Some("lock".to_string()));
         assert_eq!(row.key, "1".to_string());
         assert_eq!(row.get_path(), "lock:1".to_string());
+    }
+
+    #[test]
+    fn test_remove_key_parse() -> Result<(), CubeError> {
+        let parse = |path: &str| CacheRemoveKey::parse(path.to_string());
+
+        assert_eq!(parse("a:*")?, CacheRemoveKey::ByPrefix("a".to_string()));
+        assert_eq!(parse("a:b:*")?, CacheRemoveKey::ByPrefix("a:b".to_string()));
+
+        for path in ["a:b", "a:", "a", "a*b"] {
+            assert_eq!(parse(path)?, CacheRemoveKey::Key(path.to_string()));
+        }
+
+        for path in ["a*", "a:b*", ":*", "*"] {
+            let err = parse(path).expect_err(path);
+            assert!(err.message.contains("'prefix:*'"), "{}", err.message);
+        }
+
+        Ok(())
     }
 }

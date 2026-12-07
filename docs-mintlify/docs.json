@@ -53,6 +53,7 @@
                 "pages": [
                   "docs/explore-analyze/workbooks/querying-data",
                   "docs/explore-analyze/workbooks/calculated-fields",
+                  "docs/explore-analyze/workbooks/sql-parameters",
                   "docs/explore-analyze/workbooks/source-sql-tabs",
                   "docs/explore-analyze/workbooks/python-analysis",
                   "docs/explore-analyze/workbooks/workbook-agent"
@@ -78,6 +79,7 @@
                       "docs/explore-analyze/charts/chart-types/boxplot",
                       "docs/explore-analyze/charts/chart-types/table",
                       "docs/explore-analyze/charts/chart-types/kpi",
+                      "docs/explore-analyze/charts/chart-types/bullet",
                       "docs/explore-analyze/charts/chart-types/map",
                       "docs/explore-analyze/charts/chart-types/html"
                     ]
@@ -140,7 +142,9 @@
             "group": "Organize content",
             "pages": [
               "docs/organize-content/folders",
-              "docs/organize-content/sharing"
+              "docs/organize-content/sharing",
+              "docs/organize-content/certification",
+              "docs/organize-content/trash"
             ]
           },
           {
@@ -632,6 +636,7 @@
             "pages": [
               "cube-core/architecture",
               "cube-core/deployment",
+              "cube-core/verifying-images",
               "cube-core/running-in-production"
             ]
           }
@@ -907,11 +912,15 @@
                 "group": "Snowflake Semantic View Sync",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result",
+                  "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs",
                   "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result"
                 ]
               },
@@ -970,6 +979,10 @@
                   "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/file",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/duplicate",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion",
+                  "GET /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/publish"
                 ]
               },
@@ -1266,6 +1279,13 @@
                 ]
               },
               {
+                "group": "Workbook Dashboards",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard"
+                ]
+              },
+              {
                 "group": "Users (SCIM)",
                 "openapi": "/api-reference/scim.yaml",
                 "pages": [
@@ -1353,6 +1373,26 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/cube-core/migrate-from-core/import-github-repository",
+      "destination": "/docs/getting-started/migrate-from-core/import-github-repository"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-git-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-git-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-bitbucket-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/import-gitlab-repository-via-ssh",
+      "destination": "/docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh"
+    },
+    {
+      "source": "/cube-core/migrate-from-core/upload-with-cli",
+      "destination": "/docs/getting-started/migrate-from-core/upload-with-cli"
+    },
     {
       "source": "/docs/explore-analyze/dashboards/widgets/ai-summary",
       "destination": "/docs/explore-analyze/dashboards/widgets/analysis"
@@ -1635,11 +1675,11 @@
     },
     {
       "source": "/api-reference/env-variables/get-env-variables",
-      "destination": "/api-reference/env-variables/list-environment-variables%2C-including-the-database-connection-settings"
+      "destination": "/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings"
     },
     {
       "source": "/api-reference/env-variables/set-env-variables",
-      "destination": "/api-reference/env-variables/set-environment-variables%2C-including-connecting-or-changing-a-database"
+      "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
     },
     {
       "source": "/admin/connect-to-data/hive-sparksql",

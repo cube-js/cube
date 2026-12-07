@@ -41,7 +41,7 @@ To do so, navigate to its [page in the Microsoft AppSource][link-ms-appsource]
 and click **Get it now**:
 
 <Frame>
-  <img src="https://ucarecdn.com/8d451775-6b44-47b5-a682-87cb30f3f8e6/" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/8d451775.png" />
 </Frame>
 
 You can also add this add-in to your Excel application via the **Add-ins**
@@ -52,7 +52,7 @@ For example, in Excel for the web, it's located on the rightmost side of the
 Search for `Cube for Excel (add-in)` and click **Add**:
 
 <Frame>
-  <img src="https://ucarecdn.com/83ab1e1f-e7d0-4c9c-bea1-f12c193d5e94/" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/83ab1e1f.png" />
 </Frame>
 
 ## Authentication
@@ -61,7 +61,9 @@ You need to authenticate Cube for Excel to retrieve data from Cube.
 To do so, open the sidebar by clicking on the **Cube** button in
 the **Home** ribbon. Then, click **Log in to Cube**.
 
-{/* TODO: screenshot — sign-in screen redesign, headline "Log in to continue" and a "Log in to Cube" button */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/sign-in.png" alt="Cube for Excel pane before sign-in with the Log in to continue headline and the Log in to Cube button" />
+</Frame>
 
 A modal window with an authentication prompt will appear. Choose the deployments
 that you want to work with in Microsoft Excel and click **Authorize**.
@@ -92,21 +94,21 @@ Click on members to add them to **Rows** and **Measures**, or drag a member from
 the list straight onto **Rows**, **Columns**, **Measures**, or **Filters**. You
 can also drag members between zones to rearrange them, or click the funnel
 buttons to add members to **Filters**. A member dropped onto **Filters** has no
-value yet, so it appears greyed until you set one in the **Filters** pane.
+value yet, so it appears greyed until you set one in the **Filters** tab.
 Click on **×** to remove members from a query.
 
 <Frame>
-  <img src="https://ucarecdn.com/670fda9d-358a-4345-9242-7888d8aaedd8/" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/create-exploration-v2.png" alt="Cube for Excel pane with the Orders view in the member list and Status, Users City and Count in the Columns, Rows and Measures zones, next to the pivoted result on the sheet" />
 </Frame>
 
-Use **Order** and **Filters** panes below to sort and filter the
-data in the exploration.
+Use the **Filters** and **Limit & Order** tabs below the member list to
+filter and sort the data in the exploration.
 
-If you'd like to move the exploration to a new location, click on the desired top-left
-cell and then confirm with the target button under **Result location**.
+If you'd like to move the exploration to a new location, click on the desired
+top-left cell, open the **⋮** menu, and click **Move to selection**.
 
 <Frame>
-  <img src="https://ucarecdn.com/4c3af7b9-4ef6-4f7f-8d0f-6d579609482e/" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/limit-and-order-v2.png" alt="Limit & Order tab of the Cube for Excel pane with the row limit and Count sorted from 9 to 0, next to the re-sorted result on the sheet" />
 </Frame>
 
 With every change to your query, Cube for Excel will update the exploration on
@@ -132,7 +134,13 @@ and a `season` dimension on Columns:
   Units, Net Sales]`
 - **Before columns**: `Sales Units: [Q1, Q2] | Net Sales: [Q1, Q2]`
 
-{/* TODO: screenshot — side-by-side of the two output layouts (After columns vs Before columns) */}
+<Frame caption="After columns">
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/measure-position-after-columns.png" alt="Display tab of the Cube for Excel pane with Measure position set to After columns, next to a sheet where each status heads its Count and Completed Count columns" />
+</Frame>
+
+<Frame caption="Before columns">
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/measure-position-before-columns.png" alt="Display tab of the Cube for Excel pane with Measure position set to Before columns, next to a sheet where each measure heads its status columns" />
+</Frame>
 
 The same choice applies when measures are placed on **Rows** instead (set
 with **Measures on**, in the same tab) — there it's labeled **After rows** /
@@ -168,7 +176,9 @@ Column totals are saved with the exploration and survive **Refresh**; with
 auto-run off, toggling the switch waits for **Run** like any other display
 change.
 
-{/* TODO: screenshot — a pivoted exploration with the Total row on the sheet */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/column-totals.png" alt="Display tab of the Cube for Excel pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
+</Frame>
 
 ### Row totals
 
@@ -192,7 +202,9 @@ Row totals are saved with the exploration and survive **Refresh** too; with
 auto-run off, toggling the switch waits for **Run** like any other display
 change.
 
-{/* TODO: screenshot — a pivoted exploration with the Total column on the sheet */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/row-totals.png" alt="Display tab of the Cube for Excel pane with Row totals on, next to a pivot of orders by status and gender with a bold Total column on the right" />
+</Frame>
 
 When your exploration is ready, click **Save** to add it to your workspace. You
 can then [work with the exploration](#work-with-explorations) from the add-in.
@@ -236,11 +248,15 @@ keeps going if you navigate away and back; refreshes are written one sheet at
 a time, so a workbook with many sheets refreshes noticeably slower than a
 single placement.
 
-If you've edited a placement's cells by hand since it last refreshed, a
-banner names the affected rows and warns that the next **Refresh** will
-overwrite them — its **Locate** button jumps straight to them.
+If you've edited a placement's cells by hand since it last refreshed, its
+range turns red and shows a pencil icon on the workbook home and in the
+list of explorations that opens from the exploration's name at the top of
+the pane. Hover over the range to see why: the cells no longer match the
+last run, and the next **Refresh** overwrites your edits.
 
-{/* TODO: screenshot — the hand-edit overwrite banner with its Locate button */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/typed-over-range.png" alt="Workbook home of the Cube for Excel pane with a placed exploration whose range is red with a pencil icon, and its tooltip: Someone typed over these cells" />
+</Frame>
 
 If someone shares a workbook with you that has a placement you don't have
 access to, placing your cursor in it shows a note that names the owner so you
@@ -254,7 +270,7 @@ the insert, but the stored anchor doesn't move with it, so the next refresh
 targets the wrong cell.
 
 <Frame>
-  <img src="https://ucarecdn.com/167abe25-635c-4fa6-b4a2-c090aa533f3c/" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/workbook-home-v2.png" alt="Workbook home of the Cube for Excel pane with the search field, Browse all explorations, and a saved exploration placed on Sheet1 with its range and last refresh time" />
 </Frame>
 
 If an exploration has filters applied, an admin can turn on **Show applied filters
@@ -315,11 +331,13 @@ pane — every conversation you've had in the add-in on this deployment, not
 just the current workbook's — and sync with your Cube account, so they're
 available from any device. Like other conversations, they're readable by
 admins and anyone with the **Access chat history** permission under
-[Chats History](/admin/monitoring/chats-history). These conversations stay
+[Chat history](/admin/monitoring/chats-history). These conversations stay
 in the add-in — they don't appear in **History** in the
 [Cube workspace](/docs/explore-analyze/analytics-chat#history).
 
-{/* TODO: screenshot — the chat pane open in the add-in sidebar */}
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/chat-pane.png" alt="Chat pane of the Cube for Excel sidebar with a question about the cities with the most completed orders and the agent answering with a table" />
+</Frame>
 
 
 [ref-excel]: /admin/connect-to-data/visualization-tools/excel

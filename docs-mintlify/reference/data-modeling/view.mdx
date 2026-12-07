@@ -108,8 +108,9 @@ cube(`orders`, {
 ### `description`
 
 This parameter provides a human-readable description of a view.
-When applicable, it will be displayed in [Playground][ref-playground] and exposed
-to data consumers via [APIs and integrations][ref-apis].
+When applicable, it will be displayed in the view's tooltip in
+[workbooks and Explore][ref-member-tooltip] and in [Playground][ref-playground],
+and exposed to data consumers via [APIs and integrations][ref-apis].
 
 A description can give a hint both to your team and end users, making sure they
 interpret the data correctly.
@@ -1006,6 +1007,9 @@ view(`customers`, {
 
 </CodeGroup>
 
+A nested folder's `includes` can also use `join_path`, at any depth, just like a
+top-level folder.
+
 You can still define nested folders in the data model even if some of your [visualization
 tools][ref-viz-tools] do not support them. Check [APIs & Integrations][ref-apis-support]
 for details on the nested folders support.
@@ -1091,7 +1095,8 @@ The filter operator. Supported operators match the ones available in the
 #### `values`
 
 A list of values for the filter operator. Required for all operators except
-`set` and `notSet`.
+`set` and `notSet`. Values for `number` members must be
+[decimal numbers][ref-rest-number-values].
 
 #### `unless`
 
@@ -1162,8 +1167,10 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
+[ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values
 [ref-apis-support]: /reference#data-modeling
 [ref-playground]: /docs/explore-analyze/playground#viewing-the-data-model
+[ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-viz-tools]: /admin/connect-to-data/visualization-tools
 [ref-workbook-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
 [ref-workbook-top-n]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n

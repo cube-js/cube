@@ -52,10 +52,12 @@ This connection is available when you run Cube Store yourself. Cube's cloud
 platform doesn't expose the Cube Store port, so you can't attach a MySQL client
 to it.
 
-You can still inspect query plans there: in [source SQL in
-Explore](/docs/explore-analyze/explore#querying-source-data), pick **Cube Store**
-(or the `cache` data source in the [SQL Runner](/docs/data-modeling/sql-runner))
-and run `EXPLAIN` or `EXPLAIN ANALYZE` against Cube Store. That path only
+You can still inspect query plans there: in a [Source SQL
+tab](/docs/explore-analyze/workbooks/source-sql-tabs#data-sources) or [source SQL
+in Explore](/docs/explore-analyze/explore#querying-source-data), pick **Cube
+Store** (or the `cache` data source in the [SQL
+Runner](/docs/data-modeling/sql-runner)) and run `EXPLAIN` or `EXPLAIN ANALYZE`
+against Cube Store. That path only
 accepts read-only statements, so the [cache and queue](#cache-and-queue) and
 [store maintenance and recovery](#store-maintenance-and-recovery) commands below
 are rejected before they reach Cube Store. If you need one of those, contact
@@ -224,6 +226,16 @@ CACHE CLEAR;
 optionally with a time to live in seconds (`TTL`). `CACHE GET` reads a single
 key, `CACHE KEYS` lists keys under a prefix, `CACHE INCR` atomically increments a
 counter, and `CACHE REMOVE` deletes a single key.
+
+When the key ends with `:*`, `CACHE REMOVE` deletes every key under that prefix,
+matching the same keys as `CACHE KEYS`, and returns the number of deleted keys
+in the `count` column:
+
+```sql
+CACHE REMOVE 'locks:*';
+```
+
+Any other key ending with `*`, such as `locks*`, is rejected with an error.
 
 `CACHE CLEAR` removes every entry by iterating over them and deleting each one.
 It requires a cache store healthy enough to be read.

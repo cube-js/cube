@@ -40,6 +40,11 @@ the [revision history](#revision-history):
 
 Before the first publish, no button is shown.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-light.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/publish-draft-v2-dark.png" alt="Dashboard builder header with Undo, Redo and Revert, the Draft button, the Publish button with its arrow, View, Share, the padlock, and the Download button" />
+</Frame>
+
 A dashboard can require [review][ref-reviews] before it is published, even
 before its first publish. Then **Publish** reads **Request review**, and the
 dashboard can be published only after a reviewer approves the changes. While
@@ -54,22 +59,133 @@ version.
 
 The revision history lists every published version alongside the current draft.
 Each row shows the version number, when it was published, by whom, and one line
-on what the version changed. Cube writes that line in each viewer's language. A
-few seconds after publishing, AI may replace it with a line that names the
-change inside a widget, written in the publisher's language. Older versions may
-have no line. Select a version to preview it, then **Restore** to make it your
-current draft — publish again to make it the live version. The history also
-lists the revisions of each [review][ref-reviews]: select one to preview it, or
-click its **Open review** button to open the review.
+on what the version changed: the widgets it added, updated or removed, a
+rearranged layout, a new title or description, and each dashboard setting it
+changed with its new value, for example
+`Added Revenue by month · Cross-filtering turned on`. The settings named this
+way are cross-filtering, live refresh, the time zone, the agent and the theme;
+a change to any other setting reads **Updated dashboard settings**. Cube writes
+that line in each viewer's language. A few seconds after publishing, AI may
+replace it with a line that names the change in more detail, such as the edit
+inside a widget, written in the publisher's language. Older versions may have
+no line, and an older version whose only change was a setting may read
+**Updated dashboard settings**.
+
+The current draft's row says, in the same words, what publishing the draft
+would change in the live version. While Cube works that out, or if it can't,
+the row reads **Unsaved changes**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-history-settings-light.png"
+    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the live refresh and cross-filtering changes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-history-settings-dark.png"
+    alt="Version history dialog with the current draft's row reading Time zone set to America/New_York, above version rows that name an added chart and the live refresh and cross-filtering changes"
+  />
+</Frame>
+
+Select a version to preview it, then **Restore** to make it your current draft —
+publish again to make it the live version. The history also lists the revisions
+of each [review][ref-reviews]: select one to preview it, or click its **Open
+review** button to open the review.
 
 ### What viewers see
+
+A published dashboard's header shows its [folder path][ref-folder-path] before
+the title, so viewers can open the folder the dashboard sits in.
 
 When someone opens a published dashboard, a version chip in the header shows the
 live version (e.g. `v3`). Opening it reveals when that version was published and
 a summary of what changed since the previous version — added, updated, or removed
-widgets — so viewers can see which version they're looking at and what changed in
-it. (The chip is in-app only; it doesn't appear on [embedded
+widgets, a rearranged layout, and each changed dashboard setting with its new
+value, such as `Live refresh turned on, every 10 minutes` — so viewers can see
+which version they're looking at and what changed in it. (The chip is in-app
+only; it doesn't appear on [embedded
 dashboards](/embedding/iframe/dashboards).)
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-chip-panel-live-refresh-light.png"
+    alt="A published dashboard's v2 version chip with its panel open, listing Live refresh turned on, every 10 minutes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/version-chip-panel-live-refresh-dark.png"
+    alt="A published dashboard's v2 version chip with its panel open, listing Live refresh turned on, every 10 minutes"
+  />
+</Frame>
+
+## Renaming, unpublishing and moving to the Trash {#workbook-menu}
+
+A published dashboard's title is its workbook's name. To rename it, double-click
+the title in the dashboard header, type the new name and press **Enter**.
+**Escape** keeps the old name. The published dashboard takes the new name
+without a new publish, and Cube stops [naming the workbook][ref-workbook-names]
+for you. Renaming needs **Can edit** on the workbook (see
+[Sharing][ref-sharing-workbooks]): without it, double-clicking the title does
+nothing. A user whose [role][ref-roles] lets them build workbooks, such as an
+Explorer, and who lacks **Can edit** reads **You don't have permission to edit
+this dashboard** on hovering the title. A Viewer, whose role never edits
+workbooks, is told nothing about editing. For everyone, a title too long for the
+header ends in an ellipsis, and hovering it shows the whole title.
+
+{/* TODO: video — renaming, unpublishing and moving to the Trash from a published dashboard's workbook menu (GTM-352) */}
+
+The **Workbook actions** button, the down arrow right after the title, opens the
+workbook's menu. It is shown to users whose role lets them build workbooks, and
+not to Viewers:
+
+- **Rename** edits the title, as double-clicking it does.
+- **Duplicate** copies the workbook and opens the copy's published dashboard
+  (see [Duplicating workbooks][ref-duplicating-workbooks]).
+- **View all** opens the workspace page.
+- **Create workbook** creates a new workbook and opens it.
+- **Certify** marks the workbook and its dashboard as trusted content, and
+  **Remove certification** takes that back. Only admins see these items (see
+  [Certifying workbooks and dashboards][ref-certification]).
+- **Unpublish dashboard** moves the dashboard to the [Trash][ref-trash] and
+  opens its workbook.
+- **Move workbook to Trash** moves the workbook and its dashboard to the
+  [Trash][ref-trash] and opens the workspace page.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+</Frame>
+
+An item your access to the workbook doesn't allow is shown but inactive, and
+hovering it says why. **Rename** needs **Can edit**, and **Unpublish dashboard**
+and **Move workbook to Trash** need **Full access**. **Duplicate**, **View all**
+and **Create workbook** need only **Can view**. Anyone with **Full access** can
+unpublish the dashboard, whoever created it.
+
+The same menu, with the same rules, opens from the down arrow after the
+workbook's name on its tabs and in the dashboard builder. There, **Unpublish
+dashboard** keeps you on the workbook, whose header then offers **Publish**
+again. A workbook whose dashboard was never published has no **Unpublish
+dashboard** item.
+
+Neither **Unpublish dashboard** nor **Move workbook to Trash** asks first: the
+dashboard or workbook moves to the Trash right away, and a notification offers
+**Undo**. Until you restore it from the [Trash][ref-trash], the dashboard's
+link opens it read-only, and its
+[schedules][ref-scheduled-refreshes], [alerts][ref-alerts] included, are
+paused. Unpublishing keeps the workbook and its draft: publishing the workbook
+again takes the same dashboard out of the Trash, with its link,
+versions, sharing, comments, reviews, schedules, and alerts.
 
 ## Live updates
 
@@ -101,59 +217,186 @@ saved yet, no dialog asks which one to keep:
 - On a chart, the change that arrived replaces your edit to that chart.
 </Warning>
 
-## Full screen
+## Presentation mode {#presentation}
 
-To show a published dashboard in a meeting or on a wall display, open the
-**More actions** menu (`⋮`) at the right end of the dashboard header and choose
-**Full screen**, the first item. The browser goes full screen and the dashboard
+To show a published dashboard in a meeting or on a TV, open the **More
+actions** menu (`⋮`) at the right end of the dashboard header and choose
+**Present**, the first item. The browser goes full screen and the dashboard
 fills it: the sidebar, the dashboard header, an open comments, scheduled
-refreshes or agent panel, and the floating chat button are hidden. Controls,
-tabs and a chart's **Explore** keep working.
+refreshes or agent panel, and the floating chat button are hidden. A panel
+floats at the bottom of the screen to run the presentation. Controls, tabs and
+a chart's **Explore** keep working.
 
-Press **Esc** to leave full screen. After you entered from the menu, the
+{/* TODO: video — dashboard presentation mode: Play, Autoplay and the TV link (GTM-345) */}
+
+The panel holds, from left to right:
+
+- **Pause** and **Play**, a switch with a pause icon and a play icon.
+  Presentation mode opens on **Pause**, which shows the whole dashboard.
+  **Play** shows the dashboard's charts one at a time, each filling the
+  screen, starting at the first.
+- **First chart**, **Previous chart** and **Next chart**, which step through
+  the charts in **Play**. On **Pause** they are disabled, with the hint "Press
+  Play to step through the charts".
+- The chart number, between **Previous chart** and **Next chart**, such as
+  `1 of 5`: it shows the number of the chart on screen and how many charts
+  there are. Type a number and press **Enter** or **Tab** to go to that chart;
+  a number past the last chart goes to the last. On **Pause** it is disabled.
+- **Autoplay**, off at first. While it is on, **Play** moves to the next chart
+  by itself, and after the last chart it starts again at the first.
+- The interval of **Autoplay**, a whole number of seconds from 5 to 3600. It
+  starts at 10 and is disabled while **Autoplay** is off.
+- **Live refresh**, a switch that is on while [live refresh](#auto-refresh)
+  runs. Turning it on or off starts or stops the refreshes, as the **More
+  actions** menu's **Live refresh** and **Stop live refresh** do. On a
+  dashboard published with live refresh off it is off and disabled, with the
+  hint "Live refresh is off for this dashboard. Enable it in the dashboard
+  settings." The exception is an `autoRefresh=<minutes>`
+  [link](#auto-refresh-link), which runs live refresh there: the switch is on,
+  and turning it off disables it.
+- A Copy link icon like the header's **Copy link**, with the hint "Copy the
+  link to present this dashboard on another device, with these autoplay and
+  live refresh settings". Unlike the header's, it copies a
+  [link](#presentation-link) that opens this presentation.
+- **Exit**, which leaves presentation mode.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/presentation-mode-panel-live-refresh-light.png"
+    alt="A KPI chart in presentation mode on Play, above the panel with Pause, Play, First chart, Previous chart, the chart number 1 of 12, Next chart, Autoplay with its interval, Live refresh, the Copy link icon and Exit"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/presentation-mode-panel-live-refresh-dark.png"
+    alt="A KPI chart in presentation mode on Play, above the panel with Pause, Play, First chart, Previous chart, the chart number 1 of 12, Next chart, Autoplay with its interval, Live refresh, the Copy link icon and Exit"
+  />
+</Frame>
+
+**Play** steps through every chart on the dashboard, KPIs included, in the
+order you read it: top to bottom, then left to right. When it reaches a
+[container][ref-layout], it shows every chart inside it before going on, and
+the same in a container nested in another:
+
+- A grid's charts go top to bottom, then left to right, and a stack's in its
+  order.
+- A tabs container's charts go tab by tab from the left: every chart of the
+  first tab, then every chart of the next one, whichever tab the dashboard
+  shows.
+
+A container is never shown on its own, and a chart from a tab fills the screen
+without the tab strip. A KPI chart is scaled up to fill most of the screen,
+centered on it. Text, controls, Analysis widgets, spacers and dividers show only
+on **Pause**, with the whole dashboard. Each chart uses the dashboard's control
+selections, and a chart in a tab also uses the defaults of the controls in that
+tab. A [cross-filter][ref-cross-filtering] you set on one chart stays on for the
+next ones and for the whole dashboard.
+
+- **Pause** shows the whole dashboard again, on the tabs it showed before, and
+  **Play** after it starts at the first chart once more.
+- Stepping by hand never wraps: **First chart** and **Previous chart** are
+  disabled on the first chart and **Next chart** on the last.
+- **Autoplay** moves only in **Play**. Turned on while on **Pause**, it waits
+  for **Play**; **Pause** stops it and leaves it on.
+
+A dashboard with no chart anywhere on it, in a container or not, has nothing
+to play, and neither has an [app](/docs/explore-analyze/apps). An app's own
+[slide deck](/docs/explore-analyze/apps#present-a-slide-deck) keeps its own
+buttons and keys.
+
+In **Play**, the keys of an app's slide deck step through the charts:
+
+- **→**, **Page Down**, or **Space** for the next chart.
+- **←**, **Page Up**, or **Shift+Space** for the previous chart.
+- **Home** or **End** for the first or last chart.
+
+On **Pause** these keys do nothing, and while the chart number or the interval
+has the focus they stay in that field.
+
+The panel hides after 3 seconds without a mouse move. Moving the mouse,
+clicking or scrolling shows it again, and so does **Tab**, which puts the focus
+on the **Pause** and **Play** switch. It stays while the pointer is over it or
+you use it from the keyboard. Over a KPI that opens no menu when you click
+it, the panel can hide while the mouse moves; the next move shows it again.
+
+Click **Exit** or press **Esc** to leave. After you entered from the menu, the
 browser's **Back** button leaves too, which is the way out on a device with no
 Esc key. The dashboard comes back as you left it: your control selections and
-tabs are kept, and a panel that was open is open again.
+tabs are kept, a panel that was open is open again, and live refresh runs or
+stays off as the panel's **Live refresh** left it, so the **More actions** menu
+reads **Stop live refresh** while it runs. **Present** opens on **Pause**
+again, with the **Autoplay** and interval you last set; reloading the page sets
+them back.
 
 If the browser doesn't allow full screen, the dashboard still fills the browser
 window, without the sidebar, header and panels. Whenever it fills only the
-window, that way or [from a link](#full-screen-link), an **Esc** that closes an
-open list or dialog closes only that; press **Esc** again to leave.
+window, that way or [from a link](#presentation-link), an **Esc** that closes
+an open list or dialog closes only that; press **Esc** again to leave.
 
-Full screen needs a window at least 920 pixels wide. In a narrower window, such
-as on a phone, the header offers no **Full screen** item and a [full-screen
-link](#full-screen-link) opens the dashboard as usual, with its sidebar and
-header. Narrowing the window below 920 pixels while in full screen brings the
-sidebar and header back and takes the browser out of full screen.
+Presentation mode needs a window at least 920 pixels wide. In a narrower
+window, such as on a phone, the header offers no **Present** item and a
+[presentation link](#presentation-link) opens the dashboard as usual, with its
+sidebar and header. Narrowing the window below 920 pixels while presenting
+brings the sidebar and header back and takes the browser out of full screen.
 
-### Open a dashboard in full screen from a link {#full-screen-link}
+### Open a dashboard in presentation mode from a link {#presentation-link}
 
-Add `fullscreen=true` to a published dashboard's address to open it without the
-sidebar, header and panels, for example on a TV:
+Add `fullscreen=true` to a published dashboard's address to open it in
+presentation mode, on **Pause**, for example on a TV:
 
 ```text
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true
 ```
 
+Add `autoplay=<seconds>` as well to open it playing: it shows the first chart,
+moves to the next one every that many seconds, and starts again at the first
+after the last:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=30
+```
+
+`autoplay` takes a whole number of seconds from 5 to 3600; any other value
+plays every 10 seconds. Without `fullscreen=true` it does nothing.
+
+The panel's Copy link icon copies such a link: the dashboard's address with
+your control selections, cross-filters and tabs, as the header's **Copy link**
+has them, plus `fullscreen=true`, `autoplay` with the interval while
+**Autoplay** is on, and [`autoRefresh`](#auto-refresh-link) while live refresh
+runs. That is `autoRefresh=true` after you turned it on, or the
+`autoRefresh=<minutes>` of the link the page was opened with, so the TV
+refreshes as often as the page does:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=10&autoRefresh=true
+```
+
+**Pause** or **Play** doesn't change the link, so a link with `autoplay` always
+plays and loops. The notice after copying says whether the link opens playing
+or paused. While you present, the page's own address carries the same
+`autoplay` and `autoRefresh`, so a reload opens the way the copied link does.
+
 The link doesn't switch the browser itself to full screen: on a desktop, use
-the browser's own full-screen mode to hide its toolbar too. A reload keeps the
-view, and **Esc** leaves it. In a window narrower than 920 pixels the link opens
-the normal page, and widening the window to 920 pixels or more hides the
-sidebar and header. Only the value `true` turns it on, and it combines
-with the [control][ref-sharing-selection] and [tab][ref-tabs-url] parameters,
-so a link such as `?fullscreen=true&tg_orders.created_at=week` opens with that
-granularity picked. The link opens the dashboard in Cube, so the browser showing
-it needs to be signed in with access to the dashboard; an [embedded
-dashboard](/embedding/iframe/dashboards#show-or-hide-header-controls) hides its
-header with `showDashboardHeader=false` instead. Ask the [Dashboard
+the browser's own full-screen mode to hide its toolbar too. The panel stays
+hidden until the mouse moves or you press **Tab**, and **Esc** leaves
+presentation mode. In a window narrower than 920 pixels the link opens the
+normal page, and widening the window to 920 pixels or more opens presentation
+mode. Only the value `true` turns it on, and it combines with the
+[control][ref-sharing-selection] and [tab][ref-tabs-url] parameters, so a link
+such as `?fullscreen=true&tg_orders.created_at=week` opens with that
+granularity picked. The link opens the dashboard in Cube, so the browser
+showing it needs to be signed in with access to the dashboard. A published
+dashboard [embedded](/embedding/iframe/dashboards) on its own shows no header to
+begin with. Ask the [Dashboard
 Agent][ref-dashboard-agent] for a link to show the dashboard on a TV, and it
-answers with this link; ask it to keep the dashboard refreshing too, and the
-link also carries [`autoRefresh`](#live-mode-link).
+answers with this link; ask it to cycle through the charts, and the link
+carries `autoplay`; ask it to keep the dashboard refreshing too, and the link
+also carries [`autoRefresh`](#auto-refresh-link).
 
-## Live mode
+## Live refresh {#auto-refresh}
 
-Live mode keeps a published dashboard current while it is open, for example on
-a wall display: every few minutes it refreshes the whole dashboard, as
+Live refresh keeps a published dashboard current while it is open, for example
+on a wall display: every few minutes it refreshes the whole dashboard, as
 **Refresh all charts** on the dashboard's [freshness](#data-freshness) leaf
 does, and also re-runs every [Analysis widget][ref-analysis] that has already
 run. It runs only in a browser tab that has the dashboard open. [Refreshes,
@@ -161,31 +404,46 @@ deliveries and alerts][ref-scheduled-refreshes] run on Cube's servers whether
 anyone has the dashboard open or not.
 
 To offer it to viewers, open the dashboard in the builder, open the options
-sidebar, and turn on **Live mode** on the **Editing** tab, right below
+sidebar, and turn on **Live refresh** on the **Editing** tab, right below
 **Cross-filtering**. Set **Refresh every (minutes)** to a whole number of
 minutes from 1 to 1440 (one day); it starts at 5. Then publish the dashboard:
 viewers get the setting with the published version, not with your draft.
 Turning the switch off keeps the minutes you set, so turning it back on restores
-them. You can also ask the [Workbook Agent][ref-workbook-agent] to turn live
-mode on with an interval, tell you how it is set, or turn it off.
+them. You can also ask the [Workbook Agent][ref-workbook-agent] to turn
+live refresh on with an interval, tell you how it is set, or turn it off.
 
 <Info>
 
 Publishing the setting doesn't start any refreshes: a viewer opens the
-dashboard with live mode off and enters it from the **More actions** menu
-(`⋮`).
+dashboard with live refresh off and turns it on from the **More actions** menu
+(`⋮`), or with the **Live refresh** switch in
+[presentation mode](#presentation).
 
 </Info>
 
-On a dashboard published with live mode on, the **More actions** menu (`⋮`)
-lists **Enter live mode** right below **Full screen**. In a window narrower
-than 920 pixels, which has no **Full screen** item, it sits right above
-**Duplicate** instead. While live mode runs, the item reads **Exit live mode**,
-and choosing it stops the refreshes. A dashboard published with live mode off
-has the item only while an `autoRefresh=<minutes>` [link](#live-mode-link) runs
-it, as **Exit live mode**; once that stops the refreshes, the item is gone.
+On a dashboard published with live refresh on, the **More actions** menu (`⋮`)
+lists **Live refresh** right below **Present**. In a window narrower
+than 920 pixels, which has no **Present** item, it is the menu's last item
+instead. While live refresh runs, the item reads **Stop live refresh**, and
+choosing it stops the refreshes. A dashboard published with live refresh off
+has the item only while an `autoRefresh=<minutes>` [link](#auto-refresh-link)
+runs it, as **Stop live refresh**; once that stops the refreshes, the item is
+gone.
 
-While live mode runs:
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/live-refresh-menu-item-present-v2-light.png"
+    alt="More actions menu on a published dashboard with Present and Live refresh"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/live-refresh-menu-item-present-v2-dark.png"
+    alt="More actions menu on a published dashboard with Present and Live refresh"
+  />
+</Frame>
+
+While live refresh runs:
 
 - The interval counts from the end of the last refresh of the whole dashboard,
   including one started with **Refresh all charts** on the dashboard's
@@ -205,24 +463,29 @@ While live mode runs:
   dashboard** when a chart's query failed, or **Couldn't load filter values**
   when only a [filter's value list][ref-filter-values-failed] failed. The
   chart or filter that failed shows its error.
-- It keeps running in [full screen](#full-screen) and after a reload, since it
-  is kept in the page's address as an [`autoRefresh`](#live-mode-link)
-  parameter: **Enter live mode** adds `autoRefresh=true`, and a link's own
-  value stays as it was. A link copied with **Copy link** leaves it out.
+- It keeps running in [presentation mode](#presentation), where the panel's
+  **Live refresh** switch shows it on and it refreshes the chart on screen
+  while **Play** steps, and after a reload, since it is kept in the page's
+  address as an [`autoRefresh`](#auto-refresh-link) parameter:
+  **Live refresh** adds `autoRefresh=true`, and a link's own value stays as it
+  was. A link copied with the header's **Copy link** leaves it out; one copied
+  with the presentation panel's Copy link icon [keeps it](#presentation-link).
 
-### Open a dashboard in live mode from a link {#live-mode-link}
+### Open a dashboard with live refresh from a link {#auto-refresh-link}
 
-Add `autoRefresh` to a published dashboard's address to open it in live mode:
+Add `autoRefresh` to a published dashboard's address to open it with live
+refresh on:
 
 - `autoRefresh=true` refreshes at the interval the dashboard was published
-  with. On a dashboard published with live mode off, it refreshes nothing.
+  with. On a dashboard published with live refresh off, it refreshes nothing.
 - `autoRefresh=<minutes>`, a whole number from 1 to 1440, refreshes every that
   many minutes, whatever the dashboard was published with.
 
-Any other value is ignored, and the dashboard opens with live mode off. Either
-form shows **Exit live mode** in the **More actions** menu (`⋮`) while it runs,
-and combines with `fullscreen=true` and the [control][ref-sharing-selection]
-and [tab][ref-tabs-url] parameters, so a link for a TV can read:
+Any other value is ignored, and the dashboard opens with live refresh off.
+Either form shows **Stop live refresh** in the **More actions** menu (`⋮`) and
+turns on the presentation panel's **Live refresh** switch while it runs, and
+combines with `fullscreen=true` and the [control][ref-sharing-selection] and
+[tab][ref-tabs-url] parameters, so a link for a TV can read:
 
 ```text
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoRefresh=10
@@ -230,7 +493,7 @@ and [tab][ref-tabs-url] parameters, so a link for a TV can read:
 
 Ask the [Dashboard Agent][ref-dashboard-agent] for a link to show the dashboard
 on a TV and keep it refreshing, and it answers with such a link. An [embedded
-dashboard](/embedding/iframe/dashboards#live-mode) takes the same parameter
+dashboard](/embedding/iframe/dashboards#auto-refresh) takes the same parameter
 in its iframe `src`.
 
 ## Data freshness
@@ -260,12 +523,12 @@ Each widget shows a [freshness](/docs/explore-analyze/workbooks/querying-data#re
 ## Linking between dashboards
 
 Dashboards can link to one another. When a table widget shows a dimension that
-has [links][ref-dimension-links] defined in the data model, left-clicking a cell
-opens a menu with those links: a **drill-in** link (`dashboard:`) navigates to
-another dashboard in the same deployment, filtered by the values in the clicked
+has [links][ref-dimension-links] defined in the data model, a cell's menu lists
+those links: a **drill-in** link (`dashboard:`) navigates to
+another dashboard in the same deployment, filtered by the values in the cell's
 row, and an **external** link (`url:`) opens a URL. This is how you build
-overview → detail flows — click a row in a summary dashboard to jump straight to
-a focused dashboard scoped to that row.
+overview → detail flows: from a row in a summary dashboard, open a focused
+dashboard scoped to that row.
 
 <iframe
   width="100%"
@@ -310,15 +573,20 @@ you can edit. Slugs are **unique per deployment** and are resolved within the
 current deployment, so the same model works across environments. The
 dashboard's own URL is unaffected (it stays `publicId`-based).
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-light.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
+</Frame>
+
 <Note>
 
 **There is no required order between the model and the dashboard.** You can
 reference a slug from a `dashboard:` link in the data model before any dashboard
 uses it, or set a dashboard's slug before any link references it — neither
-breaks. A link whose slug doesn't (yet) resolve is simply skipped in the cell
-menu, and starts working as soon as a dashboard in the deployment claims that
-slug. (If you later clear or change a slug that links or drill-throughs still
-reference, the options sidebar warns you and lists what references it.)
+breaks. Until a dashboard in the deployment claims the slug, a link to it opens
+a not-found page, and it opens the dashboard as soon as one does. (If you later
+clear or change a slug that links or drill-throughs still reference, the options
+sidebar warns you and lists what references it.)
 
 </Note>
 
@@ -327,19 +595,29 @@ reference, the options sidebar warns you and lists what references it.)
 Open a published dashboard and click the **Download** button (the download icon)
 in the header. In a window narrower than 920 pixels, the header's **⋮** menu
 holds a **Download** item instead. Either opens the **Download settings**
-dialog, which asks three things:
+dialog, which asks three things (the dashboard builder downloads your draft the
+same way; see [Download from the dashboard
+builder](#download-from-the-dashboard-builder)):
+
+{/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder (GTM-353) */}
 
 - **Format**: **PNG** or **PDF**.
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab,
   the rows each table shows and the control widgets. **Print version** is the
   dashboard's [print version](#print-version): every tab and every table row,
-  with the control values listed at the top instead of the control widgets.
-  Print version is PDF only: while **PNG** is picked, the option reads **Print
-  version (PDF only)** and can't be picked, and **Snapshot** is selected.
+  with the control values listed at the top, or under their tab's heading,
+  instead of the control widgets. Print version is PDF only: while **PNG** is
+  picked, the option reads **Print version (PDF only)** and can't be picked, and
+  **Snapshot** is selected.
 - **Control values**: **Current**, **Default** or **Custom**, the values the
   dashboard's controls take in the file (see [Control values in a
   download](#control-values-in-a-download)). This row appears only on a
   dashboard with at least one control, including one inside a container.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-v2-light.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-v2-dark.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+</Frame>
 
 Click **Download** to start. The dialog opens on **PDF**, **Snapshot** and
 **Current** every time, whatever you picked at the last download. The file is
@@ -367,15 +645,6 @@ in progress".
   allowFullScreen
 />
 
-To export a **single chart** instead of the whole dashboard, hover the chart
-widget, click its **Download** button (the download icon at the widget's top
-right), and choose **Download as PNG** or **Download as PDF** — the same menu
-also offers **Download as CSV** for the chart's underlying data. The image
-captures just that chart, named after the chart's title. On a table, the menu
-also offers [**Download print version**](#print-a-single-table), directly under
-**Download as PDF**. The widget's **⋮** menu holds its other actions, not the
-downloads.
-
 PNG and PDF downloads are rendered on the server: Cube re-opens the dashboard
 (or, for a single chart, that chart on its own), waits for rendering to finish,
 and captures the result. This can take up to a couple of minutes for large
@@ -387,11 +656,6 @@ values its **Control values** row picks. A scheduled notification has no browser
 session, so its attachment renders the dashboard's own defaults, unless that
 notification carries selections of its own.
 
-The CSV file is generated from the data already loaded in the chart. **Download
-as CSV** opens a dialog where you choose the headers and the value format, with a
-preview of the file. See [Downloading results as
-CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv).
-
 To download the whole dashboard or export a single chart, you need the
 **Download data** permission. Both are hidden entirely when an admin turns off
 the account-wide [data download controls][ref-data-download-controls]. The same
@@ -400,10 +664,79 @@ screenshot mechanism powers PNG/PDF attachments on
 delivery][ref-scheduled-refreshes], and is also available programmatically — see
 the [Control Plane API][ref-control-plane-api].
 
+### Download from the dashboard builder {#download-from-the-dashboard-builder}
+
+The dashboard builder has the same downloads, made of the **draft**: the
+dashboard as the builder shows it, unpublished changes included, whether or not
+it has ever been published. The **Download** button (the download icon) in the
+builder's header opens the same **Download settings** dialog, with the same
+**Format**, **Layout** and **Control values** rows, and each chart on the canvas
+has the same **Download** button, before its gear, as described under [Download
+a single chart](#download-a-single-chart).
+
+- Before a PNG or PDF is made, Cube saves the draft, so an edit you made just
+  before clicking **Download** is in the file. If that save fails, nothing is
+  downloaded and an error says so.
+- **Current** takes the values the builder's controls hold and the tab open in
+  the builder. **Default**, and a **Custom** row on **Use default**, take the
+  draft's defaults.
+- A chart's CSV holds the rows the builder chart shows, and its PNG or PDF
+  captures that chart from the draft.
+
+Users who can only view the workbook have these downloads too, of the draft they
+see, under the same **Download data** permission and [data download
+controls][ref-data-download-controls] as on the published dashboard.
+
+### Download a single chart {#download-a-single-chart}
+
+To download a **single chart** instead of the whole dashboard, hover the chart
+widget and click its **Download** button (the download icon at the widget's top
+right, beside **⋮**). It opens a **Download settings** dialog for that chart:
+
+- **Format**: **CSV**, **PNG** or **PDF**. With **CSV** picked, the dialog shows
+  the **CSV settings** and a preview of the file (see [CSV of a
+  chart](#csv-of-a-chart)).
+- **Layout**, on a table with **PNG** or **PDF** picked: **Snapshot** is the
+  table as on your screen, with the rows it shows. **Print version** is the
+  [print version of that table](#print-a-single-table): every row of the table,
+  on printable pages, with the control values listed at the top. Print version
+  is PDF only: while **PNG** is picked, the option reads **Print version (PDF
+  only)** and can't be picked, and **Snapshot** is selected. Other charts and
+  KPIs have no **Layout** row.
+
+The dialog has no **Control values** row: a chart's file always carries your
+current control selections and [cross-filters][ref-cross-filtering]. Click
+**Download** to start. The dialog opens on **CSV** every time, whatever you
+picked at the last download. PNG and PDF capture just that chart, named after
+the chart's title. The widget's **⋮** menu holds its other actions, not the
+downloads.
+
+While a PNG, PDF or print download of the dashboard is still being prepared,
+from this chart, another chart or the dashboard header, **Download** is disabled
+for **PNG** and **PDF** with the reason "A download is already in progress";
+**CSV** stays available. A draft preview and a version in version history aren't
+published pages, so their charts' dialogs offer **CSV** only: **PNG** and
+**PDF** are disabled, with the line "PNG and PDF are available on the published
+dashboard page only". The charts in the dashboard builder itself offer all three
+(see [Download from the dashboard
+builder](#download-from-the-dashboard-builder)).
+
+#### CSV of a chart {#csv-of-a-chart}
+
+The CSV file is generated from the data already loaded in the chart, so it holds
+the rows on your screen. With **CSV** picked, the dialog's **CSV settings**
+choose the headers and the value format, with a preview of the file. See
+[Downloading results as
+CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv). While the
+chart is loading or reloading its rows, for example while live refresh runs, the
+preview and **Download** say "The data is still loading", and when the chart has
+no rows, "There is no data to download". **Download** enables by itself once the
+rows arrive.
+
 ### Control values in a download {#control-values-in-a-download}
 
-The **Control values** row of the **Download settings** dialog picks the values
-the dashboard's controls take in the file:
+The **Control values** row of the dashboard's **Download settings** dialog
+picks the values the dashboard's controls take in the file:
 
 - **Current** (the default): the selections you have applied in your browser,
   for filters, time granularity switchers and [field switchers][ref-controls]
@@ -412,15 +745,31 @@ the dashboard's controls take in the file:
 - **Default**: every control takes the dashboard's published default, as if you
   had just opened it. None of your selections, added controls or cross-filters
   is in the file.
-- **Custom**: opens a **Custom values** card with one row per control, the same
-  rows a schedule lists under [Control values][ref-schedule-controls],
-  each starting on **Use default**. A row on **Use default** takes the
-  dashboard's published default, **Set to** takes the value you pick, and
-  **Clear** leaves the control unset. Your cross-filters are not part of a
-  download with custom values, and the card says so when the page has any.
-  While a row is on **Set to** with no value picked, **Download** is disabled
-  with the reason "Pick a value for every control set to a value". The ✕ on the
-  card goes back to **Current**.
+- **Custom**: opens a **Custom values** card with one row per control the file
+  opens on, each starting on **Use default**: the controls on the dashboard
+  itself, and those [placed in a tab][ref-controls-in-a-tab] the file opens. A
+  **Snapshot** opens the tabs you have open. A **Print version** opens each tabs
+  container's default tab, so it lists the same rows a schedule lists under
+  [Control values][ref-schedule-controls], and a control in any other tab
+  prints at its own default. A control in a tab has its row titled with the
+  tab's name in parentheses, such as **Status (Retail — EU)**. A row on **Use
+  default** takes the dashboard's published default, **Set to** takes the value
+  you pick, and **Clear** leaves the control unset. Your cross-filters are not
+  part of a download with custom values, and the card says so when the page has
+  any. While a row is on **Set to** with no value picked, **Download** is
+  disabled with the reason "Pick a value for every control set to a value". The
+  ✕ on the card goes back to **Current**.
+
+  Switching **Layout** lists the rows again. A value you set for a field that is
+  still listed stays where the newly listed control can take it: a filter with
+  the same operator, a granularity the switcher allows, or a field the switcher
+  offers. Anywhere else that row goes back to **Use default**, as does a field
+  that is listed again after a switch dropped it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-light.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-dark.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+</Frame>
 
 On a dashboard where no control can have a row (for example, its only controls
 are a [parent control][ref-parent] and a filter whose visibility is
@@ -428,8 +777,12 @@ are a [parent control][ref-parent] and a filter whose visibility is
 dashboard takes a custom value".
 
 A **Snapshot** shows the open tab whichever values you pick. A **Print version**
-states the picked values on the line under its title, so on **Default** the line
-reads the published defaults.
+states the picked values on the line under its title, or under a tab's heading
+for a control in that tab, so on **Default** those lines read the published
+defaults. On **Current**, a **Snapshot** takes the values of the controls shown
+on the open tabs, and a **Print version** prints each tab's charts as the
+dashboard shows them with that tab open, since [controls in different
+tabs][ref-controls-in-a-tab] keep their own values.
 
 ### Print version {#print-version}
 
@@ -456,7 +809,9 @@ version rebuilds it for A4 pages:
   resolves to. Your [cross-filters][ref-cross-filtering] follow the controls on
   the same line, each as its field's name and condition, for example
   `Status is completed`. A dashboard with no control holding a value and no
-  cross-filter prints no such line.
+  cross-filter prints no such line. A control [placed in a
+  tab][ref-controls-in-a-tab] is stated under that tab's heading instead, as
+  described below.
 - The controls themselves are left out, as is the [Dynamic
   controls][ref-dynamic-controls] widget: no dropdown, picker or clear button
   appears on the page. A control a viewer added to that widget still states its
@@ -466,6 +821,15 @@ version rebuilds it for A4 pages:
   dashboard: top to bottom, then left to right. Widgets inside a [layout
   container][ref-layout] print in the same flow, and a tabs container prints
   the widgets of **every** tab, in tab order, not only the tab on screen.
+- Each tab's widgets open with a heading naming the tab. A tab with no title is
+  named **Tab** and its position, such as **Tab 2**. Under the heading, a line
+  states the values of the controls placed in that tab, in the wording of the
+  line under the title, leaving out a control that holds none. A control on the
+  dashboard itself whose value differs with that tab open is stated there too,
+  such as `Order status is shipped`, or `Order status has no value` where that
+  tab clears it. With tabs nested in tabs, each tab prints its own heading, the
+  outer one first, and a control is stated under the heading of the tab that
+  most closely holds it.
 - A table prints every row its query returned, not only the rows its box
   shows on the dashboard, fitted to the page width and under the column names
   the dashboard shows. It continues onto the following pages with its column
@@ -473,6 +837,10 @@ version rebuilds it for A4 pages:
   two pages.
 - A chart, KPI, text or Analysis widget block that doesn't fit in the space
   left on a page starts on the next page instead of being cut in two.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/explore-analyze/dashboards/print-version-v2.png" alt="Page 1 of a dashboard's print version: the title, the line Status is completed, then a text widget, a KPI and a line chart at full page width" />
+</Frame>
 
 <Info>
 
@@ -497,22 +865,22 @@ dashboard export.
 #### Print a single table {#print-a-single-table}
 
 To print one table rather than the whole dashboard, hover the table widget,
-click its **Download** button, and choose **Download print version**, directly
-under **Download as PDF**. The file is the same A4 document with that table
-alone: page 1 opens with the dashboard's title and the line stating the control
-selections, then the table prints every row as described above, and no other
-widget of the dashboard is in the file. The table and the line follow your
-current control selections, and a default [resolved from the
+click its **Download** button, pick **PDF**, and pick **Print version** under
+**Layout**. The file is the same A4 document with that table alone: page 1 opens
+with the dashboard's title and the line stating the control selections, then the
+table prints every row as described above, and no other widget of the dashboard
+is in the file. A table in a tab prints under that tab's heading and the line of
+its controls, as in the whole-dashboard print version. The table and the line
+follow your current control selections, and a default [resolved from the
 data][ref-control-data-defaults], as the whole-dashboard print version does. It
 is named after the table's title.
 
-The item appears on table widgets only, including a table inside a [layout
-container][ref-layout]; other charts and KPIs keep **Download as PNG** and
-**Download as PDF**. It is shown to the same viewers as the chart's **Download
-as PDF**, under the **Download data** permission, and, like **Download as PNG**
-and **Download as PDF**, it is unavailable while a chart's PNG, PDF or print
-download on the dashboard is still being prepared. Notifications and the Control
-Plane API print the whole dashboard only.
+**Print version** is offered on table widgets only, including a table inside a
+[layout container][ref-layout]; other charts and KPIs have no **Layout** row.
+It is shown to the same viewers as the chart's other downloads, under the
+**Download data** permission, and, like **PNG** and **PDF**, it is unavailable
+while a PNG, PDF or print download of the dashboard is still being prepared.
+Notifications and the Control Plane API print the whole dashboard only.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
@@ -522,6 +890,7 @@ Plane API print the whole dashboard only.
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
 [ref-tabs-url]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
@@ -541,3 +910,12 @@ Plane API print the whole dashboard only.
 [ref-control-plane-api]: /reference/control-plane-api#apiv1deploymentsdeployment_iddashboard-exports
 [ref-parent]: /docs/explore-analyze/dashboards/widgets/controls#parent
 [ref-schedule-controls]: /docs/explore-analyze/dashboard-deliveries#control-values
+[ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
+[ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
+[ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-duplicating-workbooks]: /docs/explore-analyze/workbooks#duplicating-workbooks
+[ref-comments]: /docs/explore-analyze/dashboards/comments
+[ref-alerts]: /docs/explore-analyze/alerts
+[ref-trash]: /docs/organize-content/trash
+[ref-certification]: /docs/organize-content/certification

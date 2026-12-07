@@ -20,9 +20,10 @@ To create a folder:
 You can also create folders inside existing folders to build a nested
 hierarchy. Open the parent folder first, then follow the same steps.
 
-{/* Screenshot: Workspace page with the "Create folder" button visible in the
-toolbar and the folder name dialog open, showing the name input field and
-Create button. */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-light.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
+</Frame>
 
 <Info>
 
@@ -48,6 +49,53 @@ Workspace (root)
 Each level provides further categorization while keeping content accessible
 through the folder tree.
 
+A folder's page shows its path in the title row, for example **Workspace /
+Marketing / Campaigns**. Click **Workspace** or any folder in the path to open
+it. When three or more folders sit between **Workspace** and the open folder,
+all of them except the open folder's parent fold into a **…** menu. Click **…**
+to list them from the top down, then click one to open it. A long folder name
+is shortened in the path; hover over it to see the full name.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-menu-light.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance in the title row and the … menu open, listing Marketing and Campaigns" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-menu-dark.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance in the title row and the … menu open, listing Marketing and Campaigns" />
+</Frame>
+
+## Opening an item's folder {#opening-an-items-folder}
+
+A workbook's header and the header of its published dashboard show the folder
+path before the title, for example **Workspace / Marketing / Campaigns / Weekly
+signups**. Click **Workspace** or any folder in the path to open it on the
+**Workspace** page. A workbook at the root of your workspace shows **Workspace**
+and its title.
+
+{/* TODO: video — opening a dashboard's folder from its header (GTM-352) */}
+
+When the workbook sits more than two folders deep, every folder above its parent
+folds into a **…** menu, as on a folder's page. Click **…** to list them from the
+top down, then click one to open it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-light.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-dark.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
+</Frame>
+
+When the header is too narrow for the whole path, the path folds further from
+the left, **Workspace** first: **… / Quarterly reviews / Q3 order review**, then
+**… / Q3 order review**. The **…** menu lists the folders that the path hides.
+The path folds before the title is shortened.
+
+You can open a workbook or a dashboard without access to every folder above it,
+for example when you own it or it's shared with you directly. The path shows a
+folder you can't access as an unnamed **…** that isn't a link. Hover over it to
+see **Folders you can't access**. Several such folders in a row show as one
+**…**, and the **…** menu lists only the folders you can open.
+
+When a workbook moves to another folder, its header shows the new path the next
+time you open it. The path doesn't show on [embedded
+dashboards](/embedding/iframe/dashboards), for workbooks in the
+[Trash][ref-trash], or in [presentation mode][ref-presentation].
+
 ## What can go in a folder
 
 Folders can contain the following content types:
@@ -61,9 +109,10 @@ Folders can contain the following content types:
 Content that is not placed in a folder appears at the root level of your
 workspace.
 
-{/* Screenshot: Workspace page showing a folder containing a mix of content
-types — at least one workbook, one dashboard, and one exploration visible
-in the list. */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-v3-light.png" alt="Sales folder on the Workspace page with two folders, an exploration, a workbook and a dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-contents-v3-dark.png" alt="Sales folder on the Workspace page with two folders, an exploration, a workbook and a dashboard" />
+</Frame>
 
 ## Searching your workspace
 
@@ -71,7 +120,11 @@ Use the search box in the Workspace page toolbar to quickly find a workbook,
 dashboard, or exploration by name, no matter how deeply it's nested. Results
 are grouped by content type and show each item's folder location, so you can
 jump straight to it without browsing the folder tree. Selecting a result
-navigates you directly to that item.
+navigates you directly to that item. [Certified][ref-certification] workbooks
+come first in the results.
+
+A folder you can't access shows as **…** in a result's location, for example
+**Finance / … / Board pack**.
 
 <iframe
   width="100%"
@@ -90,9 +143,10 @@ item's action menu and select **Move**. Choose the target folder from the
 folder picker and confirm. You can also move items to the root level by
 selecting the workspace root as the destination.
 
-{/* Screenshot: The folder picker dialog that appears after clicking "Move" on
-a workbook, showing the folder tree with nested folders to choose from and
-a confirm button. */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-light.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-dark.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
+</Frame>
 
 ## Renaming folders
 
@@ -106,8 +160,10 @@ To rename a folder:
 As when you create a folder, the dialog shows a note if another folder you
 can see in the same location already has that name. You can still rename the folder.
 
-{/* Screenshot: A folder's action menu (three-dot / context menu) open, showing
-options including Rename, Move, Share, and Delete. */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-light.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-dark.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
+</Frame>
 
 ## Moving folders
 
@@ -133,12 +189,27 @@ To delete a folder:
 2. Select **Delete**.
 3. Confirm the deletion.
 
+The workbooks inside the folder and its subfolders, with their dashboards, move
+to the [Trash][ref-trash], where you can restore them. The confirmation says how
+many.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/delete-folder-light.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/delete-folder-dark.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
+</Frame>
+
 <Warning>
 
-Deleting a folder deletes everything inside it — subfolders, workbooks,
-dashboards, and explorations — along with it; this cannot be undone.
+The folder itself, its subfolders, and the explorations in any of them are
+deleted permanently. This can't be undone.
 
 </Warning>
+
+Selecting several items on the **Workspace** page and choosing **Delete** works
+the same way: workbooks move to the Trash, and folders and explorations are
+deleted permanently. A dashboard's row stands for its workbook, so the workbook
+moves to the Trash with it. Cube asks first only when something would be deleted
+permanently, and the confirmation says which items go where.
 
 If anything inside the folder has its own permissions and you don't have Full
 access there too, deletion is blocked entirely and nothing is deleted.
@@ -146,9 +217,10 @@ access there too, deletion is blocked entirely and nothing is deleted.
 Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
 Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
 to delete a folder is narrower in what it destroys than deleting it here: it only
-removes the folder itself — contents move to the workspace root instead of being
-deleted — and it refuses a folder that still has subfolders, rather than deleting
-the whole subtree.
+removes the folder itself — contents move to the workspace root instead of going
+to the Trash (workbooks) or being deleted permanently (explorations) — and it
+refuses a folder that still has subfolders, rather than deleting the whole
+subtree.
 
 <Warning>
 
@@ -180,3 +252,6 @@ folders — see [Share content][ref-sharing].
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-trash]: /docs/organize-content/trash
+[ref-presentation]: /docs/explore-analyze/dashboards#presentation
+[ref-certification]: /docs/organize-content/certification

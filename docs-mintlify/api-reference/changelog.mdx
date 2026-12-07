@@ -7,6 +7,53 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-05" description="v0.34.0" tags={["Added"]}>
+  ### Added
+
+  - `hidden` on `WorkspaceFolderPathEntry` (the entries of `folderPath` on `Folder`, `Workbook` and `Report`): `true` when the entry stands in for one or more folders in a row that the caller can't see. Its `name` is then `…`, and its `id` is the deepest of those folders, which the caller can't open. Read a missing value as `false`.
+</Update>
+
+<Update label="2026-12-04" description="v0.33.0" tags={["Added","Changed","Deprecated"]}>
+  ### Added
+
+  - Workbook SQL parameters on the public API: `GET` and `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters`, `PATCH` and `DELETE …/parameters/{parameterId}`. A report's SQL reads a parameter as `:name`, and a dashboard filter control sets it. Listing needs read access to the workbook and returns `items` + `pageInfo`; the writes need edit access, and a create answers `400` when the name is already taken (case-insensitive). Renaming or deleting a parameter leaves the reports and controls that use it as they are. New schemas: `WorkbookParameter`, `WorkbookParametersListResponse`, `CreateWorkbookParameterInput`, `UpdateWorkbookParameterInput`.
+  - `trash` on `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}` (`WorkbooksPublicController.deleteWorkbook`, a query parameter) and on `BulkDeleteWorkspaceObjectsInput`: `true` moves workbooks to the Trash, where they can be restored, instead of deleting them permanently. Without it, both delete permanently, as before. Embedded sessions always delete permanently.
+  - `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard` unpublishes a workbook's dashboard, with its scheduled refreshes and alerts; the workbook and its draft stay. It answers `204`, `403` without Full access to the workbook, and `404` when the workbook has no published dashboard. A Creator Mode embed session can call it.
+  - `trashedAt` and `trashedById` on `Workbook`, and `trashedAt`, `trashedById` and `trashedByName` on `Dashboard`: when the item was moved to the Trash, and by whom. `null` when it is not in the Trash.
+
+  ### Changed
+
+  - Workbook, dashboard, report and workspace listings omit workbooks and dashboards in the Trash, and the reports of workbooks in the Trash.
+
+  ### Deprecated
+
+  - `UpdateDashboardInput.status`: publishing sets a dashboard's status. `updateDashboard` still applies a change to it in this release; a later release rejects the change with an error.
+</Update>
+
+<Update label="2026-12-03" description="v0.32.0" tags={["Added"]}>
+  ### Added
+
+  - `workbookId` on `StartDashboardExportInput` (`POST /api/v1/deployments/{deploymentId}/dashboard-exports`) exports a workbook's draft dashboard, unpublished changes included, rendered as the caller. Send it instead of `dashboardId` and `dashboardPublicId`; combining it with either, or with `renderAs`, answers `400`. Access is checked on that workbook, and a draft export that could not start for now answers `503`; submit it again.
+</Update>
+
+<Update label="2026-12-02" description="v0.31.0" tags={["Added"]}>
+  ### Added
+
+  - `DashboardFilterInput.rankMeasure` (and its echo on `DashboardFilter`): for a `top_n` / `bottom_n` filter in a dashboard export, a scheduled refresh or a notification, the measure to rank by, as a bare name on the member's own view (`"revenue"`). It applies only when the control offers that measure to viewers; omitted, the control ranks by its own measure as before.
+  - `expectedHash` on `WorkbookDashboardInput` (`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that `GET …/dashboard/file` returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
+</Update>
+
+<Update label="2026-12-01" description="v0.30.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `cubeVersion` on `BuildStatusResponse` (`GET /api/v1/deployments/{deploymentId}/build-status`): the Cube version the branch runs, in the form of the deployment's `cubeImageVersion` (`v1.7.33`). The deploy branch reports the version the deployment runs, and a dev-mode branch reports its dev-mode worker's own version, so CI can tell when a branch runs a different Cube version than production. `null` when the version is unknown, for example while a dev-mode branch has no running worker.
+  - `dashboard` on `ChatHistoryThread` (`GET /api/v1/deployments/{deploymentId}/chat-history/threads`): the published or embedded dashboard a thread was started on, with its `publicId` and current `title`; `null` for other threads and for threads started before it was recorded. The new `dashboardPublicId` query parameter lists only the threads started on the given dashboards; repeat it for up to 100. New schema: `ChatHistoryDashboard`.
+
+  ### Changed
+
+  - `Report.userId` and `Report.user` can be `null`, for a report whose author was deleted. Read `null` as "no owner".
+</Update>
+
 <Update label="2026-11-22" description="v0.29.0" tags={["Added"]}>
   ### Added
 

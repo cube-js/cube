@@ -230,8 +230,8 @@ impl KafkaPostProcessPlanner {
         let statement = self.rewrite_statement(statement);
 
         match &statement {
-            Statement::Query(box Query {
-                body: box SetExpr::Select(_),
+            Statement::Query(Query {
+                body: SetExpr::Select(_),
                 ..
             }) => {
                 let provider = TopicTableProvider::new(self.topic.clone(), &self.source_columns);
@@ -249,8 +249,8 @@ impl KafkaPostProcessPlanner {
 
     fn rewrite_statement(&self, statement: Statement) -> Statement {
         match statement {
-            Statement::Query(box Query {
-                body: box SetExpr::Select(mut s),
+            Statement::Query(Query {
+                body: SetExpr::Select(mut s),
                 with,
                 order_by,
                 limit,

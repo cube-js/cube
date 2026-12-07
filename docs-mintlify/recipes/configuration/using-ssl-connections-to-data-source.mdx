@@ -56,14 +56,17 @@ When setting up a new deployment, select the SSL checkbox when entering database
 credentials:
 
 <Frame>
-  <img src="https://ucarecdn.com/a3edc952-41e2-4320-8c32-4524c85af5a6/" alt="Cube Cloud Database Connection Screen for Postgres" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/postgres-ssl-connection-light.png" alt="PostgreSQL connection form in the deployment wizard with the SSL checkbox selected" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/postgres-ssl-connection-dark.png" alt="PostgreSQL connection form in the deployment wizard with the SSL checkbox selected" />
 </Frame>
 
 To use custom SSL certificates between Cube Cloud and your database server, go
-to the **Configuration** tab in the **Settings** screen:
+to **Settings → Environment variables** and add them in the **Data source
+configuration** section:
 
 <Frame>
-  <img src="https://ucarecdn.com/1fd4354c-deec-4fc1-bfdb-e05636021efd/" alt="Cube Cloud Database Connection Screen" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-light.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-dark.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
 </Frame>
 
 Add the following environment variables:

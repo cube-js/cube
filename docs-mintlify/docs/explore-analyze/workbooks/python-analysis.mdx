@@ -30,7 +30,8 @@ Use it for work SQL can't express — forecasting, regression, cohort analysis,
 statistical tests, clustering, and anomaly detection.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast.png" alt="A workbook report with the Python code panel open, showing a Prophet forecast script above a chart plotting actual monthly orders alongside the forecast and its confidence interval" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-light.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-dark.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
 </Frame>
 
 ## Adding Python to a workbook report or exploration
@@ -41,6 +42,11 @@ Ask for the analysis in natural language — "forecast next quarter's revenue",
 "find anomalies in signups" — and the agent runs Python for you, rendering the
 result inline in the [chat thread](/docs/explore-analyze/analytics-chat). This
 result is ephemeral by default.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/chat-python-analysis-light.png" alt="Analytics Chat thread with a request to forecast monthly orders, and the Ran Python analysis (not saved to the report) result with the Results, Chart, Python and SQL tabs and a chart of actual and forecast orders" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/chat-python-analysis-dark.png" alt="Analytics Chat thread with a request to forecast monthly orders, and the Ran Python analysis (not saved to the report) result with the Results, Chart, Python and SQL tabs and a chart of actual and forecast orders" />
+</Frame>
 
 Ask to **save it** — to a workbook, or as a standalone
 [exploration](/docs/explore-analyze/explore#saving-explorations) — and Cube persists
@@ -65,6 +71,19 @@ Click **Python** in the toolbar to open the Python panel, then **Add script** to
 attach one. Cube seeds a starter script and opens it on the **Script** tab.
 Opening the panel does not attach anything by itself — only **Add script** does.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/add-script-light.png"
+    alt="Python panel open above the report's results, with the Add script button and the Reset and Remove buttons disabled"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/add-script-dark.png"
+    alt="Python panel open above the report's results, with the Add script button and the Reset and Remove buttons disabled"
+  />
+</Frame>
+
 **Remove**, in the panel header, detaches the script, after which the analysis is
 SQL-backed again.
 
@@ -86,8 +105,6 @@ The script runs in a sandbox against a fixed contract:
 
 A top-level dict or object is rejected — flatten any nested structure into one
 array of uniform rows.
-
-{/* TODO: screenshot — the Python panel's Add script button */}
 
 ## Python environment
 
@@ -129,8 +146,8 @@ restores the starter template.
   after the last run. Run to refresh the saved result."*
 - **Run** executes the stored script in the sandbox and persists the refreshed
   result.
-- On a workbook report, the input SQL can use the workbook's SQL parameters
-  (`:name` placeholders). **Run** fills each one with the value set on the report,
+- On a workbook report, the input SQL can use the workbook's [SQL
+  parameters](/docs/explore-analyze/workbooks/sql-parameters) (`:name` placeholders). **Run** fills each one with the value set on the report,
   or with the parameter's default if the report doesn't set one, and passes the
   filled SQL to the sandbox. Changing the value of a parameter that the input SQL
   uses counts as a change to the input SQL, so it marks the result **Outdated**.
@@ -150,7 +167,18 @@ restores the starter template.
 exploration, reloading the page, or viewing a dashboard never re-runs anything on
 its own.
 
-{/* TODO: screenshot — the code panel showing the Outdated tag */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/outdated-tag-light.png"
+    alt="Python panel with an edited script and the Outdated tag in the toolbar, its tooltip saying the code changed after the last run"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/outdated-tag-dark.png"
+    alt="Python panel with an edited script and the Outdated tag in the toolbar, its tooltip saying the code changed after the last run"
+  />
+</Frame>
 
 ## On dashboards
 

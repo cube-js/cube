@@ -9,7 +9,18 @@ an editor requests a review, reviewers look at a frozen copy of the changes, and
 the dashboard is published only after a reviewer approves them. What goes live
 is exactly the copy the reviewers approved.
 
-{/* TODO: screenshot — a review page with the review panel open on the Activity tab, status "Approved" */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-approved-light.png"
+    alt="Review page with the Approved status and the review panel open on the Activity tab: the request, comments, and an approval"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-approved-dark.png"
+    alt="Review page with the Approved status and the review panel open on the Activity tab: the request, comments, and an approval"
+  />
+</Frame>
 
 ## Requiring review
 
@@ -25,6 +36,11 @@ It can be set up before the dashboard is first published, too.
 
 Once review is required, the builder's **Publish** button reads **Request
 review**. Turn the setting off in the same dialog to publish directly again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-settings-light.png" alt="Review settings dialog with Require review before publishing turned on and the Default reviewers field empty" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-settings-dark.png" alt="Review settings dialog with Require review before publishing turned on and the Default reviewers field empty" />
+</Frame>
 
 With default reviewers, every review request goes to them, and the person
 requesting a review can't change the list. A requester who is one of the
@@ -53,6 +69,11 @@ You need **Can edit** or **Full access** on the workbook to request a review.
    the field while it writes. Edit or clear the message as you like — typing
    stops the writing.
 5. Click **Send request**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/request-review-light.png" alt="Request review dialog with the Reviewers field, a message describing the added chart, and the Send request button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/request-review-dark.png" alt="Request review dialog with the Reviewers field, a message describing the added chart, and the Send request button" />
+</Frame>
 
 The request freezes the draft as **revision 1** of the review: its widgets and
 layout, the dashboard's title and description, and the current version of every
@@ -122,10 +143,13 @@ header to show or hide it. It opens on the first of its two tabs:
   entry's revision: **Revision 2** for this review, **Earlier review ·
   revision 1** for an earlier one. An approval or change request also carries
   an **Approved** or **Changes requested** tag.
-- **Changes** lists the widgets the revision adds, updates and removes, and
-  whether the layout moved, compared with the version that is published now. A
-  chart whose report was edited counts as updated. On a dashboard that was
-  never published, every widget is listed as added.
+- **Changes** lists the widgets the revision adds, updates and removes, whether
+  the layout moved, and each dashboard setting it changes with its new value,
+  compared with the version that is published now. Settings are worded as in
+  the [revision history][ref-revision-history], such as
+  `Cross-filtering turned on`. A chart whose report was edited counts as
+  updated. On a dashboard that was never published, every widget is listed as
+  added.
 
 ## Commenting, approving and requesting changes
 
@@ -176,6 +200,12 @@ after the request stay in the draft. The dashboard keeps the workbook's
 current title and description, so renaming the workbook during a review is not
 undone. The review becomes **Published**.
 
+If the dashboard is [certified][ref-certification], publishing a review that
+changes more than the layout, the title or the description removes the
+certification, unless an admin publishes it or approved the latest revision.
+Cube asks **Publish and remove certification?** first. With an admin behind the
+publish, the certification stays, renewed in that admin's name.
+
 ## Cancelling a review
 
 The person who requested a review, or anyone with **Full access** to the
@@ -203,6 +233,10 @@ doesn't get one. Notifications are sent when:
 Each one arrives by email and in the in-app [inbox][ref-inbox], and links to the
 review page. The notification for a published review links to the published
 dashboard. People who can no longer view the dashboard don't get notifications.
+
+To stop the emails, turn off the **Dashboard reviews** switch in
+[Preferences][ref-preferences-notifications], or use the unsubscribe link at the
+bottom of a review email. The notifications still arrive in your inbox.
 
 ## Version history
 
@@ -234,3 +268,5 @@ dashboards][ref-embedding].
 [ref-promotion]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-inbox]: /docs/inbox
+[ref-preferences-notifications]: /docs/preferences#notifications
+[ref-certification]: /docs/organize-content/certification

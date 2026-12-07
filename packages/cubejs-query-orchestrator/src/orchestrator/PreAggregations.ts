@@ -226,7 +226,12 @@ export type LambdaQuery = {
 };
 
 export type PreAggregationDescription = {
+  /** Schema of `tableName`: Cube Store's for an external pre-aggregation */
   preAggregationsSchema: string;
+  /** Schema of the tables built in the data source; unset means `preAggregationsSchema` */
+  sourcePreAggregationsSchema?: string;
+  /** Set when Cube Store's tables use a schema of their own */
+  cubeStorePreAggregationsSchema?: string;
   type: PreAggregationType;
   preAggregationId: string;
   priority: number;

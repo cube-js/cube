@@ -9,6 +9,24 @@ use std::collections::HashMap;
 lazy_static! {
     static ref PARAMS_MATCH_RE: Regex = Regex::new(r"\$_(\d+)_\$").unwrap();
 }
+
+/// Placeholders are plain text, so a `$` in a caller-named identifier could
+/// complete one. cubesql resolves annotated SQL last and swaps the stand-in back
+/// itself: its `SqlQuery::PLACEHOLDER_DOLLAR` must stay equal to this one.
+///
+/// Three Private Use Area code points: Unicode assigns them no character, so
+/// they show as empty boxes or as whatever icons the font puts there. They never
+/// reach the database, only annotated SQL on its way to cubesql carries them.
+pub const PLACEHOLDER_DOLLAR: &str = "\u{E000}\u{E001}\u{E002}";
+
+pub fn protect_identifier(identifier: String) -> String {
+    if identifier.contains('$') {
+        identifier.replace('$', PLACEHOLDER_DOLLAR)
+    } else {
+        identifier
+    }
+}
+
 pub struct ParamsAllocator {
     params: Vec<FilterValue>,
     export_annotated_sql: bool,
@@ -67,35 +85,56 @@ impl ParamsAllocator {
             }
         };
 
-        let result_sql = if should_reuse_params {
-            PARAMS_MATCH_RE
-                .replace_all(&sql, |caps: &Captures| {
-                    let ind: usize = caps[1].to_string().parse().unwrap();
-                    let new_index = if let Some(index) = param_index_map.get(&ind) {
-                        *index
-                    } else {
-                        let index = params_in_sql_order.len();
-                        params_in_sql_order.push(params[ind].clone());
-                        param_index_map.insert(ind, index);
-                        index
-                    };
-                    placeholder(new_index, &mut error)
-                })
-                .to_string()
-        } else {
-            PARAMS_MATCH_RE
-                .replace_all(&sql, |caps: &Captures| {
-                    let ind: usize = caps[1].to_string().parse().unwrap();
-                    let index = params_in_sql_order.len();
-                    params_in_sql_order.push(params[ind].clone());
-                    placeholder(index, &mut error)
-                })
-                .to_string()
+        // cubesql scans annotated SQL for `$N$` again
+        let push_text = |result: &mut String, text: &str| {
+            if self.export_annotated_sql {
+                if text.contains('$') {
+                    result.push_str(&text.replace('$', PLACEHOLDER_DOLLAR));
+                    return;
+                }
+            } else if text.contains(PLACEHOLDER_DOLLAR) {
+                result.push_str(&text.replace(PLACEHOLDER_DOLLAR, "$"));
+                return;
+            }
+            result.push_str(text);
         };
+
+        let mut result_sql = String::with_capacity(sql.len());
+        let mut text_start = 0;
+        for caps in PARAMS_MATCH_RE.captures_iter(&sql) {
+            let marker = caps.get(0).unwrap();
+            // Not allocated by the planner: text from the data model
+            let Some((ind, param)) = Self::param_by_marker(&caps, &params) else {
+                continue;
+            };
+            push_text(&mut result_sql, &sql[text_start..marker.start()]);
+            text_start = marker.end();
+
+            let new_index = match param_index_map.get(&ind) {
+                Some(index) if should_reuse_params => *index,
+                _ => {
+                    let index = params_in_sql_order.len();
+                    params_in_sql_order.push(param.clone());
+                    param_index_map.insert(ind, index);
+                    index
+                }
+            };
+            result_sql.push_str(&placeholder(new_index, &mut error));
+        }
+        push_text(&mut result_sql, &sql[text_start..]);
+
         if let Some(error) = error {
             return Err(error);
         }
         Ok((result_sql, params_in_sql_order))
+    }
+
+    fn param_by_marker<'a>(
+        caps: &Captures,
+        params: &'a [FilterValue],
+    ) -> Option<(usize, &'a FilterValue)> {
+        let ind = caps[1].parse::<usize>().ok()?;
+        params.get(ind).map(|param| (ind, param))
     }
 
     fn add_native_allocated_params(
@@ -118,9 +157,12 @@ impl ParamsAllocator {
             let mut native_index_map: HashMap<usize, usize> = HashMap::new();
             let sql = NATIVE_PARAMS_MATCH_RE
                 .replace_all(sql, |caps: &Captures| {
-                    let ind: usize = caps[1].to_string().parse().unwrap();
+                    let Some((ind, param)) = Self::param_by_marker(caps, native_allocated_params)
+                    else {
+                        return caps[0].to_string();
+                    };
                     let internal_ind = *native_index_map.entry(ind).or_insert_with(|| {
-                        result_params.push(native_allocated_params[ind].clone());
+                        result_params.push(param.clone());
                         result_params.len() - 1
                     });
                     self.make_placeholder(internal_ind)
@@ -294,5 +336,76 @@ mod tests {
                 FilterValue::Str("other".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn protected_identifier_gets_its_dollars_back_in_final_sql() {
+        let allocator = allocator_with_two_params(false);
+
+        for identifier in ["cap$_0_$", "$0$", "$", "a\u{E000}1b"] {
+            let sql = format!(
+                "SELECT $_1_$ \"{}\"",
+                protect_identifier(identifier.to_string())
+            );
+            assert!(!sql["SELECT $_1_$".len()..].contains('$'), "sql: {}", sql);
+
+            let (sql, params) = allocator
+                .build_sql_and_params(&sql, vec![], false, &positional_templates())
+                .unwrap();
+
+            assert_eq!(sql, format!("SELECT ? \"{}\"", identifier));
+            assert_eq!(params, vec![FilterValue::Str("beta".to_string())]);
+        }
+    }
+
+    #[test]
+    fn annotated_sql_keeps_every_other_dollar_protected() {
+        let allocator = allocator_with_two_params(true);
+        let d = PLACEHOLDER_DOLLAR;
+
+        let sql = format!(
+            "SELECT $_1_$ \"{}\", '$0$ off' FROM t WHERE a = $_0_$",
+            protect_identifier("$0$".to_string())
+        );
+
+        let (sql, params) = allocator
+            .build_sql_and_params(&sql, vec![], true, &positional_templates())
+            .unwrap();
+
+        assert_eq!(
+            sql,
+            format!("SELECT $0$ \"{d}0{d}\", '{d}0{d} off' FROM t WHERE a = $1$")
+        );
+        assert_eq!(
+            params,
+            vec![
+                FilterValue::Str("beta".to_string()),
+                FilterValue::Str("alpha".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn marker_of_a_param_never_allocated_is_left_as_text() {
+        let allocator = allocator_with_two_params(false);
+
+        // The same literal must render the same whether or not the query
+        // happens to carry params allocated on the JS side.
+        for native in [vec![], vec![FilterValue::Str("native".to_string())]] {
+            let (sql, params) = allocator
+                .build_sql_and_params(
+                    "SELECT '$5$ each', '$_7_$', '$_99999999999999999999999_$', $_1_$",
+                    native,
+                    true,
+                    &positional_templates(),
+                )
+                .unwrap();
+
+            assert_eq!(
+                sql,
+                "SELECT '$5$ each', '$_7_$', '$_99999999999999999999999_$', ?"
+            );
+            assert_eq!(params, vec![FilterValue::Str("beta".to_string())]);
+        }
     }
 }

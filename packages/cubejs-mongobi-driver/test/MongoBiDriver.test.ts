@@ -10,7 +10,7 @@ describe('MongoBiDriver', () => {
 
   beforeAll(async () => {
     const MONGO_TAG = process.env.TEST_MONGO_TAG || '6.0';
-    const MONGOBI_VERSION = process.env.TEST_MONGOBI_VERSION || 'mongodb-bi-linux-x86_64-ubuntu2004-v2.14.8';
+    const MONGOBI_VERSION = process.env.TEST_MONGOBI_VERSION || '2.14.32';
 
     environment = await new DockerComposeEnvironment('./test', 'docker-compose.yml')
       .withEnvironment({ MONGO_TAG, MONGOBI_VERSION })

@@ -12,6 +12,7 @@ use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
 use chrono::{ParseResult, TimeZone, Utc};
+use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -1925,7 +1926,7 @@ fn parse_float(cell: &Expr) -> Result<f64, CubeError> {
         }
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
-            expr: box Expr::Value(Value::Number(v, _)),
+            expr: Expr::Value(Value::Number(v, _)),
         } => Ok(-v.parse::<f64>()?),
         _ => Err(CubeError::user(format!(
             "Can't parse float from, {:?}",
@@ -5469,6 +5470,65 @@ LIMIT 10000"#,
                         last_active_partition.get_id(),
                         last_active_partition.get_row().suffix().as_ref().unwrap()
                     )]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    /// `cubestore-sql-tests` run with the production default (flag off); this covers the flag on.
+    #[tokio::test]
+    async fn merged_in_memory_chunks_dedup() -> Result<(), CubeError> {
+        Config::test("merged_in_memory_chunks_dedup")
+            .update_config(|mut c| {
+                c.merge_in_memory_chunks_enabled = true;
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA s")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query("CREATE TABLE s.Events (k int, ts int, val text) unique key (k)")
+                    .await?
+                    .collect()
+                    .await?;
+                // Each insert is a separate in-memory chunk of the same partition; newer
+                // versions land in later chunks, some with a smaller `ts` than the one replaced.
+                for insert in [
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 100, 'a1', 1), (2, 200, 'b1', 2), (3, 300, 'c1', 3)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (2, 50, 'b2', 4), (4, 400, 'd1', 5)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 500, 'a2', 6), (3, 10, 'c2', 7), (5, 250, 'e1', 8)",
+                ] {
+                    service.exec_query(insert).await?.collect().await?;
+                }
+
+                let r = service
+                    .exec_query("SELECT count(*), sum(ts) FROM s.Events")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![Row::new(vec![TableValue::Int(5), TableValue::Int(1210)])]
+                );
+
+                // Stale versions (3, 300, 'c1') and (2, 200, 'b1') would win this top-k.
+                let r = service
+                    .exec_query("SELECT k, val FROM s.Events WHERE ts > 40 ORDER BY ts DESC LIMIT 3")
+                    .await?
+                    .collect()
+                    .await?;
+                let row = |k: i64, v: &str| {
+                    Row::new(vec![TableValue::Int(k), TableValue::String(v.to_string())])
+                };
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![row(1, "a2"), row(4, "d1"), row(5, "e1")]
                 );
                 Ok::<(), CubeError>(())
             })

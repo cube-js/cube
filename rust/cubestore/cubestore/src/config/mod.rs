@@ -57,6 +57,7 @@ use futures::future::join_all;
 use log::Level;
 use log::{debug, error};
 use mockall::automock;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use simple_logger::SimpleLogger;
 use std::fmt::Display;
@@ -72,6 +73,14 @@ use tokio::time::{timeout_at, Duration, Instant};
 
 const LOST_IN_MEMORY_CHUNKS_CLEANUP_ATTEMPTS: usize = 40;
 const LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY: Duration = Duration::from_secs(15);
+// Also refreshes the held in-memory chunk gauge, so a restarted process overwrites the value its
+// previous incarnation left in the metrics exporter.
+const IN_MEMORY_CHUNK_STATES_INTERVAL: Duration = Duration::from_secs(60);
+
+// Spreads the workers' lookups on the main node instead of keeping them aligned from boot.
+fn jittered(interval: Duration) -> Duration {
+    interval.mul_f64(rand::thread_rng().gen_range(0.8..1.2))
+}
 
 #[derive(Clone)]
 pub struct CubeServices {
@@ -222,6 +231,29 @@ impl CubeServices {
                     tokio::select! {
                         _ = stop_token.cancelled() => return,
                         _ = tokio::time::sleep(LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY) => {}
+                    }
+                }
+            });
+        }
+
+        if self
+            .injector
+            .has_service_typed::<dyn ChunkDataStore>()
+            .await
+        {
+            let chunk_store = self
+                .injector
+                .get_service_typed::<dyn ChunkDataStore>()
+                .await;
+            let stop_token = self.cluster.stop_token();
+            cube_ext::spawn(async move {
+                loop {
+                    if let Err(e) = chunk_store.report_memory_chunk_states().await {
+                        log::error!("Error reporting in-memory chunk states: {}", e);
+                    }
+                    tokio::select! {
+                        _ = stop_token.cancelled() => return,
+                        _ = tokio::time::sleep(jittered(IN_MEMORY_CHUNK_STATES_INTERVAL)) => {}
                     }
                 }
             });
@@ -581,6 +613,9 @@ pub trait ConfigObj: DIService {
 
     fn cachestore_queue_results_expire(&self) -> u64;
 
+    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, 0 is no limit
+    fn cachestore_queue_max_size(&self) -> u64;
+
     fn cachestore_metrics_interval(&self) -> u64;
 
     fn download_concurrency(&self) -> u64;
@@ -625,6 +660,10 @@ pub trait ConfigObj: DIService {
     /// before they cross IPC to the select subprocess (which re-applies the same predicate).
     /// Off by default; when disabled, chunks are sent whole and filtered only in the subprocess.
     fn prefilter_in_memory_chunks_enabled(&self) -> bool;
+
+    /// When enabled, a scan reads each partition's in-memory chunks through one plan node that
+    /// merges them at execution, instead of one merge input per chunk. Off by default.
+    fn merge_in_memory_chunks_enabled(&self) -> bool;
 
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)
     /// are downloaded concurrently before building the merge inputs, instead of one at a time.
@@ -714,6 +753,9 @@ pub trait ConfigObj: DIService {
     fn drop_ws_processing_messages_after_secs(&self) -> u64;
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
+
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
+    fn ws_complete_messages_max_size(&self) -> usize;
 
     fn skip_kafka_parsing_errors(&self) -> bool;
 
@@ -823,6 +865,7 @@ pub struct ConfigObjImpl {
     pub cachestore_cache_compaction_trigger_size: u64,
     pub cachestore_cache_threshold_to_force_eviction: u8,
     pub cachestore_queue_results_expire: u64,
+    pub cachestore_queue_max_size: u64,
     pub cachestore_metrics_interval: u64,
     pub cachestore_cache_max_keys: u32,
     pub cachestore_cache_policy: CacheEvictionPolicy,
@@ -851,6 +894,7 @@ pub struct ConfigObjImpl {
     pub push_partial_aggregate_below_merge_enabled: bool,
     pub compaction_split_by_total_file_size_enabled: bool,
     pub prefilter_in_memory_chunks_enabled: bool,
+    pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
@@ -877,6 +921,7 @@ pub struct ConfigObjImpl {
     pub max_ws_connections_per_user: usize,
     pub drop_ws_processing_messages_after_secs: u64,
     pub drop_ws_complete_messages_after_secs: u64,
+    pub ws_complete_messages_max_size: usize,
     pub skip_kafka_parsing_errors: bool,
     pub snapshots_deletion_batch_size: u64,
     pub minimum_metastore_snapshots_count: u64,
@@ -1171,6 +1216,10 @@ impl ConfigObj for ConfigObjImpl {
         self.cachestore_queue_results_expire
     }
 
+    fn cachestore_queue_max_size(&self) -> u64 {
+        self.cachestore_queue_max_size
+    }
+
     fn cachestore_metrics_interval(&self) -> u64 {
         self.cachestore_metrics_interval
     }
@@ -1217,6 +1266,9 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn prefilter_in_memory_chunks_enabled(&self) -> bool {
         self.prefilter_in_memory_chunks_enabled
+    }
+    fn merge_in_memory_chunks_enabled(&self) -> bool {
+        self.merge_in_memory_chunks_enabled
     }
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
@@ -1311,6 +1363,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64 {
         self.drop_ws_complete_messages_after_secs
+    }
+
+    fn ws_complete_messages_max_size(&self) -> usize {
+        self.ws_complete_messages_max_size
     }
 
     fn skip_kafka_parsing_errors(&self) -> bool {
@@ -2097,6 +2153,7 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
+                cachestore_queue_max_size: env_parse("CUBESTORE_QUEUE_MAX_SIZE", 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
@@ -2164,13 +2221,13 @@ impl Config {
                     .ok()
                     .unwrap_or("localhost".to_string()),
                 upload_to_remote: !env::var("CUBESTORE_NO_UPLOAD").ok().is_some(),
-                location_allow_local_fs: env_flag("CUBESTORE_LOCATION_ALLOW_LOCAL_FS", false),
+                location_allow_local_fs: env_bool("CUBESTORE_LOCATION_ALLOW_LOCAL_FS", false),
                 location_allow_hosts: env_parse_list(
                     "CUBESTORE_LOCATION_ALLOW_HOSTS",
                     vec!["*".to_string()],
                     |h| LocationHostFilter::validate_entry(h).map_err(|e| e.message),
                 ),
-                location_deny_private_ips: env_flag("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
+                location_deny_private_ips: env_bool("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
                     "CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT",
@@ -2192,6 +2249,7 @@ impl Config {
                     "CUBESTORE_PREFILTER_IN_MEMORY_CHUNKS",
                     false,
                 ),
+                merge_in_memory_chunks_enabled: env_flag("CUBESTORE_MERGE_IN_MEMORY_CHUNKS", false),
                 repartition_concurrent_download: env_flag(
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
@@ -2271,6 +2329,12 @@ impl Config {
                 drop_ws_complete_messages_after_secs: env_parse(
                     "CUBESTORE_DROP_WS_COMPLETE_MESSAGES_AFTER",
                     10 * 60,
+                ),
+                ws_complete_messages_max_size: env_parse_size(
+                    "CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE",
+                    1024 << 20,
+                    None,
+                    None,
                 ),
                 skip_kafka_parsing_errors: env_parse("CUBESTORE_SKIP_KAFKA_PARSING_ERRORS", false),
                 // Presently, not useful to make more than upload_concurrency times constant
@@ -2452,6 +2516,7 @@ impl Config {
                 cachestore_cache_compaction_trigger_size: 4096 * 2 << 20,
                 cachestore_cache_threshold_to_force_eviction: 25,
                 cachestore_queue_results_expire: 90,
+                cachestore_queue_max_size: 0,
                 cachestore_metrics_interval: 15,
                 cachestore_cache_max_keys: 100_000,
                 cachestore_cache_policy: CacheEvictionPolicy::SampledLru,
@@ -2485,6 +2550,7 @@ impl Config {
                 // Production default is off; kept on in tests so prefilter_chunks_shared_scan
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,
+                merge_in_memory_chunks_enabled: false,
                 repartition_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,
@@ -2515,6 +2581,7 @@ impl Config {
                 max_ws_connections_per_user: 0,
                 drop_ws_processing_messages_after_secs: 60,
                 drop_ws_complete_messages_after_secs: 10,
+                ws_complete_messages_max_size: 1024 << 20,
                 skip_kafka_parsing_errors: false,
                 snapshots_deletion_batch_size: 80,
                 minimum_metastore_snapshots_count: 3,
@@ -3301,6 +3368,7 @@ impl Config {
                         Duration::from_secs(config.check_ws_orphaned_messages_interval_secs()),
                         Duration::from_secs(config.drop_ws_processing_messages_after_secs()),
                         Duration::from_secs(config.drop_ws_complete_messages_after_secs()),
+                        config.ws_complete_messages_max_size(),
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),

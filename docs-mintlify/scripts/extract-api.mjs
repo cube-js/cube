@@ -121,8 +121,10 @@ function writeOrCheck(file, content) {
 
 // Mintlify's route slug for a tag group / operation page — its own slugifier, so
 // the intro-table links resolve to the generated pages (see SLUGIFY_PATH above).
+// The slugifier percent-encodes a comma (`%2C`), but the routes Mintlify serves
+// drop it, so strip commas first.
 function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()));
+  return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
 }
 // Longest shared path prefix (by segment) across a tag's paths — the "Resource"
 // column value. Falls back to the single path when a tag has just one. A `/*`
@@ -220,6 +222,12 @@ const EXCLUDE_OPERATIONS = new Set([
   'GET /api/v1/deployments/{deploymentId}/automations',
   'POST /api/v1/deployments/{deploymentId}/automations',
   'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}',
+  'PATCH /api/v1/deployments/{deploymentId}/automations/{automationUuid}',
+  'DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}',
+  'PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft',
+  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause',
+  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume',
+  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over',
   'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
   'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook',
   'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook',
@@ -227,12 +235,40 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret',
   'GET /api/v1/deployments/{deploymentId}/automation-runs',
   'GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}',
+  'GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files',
+  'GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}',
+  'POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up',
+  'GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result',
   'GET /api/v1/deployments/{deploymentId}/automation-templates',
+  'POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions',
   'GET /api/v1/deployments/{deploymentId}/automation-triggers',
   'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
+  'PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check',
+  'GET /api/v1/deployments/{deploymentId}/automation-capabilities',
+  'POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop',
+  // Change requests are what automation runs propose: preview with the rest of automations.
+  'GET /api/v1/deployments/{deploymentId}/change-requests',
+  'GET /api/v1/deployments/{deploymentId}/change-requests/count',
+  'GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}',
+  'POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close',
+  'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge',
+  'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch',
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
+  // Email: flag-gated. Remove once it ships.
+  'POST /api/v1/email',
+  // Inbox: flag-gated (the tenant's useNotificationInbox). Remove once it ships.
+  'POST /api/v1/deployments/{deploymentId}/inbox',
+  // Named Databricks Metric View publication targets: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
+  'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
+  // Snowflake Semantic View push preview and access test: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}',
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,
@@ -250,6 +286,13 @@ const EXCLUDE_OPERATIONS = new Set([
 // upstream rewrapping/rewording, and the residual scan below (which matches even more
 // loosely) is the real safety net if this ever stops matching.
 const SUPER_ADMIN_ONLY_MARKER = 'Cube super admin only';
+
+// Preview APIs: cubejs-enterprise's @PreviewApi() decorator marks every operation of
+// a preview controller with this OpenAPI extension. The operations stay in the public
+// spec (clients are typed from it) but must not be published until they ship. They
+// are dropped before anything else is derived, so their paths, tags, nav groups,
+// intro rows and schemas no other operation references disappear with them.
+const PREVIEW_MARKER = 'x-cube-preview';
 
 // Explicit display names for tags whose auto-cleaned form would be unclear or
 // collide. Everything else is cleaned by cleanTag() below.
@@ -375,13 +418,31 @@ const DROPPED_PROPS = {
     'chartDownloadSettingsEnabled',
     'createChartFromBuilderEnabled',
   ],
-  Dashboard: ['useCustomTimeGranularities'],
+  // certifiedAt and certifiedByName feed an app's certified marker in exports; apps are flag-gated.
+  Dashboard: ['useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
-  DashboardConfig: ['parameters'],
-  Workbook: ['parameters'],
   UserSettingsInput: ['notificationEmail'],
+  // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
+  EmbedDashboardBySlugResponse: ['kind'],
+  // Named Databricks Metric View publication targets and promotion are preview.
+  DatabricksMetricViewIntegrationResponse: ['targetName'],
+  DatabricksMetricViewIntegrationWithBuildsResponse: ['targetName'],
+  DatabricksMetricViewPublicationPreviewInput: ['target', 'targetNamePrefix'],
+  DatabricksMetricViewSyncRunResponse: ['targetName', 'promotedFromRunId', 'runtime', 'sourceSha256', 'accessPolicyMode'],
+  // The Databricks Metric View access_policy mode is part of the preview integration.
+  DatabricksMetricViewIntegrationConfigurationResponse: ['accessPolicyMode'],
+  SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
+  DatabricksMetricViewSyncStartResponse: ['targetName'],
+  StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
 };
+// Query and path parameters of preview features, by path fragment. Remove once they ship.
+const DROPPED_PARAMS = [
+  // Named Databricks Metric View publication targets.
+  { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
+];
+// Enum values of flag-gated features (email permissions). Remove once they ship.
+const DROPPED_ENUM_VALUES = new Set(['SendEmailToSelf', 'SendEmailToWorkspaceMembers']);
 {
   const sch = src.components.schemas;
   const dropProps = (name, props) => {
@@ -394,8 +455,63 @@ const DROPPED_PROPS = {
     if (Array.isArray(def.required)) def.required = def.required.filter((r) => !props.includes(r));
   };
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
-  for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput']) {
+  for (const name of ['NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
+  }
+  for (const name of Object.keys(sch)) {
+    if (/^Databricks.*AccessPolicyMode$|^SaveDatabricks.*AccessPolicyMode$/.test(name)) delete sch[name];
+  }
+  // The preview access_policy mode is named in the integration's PUT description too.
+  const accessPolicySentence = ' Only an admin can change `accessPolicyMode` (403 otherwise).';
+  let accessPolicyStripped = 0;
+  for (const ops of Object.values(src.paths)) {
+    for (const m of METHODS) {
+      if (typeof ops[m]?.description === 'string' && ops[m].description.includes(accessPolicySentence)) {
+        ops[m].description = ops[m].description.replace(accessPolicySentence, '');
+        accessPolicyStripped++;
+      }
+    }
+  }
+  if (!accessPolicyStripped) {
+    console.error('Aborting: the accessPolicyMode sentence matched no description (reworded upstream?)');
+    process.exit(1);
+  }
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    let dropped = 0;
+    for (const [key, ops] of Object.entries(src.paths)) {
+      if (!key.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (!Array.isArray(ops[m]?.parameters)) continue;
+        const before = ops[m].parameters.length;
+        ops[m].parameters = ops[m].parameters.filter((param) => param.name !== name);
+        dropped += before - ops[m].parameters.length;
+      }
+    }
+    if (!dropped) {
+      console.error(`Aborting: DROPPED_PARAMS ${name} under ${pathIncludes} matched nothing (renamed upstream?)`);
+      process.exit(1);
+    }
+  }
+  const seenEnumValues = new Set();
+  const dropEnumValues = (node) => {
+    if (Array.isArray(node)) {
+      node.forEach(dropEnumValues);
+    } else if (node && typeof node === 'object') {
+      if (Array.isArray(node.enum)) {
+        node.enum = node.enum.filter((v) => {
+          if (!DROPPED_ENUM_VALUES.has(v)) return true;
+          seenEnumValues.add(v);
+          return false;
+        });
+      }
+      Object.values(node).forEach(dropEnumValues);
+    }
+  };
+  dropEnumValues(src);
+  const unseenEnumValues = [...DROPPED_ENUM_VALUES].filter((v) => !seenEnumValues.has(v));
+  if (unseenEnumValues.length) {
+    console.error(`Aborting: DROPPED_ENUM_VALUES ${unseenEnumValues.join(', ')} matched nothing (renamed upstream?)`);
+    process.exit(1);
   }
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
@@ -410,7 +526,12 @@ const DROPPED_PROPS = {
   const stripProse = (text) =>
     text
       .replace(/\s*`starterProject: demo` starts it on the sample e-commerce project instead, connected\s+and\s+ready\./, '')
-      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field');
+      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field')
+      .replace(/\s*Pass\s+`target`\s+to\s+create\s+or\s+update\s+another\s+named\s+publication\s+target[^.]*\./, '')
+      .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
+      .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
+      .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
+      .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);
@@ -425,6 +546,7 @@ const paths = {};
 const operationIds = new Map();
 const matchedExcludes = new Set();
 let autoExcludedCount = 0;
+let previewExcludedCount = 0;
 for (const [key, val] of Object.entries(src.paths)) {
   if (!INCLUDE_PREFIXES.some((prefix) => key.startsWith(prefix))) continue;
   let newKey = key.length > 1 ? key.replace(/\/$/, '') : key; // drop trailing slash
@@ -444,6 +566,13 @@ for (const [key, val] of Object.entries(src.paths)) {
       delete val[m];
       continue;
     }
+    // Drop preview operations — see PREVIEW_MARKER above.
+    if (val[m][PREVIEW_MARKER] === true) {
+      previewExcludedCount++;
+      delete val[m];
+      continue;
+    }
+    delete val[m][PREVIEW_MARKER];
     kept++;
     if (Array.isArray(val[m].tags)) {
       val[m].tags = val[m].tags.map(cleanTag);
@@ -671,9 +800,19 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
   const leaked = [
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
-    /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
+    /notificationEmail|NotificationEmailUserSettingsInput/,
+    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
+    /SendEmailTo|promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    for (const [p, ops] of Object.entries(paths)) {
+      if (!p.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (ops[m]?.parameters?.some((param) => param.name === name)) leaked.push(`${m.toUpperCase()} ${p}: ${name}`);
+      }
+    }
+  }
   for (const [name, props] of Object.entries(DROPPED_PROPS)) {
     for (const p of props) if (schemas[name]?.properties?.[p]) leaked.push(`${name}.${p}`);
   }
@@ -812,6 +951,9 @@ writeOrCheck(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length, '| tags:', orderedTags.length);
 if (autoExcludedCount) {
   console.log(`(${autoExcludedCount} Cube-staff-only operation(s) auto-excluded via SUPER_ADMIN_ONLY_MARKER)`);
+}
+if (previewExcludedCount) {
+  console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
 // The tag's representative page for the intro table: its first operation, unless
