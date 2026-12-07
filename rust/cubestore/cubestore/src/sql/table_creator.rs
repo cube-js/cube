@@ -229,9 +229,7 @@ impl TableCreator {
 
             // Tracked through finalization, so the scheduler holds compaction from the first
             // imported chunk; the guard releases it on every exit, timeouts included.
-            let _bulk_import = if listener.is_some()
-                && is_bulk_import_table(table.get_row(), self.config_obj.as_ref())
-            {
+            let _bulk_import = if listener.is_some() && is_bulk_import_table(table.get_row()) {
                 let index_ids = match self.db.get_table_indexes(table.get_id()).await {
                     Ok(indexes) => indexes.iter().map(|i| i.get_id()).collect(),
                     Err(e) => {
@@ -608,7 +606,7 @@ impl TableCreator {
         //     .into_iter()
         //     .collect::<Result<Vec<_>, _>>()?;
 
-        if is_bulk_import_table(table.get_row(), self.config_obj.as_ref()) {
+        if is_bulk_import_table(table.get_row()) {
             self.bulk_partitioner.partition_table(table).await?;
         }
 

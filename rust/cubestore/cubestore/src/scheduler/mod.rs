@@ -1481,8 +1481,7 @@ impl SchedulerImpl {
             return Ok(());
         }
         // Bulk imports run table by table, so a time-out hits the tables created last.
-        let order_key =
-            is_bulk_import_table(table.get_row(), self.config.as_ref()).then_some(table_id);
+        let order_key = is_bulk_import_table(table.get_row()).then_some(table_id);
 
         if !self.config.load_aware_import_placement_enabled() {
             self.schedule_import_jobs_hashed(table_id, &csv_locations, order_key)
@@ -2130,6 +2129,100 @@ mod tests {
         // cleanup_test_metastore only removes the test-<name>-* dirs; the metastore's local
         // cache also uses the config data_dir (<name>-local-store), so clean that too.
         RocksMetaStore::cleanup_test_metastore("schedule_table_import_load_aware");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn deleted_bulk_range_reslices_only_while_its_chunks_are_active() {
+        use crate::cluster::MockCluster;
+        use crate::metastore::Chunk;
+        use crate::table::{Row, TableValue};
+        let name = "deleted_bulk_range_reslices_only_while_its_chunks_are_active";
+        let config = Config::test(name);
+        let (remote_fs, rocks) = RocksMetaStore::prepare_test_metastore(name);
+        let meta_store: Arc<dyn MetaStore> = rocks;
+        let reslices = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let reslices_to_move = reslices.clone();
+        let mut cluster = MockCluster::new();
+        cluster.expect_schedule_repartition().returning(move |_| {
+            reslices_to_move.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        });
+        let (_tx, rx) = broadcast::channel(16);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config.config_obj(),
+            BulkImports::new(),
+        );
+
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+        let table_id = create_import_table(&meta_store, "bulk").await;
+        let index = meta_store.get_default_index(table_id).await.unwrap();
+        let root = meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await
+            .unwrap()
+            .remove(0);
+        let chunks = meta_store
+            .insert_chunks(
+                (0..4)
+                    .map(|_| Chunk::new(root.get_id(), 10, None, None, false))
+                    .collect(),
+            )
+            .await
+            .unwrap();
+        meta_store
+            .activate_chunks(
+                table_id,
+                chunks.iter().map(|c| (c.get_id(), Some(1))).collect(),
+                None,
+            )
+            .await
+            .unwrap();
+        meta_store
+            .split_partition_by_keys(root.get_id(), vec![Row::new(vec![TableValue::Int(5)])])
+            .await
+            .unwrap();
+        let _guard = scheduler.bulk_imports.track(table_id, vec![index.get_id()]);
+        let range_deleted = |first: usize, last: usize| {
+            MetaStoreEvent::DeleteJob(IdRow::new(
+                1,
+                Job::new(
+                    RowKey::Table(TableId::Chunks, chunks[first].get_id()),
+                    JobType::RepartitionRange(chunks[last].get_id()),
+                    "worker0".to_string(),
+                ),
+            ))
+        };
+
+        // A failed range leaves its chunks on the root, so they are sliced again.
+        scheduler.process_event(range_deleted(0, 1)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // A range that moved its chunks leaves nothing behind.
+        meta_store
+            .deactivate_chunks(vec![chunks[2].get_id(), chunks[3].get_id()])
+            .await
+            .unwrap();
+        scheduler.process_event(range_deleted(2, 3)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // One chunk still active anywhere in the range is enough to slice again.
+        meta_store
+            .deactivate_chunks(vec![chunks[0].get_id()])
+            .await
+            .unwrap();
+        scheduler.process_event(range_deleted(0, 1)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        RocksMetaStore::cleanup_test_metastore(name);
         let _ = fs::remove_dir_all(config.local_dir());
         let _ = fs::remove_dir_all(config.remote_dir());
     }

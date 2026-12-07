@@ -7427,6 +7427,8 @@ LIMIT 10000"#,
                         config.max_partition_split_threshold = 100;
                         config.partition_size_split_threshold_bytes = 1 << 30;
                         config.compaction_readiness_chunks_threshold = Some(1);
+                        // Small enough that a range sized for several merge threads uses them.
+                        config.repartition_merge_max_input_files = 4;
                         config
                     })
                     .start_test(async move |services| {
@@ -7503,22 +7505,35 @@ LIMIT 10000"#,
                                 index.get_id()
                             );
                             let mut rows = 0;
+                            // Active descendants of each compacted bulk child: exactly one, as
+                            // a compaction that split the child again would leave several.
+                            let mut compacted_into = HashMap::<u64, usize>::new();
                             for (partition, chunks) in partitions {
-                                assert!(chunks.is_empty(), "{:?} is not compacted", partition);
+                                assert!(chunks.len() <= 1, "{:?} is not compacted", partition);
                                 assert!(partition.get_row().main_table_row_count() <= 100);
-                                rows += partition.get_row().main_table_row_count();
-                                // One split below the root, plus at most one compaction.
-                                let mut depth = 0;
+                                rows += partition.get_row().main_table_row_count()
+                                    + chunks
+                                        .iter()
+                                        .map(|c| c.get_row().get_row_count())
+                                        .sum::<u64>();
+                                let mut ancestors = Vec::new();
                                 let mut parent = *partition.get_row().parent_partition_id();
                                 while let Some(id) = parent {
-                                    depth += 1;
+                                    ancestors.push(id);
                                     parent = *meta_store
                                         .get_partition(id)
                                         .await?
                                         .get_row()
                                         .parent_partition_id();
                                 }
-                                assert!(depth <= 2, "{:?} is {} splits deep", partition, depth);
+                                match ancestors.len() {
+                                    1 => {}
+                                    2 => *compacted_into.entry(ancestors[0]).or_default() += 1,
+                                    depth => panic!("{:?} is {} levels deep", partition, depth),
+                                }
+                            }
+                            for (child, descendants) in compacted_into {
+                                assert_eq!(descendants, 1, "bulk child {} was split again", child);
                             }
                             assert_eq!(rows, total_rows as u64);
                         }

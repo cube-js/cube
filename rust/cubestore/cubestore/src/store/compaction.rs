@@ -534,7 +534,7 @@ impl CompactionService for CompactionServiceImpl {
         // scheduler began holding it.
         let bulk_import_child = multi_part.is_none()
             && partition.get_row().parent_partition_id().is_some()
-            && is_bulk_import_table(table.get_row(), self.config.as_ref());
+            && is_bulk_import_table(table.get_row());
         let max_rows_per_pass = if bulk_import_child {
             u64::MAX
         } else {

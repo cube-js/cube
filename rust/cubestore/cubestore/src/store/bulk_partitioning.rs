@@ -21,11 +21,16 @@ const SHUFFLE_POLL_INTERVAL: Duration = Duration::from_secs(2);
 // Each poll reads every partition and chunk of the table, and a compaction runs for minutes.
 const COMPACTION_POLL_INTERVAL: Duration = Duration::from_secs(10);
 
-/// Whether a table is a not-yet-ready batch CSV import that is partitioned in bulk.
-///
-/// Bulk partitioning delays readiness until the table is compacted, so it applies only when
-/// CREATE TABLE waits for compaction anyway, and it shuffles with range jobs only.
-pub fn is_bulk_import_table(table: &Table, config: &dyn ConfigObj) -> bool {
+/// Whether a table is a not-yet-ready import that is partitioned in bulk. The router decides
+/// it once, when it creates the table, so every node agrees whatever its own settings.
+pub fn is_bulk_import_table(table: &Table) -> bool {
+    table.bulk_import() && !table.is_ready()
+}
+
+/// Whether a table about to be created should be partitioned in bulk. Bulk partitioning delays
+/// readiness until the table is compacted, so it applies only when CREATE TABLE waits for
+/// compaction anyway, and it shuffles with range jobs only.
+pub fn should_bulk_import(table: &Table, config: &dyn ConfigObj) -> bool {
     if !bulk_import_enabled(config) || table.is_ready() || table.in_memory_ingest() {
         return false;
     }
@@ -298,10 +303,15 @@ impl BulkPartitioner {
             .get_active_partitions_by_index_id(index.get_id())
             .await?;
         let root = match partitions.as_slice() {
-            [root] if root.get_row().parent_partition_id().is_none() => root.clone(),
+            [root]
+                if root.get_row().parent_partition_id().is_none()
+                    && root.get_row().main_table_row_count() == 0 =>
+            {
+                root.clone()
+            }
             _ => {
                 log::warn!(
-                    "Bulk partitioning skips index {} of table {}: expected a single root, found {} active partitions",
+                    "Bulk partitioning skips index {} of table {}: expected a single root without a partition file, found {} active partitions",
                     index.get_id(),
                     table.get_id(),
                     partitions.len()
@@ -428,14 +438,21 @@ impl BulkPartitioner {
         }
     }
 
-    // Compacts the children until none has chunks left. A child gets a job only while it has
-    // none in flight, so polling adds no writes while a compaction runs.
+    // Compacts every partition with more chunks than the readiness threshold, the same rule the
+    // readiness check applies. A partition gets a job only while it has none in flight, so
+    // polling adds no writes while a compaction runs.
     async fn compact_children(
         &self,
         table: &IdRow<Table>,
         index_ids: &[u64],
     ) -> Result<(), CubeError> {
         let index_ids = index_ids.to_vec();
+        let threshold = self
+            .config
+            .compaction_readiness_chunks_threshold()
+            .unwrap_or(0);
+        // A small import compacts in seconds, so polling starts often and backs off.
+        let mut poll_interval = Duration::from_secs(1);
         loop {
             let pending = self
                 .meta_store
@@ -443,7 +460,9 @@ impl BulkPartitioner {
                 .await?
                 .into_iter()
                 .flatten()
-                .filter(|(_, chunks)| chunks.iter().any(|c| !c.get_row().in_memory()))
+                .filter(|(_, chunks)| {
+                    chunks.iter().filter(|c| !c.get_row().in_memory()).count() as u64 > threshold
+                })
                 .map(|(p, _)| p)
                 .collect::<Vec<_>>();
             if pending.is_empty() {
@@ -485,7 +504,8 @@ impl BulkPartitioner {
                     self.schedule_compaction(table, partition).await?;
                 }
             }
-            tokio::time::sleep(COMPACTION_POLL_INTERVAL).await;
+            tokio::time::sleep(poll_interval).await;
+            poll_interval = (poll_interval * 2).min(COMPACTION_POLL_INTERVAL);
         }
     }
 
@@ -544,6 +564,36 @@ mod tests {
 
     fn key(v: i64) -> Row {
         Row::new(vec![TableValue::Int(v)])
+    }
+
+    #[test]
+    fn only_storage_and_corrupt_data_errors_fail_the_import() {
+        let job_with = |status: JobStatus| {
+            let job = Job::new(
+                RowKey::Table(TableId::Chunks, 1),
+                JobType::RepartitionRange(2),
+                "node".to_string(),
+            );
+            IdRow::new(1, job.update_status(status))
+        };
+        for permanent in [
+            "Exceeded available storage space: 10 GB",
+            "CorruptData: Parquet error: invalid footer",
+        ] {
+            assert!(
+                fail_on_permanent_error(&job_with(JobStatus::Error(permanent.to_string())))
+                    .is_err()
+            );
+        }
+        for retried in [
+            JobStatus::Error("connection closed before message completed".to_string()),
+            JobStatus::Timeout,
+            JobStatus::Orphaned,
+            JobStatus::Scheduled("node".to_string()),
+            JobStatus::Completed,
+        ] {
+            assert!(fail_on_permanent_error(&job_with(retried)).is_ok());
+        }
     }
 
     fn samples_of(sorted: &[i64], samples: usize) -> Vec<KeySample> {

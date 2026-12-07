@@ -2319,7 +2319,8 @@ It only applies when
 is set and [`CUBESTORE_REPARTITION_STRATEGY`](#cubestore_repartition_strategy) is
 `range`. Tables with a unique key or a stream location are not affected.
 
-Should be passed to the Cube Store router and to each Cube Store worker.
+The Cube Store router decides it for each table when the table is created, so workers
+follow the router's setting.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2331,6 +2332,8 @@ The number of sort key samples that Cube Store keeps for each chunk written duri
 an import with [bulk partitioning](#cubestore_bulk_import_partitioning). More
 samples make partitions closer in size.
 
+Should be passed to the Cube Store router and to each Cube Store worker.
+
 | Possible Values         | Default in Development | Default in Production |
 | ----------------------- | ---------------------- | --------------------- |
 | A positive whole number | `128`                  | `128`                 |
@@ -2341,6 +2344,9 @@ The number of threads that one job uses to merge chunks when it moves imported d
 into partitions with [bulk partitioning](#cubestore_bulk_import_partitioning). With
 more threads, each job takes proportionally more chunks, so Cube Store writes fewer,
 larger files.
+
+Read by the Cube Store router, which sizes the jobs; workers derive the thread count from
+the job size.
 
 | Possible Values         | Default in Development | Default in Production |
 | ----------------------- | ---------------------- | --------------------- |
@@ -2405,7 +2411,8 @@ input order, so the merge is not necessary.
 
 If `true`, Cube Store downloads all chunk files of a compaction at the same time
 before it merges them. If `false`, it downloads each file when the merge reaches it.
-The number of simultaneous downloads is limited by `CUBESTORE_MAX_ACTIVE_DOWNLOADS`.
+The number of simultaneous downloads is limited by `CUBESTORE_MAX_ACTIVE_DOWNLOADS`
+(default `8`).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2863,7 +2870,7 @@ one.
 
 If `true`, Cube Store uploads the files that a repartition merge group writes at the
 same time. If `false`, it uploads them one by one. The number of simultaneous uploads
-is limited by `CUBESTORE_MAX_ACTIVE_UPLOADS`.
+is limited by `CUBESTORE_MAX_ACTIVE_UPLOADS` (default `4`).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2972,8 +2979,8 @@ Should be passed to the Cube Store router and to each Cube Store worker.
 
 If `true`, Cube Store puts CSV file imports in a queue that any worker takes from
 when it is free. If `false`, each import is assigned to a worker when the table is
-created. All nodes must run a Cube Store version that supports the shared queue
-before it is turned on.
+created. Upgrade every Cube Store node to a version that has this variable before you
+set it to `true` on any of them.
 
 Should be passed to the Cube Store router and to each Cube Store worker.
 

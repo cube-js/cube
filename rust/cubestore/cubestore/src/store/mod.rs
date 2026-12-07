@@ -698,8 +698,12 @@ impl ChunkDataStore for ChunkStore {
         if group.is_empty() {
             return Ok(());
         }
-        let merge_threads = if is_bulk_import_table(table.get_row(), self.config.as_ref()) {
-            self.config.bulk_import_shuffle_merge_threads()
+        // The router gives a bulk shuffle range up to this many input files per merge thread, so
+        // the range itself says how many threads it was sized for.
+        let merge_threads = if is_bulk_import_table(table.get_row()) {
+            group
+                .len()
+                .div_ceil(self.config.repartition_merge_max_input_files().max(1))
         } else {
             1
         };
@@ -3265,7 +3269,7 @@ impl ChunkStore {
         // The table is the same for every index/chunk produced by this call, so load it once
         // here instead of re-fetching it per chunk over the metastore RPC downstream.
         let table = self.meta_store.get_table_by_id(table_id).await?;
-        let sample_keys = !in_memory && is_bulk_import_table(table.get_row(), self.config.as_ref());
+        let sample_keys = !in_memory && is_bulk_import_table(table.get_row());
         // When batching is enabled, fetch the active partitions of all indexes in one RPC
         // instead of one per index inside partition_rows_for_index. The result is positionally
         // aligned with `indexes` (result[i] holds index indexes[i]'s active partitions).
