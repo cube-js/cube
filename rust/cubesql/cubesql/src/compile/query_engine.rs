@@ -525,6 +525,12 @@ impl QueryEngine for SqlQueryEngine {
         ctx.register_udf(create_regexp_instr_udf());
         ctx.register_udf(create_ends_with_udf());
         ctx.register_udf(create_position_udf());
+        ctx.register_udf(create_degrees_udf());
+        ctx.register_udf(create_radians_udf());
+        ctx.register_udf(create_sign_udf());
+        ctx.register_udf(create_atan2_udf());
+        ctx.register_udf(create_cot_udf());
+        ctx.register_udf(create_width_bucket_udf());
         ctx.register_udf(create_date_to_timestamp_udf());
         ctx.register_udf(create_to_date_udf());
         ctx.register_udf(create_sha1_udf());
