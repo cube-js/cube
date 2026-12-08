@@ -3317,8 +3317,6 @@ from
       expect(res.rows).toMatchSnapshot();
     });
 
-    // The category filter keeps the grouped query off the rollups: with Tesseract, pushed-down
-    // SQL would read the internal rollup copy, which this suite doesn't build
     // BigQuery rejects TIMESTAMP ± INTERVAL with a month part; the pushed-down filter must still run
     executePg('SQL API: Timestamp plus and minus month interval with SQL push down', async (connection) => {
       const res = await connection.query(`
@@ -3332,6 +3330,8 @@ from
       expect(res.rows.map((row: any) => Number(row.cnt))).toEqual([7]);
     });
 
+    // The category filter keeps the grouped query off the rollups: with Tesseract, pushed-down
+    // SQL would read the internal rollup copy, which this suite doesn't build
     executePg('SQL API: Window function over measure (running total)', async (connection) => {
       const res = await connection.query(`
         SELECT
