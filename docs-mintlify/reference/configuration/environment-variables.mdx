@@ -2276,6 +2276,17 @@ Required when using an AWS instance role. In web identity mode, the default is a
 | ------------------------- | ---------------------- | --------------------- |
 | A valid number in minutes | `180`                  | `180`                 |
 
+## `CUBESTORE_AWS_CREDS_STARTUP_RETRY_SECS`
+
+How many seconds Cube Store keeps retrying to obtain AWS credentials at startup,
+for example while STS or the instance metadata service is briefly unavailable. If
+credentials are still unavailable after that, Cube Store fails to start. `0` makes
+a single attempt.
+
+| Possible Values           | Default in Development | Default in Production |
+| ------------------------- | ---------------------- | --------------------- |
+| A valid number in seconds | `30`                   | `30`                  |
+
 ## `CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`
 
 The path to an AWS web identity token file. When `CUBESTORE_AWS_ACCESS_KEY_ID` is
