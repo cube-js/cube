@@ -206,18 +206,18 @@ originals:
    Where a dropped policy had `row_level` filters, the Metric View returns every row to anyone who
    can read it, and where it had `member_level` rules, it publishes the members they hid. Before
    you publish, take any view that only some groups may read in full out of the scope (under
-   **all**, switch to **selected** or **pattern**), and keep it in Cube.
+   **all**, switch to **selected** or **pattern**): keep it in Cube, and keep its copy.
 3. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all
    rows and members. Grants on the copies' Metric Views don't carry over: they are other objects.
-4. Point Databricks consumers at the originals' Metric Views.
+4. Point Databricks consumers of each published original at its Metric View.
 5. Choose what happens to the copies' Metric Views under **When a view leaves the scope**. With
    **Keep its Metric View in Databricks**, drop them in Databricks yourself after step 6. With
    **Delete the Metric View Cube created**, a sync with more than 20 obsolete Metric Views holds
    every drop (see [Removed views](#removed-views)), so retire at most 20 copies per sync.
-6. Take the copies out of the scope. Under a **selected** scope, deselect them, then remove them
-   from the data model: a copy you remove but leave selected is blocked with
-   [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found) and its Metric View is never dropped. Under
-   **all** or **pattern**, remove them from the data model and deploy.
+6. Take the copies of the published originals out of the scope. Under a **selected** scope,
+   deselect them, then remove them from the data model: a copy you remove but leave selected is
+   blocked with [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found) and its Metric View is never
+   dropped. Under **all** or **pattern**, remove them from the data model and deploy.
 
 ## Verify results {#verify-results}
 
