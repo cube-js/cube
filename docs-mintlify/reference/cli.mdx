@@ -1025,7 +1025,8 @@ settings instead, with the flags winning over the same key; it can also carry th
 [`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace) and an
 `expectedConfigurationVersion` to send as given. `--access-policy-mode ignore` publishes
 [views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies)
-without them, and `refuse` blocks them again; only an admin can change it.
+without them, and `refuse` blocks them again; only an admin can change it. `--access-policy-mode`
+needs Cube CLI v1.8.37 or later.
 
 Publish to staging, run your own checks there, then publish the same build to production:
 
