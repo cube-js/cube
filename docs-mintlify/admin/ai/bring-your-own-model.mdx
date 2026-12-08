@@ -371,7 +371,8 @@ API — for example, an internal LLM gateway.
 Points an agent at any endpoint that implements the Anthropic messages API.
 Configuration is the same as [Custom OpenAI-compatible](#custom-openai-compatible):
 a free-text model and base URL, an optional API key, and optional custom
-headers with the same placeholders.
+headers with the same placeholders. The same rules apply to the base URL, its
+redirects and the header names.
 
 Unlike the OpenAI-compatible provider, requests go to `<base URL>/v1/messages`,
 so leave out the version segment — use `https://gateway.acme.com`, not
