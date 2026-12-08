@@ -820,16 +820,20 @@ export class CompilerApi {
           return false;
         };
 
-        // A row count shows no member value, yet a member-level policy that grants no
-        // count measure doesn't grant it; a mask can't apply to it either. A view's count measure
-        // keeps `count` as its aggType only
-        const countMeasures = Object.entries(cube.measures ?? {})
-          .filter(([, measure]: [string, any]) => (measure.aggType ?? measure.type) === 'count')
+        // A member-level policy grants the row count through an unfiltered count measure, or,
+        // on a cube without one, by granting every member; a mask can't apply to a row count
+        const grantsFully = (policy: any, member: string) => policy.memberLevel.includesMembers.includes(member) &&
+          !policy.memberLevel.excludesMembers.includes(member);
+        const rowCountMeasures = Object.entries(cube.measures ?? {})
+          .filter(([, measure]) => this.isRowCountMeasure(measure, cubeEvaluator))
           .map(([name]) => `${cube.name}.${name}`);
+        const cubeMembers = [...Object.keys(cube.measures ?? {}), ...Object.keys(cube.dimensions ?? {})]
+          .map(name => `${cube.name}.${name}`);
         const policyGrantsRowCount = (policy: any): boolean => cubesAccessedViaView.has(cubeName) ||
           !policy.memberLevel ||
-          countMeasures.some(measure => policy.memberLevel.includesMembers.includes(measure) &&
-            !policy.memberLevel.excludesMembers.includes(measure));
+          (rowCountMeasures.length ?
+            rowCountMeasures.some(measure => grantsFully(policy, measure)) :
+            cubeMembers.every(member => grantsFully(policy, member)));
 
         const policyRowFilter = (policy: any) => {
           const filters = (policy.rowLevel?.filters || []).map(
@@ -1008,6 +1012,15 @@ export class CompilerApi {
       .filter((cubeName: string | undefined): cubeName is string => !!cubeName && !queryCubes.has(cubeName));
     const cubes = expressionCubes.flatMap(cubeName => [cubeName, cubeEvaluator.rowSourceCube(cubeName)]);
     return [...new Set(cubes)].filter((cubeName): cubeName is string => !!cubeName && !queryCubes.has(cubeName));
+  }
+
+  // A count of every row: a `count` measure without filters, followed through view proxies
+  protected isRowCountMeasure(measure: any, cubeEvaluator: any): boolean {
+    let target = measure;
+    while (target.aliasMember) {
+      target = cubeEvaluator.measureByPath(target.aliasMember);
+    }
+    return target.type === 'count' && !target.filters?.length && !target.multiStage;
   }
 
   /**

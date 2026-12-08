@@ -713,16 +713,16 @@ describe('Member expressions on views', () => {
       ['single_view', '3'],
       ['many_to_one_view', '4'],
       ['one_to_many_view', '5'],
+      // A view with a join map is rooted where its paths start, here `many_to_one_root`
+      ['direct_cube_and_path_view', '4'],
     ])('%s', async (cubeName, count) => runQueryTest(
       { measures: [countStar(cubeName)] },
       [{ count_star: count }]
     ));
 
-    it.each([
-      'two_direct_cubes_view',
-      'direct_cube_and_path_view',
-    ])('is rejected on %s, which has two roots', async (cubeName) => {
-      expect(() => compilers.createQuery(PostgresQuery, { measures: [countStar(cubeName)] }).buildSqlAndParams())
+    it('is rejected on a view with two direct cubes, which has two roots', async () => {
+      expect(() => compilers.createQuery(PostgresQuery, { measures: [countStar('two_direct_cubes_view')] })
+        .buildSqlAndParams())
         .toThrow(/Can't resolve the cube to query/);
     });
 

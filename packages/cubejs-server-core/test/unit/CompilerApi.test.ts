@@ -1443,6 +1443,10 @@ cubes:
       - name: total
         sql: amount
         type: sum
+      - name: eu_count
+        type: count
+        filters:
+          - sql: "{CUBE}.region = 'EU'"
     access_policy:
       - group: manager
         row_level:
@@ -1453,6 +1457,9 @@ cubes:
       - group: analyst
         member_level:
           includes: [id, status, count]
+      - group: eu_counter
+        member_level:
+          includes: [eu_count]
       - group: auditor
         member_level:
           includes: [status, total]
@@ -1472,6 +1479,25 @@ cubes:
     measures:
       - name: count
         type: count
+
+  - name: payments
+    sql_table: payments
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: amount
+        sql: amount
+        type: sum
+    access_policy:
+      - group: analyst
+        member_level:
+          includes: "*"
+      - group: auditor
+        member_level:
+          includes: [amount]
 
 views:
   - name: orders_view
@@ -1535,6 +1561,9 @@ views:
     ['orders', 'analyst', { denied: false, filters: [], maskedMembers: [] }],
     ['orders', 'auditor', deniedOnly],
     ['orders', 'masked', deniedOnly],
+    ['orders', 'eu_counter', deniedOnly],
+    ['payments', 'analyst', { denied: false, filters: [], maskedMembers: [] }],
+    ['payments', 'auditor', deniedOnly],
     ['orders', 'guest', deniedOnly],
     ['orders_view', 'manager', { denied: false, filters: [{ member: 'orders.region', operator: 'equals', values: ['EU'] }], maskedMembers: [] }],
     ['orders_view', 'auditor', { denied: false, filters: [], maskedMembers: [] }],

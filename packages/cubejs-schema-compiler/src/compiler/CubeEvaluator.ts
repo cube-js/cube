@@ -1422,7 +1422,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   /**
    * The cube a query on `cubeName` reads when it names no members: the cube itself, or the
-   * single cube a view's join paths start from. Undefined for a view without one.
+   * single cube a view's join paths start from (its one direct cube without join paths).
+   * Undefined for a view without one.
    */
   public rowSourceCube(cubeName: string): string | undefined {
     const cube = this.cubeFromPath(cubeName);
@@ -1431,8 +1432,8 @@ export class CubeEvaluator extends CubeSymbols {
     }
     const joinMap = cube.joinMap ?? [];
     const reached = new Set(joinMap.flatMap(path => path.slice(1)));
-    const roots = R.uniq([...joinMap.map(path => path[0]), ...(cube.directCubes ?? [])])
-      .filter(head => !reached.has(head));
+    const candidates = joinMap.length ? joinMap.map(path => path[0]) : (cube.directCubes ?? []);
+    const roots = R.uniq(candidates).filter(head => !reached.has(head));
     return roots.length === 1 ? roots[0] : undefined;
   }
 

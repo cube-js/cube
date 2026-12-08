@@ -155,8 +155,8 @@ views:
             includes:
                 - name
 
-    # Two cubes included directly, with no join path between them, so neither
-    # is the view's root.
+    # Two cubes included directly, with no join path between them, so both are
+    # roots of the view.
     - name: two_direct_cubes_view
       cubes:
           - join_path: orders
@@ -166,8 +166,8 @@ views:
             includes:
                 - id
 
-    # A cube included directly next to a path under another root: `returns` is
-    # reached from neither, so the view has two roots.
+    # A cube included directly next to a path: the join map alone gives the root,
+    # `orders`, since a direct cube may join it through the join graph.
     - name: direct_cube_and_path_view
       cubes:
           - join_path: returns
@@ -176,6 +176,17 @@ views:
           - join_path: orders.customers
             includes:
                 - city
+
+    # `returns`, included directly, joins the root `customers` through the join
+    # graph only.
+    - name: path_and_joined_direct_cube_view
+      cubes:
+          - join_path: customers.orders
+            includes:
+                - status
+          - join_path: returns
+            includes:
+                - id
 
     - name: customer_overview
       cubes:

@@ -544,17 +544,48 @@ async fn test_expr_measure_count_star_only_member_on_view() {
     }
 }
 
-// Two roots of a view, whether both cubes are included directly or one heads a
-// join path: which one gets counted would come down to the order the view
-// lists them, so the query is rejected instead.
+// Two cubes included directly: which one gets counted would come down to the
+// order the view lists them, so the query is rejected instead.
 #[test]
 fn test_expr_measure_count_star_only_member_on_view_with_two_roots() {
     let schema = MockSchema::from_yaml_file("common/integration_views.yaml");
     let ctx = TestContext::new(schema).unwrap();
 
-    for view in ["two_direct_cubes_view", "direct_cube_and_path_view"] {
-        let total_count = make_measure_expression("total_count", view, "COUNT(*)");
+    let total_count = make_measure_expression("total_count", "two_direct_cubes_view", "COUNT(*)");
+    let options = Rc::new(
+        MockBaseQueryOptions::builder()
+            .cube_evaluator(ctx.query_tools().cube_evaluator().clone())
+            .base_tools(ctx.query_tools().base_tools().clone())
+            .join_graph(ctx.query_tools().join_graph().clone())
+            .security_context(ctx.security_context().clone())
+            .measures(Some(vec![total_count]))
+            .build(),
+    );
 
+    let err = ctx
+        .build_sql_from_options(options)
+        .expect_err("a view with two roots has no single root");
+    assert!(
+        err.message.contains("don't share a single root")
+            && err.message.contains("orders")
+            && err.message.contains("returns"),
+        "expected a no-single-root error naming both roots, got: {}",
+        err.message
+    );
+}
+
+// A view with a join map is rooted where its paths start, whatever it also
+// includes directly: a direct cube may join that root through the join graph.
+#[test]
+fn test_expr_measure_count_star_only_member_on_view_with_path_and_direct_cube() {
+    let schema = MockSchema::from_yaml_file("common/integration_views.yaml");
+    let ctx = TestContext::new(schema).unwrap();
+
+    for (view, root) in [
+        ("direct_cube_and_path_view", "orders"),
+        ("path_and_joined_direct_cube_view", "customers"),
+    ] {
+        let total_count = make_measure_expression("total_count", view, "COUNT(*)");
         let options = Rc::new(
             MockBaseQueryOptions::builder()
                 .cube_evaluator(ctx.query_tools().cube_evaluator().clone())
@@ -565,15 +596,10 @@ fn test_expr_measure_count_star_only_member_on_view_with_two_roots() {
                 .build(),
         );
 
-        let err = ctx
-            .build_sql_from_options(options)
-            .expect_err("a view with two roots has no single root");
+        let sql = normalize_sql(&ctx.build_sql_from_options(options).unwrap());
         assert!(
-            err.message.contains("don't share a single root")
-                && err.message.contains("orders")
-                && err.message.contains("returns"),
-            "{view}: expected a no-single-root error naming both roots, got: {}",
-            err.message
+            sql.contains(&format!("FROM {root} AS")) && !sql.contains("JOIN"),
+            "{view}: expected the count to read `{root}` alone, got: {sql}"
         );
     }
 }

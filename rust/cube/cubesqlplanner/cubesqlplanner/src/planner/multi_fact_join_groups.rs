@@ -655,9 +655,10 @@ impl MultiFactJoinGroups {
     /// When there is nothing to borrow from either, the view's own join map is
     /// the last resort: its paths start at the cube the view is rooted at, so
     /// that cube is the one to query. This is what makes a query built only from
-    /// such member expressions, like `COUNT(*)` over a view, resolvable. The cubes
-    /// a view includes directly are root candidates too, as join map paths leave
-    /// them out.
+    /// such member expressions, like `COUNT(*)` over a view, resolvable. A view
+    /// without a join map takes its root from the cubes it includes directly. With
+    /// one, a direct cube may still join the root through the join graph, so it is
+    /// not a candidate.
     ///
     /// Note that borrowing makes the meaning of such a measure depend on the rest
     /// of the query: `COUNT(*)` over a view with two facts counts the rows of the
@@ -715,17 +716,22 @@ impl MultiFactJoinGroups {
         if join_map.is_empty() && direct_cubes.is_empty() {
             return Ok(JoinHints::new());
         }
-        // A cube that heads one path, or is included directly, but is reached from
-        // another path is not a root of the view - it is just part of a longer walk.
-        // Only the candidates that nothing else reaches are roots.
+        // A cube that heads one path but is reached from another path is not a
+        // root of the view - it is just part of a longer walk.
         let reached = join_map
             .iter()
             .flat_map(|path| path.iter().skip(1))
             .collect::<HashSet<_>>();
-        let roots = join_map
-            .iter()
-            .filter_map(|path| path.first())
-            .chain(direct_cubes.iter())
+        let candidates = if join_map.is_empty() {
+            direct_cubes.iter().collect_vec()
+        } else {
+            join_map
+                .iter()
+                .filter_map(|path| path.first())
+                .collect_vec()
+        };
+        let roots = candidates
+            .into_iter()
             .filter(|head| !reached.contains(*head))
             .unique()
             .collect_vec();
