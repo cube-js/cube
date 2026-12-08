@@ -15988,6 +15988,61 @@ ORDER BY "source"."str0" ASC
     }
 
     #[tokio::test]
+    async fn test_timestamp_interval_bigquery_templates() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        // Copies of the BigQuery templates (BigqueryQuery.sqlTemplates) that take part in
+        // `timestamp ± interval`: month parts must end up in DATETIME arithmetic
+        let bigquery_templates = vec![
+            (
+                "expressions/binary".to_string(),
+                "{% if op == '%' %}MOD({{ left }}, {{ right }}){% else %}({{ left }} {{ op }} {{ right }}){% endif %}".to_string(),
+            ),
+            (
+                "expressions/interval".to_string(),
+                "INTERVAL {{ interval }}".to_string(),
+            ),
+            (
+                "expressions/timestamp_interval".to_string(),
+                "TIMESTAMP(DATETIME({{ timestamp }}) {{ op }} {{ interval }})".to_string(),
+            ),
+        ];
+
+        let query_plan = convert_select_to_query_plan_customized(
+            "
+            SELECT
+                DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months,
+                DATE_TRUNC('month', order_date) + CAST(taxful_total_price AS INT) * INTERVAL '1 year' AS scaled,
+                COUNT(*) AS cnt
+            FROM KibanaSampleDataEcommerce
+            WHERE LOWER(customer_gender) = 'test'
+              AND order_date >= DATE_TRUNC('year', order_date) - INTERVAL '1 year'
+            GROUP BY 1, 2
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+            bigquery_templates,
+        )
+        .await;
+
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        for expected in [
+            "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.month}) + INTERVAL 6 MONTH)",
+            "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.month}) + (CAST(${KibanaSampleDataEcommerce.taxful_total_price} AS INTEGER) * INTERVAL 12 MONTH))",
+            "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.year}) - INTERVAL 12 MONTH)",
+        ] {
+            assert!(sql.contains(expected), "missing {:?} in: {}", expected, sql);
+        }
+    }
+
+    #[tokio::test]
     async fn test_timestamp_literal_from_date_only_string() {
         if !Rewriter::sql_push_down_enabled() {
             return;
