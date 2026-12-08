@@ -41,8 +41,8 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   [publication target with its own connection](#publish-to-another-workspace). Without it, those
   views are blocked. The default catalog completes only `sql_table`: a table name with fewer than
   three parts inside a cube's `sql`, or a member's `sql` or `filters`, is published as written, and
-  Databricks reads it in the catalog the Metric View is published to, not the default catalog.
-  Write table names there as `catalog.schema.table`.
+  Databricks reads a two-part one in the catalog the Metric View is published to. Write table
+  names there as `catalog.schema.table`.
 - Ask your Databricks administrator for a **dedicated target catalog and schema** for the
   published Metric Views.
   The Databricks identity Cube publishes with (the data source's, or a publication target's own
@@ -219,18 +219,18 @@ originals:
    rows and members. Grants on the copies' Metric Views don't carry over: they are other objects.
    Turn automatic syncs back on.
 5. Point Databricks consumers of each published original at its Metric View.
-6. Take the copies of the published originals out of the scope. Under a **selected** scope,
-   deselect them, then remove them from the data model: a copy you remove but leave selected is
-   blocked with [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found). Under **all** or **pattern**,
-   remove them from the data model and deploy.
-7. Check that the only Metric Views newly listed as **Obsolete, kept** are the copies you retire.
-   Drop their Metric Views in Databricks, then restore the choice you had under **When a view leaves
-   the scope** before step 1, unless it was **Delete the Metric View Cube created** and you retired
-   more than 20 copies: then every sync would hold every drop, even of the ones you dropped
-   yourself, so stay on **Keep**. To have Cube drop them instead, choose **Delete the Metric View
-   Cube created** before step 6 and take out at most 20 copies per sync, counting any other obsolete
-   Metric View of the target: a sync with more than 20 holds every drop (see
-   [Removed views](#removed-views)).
+6. Take the copies of the published originals out of the scope. To have Cube drop their Metric
+   Views, first choose **Delete the Metric View Cube created** and take out at most 20 copies per
+   sync, counting any other obsolete Metric View of the target: a sync with more than 20 holds
+   every drop (see [Removed views](#removed-views)). Under a **selected** scope, deselect them,
+   then remove them from the data model: a copy you remove but leave selected is blocked with
+   [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found). Under **all** or **pattern**, remove them from
+   the data model and deploy.
+7. Under **Keep**, check that the only Metric Views newly listed as **Obsolete, kept** are the
+   copies you retire. Drop their Metric Views in Databricks, then restore the choice you had under
+   **When a view leaves the scope** before step 1, unless it was **Delete the Metric View Cube
+   created** and you retired more than 20 copies: then every sync would hold every drop, even of
+   the ones you dropped yourself, so stay on **Keep**.
 
 ## Verify results {#verify-results}
 
@@ -261,8 +261,8 @@ queries too. These can publish without an issue and still return different numbe
 - A bare `type: count` measure (no `sql`): it publishes as a distinct count of the cube's primary
   key, so it matches Cube only when that key is unique.
 - A table name that isn't `catalog.schema.table` inside a cube's `sql`, or a member's `sql` or
-  `filters`: Databricks reads it in the catalog the Metric View is published to, which can hold
-  another table of that name (see [Before you start](#before-you-start)).
+  `filters`: it isn't completed with the default catalog, so Databricks can read another table of
+  that name (see [Before you start](#before-you-start)).
 - A [catalog map](#read-sources-from-another-catalog) to a catalog that holds other data.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
@@ -1773,8 +1773,8 @@ previous definition. The common error classes:
 - `TABLE_OR_VIEW_NOT_FOUND`: check that each table the generated YAML names exists in the catalog
   it shows. A two-part `sql_table` takes the default catalog, a
   [catalog map](#read-sources-from-another-catalog) renames the catalog, and a table name with
-  fewer than three parts inside a cube's `sql`, or a member's `sql` or `filters`, is read in the
-  catalog the Metric View is published to: write it as `catalog.schema.table` (see
+  fewer than three parts inside a cube's `sql`, or a member's `sql` or `filters`, isn't completed
+  with the default catalog: write it as `catalog.schema.table` (see
   [Before you start](#before-you-start)).
 
 ## Ownership, failures, and rollback
