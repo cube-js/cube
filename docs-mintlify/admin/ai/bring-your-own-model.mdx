@@ -205,6 +205,9 @@ Agents that run in the control plane call your provider from the control-plane
 addresses; agents that run in a single-tenant or BYOC region call it from that
 region's own egress IPs.
 
+Cube reaches a [custom endpoint](#custom-openai-compatible) only at a public IP
+address, even from a single-tenant or BYOC region.
+
 ## Billing
 
 When using a BYOM model, **Cube AI tokens are not consumed**. You are billed
@@ -272,10 +275,14 @@ inference profile.
 
 ### GCP Vertex AI
 
-Requires a **Region** and a **Project ID**. Choose one of two ways to
+Requires a **Region**, a **Project ID**, and one of two ways to
 authenticate:
 
-- **Service account key** — upload a service account JSON key.
+- **Service account key** — upload a JSON key of a service account, with
+  `"type": "service_account"`. Cube refuses other Google credential files,
+  such as an external account (a Workload Identity Federation configuration),
+  an impersonated service account, or an authorized user. For those, use OIDC
+  workload identity.
 - **OIDC workload identity** — turn on **Use OIDC workload identity** and
   enter the **Workload Identity Pool Audience**, the resource path of a
   Workload Identity Federation provider that trusts your Cube tenant. Cube
@@ -298,7 +305,9 @@ Gemini 3.8 Flash. With a Gemini model:
 
 ### Databricks
 
-Requires a workspace URL and access token.
+Requires a **Workspace** and a **Databricks Token**. Enter the workspace as a
+host name, such as `dbc-1234.cloud.databricks.com`. Cube calls it over `https`
+at a public IP address.
 
 ### Snowflake Cortex
 
@@ -317,15 +326,24 @@ Points an agent at any endpoint that implements the OpenAI chat completions
 API — for example, an internal LLM gateway.
 
 - **Model** and **base URL** are free text; the base URL must use `http` or
-  `https` and may not target a loopback or link-local host
+  `https`
+- The base URL must resolve to a public IP address. Cube checks the address
+  when you save the model and again on every connection. An endpoint on a
+  private network, such as a gateway inside your VPC, isn't supported, even
+  on single-tenant or BYOC infrastructure. Cube follows a redirect only to the
+  same scheme, host and port, and only to a public address
 - The base URL is the API root, including the version segment: requests go
   to `<base URL>/chat/completions`, so use e.g. `https://gateway.acme.com/v1`
 - A [small LLM](#small-llm) on this provider takes any model id, so it can
   use a smaller model behind the same endpoint
 - **API key** is optional — leave it blank if your endpoint authenticates
   requests some other way, such as a custom header
-- You can add custom HTTP headers sent with every request. Header values may
-  include placeholders resolved per request:
+- You can add custom HTTP headers sent with every request. A header name must
+  be a valid HTTP header name, and it can't be `Host`, `Content-Length`,
+  `Expect`, a hop-by-hop header such as `Connection` or `Transfer-Encoding`,
+  a forwarding header such as `Forwarded` or `X-Forwarded-For`, or a cloud
+  metadata header such as `Metadata-Flavor`. Header values may include
+  placeholders resolved per request:
   - From the caller's identity: `{{userId}}`, `{{userExternalId}}`,
     `{{email}}`, `{{username}}`, `{{tenantId}}`, `{{tenantName}}`,
     `{{tenantUrl}}`, `{{deploymentId}}`, and `{{agentId}}`
