@@ -35,8 +35,9 @@ import { getSharedCompilerCaches, SHARED_COMPILER_CACHES_MAX } from './SharedCom
 
 type Context = any;
 
-// `countsRows` marks a cube read for its row count alone, by a member expression naming no members
-type InstanceMember = { name: string, policyName: string, countsRows?: boolean };
+// `countsRows` marks a cube read for its row count alone, by a member expression naming no members;
+// `viaView` marks the cube a view starts from, whose member-level rules the view replaces
+type InstanceMember = { name: string, policyName: string, countsRows?: boolean, viaView?: boolean };
 
 export interface CompilerApiOptions {
   dialectClass?: DialectClassFn;
@@ -661,11 +662,11 @@ export class CompilerApi {
       instances.get(instancePath)!.members.push({ name: memberName, policyName });
     }
 
-    // A member expression that names no members, like the SQL API's COUNT(*), still reads the
-    // rows of its cube, or of the cube its view starts from, so their policies apply
-    for (const cubeName of this.rowCountCubes(evaluatedQuery, queryCubes, cubeEvaluator)) {
+    // A member expression on a cube or view no query member names, like the SQL API's lone COUNT(*),
+    // still reads the rows of that cube, or of the cube the view starts from, so their policies apply
+    for (const { cubeName, viaView } of this.rowCountCubes(evaluatedQuery, queryCubes, cubeEvaluator)) {
       queryCubes.add(cubeName);
-      instances.set(cubeName, { cubeName, members: [{ name: cubeName, policyName: cubeName, countsRows: true }] });
+      instances.set(cubeName, { cubeName, members: [{ name: cubeName, policyName: cubeName, countsRows: true, viaView }] });
     }
 
     // Identify cubes that are accessed through views.
@@ -824,16 +825,19 @@ export class CompilerApi {
         // on a cube without one, by granting every member; a mask can't apply to a row count
         const grantsFully = (policy: any, member: string) => policy.memberLevel.includesMembers.includes(member) &&
           !policy.memberLevel.excludesMembers.includes(member);
-        const rowCountMeasures = Object.entries(cube.measures ?? {})
-          .filter(([, measure]) => this.isRowCountMeasure(measure, cubeEvaluator))
-          .map(([name]) => `${cube.name}.${name}`);
-        const cubeMembers = [...Object.keys(cube.measures ?? {}), ...Object.keys(cube.dimensions ?? {})]
-          .map(name => `${cube.name}.${name}`);
-        const policyGrantsRowCount = (policy: any): boolean => cubesAccessedViaView.has(cubeName) ||
-          !policy.memberLevel ||
-          (rowCountMeasures.length ?
-            rowCountMeasures.some(measure => grantsFully(policy, measure)) :
-            cubeMembers.every(member => grantsFully(policy, member)));
+        const policyGrantsRowCount = (policy: any, viaView: boolean): boolean => {
+          if (viaView || cubesAccessedViaView.has(cubeName) || !policy.memberLevel) {
+            return true;
+          }
+          const rowCountMeasures = Object.entries(cube.measures ?? {})
+            .filter(([, measure]) => this.isRowCountMeasure(measure, cubeEvaluator))
+            .map(([name]) => `${cube.name}.${name}`);
+          if (rowCountMeasures.length) {
+            return rowCountMeasures.some(measure => grantsFully(policy, measure));
+          }
+          return [...Object.keys(cube.measures ?? {}), ...Object.keys(cube.dimensions ?? {})]
+            .every(name => grantsFully(policy, `${cube.name}.${name}`));
+        };
 
         const policyRowFilter = (policy: any) => {
           const filters = (policy.rowLevel?.filters || []).map(
@@ -869,9 +873,9 @@ export class CompilerApi {
         const seenRowConstraints = new Set<string>();
         let cubeAccessDenied = false;
 
-        for (const { name: queryMemberName, policyName: memberName, countsRows } of instanceMembers) {
+        for (const { name: queryMemberName, policyName: memberName, countsRows, viaView } of instanceMembers) {
           const grantingPolicies = userPolicies.filter(
-            (policy: any) => (countsRows ? policyGrantsRowCount(policy) : policyGrantsMember(policy, memberName))
+            (policy: any) => (countsRows ? policyGrantsRowCount(policy, !!viaView) : policyGrantsMember(policy, memberName))
           );
 
           if (grantingPolicies.length === 0) {
@@ -1004,14 +1008,26 @@ export class CompilerApi {
     return { query, denied: false };
   }
 
-  // Cubes whose rows a query reads through member expressions alone: the expressions' cubes and
-  // the cubes their views start from, except those the query's members already name
-  protected rowCountCubes(query: NormalizedQuery, queryCubes: Set<string>, cubeEvaluator: any): string[] {
-    const expressionCubes: string[] = [...(query.measures ?? []), ...(query.dimensions ?? [])]
+  // Cubes a member expression reads with no query member naming its cube or view: that cube or
+  // view, and the cube the view starts from. Next to a member, the expression reads that member's join.
+  protected rowCountCubes(
+    query: NormalizedQuery,
+    queryCubes: Set<string>,
+    cubeEvaluator: any
+  ): { cubeName: string, viaView: boolean }[] {
+    const expressionCubes = new Set<string>([...(query.measures ?? []), ...(query.dimensions ?? [])]
       .map((member: any) => (typeof member === 'object' ? member?.cubeName : undefined))
-      .filter((cubeName: string | undefined): cubeName is string => !!cubeName);
-    const cubes = expressionCubes.flatMap(cubeName => [cubeName, cubeEvaluator.rowSourceCube(cubeName)]);
-    return [...new Set(cubes)].filter((cubeName): cubeName is string => !!cubeName && !queryCubes.has(cubeName));
+      .filter((cubeName: string | undefined): cubeName is string => !!cubeName && !queryCubes.has(cubeName)));
+    const result = new Map<string, boolean>();
+
+    for (const cubeName of expressionCubes) {
+      result.set(cubeName, false);
+      const source = cubeEvaluator.rowSourceCube(cubeName);
+      if (source && source !== cubeName && !queryCubes.has(source) && !result.has(source)) {
+        result.set(source, true);
+      }
+    }
+    return [...result].map(([cubeName, viaView]) => ({ cubeName, viaView }));
   }
 
   // A count of every row: a `count` measure without filters, followed through view proxies

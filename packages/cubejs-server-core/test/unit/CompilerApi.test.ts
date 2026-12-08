@@ -1504,6 +1504,9 @@ cubes:
             - member: region
               operator: equals
               values: ["EU"]
+      - group: ops
+        member_level:
+          includes: [region]
 
   - name: carriers
     sql_table: carriers
@@ -1548,6 +1551,11 @@ views:
       - join_path: shipments.carriers
         includes: [name]
         prefix: true
+
+  - name: carriers_only_view
+    cubes:
+      - join_path: shipments.carriers
+        includes: [name]
 
   - name: shipments_and_direct_cube_view
     cubes:
@@ -1672,20 +1680,33 @@ views:
     expect(cubeEvaluator.rowSourceCube(view)).toEqual(root);
   });
 
-  test('next to a dimension of a cube the view joins, keeps the policies of the view root', async () => {
-    const secureWithDimension = async (group: string) => {
-      const query: any = {
-        timezone: 'UTC',
-        measures: [countStar('shipments_view')],
-        dimensions: ['shipments_view.carriers_name'],
-      };
+  // Next to a view member COUNT(*) reads that member's join, and an expression over view members
+  // reads theirs, so both are secured as the plain member is
+  test('next to a view member, is secured as that member alone is', async () => {
+    const secureQuery = async (group: string, members: any) => {
+      const query: any = { timezone: 'UTC', ...members };
       const context: any = { securityContext: { groups: [group] }, requestId: 'test' };
-      return compilerApi.applyRowLevelSecurity(query, query, context);
+      const { query: secured, denied } = await compilerApi.applyRowLevelSecurity(query, query, context);
+      return { denied, filters: secured.filters ?? [] };
     };
-    const { query, denied } = await secureWithDimension('manager');
-    expect(denied).toBe(false);
-    expect(query.filters).toEqual([{ member: 'shipments.region', operator: 'equals', values: ['EU'] }]);
-    expect((await secureWithDimension('guest')).denied).toBe(true);
+    const maxCarrier = {
+      ...countStar('shipments_view'),
+      // eslint-disable-next-line camelcase
+      expression: (shipments_view: any) => `MAX(${shipments_view.carriers_name})`,
+      definition: 'MAX(carriers_name)',
+    };
+
+    for (const group of ['manager', 'guest']) {
+      const plain = await secureQuery(group, { dimensions: ['shipments_view.carriers_name'] });
+      expect(await secureQuery(group, { measures: [countStar('shipments_view')], dimensions: ['shipments_view.carriers_name'] }))
+        .toEqual(plain);
+      expect(await secureQuery(group, { measures: [maxCarrier] })).toEqual(plain);
+    }
+  });
+
+  test('alone on a view that includes no member of its root cube, skips the root cube member level', async () => {
+    expect(await secure('ops', countStar('carriers_only_view'))).toEqual({ denied: false, filters: [], maskedMembers: [] });
+    expect(await secure('ops', countStar('shipments'))).toEqual(deniedOnly);
   });
 
   test.each(['orders', 'orders_view'])('is planned in the data source of %s', async (cubeName) => {
