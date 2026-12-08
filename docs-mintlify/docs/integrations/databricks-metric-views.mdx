@@ -40,8 +40,8 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   for that data source so Preview can resolve its catalog, or the **Default catalog** of a
   [publication target with its own connection](#publish-to-another-workspace). Without it, those
   views are blocked. The default catalog completes only `sql_table`: a two-part name inside a
-  cube's `sql` is published as written, and Databricks reads it in the target catalog. Write table
-  names inside `sql` as `catalog.schema.table`.
+  cube's `sql`, or a member's `sql` or `filters`, is published as written, and Databricks reads it
+  in the target catalog. Write table names there as `catalog.schema.table`.
 - Ask your Databricks administrator for a **dedicated target catalog and schema** for the
   published Metric Views.
   The Databricks identity Cube publishes with (the data source's, or a publication target's own
@@ -199,13 +199,15 @@ If you published copies of your governed views without `access_policy`, as
 originals:
 
 1. Set **Cube access policies** to publish views without their access policy. Under a
-   **selected** scope, also select the originals.
+   **selected** scope, also select the originals; under **pattern**, make sure the pattern matches
+   them.
 2. Run **Preview**. Each original now shows a `CUBE_ACCESS_POLICY_IGNORED` warning naming the
    policies it drops; review them.
 3. Publish, then grant `SELECT` on the originals' Metric Views. Grants on the copies' Metric Views
    don't carry over: they are other objects. Where a dropped policy had `row_level` filters, the
-   Metric View returns every row to anyone who can read it: grant it only to groups that may see
-   all rows, or keep that view in Cube.
+   Metric View returns every row to anyone who can read it, and where it had `member_level` rules,
+   it publishes the members they hid: grant it only to groups that may see all rows and members,
+   or keep that view in Cube.
 4. Point Databricks consumers at the originals' Metric Views.
 5. Choose what happens to the copies' Metric Views under **When a view leaves the scope**. With
    **Keep its Metric View in Databricks**, drop them in Databricks yourself after step 6. With
@@ -242,10 +244,11 @@ queries too. These can publish without an issue and still return different numbe
 
 - A join condition that isn't a plain column equality and matches several rows of the joined cube:
   the Metric View keeps one of them (see [What can be published](#what-can-be-published)).
-- A `count` measure: it publishes as a distinct count of the cube's primary key, so it matches Cube
-  only when that key is unique.
-- A two-part table name inside a cube's `sql`: Databricks reads it in the target catalog, which
-  can hold another table of that name (see [Before you start](#before-you-start)).
+- A bare `type: count` measure (no `sql`): it publishes as a distinct count of the cube's primary
+  key, so it matches Cube only when that key is unique.
+- A two-part table name inside a cube's `sql`, or a member's `sql` or `filters`: Databricks reads
+  it in the target catalog, which can hold another table of that name (see
+  [Before you start](#before-you-start)).
 - A [catalog map](#read-sources-from-another-catalog) to a catalog that holds other data.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
@@ -1309,10 +1312,11 @@ views:
 ### `CUBE_SOURCE_UNSUPPORTED` {#cube-source-unsupported}
 
 A cube's `sql_table` or `sql` isn't a static Databricks table name or a plain `SELECT`: it has an
-empty or extra name part, a two-part `schema.table` name with no default catalog, or a
-`{other_cube.sql()}` reference through a join path. Write `sql_table` as `catalog.schema.table`.
-For a two-part name, you can instead set `CUBEJS_DB_DATABRICKS_CATALOG` for the Databricks data
-source, or the **Default catalog** of a publication target with its own connection.
+empty or extra name part, a `sql_table` with a two-part `schema.table` name and no default catalog,
+or a `{other_cube.sql()}` reference through a join path. Write `sql_table` as
+`catalog.schema.table`. For a two-part `sql_table`, you can instead set
+`CUBEJS_DB_DATABRICKS_CATALOG` for the Databricks data source, or the **Default catalog** of a
+publication target with its own connection.
 
 <CodeGroup>
 
@@ -1751,8 +1755,8 @@ previous definition. The common error classes:
 
 - `UNRESOLVED_COLUMN`: check that each column the member's `sql` names exists in the table, or the
   cube `sql`, that the generated YAML shows as `source`.
-- `TABLE_OR_VIEW_NOT_FOUND`: write table names inside a cube's `sql` as `catalog.schema.table`
-  (see [Before you start](#before-you-start)), and check that a
+- `TABLE_OR_VIEW_NOT_FOUND`: write table names inside a cube's `sql`, and in a member's `sql` or
+  `filters`, as `catalog.schema.table` (see [Before you start](#before-you-start)), and check that a
   [catalog map](#read-sources-from-another-catalog) points to a catalog that has the table.
 
 ## Ownership, failures, and rollback
