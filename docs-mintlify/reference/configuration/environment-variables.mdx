@@ -2025,6 +2025,24 @@ Should be increased if you get the following error:
 | --------------- | ---------------------- | --------------------- |
 | A valid number  | 100000                 | 100000                |
 
+## `CUBESQL_REWRITE_MAX_CONCURRENCY`
+
+Specifies the maximum number of queries that are rewritten at the same time
+during the creation of query plans in the [SQL API][ref-sql-api]. Queries over the
+limit wait for their turn: the wait has no time limit and does not count towards
+[`CUBESQL_REWRITE_TIMEOUT`](#cubesql_rewrite_timeout). Every rewrite keeps an
+e-graph in memory, so a lower value reduces the memory used by a burst of queries.
+A query keeps its place while Cube is asked whether pre-aggregations match, so the
+limit also counts queries waiting for that answer. There is no limit by default or
+if set to `0`.
+
+If set to `auto`, the limit is the number of CPU cores available to the process,
+which takes the CPU limit of a container into account.
+
+| Possible Values        | Default in Development | Default in Production |
+| ---------------------- | ---------------------- | --------------------- |
+| A valid number, `auto` | N/A                    | N/A                   |
+
 ## `CUBESQL_REWRITE_MAX_ITERATIONS`
 
 Specifies the maximum number of e-graph term rewriting iterations that are performed

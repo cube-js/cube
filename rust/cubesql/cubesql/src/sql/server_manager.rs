@@ -9,6 +9,7 @@ use crate::{
     CubeError,
 };
 use std::sync::{Arc, RwLock as RwLockSync, RwLockReadGuard, RwLockWriteGuard};
+use tokio::sync::Semaphore;
 
 #[derive(Debug)]
 pub struct ServerConfiguration {
@@ -42,6 +43,7 @@ pub struct ServerManager {
     pub nonce: Option<Vec<u8>>,
     pub config_obj: Arc<dyn ConfigObj>,
     pub compiler_cache: Arc<dyn CompilerCache>,
+    pub rewrite_permits: Arc<Semaphore>,
     postgres_variables: RwLockSync<DatabaseVariables>,
 }
 
@@ -62,6 +64,11 @@ impl ServerManager {
             pg_auth,
             compiler_cache,
             nonce,
+            rewrite_permits: Arc::new(Semaphore::new(
+                config_obj
+                    .rewrite_max_concurrency()
+                    .map_or(Semaphore::MAX_PERMITS, |n| n.min(Semaphore::MAX_PERMITS)),
+            )),
             config_obj,
             configuration: ServerConfiguration::default(),
             postgres_variables: RwLockSync::new(postgres_default_global_variables()),

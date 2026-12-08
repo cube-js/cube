@@ -2,7 +2,7 @@ use crate::{
     compile::{
         engine::CubeContext,
         qtrace::Qtrace,
-        rewrite::rewriter::{CubeEGraph, CubeRewrite, Rewriter},
+        rewrite::rewriter::{CubeEGraph, CubeRewrite, RewritePermit, Rewriter},
         DatabaseProtocol,
     },
     config::ConfigObj,
@@ -39,6 +39,7 @@ pub trait CompilerCache: Send + Sync + Debug {
         cache_entry: Arc<CompilerCacheEntry>,
         cube_context: Arc<CubeContext>,
         input_plan: CubeEGraph,
+        permit: RewritePermit,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError>;
 
@@ -48,6 +49,7 @@ pub trait CompilerCache: Send + Sync + Debug {
         cube_context: Arc<CubeContext>,
         input_plan: CubeEGraph,
         param_values: &HashMap<usize, ScalarValue>,
+        permit: RewritePermit,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError>;
 
@@ -136,6 +138,7 @@ impl CompilerCache for CompilerCacheImpl {
         cache_entry: Arc<CompilerCacheEntry>,
         cube_context: Arc<CubeContext>,
         parameterized_graph: CubeEGraph,
+        permit: RewritePermit,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError> {
         let graph_key = egraph_hash(&parameterized_graph, None);
@@ -147,7 +150,7 @@ impl CompilerCache for CompilerCacheImpl {
         let cache_entry_clone = Arc::clone(&cache_entry);
         let rewriter = Rewriter::new(parameterized_graph, cube_context);
         let rewrite_entry = rewriter
-            .run_rewrite_to_completion(cache_entry_clone, qtrace)
+            .run_rewrite_to_completion(cache_entry_clone, permit, qtrace)
             .await?;
         cache_entry
             .parameterized_cache
@@ -162,13 +165,14 @@ impl CompilerCache for CompilerCacheImpl {
         cube_context: Arc<CubeContext>,
         input_plan: CubeEGraph,
         param_values: &HashMap<usize, ScalarValue>,
+        permit: RewritePermit,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError> {
         if !self.config_obj.enable_rewrite_cache() {
             let mut rewriter = Rewriter::new(input_plan, cube_context);
             rewriter.add_param_values(param_values)?;
             return Ok(rewriter
-                .run_rewrite_to_completion(cache_entry, qtrace)
+                .run_rewrite_to_completion(cache_entry, permit, qtrace)
                 .await?);
         }
 
@@ -184,6 +188,7 @@ impl CompilerCache for CompilerCacheImpl {
                 Arc::clone(&cache_entry),
                 cube_context.clone(),
                 input_plan,
+                permit.clone(),
                 qtrace,
             )
             .await?
@@ -194,7 +199,7 @@ impl CompilerCache for CompilerCacheImpl {
         let mut rewriter = Rewriter::new(graph, cube_context);
         rewriter.add_param_values(param_values)?;
         let final_plan = rewriter
-            .run_rewrite_to_completion(cache_entry_clone, qtrace)
+            .run_rewrite_to_completion(cache_entry_clone, permit, qtrace)
             .await?;
 
         cache_entry
