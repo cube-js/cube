@@ -205,8 +205,9 @@ Agents that run in the control plane call your provider from the control-plane
 addresses; agents that run in a single-tenant or BYOC region call it from that
 region's own egress IPs.
 
-Cube reaches a [custom endpoint](#custom-openai-compatible) only at a public IP
-address, even from a single-tenant or BYOC region.
+Cube reaches a [custom endpoint](#custom-openai-compatible) or a
+[Databricks](#databricks) workspace only at a public IP address, even from a
+single-tenant or BYOC region.
 
 ## Billing
 
@@ -306,8 +307,10 @@ Gemini 3.8 Flash. With a Gemini model:
 ### Databricks
 
 Requires a **Workspace** and a **Databricks Token**. Enter the workspace as a
-host name, such as `dbc-1234.cloud.databricks.com`. Cube calls it over `https`
-at a public IP address.
+host name, such as `dbc-1234.cloud.databricks.com`. Cube calls it over
+`https`, and the host name must resolve to a public IP address: a workspace
+reachable only over a private network, such as through PrivateLink, isn't
+supported.
 
 ### Snowflake Cortex
 
