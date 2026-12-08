@@ -1753,11 +1753,14 @@ reported here; fix it as described under
 Databricks validates a Metric View only when a sync writes it. A view it rejects keeps its
 previous definition. The common error classes:
 
-- `UNRESOLVED_COLUMN`: check that each column the member's `sql` names exists in the table, or the
-  cube `sql`, that the generated YAML shows as `source`.
-- `TABLE_OR_VIEW_NOT_FOUND`: write table names inside a cube's `sql`, and in a member's `sql` or
-  `filters`, as `catalog.schema.table` (see [Before you start](#before-you-start)), and check that a
-  [catalog map](#read-sources-from-another-catalog) points to a catalog that has the table.
+- `UNRESOLVED_COLUMN`: check that each column a member's `sql` names exists in the relation the
+  generated YAML reads it from: the `source` for the view's root cube, or the join's `source` for
+  a joined cube.
+- `TABLE_OR_VIEW_NOT_FOUND`: check that each table the generated YAML names exists in the catalog
+  it shows. A two-part `sql_table` takes the default catalog, a
+  [catalog map](#read-sources-from-another-catalog) renames the catalog, and a two-part name inside
+  a cube's `sql`, or a member's `sql` or `filters`, is read in the target catalog: write it as
+  `catalog.schema.table` (see [Before you start](#before-you-start)).
 
 ## Ownership, failures, and rollback
 
