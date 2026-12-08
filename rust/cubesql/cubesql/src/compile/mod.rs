@@ -15913,6 +15913,81 @@ ORDER BY "source"."str0" ASC
     }
 
     #[tokio::test]
+    async fn test_timestamp_interval_template() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        let timestamp_interval_templates = vec![(
+            "expressions/timestamp_interval".to_string(),
+            "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+        )];
+
+        // BigQuery rejects `TIMESTAMP ± INTERVAL` with a month part, so timestamp ± interval
+        // arithmetic goes through the dialect's template, whatever the interval expression
+        let query_plan = convert_select_to_query_plan_customized(
+            "
+            SELECT
+                DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months,
+                DATE_TRUNC('month', order_date) - INTERVAL '1 year' AS minus_year,
+                INTERVAL '3 months' + DATE_TRUNC('month', order_date) AS interval_first,
+                DATE_TRUNC('month', order_date) + CAST(taxful_total_price AS INT) * INTERVAL '1 year' AS scaled,
+                COUNT(*) AS cnt
+            FROM KibanaSampleDataEcommerce
+            WHERE LOWER(customer_gender) = 'test'
+              AND order_date > DATE_TRUNC('month', order_date) + INTERVAL '2 months'
+            GROUP BY 1, 2, 3, 4
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+            timestamp_interval_templates,
+        )
+        .await;
+
+        let logical_plan = query_plan.as_logical_plan();
+        let sql = logical_plan.find_cube_scan_wrapped_sql().wrapped_sql.sql;
+        for expected in [
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '6 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} - INTERVAL '12 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '3 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + (CAST(",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '2 MONTH')",
+        ] {
+            assert!(sql.contains(expected), "missing {:?} in: {}", expected, sql);
+        }
+        assert_eq!(
+            sql.matches("TS_INTERVAL(").count(),
+            5,
+            "every timestamp ± interval must use expressions/timestamp_interval: {}",
+            sql
+        );
+
+        // Without the template the arithmetic stays a plain binary expression
+        let query_plan = convert_select_to_query_plan(
+            "
+            SELECT DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months, COUNT(*)
+            FROM KibanaSampleDataEcommerce
+            WHERE LOWER(customer_gender) = 'test'
+            GROUP BY 1
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+        )
+        .await;
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        assert!(
+            sql.contains("(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '6 MONTH')"),
+            "without expressions/timestamp_interval the binary template must be used: {}",
+            sql
+        );
+    }
+
+    #[tokio::test]
     async fn test_timestamp_literal_from_date_only_string() {
         if !Rewriter::sql_push_down_enabled() {
             return;

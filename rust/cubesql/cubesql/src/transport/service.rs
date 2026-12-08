@@ -873,6 +873,25 @@ impl SqlTemplates {
         )
     }
 
+    /// `timestamp ± interval`; dialects without `expressions/timestamp_interval` render it as
+    /// a plain binary expression.
+    pub fn timestamp_interval_expr(
+        &self,
+        timestamp: String,
+        op: String,
+        interval: String,
+    ) -> Result<String, CubeError> {
+        const TEMPLATE: &str = "expressions/timestamp_interval";
+        if self.contains_template(TEMPLATE) {
+            self.render_template(
+                TEMPLATE,
+                context! { timestamp => timestamp, op => op, interval => interval },
+            )
+        } else {
+            self.binary_expr(timestamp, op, interval)
+        }
+    }
+
     pub fn int_division_expr(&self, left: String, right: String) -> Result<String, CubeError> {
         self.render_template(
             "expressions/int_division",

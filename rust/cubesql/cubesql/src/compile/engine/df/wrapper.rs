@@ -898,20 +898,8 @@ static DATE_PART_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[A-Za-z_
 /// to a construct that keeps PostgreSQL semantics. The marker never reaches execution.
 const INT_DIVISION_MARKER: &str = "__int_division";
 
-static INT_DIVISION_UDF: LazyLock<Arc<ScalarUDF>> = LazyLock::new(|| {
-    let fun: ScalarFunctionImplementation = Arc::new(|_| {
-        Err(DataFusionError::Internal(format!(
-            "{INT_DIVISION_MARKER} marker is only used for SQL generation and can't be evaluated"
-        )))
-    });
-    let return_type: ReturnTypeFunction = Arc::new(|types| Ok(Arc::new(types[0].clone())));
-    Arc::new(ScalarUDF::new(
-        INT_DIVISION_MARKER,
-        &Signature::any(2, Volatility::Immutable),
-        &return_type,
-        &fun,
-    ))
-});
+static INT_DIVISION_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(INT_DIVISION_MARKER));
 
 fn is_integer_type(data_type: &DataType) -> bool {
     matches!(
@@ -927,13 +915,44 @@ fn is_integer_type(data_type: &DataType) -> bool {
     )
 }
 
-/// Replaces `left / right` with the `__int_division` marker when both operands are
-/// integers per `schema`. Subtrees whose types can't be resolved are left unchanged.
-struct IntDivisionRewriter<'a> {
+// BigQuery rejects `TIMESTAMP ± INTERVAL` with a month or year part, so `timestamp ± interval`
+// renders through the optional `expressions/timestamp_interval` template.
+const TIMESTAMP_ADD_INTERVAL_MARKER: &str = "__timestamp_add_interval";
+const TIMESTAMP_SUB_INTERVAL_MARKER: &str = "__timestamp_sub_interval";
+
+fn sql_generation_marker_udf(name: &'static str) -> Arc<ScalarUDF> {
+    let fun: ScalarFunctionImplementation = Arc::new(move |_| {
+        Err(DataFusionError::Internal(format!(
+            "{name} marker is only used for SQL generation and can't be evaluated"
+        )))
+    });
+    let return_type: ReturnTypeFunction = Arc::new(|types| Ok(Arc::new(types[0].clone())));
+    Arc::new(ScalarUDF::new(
+        name,
+        &Signature::any(2, Volatility::Immutable),
+        &return_type,
+        &fun,
+    ))
+}
+
+static TIMESTAMP_ADD_INTERVAL_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(TIMESTAMP_ADD_INTERVAL_MARKER));
+static TIMESTAMP_SUB_INTERVAL_UDF: LazyLock<Arc<ScalarUDF>> =
+    LazyLock::new(|| sql_generation_marker_udf(TIMESTAMP_SUB_INTERVAL_MARKER));
+
+// Replaces expressions whose SQL depends on operand types with marker functions; timestamp
+// interval markers take the timestamp first. Subtrees with unresolved types are left unchanged.
+struct SqlGenerationMarkerRewriter<'a> {
     schema: &'a DFSchema,
 }
 
-impl ExprRewriter for IntDivisionRewriter<'_> {
+impl SqlGenerationMarkerRewriter<'_> {
+    fn operand_type(&self, operand: &Expr) -> Option<DataType> {
+        operand.get_type(self.schema).ok()
+    }
+}
+
+impl ExprRewriter for SqlGenerationMarkerRewriter<'_> {
     fn mutate(&mut self, expr: Expr) -> Result<Expr> {
         match expr {
             Expr::BinaryExpr {
@@ -942,8 +961,7 @@ impl ExprRewriter for IntDivisionRewriter<'_> {
                 right,
             } => {
                 let operand_is_integer = |operand: &Expr| {
-                    operand
-                        .get_type(self.schema)
+                    self.operand_type(operand)
                         .map(|t| is_integer_type(&t))
                         .unwrap_or(false)
                 };
@@ -959,6 +977,33 @@ impl ExprRewriter for IntDivisionRewriter<'_> {
                         op: Operator::Divide,
                         right,
                     })
+                }
+            }
+            Expr::BinaryExpr {
+                left,
+                op: op @ (Operator::Plus | Operator::Minus),
+                right,
+            } => {
+                let fun = match op {
+                    Operator::Plus => TIMESTAMP_ADD_INTERVAL_UDF.clone(),
+                    _ => TIMESTAMP_SUB_INTERVAL_UDF.clone(),
+                };
+                match (self.operand_type(&left), self.operand_type(&right)) {
+                    (Some(DataType::Timestamp(_, _)), Some(DataType::Interval(_))) => {
+                        Ok(Expr::ScalarUDF {
+                            fun,
+                            args: vec![*left, *right],
+                        })
+                    }
+                    (Some(DataType::Interval(_)), Some(DataType::Timestamp(_, _)))
+                        if op == Operator::Plus =>
+                    {
+                        Ok(Expr::ScalarUDF {
+                            fun,
+                            args: vec![*right, *left],
+                        })
+                    }
+                    _ => Ok(Expr::BinaryExpr { left, op, right }),
                 }
             }
             _ => Ok(expr),
@@ -2273,14 +2318,13 @@ impl WrappedSelectNode {
         Ok((patches, other, sql_query))
     }
 
-    /// Rewrites integer divisions in `exprs` to the `__int_division` marker (see
-    /// [`INT_DIVISION_UDF`]). When a rewrite changes an expression, it is wrapped in an
-    /// alias with the original expression name, so generated column aliases stay stable.
-    fn rewrite_int_divisions(exprs: Vec<Expr>, input_schema: &DFSchema) -> Vec<Expr> {
+    // A rewritten expression keeps its original name as an alias, so generated column aliases
+    // stay stable.
+    fn rewrite_sql_generation_markers(exprs: Vec<Expr>, input_schema: &DFSchema) -> Vec<Expr> {
         exprs
             .into_iter()
             .map(|expr| {
-                let Ok(rewritten) = expr.clone().rewrite(&mut IntDivisionRewriter {
+                let Ok(rewritten) = expr.clone().rewrite(&mut SqlGenerationMarkerRewriter {
                     schema: input_schema,
                 }) else {
                     return expr;
@@ -2357,7 +2401,7 @@ impl WrappedSelectNode {
 
         let (projection, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.projection_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(self.projection_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2371,7 +2415,7 @@ impl WrappedSelectNode {
         let flat_group_expr = extract_exprlist_from_groupping_set(&self.group_expr);
         let (group_by, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(flat_group_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(flat_group_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2399,7 +2443,7 @@ impl WrappedSelectNode {
 
         let (aggregate, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(aggr_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(aggr_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2413,7 +2457,7 @@ impl WrappedSelectNode {
 
         let (filter, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(
+            Self::rewrite_sql_generation_markers(
                 // One segment per conjunct lets the planner match each one to its members
                 if push_to_cube_context.is_some() {
                     self.filter_expr.iter().flat_map(split_predicates).collect()
@@ -2435,7 +2479,7 @@ impl WrappedSelectNode {
 
         let (window, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.window_expr.clone(), &input_schema),
+            Self::rewrite_sql_generation_markers(self.window_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2520,7 +2564,7 @@ impl WrappedSelectNode {
 
         let (order, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(order_expr, &input_schema),
+            Self::rewrite_sql_generation_markers(order_expr, &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -4003,6 +4047,43 @@ impl WrappedSelectNode {
                 "generate_sql_for_scalar_udf called with non-ScalarUDF expr".to_string(),
             ));
         };
+        if fun.name == TIMESTAMP_ADD_INTERVAL_MARKER || fun.name == TIMESTAMP_SUB_INTERVAL_MARKER {
+            let op = if fun.name == TIMESTAMP_ADD_INTERVAL_MARKER {
+                Operator::Plus
+            } else {
+                Operator::Minus
+            };
+            let [timestamp, interval]: [Expr; 2] = args.try_into().map_err(|args| {
+                DataFusionError::Internal(format!(
+                    "{} marker expects exactly 2 arguments, got {args:?}",
+                    fun.name
+                ))
+            })?;
+            let (timestamp, sql_query) = Self::generate_sql_for_expr(
+                sql_query,
+                sql_generator.clone(),
+                timestamp,
+                push_to_cube_context,
+                subqueries,
+            )?;
+            let (interval, sql_query) = Self::generate_sql_for_expr(
+                sql_query,
+                sql_generator.clone(),
+                interval,
+                push_to_cube_context,
+                subqueries,
+            )?;
+            let resulting_sql = sql_generator
+                .get_sql_templates()
+                .timestamp_interval_expr(timestamp, op.to_string(), interval)
+                .map_err(|e| {
+                    DataFusionError::Internal(format!(
+                        "Can't generate SQL for timestamp interval arithmetic: {}",
+                        e
+                    ))
+                })?;
+            return Ok((resulting_sql, sql_query));
+        }
         if fun.name == INT_DIVISION_MARKER {
             let [left, right]: [Expr; 2] = args.try_into().map_err(|args| {
                 DataFusionError::Internal(format!(

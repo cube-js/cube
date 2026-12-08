@@ -380,6 +380,8 @@ export class BigqueryQuery extends BaseQuery {
     delete templates.functions.WIDTH_BUCKET;
     templates.expressions.binary = '{% if op == \'%\' %}MOD({{ left }}, {{ right }}){% else %}({{ left }} {{ op }} {{ right }}){% endif %}';
     templates.expressions.interval = 'INTERVAL {{ interval }}';
+    // TIMESTAMP ± INTERVAL rejects month and year parts; DATETIME arithmetic accepts them
+    templates.expressions.timestamp_interval = 'TIMESTAMP(DATETIME({{ timestamp }}) {{ op }} {{ interval }})';
     // BigQuery `/` on INT64 operands returns FLOAT64; DIV() is integer division
     // truncating toward zero, matching PostgreSQL (DIV(12, -7) = -1)
     templates.expressions.int_division = 'DIV({{ left }}, {{ right }})';
