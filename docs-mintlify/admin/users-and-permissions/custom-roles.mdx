@@ -336,8 +336,21 @@ For a data engineer who owns a subset of deployments end-to-end.
 To assign a custom role to a user:
 
 1. Navigate to **Admin → Users**.
-2. Either change the role from the dropdown in the users table, or click into the user's profile page.
-3. Add one or more custom roles. Multiple roles stack — the user holds the union of permissions.
+2. Open the user's **Role** dropdown, either in the users table or on the user's page.
+3. Select one or more custom roles. They are listed below the built-in roles. A user holds one built-in role and any number of custom roles, and the roles stack — the user holds the union of their permissions. The change is saved when you close the dropdown.
+
+   <Frame>
+     <img
+       className="block dark:hidden"
+       src="https://static.cube.dev/docs/admin/custom-roles/assign-role-light.png"
+       alt="User page with the Role dropdown open, the Explorer built-in role and the Marketing Analyst custom role selected"
+     />
+     <img
+       className="hidden dark:block"
+       src="https://static.cube.dev/docs/admin/custom-roles/assign-role-dark.png"
+       alt="User page with the Role dropdown open, the Explorer built-in role and the Marketing Analyst custom role selected"
+     />
+   </Frame>
 
 See [Manage users][ref-manage-users] for more.
 
