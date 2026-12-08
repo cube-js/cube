@@ -114,7 +114,8 @@ every region granted by every matching policy:
   access through `member_level`, but some matching policy lists it under
   `member_masking`.
 - **Access is denied** (an empty result) only when a queried member is granted
-  by **no** matching policy at all.
+  by **no** matching policy at all, or when no policy allows a query that
+  [counts rows](#counting-rows) without members.
 
 #### Diagram and behavior
 
