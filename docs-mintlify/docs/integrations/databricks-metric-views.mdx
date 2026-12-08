@@ -201,7 +201,10 @@ originals:
 
 1. Set **Cube access policies** to publish views without their access policy. Under a
    **selected** scope, also select the originals; under **pattern**, make sure the pattern matches
-   them.
+   them. Until you publish in step 3, turn off
+   [Publish after each deployment](#publish-after-each-deployment) for this target and pause any
+   CI job that syncs it: a sync before you narrow the scope in step 2 publishes every governed view
+   in the scope without its policy.
 2. Run **Preview**. Each governed view in the scope now shows a `CUBE_ACCESS_POLICY_IGNORED`
    warning naming the policies it drops; under **all**, that is every governed view in the model.
    Where a dropped policy had `row_level` filters, the Metric View returns every row to anyone who
