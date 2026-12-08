@@ -201,13 +201,14 @@ originals:
 1. Set **Cube access policies** to publish views without their access policy. Under a
    **selected** scope, also select the originals; under **pattern**, make sure the pattern matches
    them.
-2. Run **Preview**. Each original now shows a `CUBE_ACCESS_POLICY_IGNORED` warning naming the
-   policies it drops; review them.
-3. Publish, then grant `SELECT` on the originals' Metric Views. Grants on the copies' Metric Views
-   don't carry over: they are other objects. Where a dropped policy had `row_level` filters, the
-   Metric View returns every row to anyone who can read it, and where it had `member_level` rules,
-   it publishes the members they hid: grant it only to groups that may see all rows and members,
-   or keep that view in Cube.
+2. Run **Preview**. Each governed view in the scope now shows a `CUBE_ACCESS_POLICY_IGNORED`
+   warning naming the policies it drops; under **all**, that is every governed view in the model.
+   Where a dropped policy had `row_level` filters, the Metric View returns every row to anyone who
+   can read it, and where it had `member_level` rules, it publishes the members they hid. Before
+   you publish, take any view that only some groups may read in full out of the scope (under
+   **all**, switch to **selected** or **pattern**), and keep it in Cube.
+3. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all
+   rows and members. Grants on the copies' Metric Views don't carry over: they are other objects.
 4. Point Databricks consumers at the originals' Metric Views.
 5. Choose what happens to the copies' Metric Views under **When a view leaves the scope**. With
    **Keep its Metric View in Databricks**, drop them in Databricks yourself after step 6. With
