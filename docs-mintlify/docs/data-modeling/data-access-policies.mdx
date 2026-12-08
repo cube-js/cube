@@ -217,10 +217,12 @@ filtered by the row-level security rules of both views.
 ### Counting rows
 
 A query can count rows without referencing any member, for example
-`SELECT COUNT(*) FROM orders_view` in the [SQL API][ref-sql-api]. The policies of
-the queried cube or view apply to it. For a view, so do the policies of the cube
-the view reads rows from: the first cube of its join paths, such as `orders` in
-`join_path: orders.users`, or the cube itself for a view of one cube.
+`SELECT COUNT(*) FROM orders_view` in the [SQL API][ref-sql-api] when `orders_view`
+has no member named `count` (otherwise `COUNT(*)` queries that member, and policies
+apply as for it). The policies of the queried cube or view apply to it. For a view,
+so do the policies of the cube the view reads rows from: the first cube of its join
+paths, such as `orders` in `join_path: orders.users`, or the only cube a view of one
+cube includes.
 
 - Row-level filters apply as for any other query.
 - A policy with `member_level` on the queried cube or view allows counting rows only if
