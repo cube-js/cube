@@ -965,6 +965,47 @@ mod tests {
             .is_none());
     }
 
+    fn fs_with_sub_path(sub_path: &str) -> S3RemoteFs {
+        let credentials = Credentials::new(Some("key"), Some("secret"), None, None, None).unwrap();
+        let bucket = new_bucket(
+            "test-bucket",
+            "us-east-1".parse().unwrap(),
+            credentials,
+            &None,
+        )
+        .unwrap();
+        S3RemoteFs {
+            dir: PathBuf::from("/tmp/cubestore-s3-test"),
+            bucket: arc_swap::ArcSwap::new(Arc::new(bucket)),
+            sub_path: Some(sub_path.to_string()),
+            delete_mut: Mutex::new(()),
+            web_identity_token_file: None,
+            web_identity_role_arn: None,
+            server_side_encryption: None,
+        }
+    }
+
+    // https://github.com/cube-js/cube/issues/6136
+    // With CUBESTORE_S3_SUB_PATH=/cubestore, PutObject on "/cubestore/x" stores the key
+    // "cubestore/x" (the leading slash is eaten by the URL path), but ListObjects is sent with
+    // prefix "/cubestore/x", which matches nothing, so check_upload_file fails with
+    // "File x can't be listed after upload". Verified against an S3 emulator (LocalStack)
+    // with the pinned rust-s3 rev. Keys and list prefixes must not start with '/'.
+    #[test]
+    fn sub_path_with_leading_slash_produces_listable_keys() {
+        let fs = fs_with_sub_path("/cubestore");
+        let remote_path = "metastore-1675803621852-logs/2.flex";
+        let key = fs.s3_path(remote_path);
+        assert_eq!(key, "cubestore/metastore-1675803621852-logs/2.flex");
+
+        // Key as S3 reports it back in ListObjects must map to the original remote path.
+        let stored_key = "cubestore/metastore-1675803621852-logs/2.flex".to_string();
+        assert_eq!(
+            S3RemoteFs::object_key_to_remote_path(&fs.leading_subpath_regex(), &stored_key),
+            remote_path
+        );
+    }
+
     #[test]
     fn new_bucket_without_sse_has_no_header() {
         let credentials = Credentials::new(Some("key"), Some("secret"), None, None, None).unwrap();

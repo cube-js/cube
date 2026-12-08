@@ -85,4 +85,53 @@ describe('Extensions', () => {
       { funnel__conversions: '7' },
     ]));
   });
+
+  // https://github.com/cube-js/cube/issues/360
+  // Step SQL is only wrapped in parentheses when it starts with `select`. Any other
+  // query (a CTE, a parenthesized UNION) is pasted verbatim after `from`, which yields
+  // invalid SQL such as `from with v as (...) select ... e`.
+  describe('Funnels with non-SELECT step queries (#360)', () => {
+    const cteCompilers = prepareJsCompiler(`
+      const Funnels = require('Funnels');
+
+      cube('CteFunnel', {
+        extends: Funnels.eventFunnel({
+          userId: { sql: 'user_id' },
+          time: { sql: 'ts' },
+          steps: [
+            {
+              name: 'View',
+              eventsView: {
+                sql: "with v as (select * from (values (1, timestamp '2017-01-01'), (2, timestamp '2017-01-02')) as t(user_id, ts)) select user_id, ts from v"
+              }
+            },
+            {
+              name: 'Purchase',
+              eventsView: {
+                sql: "(select 1 as user_id, timestamp '2017-01-03' as ts) union all (select 3 as user_id, timestamp '2017-01-04' as ts)"
+              }
+            }
+          ]
+        })
+      })
+    `, { allowNodeRequire: true });
+
+    it('conversions per step', async () => {
+      await cteCompilers.compile();
+      const query = cteCompilers.createQuery(PostgresQuery, {
+        measures: ['CteFunnel.conversions'],
+        dimensions: ['CteFunnel.step'],
+        order: [{ id: 'CteFunnel.conversions', desc: true }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+      });
+
+      const res = await dbRunner.testQuery(query.buildSqlAndParams());
+
+      expect(res).toEqual([
+        { cte_funnel__step: 'View', cte_funnel__conversions: '2' },
+        { cte_funnel__step: 'Purchase', cte_funnel__conversions: '1' },
+      ]);
+    });
+  });
 });

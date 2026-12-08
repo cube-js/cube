@@ -584,6 +584,31 @@ describe('ScaffoldingSchema', () => {
     expect(results.joins.map(j => j.cubeToJoin)).toEqual(['Constructors']);
   });
 
+  // https://github.com/cube-js/cube/issues/2534
+  // Postgres (and Presto/Trino, Redshift, ...) report DECIMAL/NUMERIC columns as `numeric` in
+  // information_schema. `numeric` doesn't contain any of the number keywords ('numb', 'dec', ...),
+  // so these columns are scaffolded as string dimensions and dictionary-named ones like `amount`
+  // get no sum/avg/min/max measures. Column shapes below are what PostgresDriver.tablesSchema()
+  // returns on Postgres 16 for `amount numeric(10,2)`, `score numeric`.
+  it('scaffolds Postgres numeric columns as numbers, not strings (#2534)', () => {
+    const schema = new ScaffoldingSchema({
+      public: {
+        payments: [
+          { name: 'id', type: 'integer', attributes: [] },
+          { name: 'amount', type: 'numeric', attributes: [] },
+          { name: 'score', type: 'numeric', attributes: [] },
+          { name: 'created_at', type: 'timestamp without time zone', attributes: [] },
+        ],
+      },
+    });
+
+    const [cube] = schema.generateForTables(['public.payments']);
+
+    expect(cube.measures.map((m: any) => m.name)).toEqual(['amount']);
+    expect(cube.dimensions.find((d: any) => d.name === 'amount')).toBeUndefined();
+    expect(cube.dimensions.find((d: any) => d.name === 'score')).toBeUndefined();
+  });
+
   describe('columnType mapping for numeric types', () => {
     it('should map FLOAT types to number', () => {
       const floatSchemas = {
