@@ -39,9 +39,9 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   [`CUBEJS_DB_DATABRICKS_CATALOG`](/reference/configuration/environment-variables#cubejs_db_databricks_catalog)
   for that data source so Preview can resolve its catalog, or the **Default catalog** of a
   [publication target with its own connection](#publish-to-another-workspace). Without it, those
-  views are blocked. The default catalog completes only `sql_table`: a two-part name inside a
-  cube's `sql`, or a member's `sql` or `filters`, is published as written, and Databricks reads it
-  in the target catalog. Write table names there as `catalog.schema.table`.
+  views are blocked. The default catalog completes only `sql_table`: a shorter table name inside a
+  cube's `sql`, or a member's `sql` or `filters`, is published as written, and Databricks resolves
+  it against the target. Write table names there as `catalog.schema.table`.
 - Ask your Databricks administrator for a **dedicated target catalog and schema** for the
   published Metric Views.
   The Databricks identity Cube publishes with (the data source's, or a publication target's own
@@ -246,9 +246,9 @@ queries too. These can publish without an issue and still return different numbe
   the Metric View keeps one of them (see [What can be published](#what-can-be-published)).
 - A bare `type: count` measure (no `sql`): it publishes as a distinct count of the cube's primary
   key, so it matches Cube only when that key is unique.
-- A two-part table name inside a cube's `sql`, or a member's `sql` or `filters`: Databricks reads
-  it in the target catalog, which can hold another table of that name (see
-  [Before you start](#before-you-start)).
+- A table name that isn't `catalog.schema.table` inside a cube's `sql`, or a member's `sql` or
+  `filters`: Databricks resolves it against the target, which can hold another table of that name
+  (see [Before you start](#before-you-start)).
 - A [catalog map](#read-sources-from-another-catalog) to a catalog that holds other data.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
@@ -838,8 +838,8 @@ calculated measures, and many-to-one and one-to-one joins. Beyond that:
 - **Measures:** a measure can read a joined cube through a join path from its own cube, such as
   `{CUBE.users.tier}` on `orders`, and is published with that cube joined along the path. Measure
   SQL can contain a subquery, such as
-  `{CUBE}.id IN (SELECT order_id FROM returns WHERE returned_on = {CUBE}.created_at)` or a
-  `GROUP BY ... HAVING` subquery. A [multi-stage](/reference/data-modeling/measures#multi_stage)
+  `{CUBE}.id IN (SELECT order_id FROM main.sales.returns WHERE returned_on = {CUBE}.created_at)`
+  or a `GROUP BY ... HAVING` subquery. A [multi-stage](/reference/data-modeling/measures#multi_stage)
   measure of `type: number` without a stage modifier, such as a ratio of two other measures, is
   published as a calculated measure: it is computed from the measures it references at the query's
   grain, so the values match Cube's.
@@ -979,7 +979,7 @@ Preview publishes these as Cube compiles them, within the limits each one lists:
   A plain `{users.tier}` names no path, so `users` needs exactly one join path from the view's
   root, or a view `join_path` entry that picks one (`includes: []` is enough).
 - A measure's `sql` or `filters` can contain a subquery, such as this filter:
-  `{CUBE}.account_id IN (SELECT account_id FROM raw.usage WHERE metric_ts = {CUBE}.metric_ts)`.
+  `{CUBE}.account_id IN (SELECT account_id FROM main.raw.usage WHERE metric_ts = {CUBE}.metric_ts)`.
   Databricks doesn't resolve `source` columns inside a subquery, so each outer column it reads is
   added to the Metric View `source` under a generated name, such as `__cube_outer_0__`. Preview
   blocks a subquery that reads a joined cube, a measure, or a dimension whose SQL has a column
@@ -1758,9 +1758,9 @@ previous definition. The common error classes:
   a joined cube.
 - `TABLE_OR_VIEW_NOT_FOUND`: check that each table the generated YAML names exists in the catalog
   it shows. A two-part `sql_table` takes the default catalog, a
-  [catalog map](#read-sources-from-another-catalog) renames the catalog, and a two-part name inside
-  a cube's `sql`, or a member's `sql` or `filters`, is read in the target catalog: write it as
-  `catalog.schema.table` (see [Before you start](#before-you-start)).
+  [catalog map](#read-sources-from-another-catalog) renames the catalog, and a shorter table name
+  inside a cube's `sql`, or a member's `sql` or `filters`, is resolved against the target: write it
+  as `catalog.schema.table` (see [Before you start](#before-you-start)).
 
 ## Ownership, failures, and rollback
 
