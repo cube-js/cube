@@ -2318,6 +2318,29 @@ impl WrappedSelectNode {
         Ok((patches, other, sql_query))
     }
 
+    // Resolves the input columns of this select: `from` combined with every join input
+    fn input_schema(&self) -> result::Result<DFSchema, CubeError> {
+        let mut input_schema = self.from.schema().as_ref().clone();
+        for (join_plan, _, _) in &self.joins {
+            input_schema = input_schema.join(join_plan.schema()).map_err(|e| {
+                CubeError::internal(format!(
+                    "Can't join schemas for wrapped select input: {}",
+                    e
+                ))
+            })?;
+        }
+        Ok(input_schema)
+    }
+
+    fn rewrite_join_condition_markers(condition: &Expr, input_schema: &DFSchema) -> Expr {
+        condition
+            .clone()
+            .rewrite(&mut SqlGenerationMarkerRewriter {
+                schema: input_schema,
+            })
+            .unwrap_or_else(|_| condition.clone())
+    }
+
     // A rewritten expression keeps its original name as an alias, so generated column aliases
     // stay stable.
     fn rewrite_sql_generation_markers(exprs: Vec<Expr>, input_schema: &DFSchema) -> Vec<Expr> {
@@ -2387,17 +2410,7 @@ impl WrappedSelectNode {
             })?
             .clone();
 
-        // Integer division type detection needs a schema that resolves input columns
-        // of this select: `from` combined with any join inputs
-        let mut input_schema = self.from.schema().as_ref().clone();
-        for (join_plan, _, _) in &self.joins {
-            input_schema = input_schema.join(join_plan.schema()).map_err(|e| {
-                CubeError::internal(format!(
-                    "Can't join schemas for wrapped select input: {}",
-                    e
-                ))
-            })?;
-        }
+        let input_schema = self.input_schema()?;
 
         let (projection, sql) = Self::generate_column_expr(
             schema.clone(),
@@ -4776,6 +4789,7 @@ impl WrappedSelectNode {
         let alias = self.alias.clone().or(from_alias.clone());
 
         let join_subqueries = {
+            let input_schema = self.input_schema()?;
             let mut join_subqueries = vec![];
             for (lp, cond, join_type) in &self.joins {
                 // A join can hold a nested wrapper of the joined side
@@ -4875,17 +4889,7 @@ impl WrappedSelectNode {
                 if let Some(generator) = meta.data_source_to_sql_generator.get(data_source) {
                     alias = generator.get_sql_templates().quote_identifier(&alias)?;
                 };
-                let condition = self
-                    .from
-                    .schema()
-                    .join(lp.schema())
-                    .ok()
-                    .and_then(|schema| {
-                        cond.clone()
-                            .rewrite(&mut SqlGenerationMarkerRewriter { schema: &schema })
-                            .ok()
-                    })
-                    .unwrap_or_else(|| cond.clone());
+                let condition = Self::rewrite_join_condition_markers(cond, &input_schema);
                 join_subqueries.push(JoinSubquery {
                     // TODO what alias to actually use here? two more-or-less valid options: returned from generate_sql_for_node ot realiased from `alias`. Plain `alias` is incorrect here
                     alias,
@@ -5220,6 +5224,7 @@ impl WrappedSelectNode {
         )
         .await?;
 
+        let input_schema = self.input_schema()?;
         let mut joins_sql = Vec::with_capacity(self.joins.len());
         for (join_plan, join_condition, join_type) in &self.joins {
             let SqlGenerationResult {
@@ -5300,10 +5305,13 @@ impl WrappedSelectNode {
                 }
             };
 
+            // Remapped names no longer resolve against the input schema, so markers come first
+            let join_condition =
+                Self::rewrite_join_condition_markers(join_condition, &input_schema);
             let join_condition = if let Some(column_remapping) = &column_remapping {
-                column_remapping.remap(join_condition)?
+                column_remapping.remap(&join_condition)?
             } else {
-                join_condition.clone()
+                join_condition
             };
 
             let (join_condition_sql, join_sql) = Self::generate_sql_for_predicate(

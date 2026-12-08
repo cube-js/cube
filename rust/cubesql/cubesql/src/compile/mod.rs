@@ -15994,42 +15994,35 @@ ORDER BY "source"."str0" ASC
         }
         init_testing_logger();
 
-        let timestamp_interval_templates = vec![(
-            "expressions/timestamp_interval".to_string(),
-            "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
-        )];
-
-        for (case, query) in [(
-            "join subquery",
+        let query_plan = convert_select_to_query_plan_customized(
             "
-                SELECT k.customer_gender, COUNT(*) AS cnt
-                FROM KibanaSampleDataEcommerce k
-                JOIN (
-                    SELECT customer_gender, MIN(order_date) AS first_date
-                    FROM KibanaSampleDataEcommerce
-                    GROUP BY 1
-                ) f ON DATE_TRUNC('month', k.order_date) = f.first_date + INTERVAL '6 months'
+            SELECT k.customer_gender, COUNT(*) AS cnt
+            FROM KibanaSampleDataEcommerce k
+            JOIN (
+                SELECT customer_gender, MIN(order_date) AS first_date
+                FROM KibanaSampleDataEcommerce
                 GROUP BY 1
-                ",
-        )] {
-            let query_plan = convert_select_to_query_plan_customized(
-                query.to_string(),
-                DatabaseProtocol::PostgreSQL,
-                timestamp_interval_templates.clone(),
-            )
-            .await;
-            let sql = query_plan
-                .as_logical_plan()
-                .find_cube_scan_wrapped_sql()
-                .wrapped_sql
-                .sql;
-            assert!(
-                sql.contains("= TS_INTERVAL("),
-                "{}: join condition must use expressions/timestamp_interval: {}",
-                case,
-                sql
-            );
-        }
+            ) f ON DATE_TRUNC('month', k.order_date) = f.first_date + INTERVAL '6 months'
+            GROUP BY 1
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+            vec![(
+                "expressions/timestamp_interval".to_string(),
+                "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+            )],
+        )
+        .await;
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        assert!(
+            sql.contains("= TS_INTERVAL("),
+            "join condition must use expressions/timestamp_interval: {}",
+            sql
+        );
     }
 
     #[tokio::test]
