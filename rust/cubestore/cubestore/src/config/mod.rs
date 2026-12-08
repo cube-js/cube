@@ -2866,8 +2866,16 @@ impl Config {
                 let sub_path = sub_path.clone();
                 self.injector
                     .register("original_remote_fs", async move |_| {
-                        let arc: Arc<dyn DIService> =
-                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path).unwrap();
+                        // Startup retries obtaining credentials with sleeps; keep them off the runtime workers.
+                        let fs = cube_ext::spawn_blocking(move || {
+                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path)
+                        })
+                        .await;
+                        let arc: Arc<dyn DIService> = match fs {
+                            Ok(Ok(fs)) => fs,
+                            Ok(Err(e)) => panic!("Failed to initialize S3 remote fs: {}", e),
+                            Err(e) => panic!("S3 remote fs initialization panicked: {}", e),
+                        };
                         arc
                     })
                     .await;
