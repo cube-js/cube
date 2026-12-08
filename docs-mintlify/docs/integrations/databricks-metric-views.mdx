@@ -223,10 +223,12 @@ originals:
    deselect them, then remove them from the data model: a copy you remove but leave selected is
    blocked with [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found). Under **all** or **pattern**,
    remove them from the data model and deploy.
-7. Check that run history lists as **Obsolete, kept** only the copies you retire. Drop their
-   Metric Views in Databricks, then restore the choice you had under **When a view leaves the
-   scope** before step 1. To have Cube drop them instead, choose **Delete the Metric View Cube
-   created** before step 6 and take out at most 20 copies per sync, counting any other obsolete
+7. Check that the only Metric Views newly listed as **Obsolete, kept** are the copies you retire.
+   Drop their Metric Views in Databricks, then restore the choice you had under **When a view leaves
+   the scope** before step 1, unless it was **Delete the Metric View Cube created** and you retired
+   more than 20 copies: then every sync would hold every drop, even of the ones you dropped
+   yourself, so stay on **Keep**. To have Cube drop them instead, choose **Delete the Metric View
+   Cube created** before step 6 and take out at most 20 copies per sync, counting any other obsolete
    Metric View of the target: a sync with more than 20 holds every drop (see
    [Removed views](#removed-views)).
 
