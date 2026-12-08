@@ -18287,6 +18287,34 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         );
     }
 
+    /// Like PostgreSQL, `PERCENTILE_CONT` returns float8 for integer input instead of
+    /// truncating the interpolated value.
+    #[tokio::test]
+    async fn test_within_group_push_down_integer_input() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        let query_plan = convert_select_to_query_plan(
+            r#"
+            SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY CAST(taxful_total_price AS INTEGER)) AS pc
+            FROM KibanaSampleDataEcommerce
+            "#
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+        )
+        .await;
+
+        let logical_plan = query_plan.as_logical_plan();
+        assert_eq!(
+            logical_plan.schema().field(0).data_type(),
+            &DataType::Float64
+        );
+        let sql = logical_plan.find_cube_scan_wrapped_sql().wrapped_sql.sql;
+        assert!(sql.contains("WITHIN GROUP (ORDER BY CAST("), "{}", sql);
+    }
+
     #[tokio::test]
     async fn test_sort_normalize() {
         init_testing_logger();

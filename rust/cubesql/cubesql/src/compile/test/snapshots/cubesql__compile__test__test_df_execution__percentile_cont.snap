@@ -1,0 +1,11 @@
+---
+source: cubesql/src/compile/test/test_df_execution.rs
+expression: "execute_query(query.to_string(), DatabaseProtocol::PostgreSQL).await.unwrap()"
+---
++---+------+------+----------+------+------+
+| n | p50  | p25  | p25_desc | p0   | p100 |
++---+------+------+----------+------+------+
+| 0 | NULL | NULL | NULL     | NULL | NULL |
+| 1 | 5    | 5    | 5        | 5    | 5    |
+| 2 | 3    | 1.75 | 5.5      | 1    | 10   |
++---+------+------+----------+------+------+
