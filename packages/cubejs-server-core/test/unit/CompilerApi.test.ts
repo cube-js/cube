@@ -1480,6 +1480,42 @@ cubes:
       - name: count
         type: count
 
+  - name: shipments
+    sql_table: shipments
+    joins:
+      - name: carriers
+        relationship: many_to_one
+        sql: "{CUBE}.carrier_id = {carriers.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region
+        sql: region
+        type: string
+    measures:
+      - name: count
+        type: count
+    access_policy:
+      - group: manager
+        row_level:
+          filters:
+            - member: region
+              operator: equals
+              values: ["EU"]
+
+  - name: carriers
+    sql_table: carriers
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
   - name: payments
     sql_table: payments
     dimensions:
@@ -1504,6 +1540,29 @@ views:
     cubes:
       - join_path: orders
         includes: "*"
+
+  - name: shipments_view
+    cubes:
+      - join_path: shipments
+        includes: [region]
+      - join_path: shipments.carriers
+        includes: [name]
+        prefix: true
+
+  - name: shipments_and_direct_cube_view
+    cubes:
+      - join_path: shipments.carriers
+        includes: [name]
+      - join_path: customers
+        includes: [count]
+
+  - name: two_direct_cubes_view
+    cubes:
+      - join_path: customers
+        includes: [count]
+        prefix: true
+      - join_path: payments
+        includes: [amount]
 
   - name: orders_view_secured
     cubes:
@@ -1600,6 +1659,33 @@ views:
 
   test('a cube without access policies stays open', async () => {
     expect(await secure('guest', countStar('customers'))).toEqual({ denied: false, filters: [], maskedMembers: [] });
+  });
+
+  // The planner roots a lone COUNT(*) on a view the same way, so policies are checked on the cube it reads
+  test.each([
+    ['orders_view', 'orders'],
+    ['shipments_view', 'shipments'],
+    ['shipments_and_direct_cube_view', 'shipments'],
+    ['two_direct_cubes_view', undefined],
+  ])('reads %s rows from %s', async (view, root) => {
+    const { cubeEvaluator } = await compilerApi.getCompilers({ requestId: 'test' });
+    expect(cubeEvaluator.rowSourceCube(view)).toEqual(root);
+  });
+
+  test('next to a dimension of a cube the view joins, keeps the policies of the view root', async () => {
+    const secureWithDimension = async (group: string) => {
+      const query: any = {
+        timezone: 'UTC',
+        measures: [countStar('shipments_view')],
+        dimensions: ['shipments_view.carriers_name'],
+      };
+      const context: any = { securityContext: { groups: [group] }, requestId: 'test' };
+      return compilerApi.applyRowLevelSecurity(query, query, context);
+    };
+    const { query, denied } = await secureWithDimension('manager');
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([{ member: 'shipments.region', operator: 'equals', values: ['EU'] }]);
+    expect((await secureWithDimension('guest')).denied).toBe(true);
   });
 
   test.each(['orders', 'orders_view'])('is planned in the data source of %s', async (cubeName) => {

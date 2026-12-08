@@ -1009,7 +1009,7 @@ export class CompilerApi {
   protected rowCountCubes(query: NormalizedQuery, queryCubes: Set<string>, cubeEvaluator: any): string[] {
     const expressionCubes: string[] = [...(query.measures ?? []), ...(query.dimensions ?? [])]
       .map((member: any) => (typeof member === 'object' ? member?.cubeName : undefined))
-      .filter((cubeName: string | undefined): cubeName is string => !!cubeName && !queryCubes.has(cubeName));
+      .filter((cubeName: string | undefined): cubeName is string => !!cubeName);
     const cubes = expressionCubes.flatMap(cubeName => [cubeName, cubeEvaluator.rowSourceCube(cubeName)]);
     return [...new Set(cubes)].filter((cubeName): cubeName is string => !!cubeName && !queryCubes.has(cubeName));
   }

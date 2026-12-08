@@ -218,13 +218,16 @@ filtered by the row-level security rules of both views.
 A query can count rows without referencing any member, for example
 `SELECT COUNT(*) FROM orders_view` in the [SQL API][ref-sql-api]. The policies of
 the queried cube or view apply to it. For a view, so do the policies of the cube
-its join paths start from, or of its only cube if it has no join paths.
+the view's join paths start from. If the view includes a single cube without a
+join path, that cube's policies apply.
 
 - Row-level filters apply as for any other query.
-- A policy with `member_level` allows counting rows only if it includes a measure of type
-  `count` without `filters`. If the cube or view has no such measure, the policy must include
-  all of its members. `member_masking` doesn't allow counting rows.
-- If no policy allows it, the query returns no rows.
+- A policy with `member_level` on the queried cube or view allows counting rows only if
+  it includes a measure of type `count` without `filters` or `multi_stage`. If the cube
+  or view has no such measure, the policy must include all of its members.
+  `member_masking` doesn't allow counting rows. As with any view query, `member_level`
+  of the cube a view reads is not checked.
+- If no policy allows it, the query reads no rows, so the count is `0`.
 
 ### Data masking
 
