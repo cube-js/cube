@@ -2106,17 +2106,20 @@ impl RewriteRules for OldSplitRules {
                 group_aggregate_split_replacer(alias_expr("?expr", "?alias"), "?cube"),
                 alias_expr(group_aggregate_split_replacer("?expr", "?cube"), "?alias"),
             ),
+            // An alias of an empty list is the empty list itself. Equating it to a list of two
+            // empty lists instead lets extraction pick the alias, which the cost model counts
+            // as free, and a list element would then hold an empty list in place of an expr.
+            // In the empty list's class the alias points to its own class, and extraction
+            // never picks such a node.
             rewrite(
                 "split-push-down-alias-aggr-group-tail-replacer",
                 alias_expr(aggr_group_expr_empty_tail(), "?alias"),
-                // TODO implement Ignore node. There's still risk for equivalence ambiguity.
-                aggr_group_expr(aggr_group_expr_empty_tail(), aggr_group_expr_empty_tail()),
+                aggr_group_expr_empty_tail(),
             ),
             rewrite(
                 "split-push-down-alias-aggr-aggr-tail-replacer",
                 alias_expr(aggr_aggr_expr_empty_tail(), "?alias"),
-                // TODO implement Ignore node. There's still risk for equivalence ambiguity.
-                aggr_aggr_expr(aggr_aggr_expr_empty_tail(), aggr_aggr_expr_empty_tail()),
+                aggr_aggr_expr_empty_tail(),
             ),
             // Trunc
             rewrite(
