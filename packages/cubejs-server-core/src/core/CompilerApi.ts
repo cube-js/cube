@@ -663,9 +663,9 @@ export class CompilerApi {
     }
 
     // A member expression on a cube or view no query member names, like the SQL API's lone COUNT(*),
-    // still reads the rows of that cube, or of the cube the view starts from, so their policies apply
+    // still reads the rows of that cube, or of the cube the view starts from, so their policies apply.
+    // Such a view stays out of `queryCubes`: it exposes no member that would lift cube member levels.
     for (const { cubeName, viaView } of this.rowCountCubes(evaluatedQuery, queryCubes, cubeEvaluator)) {
-      queryCubes.add(cubeName);
       instances.set(cubeName, { cubeName, members: [{ name: cubeName, policyName: cubeName, countsRows: true, viaView }] });
     }
 

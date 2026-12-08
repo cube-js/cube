@@ -1709,6 +1709,12 @@ views:
     expect(await secure('ops', countStar('shipments'))).toEqual(deniedOnly);
   });
 
+  test('on a view, does not lift the member level of a cube member queried directly', async () => {
+    const query: any = { timezone: 'UTC', measures: [countStar('orders_view'), 'orders.total'] };
+    const context: any = { securityContext: { groups: ['analyst'] }, requestId: 'test' };
+    expect((await compilerApi.applyRowLevelSecurity(query, query, context)).denied).toBe(true);
+  });
+
   test.each(['orders', 'orders_view'])('is planned in the data source of %s', async (cubeName) => {
     const { sqlGenerator, compilers } = await compilerApi.getSqlGenerator(
       { timezone: 'UTC', measures: [countStar(cubeName)] } as any
