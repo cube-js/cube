@@ -2962,20 +2962,10 @@ export class BaseQuery {
   }
 
   public collectCubeNames(): Array<string> {
-    const cubeNames = this.collectFromMembers(
+    return this.collectFromMembers(
       false,
       this.collectCubeNamesFor.bind(this),
       'collectCubeNamesFor'
-    );
-    if (cubeNames.length) {
-      return cubeNames;
-    }
-    // Member expressions that name no members, like the SQL API's COUNT(*), read their own cube
-    return R.uniq(
-      this.allMembersConcat(false)
-        .flatMap((m: any) => m.getMembers())
-        .map((m: any) => m.expressionCubeName && this.cubeEvaluator.rowSourceCube(m.expressionCubeName))
-        .filter(Boolean)
     );
   }
 

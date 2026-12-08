@@ -114,8 +114,7 @@ every region granted by every matching policy:
   access through `member_level`, but some matching policy lists it under
   `member_masking`.
 - **Access is denied** (an empty result) only when a queried member is granted
-  by **no** matching policy at all, or when no policy allows a query that
-  [counts rows](#counting-rows) without members.
+  by **no** matching policy at all.
 
 #### Diagram and behavior
 
@@ -213,28 +212,6 @@ a view that exposes a subset of rows from another view, the result set will be
 filtered by the row-level security rules of both views.
 
 </Info>
-
-### Counting rows
-
-A query can count rows without referencing any member, for example
-`SELECT COUNT(*) FROM orders_view` in the [SQL API][ref-sql-api] when `orders_view`
-has no member named `count` (otherwise `COUNT(*)` queries that member, and policies
-apply as for it). The policies of the queried cube or view apply to it. For a view,
-so do the policies of the cube the view reads rows from: the first cube of its join
-paths, such as `orders` in `join_path: orders.users`, or the only cube a view of one
-cube includes.
-
-- Row-level filters apply as for any other query.
-- A policy with `member_level` on the queried cube or view allows counting rows only if
-  it includes a measure of type `count` without `filters` or `multi_stage`. If the cube
-  or view has no such measure, the policy must include all of its members.
-  `member_masking` doesn't allow counting rows. `member_level` of the cube a view
-  reads rows from is not checked.
-- If no policy allows it, the query reads no rows, so the count is `0`.
-
-These rules apply when the query references no member of that cube or view. Next to
-such a member, the count reads that member's rows, and policies apply as for the
-member alone.
 
 ### Data masking
 
@@ -801,4 +778,3 @@ cube(`orders`, {
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member-masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-core-data-apis]: /reference/core-data-apis
-[ref-sql-api]: /reference/core-data-apis/sql-api

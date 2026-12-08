@@ -35,10 +35,6 @@ import { getSharedCompilerCaches, SHARED_COMPILER_CACHES_MAX } from './SharedCom
 
 type Context = any;
 
-// `countsRows` marks a cube read for its row count alone, by a member expression naming no members;
-// `viaView` marks the cube a view starts from, whose member-level rules the view replaces
-type InstanceMember = { name: string, policyName: string, countsRows?: boolean, viaView?: boolean };
-
 export interface CompilerApiOptions {
   dialectClass?: DialectClassFn;
   logger?: LoggerFn;
@@ -639,7 +635,7 @@ export class CompilerApi {
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
     // instance alone. Every other member belongs to the cube it names.
-    const instances = new Map<string, { cubeName: string, members: InstanceMember[] }>();
+    const instances = new Map<string, { cubeName: string, members: { name: string, policyName: string }[] }>();
     for (const memberName of queryMemberNames) {
       const resolved = cubeEvaluator.resolveMemberPath(memberName);
       // A path through joins that resolves to no cube instance can't be held
@@ -660,13 +656,6 @@ export class CompilerApi {
         instances.set(instancePath, { cubeName, members: [] });
       }
       instances.get(instancePath)!.members.push({ name: memberName, policyName });
-    }
-
-    // A member expression on a cube or view no query member names, like the SQL API's lone COUNT(*),
-    // still reads the rows of that cube, or of the cube the view starts from, so their policies apply.
-    // Such a view stays out of `queryCubes`: it exposes no member that would lift cube member levels.
-    for (const { cubeName, viaView } of this.rowCountCubes(evaluatedQuery, queryCubes, cubeEvaluator)) {
-      instances.set(cubeName, { cubeName, members: [{ name: cubeName, policyName: cubeName, countsRows: true, viaView }] });
     }
 
     // Identify cubes that are accessed through views.
@@ -821,24 +810,6 @@ export class CompilerApi {
           return false;
         };
 
-        // A member-level policy grants the row count through an unfiltered count measure, or,
-        // on a cube without one, by granting every member; a mask can't apply to a row count
-        const grantsFully = (policy: any, member: string) => policy.memberLevel.includesMembers.includes(member) &&
-          !policy.memberLevel.excludesMembers.includes(member);
-        const policyGrantsRowCount = (policy: any, viaView: boolean): boolean => {
-          if (viaView || cubesAccessedViaView.has(cubeName) || !policy.memberLevel) {
-            return true;
-          }
-          const rowCountMeasures = Object.entries(cube.measures ?? {})
-            .filter(([, measure]) => this.isRowCountMeasure(measure, cubeEvaluator))
-            .map(([name]) => `${cube.name}.${name}`);
-          if (rowCountMeasures.length) {
-            return rowCountMeasures.some(measure => grantsFully(policy, measure));
-          }
-          return [...Object.keys(cube.measures ?? {}), ...Object.keys(cube.dimensions ?? {})]
-            .every(name => grantsFully(policy, `${cube.name}.${name}`));
-        };
-
         const policyRowFilter = (policy: any) => {
           const filters = (policy.rowLevel?.filters || []).map(
             (filter: any) => onInstance(this.evaluateNestedFilter(filter, cube, context, cubeEvaluator))
@@ -873,9 +844,9 @@ export class CompilerApi {
         const seenRowConstraints = new Set<string>();
         let cubeAccessDenied = false;
 
-        for (const { name: queryMemberName, policyName: memberName, countsRows, viaView } of instanceMembers) {
+        for (const { name: queryMemberName, policyName: memberName } of instanceMembers) {
           const grantingPolicies = userPolicies.filter(
-            (policy: any) => (countsRows ? policyGrantsRowCount(policy, !!viaView) : policyGrantsMember(policy, memberName))
+            (policy: any) => policyGrantsMember(policy, memberName)
           );
 
           if (grantingPolicies.length === 0) {
@@ -890,7 +861,7 @@ export class CompilerApi {
             return inFullAccess && (!policy.rowLevel || policy.rowLevel.allowAll);
           });
 
-          if (!countsRows && !hasUnconditionalFullAccess) {
+          if (!hasUnconditionalFullAccess) {
             const hasMaskingPolicy = grantingPolicies.some(
               (policy: any) => policy.memberMasking &&
                 policy.memberMasking.includesMembers.includes(memberName) &&
@@ -1006,37 +977,6 @@ export class CompilerApi {
       }));
     }
     return { query, denied: false };
-  }
-
-  // Cubes a member expression reads with no query member naming its cube or view: that cube or
-  // view, and the cube the view starts from. Next to a member, the expression reads that member's join.
-  protected rowCountCubes(
-    query: NormalizedQuery,
-    queryCubes: Set<string>,
-    cubeEvaluator: any
-  ): { cubeName: string, viaView: boolean }[] {
-    const expressionCubes = new Set<string>([...(query.measures ?? []), ...(query.dimensions ?? [])]
-      .map((member: any) => (typeof member === 'object' ? member?.cubeName : undefined))
-      .filter((cubeName: string | undefined): cubeName is string => !!cubeName && !queryCubes.has(cubeName)));
-    const result = new Map<string, boolean>();
-
-    for (const cubeName of expressionCubes) {
-      result.set(cubeName, false);
-      const source = cubeEvaluator.rowSourceCube(cubeName);
-      if (source && source !== cubeName && !queryCubes.has(source) && !result.has(source)) {
-        result.set(source, true);
-      }
-    }
-    return [...result].map(([cubeName, viaView]) => ({ cubeName, viaView }));
-  }
-
-  // A count of every row: a `count` measure without filters, followed through view proxies
-  protected isRowCountMeasure(measure: any, cubeEvaluator: any): boolean {
-    let target = measure;
-    while (target.aliasMember) {
-      target = cubeEvaluator.measureByPath(target.aliasMember);
-    }
-    return target.type === 'count' && !target.filters?.length && !target.multiStage;
   }
 
   /**
