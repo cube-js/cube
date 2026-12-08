@@ -213,8 +213,8 @@ originals:
    can read it, and where it had `member_level` rules, it publishes the members they hid. Take any
    view that only some groups may read in full out of the scope, and keep it and its copy as they
    are. A pattern can't leave out one view, so under **all** or **pattern** that usually means
-   switching to **selected**, with every other view the scope published still selected, copies
-   included.
+   switching to **selected**: select every view the scope published before, copies included, and
+   the originals you publish, but not that view.
 4. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all
    rows and members. Grants on the copies' Metric Views don't carry over: they are other objects.
    Turn automatic syncs back on.
@@ -229,8 +229,9 @@ originals:
 7. If you stayed on **Keep**, check that the only Metric Views newly listed as **Obsolete, kept**
    are the copies you retire, and drop their Metric Views in Databricks. Either way, then restore
    the choice you had under **When a view leaves the scope** before step 1, unless it was **Delete
-   the Metric View Cube created** and you dropped more than 20 copies by hand: then every sync
-   would hold every drop, even of the ones you dropped yourself, so stay on **Keep**.
+   the Metric View Cube created** and more than 20 of the target's Metric Views are now obsolete,
+   counting the copies you dropped by hand: then every sync would hold every drop, so stay on
+   **Keep**.
 
 ## Verify results {#verify-results}
 
