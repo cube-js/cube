@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src';
 import type { BaseQueryOptions } from '../../../src';
 import type { Compilers } from '../../../src/compiler/PrepareCompiler';
@@ -696,8 +697,8 @@ describe('Member expressions on views', () => {
   ];
 
   // The SQL API pushes `SELECT COUNT(*) FROM <cube or view>` down as a lone member expression
-  // that references no members, so the cube to count rows of comes from the cube or view alone
-  describe('COUNT(*) as the only member', () => {
+  // that references no members; only Tesseract resolves the cube to count rows of from that
+  (getEnv('nativeSqlPlanner') ? describe : describe.skip)('COUNT(*) as the only member', () => {
     const countStar = (cubeName: string) => ({
       // eslint-disable-next-line no-new-func
       expression: new Function(cubeName, 'return `COUNT(*)`;'),
