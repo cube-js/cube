@@ -157,6 +157,26 @@ describe('ErrorReporter', () => {
     }).toMatchSnapshot();
   });
 
+  it('should keep the same error message reported for different files', () => {
+    const reporter = new ErrorReporter(null, [], {
+      logger: (_msg, _params) => { /* empty */ }
+    });
+
+    reporter.error('Same message', 'schema/orders.yml');
+    reporter.error('Same message', 'schema/orders.yml');
+    reporter.error('Same message', 'schema/customers.yml');
+    reporter.syntaxError({ message: 'Same syntax message' }, 'schema/orders.yml');
+    reporter.syntaxError({ message: 'Same syntax message' }, 'schema/orders.yml');
+    reporter.syntaxError({ message: 'Same syntax message' }, 'schema/customers.yml');
+
+    expect(reporter.getErrors().map(({ message, fileName }) => ({ message, fileName }))).toEqual([
+      { message: 'Same message', fileName: 'schema/orders.yml' },
+      { message: 'Same message', fileName: 'schema/customers.yml' },
+      { message: 'Same syntax message', fileName: 'schema/orders.yml' },
+      { message: 'Same syntax message', fileName: 'schema/customers.yml' },
+    ]);
+  });
+
   it('should handle addErrors and addWarnings', () => {
     const reporter = new ErrorReporter(null, [], {
       logger: (_msg, _params) => { /* empty */ }

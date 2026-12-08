@@ -116,7 +116,7 @@ export class ErrorReporter {
       const plainMessage = `Syntax Error: ${e.message}`;
       const message = `${plainMessage}\n${codeFrame}`;
 
-      if (this.rootReporter().errors.find(m => (m.message || m) === message)) {
+      if (this.hasError(message, targetFileName)) {
         return;
       }
 
@@ -126,7 +126,7 @@ export class ErrorReporter {
         fileName: targetFileName,
       });
     } else {
-      if (this.rootReporter().errors.find(m => (m.message || m) === e.message)) {
+      if (this.hasError(e.message, targetFileName)) {
         return;
       }
 
@@ -140,7 +140,7 @@ export class ErrorReporter {
   public error(e: any, fileName?: any, lineNumber?: any, position?: any) {
     const targetFileName = fileName || this.file?.fileName;
     const message = `${this.context.length ? `${this.context.join(' -> ')}: ` : ''}${e.message ? e.message : (e.stack || e)}`;
-    if (this.rootReporter().errors.find(m => (m.message || m) === message)) {
+    if (this.hasError(message, targetFileName)) {
       return;
     }
 
@@ -150,6 +150,11 @@ export class ErrorReporter {
       lineNumber,
       position
     });
+  }
+
+  // The same message in another file is a different error: dropping it would hide that the file is broken
+  protected hasError(message: string, fileName?: string): boolean {
+    return this.rootReporter().errors.some(e => e.message === message && e.fileName === fileName);
   }
 
   public inContext(context: string) {

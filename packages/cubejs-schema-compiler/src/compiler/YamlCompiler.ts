@@ -40,7 +40,20 @@ export class YamlCompiler {
       return;
     }
 
-    const yamlObj: any = YAML.load(file.content);
+    let yamlObj: any;
+
+    try {
+      yamlObj = YAML.load(file.content);
+    } catch (e: any) {
+      if (e instanceof YAML.YAMLException) {
+        // Report it like any other compile error, so it names the file and doesn't hide errors in other files
+        errorsReport.error(`Syntax error during YAML parsing: ${e.message}`, file.fileName);
+        return;
+      }
+
+      throw e;
+    }
+
     if (!yamlObj) {
       return;
     }
