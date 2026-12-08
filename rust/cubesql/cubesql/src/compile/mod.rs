@@ -15988,6 +15988,51 @@ ORDER BY "source"."str0" ASC
     }
 
     #[tokio::test]
+    async fn test_timestamp_interval_template_in_join_conditions() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        let timestamp_interval_templates = vec![(
+            "expressions/timestamp_interval".to_string(),
+            "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+        )];
+
+        for (case, query) in [(
+            "join subquery",
+            "
+                SELECT k.customer_gender, COUNT(*) AS cnt
+                FROM KibanaSampleDataEcommerce k
+                JOIN (
+                    SELECT customer_gender, MIN(order_date) AS first_date
+                    FROM KibanaSampleDataEcommerce
+                    GROUP BY 1
+                ) f ON DATE_TRUNC('month', k.order_date) = f.first_date + INTERVAL '6 months'
+                GROUP BY 1
+                ",
+        )] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                timestamp_interval_templates.clone(),
+            )
+            .await;
+            let sql = query_plan
+                .as_logical_plan()
+                .find_cube_scan_wrapped_sql()
+                .wrapped_sql
+                .sql;
+            assert!(
+                sql.contains("= TS_INTERVAL("),
+                "{}: join condition must use expressions/timestamp_interval: {}",
+                case,
+                sql
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn test_timestamp_interval_bigquery_templates() {
         if !Rewriter::sql_push_down_enabled() {
             return;
@@ -16007,7 +16052,7 @@ ORDER BY "source"."str0" ASC
             ),
             (
                 "expressions/timestamp_interval".to_string(),
-                "TIMESTAMP(DATETIME({{ timestamp }}) {{ op }} {{ interval }})".to_string(),
+                "{% if 'MONTH' in interval %}TIMESTAMP(DATETIME({{ timestamp }}) {{ op }} {{ interval }}){% else %}({{ timestamp }} {{ op }} {{ interval }}){% endif %}".to_string(),
             ),
         ];
 
@@ -16016,11 +16061,12 @@ ORDER BY "source"."str0" ASC
             SELECT
                 DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months,
                 DATE_TRUNC('month', order_date) + CAST(taxful_total_price AS INT) * INTERVAL '1 year' AS scaled,
+                DATE_TRUNC('month', order_date) + INTERVAL '3 days' AS plus_days,
                 COUNT(*) AS cnt
             FROM KibanaSampleDataEcommerce
             WHERE LOWER(customer_gender) = 'test'
               AND order_date >= DATE_TRUNC('year', order_date) - INTERVAL '1 year'
-            GROUP BY 1, 2
+            GROUP BY 1, 2, 3
             "
             .to_string(),
             DatabaseProtocol::PostgreSQL,
@@ -16037,6 +16083,8 @@ ORDER BY "source"."str0" ASC
             "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.month}) + INTERVAL 6 MONTH)",
             "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.month}) + (CAST(${KibanaSampleDataEcommerce.taxful_total_price} AS INTEGER) * INTERVAL 12 MONTH))",
             "TIMESTAMP(DATETIME(${KibanaSampleDataEcommerce.order_date.year}) - INTERVAL 12 MONTH)",
+            // Without a month part TIMESTAMP arithmetic is valid and stays as it is
+            "(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL 3 DAY)",
         ] {
             assert!(sql.contains(expected), "missing {:?} in: {}", expected, sql);
         }
