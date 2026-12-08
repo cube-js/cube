@@ -205,7 +205,9 @@ LIMIT :top_customers
 
 Every way a report runs uses the filled SQL: the report itself, drill-downs,
 period-over-period comparisons, dashboard charts, and [Python
-analysis][ref-python-analysis].
+analysis][ref-python-analysis]. **Explore from here** in a drill-down is
+different: it opens Explore with the `:name` placeholders kept, as [Exploring a
+report with parameters](#exploring-a-report-with-parameters) describes.
 
 ### Errors
 
@@ -274,6 +276,35 @@ uses its own value if it has one, and the default otherwise.
   />
 </Frame>
 
+## Exploring a report with parameters
+
+In a workbook report, **Explore from here** in a drill-down opens Explore with
+the report's SQL parameters kept. The Semantic SQL keeps each `:name`, and
+each parameter has a chip in the filter row with the value the report ran
+with, such as **Status | shipped**. Click a chip to change its value, and
+Explore runs again. A **SQL expression** parameter's chip is read-only, as in a
+report.
+
+{/* TODO: video — carrying SQL parameters from a drill-down into Explore and a new workbook (GTM-339) */}
+
+{/* TODO: screenshot — Explore opened from a drill-down, with :name in the Semantic SQL and the parameter chip in the filter row */}
+
+**Convert to workbook** declares each parameter that the exploration's SQL uses
+in the new workbook, with the same identifier, title, description and type.
+The value Explore runs with becomes the parameter's default, and the report
+opens on that value. A [SQL expression
+parameter](#sql-expression-parameters) keeps its own default. If Cube can't
+create a parameter, a warning says *Some parameters were not copied to the
+workbook*, and the new workbook still opens.
+
+**Copy shareable link** and [**Copy to clipboard**][ref-explore-clipboard]
+write the values into the copied SQL, because the copy leaves the workbook
+that declares the parameters. The link, or the tab you paste, runs with the
+values Explore had when you copied it.
+
+A drill-down on a published or embedded dashboard opens Explore with the
+values written into the SQL, so the exploration has no parameter chips.
+
 ## Filling parameters from a dashboard
 
 A dashboard [filter][ref-filter-parameter] can fill a parameter instead of
@@ -293,6 +324,7 @@ can't fill a [SQL expression parameter](#sql-expression-parameters).
 [ref-auto-run]: /docs/explore-analyze/workbooks/querying-data#running-queries
 [ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
+[ref-explore-clipboard]: /docs/explore-analyze/explore#copying-to-clipboard
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
 [ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
