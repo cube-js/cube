@@ -39,9 +39,10 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   [`CUBEJS_DB_DATABRICKS_CATALOG`](/reference/configuration/environment-variables#cubejs_db_databricks_catalog)
   for that data source so Preview can resolve its catalog, or the **Default catalog** of a
   [publication target with its own connection](#publish-to-another-workspace). Without it, those
-  views are blocked. The default catalog completes only `sql_table`: a shorter table name inside a
-  cube's `sql`, or a member's `sql` or `filters`, is published as written, and Databricks resolves
-  it against the target. Write table names there as `catalog.schema.table`.
+  views are blocked. The default catalog completes only `sql_table`: a table name with fewer than
+  three parts inside a cube's `sql`, or a member's `sql` or `filters`, is published as written, and
+  Databricks reads it in the catalog the Metric View is published to, not the default catalog.
+  Write table names there as `catalog.schema.table`.
 - Ask your Databricks administrator for a **dedicated target catalog and schema** for the
   published Metric Views.
   The Databricks identity Cube publishes with (the data source's, or a publication target's own
@@ -248,8 +249,8 @@ queries too. These can publish without an issue and still return different numbe
 - A bare `type: count` measure (no `sql`): it publishes as a distinct count of the cube's primary
   key, so it matches Cube only when that key is unique.
 - A table name that isn't `catalog.schema.table` inside a cube's `sql`, or a member's `sql` or
-  `filters`: Databricks resolves it against the target, which can hold another table of that name
-  (see [Before you start](#before-you-start)).
+  `filters`: Databricks reads it in the catalog the Metric View is published to, which can hold
+  another table of that name (see [Before you start](#before-you-start)).
 - A [catalog map](#read-sources-from-another-catalog) to a catalog that holds other data.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
@@ -1759,9 +1760,10 @@ previous definition. The common error classes:
   a joined cube.
 - `TABLE_OR_VIEW_NOT_FOUND`: check that each table the generated YAML names exists in the catalog
   it shows. A two-part `sql_table` takes the default catalog, a
-  [catalog map](#read-sources-from-another-catalog) renames the catalog, and a shorter table name
-  inside a cube's `sql`, or a member's `sql` or `filters`, is resolved against the target: write it
-  as `catalog.schema.table` (see [Before you start](#before-you-start)).
+  [catalog map](#read-sources-from-another-catalog) renames the catalog, and a table name with
+  fewer than three parts inside a cube's `sql`, or a member's `sql` or `filters`, is read in the
+  catalog the Metric View is published to: write it as `catalog.schema.table` (see
+  [Before you start](#before-you-start)).
 
 ## Ownership, failures, and rollback
 
