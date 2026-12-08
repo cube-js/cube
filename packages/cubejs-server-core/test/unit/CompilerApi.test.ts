@@ -1419,3 +1419,178 @@ cubes:
     expect(await maskedMembers('dates', 'total_from_march', policyRange)).toEqual([]);
   });
 });
+
+describe('CompilerApi access policies for COUNT(*) alone', () => {
+  const model = `
+cubes:
+  - name: orders
+    sql_table: orders
+    data_source: analytics
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: region
+        sql: region
+        type: string
+      - name: status
+        sql: status
+        type: string
+    measures:
+      - name: count
+        type: count
+      - name: total
+        sql: amount
+        type: sum
+    access_policy:
+      - group: manager
+        row_level:
+          filters:
+            - member: region
+              operator: equals
+              values: ["EU"]
+      - group: analyst
+        member_level:
+          includes: [id, status, count]
+      - group: auditor
+        member_level:
+          includes: [status, total]
+      - group: masked
+        member_level:
+          includes: []
+        member_masking:
+          includes: "*"
+
+  - name: customers
+    sql_table: customers
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: "*"
+
+  - name: orders_view_secured
+    cubes:
+      - join_path: orders
+        includes: "*"
+    access_policy:
+      - group: manager
+        row_level:
+          filters:
+            - member: status
+              operator: equals
+              values: ["open"]
+      - group: analyst
+        member_level:
+          includes: [status]
+      - group: auditor
+        member_level:
+          includes: [count]
+`;
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
+  };
+  const compilerApi = new CompilerApi(
+    repository,
+    async ({ dataSource }) => (dataSource === 'analytics' ? 'bigquery' : 'postgres'),
+    {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async (context: any) => context.securityContext.groups,
+    }
+  );
+
+  afterAll(() => compilerApi.dispose());
+
+  // What the SQL API sends for `SELECT COUNT(*) FROM <cubeName>`
+  const countStar = (cubeName: string) => ({
+    expression: () => 'COUNT(*)',
+    cubeName,
+    name: 'count_star',
+    expressionName: 'count_star',
+    definition: 'COUNT(*)',
+  });
+
+  const secure = async (group: string, measure: any) => {
+    const query: any = { timezone: 'UTC', measures: [measure] };
+    const context: any = { securityContext: { groups: [group] }, requestId: 'test' };
+    const { query: secured, denied } = await compilerApi.applyRowLevelSecurity(query, query, context);
+    return { denied, filters: secured.filters ?? [], maskedMembers: secured.maskedMembers ?? [] };
+  };
+
+  const deniedOnly: { denied: boolean, filters: any[], maskedMembers: any[] } = { denied: true, filters: [], maskedMembers: [] };
+
+  test.each([
+    ['orders', 'manager', { denied: false, filters: [{ member: 'orders.region', operator: 'equals', values: ['EU'] }], maskedMembers: [] }],
+    ['orders', 'analyst', { denied: false, filters: [], maskedMembers: [] }],
+    ['orders', 'auditor', deniedOnly],
+    ['orders', 'masked', deniedOnly],
+    ['orders', 'guest', deniedOnly],
+    ['orders_view', 'manager', { denied: false, filters: [{ member: 'orders.region', operator: 'equals', values: ['EU'] }], maskedMembers: [] }],
+    ['orders_view', 'auditor', { denied: false, filters: [], maskedMembers: [] }],
+    ['orders_view', 'guest', deniedOnly],
+    ['orders_view_secured', 'analyst', deniedOnly],
+    ['orders_view_secured', 'auditor', { denied: false, filters: [], maskedMembers: [] }],
+    ['orders_view_secured', 'guest', deniedOnly],
+  ])('on %s for %s', async (cubeName, group, expected) => {
+    const { filters, ...rest } = await secure(group, countStar(cubeName));
+    expect({ ...rest, filters: filters.filter((f: any) => !f.expression) }).toEqual(expected);
+  });
+
+  test('a view policy and the policy of the cube the view reads both filter rows', async () => {
+    const { denied, filters } = await secure('manager', countStar('orders_view_secured'));
+    expect(denied).toBe(false);
+    expect(JSON.stringify(filters)).toContain('"orders_view_secured.status"');
+    expect(JSON.stringify(filters)).toContain('"orders.region"');
+  });
+
+  // A masked count returns its mask and COUNT(*) has none, so `masked` is checked above only
+  test('is secured as the cube or view count measure is', async () => {
+    for (const cubeName of ['orders', 'orders_view', 'orders_view_secured']) {
+      for (const group of ['manager', 'analyst', 'auditor', 'guest']) {
+        const countStarResult = await secure(group, countStar(cubeName));
+        const countResult = await secure(group, `${cubeName}.count`);
+        expect({ cubeName, group, denied: countStarResult.denied })
+          .toEqual({ cubeName, group, denied: countResult.denied });
+        if (!countResult.denied) {
+          expect(countStarResult.filters).toEqual(countResult.filters);
+        }
+      }
+    }
+  });
+
+  test('a cube without access policies stays open', async () => {
+    expect(await secure('guest', countStar('customers'))).toEqual({ denied: false, filters: [], maskedMembers: [] });
+  });
+
+  test.each(['orders', 'orders_view'])('is planned in the data source of %s', async (cubeName) => {
+    const { sqlGenerator, compilers } = await compilerApi.getSqlGenerator(
+      { timezone: 'UTC', measures: [countStar(cubeName)] } as any
+    );
+    expect(sqlGenerator.constructor.name).toEqual('BigqueryQuery');
+    expect(compilers.compiler.withQuery(sqlGenerator, () => sqlGenerator.dataSource)).toEqual('analytics');
+  });
+
+  test.each([
+    ['manager', 'orders_view', /region/],
+    ['manager', 'orders_view_secured', /region[\s\S]*status|status[\s\S]*region/],
+    ['guest', 'orders_view', /1 = 0/],
+    ['guest', 'orders_view_secured', /1 = 0/],
+  ])('the secured query of %s on %s plans', async (group, cubeName, expected) => {
+    const query: any = { timezone: 'UTC', measures: [countStar(cubeName)] };
+    const context: any = { securityContext: { groups: [group] }, requestId: 'test' };
+    const { query: secured } = await compilerApi.applyRowLevelSecurity(query, query, context);
+    const { sql } = await compilerApi.getSql(secured);
+    expect(sql[0]).toMatch(expected);
+  });
+});
