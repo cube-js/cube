@@ -199,29 +199,36 @@ If you published copies of your governed views without `access_policy`, as
 [`CUBE_ACCESS_POLICY_UNSUPPORTED`](#cube-access-policy-unsupported) suggests, move to the
 originals:
 
-1. Set **Cube access policies** to publish views without their access policy. Under a
-   **selected** scope, also select the originals; under **pattern**, make sure the pattern matches
-   them. Until you publish in step 3, turn off
+1. Under **When a view leaves the scope**, choose **Keep its Metric View in Databricks**, so that
+   no scope change below drops a Metric View. Until you publish in step 4, turn off
    [Publish after each deployment](#publish-after-each-deployment) for this target and pause any
-   CI job that syncs it: a sync before you narrow the scope in step 2 publishes every governed view
+   CI job that syncs it: a sync before you narrow the scope in step 3 publishes every governed view
    in the scope without its policy.
-2. Run **Preview**. Each governed view in the scope now shows a `CUBE_ACCESS_POLICY_IGNORED`
+2. Set **Cube access policies** to publish views without their access policy. Under a
+   **selected** scope, also select the originals; under **pattern**, make sure the pattern matches
+   them.
+3. Run **Preview**. Each governed view in the scope now shows a `CUBE_ACCESS_POLICY_IGNORED`
    warning naming the policies it drops; under **all**, that is every governed view in the model.
    Where a dropped policy had `row_level` filters, the Metric View returns every row to anyone who
-   can read it, and where it had `member_level` rules, it publishes the members they hid. Before
-   you publish, take any view that only some groups may read in full out of the scope (under
-   **all**, switch to **selected** or **pattern**): keep it in Cube, and keep its copy.
-3. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all
+   can read it, and where it had `member_level` rules, it publishes the members they hid. Take any
+   view that only some groups may read in full out of the scope, and keep it and its copy as they
+   are. A pattern can't leave out one view, so under **all** or **pattern** that usually means
+   switching to **selected**, with every other view the scope published still selected, copies
+   included.
+4. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all
    rows and members. Grants on the copies' Metric Views don't carry over: they are other objects.
-4. Point Databricks consumers of each published original at its Metric View.
-5. Choose what happens to the copies' Metric Views under **When a view leaves the scope**. With
-   **Keep its Metric View in Databricks**, drop them in Databricks yourself after step 6. With
-   **Delete the Metric View Cube created**, a sync with more than 20 obsolete Metric Views holds
-   every drop (see [Removed views](#removed-views)), so retire at most 20 copies per sync.
+   Turn automatic syncs back on.
+5. Point Databricks consumers of each published original at its Metric View.
 6. Take the copies of the published originals out of the scope. Under a **selected** scope,
    deselect them, then remove them from the data model: a copy you remove but leave selected is
-   blocked with [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found) and its Metric View is never
-   dropped. Under **all** or **pattern**, remove them from the data model and deploy.
+   blocked with [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found). Under **all** or **pattern**,
+   remove them from the data model and deploy.
+7. Check that run history lists as **Obsolete, kept** only the copies you retire. Drop their
+   Metric Views in Databricks, then restore the choice you had under **When a view leaves the
+   scope** before step 1. To have Cube drop them instead, choose **Delete the Metric View Cube
+   created** before step 6 and take out at most 20 copies per sync, counting any other obsolete
+   Metric View of the target: a sync with more than 20 holds every drop (see
+   [Removed views](#removed-views)).
 
 ## Verify results {#verify-results}
 
