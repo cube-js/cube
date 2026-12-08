@@ -2874,7 +2874,8 @@ impl Config {
                         let arc: Arc<dyn DIService> = match fs {
                             Ok(Ok(fs)) => fs,
                             Ok(Err(e)) => panic!("Failed to initialize S3 remote fs: {}", e),
-                            Err(e) => panic!("S3 remote fs initialization panicked: {}", e),
+                            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+                            Err(e) => panic!("S3 remote fs initialization was cancelled: {}", e),
                         };
                         arc
                     })

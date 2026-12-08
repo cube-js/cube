@@ -67,21 +67,12 @@ impl S3RemoteFs {
         let token_file = env::var("CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE").ok();
         let role_arn = env::var("CUBESTORE_AWS_ROLE_ARN").ok();
 
-        let jwt = if let (Some(ref tf), Some(ref arn)) = (&token_file, &role_arn) {
-            let jwt = std::fs::read_to_string(tf).map_err(|e| {
-                CubeError::internal(format!(
-                    "Failed to read web identity token file '{}': {}",
-                    tf, e
-                ))
-            })?;
+        if let (Some(_), Some(arn)) = (&token_file, &role_arn) {
             info!(
                 "Using web identity token file for S3 credentials (role={})",
                 arn
             );
-            Some(jwt)
-        } else {
-            None
-        };
+        }
 
         let started = Instant::now();
         let credentials = retry_with_backoff(
@@ -90,10 +81,17 @@ impl S3RemoteFs {
             CREDS_RETRY_MAX_BACKOFF,
             std::thread::sleep,
             || started.elapsed(),
-            || match (&jwt, &role_arn) {
-                // Web identity mode: exchange the JWT via STS.
-                (Some(jwt), Some(arn)) => {
-                    Credentials::from_sts(arn, "cubestore", jwt).map_err(|e| {
+            || match (&token_file, &role_arn) {
+                // Web identity mode: exchange the JWT via STS. The file is re-read on every attempt,
+                // since the kubelet may rotate the token while startup retries.
+                (Some(tf), Some(arn)) => {
+                    let jwt = std::fs::read_to_string(tf).map_err(|e| {
+                        CubeError::internal(format!(
+                            "Failed to read web identity token file '{}': {}",
+                            tf, e
+                        ))
+                    })?;
+                    Credentials::from_sts(arn, "cubestore", &jwt).map_err(|e| {
                         CubeError::internal(format!("STS AssumeRoleWithWebIdentity failed: {}", e))
                     })
                 }
