@@ -220,19 +220,19 @@ originals:
    Turn automatic syncs back on.
 5. Point Databricks consumers of each published original at its Metric View.
 6. Take the copies of the published originals out of the scope. To have Cube drop their Metric
-   Views, first choose **Delete the Metric View Cube created**. This also drops every other Metric
-   View the target lists as **Obsolete, kept**, so if you still need any of those, stay on
-   **Keep** and drop the copies by hand in step 7. Take out at most 20 copies per sync, counting
-   those other obsolete Metric Views: a sync with more than 20 holds every drop (see
-   [Removed views](#removed-views)). Under a **selected** scope, deselect them,
+   Views, first choose **Delete the Metric View Cube created**. This also drops every other
+   obsolete Metric View that Cube can drop (see [Removed views](#removed-views)), so if you still
+   need any of those, stay on **Keep** and drop the copies by hand in step 7. Take out at most 20
+   copies per sync, counting those other Metric Views: a sync that would drop more than 20 holds
+   every drop. Under a **selected** scope, deselect them,
    then remove them from the data model: a copy you remove but leave selected is blocked with
    [`CUBE_VIEW_NOT_FOUND`](#cube-view-not-found). Under **all** or **pattern**, remove them from
    the data model and deploy.
 7. If you stayed on **Keep**, check that the only Metric Views newly listed as **Obsolete, kept**
    are the copies you retire, and drop their Metric Views in Databricks. Either way, then restore
    the choice you had under **When a view leaves the scope** before step 1, unless it was **Delete
-   the Metric View Cube created** and more than 20 of the target's Metric Views are now obsolete,
-   counting the copies you dropped by hand: then every sync would hold every drop, so stay on
+   the Metric View Cube created** and more than 20 of the target's Metric Views that Cube would
+   drop are now obsolete, counting the copies you dropped by hand: then every sync would hold every drop, so stay on
    **Keep**.
 
 ## Verify results {#verify-results}
