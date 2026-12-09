@@ -16026,6 +16026,37 @@ ORDER BY "source"."str0" ASC
     }
 
     #[tokio::test]
+    async fn test_timestamp_interval_template_in_patch_measures_and_subqueries() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        for query in [
+            "SELECT customer_gender, SUM(CASE WHEN order_date >= DATE_TRUNC('year', CURRENT_DATE) - INTERVAL '1 year' THEN sumPrice END) FROM KibanaSampleDataEcommerce GROUP BY 1",
+            "SELECT MEASURE(count) FROM KibanaSampleDataEcommerce WHERE order_date >= (SELECT MAX(order_date) FROM KibanaSampleDataEcommerce) - INTERVAL '1 month'",
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                vec![(
+                    "expressions/timestamp_interval".to_string(),
+                    "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+                )],
+            )
+            .await;
+            let wrapped_sql = query_plan.as_logical_plan().find_cube_scan_wrapped_sql();
+            let rendered = format!("{} {:?}", wrapped_sql.wrapped_sql.sql, wrapped_sql.request);
+            assert!(
+                rendered.contains("TS_INTERVAL("),
+                "{} must use expressions/timestamp_interval: {}",
+                query,
+                rendered
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn test_timestamp_literal_from_date_only_string() {
         if !Rewriter::sql_push_down_enabled() {
             return;

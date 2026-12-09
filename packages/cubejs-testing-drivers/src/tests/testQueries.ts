@@ -3328,6 +3328,18 @@ from
       `);
       // Columbus orders from June to November 2020
       expect(res.rows.map((row: any) => Number(row.cnt))).toEqual([7]);
+
+      // The same month arithmetic inside a filtered measure is pushed down as a measure filter
+      const patched = await connection.query(`
+        SELECT
+          SUM(CASE WHEN DATE_TRUNC('month', orderDate) + INTERVAL '6 months' >= CAST('2020-12-01' AS TIMESTAMP) THEN totalQuantity END) AS with_interval,
+          SUM(CASE WHEN orderDate >= CAST('2020-06-01' AS TIMESTAMP) THEN totalQuantity END) AS with_literal
+        FROM ECommerce
+        WHERE LOWER(city) = 'columbus'
+      `);
+      const [{ with_interval: withInterval, with_literal: withLiteral }] = patched.rows;
+      expect(Number(withInterval)).toBeGreaterThan(0);
+      expect(Number(withInterval)).toEqual(Number(withLiteral));
     });
 
     // The category filter keeps the grouped query off the rollups: with Tesseract, pushed-down

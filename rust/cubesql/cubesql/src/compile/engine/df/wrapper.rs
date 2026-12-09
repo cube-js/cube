@@ -2318,16 +2318,20 @@ impl WrappedSelectNode {
         Ok((patches, other, sql_query))
     }
 
-    // Resolves the input columns of this select: `from` combined with every join input
-    fn input_schema(&self) -> result::Result<DFSchema, CubeError> {
-        let mut input_schema = self.from.schema().as_ref().clone();
+    // Resolves the input columns of this select: `from` combined with every join input and
+    // scalar subquery
+    fn input_schema(&self) -> result::Result<DFSchemaRef, CubeError> {
+        let mut input_schema = Arc::clone(self.from.schema());
         for (join_plan, _, _) in &self.joins {
-            input_schema = input_schema.join(join_plan.schema()).map_err(|e| {
+            input_schema = Arc::new(input_schema.join(join_plan.schema()).map_err(|e| {
                 CubeError::internal(format!(
                     "Can't join schemas for wrapped select input: {}",
                     e
                 ))
-            })?;
+            })?);
+        }
+        for subquery in &self.subqueries {
+            Arc::make_mut(&mut input_schema).merge(subquery.schema());
         }
         Ok(input_schema)
     }
@@ -2443,7 +2447,7 @@ impl WrappedSelectNode {
 
         let (patch_measures, aggr_expr, sql) = Self::extract_patch_measures(
             schema.as_ref(),
-            self.aggr_expr.iter().cloned(),
+            Self::rewrite_sql_generation_markers(self.aggr_expr.clone(), &input_schema),
             sql,
             generator.clone(),
             column_remapping,
@@ -2456,7 +2460,7 @@ impl WrappedSelectNode {
 
         let (aggregate, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_sql_generation_markers(aggr_expr.clone(), &input_schema),
+            aggr_expr,
             sql,
             generator.clone(),
             column_remapping,
