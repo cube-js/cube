@@ -1125,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "confluent-kafka"
 version = "1.1.0"
-source = "git+https://github.com/cube-js/kafka-clients.git?rev=31f330ec0947f030607d03b7323470aec3ef9986#31f330ec0947f030607d03b7323470aec3ef9986"
+source = "git+https://github.com/cube-js/kafka-clients.git?tag=cube-1.1.0#31f330ec0947f030607d03b7323470aec3ef9986"
 dependencies = [
  "ambassador",
  "async-trait",
