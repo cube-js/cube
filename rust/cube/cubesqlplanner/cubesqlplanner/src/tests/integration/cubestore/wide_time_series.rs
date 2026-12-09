@@ -34,9 +34,8 @@ fn query(measure: &str, granularity: &str, from: &str, to: &str) -> String {
     "#}
 }
 
-/// Runs `query` over `rollup` in CubeStore, asserts it returns `points` rows equal to the
-/// Postgres result over the source table, and that CubeStore serves the series with its rolling
-/// window node rather than a join against the union.
+// Asserts CubeStore returns the `points` rows Postgres returns over the source table, and that it
+// serves the series with its rolling window node rather than a join against the union.
 async fn assert_wide_series_matches_source(rollup: &str, query: &str, points: usize) {
     let rollup_ctx = ctx(&[rollup]);
     let (_sql, used) = rollup_ctx
@@ -47,7 +46,10 @@ async fn assert_wide_series_matches_source(rollup: &str, query: &str, points: us
         "expected the query to be served by {rollup}"
     );
 
-    let Some(from_rollup) = rollup_ctx.try_execute_cubestore(query, SEED).await else {
+    let Some((from_rollup, plan)) = rollup_ctx
+        .try_execute_and_explain_cubestore(query, SEED)
+        .await
+    else {
         return;
     };
     let from_source = ctx(&[])
@@ -58,18 +60,12 @@ async fn assert_wide_series_matches_source(rollup: &str, query: &str, points: us
     // The header and one line per point.
     assert_eq!(from_rollup.lines().count(), points + 1);
     assert_eq!(from_rollup, from_source, "CubeStore and Postgres disagree");
-
-    let plan = rollup_ctx
-        .try_explain_cubestore(query, SEED)
-        .await
-        .expect("CubeStore is up");
     assert!(
         plan.contains("RollingWindowAggreagate") && !plan.contains("Union"),
         "expected a rolling window node instead of the series union:\n{plan}"
     );
 }
 
-/// The shape that took CubeStore down: a day series over ten years.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_trailing_window_over_ten_years_of_days() {
     let q = query(

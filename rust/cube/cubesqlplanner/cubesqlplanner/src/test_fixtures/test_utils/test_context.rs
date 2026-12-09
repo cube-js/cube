@@ -1219,10 +1219,44 @@ impl TestContext {
     /// be `external: true`.
     #[cfg(feature = "integration-cubestore")]
     pub async fn try_execute_cubestore(&self, query_yaml: &str, seed_file: &str) -> Option<String> {
+        let (mut conn, final_sql) = self.prepare_cubestore_query(query_yaml, seed_file).await;
+        Some(Self::run_cubestore_query(&mut conn, &final_sql).await)
+    }
+
+    /// `try_execute_cubestore`'s result together with CubeStore's `EXPLAIN` of the same query.
+    #[cfg(feature = "integration-cubestore")]
+    pub async fn try_execute_and_explain_cubestore(
+        &self,
+        query_yaml: &str,
+        seed_file: &str,
+    ) -> Option<(String, String)> {
         use mysql_async::prelude::Queryable;
 
         let (mut conn, final_sql) = self.prepare_cubestore_query(query_yaml, seed_file).await;
-        let rows: Vec<mysql_async::Row> = conn.query(&final_sql).await.unwrap_or_else(|e| {
+        let result = Self::run_cubestore_query(&mut conn, &final_sql).await;
+        let plan: Vec<String> = conn
+            .query(format!("EXPLAIN {}", final_sql))
+            .await
+            .unwrap_or_else(|e| {
+                panic!("CubeStore EXPLAIN failed:\n{}\n\nError: {:?}", final_sql, e)
+            });
+        Some((result, plan.join("\n")))
+    }
+
+    #[cfg(not(feature = "integration-cubestore"))]
+    pub async fn try_execute_and_explain_cubestore(
+        &self,
+        _query_yaml: &str,
+        _seed_file: &str,
+    ) -> Option<(String, String)> {
+        None
+    }
+
+    #[cfg(feature = "integration-cubestore")]
+    async fn run_cubestore_query(conn: &mut mysql_async::Conn, final_sql: &str) -> String {
+        use mysql_async::prelude::Queryable;
+
+        let rows: Vec<mysql_async::Row> = conn.query(final_sql).await.unwrap_or_else(|e| {
             panic!(
                 "CubeStore SQL execution failed:\n{}\n\nError: {:?}",
                 final_sql, e
@@ -1251,37 +1285,10 @@ impl TestContext {
         // so the query itself pins row order (CubeStore aggregates in parallel
         // and returns rows unordered otherwise). This keeps ORDER BY rendering
         // under test instead of masking it.
-        Some(super::integration_context::format_rows_table(
-            columns,
-            formatted_rows,
-        ))
+        super::integration_context::format_rows_table(columns, formatted_rows)
     }
 
-    /// CubeStore's `EXPLAIN` of the query `try_execute_cubestore` runs: its logical plan.
-    #[cfg(feature = "integration-cubestore")]
-    pub async fn try_explain_cubestore(&self, query_yaml: &str, seed_file: &str) -> Option<String> {
-        use mysql_async::prelude::Queryable;
-
-        let (mut conn, final_sql) = self.prepare_cubestore_query(query_yaml, seed_file).await;
-        let plan: Vec<String> = conn
-            .query(format!("EXPLAIN {}", final_sql))
-            .await
-            .unwrap_or_else(|e| {
-                panic!("CubeStore EXPLAIN failed:\n{}\n\nError: {:?}", final_sql, e)
-            });
-        Some(plan.join("\n"))
-    }
-
-    #[cfg(not(feature = "integration-cubestore"))]
-    pub async fn try_explain_cubestore(
-        &self,
-        _query_yaml: &str,
-        _seed_file: &str,
-    ) -> Option<String> {
-        None
-    }
-
-    /// Builds the pre-aggregation tables in CubeStore and renders the query for it.
+    // Builds the pre-aggregation tables in CubeStore and renders the query for it.
     #[cfg(feature = "integration-cubestore")]
     async fn prepare_cubestore_query(
         &self,
