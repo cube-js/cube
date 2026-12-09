@@ -167,6 +167,21 @@ With Kafka streams mode enabled:
 4. Pre-aggregation builds use the read-only refresh strategy. Cube does
    not issue any `CREATE TABLE` or `CREATE STREAM` statements to ksqlDB.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Data flow in the default mode and in Kafka streams mode
+  accDescr: Cube uses the ksqlDB REST API to discover tables and streams, their schemas and backing Kafka topics, then has Cube Store build the streaming pre-aggregation. In the default mode, the data streams from Kafka through the ksqlDB REST API into Cube Store. In Kafka streams mode, Cube Store consumes the backing topic from the Kafka brokers directly.
+  C["<img alt='' class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img alt='' class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  K["<img alt='' src='https://static.cube.dev/icons/ksqldb.svg' /><b>ksqlDB</b><br/>REST API"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  KF["<img alt='' class=on-light src='https://static.cube.dev/icons/kafka.svg' /><img alt='' class=on-dark src='https://static.cube.dev/icons/kafka-dark.svg' /><b>Kafka</b><br/>brokers"]:::tile
+  C -->|"1. Discover tables,<br/>streams, schemas<br/>and backing topics"| K
+  C -->|"2. Build streaming<br/>pre-aggregations"| CS
+  KF -->|backing topics| K
+  K -->|"3. Default mode:<br/>stream data via ksqlDB"| CS
+  KF -->|"3. Kafka streams mode:<br/>consume topics directly"| CS
+```
+
 ### Data modeling
 
 ksqlDB is typically used as an additional data source alongside a primary
@@ -690,6 +705,26 @@ listed in `unique_key_columns` is missing from the payload, Cube Store
 falls back to the Kafka message key: for a single unique key column, the
 raw key value is used; for composite keys, the key is expected to be a
 JSON object with matching field names.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Lifecycle of a row with unique key columns
+  accDescr: When a Kafka message arrives, each unique key column is taken from the payload, or from the message key if the payload lacks it. The row is appended with __seq set to the partition offset. Reads and compaction sort rows by the unique key columns and __seq, and keep only the last row per unique key.
+  A(["<b>A Kafka message arrives</b>"]):::start
+  Q{{"Is the unique key column<br/>in the payload?"}}:::ask
+  P["<b>Take it from the payload</b>"]:::tile
+  K["<b>Take it from the message key</b><br/>a JSON object for composite keys"]:::tile
+  S["<b>Append the row</b><br/><code>__seq</code> is the partition offset"]:::tile
+  R["<b>Sort by unique key columns and <code>__seq</code></b><br/>on reads and compaction"]:::tile
+  O["<b>Keep the last row per unique key</b>"]:::out
+  A -.-> Q
+  Q -.->|<b class=yes>Yes</b>| P
+  Q -.->|<b class=no>No</b>| K
+  P -.-> S
+  K -.-> S
+  S -.-> R
+  R -.-> O
+```
 
 ### Output column types
 
