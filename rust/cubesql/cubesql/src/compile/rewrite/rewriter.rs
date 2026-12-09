@@ -45,6 +45,22 @@ pub type CubeRewrite = Rewrite<LogicalPlanLanguage, LogicalPlanAnalysis>;
 /// How many plans are extracted at most while Cube keeps refusing pre-aggregations for
 /// scans of the best one; the next extraction then reads none from a pre-aggregation
 const MAX_PRE_AGGREGATION_EXTRACTIONS: usize = 10;
+pub type RewritePermit = Arc<tokio::sync::OwnedSemaphorePermit>;
+
+/// Runs `f` on a blocking thread that keeps `permit` until `f` returns: a cancelled
+/// query leaves its tasks running, and they still hold the e-graph
+fn spawn_blocking_permitted<T: Send + 'static>(
+    permit: &RewritePermit,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> tokio::task::JoinHandle<T> {
+    let permit = permit.clone();
+    tokio::task::spawn_blocking(move || {
+        let result = f();
+        drop(permit);
+        result
+    })
+}
+
 pub type CubeEGraph = EGraph<LogicalPlanLanguage, LogicalPlanAnalysis>;
 
 pub struct Rewriter {
@@ -261,6 +277,7 @@ impl Rewriter {
     pub async fn run_rewrite_to_completion(
         self,
         cache_entry: Arc<CompilerCacheEntry>,
+        permit: RewritePermit,
         qtrace: &mut Option<Qtrace>,
     ) -> Result<CubeEGraph, CubeError> {
         let cube_context = self.cube_context.clone();
@@ -276,7 +293,7 @@ impl Rewriter {
             .rewrite_rules(cache_entry, false)
             .await?;
 
-        let (plan, qtrace_egraph_iterations) = tokio::task::spawn_blocking(move || {
+        let (plan, qtrace_egraph_iterations) = spawn_blocking_permitted(&permit, move || {
             let (runner, qtrace_egraph_iterations) =
                 Self::run_rewrites(&cube_context, egraph, rules, "intermediate")?;
 
@@ -339,6 +356,7 @@ impl Rewriter {
         self,
         root: Id,
         cache_entry: Arc<CompilerCacheEntry>,
+        permit: RewritePermit,
         auth_context: AuthContextRef,
         qtrace: &mut Option<Qtrace>,
         span_id: Option<Arc<SpanId>>,
@@ -387,7 +405,7 @@ impl Rewriter {
 
         let (egraph, qtrace_egraph_iterations) = {
             let cube_context = cube_context.clone();
-            tokio::task::spawn_blocking(move || {
+            spawn_blocking_permitted(&permit, move || {
                 let (runner, qtrace_egraph_iterations) =
                     Self::run_rewrites(&cube_context, egraph, rules, "final")?;
                 Ok::<_, CubeError>((Arc::new(runner.egraph), qtrace_egraph_iterations))
@@ -416,7 +434,7 @@ impl Rewriter {
                 let egraph = egraph.clone();
                 let meta = cube_context.meta.clone();
                 let rejected = rejected.clone();
-                tokio::task::spawn_blocking(move || {
+                spawn_blocking_permitted(&permit, move || {
                     // TODO maybe check replacers and penalized_ast_size_outside_wrapper right after extraction?
                     let mut extractor = TopDownExtractor::new(
                         egraph.as_ref(),
@@ -536,7 +554,7 @@ impl Rewriter {
         let plan = {
             let cube_context = cube_context.clone();
             let span_id = span_id.clone();
-            tokio::task::spawn_blocking(move || {
+            spawn_blocking_permitted(&permit, move || {
                 let new_root = Id::from(best.as_ref().len() - 1);
                 // TODO maybe pass penalize_post_processing here as well, to break with sane error
                 let converter =

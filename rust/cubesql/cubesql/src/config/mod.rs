@@ -128,6 +128,11 @@ pub trait ConfigObj: DIService + Debug {
 
     fn max_sessions(&self) -> usize;
 
+    /// How many queries may be rewritten at once; the rest wait. Each rewrite holds
+    /// an e-graph of its own, so this bounds the memory of query planning, and a query
+    /// counts for as long as its e-graph lives, waits on Cube included. `None` is no limit
+    fn rewrite_max_concurrency(&self) -> Option<usize>;
+
     fn no_implicit_order(&self) -> bool;
 
     fn enable_tesseract_sql_planner(&self) -> bool;
@@ -157,6 +162,7 @@ pub struct ConfigObjImpl {
     pub fail_on_limitless_post_processing: bool,
     pub cube_scan_max_batch_rows: usize,
     pub max_sessions: usize,
+    pub rewrite_max_concurrency: Option<usize>,
     pub no_implicit_order: bool,
     pub tesseract_sql_planner: bool,
     pub log_redaction: bool,
@@ -237,6 +243,13 @@ impl ConfigObjImpl {
             ),
             cube_scan_max_batch_rows: env_parse("CUBESQL_CUBE_SCAN_MAX_BATCH_ROWS", 65536),
             max_sessions: env_parse("CUBEJS_MAX_SESSIONS", 1024),
+            rewrite_max_concurrency: match env::var("CUBESQL_REWRITE_MAX_CONCURRENCY") {
+                // Rewriting is CPU bound: more rewrites than cores only hold memory longer
+                Ok(v) if v.eq_ignore_ascii_case("auto") => {
+                    Some(std::thread::available_parallelism().map_or(1, |n| n.get()))
+                }
+                _ => env_optparse("CUBESQL_REWRITE_MAX_CONCURRENCY").filter(|n| *n > 0),
+            },
             no_implicit_order: env_parse("CUBESQL_SQL_NO_IMPLICIT_ORDER", true),
             tesseract_sql_planner: env_parse("CUBEJS_TESSERACT_SQL_PLANNER", true),
             log_redaction: env_parse_bool("CUBEJS_LOG_REDACTION", !dev_mode),
@@ -327,6 +340,10 @@ impl ConfigObj for ConfigObjImpl {
         self.max_sessions
     }
 
+    fn rewrite_max_concurrency(&self) -> Option<usize> {
+        self.rewrite_max_concurrency
+    }
+
     fn enable_tesseract_sql_planner(&self) -> bool {
         self.tesseract_sql_planner
     }
@@ -370,6 +387,7 @@ impl Config {
                 fail_on_limitless_post_processing: false,
                 cube_scan_max_batch_rows: 65536,
                 max_sessions: 1024,
+                rewrite_max_concurrency: None,
                 no_implicit_order: true,
                 tesseract_sql_planner: false,
                 log_redaction: false,

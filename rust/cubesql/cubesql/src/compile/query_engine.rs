@@ -216,6 +216,13 @@ pub trait QueryEngine {
                     .await?;
             }
         }
+        // Held until the plan is extracted and the e-graph is freed
+        let rewrite_permit = Arc::new(
+            Arc::clone(&cube_ctx.sessions.server.rewrite_permits)
+                .acquire_owned()
+                .await
+                .map_err(|e| CompilationError::internal(e.to_string()))?,
+        );
         // Started once Cube has taken the event above: waiting for it is not rewriting
         let rewriting_start = SystemTime::now();
 
@@ -226,6 +233,7 @@ pub trait QueryEngine {
                 cube_ctx.clone(),
                 converter.take_egraph(),
                 &query_params.unwrap(),
+                rewrite_permit.clone(),
                 qtrace,
             )
             .await
@@ -254,6 +262,7 @@ pub trait QueryEngine {
             .find_best_plan(
                 root,
                 cache_entry,
+                rewrite_permit,
                 state.auth_context().unwrap(),
                 qtrace,
                 span_id.clone(),

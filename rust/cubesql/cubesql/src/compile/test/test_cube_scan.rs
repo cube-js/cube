@@ -10,8 +10,8 @@ use crate::{
     compile::{
         test::{
             convert_select_to_query_plan, convert_sql_to_cube_query, get_test_session,
-            get_test_tenant_ctx_with_meta, init_testing_logger, utils::LogicalPlanTestUtils,
-            TestContext,
+            get_test_session_with_config, get_test_tenant_ctx_with_meta, init_testing_logger,
+            utils::LogicalPlanTestUtils, TestContext,
         },
         DatabaseProtocol, Rewriter,
     },
@@ -951,4 +951,32 @@ async fn select_star_with_sql_filter_is_wrapped() {
         .find_cube_scan_wrapped_sql()
         .request;
     assert_eq!(request.limit, Some(10));
+}
+
+/// A query is not rewritten until a rewrite permit is free
+#[tokio::test]
+async fn rewrite_waits_for_permit() {
+    init_testing_logger();
+
+    let meta = get_test_tenant_ctx_with_meta(vec![]);
+    let config_obj = Arc::new(ConfigObjImpl {
+        rewrite_max_concurrency: Some(1),
+        ..ConfigObjImpl::default()
+    });
+    let session =
+        get_test_session_with_config(DatabaseProtocol::PostgreSQL, config_obj, meta.clone()).await;
+    let sql = "SELECT 1 AS a".to_string();
+    // Builds the rewrite rules, so that the query below is only slow if it waits
+    convert_sql_to_cube_query(&sql, meta.clone(), session.clone())
+        .await
+        .unwrap();
+
+    let held = session.server.rewrite_permits.acquire().await.unwrap();
+    let mut plan = Box::pin(convert_sql_to_cube_query(&sql, meta, session.clone()));
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(200), &mut plan).await;
+    assert!(waited.is_err());
+
+    drop(held);
+    plan.await.unwrap();
+    assert_eq!(session.server.rewrite_permits.available_permits(), 1);
 }
