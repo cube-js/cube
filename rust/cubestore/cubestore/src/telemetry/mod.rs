@@ -53,7 +53,7 @@ pub struct HttpTelemetryTransport {
 
 impl HttpTelemetryTransport {
     pub fn try_new(endpoint_url: String, headers: Option<HeaderMap>) -> Result<Self, CubeError> {
-        let client = reqwest::ClientBuilder::new()
+        let client = crate::util::http_client_builder()
             .use_rustls_tls()
             .user_agent("cubestore")
             .tcp_keepalive(Some(Duration::from_secs(30)))
@@ -120,6 +120,7 @@ impl WsTelemetryTransport {
         if self.socket.read().await.is_none() {
             let mut socket = self.socket.write().await;
             if socket.is_none() {
+                crate::util::install_default_crypto_provider();
                 let (new, _) = tokio_tungstenite_rustls::connect_async(&self.endpoint_url).await?;
                 *socket = Some(Box::pin(new))
             }
@@ -499,7 +500,6 @@ mod tests {
 
     #[test]
     fn test_http_telemetry_transport_try_new() {
-        crate::util::install_default_crypto_provider();
         let transport_without_headers =
             HttpTelemetryTransport::try_new("http://transport_without_headers".to_string(), None)
                 .unwrap();
@@ -550,7 +550,6 @@ mod tests {
 
     #[test]
     fn test_reporting_logger_error_outside_of_tokio_runtime() {
-        crate::util::install_default_crypto_provider();
         let res = std::thread::spawn(|| {
             let logger = ReportingLogger::new(Box::new(NoopLogger));
             logger.log(

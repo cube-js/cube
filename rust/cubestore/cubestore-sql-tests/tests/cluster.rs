@@ -19,8 +19,6 @@ const WORKER_PORTS: [u16; 2] = [51337, 51338];
 fn main() {
     register_pushdownable_envs(&["CUBESTORE_TEST_LOG_WORKER"]);
     respawn::register_handler(multiproc_child_main::<ClusterSqlTest>);
-    // Worker processes re-enter here and never reach a test `Config`.
-    cubestore::util::install_default_crypto_provider();
     respawn::init(); // TODO: logs in worker processes.
 
     // We run only 1 test in parallel to avoid using the ports concurrently.
