@@ -467,13 +467,23 @@ cubes:
 
   - name: regions
     sql_table: regions
+    joins:
+      - name: countries
+        sql: "{CUBE.country_id} = {countries.id}"
+        relationship: many_to_one
     dimensions:
       - name: id
         sql: id
         type: number
         primary_key: true
+      - name: country_id
+        sql: country_id
+        type: number
       - name: city
         sql: city
+        type: string
+      - name: country
+        sql: "{countries.name}"
         type: string
     access_policy:
       - group: "*"
@@ -481,6 +491,21 @@ cubes:
           includes:
             - city
             - id
+
+  - name: countries
+    sql_table: countries
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
 
   - name: payments
     sql_table: payments
@@ -525,6 +550,7 @@ views:
       - join_path: orders.customers.regions
         includes:
           - city
+          - country
 
   - name: customers_view
     cubes:
@@ -626,6 +652,16 @@ describe('CompilerApi member level access to a cube that is only a middle step o
 
   test('requires a grant on the join key of a cube read only through a view for a join the view does not make', async () => {
     const { denied } = await applyRls({ dimensions: ['customers_view.status', 'payments.amount'] });
+    expect(denied).toBe(true);
+  });
+
+  test('grants a view member whose own SQL joins a cube with hidden join keys', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders_by_region.number', 'orders_by_region.country'] });
+    expect(denied).toBe(false);
+  });
+
+  test('requires a grant on the join keys of a join only the SQL of a view member makes, without that member', async () => {
+    const { denied } = await applyRls({ dimensions: [...viewMembers, 'countries.name'] });
     expect(denied).toBe(true);
   });
 
