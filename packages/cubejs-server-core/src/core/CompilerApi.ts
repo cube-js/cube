@@ -392,6 +392,22 @@ export class CompilerApi {
     }
   }
 
+  /**
+   * The members the query reads, each marked with whether it is read through a
+   * view member, for matching access policies.
+   */
+  protected async getQueryMemberAccesses(query: NormalizedQuery): Promise<{ name: string; viaView: boolean }[]> {
+    const { sqlGenerator, compilers } = await this.getSqlGenerator(query);
+    const collect = () => compilers.compiler.withQuery(sqlGenerator, () => sqlGenerator.collectAllMemberAccesses());
+
+    if (!this.sqlCache) {
+      return collect();
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { requestId, ...keyQuery } = query;
+    return compilers.compilerCache.getQueryCache({ query: keyQuery }).cache(['memberAccesses'], collect);
+  }
+
   protected async getRolesFromContext(context: Context): Promise<Set<string>> {
     if (!this.contextToRoles) {
       return new Set();
@@ -520,9 +536,9 @@ export class CompilerApi {
    * If RBAC is enabled, it looks at all the Cubes from the query with accessPolicy defined.
    * It extracts all policies applicable to for the current user context (contextToRoles() + conditions).
    * It then generates a rls filter by
-   * - combining all filters for the same role with AND
-   * - combining all filters for different roles with OR
-   * - combining cube and view filters with AND
+   * - combining each granting policy's filters with AND
+   * - combining granting policies for each member and access path with OR
+   * - combining constraints across members, access paths, cubes and views with AND
   */
   public async applyRowLevelSecurity(
     query: NormalizedQuery,
@@ -536,26 +552,9 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
-    // Get the SQL to extract member names from the query
-    const sql = await this.getSql(evaluatedQuery, { requestId: context?.requestId });
-    const queryMemberNames = new Set(sql.memberNames);
-    const queryCubes = new Set(sql.memberNames.map(memberName => memberName.split('.')[0]));
-
-    // Identify cubes that are accessed through views.
-    // Similar to PostgreSQL views: views act as a security boundary for member access.
-    // When a cube is accessed via a view, we skip the cube's member-level restrictions
-    // and only apply row-level filters. The view controls what members are exposed.
-    const cubesAccessedViaView = new Set<string>();
-    for (const cubeName of queryCubes) {
-      const cube = cubeEvaluator.cubeFromPath(cubeName);
-      if (cube.isView) {
-        // Track which underlying cubes are accessed through this view
-        const underlyingCubes = new Set(
-          (cube.includedMembers || []).map((m: any) => m.memberPath.split('.')[0])
-        );
-        underlyingCubes.forEach(c => cubesAccessedViaView.add(c));
-      }
-    }
+    const memberAccesses = await this.getQueryMemberAccesses({ ...evaluatedQuery, requestId: context?.requestId });
+    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
+    const queryCubes = new Set(memberNames.map(memberName => memberName.split('.')[0]));
 
     // Per-cube row-level constraints, AND-ed together to form the final RLS
     // filter. Each cube/view contributes a single expression (see below).
@@ -663,18 +662,17 @@ export class CompilerApi {
         //
         //         Disjoint row ranges (R1 ∩ R2 = ∅) → empty result
         //
-        const cubeMembersInQuery = Array.from(queryMemberNames).filter(
-          memberName => memberName.startsWith(`${cubeName}.`)
+        const cubeMembersInQuery = memberAccesses.filter(
+          ({ name }) => name.startsWith(`${cubeName}.`)
         );
 
-        // A policy "grants" a member if it exposes it through memberLevel (full
-        // access) or memberMasking (masked access). Policies without memberLevel
-        // and memberMasking expose everything, as do cubes reached through a view.
-        const policyGrantsMember = (policy: any, memberName: string): boolean => {
+        // A view controls member access only for reads through that view;
+        // direct reads of the same member still need their own grant.
+        const policyGrantsMember = (policy: any, memberName: string, viaView: boolean): boolean => {
           if (!policy.memberLevel && !policy.memberMasking) {
             return true;
           }
-          if (cubesAccessedViaView.has(cubeName)) {
+          if (viaView) {
             return true;
           }
           const hasFullAccess = !policy.memberLevel ||
@@ -723,9 +721,9 @@ export class CompilerApi {
         const seenRowConstraints = new Set<string>();
         let cubeAccessDenied = false;
 
-        for (const memberName of cubeMembersInQuery) {
+        for (const { name: memberName, viaView } of cubeMembersInQuery) {
           const grantingPolicies = userPolicies.filter(
-            (policy: any) => policyGrantsMember(policy, memberName)
+            (policy: any) => policyGrantsMember(policy, memberName, viaView)
           );
 
           if (grantingPolicies.length === 0) {
@@ -818,7 +816,7 @@ export class CompilerApi {
     // Query filters prove nothing about rows read outside them: time shifts move them,
     // and any exclude / keepOnly directive drops them — whatever it lists, since filters
     // on members that only reference a listed member are dropped too.
-    const readsRowsOutsideFilters = sql.memberNames.some((member) => {
+    const readsRowsOutsideFilters = memberNames.some((member) => {
       if (cubeEvaluator.isMeasure(member)) {
         const measure = cubeEvaluator.measureByPath(member);
         return !!measure.timeShift?.length || !!measure.filter?.exclude || !!measure.filter?.keepOnly;

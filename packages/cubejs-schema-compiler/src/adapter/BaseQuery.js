@@ -2856,11 +2856,16 @@ export class BaseQuery {
    * @param {boolean} excludeTimeDimensions
    * @param {(t: () => void) => T} fn
    * @param {string | Array<string>} methodName
+   * @param {(member: any) => boolean} [memberFilter]
+   * @param {boolean} [includeJoins]
    * @returns {T}
    */
-  collectFromMembers(excludeTimeDimensions, fn, methodName) {
-    const membersToCollectFrom = this.allMembersConcat(excludeTimeDimensions)
-      .concat(this.join ? this.join.joins.map(j => ({
+  collectFromMembers(excludeTimeDimensions, fn, methodName, memberFilter, includeJoins = true) {
+    const members = this.allMembersConcat(excludeTimeDimensions);
+    const membersToCollectFrom = (memberFilter ?
+      [{ getMembers: () => R.flatten(members.map(m => m.getMembers())).filter(memberFilter) }] :
+      members)
+      .concat(includeJoins && this.join ? this.join.joins.map(j => ({
         getMembers: () => [{
           path: () => null,
           cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
@@ -3280,6 +3285,13 @@ export class BaseQuery {
 
   pushMemberNameForCollectionIfNecessary(cubeName, name) {
     const pathFromArray = this.cubeEvaluator.pathFromArray([cubeName, name]);
+    const context = this.safeEvaluateSymbolContext();
+    if (context.memberAccesses && name) {
+      context.memberAccesses.push({
+        name: pathFromArray,
+        viaView: !!context.memberAccessViaView,
+      });
+    }
     if (!this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
       const joinHints = this.cubeEvaluator.joinHints();
       if (joinHints && joinHints.length) {
@@ -3290,7 +3302,6 @@ export class BaseQuery {
         this.pushJoinHints(cubeName);
       }
     }
-    const context = this.safeEvaluateSymbolContext();
     if (context.memberNames && name) {
       context.memberNames.push(pathFromArray);
     }
@@ -3338,6 +3349,17 @@ export class BaseQuery {
     }
 
     this.safeEvaluateSymbolContext().currentMember = memberPath;
+    const parentAccessViaView = this.safeEvaluateSymbolContext().memberAccessViaView;
+    if (this.safeEvaluateSymbolContext().memberAccesses) {
+      // A member expression is the query's own SQL, whatever cube it is attributed to:
+      // what it references is read directly unless it goes through a member of a view
+      if (memberExpressionType) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = false;
+      } else if (this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = true;
+      }
+    }
+
     try {
       if (this.maskedMembers && this.maskedMembers.has(memberPath) && !memberExpressionType &&
           !this.safeEvaluateSymbolContext().skipMasking) {
@@ -3521,6 +3543,7 @@ export class BaseQuery {
       return this.evaluateSql(cubeName, symbol.sql);
     } finally {
       this.safeEvaluateSymbolContext().currentMember = parentMember;
+      this.safeEvaluateSymbolContext().memberAccessViaView = parentAccessViaView;
     }
   }
 
@@ -3755,6 +3778,35 @@ export class BaseQuery {
 
   collectAllMemberNames() {
     return R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames'));
+  }
+
+  /**
+   * Keep direct and view-mediated reads separate, even when they reach the same
+   * member. Only the latter may bypass the underlying cube's member restrictions.
+   * @returns {Array<{ name: string, viaView: boolean }>}
+   */
+  collectAllMemberAccesses() {
+    const collect = (fn) => {
+      const context = { memberAccesses: [], memberAccessViaView: false };
+      this.evaluateSymbolSqlWithContext(fn, context);
+      return context.memberAccesses;
+    };
+    const accesses = R.flatten(this.collectFromMembers(false, collect, 'collectAllMemberAccesses', undefined, false));
+    const cubeOf = (name) => name.split('.')[0];
+    const viewOnlyCubes = new Map();
+
+    for (const access of accesses) {
+      const cube = cubeOf(access.name);
+      viewOnlyCubes.set(cube, (viewOnlyCubes.has(cube) ? viewOnlyCubes.get(cube) : true) && access.viaView);
+    }
+
+    // Join keys inherit view access only for cubes read solely through views.
+    // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
+    const joinAccesses = R.flatten(this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false));
+    return R.uniq(accesses.concat(joinAccesses.map(access => ({
+      ...access,
+      viaView: access.viaView || viewOnlyCubes.get(cubeOf(access.name)) === true,
+    }))));
   }
 
   collectMultipliedMeasures(context) {
@@ -5429,6 +5481,8 @@ export class BaseQuery {
             cubeNames: undefined,
             joinHints: undefined,
             memberNames: undefined,
+            memberAccesses: undefined,
+            memberAccessViaView: undefined,
             subQueryDimensions: undefined,
             leafMeasures: undefined,
             compositeCubeMeasures: undefined,
