@@ -46,6 +46,49 @@ Files placed under a `certified_queries/`, `certified-queries/`, or `queries/` d
 | `description`   | string | No       | Human-readable description.                                                          |
 | `user_request`  | string | Yes      | The user request pattern this query answers.                                         |
 | `sql_query`     | string | No       | The SQL query. Falls back to the Markdown body if omitted.                           |
+| `parameters`    | array  | No       | Values the agent can fill while the query stays certified. See [Parameters](#parameters). |
+
+### Parameters
+
+A certified query answers one question, such as revenue in one region. To let the agent answer the same question for another region and keep the query certified, mark the value as a parameter: write `:name` in place of the value in the SQL, and declare it under `parameters`.
+
+Parameters are available for certified queries in the data model. Certified queries added in the UI don't have them.
+
+```markdown
+<!-- agents/certified_queries/revenue-by-region.md -->
+---
+description: "Revenue in a region since a date"
+user_request: "What was revenue in EMEA since July?"
+parameters:
+  - name: region
+    type: string
+    default: EMEA
+    description: Sales region
+  - name: start_date
+    type: date
+    default: 2026-07-01
+---
+SELECT
+  region,
+  SUM(amount) AS revenue
+FROM orders
+WHERE region = :region
+  AND order_date >= :start_date
+GROUP BY 1
+```
+
+Each parameter has these properties:
+
+| Property      | Type   | Required | Description                                                                                       |
+|---------------|--------|:--------:|---------------------------------------------------------------------------------------------------|
+| `name`        | string | Yes      | The name the SQL uses after a colon, such as `:region`. Letters, digits, and underscores.        |
+| `type`        | string | Yes      | One of `string`, `number`, `date`, `timestamp`, or `boolean`.                                    |
+| `default`     | any    | Yes      | The value the query runs with when the agent doesn't fill it. A `date` is `YYYY-MM-DD`, and a `timestamp` is `YYYY-MM-DD HH:MM:SS`. |
+| `description` | string | No       | What the parameter means.                                                                         |
+
+Every `:name` in the SQL must be declared, every declared parameter must be used in the SQL, and every default must be valid for its type. Otherwise, the agent configuration fails validation. A `:name` inside a string literal or a comment isn't a parameter. Quote a string default that YAML would read as a date, a number, or a boolean, such as `"02134"` or `"true"`.
+
+The agent sees each parameter with its type and default. When it fills a parameter, it writes the value into the SQL. The [Certified mark](#the-certified-mark-in-chat) stays as long as the agent changes nothing but declared parameters, and each value is valid for its type.
 
 ### Inlining certified queries in YAML
 
@@ -71,11 +114,17 @@ certified_queries:
       ORDER BY 1
 ```
 
-Inline certified queries accept the same properties as Markdown ones — `name`, `description`, `user_request` (required), and `sql_query` (required).
+Inline certified queries accept the same properties as Markdown ones — `name`, `description`, `user_request` (required), `sql_query` (required), and `parameters`.
 
 <Note>
 Certified queries inlined at the root of `agents/config.yml` are attached to the implicit `auto` space and applied to the default agent in a [single-agent setup](/admin/ai). In a [multi-agent setup](/admin/ai/multi-agent), attach certified queries to a specific space by inlining them under that space's `certified_queries` key (or by placing Markdown files under `agents/certified_queries/<space-name>/`).
 </Note>
+
+## The Certified mark in chat
+
+When the agent runs a certified query, the query result in chat shows a **Certified** mark. The agent can run it unchanged or fill only its [parameters](#parameters). If the agent fills parameters, hover over the mark to see the values it used, such as `Certified with region = APAC, start_date = 2026-07-01`.
+
+If the agent adapts a certified query beyond its parameters, for example by adding a filter or a dimension, the result has no Certified mark.
 
 ## Adding certified queries in the UI
 
