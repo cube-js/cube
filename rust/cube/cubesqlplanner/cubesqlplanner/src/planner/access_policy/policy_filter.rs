@@ -1,3 +1,6 @@
+use crate::cube_bridge::base_query_options::{FilterItem as NativeFilterItem, FilterValue};
+use crate::planner::filter::compiler::FilterCompiler;
+use crate::planner::filter::FilterItem;
 use cubenativeutils::CubeError;
 
 /// A row-level filter of an access policy. `V` is what stands for its values:
@@ -38,6 +41,42 @@ impl<V> PolicyFilter<V> {
         f: &mut impl FnMut(&V) -> Result<W, CubeError>,
     ) -> Result<Vec<PolicyFilter<W>>, CubeError> {
         items.iter().map(|item| item.try_map_values(f)).collect()
+    }
+}
+
+impl PolicyFilter<Option<Vec<FilterValue>>> {
+    pub fn compile(&self, filter_compiler: &mut FilterCompiler) -> Result<FilterItem, CubeError> {
+        filter_compiler.compile_row_filter(&self.to_native())
+    }
+
+    fn to_native(&self) -> NativeFilterItem {
+        let (member, operator, values, and, or) = match self {
+            Self::Member {
+                member,
+                operator,
+                values,
+            } => (
+                Some(member.clone()),
+                Some(operator.clone()),
+                values.clone(),
+                None,
+                None,
+            ),
+            Self::And(items) => (None, None, None, Some(Self::all_to_native(items)), None),
+            Self::Or(items) => (None, None, None, None, Some(Self::all_to_native(items))),
+        };
+        NativeFilterItem {
+            or,
+            and,
+            member,
+            dimension: None,
+            operator,
+            values,
+        }
+    }
+
+    fn all_to_native(items: &[Self]) -> Vec<NativeFilterItem> {
+        items.iter().map(|item| item.to_native()).collect()
     }
 }
 

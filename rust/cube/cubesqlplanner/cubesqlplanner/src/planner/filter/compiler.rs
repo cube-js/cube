@@ -73,6 +73,16 @@ impl<'a> FilterCompiler<'a> {
         Ok(())
     }
 
+    /// A filter that constrains the rows read, so it can't reference a measure.
+    pub fn compile_row_filter(&mut self, item: &NativeFilterItem) -> Result<FilterItem, CubeError> {
+        match self.get_item_type(item, &None)? {
+            Some(FilterType::Dimension) => self.compile_item(item, &FilterType::Dimension),
+            _ => Err(CubeError::user(
+                "A row filter can only reference dimensions and segments".to_string(),
+            )),
+        }
+    }
+
     /// Like `add_item`, but a date range on a time dimension goes to
     /// `time_dimension_filters`, where it bounds rolling windows the way a
     /// query's `dateRange` does. Used for the multi-stage `filter.include`.

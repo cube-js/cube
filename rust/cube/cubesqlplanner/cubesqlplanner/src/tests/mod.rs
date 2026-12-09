@@ -34,6 +34,7 @@ mod no_query_tools_leak;
 mod param_markers_in_identifiers;
 mod plan_inputs;
 mod positional_params;
+mod query_access_policies;
 mod ref_symbol;
 mod rolling_window_pre_aggregation_build;
 mod row_limit;
