@@ -3518,6 +3518,24 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The joins a member read through a view makes, as `from.to`: its join path, starting
+   * at the cube of the member that references it unless a view does. They end at the
+   * first join alias: a join below one reaches a cube instance, whose keys are not checked.
+   */
+  protected viewMemberJoins(cubeName: string, referencedBy?: string): string[] {
+    const joinHints = this.cubeEvaluator.joinHints();
+    const path = Array.isArray(joinHints) && joinHints.length ? joinHints : [cubeName];
+    const from = referencedBy?.split('.')[0];
+    const cubes = from && from !== path[0] && !this.cubeEvaluator.cubeFromPath(from).isView ? [from, ...path] : path;
+    const joins: string[] = [];
+
+    for (let i = 1; i < cubes.length && this.cubeEvaluator.joinsWithoutAlias(cubes[i - 1], cubes[i]); i++) {
+      joins.push(`${cubes[i - 1]}.${cubes[i]}`);
+    }
+    return joins;
+  }
+
   public pushMemberNameForCollectionIfNecessary(cubeName: string, name: string) {
     const context = this.safeEvaluateSymbolContext();
     if (context.memberAccesses && name) {
@@ -3526,6 +3544,7 @@ export class BaseQuery {
           this.instanceMemberName(context.memberInstance, cubeName, name) :
           this.cubeEvaluator.pathFromArray([cubeName, name]),
         viaView: !!context.memberAccessViaView,
+        viewJoins: context.memberAccessViaView ? this.viewMemberJoins(cubeName, context.currentMember) : [],
       });
     }
     // A member of a cube instance: the planner joins the instance itself, so
@@ -4079,35 +4098,26 @@ export class BaseQuery {
    * member. Only the latter may bypass the underlying cube's member restrictions.
    */
   public collectAllMemberAccesses(): { name: string; viaView: boolean }[] {
+    type Access = { name: string; viaView: boolean; viewJoins: string[] };
     const collect = (fn: () => void) => {
-      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
+      const context = { memberAccesses: [] as Access[], memberAccessViaView: false };
       this.evaluateSymbolSqlWithContext(fn, context);
       return context.memberAccesses;
     };
     const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
     const instanceOf = (name: string) => this.cubeEvaluator.resolveMemberPath(name)?.instancePath || name.split('.')[0];
     const viewOnlyInstances = new Map<string, boolean>();
+    // The joins the view members of the query make: each read through a view carries the
+    // join path it adds to the join tree, so both come from the same reference
+    const viewJoins = new Set<string>();
 
     for (const access of accesses) {
       const instance = instanceOf(access.name);
       viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
+      access.viewJoins.forEach(join => viewJoins.add(join));
     }
 
-    // A view member is included through one join path, so the query uses only
-    // the join paths of the view members it reads
-    const viewJoins = new Set<string>();
-
-    for (const access of accesses) {
-      const [viewName, memberName] = access.name.split('.');
-      const view = this.cubeEvaluator.cubeFromPath(viewName);
-
-      if (view.isView) {
-        const path = (view.includedMembers || []).find(m => m.name === memberName)?.joinPath || [];
-        path.slice(1).forEach((to, i) => viewJoins.add(`${path[i]}.${to}`));
-      }
-    }
-
-    // A join key gets view access only in a join on a view's join path, and only when its
+    // A join key gets view access only in a join a view member makes, and only when its
     // instance has no direct reads; otherwise it is checked against the cube. Reading the
     // instance through a view must not cover the other joins the query makes through it.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
@@ -4119,7 +4129,7 @@ export class BaseQuery {
         viaView: access.viaView || (viewJoin && viewOnlyInstances.get(instanceOf(access.name)) !== false),
       }));
     });
-    return R.uniq(accesses.concat(joinAccesses));
+    return R.uniq(accesses.concat(joinAccesses).map(({ name, viaView }) => ({ name, viaView })));
   }
 
   protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {

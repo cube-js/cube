@@ -210,9 +210,6 @@ export type ViewIncludedMember = {
   // The member's path through the view's join path, when it goes through a
   // join alias: `orders.customer.city`
   path?: string;
-  // The cubes of the join path the member is included through, up to its first
-  // join alias, when it is more than the cube itself: `['orders', 'customers']`
-  joinPath?: string[];
 };
 
 export type FolderJoinPathMember = {
@@ -1033,15 +1030,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         if (!seen.has(key)) {
           seen.add(key);
           const joinPath = parts.slice(0, -1);
-          const plainPath = this.joinPathBeforeAlias(joinPath);
-          const aliased = plainPath.length < joinPath.length;
-          additions.push({
-            type,
-            memberPath,
-            name,
-            ...(aliased ? { path: member } : {}),
-            ...(plainPath.length > 1 ? { joinPath: plainPath } : {}),
-          });
+          const aliased = this.joinPathBeforeAlias(joinPath).length < joinPath.length;
+          additions.push({ type, memberPath, name, ...(aliased ? { path: member } : {}) });
         }
       }
 
