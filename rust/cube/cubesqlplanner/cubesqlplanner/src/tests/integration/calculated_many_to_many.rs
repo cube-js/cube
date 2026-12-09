@@ -82,3 +82,61 @@ async fn test_nested_calculated_measure_by_many_to_many_dimension() {
         insta::assert_snapshot!(result);
     }
 }
+
+/// The same query through a view, whose members reference the cube's measures.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calculated_measures_through_view() {
+    let ctx = create_context();
+
+    let query = indoc! {"
+        measures:
+          - team_phone_calls.total_count
+          - team_phone_calls.connected_rate
+          - team_phone_calls.interested_rate
+        dimensions:
+          - team_phone_calls.name
+        order:
+          - id: team_phone_calls.name
+    "};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+/// The issue's own model, with the aggregates written into `number` measures. A
+/// rate that stays on its cube is answered over the keys; one whose inline
+/// aggregate reads another cube has nothing to compute per call and is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_inline_aggregate_components() {
+    let ctx = create_context();
+
+    let query = indoc! {"
+        measures:
+          - phone_calls.total_count
+          - phone_calls.connected_rate_inline
+        dimensions:
+          - teams.name
+        order:
+          - id: teams.name
+    "};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+
+    let query = indoc! {"
+        measures:
+          - phone_calls.connected_rate_inline
+          - phone_calls.interested_rate_inline
+        dimensions:
+          - teams.name
+    "};
+
+    let err = ctx.build_sql(query).unwrap_err().to_string();
+    assert!(err.contains("has no aggregate of its own"), "got: {err}");
+}

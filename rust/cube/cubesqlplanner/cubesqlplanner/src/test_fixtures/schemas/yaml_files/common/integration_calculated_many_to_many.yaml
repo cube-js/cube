@@ -80,6 +80,20 @@ cubes:
           - name: interested_rate
             type: number
             sql: "ROUND(100.0 * {interested_count} / NULLIF({total_count}, 0), 2)"
+          # The issue's own form: the aggregate written into a `number`
+          # measure, which leaves nothing to compute per call.
+          - name: connected_count_inline
+            type: number
+            sql: "COUNT(*) FILTER (WHERE {CUBE}.answered AND NOT {CUBE}.machine)"
+          - name: connected_rate_inline
+            type: number
+            sql: "ROUND(100.0 * {connected_count_inline} / NULLIF({total_count}, 0), 2)"
+          - name: interested_count_inline
+            type: number
+            sql: "COUNT(*) FILTER (WHERE {dispositions.label} = 'Interested')"
+          - name: interested_rate_inline
+            type: number
+            sql: "ROUND(100.0 * {interested_count_inline} / NULLIF({total_count}, 0), 2)"
           # A calculated measure over another calculated one.
           - name: interested_per_connected
             type: number
@@ -95,3 +109,15 @@ cubes:
           - name: label
             type: string
             sql: label
+
+views:
+    - name: team_phone_calls
+      cubes:
+          - join_path: teams
+            includes:
+                - name
+          - join_path: teams.user_teams.users.phone_calls
+            includes:
+                - total_count
+                - connected_rate
+                - interested_rate
