@@ -3154,8 +3154,8 @@ ${body}`,
     expect(errors['views/customers_view.yml'].join('\n')).toContain('missing_member');
   });
 
-  it('reports the file of a view created by split', async () => {
-    const errors = await compileErrorsByFile([
+  it('gives a view created by split the file of its parent view', async () => {
+    const { compiler, cubeEvaluator } = prepareCompiler([
       cubeFile('customers'),
       {
         fileName: 'views/customers_view.yml',
@@ -3164,13 +3164,16 @@ ${body}`,
     cubes:
       - join_path: customers
         split: true
-        includes:
-          - missing_member
+        includes: "*"
 `,
       },
     ]);
 
-    expect(Object.keys(errors)).toEqual(['views/customers_view.yml']);
+    await compiler.compile();
+
+    // Compilers after CubeSymbols walk cubeList and report a split view's errors under its own definition
+    const splitView = cubeEvaluator.cubeList.find((cube) => cube.name === 'customers_view_customers');
+    expect(splitView?.fileName).toBe('views/customers_view.yml');
   });
 
   it('reports the file of view group errors', async () => {
