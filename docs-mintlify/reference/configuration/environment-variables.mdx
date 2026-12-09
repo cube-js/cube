@@ -990,7 +990,8 @@ Password for Kafka broker authentication (SASL PLAIN).
 
 ## `CUBEJS_DB_KAFKA_USE_SSL`
 
-If `true`, enables SASL_SSL for the Kafka connection.
+If `true`, enables TLS for the Kafka connection. The username and password
+are used only when it is enabled.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2891,10 +2892,9 @@ limit, increase that value too.
 ## `CUBESTORE_STREAMING_LAG_TIMEOUT_MS`
 
 The timeout, in milliseconds, for a request to a Kafka broker for the latest offset
-of a partition. Cube Store uses this offset to calculate the streaming lag. Keep
-this value above the `fetch.wait.max.ms` setting of the Kafka consumer (500 ms by
-default). If the timeout is too short, the request expires and the Kafka client
-closes the connection to the broker.
+of a partition. Cube Store uses this offset to calculate the streaming lag. If the
+request does not complete in time, Cube Store reports no new lag value until a later
+request succeeds.
 
 | Possible Values          | Default in Development | Default in Production |
 | ------------------------ | ---------------------- | --------------------- |

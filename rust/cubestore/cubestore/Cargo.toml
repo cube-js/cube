@@ -12,6 +12,10 @@ repository = "https://github.com/cube-js/cube.js"
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 ipc-channel = { version = "0.18.0" }
 libc = { version = "0.2.97", optional = true }
+# Does not support Windows. No "zstd" feature: it needs zstd-sys 2.1, while parquet pins
+# zstd-sys < 2.0.14 and only one crate can link the native zstd library.
+# The fork is 1.1.0 plus cube-js/kafka-clients#1 (fewer idle wake-ups).
+confluent-kafka = { git = "https://github.com/cube-js/kafka-clients.git", tag = "cube-1.1.0", default-features = false, features = ["gzip", "snappy", "lz4", "rustls", "platform-verifier"] }
 
 [dependencies]
 base64 = "0.13.0"
@@ -107,18 +111,6 @@ arc-swap = "1.7.1"
 object_store = "0.11.1"
 prost = { version = "0.13.1", features = ["no-recursion-limit"] }
 comfy-table = "7.2.2"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-rdkafka = { version = "0.29.0", features = ["ssl", "gssapi", "cmake-build"] }
-sasl2-sys = { version = "0.1.6", features = ["vendored"] }
-
-# TODO support ssl for windows
-[target.'cfg(target_os = "windows")'.dependencies]
-rdkafka = { version = "0.29.0", features = ["cmake-build"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-rdkafka = { version = "0.29.0", features = ["ssl", "gssapi"] }
-sasl2-sys = { version = "0.1.6", features = ["vendored"] }
 
 [dev-dependencies]
 pretty_assertions = "0.7.1"
