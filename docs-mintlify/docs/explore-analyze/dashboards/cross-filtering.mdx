@@ -202,7 +202,22 @@ A chart that has a cross-filter of its own and is filtered by other charts shows
 
 A chart placed in a [tab][ref-layout-tabs] filters only the other charts in that tab, as a [control placed in a tab][ref-controls-in-a-tab] does: its cross-filter leaves every chart outside the tab as it is, on the dashboard itself and in the other tabs. A chart on the dashboard itself, or in a grid or stack that is in no tab, filters every other chart, those in tabs included. With tabs nested in tabs, a chart belongs to the tab that most closely holds it: a chart in an outer tab also filters the charts of the tabs nested in it, and a chart in a nested tab filters only that nested tab's charts.
 
+{/* TODO: video — cross-filtering from a chart in a tab filters only that tab (GTM-373) */}
+
 On a chart in a tab, the menu's cross-filter items read **Filter tab by this point** and, after a drag, **Filter tab by these points**, where a chart on the dashboard itself reads **Filter dashboard by this point** and **Filter dashboard by these points**. **Narrow filter to this point** and **Reset this filter** read the same on both.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/7523f145-a147-453a-afaf-5594851ce4ee/-/format/auto/-/quality/smart/value-menu-filter-tab-light.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/32ca171b-34b4-44c7-b9e9-7060a62690b1/-/format/auto/-/quality/smart/value-menu-filter-tab-dark.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+  />
+</Frame>
 
 A chart that is the only chart in its tab, counting the tabs nested in it, has no other chart to filter: **Filter tab by this point** is disabled, with "No other chart in this tab to filter" under it, and Cmd/Ctrl+click on it adds nothing. A chart whose tab's only other chart sits in a nested tab can still cross-filter, since it filters that chart. A link carrying a cross-filter from a chart alone in its tab opens with that cross-filter ignored: no chart is filtered by it and the chart shows no bolt.
 
