@@ -3154,6 +3154,35 @@ ${body}`,
     expect(errors['views/customers_view.yml'].join('\n')).toContain('missing_member');
   });
 
+  it('reports the file of a duplicate cube name', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      { ...cubeFile('customers'), fileName: 'customers_copy.yml' },
+    ]);
+
+    expect(errors['customers_copy.yml']).toContain('Found duplicate cube name \'customers\'.');
+    expect(errors['']).toBeUndefined();
+  });
+
+  it('reports the file of a view named like a cube', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      cubeFile('orders'),
+      {
+        fileName: 'views/customers.yml',
+        content: `views:
+  - name: customers
+    cubes:
+      - join_path: orders
+        includes: "*"
+`,
+      },
+    ]);
+
+    expect(errors['views/customers.yml']).toContain('Found conflicting cube and view name \'customers\'.');
+    expect(errors['']).toBeUndefined();
+  });
+
   it('gives a view created by split the file of its parent view', async () => {
     const { compiler, cubeEvaluator } = prepareCompiler([
       cubeFile('customers'),
