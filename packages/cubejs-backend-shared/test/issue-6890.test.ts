@@ -3,9 +3,9 @@
 // CUBEJS_DS_<name>_* variables spelled the same way. Cube only reads the upper-cased
 // variable name, so the lower-case DB_TYPE is ignored and queries fail with
 // "Can't find dialect for 'datasource1' data source: undefined".
-process.env.CUBEJS_DATASOURCES = 'default,datasource1';
-
 import { getEnv } from '../src/env';
+
+process.env.CUBEJS_DATASOURCES = 'default,datasource1';
 
 describe('Lower-case data source variable names (#6890)', () => {
   afterEach(() => {
