@@ -9,7 +9,7 @@ use crate::{
         auth_service::SqlAuthServiceAuthenticateRequest, compiler_cache::CompilerCacheImpl,
         dataframe::batches_to_dataframe, pg_auth_service::PostgresAuthServiceDefaultImpl,
         AuthContextRef, AuthenticateResponse, HttpAuthContext, ServerManager, Session,
-        SessionManager, SqlAuthService,
+        SessionManager, SessionOptions, SqlAuthService,
     },
     transport::{
         CubeMeta, CubeMetaDimension, CubeMetaJoin, CubeMetaMeasure, CubeMetaSegment,
@@ -1143,6 +1143,21 @@ async fn get_test_session_with_config_and_transport(
     config_obj: Arc<dyn ConfigObj>,
     test_transport: Arc<dyn TransportService>,
 ) -> Arc<Session> {
+    get_test_session_with_options(
+        protocol,
+        config_obj,
+        test_transport,
+        SessionOptions::default(),
+    )
+    .await
+}
+
+async fn get_test_session_with_options(
+    protocol: DatabaseProtocol,
+    config_obj: Arc<dyn ConfigObj>,
+    test_transport: Arc<dyn TransportService>,
+    options: SessionOptions,
+) -> Arc<Session> {
     let server = Arc::new(ServerManager::new(
         get_test_auth(),
         test_transport.clone(),
@@ -1154,7 +1169,7 @@ async fn get_test_session_with_config_and_transport(
 
     let session_manager = Arc::new(SessionManager::new(server.clone()));
     let session = session_manager
-        .create_session(protocol, "127.0.0.1".to_string(), 1234, None)
+        .create_session_with_options(protocol, "127.0.0.1".to_string(), 1234, None, options)
         .await
         .unwrap();
 
@@ -1602,13 +1617,32 @@ impl TestContext {
         config_obj: Arc<dyn ConfigObj>,
         meta: Arc<MetaContext>,
     ) -> Self {
+        Self::with_config_meta_and_session_options(db, config_obj, meta, SessionOptions::default())
+            .await
+    }
+
+    pub async fn with_session_options(db: DatabaseProtocol, options: SessionOptions) -> Self {
+        Self::with_config_meta_and_session_options(
+            db,
+            Arc::new(ConfigObjImpl::default()),
+            get_test_tenant_ctx_customized(vec![]),
+            options,
+        )
+        .await
+    }
+
+    async fn with_config_meta_and_session_options(
+        db: DatabaseProtocol,
+        config_obj: Arc<dyn ConfigObj>,
+        meta: Arc<MetaContext>,
+        options: SessionOptions,
+    ) -> Self {
         // TODO setenv is not thread-safe, remove this
         env::set_var("TZ", "UTC");
 
         let transport = get_test_transport_priv(meta.clone());
         let session =
-            get_test_session_with_config_and_transport(db, config_obj.clone(), transport.clone())
-                .await;
+            get_test_session_with_options(db, config_obj.clone(), transport.clone(), options).await;
 
         TestContext {
             meta,

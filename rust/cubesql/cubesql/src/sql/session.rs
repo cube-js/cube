@@ -100,7 +100,17 @@ pub struct SessionState {
 
     pub query_timezone: RwLockSync<Option<String>>,
 
-    pub throw_continue_wait: RwLockSync<bool>,
+    options: SessionOptions,
+}
+
+/// What a session is created with and keeps for its whole life
+#[derive(Debug, Clone, Default)]
+pub struct SessionOptions {
+    /// `pg_catalog` tables exist for Postgres clients; other entry points can turn them off
+    pub pg_catalog_disabled: bool,
+    /// Whether a data load that is still queued surfaces as a `Continue wait` error
+    /// instead of being waited for
+    pub throw_continue_wait: bool,
 }
 
 impl SessionState {
@@ -113,6 +123,30 @@ impl SessionState {
         auth_context: Option<AuthContextRef>,
         auth_context_expiration: Duration,
         session_manager: Weak<SessionManager>,
+    ) -> Self {
+        Self::new_with_options(
+            connection_id,
+            extra_id,
+            client_ip,
+            client_port,
+            protocol,
+            auth_context,
+            auth_context_expiration,
+            session_manager,
+            SessionOptions::default(),
+        )
+    }
+
+    pub fn new_with_options(
+        connection_id: u32,
+        extra_id: Option<SessionExtraId>,
+        client_ip: String,
+        client_port: u16,
+        protocol: DatabaseProtocol,
+        auth_context: Option<AuthContextRef>,
+        auth_context_expiration: Duration,
+        session_manager: Weak<SessionManager>,
+        options: SessionOptions,
     ) -> Self {
         let mut rng = rand::thread_rng();
 
@@ -135,8 +169,16 @@ impl SessionState {
             auth_context_expiration,
             cache_mode: RwLockSync::new(None),
             query_timezone: RwLockSync::new(None),
-            throw_continue_wait: RwLockSync::new(false),
+            options,
         }
+    }
+
+    pub fn pg_catalog_disabled(&self) -> bool {
+        self.options.pg_catalog_disabled
+    }
+
+    pub fn throw_continue_wait(&self) -> bool {
+        self.options.throw_continue_wait
     }
 
     pub fn is_in_transaction(&self) -> bool {

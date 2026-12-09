@@ -1,10 +1,13 @@
 use crate::{
     compile::{
-        test::{execute_query, init_testing_logger},
+        test::{execute_query, init_testing_logger, TestContext},
         DatabaseProtocol,
     },
+    sql::{temp_tables::TempTable, SessionOptions},
     CubeError,
 };
+use datafusion::arrow::datatypes::{DataType, Field, Schema};
+use std::sync::Arc;
 
 #[tokio::test]
 async fn test_excel() -> Result<(), CubeError> {
@@ -3768,4 +3771,84 @@ mod pg_stat_activity {
 
         Ok(())
     }
+}
+
+#[tokio::test]
+async fn test_pg_catalog_disabled() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    let pg_catalog_queries = [
+        "SELECT relname FROM pg_catalog.pg_class",
+        "SELECT typname FROM pg_type",
+        "SELECT name FROM pg_catalog.pg_settings",
+        "SELECT * FROM (SELECT relname FROM pg_class) t",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM pg_namespace)",
+        "SELECT table_name FROM information_schema.tables WHERE table_schema IN (SELECT nspname FROM pg_namespace)",
+    ];
+    let other_queries = [
+        "SELECT table_name FROM information_schema.tables",
+        "SELECT column_name FROM information_schema.columns",
+        "SELECT table_name FROM svv_tables",
+    ];
+
+    let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+    for query in pg_catalog_queries.iter().chain(other_queries.iter()) {
+        context.execute_query(query.to_string()).await?;
+    }
+
+    let context = TestContext::with_session_options(
+        DatabaseProtocol::PostgreSQL,
+        SessionOptions {
+            pg_catalog_disabled: true,
+            ..SessionOptions::default()
+        },
+    )
+    .await;
+
+    for query in pg_catalog_queries {
+        let Err(err) = context.execute_query(query.to_string()).await else {
+            panic!("{} must not resolve a pg_catalog table", query);
+        };
+        assert!(
+            err.to_string().contains("not found"),
+            "{} failed with an unexpected error: {}",
+            query,
+            err
+        );
+    }
+
+    // Everything outside of pg_catalog stays available
+    for query in other_queries {
+        context.execute_query(query.to_string()).await?;
+    }
+    context.execute_query("SELECT 1".to_string()).await?;
+    // SHOW reads the settings of the session, however it is planned
+    insta::assert_snapshot!(
+        "pg_catalog_disabled_show_variable",
+        context
+            .execute_query("SHOW max_identifier_length".to_string())
+            .await?
+    );
+    assert!(context
+        .execute_query("SHOW ALL".to_string())
+        .await?
+        .contains("max_identifier_length"));
+    context
+        .execute_query("SELECT current_schema(), version()".to_string())
+        .await?;
+    context.session.state.temp_tables().save(
+        "tmp",
+        TempTable::from_arrow_schema(
+            Arc::new(Schema::new(vec![Field::new("a", DataType::Int32, true)])),
+            vec![],
+        ),
+    )?;
+    context
+        .execute_query("SELECT a FROM tmp".to_string())
+        .await?;
+    context
+        .convert_sql_to_cube_query("SELECT COUNT(*) FROM KibanaSampleDataEcommerce")
+        .await?;
+
+    Ok(())
 }
