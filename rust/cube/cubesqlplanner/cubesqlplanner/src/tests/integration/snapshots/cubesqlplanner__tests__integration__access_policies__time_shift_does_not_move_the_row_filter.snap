@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 250
+expression: result
+---
+orders__created_at_month | orders__count | orders__count_prev_month
+-------------------------+---------------+-------------------------
+2025-02-01 00:00:00      | 2             | NULL                    
+2025-03-01 00:00:00      | NULL          | 2

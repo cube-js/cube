@@ -22,6 +22,8 @@ pub struct SelectBuilder {
     filter_params_filters: Option<Filter>,
     group_by: Vec<Expr>,
     having: Option<Filter>,
+    read_filter: Option<Filter>,
+    reads_no_rows: bool,
     order_by: Vec<OrderBy>,
     ctes: Vec<Rc<Cte>>,
     is_distinct: bool,
@@ -40,6 +42,8 @@ impl SelectBuilder {
             filter_params_filters: None,
             group_by: vec![],
             having: None,
+            read_filter: None,
+            reads_no_rows: false,
             order_by: vec![],
             ctes: vec![],
             is_distinct: false,
@@ -246,6 +250,17 @@ impl SelectBuilder {
         self.filter_params_filters = filters;
     }
 
+    /// Conjoined with the WHERE filter, but rendered under no time shift: it
+    /// keeps the rows the select reads, not the rows a shift maps them to.
+    pub fn set_read_filter(&mut self, read_filter: Option<Filter>) {
+        self.read_filter = read_filter;
+    }
+
+    /// The select keeps no row of what it reads, whatever its filters.
+    pub fn set_reads_no_rows(&mut self) {
+        self.reads_no_rows = true;
+    }
+
     pub fn set_group_by(&mut self, group_by: Vec<Expr>) {
         self.group_by = group_by;
     }
@@ -357,20 +372,31 @@ impl SelectBuilder {
         } else {
             Rc::new(self.result_schema)
         };
+        let binding_filters = Self::binding_filters(
+            self.binding_filter.unwrap_or(self.filter.clone()),
+            self.filter_params_filters,
+        );
+        let read_filter = self.read_filter.map(|read_filter| {
+            let context = VisitorContext::new(
+                query_tools.clone(),
+                &nodes_factory.without_time_shifts(),
+                binding_filters.clone(),
+            );
+            (read_filter, Rc::new(context))
+        });
         Select {
             projection_columns: self.projection_columns,
             from: self.from,
-            filter: self.filter.clone(),
+            filter: self.filter,
             group_by: self.group_by,
             having: self.having,
+            read_filter,
+            reads_no_rows: self.reads_no_rows,
             order_by: self.order_by,
             context: Rc::new(VisitorContext::new(
                 query_tools,
                 &nodes_factory,
-                Self::binding_filters(
-                    self.binding_filter.unwrap_or(self.filter),
-                    self.filter_params_filters,
-                ),
+                binding_filters,
             )),
             ctes: self.ctes,
             is_distinct: self.is_distinct,

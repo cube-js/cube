@@ -272,16 +272,14 @@ impl PreAggregationOptimizer {
         } else {
             RowGrain::Aggregated
         };
-        if let Some(matched) = self.is_schema_and_filters_match(
-            &query.schema(),
-            &query.filter(),
-            pre_aggregation,
-            row_grain,
-        )? {
+        let filter = Self::with_read_filter(query.filter(), query.read_filter());
+        if let Some(matched) =
+            self.is_schema_and_filters_match(&query.schema(), &filter, pre_aggregation, row_grain)?
+        {
             if !Self::can_carry_time_shifts(
                 pre_aggregation,
                 &matched.measures,
-                &Self::read_member_ids(&query.schema(), &query.filter()),
+                &Self::read_member_ids(&query.schema(), &filter),
                 time_shifts,
             ) {
                 return Ok(None);
@@ -302,8 +300,10 @@ impl PreAggregationOptimizer {
         &mut self,
         schema: &Rc<LogicalSchema>,
         filter: &Rc<LogicalFilter>,
+        read_filter: &ReadFilter,
         compiled_pre_aggregations: &[Rc<CompiledPreAggregation>],
     ) -> Result<Option<Rc<Query>>, CubeError> {
+        let matching_filter = Self::with_read_filter(filter, read_filter);
         let mut refused_branches = HashSet::new();
         for pre_aggregation in compiled_pre_aggregations.iter() {
             if refused_branches.contains(&(&pre_aggregation.cube_name, &pre_aggregation.name)) {
@@ -323,7 +323,7 @@ impl PreAggregationOptimizer {
             // served by a pre-aggregation that collapses its rows.
             if let Some(matched) = self.is_schema_and_filters_match(
                 schema,
-                filter,
+                &matching_filter,
                 pre_aggregation,
                 RowGrain::Aggregated,
             )? {
@@ -340,6 +340,7 @@ impl PreAggregationOptimizer {
                         order_by: vec![],
                     }))
                     .from(LogicalFrom::pre_aggregation(source)?)
+                    .read_filter(read_filter.clone())
                     .build()?;
                 return Ok(Some(new_query));
             }
@@ -394,6 +395,38 @@ impl PreAggregationOptimizer {
         }
 
         Ok(None)
+    }
+
+    // The rows a rollup serving the query has to hold the members of: those
+    // its filters and its read filter keep.
+    fn with_read_filter(filter: &Rc<LogicalFilter>, read_filter: &ReadFilter) -> Rc<LogicalFilter> {
+        if read_filter.items().is_empty() {
+            return filter.clone();
+        }
+        Rc::new(LogicalFilter {
+            dimensions_filters: filter
+                .dimensions_filters
+                .iter()
+                .chain(read_filter.items())
+                .cloned()
+                .collect(),
+            time_dimensions_filters: filter.time_dimensions_filters.clone(),
+            measures_filter: filter.measures_filter.clone(),
+            segments: filter.segments.clone(),
+        })
+    }
+
+    // The keys of a multiplied-measure subquery were read under the read
+    // filter, which the rollup replacing it has to apply in their stead.
+    fn keys_read_filter(root: &RootQuery, agg: &AggregateMultipliedSubquery) -> ReadFilter {
+        root.subqueries()
+            .iter()
+            .find(|subquery| subquery.id == agg.keys.id())
+            .and_then(|subquery| match &subquery.body {
+                SubqueryBody::Query(keys) => Some(keys.read_filter().clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     fn reads_source_tables(query: &Query) -> bool {
@@ -489,6 +522,7 @@ impl PreAggregationOptimizer {
                             } else if let Some(rewritten) = self.try_rewrite_schema_and_filter(
                                 &agg.schema,
                                 &root_filter,
+                                &Self::keys_read_filter(root, agg),
                                 compiled_pre_aggregations,
                             )? {
                                 let new_member = member.with_body(SubqueryBody::Query(rewritten));

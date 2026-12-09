@@ -60,6 +60,8 @@ pub struct YamlBaseQueryOptions {
     pub timezone: Option<String>,
     #[serde(default, rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    #[serde(default)]
+    pub user_groups: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

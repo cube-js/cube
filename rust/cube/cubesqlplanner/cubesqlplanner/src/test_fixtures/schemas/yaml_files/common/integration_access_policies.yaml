@@ -1,0 +1,111 @@
+cubes:
+    - name: customers
+      sql: "SELECT * FROM ap_customers"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: name
+            type: string
+            sql: name
+          - name: tier
+            type: string
+            sql: tier
+      measures:
+          - name: count
+            type: count
+      access_policy:
+          - group: "*"
+            row_level:
+                filters:
+                    - member: tier
+                      operator: equals
+                      values: ["gold"]
+
+    - name: orders
+      sql: "SELECT * FROM ap_orders"
+      joins:
+          - name: customers
+            relationship: many_to_one
+            sql: "{orders}.customer_id = {customers.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: status
+            type: string
+            sql: status
+          - name: region
+            type: string
+            sql: region
+          - name: created_at
+            type: time
+            sql: created_at
+      measures:
+          - name: count
+            type: count
+          - name: total_amount
+            type: sum
+            sql: amount
+          - name: count_reduce_status
+            type: sum
+            sql: "{CUBE.count}"
+            multi_stage: true
+            reduce_by:
+                - orders.status
+          - name: count_prev_month
+            type: number
+            sql: "{CUBE.count}"
+            multi_stage: true
+            time_shift:
+                - interval: "1 month"
+                  type: prior
+                  timeDimension: orders.created_at
+      pre_aggregations:
+          - name: by_status
+            type: rollup
+            measures:
+                - count
+            dimensions:
+                - status
+          - name: by_status_and_region
+            type: rollup
+            measures:
+                - count
+            dimensions:
+                - status
+                - region
+      access_policy:
+          - group: eu
+            row_level:
+                filters:
+                    - member: region
+                      operator: equals
+                      values: ["eu"]
+          - group: analyst
+            member_level:
+                includes: [status, count]
+            row_level:
+                filters:
+                    - member: status
+                      operator: equals
+                      values: ["completed"]
+          - group: admin
+            row_level:
+                allow_all: true
+          - group: feb
+            row_level:
+                filters:
+                    - member: created_at
+                      operator: inDateRange
+                      values: ["2025-02-01", "2025-02-28"]
+
+views:
+    - name: orders_view
+      cubes:
+          - join_path: orders
+            includes:
+                - status
+                - count

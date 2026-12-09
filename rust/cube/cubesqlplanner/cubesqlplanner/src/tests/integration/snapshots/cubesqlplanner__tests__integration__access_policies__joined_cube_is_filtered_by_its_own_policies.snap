@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 151
+expression: result
+---
+customers__name | orders__count
+----------------+--------------
+Ann             | 3

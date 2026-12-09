@@ -2,6 +2,7 @@ use super::planners::multi_stage::{check_multi_stage_depth, PlanningScope};
 use super::planners::QueryPlanner;
 use super::state::State;
 use super::QueryProperties;
+use crate::logical_plan::AccessPolicyOptimizer;
 use crate::logical_plan::FilteredLeafMergeOptimizer;
 use crate::logical_plan::OriginalSqlCollector;
 use crate::logical_plan::PreAggregationOptimizer;
@@ -45,6 +46,8 @@ impl TopLevelPlanner {
                 .build(),
         );
         logical_plan.check_integrity()?;
+        let logical_plan =
+            AccessPolicyOptimizer::new(self.query_tools.clone()).optimize(logical_plan)?;
 
         let (optimized_plan, usages) = self.try_pre_aggregations(logical_plan.clone())?;
         optimized_plan.check_integrity()?;

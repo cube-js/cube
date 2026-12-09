@@ -47,6 +47,8 @@ pub struct Select {
     pub(super) filter: Option<Filter>,
     pub(super) group_by: Vec<Expr>,
     pub(super) having: Option<Filter>,
+    pub(super) read_filter: Option<(Filter, Rc<VisitorContext>)>,
+    pub(super) reads_no_rows: bool,
     pub(super) order_by: Vec<OrderBy>,
     pub(super) context: Rc<VisitorContext>,
     pub(super) ctes: Vec<Rc<Cte>>,
@@ -83,14 +85,23 @@ impl Select {
             }]
         };
 
-        let where_condition = if let Some(filter) = &self.filter {
-            Some(crate::physical_plan::filter::render_filter(
-                &self.context,
-                filter,
-                templates,
-            )?)
+        let where_condition = if self.reads_no_rows {
+            Some("1 = 0".to_string())
         } else {
-            None
+            let filter = self
+                .filter
+                .iter()
+                .map(|filter| (filter, &self.context))
+                .chain(
+                    self.read_filter
+                        .iter()
+                        .map(|(filter, context)| (filter, context)),
+                )
+                .map(|(filter, context)| {
+                    crate::physical_plan::filter::render_filter(context, filter, templates)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (!filter.is_empty()).then(|| filter.join(" AND "))
         };
 
         let group_by = self

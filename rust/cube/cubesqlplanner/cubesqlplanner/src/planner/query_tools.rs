@@ -182,6 +182,10 @@ impl QueryTools {
         Ok(templates)
     }
 
+    pub fn model_context(&self) -> &QueryModelContext {
+        &self.model_context
+    }
+
     pub fn base_tools(&self) -> &Rc<dyn BaseTools> {
         &self.base_tools
     }

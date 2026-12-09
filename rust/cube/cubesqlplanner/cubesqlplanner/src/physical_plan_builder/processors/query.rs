@@ -1,12 +1,12 @@
 use super::super::{LogicalNodeProcessor, ProcessableNode, PushDownBuilderContext};
 use crate::logical_plan::transforms as logical_transforms;
-use crate::logical_plan::{JoinOn, Query, Relation};
+use crate::logical_plan::{JoinOn, Query, ReadFilter, Relation};
 use crate::physical_plan::{
     CalcGroupItem, CalcGroupsJoin, Expr, From, MemberExpression, ReferenceSubstitutions,
     ReferencesBuilder, Select, SelectBuilder,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
-use crate::planner::filter::map_filter;
+use crate::planner::filter::{map_filter, Filter};
 use crate::planner::query_properties::member_chain_eq;
 use crate::planner::symbols::transforms;
 use crate::planner::{MeasureRenderModifier, MemberId, MemberSymbol, OrderByItem};
@@ -75,6 +75,10 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
             .builder
             .process_node(logical_plan.from().as_ref(), &context)?;
         let mut filter = logical_plan.applied_filter().all_filters();
+        let read_items = logical_plan.read_filter().items();
+        let mut read_filter = (!read_items.is_empty()).then(|| Filter {
+            items: read_items.to_vec(),
+        });
         let mut having = logical_plan.applied_filter().measures_filter();
 
         let from_source = logical_plan.from();
@@ -147,6 +151,7 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
                 };
             schema = Rc::new(schema.map_symbols(&mark_tz_converted)?);
             filter = map_filter(filter, &mark_tz_converted)?;
+            read_filter = map_filter(read_filter, &mark_tz_converted)?;
             having = map_filter(having, &mark_tz_converted)?;
             for conditional in conditional_measures.iter_mut() {
                 conditional.condition = conditional.condition.map_symbols(&mark_tz_converted)?;
@@ -189,6 +194,7 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
             };
             schema = logical_transforms::measures_render_modifier_in_schema(&schema, modifier)?;
             filter = map_filter(filter, &stamp)?;
+            read_filter = map_filter(read_filter, &stamp)?;
             having = map_filter(having, &stamp)?;
         }
 
@@ -256,6 +262,8 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         let binding_filter = filter.clone();
         let binding_having = having.clone();
         let filter = logical_transforms::substitute_symbols_in_filter(filter, &substitutions)?;
+        let read_filter =
+            logical_transforms::substitute_symbols_in_filter(read_filter, &substitutions)?;
         let having = logical_transforms::substitute_symbols_in_filter(having, &substitutions)?;
         let substitute_filter_member = |symbol: &Rc<MemberSymbol>| {
             transforms::substitute_filter_member_by_name(symbol, &substitutions)
@@ -286,7 +294,7 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         }
 
         if over_full_aggregated_source {
-            if filter.is_some() {
+            if filter.is_some() || read_filter.is_some() {
                 return Err(CubeError::internal(
                     "A select over aggregated rows applies only measure filters".to_string(),
                 ));
@@ -305,9 +313,13 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
             }
             select_builder.set_having(having);
             select_builder.set_filter(filter);
+            select_builder.set_read_filter(read_filter);
             select_builder.set_binding_filter(binding_filter);
         }
 
+        if matches!(logical_plan.read_filter(), ReadFilter::Denied) {
+            select_builder.set_reads_no_rows();
+        }
         if let Some(filter_params_filters) = logical_plan.filter_params_filters() {
             select_builder.set_filter_params_filters(filter_params_filters.all_filters());
         }
