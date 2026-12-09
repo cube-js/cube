@@ -1,0 +1,97 @@
+cubes:
+    - name: teams
+      sql: "SELECT * FROM teams"
+      joins:
+          - name: user_teams
+            relationship: one_to_many
+            sql: "{teams}.id = {user_teams.team_id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: name
+            type: string
+            sql: name
+
+    - name: user_teams
+      sql: "SELECT * FROM user_teams"
+      joins:
+          - name: users
+            relationship: many_to_one
+            sql: "{user_teams}.user_id = {users.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: user_id
+            type: number
+            sql: user_id
+          - name: team_id
+            type: number
+            sql: team_id
+
+    - name: users
+      sql: "SELECT * FROM users"
+      joins:
+          - name: phone_calls
+            relationship: one_to_many
+            sql: "{users}.id = {phone_calls.user_id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: email
+            type: string
+            sql: email
+
+    - name: phone_calls
+      sql: "SELECT * FROM phone_calls"
+      joins:
+          - name: dispositions
+            relationship: many_to_one
+            sql: "{phone_calls}.disposition_id = {dispositions.id}"
+      dimensions:
+          - name: id
+            type: string
+            sql: id
+            primary_key: true
+          - name: user_id
+            type: number
+            sql: user_id
+      measures:
+          - name: total_count
+            type: count
+          - name: connected_count
+            type: count
+            filters:
+              - sql: "{CUBE}.answered AND NOT {CUBE}.machine"
+          # Reaches `dispositions`, so under a dimension that multiplies calls
+          # it is computed per call in a measure subquery.
+          - name: interested_count
+            type: count
+            filters:
+              - sql: "{dispositions.label} = 'Interested'"
+          - name: connected_rate
+            type: number
+            sql: "ROUND(100.0 * {connected_count} / NULLIF({total_count}, 0), 2)"
+          - name: interested_rate
+            type: number
+            sql: "ROUND(100.0 * {interested_count} / NULLIF({total_count}, 0), 2)"
+          # A calculated measure over another calculated one.
+          - name: interested_per_connected
+            type: number
+            sql: "ROUND({interested_rate} / NULLIF({connected_rate}, 0), 2)"
+
+    - name: dispositions
+      sql: "SELECT * FROM dispositions"
+      dimensions:
+          - name: id
+            type: string
+            sql: id
+            primary_key: true
+          - name: label
+            type: string
+            sql: label
