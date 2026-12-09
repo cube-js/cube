@@ -17,7 +17,7 @@ use datafusion::{
 
 use super::utils::{
     get_expr_columns, get_schema_columns, is_column_expr, is_const_expr, is_plan_yielding_one_row,
-    plan_has_projections, rewrite,
+    plan_has_projections, rewrite, split_predicates,
 };
 
 /// Filter Push Down optimizer rule pushes WHERE clauses consisting of specific,
@@ -664,23 +664,6 @@ fn concatenate_predicates(predicates: Vec<Expr>) -> Result<Expr> {
             "Unable to optimize plan: can't concatenate predicates, vec is unexpectedly empty"
                 .to_string(),
         ))
-}
-
-/// Recursively splits filter predicate from binary AND expressions into a flat vec of predicates.
-///
-/// TODO: see `LogicalPlan::Filter` above; only used for predicates above `Subquery` for now
-fn split_predicates(predicate: &Expr) -> Vec<Expr> {
-    match predicate {
-        Expr::BinaryExpr {
-            left,
-            op: Operator::And,
-            right,
-        } => split_predicates(left)
-            .into_iter()
-            .chain(split_predicates(right))
-            .collect(),
-        expr => vec![expr.clone()],
-    }
 }
 
 /// Recursively checks if the passed expr is a filter predicate that can be pushed down.

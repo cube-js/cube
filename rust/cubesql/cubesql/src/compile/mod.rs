@@ -13729,7 +13729,27 @@ ORDER BY "source"."str0" ASC
                         "expr": {
                             "type": "SqlFunction",
                             "cubeParams": ["KibanaSampleDataEcommerce"],
-                            "sql": format!("(((${{KibanaSampleDataEcommerce.order_date}} >= timestamptz '{}T00:00:00.000Z') AND (${{KibanaSampleDataEcommerce.order_date}} < timestamptz '{}T00:00:00.000Z')) AND (((${{KibanaSampleDataEcommerce.notes}} = $0$) OR (${{KibanaSampleDataEcommerce.notes}} = $1$)) OR (${{KibanaSampleDataEcommerce.notes}} = $2$)))", thirty_days_ago.format(format_str), today.format(format_str)),
+                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} >= timestamptz '{}T00:00:00.000Z')", thirty_days_ago.format(format_str)),
+                        },
+                        "groupingSet": null,
+                    }).to_string(),
+                    json!({
+                        "cubeName": "KibanaSampleDataEcommerce",
+                        "alias": "kibanasampledata_1",
+                        "expr": {
+                            "type": "SqlFunction",
+                            "cubeParams": ["KibanaSampleDataEcommerce"],
+                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} < timestamptz '{}T00:00:00.000Z')", today.format(format_str)),
+                        },
+                        "groupingSet": null,
+                    }).to_string(),
+                    json!({
+                        "cubeName": "KibanaSampleDataEcommerce",
+                        "alias": "kibanasampledata_2",
+                        "expr": {
+                            "type": "SqlFunction",
+                            "cubeParams": ["KibanaSampleDataEcommerce"],
+                            "sql": "(((${KibanaSampleDataEcommerce.notes} = $0$) OR (${KibanaSampleDataEcommerce.notes} = $1$)) OR (${KibanaSampleDataEcommerce.notes} = $2$))",
                         },
                         "groupingSet": null,
                     }).to_string(),
@@ -14567,9 +14587,14 @@ ORDER BY "source"."str0" ASC
         // check if contains `CAST(EXTRACT(year FROM ..) || .. || .. || ..)`
         let re = Regex::new(r"CAST.+EXTRACT.+year FROM(.+ \|\|){3}").unwrap();
         assert!(re.is_match(&sql));
-        // check if contains `LOWER(..) = .. AND LOWER(..) = ..`
-        let re = Regex::new(r"LOWER ?\(.+\) = .+ AND .+LOWER ?\(.+\) = .+").unwrap();
-        assert!(re.is_match(&sql));
+        // check if contains `LOWER(..) = ..` for both filtered columns
+        for column in ["customer_gender", "notes"] {
+            let re = Regex::new(&format!(
+                r"LOWER ?\(\$\{{KibanaSampleDataEcommerce\.{column}\}}\) = "
+            ))
+            .unwrap();
+            assert!(re.is_match(&sql));
+        }
     }
 
     #[tokio::test]
