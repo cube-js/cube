@@ -208,9 +208,24 @@ You can also remove a chart's cross-filter from its menu: click one of its selec
 
 A chart in a [tab][ref-layout-tabs] filters only the other charts in that tab, as a [control placed in a tab][ref-controls-in-a-tab] does. A chart on the dashboard itself, or in a grid or stack that is in no tab, filters every other chart, those in tabs included. To have a chart's cross-filter reach the whole dashboard, move the chart out of its tab.
 
+{/* TODO: video — cross-filtering from a chart in a tab filters only that tab (GTM-373) */}
+
 With tabs nested in tabs, a chart belongs to the tab that most closely holds it. A chart in an outer tab also filters the charts in the tabs nested in it, and a chart in a nested tab filters only that tab's charts.
 
 On a chart in a tab, the menu items read **Filter tab by this point** and **Filter tab by these points**. Switching tabs keeps every cross-filter.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/7523f145-a147-453a-afaf-5594851ce4ee/-/format/auto/-/quality/smart/value-menu-filter-tab-light.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/32ca171b-34b4-44c7-b9e9-7060a62690b1/-/format/auto/-/quality/smart/value-menu-filter-tab-dark.png"
+    alt="Value menu of the us-ca bar on the Orders by state chart in the Overview tab, with Copy value and Filter tab by this point"
+  />
+</Frame>
 
 ## How cross-filters combine
 
