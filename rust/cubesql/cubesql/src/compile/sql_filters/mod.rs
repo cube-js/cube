@@ -12,6 +12,7 @@ mod test_suite;
 mod tests;
 
 pub use report::extract_filters_from_plan;
+pub(crate) use report::filter_members;
 
 use self::{
     matching::{
@@ -20,7 +21,7 @@ use self::{
     },
     render::{require_filter_expr, resolve_filter_expr, ModifyAction, Purpose},
     report::{
-        bound_folded_into_range, dedupe_filters, filter_description, filter_key, filter_members,
+        bound_folded_into_range, dedupe_filters, filter_description, filter_key,
         filters_only_time_members, verification_keys, ReportedFilters, LIKE_FAMILY_OPERATORS,
     },
     resolve::MemberSources,

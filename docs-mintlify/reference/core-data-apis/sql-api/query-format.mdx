@@ -232,6 +232,31 @@ Please refer to the [SQL API reference][ref-ref-sql-api] for the list of support
 Support varies based on the target database: see [pushdown by data
 source][ref-sql-api-pushdown-by-data-source].
 
+With query pushdown, when a `WHERE` filters a cube table directly rather than
+through a grouped subquery, its top-level `AND` conditions of these shapes are
+still sent to Cube as filters and time dimension date ranges, so they behave as
+without query pushdown:
+
+- a time dimension column, or `CAST(column AS TIMESTAMP)`, on either side of
+  `<`, `<=`, `>` or `>=`, or `CAST(column AS DATE)` on its left side
+- `BETWEEN` on a time dimension column itself
+- a dimension that isn't a time dimension, written to the left of `=`, or
+  tested with `IN`
+
+The other side must be a constant or an expression that reads no columns, such
+as `NOW() - INTERVAL '30 day'`. Other conditions stay in the SQL that runs in
+the data source.
+
+When a query that reads a rolling window measure is pushed down, it can filter a
+time dimension it groups by only if it groups by it with a single `DATE_TRUNC`
+or `CAST(... AS DATE)` key, and only by one date range, given by `BETWEEN` on
+the column itself or by a lower and an upper bound combined with `AND`. In such
+a query, other conditions on that time dimension, and conditions on any time
+dimension when one is grouped by in another way (such as with `EXTRACT` or at
+two granularities), fail with an error. So do `ROLLUP`, `CUBE` and
+`GROUPING SETS` in a query that groups by a time dimension, with or without
+filters.
+
 Query pushdown also covers set operations. If all queries in a `UNION` or
 `UNION ALL` read cubes of the same data source, the whole union runs in that
 data source, except with Druid, ksqlDB and SQLite. See [`UNION`][ref-sql-api-union]
