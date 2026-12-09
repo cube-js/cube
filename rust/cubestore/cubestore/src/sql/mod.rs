@@ -4147,8 +4147,6 @@ mod tests {
         Ok(())
     }
 
-    // A 3,000-day time series of `UNION ALL` branches joined to a table, planned and run on a
-    // 4 MiB stack.
     #[test]
     fn wide_union_all_time_series() {
         let days = 3000;
@@ -4207,7 +4205,7 @@ mod tests {
             })
             .unwrap()
             .join()
-            .expect("a wide UNION ALL must not exhaust the stack");
+            .unwrap();
     }
 
     /// Regression test for https://github.com/cube-js/cube/issues/11545, reduced.

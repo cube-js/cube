@@ -1281,14 +1281,10 @@ impl TestContext {
             })
             .collect();
 
-        // Rows are NOT re-sorted here: every test must carry a total `order:`
-        // so the query itself pins row order (CubeStore aggregates in parallel
-        // and returns rows unordered otherwise). This keeps ORDER BY rendering
-        // under test instead of masking it.
+        // Not re-sorted: tests pin row order with a total `order:`, so ORDER BY rendering stays tested.
         super::integration_context::format_rows_table(columns, formatted_rows)
     }
 
-    // Builds the pre-aggregation tables in CubeStore and renders the query for it.
     #[cfg(feature = "integration-cubestore")]
     async fn prepare_cubestore_query(
         &self,

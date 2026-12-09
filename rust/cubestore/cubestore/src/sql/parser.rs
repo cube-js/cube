@@ -496,7 +496,10 @@ impl<'a> CubeStoreParser<'a> {
 
     fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {
         let mut statement = self.parser.parse_statement()?;
-        if !matches!(statement, SQLStatement::Insert(_)) {
+        // A bulk `INSERT ... VALUES` holds no series, and walking it costs a pass over every row.
+        let inserts_values = matches!(&statement, SQLStatement::Insert(insert)
+            if insert.source.as_ref().is_some_and(|query| matches!(*query.body, SetExpr::Values(_))));
+        if !inserts_values {
             let _ = statement.visit(&mut BalanceTimeSeries);
         }
         Ok(statement)
@@ -1824,7 +1827,21 @@ mod tests {
             })
             .unwrap()
             .join()
-            .expect("a wide time series must not exhaust the stack");
+            .unwrap();
+    }
+
+    #[test]
+    fn parse_insert_of_a_wide_time_series_into_a_shallow_tree() {
+        let query = format!(
+            "INSERT INTO s.series (date_from, date_to) {}",
+            time_series(100).join(" UNION ALL ")
+        );
+        match parse_stmt(&query).unwrap() {
+            Statement::Statement(SQLStatement::Insert(insert)) => {
+                assert!(set_operation_depth(&insert.source.unwrap().body) <= 7)
+            }
+            other => panic!("expected an insert, got {:?}", other),
+        }
     }
 
     #[test]

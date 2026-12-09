@@ -34,8 +34,6 @@ fn query(measure: &str, granularity: &str, from: &str, to: &str) -> String {
     "#}
 }
 
-// Asserts CubeStore returns the `points` rows Postgres returns over the source table, and that it
-// serves the series with its rolling window node rather than a join against the union.
 async fn assert_wide_series_matches_source(rollup: &str, query: &str, points: usize) {
     let rollup_ctx = ctx(&[rollup]);
     let (_sql, used) = rollup_ctx
@@ -60,6 +58,7 @@ async fn assert_wide_series_matches_source(rollup: &str, query: &str, points: us
     // The header and one line per point.
     assert_eq!(from_rollup.lines().count(), points + 1);
     assert_eq!(from_rollup, from_source, "CubeStore and Postgres disagree");
+    // Joined as a union, the series is planned branch by branch.
     assert!(
         plan.contains("RollingWindowAggreagate") && !plan.contains("Union"),
         "expected a rolling window node instead of the series union:\n{plan}"
