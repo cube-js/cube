@@ -40,11 +40,11 @@ export class YamlCompiler {
       return;
     }
 
-    let yamlObj: any;
+    let parsed: unknown;
 
     try {
-      yamlObj = YAML.load(file.content);
-    } catch (e: any) {
+      parsed = YAML.load(file.content);
+    } catch (e: unknown) {
       if (e instanceof YAML.YAMLException) {
         // Report it like any other compile error, so it names the file and doesn't hide errors in other files
         errorsReport.error(`Syntax error during YAML parsing: ${e.message}`, file.fileName);
@@ -54,10 +54,11 @@ export class YamlCompiler {
       throw e;
     }
 
-    if (!yamlObj) {
+    if (!parsed) {
       return;
     }
 
+    const yamlObj = parsed as Record<string, Record<string, any>[] | undefined>;
     const transpiledFilesContent: string[] = [];
 
     for (const key of Object.keys(yamlObj)) {
