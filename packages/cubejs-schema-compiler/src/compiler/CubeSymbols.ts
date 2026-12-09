@@ -380,10 +380,12 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     for (const cube of sortedByDependency) {
       const splitViews: SplitViews = {};
 
-      this.symbols[cube.name] = this.transform(cube.name, errorReporter.inContext(`${cube.name} cube`), splitViews);
+      const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
+
+      this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
 
       if (!cube.isView) {
-        this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), errorReporter.inContext(`${cube.name} cube`));
+        this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
       }
 
       for (const viewName of Object.keys(splitViews)) {
@@ -1166,6 +1168,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
             isView: true,
             // TODO might worth adding to validation as it goes around it right now
             isSplitView: true,
+            fileName: parentCube.fileName,
           });
           splitViewDef = splitViews[viewName];
         }

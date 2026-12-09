@@ -72,7 +72,7 @@ export class JoinGraph implements CompilerInterface {
     this.edges = Object.fromEntries(
       this.cubeEvaluator.cubeList
         .filter(v => this.cubeValidator.isCubeValid(v))
-        .flatMap(v => this.buildJoinEdges(v, errorReporter.inContext(`${v.name} cube`)))
+        .flatMap(v => this.buildJoinEdges(v, errorReporter.inContext(`${v.name} cube`, v.fileName)))
     );
 
     this.nodes = {};

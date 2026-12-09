@@ -237,7 +237,7 @@ export class CubeToMetaTransformer implements CompilerInterface {
   public compile(_cubes: any[], errorReporter: ErrorReporter): void {
     this.cubes = this.cubeSymbols.cubeList
       .filter(this.cubeValidator.isCubeValid.bind(this.cubeValidator))
-      .map((v) => this.transform(v, errorReporter.inContext(`${v.name} cube`)));
+      .map((v) => this.transform(v, errorReporter.inContext(`${v.name} cube`, v.fileName)));
     if (this.options.internStrings) {
       internStringsDeep(this.cubes);
     }

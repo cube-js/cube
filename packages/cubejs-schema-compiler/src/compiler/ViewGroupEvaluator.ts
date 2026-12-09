@@ -82,19 +82,24 @@ export class ViewGroupEvaluator implements CompilerInterface {
     // of where in the hierarchy they occur.
     const seenNames = new Set<string>(viewGroups.map(g => g.name));
 
+    const fileNames = new Map<string, string | undefined>();
+
     for (const viewGroup of viewGroups) {
-      if (errorReporter) {
-        this.cubeValidator.validateViewGroup(viewGroup, errorReporter);
+      const groupErrorReporter = errorReporter?.forFile(viewGroup.fileName);
+
+      if (groupErrorReporter) {
+        this.cubeValidator.validateViewGroup(viewGroup, groupErrorReporter);
       }
 
-      if (errorReporter && this.viewGroupDefinitions.has(viewGroup.name)) {
-        errorReporter.error(`View group "${viewGroup.name}" already exists!`);
+      if (groupErrorReporter && this.viewGroupDefinitions.has(viewGroup.name)) {
+        groupErrorReporter.error(`View group "${viewGroup.name}" already exists!`);
       } else {
-        this.viewGroupDefinitions.set(viewGroup.name, this.compileViewGroup(viewGroup, seenNames, errorReporter));
+        this.viewGroupDefinitions.set(viewGroup.name, this.compileViewGroup(viewGroup, seenNames, groupErrorReporter));
+        fileNames.set(viewGroup.name, viewGroup.fileName);
       }
     }
 
-    this.resolve(errorReporter);
+    this.resolve(errorReporter, fileNames);
   }
 
   private compileViewGroup(viewGroup: ViewGroupInput, seenNames: Set<string>, errorReporter?: ErrorReporter): CompiledViewGroup {
@@ -198,7 +203,7 @@ export class ViewGroupEvaluator implements CompilerInterface {
     return [];
   }
 
-  private resolve(errorReporter?: ErrorReporter): void {
+  private resolve(errorReporter?: ErrorReporter, fileNames: Map<string, string | undefined> = new Map()): void {
     const validViewNames = new Set<string>();
 
     for (const cube of this.cubeEvaluator.cubeList) {
@@ -210,7 +215,7 @@ export class ViewGroupEvaluator implements CompilerInterface {
     const viewGroupMap = new Map<string, CompiledViewGroup>();
 
     for (const [name, def] of this.viewGroupDefinitions) {
-      viewGroupMap.set(name, this.resolveGroup(def, validViewNames, errorReporter));
+      viewGroupMap.set(name, this.resolveGroup(def, validViewNames, errorReporter?.forFile(fileNames.get(name))));
     }
 
     // Auto-attach views that reference a group via their own `viewGroup` /
@@ -229,7 +234,7 @@ export class ViewGroupEvaluator implements CompilerInterface {
         const group = viewGroupMap.get(groupName);
         if (!group) {
           if (errorReporter) {
-            errorReporter.error(`View "${cube.name}" references view group "${groupName}" which is not defined. Define it using view_group('${groupName}', { ... }).`);
+            errorReporter.error(`View "${cube.name}" references view group "${groupName}" which is not defined. Define it using view_group('${groupName}', { ... }).`, cube.fileName);
           }
         } else if (!group.views.includes(cube.name)) {
           group.views.push(cube.name);

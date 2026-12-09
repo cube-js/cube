@@ -49,6 +49,9 @@ export class ErrorReporter {
     protected readonly options: ErrorReporterOptions = {
       logger: (msg, _params) => console.log(msg),
     },
+    // File of the definition this reporter is scoped to. Compilers report most errors after
+    // transpilation, when there is no current file left to fall back to.
+    protected readonly contextFileName?: string,
   ) {
   }
 
@@ -61,7 +64,7 @@ export class ErrorReporter {
   }
 
   public warning(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -106,7 +109,7 @@ export class ErrorReporter {
   }
 
   public syntaxError(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -138,7 +141,7 @@ export class ErrorReporter {
   }
 
   public error(e: any, fileName?: any, lineNumber?: any, position?: any) {
-    const targetFileName = fileName || this.file?.fileName;
+    const targetFileName = fileName || this.file?.fileName || this.contextFileName;
     const message = `${this.context.length ? `${this.context.join(' -> ')}: ` : ''}${e.message ? e.message : (e.stack || e)}`;
     if (this.hasError(message, targetFileName)) {
       return;
@@ -157,8 +160,15 @@ export class ErrorReporter {
     return this.rootReporter().errors.some(e => e.message === message && e.fileName === fileName);
   }
 
-  public inContext(context: string) {
-    return new ErrorReporter(this, this.context.concat(context));
+  public inContext(context: string, fileName?: string) {
+    return new ErrorReporter(this, this.context.concat(context), this.options, fileName || this.contextFileName);
+  }
+
+  /**
+   * Scopes the reporter to a file without adding a context prefix to the messages.
+   */
+  public forFile(fileName?: string) {
+    return new ErrorReporter(this, this.context, this.options, fileName || this.contextFileName);
   }
 
   private groupErrors(): Map<string, CompilerErrorInterface[]> {
