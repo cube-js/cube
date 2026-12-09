@@ -518,9 +518,19 @@ views:
       - join_path: orders
         includes:
           - number
+      - join_path: orders.customers
+        includes:
+          - name: status
+            alias: customer_status
       - join_path: orders.customers.regions
         includes:
           - city
+
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes:
+          - status
 
   - name: products_view
     cubes:
@@ -598,6 +608,24 @@ describe('CompilerApi member level access to a cube that is only a middle step o
 
   test('requires a grant on the join key of the middle cube for a join the view does not make', async () => {
     const { denied } = await applyRls({ dimensions: [...viewMembers, 'payments.amount'] });
+    expect(denied).toBe(true);
+  });
+
+  test('grants a view member of the middle cube next to the view members that cross it', async () => {
+    const { query, denied } = await applyRls({ dimensions: [...viewMembers, 'orders_by_region.customer_status'] });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+  });
+
+  test('requires a grant on the join key of the middle cube for a join the view does not make, next to a view member of that cube', async () => {
+    const { denied } = await applyRls({
+      dimensions: [...viewMembers, 'orders_by_region.customer_status', 'payments.amount'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('requires a grant on the join key of a cube read only through a view for a join the view does not make', async () => {
+    const { denied } = await applyRls({ dimensions: ['customers_view.status', 'payments.amount'] });
     expect(denied).toBe(true);
   });
 

@@ -4107,16 +4107,17 @@ export class BaseQuery {
       }
     }
 
-    // An instance with no reads gets view access for its join key only in a join on a view's
-    // join path; otherwise its keys are checked against the cube.
+    // A join key gets view access only in a join on a view's join path, and only when its
+    // instance has no direct reads; otherwise it is checked against the cube. Reading the
+    // instance through a view must not cover the other joins the query makes through it.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
     const joinAccesses = (this.join ? this.join.joins : []).flatMap((j) => {
       const viewJoin = viewJoins.has(`${j.originalFrom}.${j.originalTo}`);
 
-      return this.collectFrom([this.joinConditionMember(j)], collect, 'collectAllMemberAccesses').map(access => {
-        const viewOnly = viewOnlyInstances.get(instanceOf(access.name));
-        return { ...access, viaView: access.viaView || (viewOnly === undefined ? viewJoin : viewOnly) };
-      });
+      return this.collectFrom([this.joinConditionMember(j)], collect, 'collectAllMemberAccesses').map(access => ({
+        ...access,
+        viaView: access.viaView || (viewJoin && viewOnlyInstances.get(instanceOf(access.name)) !== false),
+      }));
     });
     return R.uniq(accesses.concat(joinAccesses));
   }

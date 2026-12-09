@@ -204,21 +204,20 @@ measure, segment, or filter), that member is checked against the member-level se
 
 Members referenced in join conditions, e.g., `{customers.id}`, are checked too,
 except in a join that defines an [`alias`](/reference/data-modeling/joins#alias)
-and in joins reached through one. They follow their cube:
+and in joins reached through one:
 
-- If the query reads the members of a cube only through views, its join keys
-  need no grant in the cube.
-- If the query reads no members of a cube, its join keys need no grant in a
-  join that a view in the query makes: the join is on the `join_path` that
-  leads to a view member the query reads. E.g., with a view that includes
-  `orders.number` and, through `join_path: orders.customers.regions`,
-  `regions.city`, a query of both view members joins through `customers`
-  without a grant on its join keys.
-- Otherwise, its join keys must be granted by the member-level security rules
-  of that cube. This includes a cube with a member read directly, and a cube
-  that joins cubes together in a join no view in the query makes, e.g.,
-  `customers` in a query of `orders.number` and `regions.city`. If they are not
-  granted, access is denied and the query returns no rows.
+- Join keys need no grant in a join that a view in the query makes, as long as
+  the query reads no member of their cube directly. A view makes a join when
+  the join is on the `join_path` that leads to a view member the query reads.
+  E.g., with a view that includes `orders.number` and, through
+  `join_path: orders.customers.regions`, `regions.city`, a query of both view
+  members joins through `customers` without a grant on its join keys.
+- Otherwise, join keys must be granted by the member-level security rules of
+  their cube. This includes a cube with a member read directly, and any join
+  that no view in the query makes, e.g., `customers` in a query of
+  `orders.number` and `regions.city`, or a join from a cube read through a view
+  to a cube outside that view. If they are not granted, access is denied and
+  the query returns no rows.
 
 Join conditions that reference columns, e.g., `{customers}.id`, are not checked.
 
