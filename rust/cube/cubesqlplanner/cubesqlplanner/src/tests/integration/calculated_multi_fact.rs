@@ -7,10 +7,9 @@
 //! to deduplicate on and the join tree says which joins to build, so measures
 //! sharing a cube can still need a subquery each.
 //!
-//! A calculated measure (`type: number`) carries no aggregate of its own. It
-//! rides along wherever its own tree takes it, but it cannot survive the
-//! measure subquery that reaching another cube forces - there is nothing to
-//! re-apply above it - and those shapes are refused while planning.
+//! A calculated measure (`type: number`) has no aggregate of its own: the measure
+//! subquery computes its components instead, and one reading anything besides
+//! measures of its own cube is refused while planning.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -242,9 +241,8 @@ async fn test_two_sibling_lookup_join_trees_of_one_cube() {
     }
 }
 
-/// A calculated measure that reaches another cube, on its own. Reaching it
-/// forces the measure subquery, which strips the aggregates its components
-/// carry and leaves the expression with nothing to re-apply.
+/// A calculated measure that reaches another cube, on its own: its components
+/// are aggregated over the deduplicated keys, so `A` is 100 * 600 / 180.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calculated_measure_reaching_other_cubes_alone() {
     let ctx = create_context();
@@ -258,12 +256,16 @@ async fn test_calculated_measure_reaching_other_cubes_alone() {
           - id: payment_meta.value
     "};
 
-    expect_no_own_aggregate_error(&ctx, query, "payments.rate_vs_commission");
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(keys_subquery_count(&sql), 1, "sql: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
 }
 
 /// The same measure next to one that needs neither of the cubes it reaches, so
-/// the two land on separate join trees. The calculated leg is refused all the
-/// same - splitting the query does not give the expression an aggregate.
+/// the two land on separate join trees, each with its own keys subquery.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calculated_measure_over_components_with_different_joins() {
     let ctx = create_context();
@@ -278,7 +280,12 @@ async fn test_calculated_measure_over_components_with_different_joins() {
           - id: payment_meta.value
     "};
 
-    expect_no_own_aggregate_error(&ctx, query, "payments.rate_vs_commission");
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(keys_subquery_count(&sql), 2, "sql: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
 }
 
 /// A star: the dimension pulls in one one-to-many branch and the measure pulls
@@ -421,9 +428,9 @@ async fn test_calculated_measure_reaching_past_its_components() {
     expect_no_own_aggregate_error(&ctx, query, "payments.amount_over_fx");
 }
 
-/// A calculated measure whose components resolve to join trees rooted at
-/// different cubes. Evaluating it in one place and splitting it apart give
-/// different answers, so it is refused rather than answered either way.
+/// Components rooted at different cubes: the measure stays one leaf over the
+/// `customers`-rooted tree, so both sides of the ratio see the same payments, as
+/// without the fan-out. `C` holds only a customerless payment and has no row.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calculated_measure_over_components_rooted_at_different_cubes() {
     let ctx = create_context();
@@ -437,12 +444,17 @@ async fn test_calculated_measure_over_components_rooted_at_different_cubes() {
           - id: payment_meta.value
     "};
 
-    expect_no_own_aggregate_error(&ctx, query, "payments.gold_share");
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(keys_subquery_count(&sql), 1, "sql: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
 }
 
 /// A dimension of the joined cube puts the calculated measure and the one that
 /// reaches into the same group, so the measure subquery is built for a measure
-/// that never asked for it.
+/// that never asked for it, and computes its components instead.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calculated_measure_pulled_into_a_shared_measure_subquery() {
     let ctx = create_context();
@@ -454,9 +466,16 @@ async fn test_calculated_measure_pulled_into_a_shared_measure_subquery() {
         dimensions:
           - payment_meta.value
           - rates.currency
+        order:
+          - id: payment_meta.value
     "};
 
-    expect_no_own_aggregate_error(&ctx, query, "payments.success_rate");
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(keys_subquery_count(&sql), 1, "sql: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
 }
 
 /// The same shape a rollup stores. The measure subquery is never rendered, so

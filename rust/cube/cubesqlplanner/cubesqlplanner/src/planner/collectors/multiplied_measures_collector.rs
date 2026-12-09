@@ -173,3 +173,40 @@ pub fn collect_multiplied_measures(
         .map(|leaf| leaf.resolve(join))
         .collect()
 }
+
+/// The measures a per-key measure subquery computes for `measures`: each measure
+/// itself, or, for a calculated measure written purely over measures of its own
+/// cube, those components, which carry the aggregates it is evaluated over.
+pub fn measure_subquery_components(measures: &[Rc<MemberSymbol>]) -> Vec<Rc<MemberSymbol>> {
+    let mut components = Vec::new();
+    for measure in measures.iter() {
+        collect_measure_subquery_components(measure, &mut components);
+    }
+    components
+}
+
+fn collect_measure_subquery_components(
+    measure: &Rc<MemberSymbol>,
+    components: &mut Vec<Rc<MemberSymbol>>,
+) {
+    let deps = measure.get_dependencies();
+    let decomposable = measure.as_measure().is_ok_and(|symbol| {
+        symbol.is_calculated()
+            && symbol.case().is_none()
+            && !symbol.is_multi_stage()
+            && !deps.is_empty()
+            && measure.get_cube_refs().is_empty()
+            && deps
+                .iter()
+                .all(|dep| dep.as_measure().is_ok() && dep.cube_id() == measure.cube_id())
+    });
+    if !decomposable {
+        if !components.iter().any(|c| c.id() == measure.id()) {
+            components.push(measure.clone());
+        }
+        return;
+    }
+    for dep in deps.iter() {
+        collect_measure_subquery_components(dep, components);
+    }
+}

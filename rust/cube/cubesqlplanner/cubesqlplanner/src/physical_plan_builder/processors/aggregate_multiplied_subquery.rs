@@ -7,6 +7,7 @@ use crate::physical_plan::{
     QualifiedColumnName, ReferenceSubstitutions, ReferencesBuilder, Select, SelectBuilder,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
+use crate::planner::collectors::measure_subquery_components;
 use crate::planner::symbols::transforms;
 use crate::planner::{AggregateWrap, MemberSymbol};
 use cubenativeutils::CubeError;
@@ -195,16 +196,20 @@ impl<'a> LogicalNodeProcessor<'a, AggregateMultipliedSubquery>
             )?;
         }
         let measures = &schema.measures;
-        for measure in measures.iter() {
-            if let Some(subquery) = &measure_source {
+        if let Some(subquery) = &measure_source {
+            // A calculated measure is evaluated over the aggregates of the
+            // components the subquery computed in its place.
+            for component in measure_subquery_components(measures) {
                 let column = QualifiedColumnName::new(
                     Some(pk_cube_alias.clone()),
-                    subquery.schema().resolve_member_alias(measure),
+                    subquery.schema().resolve_member_alias(&component),
                 );
-                if let Some(over_column) = measure_over_column(measure, column) {
-                    substitutions.insert(measure.id().clone(), over_column);
+                if let Some(over_column) = measure_over_column(&component, column) {
+                    substitutions.insert(component.id().clone(), over_column);
                 }
-            } else {
+            }
+        } else {
+            for measure in measures.iter() {
                 references_builder.collect_substitutions_for_member(
                     measure.clone(),
                     &None,
