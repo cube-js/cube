@@ -4,13 +4,15 @@ use crate::cachestore::{
 use crate::config::env_parse_positive_lenient;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, HiveDistributionStyle, Ident, ObjectName, Query,
-    SqlOption, Statement as SQLStatement, Value,
+    ColumnDef, CreateIndex, CreateTable, HiveDistributionStyle, Ident, ObjectName, Query, SetExpr,
+    SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value, Values, VisitMut,
+    VisitorMut,
 };
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::{Span, Token, Tokenizer};
+use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
@@ -289,6 +291,94 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
     })
 }
 
+/// Branches of one `UNION ALL` chain above which the chain is rebalanced. Shorter chains, which
+/// is anything written by hand, keep the shape the parser gave them.
+const BALANCED_UNION_ALL_MIN_BRANCHES: usize = 64;
+
+/// Rebuilds a long left-deep `UNION ALL` chain, such as a generated time series, into a tree of
+/// logarithmic depth. The parser builds the chain in a loop, but every later walk of it --
+/// `Clone`, `Display`, span computation, DataFusion's SQL planner -- recurses once per branch, so
+/// a few thousand branches overflow the stack.
+struct BalanceUnionAll;
+
+impl VisitorMut for BalanceUnionAll {
+    type Break = ();
+
+    // The walk visits a query's body only after this returns, so it never descends the chain.
+    fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
+        if union_all_branches(&query.body) >= BALANCED_UNION_ALL_MIN_BRANCHES {
+            balance_union_all(&mut query.body);
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
+    *op == SetOperator::Union && *quantifier == SetQuantifier::All
+}
+
+fn union_all_branches(mut body: &SetExpr) -> usize {
+    let mut branches = 1;
+    while let SetExpr::SetOperation {
+        op,
+        set_quantifier,
+        left,
+        ..
+    } = body
+    {
+        if !is_union_all(op, set_quantifier) {
+            break;
+        }
+        branches += 1;
+        body = left;
+    }
+    branches
+}
+
+fn balance_union_all(body: &mut SetExpr) {
+    let mut branches = Vec::new();
+    let mut spine = std::mem::replace(
+        body,
+        SetExpr::Values(Values {
+            explicit_row: false,
+            rows: Vec::new(),
+        }),
+    );
+    loop {
+        match spine {
+            SetExpr::SetOperation {
+                op,
+                set_quantifier,
+                left,
+                right,
+            } if is_union_all(&op, &set_quantifier) => {
+                branches.push(*right);
+                spine = *left;
+            }
+            first => {
+                branches.push(first);
+                break;
+            }
+        }
+    }
+    branches.reverse();
+    *body = union_all_of(branches);
+}
+
+/// Keeps the branches in order, so the first one still names the columns.
+fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
+    if branches.len() == 1 {
+        return branches.pop().unwrap();
+    }
+    let right = branches.split_off(branches.len() / 2);
+    SetExpr::SetOperation {
+        op: SetOperator::Union,
+        set_quantifier: SetQuantifier::All,
+        left: Box::new(union_all_of(branches)),
+        right: Box::new(union_all_of(right)),
+    }
+}
+
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
         let dialect = &MySqlDialectWithBackTicks {};
@@ -326,7 +416,7 @@ impl<'a> CubeStoreParser<'a> {
                 }
                 _ if w.value.eq_ignore_ascii_case("dump") => {
                     self.parser.next_token();
-                    let s = self.parser.parse_statement()?;
+                    let s = self.parse_sql_statement()?;
                     let q = match s {
                         SQLStatement::Query(q) => q,
                         _ => {
@@ -341,14 +431,24 @@ impl<'a> CubeStoreParser<'a> {
                     self.parser.next_token(); // EXPLAIN
                     self.parser.next_token(); // ANALYZE
                     self.parser.next_token(); // DETAILED
-                    Ok(Statement::ExplainAnalyzeDetailed(
-                        self.parser.parse_query()?,
-                    ))
+                    Ok(Statement::ExplainAnalyzeDetailed(self.parse_sql_query()?))
                 }
-                _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+                _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
             },
-            _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+            _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
         }
+    }
+
+    fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {
+        let mut statement = self.parser.parse_statement()?;
+        let _ = statement.visit(&mut BalanceUnionAll);
+        Ok(statement)
+    }
+
+    fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
+        let mut query = self.parser.parse_query()?;
+        let _ = query.visit(&mut BalanceUnionAll);
+        Ok(query)
     }
 
     fn is_explain_analyze_detailed(&self) -> bool {
@@ -938,7 +1038,7 @@ impl<'a> CubeStoreParser<'a> {
 
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
-            Some(self.parser.parse_query()?)
+            Some(self.parse_sql_query()?)
         } else {
             None
         };
@@ -1598,5 +1698,96 @@ mod tests {
             crate::CubeErrorCauseType::User,
             "a query the user has to flatten is not an internal error"
         );
+    }
+
+    fn union_all_of_numbers(branches: usize) -> String {
+        (0..branches)
+            .map(|n| format!("SELECT {} AS n", n))
+            .collect::<Vec<_>>()
+            .join(" UNION ALL ")
+    }
+
+    fn query_body(statement: Statement) -> SetExpr {
+        match statement {
+            Statement::Statement(SQLStatement::Query(query)) => *query.body,
+            other => panic!("expected a query, got {:?}", other),
+        }
+    }
+
+    fn set_operation_depth(body: &SetExpr) -> usize {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                1 + set_operation_depth(left).max(set_operation_depth(right))
+            }
+            _ => 0,
+        }
+    }
+
+    fn branches_in_order(body: &SetExpr, out: &mut Vec<String>) {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                branches_in_order(left, out);
+                branches_in_order(right, out);
+            }
+            branch => out.push(branch.to_string()),
+        }
+    }
+
+    /// A generated time series is one `UNION ALL` branch per point, thousands of them. Cloning
+    /// or printing the chain as the parser builds it overflows a select worker's 4 MiB stack.
+    #[test]
+    fn parse_wide_union_all_into_a_shallow_tree() {
+        let branches = 4000;
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || {
+                let statement = parse_stmt(&union_all_of_numbers(branches)).unwrap();
+                let body = query_body(statement);
+                assert!(
+                    set_operation_depth(&body) <= 12,
+                    "depth {}",
+                    set_operation_depth(&body)
+                );
+
+                let mut in_order = Vec::new();
+                branches_in_order(&body, &mut in_order);
+                let expected = (0..branches)
+                    .map(|n| format!("SELECT {} AS n", n))
+                    .collect::<Vec<_>>();
+                assert_eq!(in_order, expected);
+
+                let _ = body.clone().to_string();
+            })
+            .unwrap()
+            .join()
+            .expect("a wide UNION ALL must not exhaust the stack");
+    }
+
+    #[test]
+    fn parse_short_union_all_keeps_its_shape() {
+        let body = query_body(parse_stmt(&union_all_of_numbers(3)).unwrap());
+        assert_eq!(set_operation_depth(&body), 2);
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                assert!(matches!(*left, SetExpr::SetOperation { .. }));
+                assert!(matches!(*right, SetExpr::Select(_)));
+            }
+            other => panic!("expected a set operation, got {:?}", other),
+        }
+    }
+
+    /// Only `UNION ALL` is regrouped: a distinct union ends the run it closes.
+    #[test]
+    fn parse_wide_union_all_stops_at_a_distinct_union() {
+        let query = format!("{} UNION SELECT -1 AS n", union_all_of_numbers(100));
+        match query_body(parse_stmt(&query).unwrap()) {
+            SetExpr::SetOperation {
+                op: SetOperator::Union,
+                set_quantifier: SetQuantifier::None,
+                left,
+                ..
+            } => assert_eq!(set_operation_depth(&left), 99),
+            other => panic!("expected a distinct union on top, got {:?}", other),
+        }
     }
 }
