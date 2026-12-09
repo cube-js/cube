@@ -4,7 +4,8 @@ use crate::cachestore::{
 use crate::config::env_parse_positive_lenient;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, HiveDistributionStyle, Ident, ObjectName, Query, SetExpr,
+    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
+    FunctionArguments, HiveDistributionStyle, Ident, ObjectName, Query, SelectItem, SetExpr,
     SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value, Values, VisitMut,
     VisitorMut,
 };
@@ -291,22 +292,19 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
     })
 }
 
-/// Branches of one `UNION ALL` chain above which the chain is rebalanced. Shorter chains, which
-/// is anything written by hand, keep the shape the parser gave them.
-const BALANCED_UNION_ALL_MIN_BRANCHES: usize = 64;
+// Shorter time series keep the shape the parser gave them.
+const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
 
-/// Rebuilds a long left-deep `UNION ALL` chain, such as a generated time series, into a tree of
-/// logarithmic depth. The parser builds the chain in a loop, but every later walk of it --
-/// `Clone`, `Display`, span computation, DataFusion's SQL planner -- recurses once per branch, so
-/// a few thousand branches overflow the stack.
-struct BalanceUnionAll;
+// Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
+// depth: every walk of the chain after parsing recurses once per branch and overflows the stack.
+struct BalanceTimeSeries;
 
-impl VisitorMut for BalanceUnionAll {
+impl VisitorMut for BalanceTimeSeries {
     type Break = ();
 
     // The walk visits a query's body only after this returns, so it never descends the chain.
     fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
-        if union_all_branches(&query.body) >= BALANCED_UNION_ALL_MIN_BRANCHES {
+        if is_time_series(&query.body) {
             balance_union_all(&mut query.body);
         }
         ControlFlow::Continue(())
@@ -317,22 +315,79 @@ fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
     *op == SetOperator::Union && *quantifier == SetQuantifier::All
 }
 
-fn union_all_branches(mut body: &SetExpr) -> usize {
-    let mut branches = 1;
+// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points. Every column
+// of such a union is a timestamp, so regrouping it cannot change how the branches are coerced.
+fn is_time_series(mut body: &SetExpr) -> bool {
+    let mut points = Vec::new();
     while let SetExpr::SetOperation {
         op,
         set_quantifier,
         left,
-        ..
+        right,
     } = body
     {
         if !is_union_all(op, set_quantifier) {
-            break;
+            return false;
         }
-        branches += 1;
+        points.push(right.as_ref());
         body = left;
     }
-    branches
+    points.push(body);
+    if points.len() < BALANCED_TIME_SERIES_MIN_POINTS {
+        return false;
+    }
+    let width = time_series_point_width(body);
+    width.is_some()
+        && points
+            .iter()
+            .all(|point| time_series_point_width(point) == width)
+}
+
+fn time_series_point_width(point: &SetExpr) -> Option<usize> {
+    let SetExpr::Select(select) = point else {
+        return None;
+    };
+    if !select.from.is_empty() || select.projection.is_empty() {
+        return None;
+    }
+    select
+        .projection
+        .iter()
+        .all(|item| match item {
+            SelectItem::UnnamedExpr(expr) | SelectItem::ExprWithAlias { expr, .. } => {
+                is_timestamp_literal(expr)
+            }
+            _ => false,
+        })
+        .then_some(select.projection.len())
+}
+
+fn is_timestamp_literal(expr: &Expr) -> bool {
+    let Expr::Function(Function {
+        name,
+        args: FunctionArguments::List(list),
+        parameters: FunctionArguments::None,
+        filter: None,
+        null_treatment: None,
+        over: None,
+        within_group,
+        ..
+    }) = expr
+    else {
+        return false;
+    };
+    let is_to_timestamp =
+        matches!(name.0.as_slice(), [ident] if ident.value.eq_ignore_ascii_case("to_timestamp"));
+    is_to_timestamp
+        && within_group.is_empty()
+        && list.duplicate_treatment.is_none()
+        && list.clauses.is_empty()
+        && matches!(
+            list.args.as_slice(),
+            [FunctionArg::Unnamed(FunctionArgExpr::Expr(Expr::Value(
+                Value::SingleQuotedString(_)
+            )))]
+        )
 }
 
 fn balance_union_all(body: &mut SetExpr) {
@@ -365,7 +420,7 @@ fn balance_union_all(body: &mut SetExpr) {
     *body = union_all_of(branches);
 }
 
-/// Keeps the branches in order, so the first one still names the columns.
+// Keeps the branches in order, so the first one still names the columns.
 fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
     if branches.len() == 1 {
         return branches.pop().unwrap();
@@ -441,13 +496,15 @@ impl<'a> CubeStoreParser<'a> {
 
     fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {
         let mut statement = self.parser.parse_statement()?;
-        let _ = statement.visit(&mut BalanceUnionAll);
+        if !matches!(statement, SQLStatement::Insert(_)) {
+            let _ = statement.visit(&mut BalanceTimeSeries);
+        }
         Ok(statement)
     }
 
     fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
         let mut query = self.parser.parse_query()?;
-        let _ = query.visit(&mut BalanceUnionAll);
+        let _ = query.visit(&mut BalanceTimeSeries);
         Ok(query)
     }
 
@@ -1700,11 +1757,19 @@ mod tests {
         );
     }
 
-    fn union_all_of_numbers(branches: usize) -> String {
-        (0..branches)
-            .map(|n| format!("SELECT {} AS n", n))
-            .collect::<Vec<_>>()
-            .join(" UNION ALL ")
+    fn time_series_point(i: usize) -> String {
+        format!(
+            "SELECT to_timestamp('2017-01-01T00:{:02}:{:02}.000') date_from, \
+             to_timestamp('2017-01-01T00:{:02}:{:02}.999') date_to",
+            i / 60,
+            i % 60,
+            i / 60,
+            i % 60
+        )
+    }
+
+    fn time_series(points: usize) -> Vec<String> {
+        (0..points).map(time_series_point).collect()
     }
 
     fn query_body(statement: Statement) -> SetExpr {
@@ -1723,6 +1788,10 @@ mod tests {
         }
     }
 
+    fn depth_of(query: &str) -> usize {
+        set_operation_depth(&query_body(parse_stmt(query).unwrap()))
+    }
+
     fn branches_in_order(body: &SetExpr, out: &mut Vec<String>) {
         match body {
             SetExpr::SetOperation { left, right, .. } => {
@@ -1733,26 +1802,21 @@ mod tests {
         }
     }
 
-    /// A generated time series is one `UNION ALL` branch per point, thousands of them. Cloning
-    /// or printing the chain as the parser builds it overflows a select worker's 4 MiB stack.
+    // Cloning or printing a 4,000-branch chain as the parser builds it overflows a 4 MiB stack.
     #[test]
-    fn parse_wide_union_all_into_a_shallow_tree() {
-        let branches = 4000;
+    fn parse_wide_time_series_into_a_shallow_tree() {
         std::thread::Builder::new()
             .stack_size(4 * 1024 * 1024)
-            .spawn(move || {
-                let statement = parse_stmt(&union_all_of_numbers(branches)).unwrap();
-                let body = query_body(statement);
-                assert!(
-                    set_operation_depth(&body) <= 12,
-                    "depth {}",
-                    set_operation_depth(&body)
-                );
+            .spawn(|| {
+                let points = time_series(4000);
+                let body = query_body(parse_stmt(&points.join(" UNION ALL ")).unwrap());
+                assert!(set_operation_depth(&body) <= 12);
 
                 let mut in_order = Vec::new();
                 branches_in_order(&body, &mut in_order);
-                let expected = (0..branches)
-                    .map(|n| format!("SELECT {} AS n", n))
+                let expected = points
+                    .iter()
+                    .map(|p| query_body(parse_stmt(p).unwrap()).to_string())
                     .collect::<Vec<_>>();
                 assert_eq!(in_order, expected);
 
@@ -1760,34 +1824,38 @@ mod tests {
             })
             .unwrap()
             .join()
-            .expect("a wide UNION ALL must not exhaust the stack");
+            .expect("a wide time series must not exhaust the stack");
     }
 
     #[test]
-    fn parse_short_union_all_keeps_its_shape() {
-        let body = query_body(parse_stmt(&union_all_of_numbers(3)).unwrap());
-        assert_eq!(set_operation_depth(&body), 2);
-        match body {
-            SetExpr::SetOperation { left, right, .. } => {
-                assert!(matches!(*left, SetExpr::SetOperation { .. }));
-                assert!(matches!(*right, SetExpr::Select(_)));
-            }
-            other => panic!("expected a set operation, got {:?}", other),
-        }
+    fn parse_short_time_series_keeps_its_shape() {
+        assert_eq!(depth_of(&time_series(63).join(" UNION ALL ")), 62);
     }
 
-    /// Only `UNION ALL` is regrouped: a distinct union ends the run it closes.
+    // Regrouping is safe only where every column is a timestamp: branches of different types are
+    // coerced pairwise, so their grouping decides the result type of each value.
     #[test]
-    fn parse_wide_union_all_stops_at_a_distinct_union() {
-        let query = format!("{} UNION SELECT -1 AS n", union_all_of_numbers(100));
-        match query_body(parse_stmt(&query).unwrap()) {
-            SetExpr::SetOperation {
-                op: SetOperator::Union,
-                set_quantifier: SetQuantifier::None,
-                left,
-                ..
-            } => assert_eq!(set_operation_depth(&left), 99),
-            other => panic!("expected a distinct union on top, got {:?}", other),
-        }
+    fn parse_wide_union_all_of_other_values_keeps_its_shape() {
+        let numbers = (0..100)
+            .map(|i| format!("SELECT {} AS n", i))
+            .collect::<Vec<_>>();
+        assert_eq!(depth_of(&numbers.join(" UNION ALL ")), 99);
+
+        let mut with_a_number = time_series(99);
+        with_a_number.push(
+            "SELECT to_timestamp('2017-01-02T00:00:00.000') date_from, 1 date_to".to_string(),
+        );
+        assert_eq!(depth_of(&with_a_number.join(" UNION ALL ")), 99);
+
+        let mut with_a_table = time_series(99);
+        with_a_table.push("SELECT date_from, date_to FROM s.series".to_string());
+        assert_eq!(depth_of(&with_a_table.join(" UNION ALL ")), 99);
+
+        let distinct = format!(
+            "{} UNION {}",
+            time_series(99).join(" UNION ALL "),
+            time_series_point(99)
+        );
+        assert_eq!(depth_of(&distinct), 99);
     }
 }

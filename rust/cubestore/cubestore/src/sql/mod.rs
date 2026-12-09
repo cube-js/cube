@@ -4147,9 +4147,8 @@ mod tests {
         Ok(())
     }
 
-    /// A rolling window over a long date range renders its time series as one `UNION ALL`
-    /// branch per day. A few thousand branches used to overflow the stack in SQL planning and
-    /// abort the process; 4 MiB is the stack a tenant's main process gives its runtime.
+    // A 3,000-day time series of `UNION ALL` branches joined to a table, planned and run on a
+    // 4 MiB stack.
     #[test]
     fn wide_union_all_time_series() {
         let days = 3000;
