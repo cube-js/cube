@@ -1561,13 +1561,13 @@ export class CubeValidator implements CompilerInterface {
 
     if (cube.isView) {
       // We need to verify that leaf cubes in view are present only once
-      this.validateUniqueLeafCubes(cube.name, cube.cubes, errorReporter);
+      this.validateUniqueLeafCubes(cube.name, cube.cubes, errorReporter, cube.fileName);
     } else if (!this.validateGranularitySql(cube, errorReporter)) {
       valid = false;
     }
 
     if (result.error != null) {
-      errorReporter.error(formatErrorMessage(result.error));
+      errorReporter.error(formatErrorMessage(result.error), cube.fileName);
     }
 
     if (valid) {
@@ -1589,7 +1589,8 @@ export class CubeValidator implements CompilerInterface {
         // granularity that resolves and must keep doing so.
         if (granularity?.sql && !isPredefinedGranularity(name.toLowerCase())) {
           errorReporter.error(
-            `dimensions.${dimensionName}.granularities.${name}: a granularity defined with 'sql' must be named after one of the predefined granularities (${PREDEFINED_GRANULARITY_NAMES.join(', ')}). Define '${name}' with 'interval' instead`
+            `dimensions.${dimensionName}.granularities.${name}: a granularity defined with 'sql' must be named after one of the predefined granularities (${PREDEFINED_GRANULARITY_NAMES.join(', ')}). Define '${name}' with 'interval' instead`,
+            cube.fileName
           );
           valid = false;
         }
@@ -1609,7 +1610,7 @@ export class CubeValidator implements CompilerInterface {
     if (result.error != null) {
       errorReporter
         .inContext(`${viewGroup?.name} view group`)
-        .error(formatErrorMessage(result.error));
+        .error(formatErrorMessage(result.error), viewGroup?.fileName);
     }
 
     return result;
@@ -1620,7 +1621,7 @@ export class CubeValidator implements CompilerInterface {
    * This ensures that there is only one path to reach each cube within each root's join graph.
    * For example: 'a.b.c' + 'd.b.c' is valid (different roots), but 'a.b.c' + 'a.d.c' is invalid (same root 'a').
    */
-  private validateUniqueLeafCubes(viewName: string, cubesArray: any[], errorReporter: ErrorReporter) {
+  private validateUniqueLeafCubes(viewName: string, cubesArray: any[], errorReporter: ErrorReporter, fileName?: string) {
     if (!cubesArray || cubesArray.length === 0) {
       return;
     }
@@ -1668,7 +1669,7 @@ export class CubeValidator implements CompilerInterface {
       for (const [cubeName, paths] of cubesJoinPaths.entries()) {
         if (paths.size > 1) {
           const pathList = Array.from(paths).map(path => `'${path}'`).join(', ');
-          errorReporter.error(`Views can't define multiple join paths to the same cube. View '${viewName}' has multiple paths to '${cubeName}' within root '${rootCube}': ${pathList}. Use extends to create a child cube and reference it instead`);
+          errorReporter.error(`Views can't define multiple join paths to the same cube. View '${viewName}' has multiple paths to '${cubeName}' within root '${rootCube}': ${pathList}. Use extends to create a child cube and reference it instead`, fileName);
         }
       }
     }

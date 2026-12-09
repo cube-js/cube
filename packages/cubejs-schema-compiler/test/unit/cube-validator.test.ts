@@ -7,6 +7,8 @@ import {
   PreAggregationDefinitionOriginalSql
 } from '../../src/compiler/CubeSymbols';
 import { ErrorReporter } from '../../src/compiler/ErrorReporter';
+import { CompileError } from '../../src/compiler/CompileError';
+import { prepareCompiler } from './PrepareCompiler';
 
 describe('Cube Validation', () => {
   class ConsoleErrorReporter extends ErrorReporter {
@@ -3017,5 +3019,116 @@ describe('Cube Validation cache', () => {
     const joiResult = new CubeValidator(new CubeSymbols()).validate(brokenChild, new CollectingErrorReporter());
 
     expect(joiResult.error).toBeTruthy();
+  });
+});
+
+describe('Cube Validation error file names', () => {
+  // CubeValidator.compile() hands validate() a child reporter made by inContext(), which has
+  // no current file, so the file name has to come from the definition itself.
+  const reporters = () => {
+    const root = new ErrorReporter();
+    return { root, child: root.inContext('test context') };
+  };
+
+  it('reports the file of a cube that fails schema validation', () => {
+    const { root, child } = reporters();
+
+    new CubeValidator(new CubeSymbols()).validate({
+      name: 'orders',
+      fileName: 'model/orders.yml',
+      sql: () => 'SELECT * FROM orders',
+      measures: {
+        count: { type: 'not_a_type' },
+      },
+    }, child);
+
+    expect(root.getErrors()).toHaveLength(1);
+    expect(root.getErrors()[0].fileName).toBe('model/orders.yml');
+    expect(() => root.throwIfAny()).toThrow(/^Compile errors:\nmodel\/orders\.yml Errors:\n/);
+  });
+
+  it('reports the file of a cube with an invalid sql granularity', () => {
+    const { root, child } = reporters();
+
+    new CubeValidator(new CubeSymbols()).validate({
+      name: 'orders',
+      fileName: 'model/orders.yml',
+      sql: () => 'SELECT * FROM orders',
+      dimensions: {
+        createdAt: {
+          sql: () => 'created_at',
+          type: 'time',
+          granularities: {
+            fiscal: { sql: () => 'created_at' },
+          },
+        },
+      },
+    }, child);
+
+    const granularityError = root.getErrors().find((e) => e.message.includes('granularities.fiscal'));
+    expect(granularityError?.fileName).toBe('model/orders.yml');
+  });
+
+  it('reports the file of a view with multiple join paths to the same cube', () => {
+    const { root, child } = reporters();
+
+    new CubeValidator(new CubeSymbols()).validate({
+      name: 'orders_view',
+      isView: true,
+      fileName: 'views/orders_view.yml',
+      cubes: [
+        { joinPath: () => 'A.D.X', prefix: false, includes: ['*'] },
+        { joinPath: () => 'A.F.X', prefix: false, includes: ['*'] },
+      ],
+    }, child);
+
+    const multiplePathsError = root.getErrors().find((e) => e.message.includes('multiple join paths'));
+    expect(multiplePathsError?.fileName).toBe('views/orders_view.yml');
+  });
+
+  it('reports the file of a view group that fails schema validation', () => {
+    const { root } = reporters();
+
+    new CubeValidator(new CubeSymbols()).validateViewGroup({
+      name: 'sales',
+      fileName: 'views/groups.yml',
+      includes: 'not_an_array',
+    } as any, root);
+
+    expect(root.getErrors()).toHaveLength(1);
+    expect(root.getErrors()[0].fileName).toBe('views/groups.yml');
+  });
+
+  it('groups validation errors by the file that defines each cube when compiling a model', async () => {
+    const cubeFile = (name: string, measureType: string) => ({
+      fileName: `${name}.yml`,
+      content: `cubes:
+  - name: ${name}
+    sql_table: public.${name}
+    measures:
+      - name: count
+        type: ${measureType}
+`,
+    });
+
+    const { compiler } = prepareCompiler([
+      cubeFile('customers', 'count'),
+      cubeFile('orders', 'not_a_type'),
+      cubeFile('products', 'also_not_a_type'),
+    ]);
+
+    let error: unknown;
+
+    try {
+      await compiler.compile();
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(CompileError);
+    // Each error sits under its own file header, so the file name survived from the compiler to the report
+    expect((error as CompileError).message).toMatch(
+      /^Compile errors:\norders\.yml Errors:\norders cube: \(measures\.count\.type = notAType\)[^\n]*\n\nproducts\.yml Errors:\nproducts cube: \(measures\.count\.type = alsoNotAType\)[^\n]*\n$/
+    );
   });
 });
