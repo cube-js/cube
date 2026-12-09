@@ -9020,3 +9020,22 @@ async fn test_wrapper_source_pre_aggregations_explain() {
         plan
     );
 }
+
+/// Grouping again by the same columns makes a plan an input of its own class, which must
+/// not make the rewrite nest wrapped selects without end
+#[tokio::test]
+async fn test_wrapper_regroup_by_same_columns() {
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        "SELECT dim_str0 FROM (SELECT dim_str0 FROM MultiTypeCube GROUP BY 1) t GROUP BY dim_str0"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+    let logical_plan = query_plan.as_logical_plan();
+    assert_eq!(
+        logical_plan.expect_root_cube_scan().request.dimensions,
+        Some(vec!["MultiTypeCube.dim_str0".to_string()])
+    );
+}

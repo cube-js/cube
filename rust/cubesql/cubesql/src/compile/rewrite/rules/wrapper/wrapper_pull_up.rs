@@ -388,6 +388,7 @@ impl WrapperRules {
                     "?inner_aggr_expr",
                     "?inner_window_expr",
                     "?inner_filter_expr",
+                    "?inner_cube_scan_input",
                     "?alias_to_cube",
                     "?select_alias",
                     "?alias_to_cube_out",
@@ -463,6 +464,7 @@ impl WrapperRules {
         _inner_aggr_expr_var: &'static str,
         inner_window_expr_var: &'static str,
         inner_filter_expr_var: &'static str,
+        inner_cube_scan_input_var: &'static str,
         alias_to_cube_var: &'static str,
         select_alias_var: &'static str,
         alias_to_cube_out_var: &'static str,
@@ -476,10 +478,21 @@ impl WrapperRules {
         let inner_projection_expr_var = var!(inner_projection_expr_var);
         let inner_window_expr_var = var!(inner_window_expr_var);
         let inner_filter_expr_var = var!(inner_filter_expr_var);
+        let inner_cube_scan_input_var = var!(inner_cube_scan_input_var);
         let alias_to_cube_var = var!(alias_to_cube_var);
         let select_alias_var = var!(select_alias_var);
         let alias_to_cube_out_var = var!(alias_to_cube_out_var);
         move |egraph, subst| {
+            // A plan that became an input of its own class, like a regrouping by the same
+            // columns, would nest selects without end; none nests more than the plan is high,
+            // plus the level a pre-aggregation split adds
+            let max_depth = egraph.analysis.plan_height;
+            let inner_depth =
+                egraph[subst[inner_cube_scan_input_var]].data.select_depth as usize + 1;
+            if max_depth > 0 && inner_depth > max_depth {
+                return false;
+            }
+
             if !Self::replace_aliases(
                 egraph,
                 subst,
