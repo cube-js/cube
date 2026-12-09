@@ -4,13 +4,16 @@ use crate::cachestore::{
 use crate::config::env_parse_positive_lenient;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, HiveDistributionStyle, Ident, ObjectName, Query,
-    SqlOption, Statement as SQLStatement, Value,
+    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
+    FunctionArguments, HiveDistributionStyle, Ident, ObjectName, Query, SelectItem, SetExpr,
+    SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value, Values, VisitMut,
+    VisitorMut,
 };
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::{Span, Token, Tokenizer};
+use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
@@ -289,6 +292,148 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
     })
 }
 
+// Shorter time series keep the shape the parser gave them.
+const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+
+// Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
+// depth: every walk of the chain after parsing recurses once per branch and overflows the stack.
+struct BalanceTimeSeries;
+
+impl VisitorMut for BalanceTimeSeries {
+    type Break = ();
+
+    // The walk visits a query's body only after this returns, so it never descends the chain.
+    fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
+        if is_time_series(&query.body) {
+            balance_union_all(&mut query.body);
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
+    *op == SetOperator::Union && *quantifier == SetQuantifier::All
+}
+
+// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points. Every column
+// of such a union is a timestamp, so regrouping it cannot change how the branches are coerced.
+fn is_time_series(mut body: &SetExpr) -> bool {
+    let mut points = Vec::new();
+    while let SetExpr::SetOperation {
+        op,
+        set_quantifier,
+        left,
+        right,
+    } = body
+    {
+        if !is_union_all(op, set_quantifier) {
+            return false;
+        }
+        points.push(right.as_ref());
+        body = left;
+    }
+    points.push(body);
+    if points.len() < BALANCED_TIME_SERIES_MIN_POINTS {
+        return false;
+    }
+    let width = time_series_point_width(body);
+    width.is_some()
+        && points
+            .iter()
+            .all(|point| time_series_point_width(point) == width)
+}
+
+fn time_series_point_width(point: &SetExpr) -> Option<usize> {
+    let SetExpr::Select(select) = point else {
+        return None;
+    };
+    if !select.from.is_empty() || select.projection.is_empty() {
+        return None;
+    }
+    select
+        .projection
+        .iter()
+        .all(|item| match item {
+            SelectItem::UnnamedExpr(expr) | SelectItem::ExprWithAlias { expr, .. } => {
+                is_timestamp_literal(expr)
+            }
+            _ => false,
+        })
+        .then_some(select.projection.len())
+}
+
+fn is_timestamp_literal(expr: &Expr) -> bool {
+    let Expr::Function(Function {
+        name,
+        args: FunctionArguments::List(list),
+        parameters: FunctionArguments::None,
+        filter: None,
+        null_treatment: None,
+        over: None,
+        within_group,
+        ..
+    }) = expr
+    else {
+        return false;
+    };
+    let is_to_timestamp =
+        matches!(name.0.as_slice(), [ident] if ident.value.eq_ignore_ascii_case("to_timestamp"));
+    is_to_timestamp
+        && within_group.is_empty()
+        && list.duplicate_treatment.is_none()
+        && list.clauses.is_empty()
+        && matches!(
+            list.args.as_slice(),
+            [FunctionArg::Unnamed(FunctionArgExpr::Expr(Expr::Value(
+                Value::SingleQuotedString(_)
+            )))]
+        )
+}
+
+fn balance_union_all(body: &mut SetExpr) {
+    let mut branches = Vec::new();
+    let mut spine = std::mem::replace(
+        body,
+        SetExpr::Values(Values {
+            explicit_row: false,
+            rows: Vec::new(),
+        }),
+    );
+    loop {
+        match spine {
+            SetExpr::SetOperation {
+                op,
+                set_quantifier,
+                left,
+                right,
+            } if is_union_all(&op, &set_quantifier) => {
+                branches.push(*right);
+                spine = *left;
+            }
+            first => {
+                branches.push(first);
+                break;
+            }
+        }
+    }
+    branches.reverse();
+    *body = union_all_of(branches);
+}
+
+// Keeps the branches in order, so the first one still names the columns.
+fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
+    if branches.len() == 1 {
+        return branches.pop().unwrap();
+    }
+    let right = branches.split_off(branches.len() / 2);
+    SetExpr::SetOperation {
+        op: SetOperator::Union,
+        set_quantifier: SetQuantifier::All,
+        left: Box::new(union_all_of(branches)),
+        right: Box::new(union_all_of(right)),
+    }
+}
+
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
         let dialect = &MySqlDialectWithBackTicks {};
@@ -326,7 +471,7 @@ impl<'a> CubeStoreParser<'a> {
                 }
                 _ if w.value.eq_ignore_ascii_case("dump") => {
                     self.parser.next_token();
-                    let s = self.parser.parse_statement()?;
+                    let s = self.parse_sql_statement()?;
                     let q = match s {
                         SQLStatement::Query(q) => q,
                         _ => {
@@ -341,14 +486,29 @@ impl<'a> CubeStoreParser<'a> {
                     self.parser.next_token(); // EXPLAIN
                     self.parser.next_token(); // ANALYZE
                     self.parser.next_token(); // DETAILED
-                    Ok(Statement::ExplainAnalyzeDetailed(
-                        self.parser.parse_query()?,
-                    ))
+                    Ok(Statement::ExplainAnalyzeDetailed(self.parse_sql_query()?))
                 }
-                _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+                _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
             },
-            _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+            _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
         }
+    }
+
+    fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {
+        let mut statement = self.parser.parse_statement()?;
+        // A bulk `INSERT ... VALUES` holds no series, and walking it costs a pass over every row.
+        let inserts_values = matches!(&statement, SQLStatement::Insert(insert)
+            if insert.source.as_ref().is_some_and(|query| matches!(*query.body, SetExpr::Values(_))));
+        if !inserts_values {
+            let _ = statement.visit(&mut BalanceTimeSeries);
+        }
+        Ok(statement)
+    }
+
+    fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
+        let mut query = self.parser.parse_query()?;
+        let _ = query.visit(&mut BalanceTimeSeries);
+        Ok(query)
     }
 
     fn is_explain_analyze_detailed(&self) -> bool {
@@ -938,7 +1098,7 @@ impl<'a> CubeStoreParser<'a> {
 
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
-            Some(self.parser.parse_query()?)
+            Some(self.parse_sql_query()?)
         } else {
             None
         };
@@ -1598,5 +1758,121 @@ mod tests {
             crate::CubeErrorCauseType::User,
             "a query the user has to flatten is not an internal error"
         );
+    }
+
+    fn time_series_point(i: usize) -> String {
+        format!(
+            "SELECT to_timestamp('2017-01-01T00:{:02}:{:02}.000') date_from, \
+             to_timestamp('2017-01-01T00:{:02}:{:02}.999') date_to",
+            i / 60,
+            i % 60,
+            i / 60,
+            i % 60
+        )
+    }
+
+    fn time_series(points: usize) -> Vec<String> {
+        (0..points).map(time_series_point).collect()
+    }
+
+    fn query_body(statement: Statement) -> SetExpr {
+        match statement {
+            Statement::Statement(SQLStatement::Query(query)) => *query.body,
+            other => panic!("expected a query, got {:?}", other),
+        }
+    }
+
+    fn set_operation_depth(body: &SetExpr) -> usize {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                1 + set_operation_depth(left).max(set_operation_depth(right))
+            }
+            _ => 0,
+        }
+    }
+
+    fn depth_of(query: &str) -> usize {
+        set_operation_depth(&query_body(parse_stmt(query).unwrap()))
+    }
+
+    fn branches_in_order(body: &SetExpr, out: &mut Vec<String>) {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                branches_in_order(left, out);
+                branches_in_order(right, out);
+            }
+            branch => out.push(branch.to_string()),
+        }
+    }
+
+    // Cloning or printing a 4,000-branch chain as the parser builds it overflows a 4 MiB stack.
+    #[test]
+    fn parse_wide_time_series_into_a_shallow_tree() {
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(|| {
+                let points = time_series(4000);
+                let body = query_body(parse_stmt(&points.join(" UNION ALL ")).unwrap());
+                assert!(set_operation_depth(&body) <= 12);
+
+                let mut in_order = Vec::new();
+                branches_in_order(&body, &mut in_order);
+                let expected = points
+                    .iter()
+                    .map(|p| query_body(parse_stmt(p).unwrap()).to_string())
+                    .collect::<Vec<_>>();
+                assert_eq!(in_order, expected);
+
+                let _ = body.clone().to_string();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn parse_insert_of_a_wide_time_series_into_a_shallow_tree() {
+        let query = format!(
+            "INSERT INTO s.series (date_from, date_to) {}",
+            time_series(100).join(" UNION ALL ")
+        );
+        match parse_stmt(&query).unwrap() {
+            Statement::Statement(SQLStatement::Insert(insert)) => {
+                assert!(set_operation_depth(&insert.source.unwrap().body) <= 7)
+            }
+            other => panic!("expected an insert, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_short_time_series_keeps_its_shape() {
+        assert_eq!(depth_of(&time_series(63).join(" UNION ALL ")), 62);
+    }
+
+    // Regrouping is safe only where every column is a timestamp: branches of different types are
+    // coerced pairwise, so their grouping decides the result type of each value.
+    #[test]
+    fn parse_wide_union_all_of_other_values_keeps_its_shape() {
+        let numbers = (0..100)
+            .map(|i| format!("SELECT {} AS n", i))
+            .collect::<Vec<_>>();
+        assert_eq!(depth_of(&numbers.join(" UNION ALL ")), 99);
+
+        let mut with_a_number = time_series(99);
+        with_a_number.push(
+            "SELECT to_timestamp('2017-01-02T00:00:00.000') date_from, 1 date_to".to_string(),
+        );
+        assert_eq!(depth_of(&with_a_number.join(" UNION ALL ")), 99);
+
+        let mut with_a_table = time_series(99);
+        with_a_table.push("SELECT date_from, date_to FROM s.series".to_string());
+        assert_eq!(depth_of(&with_a_table.join(" UNION ALL ")), 99);
+
+        let distinct = format!(
+            "{} UNION {}",
+            time_series(99).join(" UNION ALL "),
+            time_series_point(99)
+        );
+        assert_eq!(depth_of(&distinct), 99);
     }
 }
