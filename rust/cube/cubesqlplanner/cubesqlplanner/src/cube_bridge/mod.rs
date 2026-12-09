@@ -5,6 +5,10 @@
 //! callbacks, security context, and so on. Tesseract reads these
 //! types as input; no business logic lives here.
 
+pub mod access_policy_callback;
+pub mod access_policy_definition;
+pub mod access_policy_filter;
+pub mod access_policy_row_level;
 pub mod base_query_options;
 pub mod base_tools;
 pub mod case_context_definition;
@@ -35,6 +39,7 @@ pub mod member_definition;
 pub mod member_expression;
 pub mod member_order_by;
 pub mod member_sql;
+pub mod model_context_options;
 pub mod multi_stage_filter;
 pub mod multi_stage_grain;
 pub mod options_member;

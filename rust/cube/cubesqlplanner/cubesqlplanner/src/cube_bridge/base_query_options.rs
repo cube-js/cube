@@ -236,6 +236,10 @@ pub struct BaseQueryOptionsStatic {
     pub convert_tz_for_raw_time_dimension: Option<bool>,
     #[serde(rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    /// The groups of the user the query runs for, which select the access policies that
+    /// apply. `None` where access policies don't apply to the query.
+    #[serde(rename = "userGroups", default)]
+    pub user_groups: Option<Vec<String>>,
     #[serde(rename = "memberToAlias", default)]
     pub member_to_alias: Option<HashMap<String, String>>,
     /// The data source whose dialect builds the query: its compiled templates are cached

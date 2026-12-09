@@ -274,6 +274,33 @@ export const baseToolsFixture = (): unknown => ({
   evaluateQueryContextCondition: () => false,
 });
 
+export const accessPolicyFilterFixture = (): unknown => ({
+  memberReference: 'orders.status',
+  operator: 'equals',
+  values: () => ['completed'],
+  and: [{ memberReference: 'orders.amount', operator: 'gt', values: () => [100] }],
+  or: [{ memberReference: 'orders.amount', operator: 'set' }],
+});
+
+export const accessPolicyRowLevelFixture = (): unknown => ({
+  allowAll: false,
+  filters: [accessPolicyFilterFixture()],
+});
+
+export const accessPolicyDefinitionFixture = (): unknown => ({
+  cubeName: 'orders',
+  group: 'manager',
+  groups: ['analyst'],
+  conditions: [() => true],
+  memberLevel: { includesMembers: ['orders.status'], excludesMembers: [] },
+  memberMasking: { includesMembers: ['orders.amount'], excludesMembers: [] },
+  rowLevel: accessPolicyRowLevelFixture(),
+});
+
+export const modelContextOptionsFixture = (): unknown => ({
+  accessPolicies: [accessPolicyDefinitionFixture()],
+});
+
 export const baseQueryOptionsFixture = (): unknown => ({
   // Static fields
   exportAnnotatedSql: false,
@@ -291,6 +318,9 @@ export const baseQueryOptionsFixture = (): unknown => ({
 export type BridgeFixtureFactory = () => unknown;
 
 export const FIXTURES: Record<string, BridgeFixtureFactory> = {
+  accessPolicyDefinition: accessPolicyDefinitionFixture,
+  accessPolicyFilter: accessPolicyFilterFixture,
+  accessPolicyRowLevel: accessPolicyRowLevelFixture,
   baseQueryOptions: baseQueryOptionsFixture,
   baseTools: baseToolsFixture,
   caseDefinition: caseDefinitionFixture,
@@ -318,6 +348,7 @@ export const FIXTURES: Record<string, BridgeFixtureFactory> = {
   memberDefinition: memberDefinitionFixture,
   memberExpressionDefinition: memberExpressionDefinitionFixture,
   memberOrderBy: memberOrderByFixture,
+  modelContextOptions: modelContextOptionsFixture,
   multiStageFilter: multiStageFilterFixture,
   multiStageGrain: multiStageGrainFixture,
   preAggregationDescription: preAggregationDescriptionFixture,

@@ -4,6 +4,7 @@ mod macros;
 pub mod yaml;
 
 pub mod base_query_options;
+mod mock_access_policy;
 mod mock_base_tools;
 mod mock_case_context_definition;
 mod mock_case_context_item;
@@ -45,6 +46,9 @@ mod mock_timeshift_definition;
 mod mock_view_filter_definition;
 
 pub use base_query_options::{members_from_strings, MockBaseQueryOptions};
+pub use mock_access_policy::{
+    MockAccessPolicyDefinition, MockAccessPolicyFilter, MockAccessPolicyRowLevel,
+};
 pub use mock_base_tools::MockBaseTools;
 pub use mock_case_context_definition::MockCaseContextDefinition;
 pub use mock_case_context_item::MockCaseContextItem;

@@ -174,6 +174,7 @@ export const prepareCompiler = (repo: SchemaFileRepository, options: PrepareComp
     nativeInstance,
     jinjaRenderer,
     compilerId,
+    modelContextOptions: () => ({ accessPolicies: cubeEvaluator.nativeAccessPolicies() }),
     ...options,
     sharedVmContext: options.sharedVmContext ?? multiTenantSharing,
   });

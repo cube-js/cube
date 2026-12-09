@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-syntax */
 import R from 'ramda';
+import type { NativeAccessPolicy, NativeAccessPolicyFilter } from '@cubejs-backend/native';
 
 import {
   AccessPolicyDefinition,
@@ -1808,6 +1809,43 @@ export class CubeEvaluator extends CubeSymbols {
       }
     }
     return null;
+  }
+
+  /** The access policies of every cube and view, shaped for the native planner. */
+  public nativeAccessPolicies(): NativeAccessPolicy[] {
+    return this.cubeNames().flatMap((cubeName) => {
+      const cube = this.cubeFromPath(cubeName);
+      return (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
+    });
+  }
+
+  protected nativeAccessPolicy(cube: any, policy: AccessPolicyDefinition): NativeAccessPolicy {
+    const withSecurityContext = (fn: Function) => (
+      (securityContext: unknown) => this.evaluateContextFunction(cube, fn, { securityContext })
+    );
+    const nativeFilter = (filter: any): NativeAccessPolicyFilter => ({
+      memberReference: filter.memberReference,
+      operator: filter.operator,
+      values: filter.values && withSecurityContext(filter.values),
+      and: filter.and?.map(nativeFilter),
+      or: filter.or?.map(nativeFilter),
+    });
+    const members = (spec: AccessPolicyDefinition['memberLevel']) => spec && {
+      includesMembers: spec.includesMembers || [],
+      excludesMembers: spec.excludesMembers || [],
+    };
+    return {
+      cubeName: cube.name,
+      group: policy.group,
+      groups: policy.groups,
+      conditions: policy.conditions?.map((condition) => withSecurityContext(condition.if)),
+      memberLevel: members(policy.memberLevel),
+      memberMasking: members(policy.memberMasking),
+      rowLevel: policy.rowLevel && {
+        allowAll: (policy.rowLevel as any).allowAll,
+        filters: policy.rowLevel.filters?.map(nativeFilter),
+      },
+    };
   }
 
   public isRbacEnabledForCube(cube: any): boolean {

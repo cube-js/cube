@@ -142,6 +142,8 @@ export type BaseQueryOptions = {
   totalQuery?: boolean;
   contextSymbols?: Record<string, any>;
   maskedMembers?: MaskedMember[];
+  /** The groups of the user the query runs for, set where access policies apply to it. */
+  userGroups?: string[];
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
   /** Planned for the same options without the dialect, see `plan()` */
@@ -515,6 +517,7 @@ export class BaseQuery {
       subqueryJoins: this.options.subqueryJoins,
       joinHints: this.options.joinHints,
       maskedMembers: this.options.maskedMembers,
+      userGroups: this.options.userGroups,
     });
     this.from = this.options.from;
     this.multiStageQuery = this.options.multiStageQuery;
@@ -1233,6 +1236,7 @@ export class BaseQuery {
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
+      userGroups: this.options.userGroups,
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
@@ -1304,6 +1308,7 @@ export class BaseQuery {
       // A mask the pre-aggregation can't render rules it out, so the match
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
+      userGroups: this.options.userGroups,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
     };

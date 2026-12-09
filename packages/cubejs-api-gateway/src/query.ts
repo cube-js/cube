@@ -229,6 +229,7 @@ const querySchema = Joi.object().keys({
     member: Joi.string().required(),
     filter: Joi.object(),
   })),
+  userGroups: Joi.array().items(Joi.string()),
 });
 
 const memberOrExpression = (path: Joi.StringSchema) => Joi.alternatives(

@@ -712,6 +712,8 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
+    query.userGroups = Array.from(await this.getGroupsFromContext(context));
+
     const memberAccesses = await this.getQueryMembers(
       evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
     );

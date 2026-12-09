@@ -1,3 +1,5 @@
+use super::access_policy::ModelAccessPolicies;
+use crate::cube_bridge::model_context_options::ModelContextOptions;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use cubenativeutils::CubeError;
 use std::cell::RefCell;
@@ -11,11 +13,30 @@ pub struct ModelContext {
     // Fetching the templates from JS and compiling them into a jinja
     // environment is the most expensive single step of planning a query.
     sql_templates: RefCell<HashMap<(String, bool), Rc<dyn SqlTemplatesRender>>>,
+    access_policies: ModelAccessPolicies,
 }
 
 impl ModelContext {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn try_new(options: &dyn ModelContextOptions) -> Result<Self, CubeError> {
+        let access_policies = options.access_policies()?.unwrap_or_default();
+        Ok(Self::with_access_policies(ModelAccessPolicies::try_new(
+            &access_policies,
+        )?))
+    }
+
+    pub fn with_access_policies(access_policies: ModelAccessPolicies) -> Self {
+        Self {
+            access_policies,
+            ..Self::default()
+        }
+    }
+
+    pub fn access_policies(&self) -> &ModelAccessPolicies {
+        &self.access_policies
     }
 
     pub fn sql_templates(
@@ -57,6 +78,10 @@ impl QueryModelContext {
             data_source,
             disable_external_pre_aggregations,
         }
+    }
+
+    pub fn access_policies(&self) -> &ModelAccessPolicies {
+        self.model_context.access_policies()
     }
 
     pub fn sql_templates(

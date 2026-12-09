@@ -15,7 +15,20 @@ use cubenativeutils::wrappers::rust_handle::NativeRustHandle;
 use cubenativeutils::wrappers::serializer::{NativeDeserialize, NativeSerialize};
 use cubenativeutils::wrappers::{inner_types::InnerTypes, NativeContextHolder, NativeObjectHandle};
 use cubenativeutils::CubeError;
+use cubesqlplanner::cube_bridge::base_query_options::FilterValue;
+use cubesqlplanner::cube_bridge::security_context::SecurityContext;
 use cubesqlplanner::cube_bridge::{
+    access_policy_definition::{
+        access_policy_definition_bridge_fields_meta, AccessPolicyDefinition,
+        NativeAccessPolicyDefinition,
+    },
+    access_policy_filter::{
+        access_policy_filter_bridge_fields_meta, AccessPolicyFilter, NativeAccessPolicyFilter,
+    },
+    access_policy_row_level::{
+        access_policy_row_level_bridge_fields_meta, AccessPolicyRowLevel,
+        NativeAccessPolicyRowLevel,
+    },
     base_query_options::{
         base_query_options_bridge_fields_meta, BaseQueryOptions, NativeBaseQueryOptions,
     },
@@ -69,6 +82,9 @@ use cubesqlplanner::cube_bridge::{
         NativeMemberExpressionDefinition,
     },
     member_order_by::{member_order_by_bridge_fields_meta, MemberOrderBy, NativeMemberOrderBy},
+    model_context_options::{
+        model_context_options_bridge_fields_meta, ModelContextOptions, NativeModelContextOptions,
+    },
     multi_stage_filter::{
         multi_stage_filter_references_bridge_fields_meta, NativeMultiStageFilterReferences,
     },
@@ -99,8 +115,11 @@ use cubesqlplanner::cube_bridge::{
         view_filter_definition_bridge_fields_meta, NativeViewFilterDefinition,
     },
 };
+use cubesqlplanner::planner::access_policy::{PolicyFilter, QueryFilterValues, RowLevel};
+use cubesqlplanner::planner::ModelContext;
 use neon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 enum InvokeStatus {
     Ok,
@@ -247,6 +266,9 @@ macro_rules! bridge_registry {
 }
 
 bridge_registry! {
+    "accessPolicyDefinition"      => NativeAccessPolicyDefinition,      access_policy_definition_bridge_fields_meta,     invoke_access_policy_definition;
+    "accessPolicyFilter"          => NativeAccessPolicyFilter,          access_policy_filter_bridge_fields_meta,         invoke_access_policy_filter;
+    "accessPolicyRowLevel"        => NativeAccessPolicyRowLevel,        access_policy_row_level_bridge_fields_meta,      invoke_access_policy_row_level;
     "baseQueryOptions"            => NativeBaseQueryOptions,            base_query_options_bridge_fields_meta,            invoke_base_query_options;
     "baseTools"                   => NativeBaseTools,                   base_tools_bridge_fields_meta,                   invoke_base_tools;
     "caseContextDefinition"       => NativeCaseContextDefinition,       case_context_definition_bridge_fields_meta,      invoke_case_context_definition;
@@ -274,6 +296,7 @@ bridge_registry! {
     "memberDefinition"            => NativeMemberDefinition,            member_definition_bridge_fields_meta,            invoke_member_definition;
     "memberExpressionDefinition"  => NativeMemberExpressionDefinition,  member_expression_definition_bridge_fields_meta, invoke_member_expression_definition;
     "memberOrderBy"               => NativeMemberOrderBy,               member_order_by_bridge_fields_meta,              invoke_member_order_by;
+    "modelContextOptions"         => NativeModelContextOptions,         model_context_options_bridge_fields_meta,        invoke_model_context_options;
     "multiStageFilter"            => NativeMultiStageFilterReferences,  multi_stage_filter_references_bridge_fields_meta, invoke_multi_stage_filter;
     "multiStageGrain"             => NativeMultiStageGrainReferences,   multi_stage_grain_references_bridge_fields_meta,  invoke_multi_stage_grain;
     "preAggregationDescription"   => NativePreAggregationDescription,   pre_aggregation_description_bridge_fields_meta,  invoke_pre_aggregation_description;
@@ -561,6 +584,37 @@ fn invoke_view_filter_definition<IT: InnerTypes>(
     _b: &NativeViewFilterDefinition<IT>,
 ) -> InvokeResult {
     InvokeResult::new()
+}
+
+fn invoke_access_policy_definition<IT: InnerTypes>(
+    b: &NativeAccessPolicyDefinition<IT>,
+) -> InvokeResult {
+    let mut r = InvokeResult::new();
+    r.record("conditions", b.conditions());
+    r.record("row_level", b.row_level());
+    r
+}
+
+fn invoke_access_policy_row_level<IT: InnerTypes>(
+    b: &NativeAccessPolicyRowLevel<IT>,
+) -> InvokeResult {
+    let mut r = InvokeResult::new();
+    r.record("filters", b.filters());
+    r
+}
+
+fn invoke_access_policy_filter<IT: InnerTypes>(b: &NativeAccessPolicyFilter<IT>) -> InvokeResult {
+    let mut r = InvokeResult::new();
+    r.record("values", b.values());
+    r.record("and", b.and());
+    r.record("or", b.or());
+    r
+}
+
+fn invoke_model_context_options<IT: InnerTypes>(b: &NativeModelContextOptions<IT>) -> InvokeResult {
+    let mut r = InvokeResult::new();
+    r.record("access_policies", b.access_policies());
+    r
 }
 
 fn invoke_cube_definition<IT: InnerTypes>(b: &NativeCubeDefinition<IT>) -> InvokeResult {
@@ -928,7 +982,110 @@ fn deserialize_loop(cx: FunctionContext) -> JsResult<JsValue> {
     )
 }
 
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum PolicyFilterView {
+    Member {
+        member: String,
+        operator: String,
+        values: Option<Vec<FilterValue>>,
+    },
+    And {
+        and: Vec<PolicyFilterView>,
+    },
+    Or {
+        or: Vec<PolicyFilterView>,
+    },
+}
+
+impl PolicyFilterView {
+    fn new(filter: &PolicyFilter<QueryFilterValues>) -> Self {
+        match filter {
+            PolicyFilter::Member {
+                member,
+                operator,
+                values,
+            } => Self::Member {
+                member: member.clone(),
+                operator: operator.clone(),
+                values: values.clone(),
+            },
+            PolicyFilter::And(items) => Self::And {
+                and: items.iter().map(Self::new).collect(),
+            },
+            PolicyFilter::Or(items) => Self::Or {
+                or: items.iter().map(Self::new).collect(),
+            },
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct QueryAccessPolicyView {
+    #[serde(rename = "rowFilters", skip_serializing_if = "Option::is_none")]
+    row_filters: Option<Vec<PolicyFilterView>>,
+}
+
+fn compile_access_policies_inner<IT: InnerTypes>(
+    model_context: Rc<ModelContext>,
+    cubes: Vec<String>,
+    security_context: NativeSecurityContext<IT>,
+    user_groups: Vec<String>,
+) -> Result<BTreeMap<String, Option<Vec<QueryAccessPolicyView>>>, CubeError> {
+    let security_context: Rc<dyn SecurityContext> = Rc::new(security_context);
+    let user_groups = user_groups.into_iter().collect::<HashSet<_>>();
+    let compiled = model_context.access_policies().compile(
+        cubes.iter().map(|cube| cube.as_str()),
+        &security_context,
+        &user_groups,
+    )?;
+    Ok(cubes
+        .iter()
+        .map(|cube| {
+            let policies = compiled.for_cube(cube).map(|policies| {
+                policies
+                    .iter()
+                    .map(|policy| QueryAccessPolicyView {
+                        row_filters: match policy.row_level() {
+                            RowLevel::All => None,
+                            RowLevel::Filtered(filters) => {
+                                Some(filters.iter().map(PolicyFilterView::new).collect())
+                            }
+                        },
+                    })
+                    .collect()
+            });
+            (cube.clone(), policies)
+        })
+        .collect())
+}
+
+// Compiles in a call of its own, after the call that created the model context.
+fn compile_access_policies(mut cx: FunctionContext) -> JsResult<JsValue> {
+    let model_context_handle = cx.argument::<JsBox<NativeRustHandle>>(0)?;
+    let model_context = match NativeRustHandle::downcast::<ModelContext>(&model_context_handle) {
+        Ok(model_context) => model_context,
+        Err(e) => return cx.throw_error(e.message),
+    };
+    neon_guarded_funcion_call(
+        cx,
+        move |_context_holder: NativeContextHolder<_>,
+              _model_context: NativeObjectHandle<_>,
+              cubes: Vec<String>,
+              security_context: NativeSecurityContext<_>,
+              user_groups: Vec<String>| {
+            compile_access_policies_inner(
+                model_context.clone(),
+                cubes,
+                security_context,
+                user_groups,
+            )
+        },
+    )
+}
+
 pub fn register_module(cx: &mut ModuleContext) -> NeonResult<()> {
+    cx.export_function("__testBridgeCompileAccessPolicies", compile_access_policies)?;
     cx.export_function("__testBridgeParseArgsNames", parse_args_names)?;
     cx.export_function(
         "__testBridgeInvokeFilterParamsCallback",

@@ -604,7 +604,40 @@ export const replaceSqlFilters = async (instance: SqlInterfaceInstance, sqlQuery
  */
 export type ModelContext = { readonly __brand: 'ModelContext' };
 
-export const newModelContext = (): ModelContext => loadNative().newModelContext();
+/** A row-level filter of an access policy, as the schema compiler prepares it. */
+export type NativeAccessPolicyFilter = {
+  memberReference?: string;
+  operator?: string;
+  values?: (securityContext: unknown) => unknown;
+  and?: NativeAccessPolicyFilter[];
+  or?: NativeAccessPolicyFilter[];
+};
+
+type NativeAccessPolicyMembers = {
+  includesMembers: string[];
+  excludesMembers: string[];
+};
+
+/** An access policy of a cube or view; its functions take the security context. */
+export type NativeAccessPolicy = {
+  cubeName: string;
+  group?: string;
+  groups?: string[];
+  conditions?: ((securityContext: unknown) => unknown)[];
+  memberLevel?: NativeAccessPolicyMembers;
+  memberMasking?: NativeAccessPolicyMembers;
+  rowLevel?: {
+    allowAll?: boolean;
+    filters?: NativeAccessPolicyFilter[];
+  };
+};
+
+/** What a compiled data model hands the native planner once, for every query against it. */
+export type NativeModelContextOptions = {
+  accessPolicies?: NativeAccessPolicy[];
+};
+
+export const newModelContext = (options: NativeModelContextOptions = {}): ModelContext => loadNative().newModelContext(options);
 
 /**
  * Mirrors `BaseQueryOptions` in `cubesqlplanner/src/cube_bridge/base_query_options.rs`. Nested
@@ -640,6 +673,7 @@ export type NativeQueryOptions = {
   preAggregationId?: string | null;
   convertTzForRawTimeDimension?: boolean;
   maskedMembers?: unknown[];
+  userGroups?: string[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

@@ -100,7 +100,13 @@ impl TestContext {
             None,
             None,
             None,
-            QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
+            QueryModelContext::new(
+                Rc::new(ModelContext::with_access_policies(
+                    schema.create_access_policies()?,
+                )),
+                None,
+                false,
+            ),
             Self::default_request_options(),
         )?;
 
@@ -303,7 +309,13 @@ impl TestContext {
             masked_members,
             member_to_alias,
             max_member_resolution_depth,
-            QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
+            QueryModelContext::new(
+                Rc::new(ModelContext::with_access_policies(
+                    schema.create_access_policies()?,
+                )),
+                None,
+                false,
+            ),
             request_options,
         )?;
 
