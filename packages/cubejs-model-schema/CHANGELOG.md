@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
+
+### Bug Fixes
+
+- **tesseract:** Keep view members aliasing one dimension in separate columns ([#12941](https://github.com/cube-js/cube/issues/12941)) ([0134f24](https://github.com/cube-js/cube/commit/0134f243c5d5dc52f5185f690b418e89207d2531))
+
 ## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
 
 **Note:** Version bump only for package @cubejs-backend/model-schema
