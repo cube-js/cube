@@ -49,8 +49,7 @@ export class ErrorReporter {
     protected readonly options: ErrorReporterOptions = {
       logger: (msg, _params) => console.log(msg),
     },
-    // File of the definition this reporter is scoped to. Compilers report most errors after
-    // transpilation, when there is no current file left to fall back to.
+    // Compilers report most errors after transpilation, when there is no current file to fall back to
     protected readonly contextFileName?: string,
   ) {
   }
@@ -168,9 +167,6 @@ export class ErrorReporter {
     return new ErrorReporter(this, this.context.concat(context), this.options, fileName || this.contextFileName);
   }
 
-  /**
-   * Scopes the reporter to a file without adding a context prefix to the messages.
-   */
   public forFile(fileName?: string) {
     return new ErrorReporter(this, this.context, this.options, fileName || this.contextFileName);
   }
