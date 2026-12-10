@@ -74,7 +74,7 @@ export class ErrorReporter {
       const plainMessage = `Warning: ${e.message}`;
       const message = `${plainMessage}\n${codeFrame}`;
 
-      if (this.rootReporter().warnings.find(m => (m.message || m) === message)) {
+      if (this.hasWarning(message, targetFileName)) {
         return;
       }
 
@@ -91,7 +91,7 @@ export class ErrorReporter {
         this.options.logger(message, {});
       }
     } else {
-      if (this.rootReporter().warnings.find(m => (m.message || m) === e.message)) {
+      if (this.hasWarning(e.message, targetFileName)) {
         return;
       }
 
@@ -158,6 +158,10 @@ export class ErrorReporter {
   // The same message in another file is a different error: dropping it would hide that the file is broken
   protected hasError(message: string, fileName?: string): boolean {
     return this.rootReporter().errors.some(e => e.message === message && e.fileName === fileName);
+  }
+
+  protected hasWarning(message: string, fileName?: string): boolean {
+    return this.rootReporter().warnings.some(w => w.message === message && w.fileName === fileName);
   }
 
   public inContext(context: string, fileName?: string) {

@@ -3254,4 +3254,62 @@ ${body}`,
     expect(errors['views/invalid_group.yml'].join('\n')).toContain('invalid view group:');
     expect(errors['views/sales_group.yml'].join('\n')).toContain('includes "missing_view" which is not a defined view');
   });
+
+  it('reports the file of an error a compiler throws', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: missing_cube
+        includes: "*"
+`,
+      },
+    ]);
+
+    expect(Object.keys(errors)).toEqual(['views/customers_view.yml']);
+  });
+
+  it('reports the file of a duplicate context', async () => {
+    const errors = await compileErrorsByFile([
+      { fileName: 'a.js', content: 'context(\'sales\', { contextMembers: [] });' },
+      { fileName: 'b.js', content: 'context(\'sales\', { contextMembers: [] });' },
+    ]);
+
+    expect(errors).toEqual({ 'b.js': ['Context "sales" already exists!'] });
+  });
+
+  it('reports the file of a cube validated with an unscoped reporter', () => {
+    const cubeValidator = new CubeValidator(new CubeSymbols());
+    const errorReporter = new ErrorReporter(null, [], { logger: () => { /* empty */ } });
+
+    cubeValidator.validate({ name: 'orders', fileName: 'orders.yml' }, errorReporter);
+
+    expect(errorReporter.getErrors().length).toBeGreaterThan(0);
+    expect(errorReporter.getErrors().map((e) => e.fileName)).toEqual(
+      errorReporter.getErrors().map(() => 'orders.yml')
+    );
+  });
+
+  it('keeps a view created by split out of the cubes of its parent file', async () => {
+    const { compiler, cubeEvaluator } = prepareCompiler([
+      cubeFile('customers'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        split: true
+        includes: "*"
+`,
+      },
+    ]);
+
+    await compiler.compile();
+
+    expect(cubeEvaluator.cubesByFileName('views/customers_view.yml').map((cube) => cube.name)).toEqual(['customers_view']);
+  });
 });

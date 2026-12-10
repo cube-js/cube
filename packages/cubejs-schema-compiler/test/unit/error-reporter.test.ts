@@ -251,4 +251,22 @@ describe('ErrorReporter', () => {
     ]);
     expect(reporter.getWarnings()).toEqual([{ message: 'Scoped warning', fileName: 'orders.yml' }]);
   });
+
+  it('should keep the same warning reported for different files', () => {
+    const logger = jest.fn();
+    const reporter = new ErrorReporter(null, [], { logger });
+
+    reporter.forFile('a.yml').warning({ message: 'Same warning' });
+    reporter.forFile('a.yml').warning({ message: 'Same warning' });
+    reporter.forFile('b.yml').warning({ message: 'Same warning' });
+
+    expect(reporter.getWarnings()).toEqual([
+      { message: 'Same warning', fileName: 'a.yml' },
+      { message: 'Same warning', fileName: 'b.yml' },
+    ]);
+    expect(logger.mock.calls.map(([message]) => message)).toEqual([
+      'a.yml:\nSame warning',
+      'b.yml:\nSame warning',
+    ]);
+  });
 });

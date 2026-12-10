@@ -382,10 +382,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
       const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
 
-      this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
+      try {
+        this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
 
-      if (!cube.isView) {
-        this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
+        if (!cube.isView) {
+          this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
+        }
+      } catch (e: unknown) {
+        cubeErrorReporter.error(e);
       }
 
       for (const viewName of Object.keys(splitViews)) {

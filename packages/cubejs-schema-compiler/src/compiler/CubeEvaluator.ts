@@ -378,7 +378,13 @@ export class CubeEvaluator extends CubeSymbols {
     });
 
     for (const cube of validCubes) {
-      this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      const cubeErrorReporter = errorReporter.forFile(cube.fileName);
+
+      try {
+        this.evaluatedCubes[cube.name] = this.prepareCube(cube, cubeErrorReporter);
+      } catch (e: unknown) {
+        cubeErrorReporter.error(e);
+      }
     }
 
     if (this.options.internStrings) {
@@ -389,7 +395,8 @@ export class CubeEvaluator extends CubeSymbols {
       internStringsDeep(this.symbols);
     }
 
-    this.byFileName = R.groupBy(v => v.fileName || v.name, validCubes);
+    // A split view carries the file of its parent view for error reporting, but is not defined in it
+    this.byFileName = R.groupBy(v => (!v.isSplitView && v.fileName) || v.name, validCubes);
     this.primaryKeys = R.fromPairs(
       validCubes.map((v) => {
         const primaryKeyNamesToSymbols = R.compose(
