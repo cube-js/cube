@@ -318,7 +318,9 @@ type ViewExcludedMember = {
   member: string;
 };
 
-const FunctionRegex = /function\s+\w+\(([A-Za-z0-9_,]*)|\(([\s\S]*?)\)\s*=>|\(?(\w+)\)?\s*=>/;
+// Anchored at the start of the source so a miss fails at once instead of rescanning the
+// whole function body from every position.
+const FunctionRegex = /^(?:function(?:\s+\w+)?\s*\(([^)]*)\)|\(([^)]*)\)\s*=>|(\w+)\s*=>)/;
 export const CONTEXT_SYMBOLS = {
   SECURITY_CONTEXT: 'securityContext',
   // SECURITY_CONTEXT has been deprecated, however security_context (lowercase)
@@ -340,7 +342,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   public cubeDefinitions: Record<string, CubeDefinition>;
 
-  private funcArgumentsValues: Record<string, string[]>;
+  protected funcArgumentsValues: WeakMap<Function, string[]>;
 
   public cubeList: CubeDefinitionExtended[];
 
@@ -352,7 +354,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     this.symbols = {};
     this.builtCubes = {};
     this.cubeDefinitions = {};
-    this.funcArgumentsValues = {};
+    this.funcArgumentsValues = new WeakMap();
     this.cubeList = [];
     this.evaluateViews = evaluateViews;
   }
@@ -361,7 +363,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     this.symbols = {};
     this.builtCubes = {};
     this.cubeDefinitions = {};
-    this.funcArgumentsValues = {};
+    this.funcArgumentsValues = new WeakMap();
     this.cubeList = [];
     this.resolveSymbolsCallContext = undefined;
   }
@@ -1548,18 +1550,22 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   public funcArguments(func: Function): string[] {
-    const funcDefinition = func.toString();
-    if (!this.funcArgumentsValues[funcDefinition]) {
-      const match = funcDefinition.match(FunctionRegex);
-      if (match && (match[1] || match[2] || match[3])) {
-        this.funcArgumentsValues[funcDefinition] = (match[1] || match[2] || match[3]).split(',').map(s => s.trim());
-      } else if (match) {
-        this.funcArgumentsValues[funcDefinition] = [];
-      } else {
-        throw new Error(`Can't match args for: ${func.toString()}`);
-      }
+    const cached = this.funcArgumentsValues.get(func);
+    if (cached) {
+      return cached;
     }
-    return this.funcArgumentsValues[funcDefinition];
+
+    const funcDefinition = func.toString();
+    const match = funcDefinition.match(FunctionRegex);
+    if (!match) {
+      throw new Error(`Can't match args for: ${funcDefinition}`);
+    }
+
+    const argsDefinition = (match[1] || match[2] || match[3] || '').trim();
+    const args = argsDefinition ? argsDefinition.split(',').map(s => s.trim()) : [];
+    this.funcArgumentsValues.set(func, args);
+
+    return args;
   }
 
   public joinHints(): string | string[] | undefined {
