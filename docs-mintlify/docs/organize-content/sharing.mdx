@@ -332,8 +332,12 @@ The workbook, its published dashboard, and the previous owner's
 [schedules][ref-schedules] on that dashboard move to the new owner. The
 dialog lists what moves. Schedules that other users created stay theirs.
 
-A schedule that moves runs with the new owner's data access from then on.
-The dialog says so before you confirm.
+A schedule that moves runs with the new owner's data access from then on,
+and still delivers to the recipients the previous owner chose. So unless an
+admin transfers the workbook, the schedules that move are paused until the
+new owner checks and resumes them. When an admin transfers it, for example to
+hand over the content of someone who left, they keep running. The dialog
+says which applies before you confirm.
 
 [Report deliveries][ref-report-deliveries-transfer] to Google Sheets don't
 move with the workbook. They have their own **Transfer ownership** action.
@@ -342,8 +346,10 @@ move with the workbook. They have their own **Transfer ownership** action.
 
 When a workbook's owner is deleted, the workbook has no owner, and its
 schedules stop running. Its menu then shows **Assign owner** in place of
-**Transfer ownership**. Pick a user in **New owner** and click **Assign**. The workbook, its dashboard, and its stopped schedules
-move to that user, and the schedules run again with their data access.
+**Transfer ownership**. Pick a user in **New owner** and click **Assign**.
+The workbook, its dashboard, and its stopped schedules move to that user.
+When an admin assigns the owner, the schedules run again with that user's
+data access; otherwise, they stay paused until that user resumes them.
 
 ## Requesting access
 
