@@ -3203,6 +3203,10 @@ ${body}`,
     // Compilers after CubeSymbols walk cubeList and report a split view's errors under its own definition
     const splitView = cubeEvaluator.cubeList.find((cube) => cube.name === 'customers_view_customers');
     expect(splitView?.fileName).toBe('views/customers_view.yml');
+    expect(cubeEvaluator.cubesByFileName('views/customers_view.yml').map((cube) => cube.name).sort()).toEqual([
+      'customers_view',
+      'customers_view_customers',
+    ]);
   });
 
   it('reports the file of a view that references an undefined view group', async () => {
@@ -3318,28 +3322,5 @@ ${body}`,
     expect(errorReporter.getErrors().map((e) => e.fileName)).toEqual(
       errorReporter.getErrors().map(() => 'orders.yml')
     );
-  });
-
-  it('lists a view created by split among the cubes of its parent file', async () => {
-    const { compiler, cubeEvaluator } = prepareCompiler([
-      cubeFile('customers'),
-      {
-        fileName: 'views/customers_view.yml',
-        content: `views:
-  - name: customers_view
-    cubes:
-      - join_path: customers
-        split: true
-        includes: "*"
-`,
-      },
-    ]);
-
-    await compiler.compile();
-
-    expect(cubeEvaluator.cubesByFileName('views/customers_view.yml').map((cube) => cube.name).sort()).toEqual([
-      'customers_view',
-      'customers_view_customers',
-    ]);
   });
 });
