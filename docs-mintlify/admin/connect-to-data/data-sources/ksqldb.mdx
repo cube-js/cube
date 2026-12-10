@@ -702,9 +702,9 @@ always the one returned by queries.
 For Kafka messages, unique key column values can come from either the
 message **payload** (the JSON value) or the message **key**. If a column
 listed in `unique_key_columns` is missing from the payload, Cube Store
-falls back to the Kafka message key: for a single unique key column, the
-raw key value is used; for composite keys, the key is expected to be a
-JSON object with matching field names.
+falls back to the Kafka message key. The key must be a JSON object with
+field names matching the unique key columns, even for a single column:
+a key that does not start with `{` is ignored, and the column is `null`.
 
 ```mermaid actions={false}
 flowchart TB
@@ -713,7 +713,7 @@ flowchart TB
   A(["<b>A Kafka message arrives</b>"]):::start
   Q{{"Is the unique key column<br/>in the payload?"}}:::ask
   P["<b>Take it from the payload</b>"]:::tile
-  K["<b>Take it from the message key</b><br/>a JSON object for composite keys"]:::tile
+  K["<b>Take it from the message key</b><br/>the key must be a JSON object with matching field names"]:::tile
   S["<b>Append the row</b><br/><code>__seq</code> is the partition offset"]:::tile
   R["<b>Sort by unique key columns and <code>__seq</code></b><br/>on reads and compaction"]:::tile
   O["<b>Keep the last row per unique key</b>"]:::out
