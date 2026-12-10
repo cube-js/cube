@@ -291,6 +291,60 @@ All current and future content added to the folder will inherit its
 permissions. This makes folders ideal for organizing content by team or
 project, where everyone on the team needs the same level of access.
 
+## Transferring ownership
+
+Each workbook has one owner, who starts as the user who created it. Users
+with **Full access** to a workbook and admins can hand it to another user.
+The option is not available in [signed embedding][ref-signed-embedding] or
+for a workbook in the [Trash][ref-trash].
+
+1. Open the workbook's menu in either of these places:
+   - On the **Workspace** page, the row's action menu.
+   - The **Workbook actions** menu, the down arrow after the title, on the
+     workbook's tabs, in the dashboard builder or on the published dashboard
+     (see [Renaming, unpublishing and moving to the Trash][ref-workbook-menu]).
+2. Select **Transfer ownership**.
+3. In **New owner**, pick a user.
+4. Leave **Keep my Full access** selected to keep your access, or clear it.
+   When an admin transfers someone else's workbook, the checkbox reads
+   **Keep Full access for** and the owner's name.
+5. Click **Transfer**.
+
+A notification confirms with **Owner changed**.
+
+The **New owner** picker lists active users. A user who can't own the
+workbook is shown with a tag and can't be picked:
+
+| Tag | Reason |
+| --- | --- |
+| **Current owner** | The user already owns the workbook. |
+| **No deployment access** | The user can't open the workbook's deployment. |
+| **Can only view** | The user's [role][ref-roles] can't edit workbooks, as with a Viewer. |
+
+With the checkbox selected, the previous owner keeps **Full access** to the
+workbook, or **Can view** if their role can't edit workbooks. With it
+cleared, they keep only the access they have in other ways, for example
+through a group, a folder, or the organization.
+
+### What moves to the new owner
+
+The workbook, its published dashboard, and the previous owner's
+[schedules][ref-schedules] on that dashboard move to the new owner. The
+dialog lists what moves. Schedules that other users created stay theirs.
+
+A schedule that moves runs with the new owner's data access from then on.
+The dialog says so before you confirm.
+
+[Report deliveries][ref-report-deliveries-transfer] to Google Sheets don't
+move with the workbook. They have their own **Transfer ownership** action.
+
+### Assigning an owner
+
+When a workbook's owner is deleted, the workbook has no owner, and its
+schedules stop running. Its menu then shows **Assign owner** in place of
+**Transfer ownership**. Pick a user in **New owner** and click **Assign**. The workbook, its dashboard, and its stopped schedules
+move to that user, and the schedules run again with their data access.
+
 ## Requesting access
 
 When you open a link to a workbook, a dashboard, a folder, or a chat that
@@ -393,3 +447,5 @@ interface.
 [ref-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-trash]: /docs/organize-content/trash
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-report-deliveries-transfer]: /docs/explore-analyze/report-deliveries#transfer-ownership
