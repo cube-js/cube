@@ -400,6 +400,48 @@ views:
     await expect(compiler.compile()).rejects.toThrow(/The dimension remap of 'subscriptions' can't be used together with split/);
   });
 
+  it.each([
+    ['in its SQL', `
+      - name: years
+        sql: "{CUBE.year}"
+        type: count_distinct`, 'biz.year'],
+    ['in its filters', `
+      - name: count_in_2026
+        sql: "{CUBE.carts_count}"
+        type: number
+        filters:
+          - sql: "{CUBE.year} = '2026'"`, 'biz.year'],
+    ['through a view dimension built on it', `
+      - name: year_labels
+        sql: "{CUBE.year_label}"
+        type: count_distinct`, 'biz.year_label'],
+  ])('rejects a view\'s own measure reading a shared dimension %s', async (_name, measure, dimension) => {
+    const { compiler } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+`)}    measures:${measure}
+`);
+    await expect(compiler.compile()).rejects.toThrow(
+      new RegExp(`references '${dimension}', which reads a shared dimension`)
+    );
+  });
+
+  it('accepts a view dimension built on a shared dimension', async () => {
+    const { compiler } = prepareYamlCompiler(cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+`));
+    await compiler.compile();
+  });
+
   it('rejects a shared dimension no include remaps', async () => {
     const { compiler } = prepareYamlCompiler(`${cubes}
 views:

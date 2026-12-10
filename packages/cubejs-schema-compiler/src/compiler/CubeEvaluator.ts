@@ -434,6 +434,7 @@ export class CubeEvaluator extends CubeSymbols {
     this.prepareMembers(cube.measures, cube, errorReporter);
     this.prepareMembers(cube.dimensions, cube, errorReporter);
     this.prepareMembers(cube.segments, cube, errorReporter);
+    this.rejectMeasuresOverSharedDimensions(cube, errorReporter);
 
     this.evaluateMultiStageReferences(cube.name, cube.measures);
     this.evaluateMultiStageReferences(cube.name, cube.dimensions);
@@ -1203,6 +1204,40 @@ export class CubeEvaluator extends CubeSymbols {
       }
 
       throw e;
+    }
+  }
+
+  // A shared dimension stands for a member of the include of the query's measure, and a
+  // view's own measure has no include. Its dimensions built on one stand for it alike.
+  protected rejectMeasuresOverSharedDimensions(cube: any, errorReporter: ErrorReporter) {
+    const dimensions: Record<string, any> = cube.dimensions || {};
+    const shared = new Set(Object.keys(dimensions).filter(name => dimensions[name].shared));
+    if (!cube.isView || !shared.size) {
+      return;
+    }
+    const viewReferences = (sql: any) => (sql ? this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed : [])
+      .filter(([cubeName, name]) => cubeName === cube.name && name)
+      .map(([, name]) => name);
+    const sharedIn = (sqls: any[]) => sqls.flatMap(viewReferences).find(name => shared.has(name));
+
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (const [name, dimension] of Object.entries(dimensions)) {
+        if (!shared.has(name) && sharedIn([dimension.sql])) {
+          shared.add(name);
+          grown = true;
+        }
+      }
+    }
+
+    for (const [name, measure] of Object.entries<any>(cube.measures || {})) {
+      const dimension = sharedIn([measure.sql, ...(measure.filters || []).map((filter: any) => filter.sql)]);
+      if (dimension) {
+        errorReporter.error(
+          `Measure '${cube.name}.${name}' references '${cube.name}.${dimension}', which reads a shared dimension: only members of an include have a remap for it`
+        );
+      }
     }
   }
 
