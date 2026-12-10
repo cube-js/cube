@@ -615,15 +615,16 @@ export class CubeEvaluator extends CubeSymbols {
       return [];
     }
 
-    // Defined, but failed validation or evaluation: its own error is reported already
-    if (!this.evaluatedCubes[pathCubeName]) {
-      return [];
-    }
-
-    if (this.evaluatedCubes[pathCubeName].isView) {
+    // Checked on the definition: a view evaluated after this one is not in evaluatedCubes yet
+    if (this.cubeDefinitions[pathCubeName].isView) {
       errorReporter.error(
         `Cannot use view '${pathCubeName}' in join_path '${fullPath}' (folder '${folderName}' of '${cube.name}'). Only cubes are allowed`
       );
+      return [];
+    }
+
+    // A cube that is defined but not evaluated failed, and its own error is reported already
+    if (!this.evaluatedCubes[pathCubeName]) {
       return [];
     }
 

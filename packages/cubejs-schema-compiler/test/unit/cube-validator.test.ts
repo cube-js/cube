@@ -3613,6 +3613,35 @@ ${body}`,
     });
   });
 
+  it('reports a view folder with a join path to a view, whatever the order of the views', async () => {
+    const view = (name: string, folderPath?: string): string => `  - name: ${name}
+    cubes:
+      - join_path: customers
+        includes: "*"
+${folderPath ? `    folders:
+      - name: all
+        includes:
+          - join_path: ${folderPath}
+` : ''}`;
+
+    // The folder points at a view evaluated after its own view, then at one evaluated before it
+    const later = await compileErrorsByFile([
+      cubeFile('customers'),
+      { fileName: 'views.yml', content: `views:\n${view('view_a', 'view_b')}${view('view_b')}` },
+    ]);
+    const earlier = await compileErrorsByFile([
+      cubeFile('customers'),
+      { fileName: 'views.yml', content: `views:\n${view('view_b')}${view('view_a', 'view_b')}` },
+    ]);
+
+    const expected = {
+      'views.yml': ['Cannot use view \'view_b\' in join_path \'view_b\' (folder \'all\' of \'view_a\'). Only cubes are allowed'],
+    };
+
+    expect(later).toEqual(expected);
+    expect(earlier).toEqual(expected);
+  });
+
   it('reports a view folder with a join path to a cube that is not defined', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('customers'),
