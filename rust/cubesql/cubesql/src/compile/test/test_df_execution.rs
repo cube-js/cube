@@ -414,3 +414,61 @@ async fn test_interval_cast_to_text() {
     .await
     .unwrap());
 }
+
+#[tokio::test]
+async fn test_group_by_unary_plus_literal_is_not_position() {
+    init_testing_logger();
+
+    // PostgreSQL treats only a bare integer literal as a GROUP BY position;
+    // `+(1)` is a constant expression, so all rows fall into one group.
+    insta::assert_snapshot!(execute_query(
+        // language=PostgreSQL
+        r#"
+            SELECT SUM(y)
+            FROM (VALUES (10, 1), (20, 2)) AS t(x, y)
+            GROUP BY +(1)
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await
+    .unwrap());
+}
+
+#[tokio::test]
+async fn test_group_by_double_negation_literal_is_not_position() {
+    init_testing_logger();
+
+    insta::assert_snapshot!(execute_query(
+        // language=PostgreSQL
+        r#"
+            SELECT SUM(y)
+            FROM (VALUES (10, 1), (20, 2)) AS t(x, y)
+            GROUP BY -(-1)
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await
+    .unwrap());
+}
+
+#[tokio::test]
+async fn test_group_by_unary_plus_literal_rejects_ungrouped_column() {
+    init_testing_logger();
+
+    // PostgreSQL rejects this: `x` is not grouped by a constant expression.
+    let res = execute_query(
+        // language=PostgreSQL
+        r#"
+            SELECT x, SUM(y)
+            FROM (VALUES (10, 1), (20, 2)) AS t(x, y)
+            GROUP BY +(1)
+            ORDER BY 1
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+    assert!(res.is_err(), "expected an error, got: {:?}", res);
+}
