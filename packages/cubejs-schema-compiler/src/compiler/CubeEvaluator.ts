@@ -607,10 +607,15 @@ export class CubeEvaluator extends CubeSymbols {
     const pathCubeName = this.resolveJoinPathTarget(pathParts);
     const aliased = this.joinPathBeforeAlias(pathParts).length < pathParts.length;
 
-    if (!this.evaluatedCubes[pathCubeName]) {
+    if (!this.cubeDefinitions[pathCubeName]) {
       errorReporter.error(
         `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
       );
+      return [];
+    }
+
+    // Defined, but failed validation or evaluation: its own error is reported already
+    if (!this.evaluatedCubes[pathCubeName]) {
       return [];
     }
 

@@ -3314,6 +3314,93 @@ ${body}`,
     });
   });
 
+  it('does not report a view for a cube that failed to evaluate', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('orders', `    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customers.id}"
+`),
+      {
+        fileName: 'customers.yml',
+        content: `cubes:
+  - name: customers
+    sql_table: public.customers
+    measures:
+      - name: count
+        type: count
+      - name: staged
+        type: sum
+        sql: "{count}"
+        multi_stage: true
+        group_by:
+          - missing_member
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+      },
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes: "*"
+    folders:
+      - name: all
+        includes:
+          - join_path: customers
+`,
+      },
+      {
+        fileName: 'views/orders_view.yml',
+        content: `views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: "*"
+      - join_path: orders.customers
+        prefix: true
+        includes: "*"
+    folders:
+      - name: customers
+        includes:
+          - join_path: orders.customers
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'customers.yml': ['missing_member is not defined'],
+    });
+  });
+
+  it('reports a view folder with a join path to a cube that is not defined', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes: "*"
+    folders:
+      - name: all
+        includes:
+          - join_path: missing_cube
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'views/customers_view.yml': [expect.stringContaining('missing_cube')],
+    });
+  });
+
   it('reports the file of a duplicate context', async () => {
     const errors = await compileErrorsByFile([
       { fileName: 'a.js', content: 'context(\'sales\', { contextMembers: [] });' },
