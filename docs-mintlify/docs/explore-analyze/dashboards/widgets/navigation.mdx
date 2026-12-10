@@ -78,8 +78,8 @@ Pick the target in **Dashboard**, a searchable list of every dashboard you can s
 A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so the **Slug** field below the list shows the target's slug and follows the same rules:
 
 - With no dashboard picked, it is disabled, with *Pick a dashboard first* under it. With **This dashboard** picked, it is disabled, with *A link within this dashboard needs no slug*.
-- For a dashboard you can edit, it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty, with the tooltip *Enter a slug for this dashboard*.
-- For a dashboard you can only view, it is read-only. When that dashboard has no slug, the field is empty, *Ask &lt;owner&gt; to set a slug in this dashboard's settings.* is shown under it, and **Save** stays disabled until the owner sets one.
+- For a dashboard you can edit that doesn't require [review](/docs/explore-analyze/dashboards/reviews), it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty, with the tooltip *Enter a slug for this dashboard*.
+- For a dashboard you can only view, or one that requires review, it is read-only. When that dashboard has no slug, the field is empty, *Ask &lt;owner&gt; to set a slug in this dashboard's settings.* is shown under it, and **Save** stays disabled until the owner sets one.
 
 While the target's settings load, **Save** waits, with the tooltip *Loading this dashboard's settings…*; when they fail to load, the list says so with a **Retry**.
 
@@ -90,8 +90,8 @@ While the target's settings load, **Save** waits, with the tooltip *Loading this
 The target applies a custom value only to a field it has a control for, or that its [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget allows. For a field it has neither for, the list says what **Save** does:
 
 - **This dashboard**: **Save** adds the field to this dashboard's Dynamic controls widget, adding the widget if there is none, in the same **Undo** step as the item.
-- **A dashboard you can edit**: *Save lets viewers use &lt;fields&gt; on &lt;dashboard&gt;*. **Save** allows the fields on the target's Dynamic controls widget and publishes that change at once, as drill-through's **Save** does. A target that was never published gets the change in its draft only, and the line reads *This dashboard isn't published yet. Viewers can open it from this Navigation once it is.*
-- **A dashboard you can only view**: *Ask &lt;owner&gt; to allow &lt;fields&gt; on this dashboard*, or, when it also has no slug, one line asking the owner to set a slug and allow the fields. **Save** stays disabled until the owner does.
+- **A dashboard you can edit that doesn't require review**: *Save lets viewers use &lt;fields&gt; on &lt;dashboard&gt;*. **Save** allows the fields on the target's Dynamic controls widget and publishes that change at once, as drill-through's **Save** does. A target that was never published gets the change in its draft only, and the line reads *This dashboard isn't published yet. Viewers can open it from this Navigation once it is.*
+- **A dashboard you can only view, or one that requires review**: *Ask &lt;owner&gt; to allow &lt;fields&gt; on this dashboard*, or, when it also has no slug, one line asking the owner to set a slug and allow the fields. **Save** stays disabled until the owner does.
 
 A field the target already controls or allows needs nothing, and no line is shown.
 
@@ -99,7 +99,7 @@ A field the target already controls or allows needs nothing, and no line is show
 
 Every item but a URL item has a **Label** and a **Label source**, **Bound** or **Static**. A URL item's label is always static.
 
-- **Bound** — the label is the target's title and follows it: a tab's title, or a dashboard's name. Typing in a bound label renames the target when you press **Save**: the tab, this dashboard, or another dashboard you can edit. For another dashboard you can only view, the label is read-only, with the tooltip *Only &lt;owner&gt; can rename this dashboard*.
+- **Bound** — the label is the target's title and follows it: a tab's title, or a dashboard's name. Typing in a bound label renames the target when you press **Save**: the tab, this dashboard, or another dashboard you can edit that doesn't require review. For another dashboard you can only view, or one that requires review, the label is read-only, with the tooltip *Only &lt;owner&gt; can rename this dashboard*.
 - **Static** — the label is the text you type, and stays as it is when the target is renamed.
 
 A Tab item starts bound. Switching a label to **Static** keeps its current text; switching it back to **Bound** shows the target's title again.
