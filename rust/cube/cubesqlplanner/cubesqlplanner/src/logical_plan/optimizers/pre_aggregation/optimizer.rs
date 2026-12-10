@@ -3,7 +3,7 @@ use super::*;
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
 use crate::planner::collectors::{collect_cube_names_from_symbols, has_multi_stage_members};
-use crate::planner::dimension_remap::{are_remaps_applied, has_remaps_for};
+use crate::planner::dimension_remap::{are_remaps_applied, has_remaps, has_remaps_for};
 use crate::planner::filter::operators::date_range::DateRangeKind;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
 use crate::planner::filter::FilterItem;
@@ -914,17 +914,19 @@ impl PreAggregationOptimizer {
         let helper = OptimizerHelper::new();
         let all_measures = helper.all_measures(schema, filters);
 
-        let mut dimensions = schema.all_dimensions().cloned().collect::<Vec<_>>();
-        for item in filters
-            .dimensions_filters
-            .iter()
-            .chain(filters.time_dimensions_filters.iter())
-            .chain(filters.segments.iter())
-        {
-            item.find_all_member_evaluators(&mut dimensions);
-        }
-        if !are_remaps_applied(&all_measures, &dimensions) {
-            return Ok(None);
+        if all_measures.iter().any(has_remaps) {
+            let mut dimensions = schema.all_dimensions().cloned().collect::<Vec<_>>();
+            for item in filters
+                .dimensions_filters
+                .iter()
+                .chain(filters.time_dimensions_filters.iter())
+                .chain(filters.segments.iter())
+            {
+                item.find_all_member_evaluators(&mut dimensions);
+            }
+            if !are_remaps_applied(&all_measures, &dimensions) {
+                return Ok(None);
+            }
         }
 
         let (match_state, read_time_dimensions) =

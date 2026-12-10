@@ -236,6 +236,9 @@ pub fn are_remaps_applied(measures: &[Rc<MemberSymbol>], dimensions: &[Rc<Member
 /// Whether a remap of `measures` applies to `dimensions`: the query is a
 /// leg of measures under remaps.
 pub fn has_remaps_for(measures: &[Rc<MemberSymbol>], dimensions: &[Rc<MemberSymbol>]) -> bool {
+    if !measures.iter().any(has_remaps) {
+        return false;
+    }
     let used = dimension_trees(dimensions.to_vec())
         .iter()
         .map(|symbol| symbol.id().clone())
@@ -308,6 +311,13 @@ fn nested_remapped_measure(
         pending.extend(member.get_dependencies());
     }
     None
+}
+
+/// Whether `symbol` is a view member remapping shared dimensions.
+pub fn has_remaps(symbol: &Rc<MemberSymbol>) -> bool {
+    symbol
+        .as_ref_symbol()
+        .is_ok_and(|reference| !reference.dimension_remap().is_empty())
 }
 
 fn is_shared(symbol: &Rc<MemberSymbol>) -> bool {
