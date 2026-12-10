@@ -1017,10 +1017,10 @@ default, `0`, means no limit. Each refused item increments the
 ```mermaid actions={false}
 flowchart TB
   accTitle: What QUEUE ADD does with an item
-  accDescr: If the item's key is already queued, the existing item is only touched. Otherwise, an item claimed straight to Active by ADD_AND_RETRIEVE is added as Active. Any other new item is refused with an error and counted in cs.queue.add.refused if CUBESTORE_QUEUE_MAX_SIZE is above 0 and the queue already holds that many pending items. Otherwise, it is added as Pending.
+  accDescr: If the item's key is already queued, nothing is added: the existing item is touched, and ADD_AND_RETRIEVE may also claim it if it is pending. Otherwise, an item claimed straight to Active by ADD_AND_RETRIEVE is added as Active. Any other new item is refused with an error and counted in cs.queue.add.refused if CUBESTORE_QUEUE_MAX_SIZE is above 0 and the queue already holds that many pending items. Otherwise, it is added as Pending.
   A(["<b>Add an item to a queue</b>"]):::start
   K{{"Is its key<br/>already queued?"}}:::ask
-  T["<b>The existing item is touched</b><br/>Nothing is added"]:::out
+  T["<b>Nothing is added</b><br/>The existing item is touched;<br/><code>ADD_AND_RETRIEVE</code> may claim it"]:::out
   C{{"Is it claimed straight to Active?<br/>(<code>ADD_AND_RETRIEVE</code> only)"}}:::ask
   F{{"Is <code>CUBESTORE_QUEUE_MAX_SIZE</code> above 0,<br/>and does the queue already<br/>hold that many pending items?"}}:::ask
   AC["<b>Added as Active</b>"]:::out
@@ -1279,10 +1279,10 @@ which of the two to raise.
 ```mermaid actions={false}
 flowchart TB
   accTitle: What happens to a message by its size
-  accDescr: A message over twice the lower of the two transport limits closes the connection, and the other queries on it are re-sent on a new one. A message over the transport limit gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
+  accDescr: A message over twice the lower of the two transport limits closes the connection, and the other queries on it are re-sent on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
   M(["<b>A message to the cache<br/>and queue store</b>"]):::start
   D{{"Is it over twice the lower<br/>of the two transport limits?"}}:::ask
-  T{{"Is it over the<br/>transport limit?"}}:::ask
+  T{{"Is it over<br/><code>CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE</code>?"}}:::ask
   CE{{"Is it a cache entry at or over<br/><code>CUBESTORE_CACHE_MAX_ENTRY_SIZE</code>?"}}:::ask
   CL["<b>The connection is closed</b><br/>Other queries on it are<br/>re-sent on a new one"]:::out
   ER["<b>An error for this query</b><br/>The connection stays up"]:::out
