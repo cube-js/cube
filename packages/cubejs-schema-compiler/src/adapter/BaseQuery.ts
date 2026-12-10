@@ -315,6 +315,8 @@ export class BaseQuery {
 
   protected sharedDimensionsCacheKeys = new Map<string, string[]>();
 
+  protected sharedDimensionSqls = new Map<string, Function>();
+
   public collectedJoinHints: (string | string[])[] | null = null;
 
   public ungrouped!: any;
@@ -2979,10 +2981,20 @@ export class BaseQuery {
    * so that walks over the query's members reach the cubes the planner reads.
    */
   protected sharedDimensionSql(viewName: string, name: string): Function {
+    const path = `${viewName}.${name}`;
+    const cached = this.sharedDimensionSqls.get(path);
+    if (cached) {
+      return cached;
+    }
     const targets = this.sharedDimensionTargets(viewName, name);
     const roots = R.uniq(targets.map(target => target.split('.')[0]));
     // eslint-disable-next-line no-new-func
-    return new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+    const sql = new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+    // While a view measure is expanded, the targets don't account for it yet
+    if (!this.expandingViewMeasures) {
+      this.sharedDimensionSqls.set(path, sql);
+    }
+    return sql;
   }
 
   // Like the planner: the remaps of the query's view measures, a view's own measure over
@@ -3221,7 +3233,7 @@ export class BaseQuery {
         return (cache || (hasSqlMask ? this.queryCache : this.compilerCache)).cache(
           ['collectFrom'].concat(methodCacheKey).concat(
             memberPath ? [memberPath] : [s.cube().name, s.expression?.toString() || s.expressionName || s.definition().sql]
-          ).concat(memberPath && !cache ? this.sharedDimensionsCacheKey(memberPath.split('.')[0]) : []),
+          ).concat(cache ? [] : this.sharedDimensionsCacheKey(memberPath ? memberPath.split('.')[0] : s.cube().name)),
           () => fn(() => this.traverseSymbol(s))
         );
       }),
