@@ -121,13 +121,14 @@ export class JoinGraph implements CompilerInterface {
           return false;
         }
 
-        if (!this.cubeEvaluator.cubeDefinitions[join.name]) {
-          errorReporter.error(`Cube ${join.name} doesn't exist`);
-          return false;
-        }
-
-        // Defined, but failed validation or evaluation: its own error is reported already
         if (!this.cubeEvaluator.cubeExists(join.name)) {
+          const joinedCube = this.cubeEvaluator.cubeDefinitions[join.name];
+
+          // A valid cube that is not evaluated failed to compile and reported its own error
+          if (!joinedCube || !this.cubeValidator.isCubeValid(joinedCube)) {
+            errorReporter.error(`Cube ${join.name} doesn't exist`);
+          }
+
           return false;
         }
 
