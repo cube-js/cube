@@ -367,7 +367,9 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     super.compile(cubes, errorReporter);
-    const validCubes = this.cubeList.filter(cube => this.cubeValidator.isCubeValid(cube)).sort((a, b) => {
+    const validCubes = this.cubeList.filter(
+      cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
+    ).sort((a, b) => {
       if (a.isView) {
         return 1;
       } else if (!a.isView && !b.isView) {
@@ -378,7 +380,12 @@ export class CubeEvaluator extends CubeSymbols {
     });
 
     for (const cube of validCubes) {
-      this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      try {
+        this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      } catch (e: unknown) {
+        // A thrown message does not name the cube, and a file can define several
+        errorReporter.inContext(`${cube.name} cube`, cube.fileName).error(e);
+      }
     }
 
     if (this.options.internStrings) {
@@ -601,10 +608,15 @@ export class CubeEvaluator extends CubeSymbols {
     const pathCubeName = this.resolveJoinPathTarget(pathParts);
     const aliased = this.joinPathBeforeAlias(pathParts).length < pathParts.length;
 
-    if (!this.evaluatedCubes[pathCubeName]) {
+    if (!this.cubeDefinitions[pathCubeName]) {
       errorReporter.error(
         `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
       );
+      return [];
+    }
+
+    // Defined, but failed validation or evaluation: its own error is reported already
+    if (!this.evaluatedCubes[pathCubeName]) {
       return [];
     }
 

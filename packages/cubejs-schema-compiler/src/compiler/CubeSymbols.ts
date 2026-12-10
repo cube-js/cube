@@ -346,6 +346,9 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   private readonly evaluateViews: boolean;
 
+  // Cubes and views that were not compiled: their own error, or the error of a cube, is reported already
+  protected failedCubes: Set<string> = new Set();
+
   protected resolveSymbolsCallContext: any;
 
   public constructor(evaluateViews = false) {
@@ -363,6 +366,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     this.cubeDefinitions = {};
     this.funcArgumentsValues = {};
     this.cubeList = [];
+    this.failedCubes = new Set();
     this.resolveSymbolsCallContext = undefined;
   }
 
@@ -377,15 +381,31 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       R.sortBy((c: CubeDefinition) => !!c.isView),
     )(cubes);
 
+    this.failedCubes = new Set();
+    let cubeFailed = false;
+
     for (const cube of sortedByDependency) {
+      // Views are compiled after cubes. Once a cube failed, a view built on it would report
+      // its members and join paths as missing, in a file that has no error.
+      if (cube.isView && cubeFailed) {
+        this.failedCubes.add(cube.name);
+        continue;
+      }
+
       const splitViews: SplitViews = {};
 
       const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
 
-      this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
+      try {
+        this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
 
-      if (!cube.isView) {
-        this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
+        if (!cube.isView) {
+          this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
+        }
+      } catch (e: unknown) {
+        cubeErrorReporter.error(e);
+        this.failedCubes.add(cube.name);
+        cubeFailed = cubeFailed || !cube.isView;
       }
 
       for (const viewName of Object.keys(splitViews)) {
