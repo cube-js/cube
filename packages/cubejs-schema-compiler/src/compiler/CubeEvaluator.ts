@@ -367,9 +367,7 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     super.compile(cubes, errorReporter);
-    const validCubes = this.cubeList.filter(
-      cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
-    ).sort((a, b) => {
+    const validCubes = this.cubeList.filter(cube => this.cubeValidator.isCubeValid(cube)).sort((a, b) => {
       if (a.isView) {
         return 1;
       } else if (!a.isView && !b.isView) {
@@ -380,13 +378,7 @@ export class CubeEvaluator extends CubeSymbols {
     });
 
     for (const cube of validCubes) {
-      const cubeErrorReporter = errorReporter.forFile(cube.fileName);
-
-      try {
-        this.evaluatedCubes[cube.name] = this.prepareCube(cube, cubeErrorReporter);
-      } catch (e: unknown) {
-        cubeErrorReporter.error(e);
-      }
+      this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
     }
 
     if (this.options.internStrings) {
@@ -610,15 +602,9 @@ export class CubeEvaluator extends CubeSymbols {
     const aliased = this.joinPathBeforeAlias(pathParts).length < pathParts.length;
 
     if (!this.evaluatedCubes[pathCubeName]) {
-      const pathCube = this.cubeDefinitions[pathCubeName];
-
-      // A valid cube that is not evaluated failed to compile and reported its own error
-      if (!pathCube || !this.cubeValidator.isCubeValid(pathCube)) {
-        errorReporter.error(
-          `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
-        );
-      }
-
+      errorReporter.error(
+        `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
+      );
       return [];
     }
 

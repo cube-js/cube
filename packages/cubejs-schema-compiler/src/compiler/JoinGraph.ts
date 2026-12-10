@@ -71,8 +71,7 @@ export class JoinGraph implements CompilerInterface {
     ));
     this.edges = Object.fromEntries(
       this.cubeEvaluator.cubeList
-        // A cube that failed to evaluate has reported its error already
-        .filter(v => this.cubeValidator.isCubeValid(v) && this.cubeEvaluator.cubeExists(v.name))
+        .filter(v => this.cubeValidator.isCubeValid(v))
         .flatMap(v => this.buildJoinEdges(v, errorReporter.inContext(`${v.name} cube`, v.fileName)))
     );
 
@@ -122,13 +121,7 @@ export class JoinGraph implements CompilerInterface {
         }
 
         if (!this.cubeEvaluator.cubeExists(join.name)) {
-          const joinedCube = this.cubeEvaluator.cubeDefinitions[join.name];
-
-          // A valid cube that is not evaluated failed to compile and reported its own error
-          if (!joinedCube || !this.cubeValidator.isCubeValid(joinedCube)) {
-            errorReporter.error(`Cube ${join.name} doesn't exist`);
-          }
-
+          errorReporter.error(`Cube ${join.name} doesn't exist`);
           return false;
         }
 
