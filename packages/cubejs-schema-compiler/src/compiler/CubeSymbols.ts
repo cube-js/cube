@@ -318,7 +318,9 @@ type ViewExcludedMember = {
   member: string;
 };
 
-const FunctionRegex = /function\s+\w+\(([A-Za-z0-9_,]*)|\(([\s\S]*?)\)\s*=>|\(?(\w+)\)?\s*=>/;
+// Anchored to the start of the source, so the argument list is always the function's own (never an
+// arrow function nested in its body) and matching stays linear in the source length.
+const FunctionRegex = /^(?:async\s+)?(?:function(?:\s+\w+)?\s*\(([^)]*)\)|\(([^)]*)\)\s*=>|(\w+)\s*=>)/;
 export const CONTEXT_SYMBOLS = {
   SECURITY_CONTEXT: 'securityContext',
   // SECURITY_CONTEXT has been deprecated, however security_context (lowercase)
@@ -1556,7 +1558,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       throw new Error(`Can't match args for: ${funcDefinition}`);
     }
 
-    const argsDefinition = match[1] || match[2] || match[3];
+    const argsDefinition = (match[1] || match[2] || match[3] || '').trim();
     const args = argsDefinition ? argsDefinition.split(',').map(s => s.trim()) : [];
     this.funcArgumentsValues.set(func, args);
 
