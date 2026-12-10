@@ -338,7 +338,7 @@ export const CURRENT_CUBE_CONSTANTS = ['CUBE', 'TABLE'];
  * already, so whatever catches this must not report a second one.
  */
 export class FailedCubeReferenceError extends Error {
-  public constructor(cubeName: string) {
+  public constructor(public readonly cubeName: string) {
     super(`${cubeName} was not compiled`);
   }
 }
@@ -474,9 +474,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       const fullPath: string = this.evaluateReferences(null, cubeInclude.joinPath as () => ToString, { collectJoinHints: true });
 
       return fullPath.split('.').pop();
-    } catch {
-      // The join path does not resolve: this include could not create a split view
-      return undefined;
+    } catch (e: unknown) {
+      // A path that starts at a cube that failed does not resolve, yet names that cube.
+      // Any other path that does not resolve could not create a split view.
+      return e instanceof FailedCubeReferenceError ? e.cubeName : undefined;
     }
   }
 

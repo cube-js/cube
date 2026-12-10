@@ -3508,11 +3508,11 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
     });
 
     // The view is skipped, because a cube failed
-    const brokenCube: ModelFile = {
-      fileName: 'orders.yml',
+    const brokenCube = (name: string): ModelFile => ({
+      fileName: `${name}.yml`,
       content: `cubes:
-  - name: orders
-    sql_table: public.orders
+  - name: ${name}
+    sql_table: public.${name}
     measures:
       - name: amount
         sql: amount
@@ -3528,10 +3528,19 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
         type: number
         primary_key: true
 `,
-    };
+    });
+    const brokenCubeError = (name: string) => [
+      `${name} cube: Dynamic format of measure 'amount' conflicts with existing measure 'amount___format'`,
+    ];
 
-    expect(await compileErrorsByFile([cubeFile('customers'), brokenCube, view(['customers']), groups])).toEqual({
-      'orders.yml': ['orders cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+    expect(await compileErrorsByFile([cubeFile('customers'), brokenCube('orders'), view(['customers']), groups])).toEqual({
+      'orders.yml': brokenCubeError('orders'),
+      'views/groups.yml': missingViews,
+    });
+
+    // The cube that failed is the one the split include points at
+    expect(await compileErrorsByFile([brokenCube('customers'), view(['customers']), groups])).toEqual({
+      'customers.yml': brokenCubeError('customers'),
       'views/groups.yml': missingViews,
     });
   });
