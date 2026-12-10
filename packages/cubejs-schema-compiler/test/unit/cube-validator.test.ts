@@ -3205,6 +3205,27 @@ ${body}`,
     expect(splitView?.fileName).toBe('views/customers_view.yml');
   });
 
+  it('reports the file of a view that references an undefined view group', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        // A YAML view_group is a reference, which throws before this check when it does not resolve
+        fileName: 'views/customers_view.js',
+        content: `view('customers_view', {
+  viewGroup: 'missing_group',
+  cubes: [{ joinPath: customers, includes: '*' }],
+});
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'views/customers_view.js': [
+        'View "customers_view" references view group "missing_group" which is not defined. Define it using view_group(\'missing_group\', { ... }).',
+      ],
+    });
+  });
+
   it('reports the file of view group errors', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('customers'),
