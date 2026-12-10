@@ -277,7 +277,8 @@ export class ViewGroupEvaluator implements CompilerInterface {
       } else if (validViewNames.has(include)) {
         views.push(include);
         includes.push(include);
-      } else if (errorReporter) {
+      } else if (errorReporter && !this.cubeEvaluator.isSplitViewOfFailedView(include)) {
+        // The split views of a view that failed do not exist, and its own error is reported already
         errorReporter.error(`View group "${group.name}" includes "${include}" which is not a defined view.`);
       }
     }

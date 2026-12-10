@@ -6,6 +6,7 @@ import {
   CubeDefinitionExtended,
   CubeRefreshKey,
   CubeSymbols,
+  FailedCubeReferenceError,
   Folder,
   FolderInclude,
   FolderMember,
@@ -367,7 +368,9 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     super.compile(cubes, errorReporter);
-    const validCubes = this.cubeList.filter(cube => this.cubeValidator.isCubeValid(cube)).sort((a, b) => {
+    const validCubes = this.cubeList.filter(
+      cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
+    ).sort((a, b) => {
       if (a.isView) {
         return 1;
       } else if (!a.isView && !b.isView) {
@@ -378,7 +381,12 @@ export class CubeEvaluator extends CubeSymbols {
     });
 
     for (const cube of validCubes) {
-      this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      try {
+        this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
+      } catch (e: unknown) {
+        // A thrown message does not name the cube, and a file can define several
+        this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
+      }
     }
 
     if (this.options.internStrings) {
@@ -601,14 +609,15 @@ export class CubeEvaluator extends CubeSymbols {
     const pathCubeName = this.resolveJoinPathTarget(pathParts);
     const aliased = this.joinPathBeforeAlias(pathParts).length < pathParts.length;
 
-    if (!this.evaluatedCubes[pathCubeName]) {
+    if (!this.cubeDefinitions[pathCubeName]) {
       errorReporter.error(
         `Cube '${pathCubeName}' not found for join path '${fullPath}' in folder '${folderName}'`
       );
       return [];
     }
 
-    if (this.evaluatedCubes[pathCubeName].isView) {
+    // Checked on the definition: a view evaluated after this one is not in evaluatedCubes yet
+    if (this.cubeDefinitions[pathCubeName].isView) {
       errorReporter.error(
         `Cannot use view '${pathCubeName}' in join_path '${fullPath}' (folder '${folderName}' of '${cube.name}'). Only cubes are allowed`
       );
@@ -1176,6 +1185,19 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  protected memberSqlReferences(cubeName: string, memberName: string, sql: any) {
+    try {
+      return this.collectUsedCubeReferences(cubeName, sql);
+    } catch (e: any) {
+      // What the SQL throws names the reference that failed, but not the member it is in
+      if (!(e instanceof FailedCubeReferenceError) && typeof e?.message === 'string') {
+        e.message = `Member '${cubeName}.${memberName}': ${e.message}`;
+      }
+
+      throw e;
+    }
+  }
+
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {
     members = members || {};
 
@@ -1194,7 +1216,7 @@ export class CubeEvaluator extends CubeSymbols {
       }
       if (member.sql && !member.subQuery) {
         const funcArgs = this.funcArguments(member.sql);
-        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.collectUsedCubeReferences(cube.name, member.sql);
+        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.memberSqlReferences(cube.name, memberName, member.sql);
         // We won't check for FILTER_PARAMS here as it shouldn't affect ownership, and it should obey the same reference rules.
         // To affect ownership FILTER_PARAMS can be declared as `${FILTER_PARAMS.Foo.bar.filter(`${Foo.bar}`)}`.
         // It isn't owned if there are non {CUBE} references

@@ -335,6 +335,16 @@ export const CONTEXT_SYMBOLS = {
 
 export const CURRENT_CUBE_CONSTANTS = ['CUBE', 'TABLE'];
 
+/**
+ * Thrown for a reference to a cube that was not compiled. That cube's own error is reported
+ * already, so whatever catches this must not report a second one.
+ */
+export class FailedCubeReferenceError extends Error {
+  public constructor(public readonly cubeName: string) {
+    super(`${cubeName} was not compiled`);
+  }
+}
+
 export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface {
   public symbols: Record<string | symbol, CubeSymbolsDefinition>;
 
@@ -347,6 +357,9 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   public cubeList: CubeDefinitionExtended[];
 
   private readonly evaluateViews: boolean;
+
+  // Cubes and views that were not compiled: their own error, or the error of a cube, is reported already
+  protected failedCubes: Set<string> = new Set();
 
   protected resolveSymbolsCallContext: any;
 
@@ -365,6 +378,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     this.cubeDefinitions = {};
     this.funcArgumentsValues = new WeakMap();
     this.cubeList = [];
+    this.failedCubes = new Set();
     this.resolveSymbolsCallContext = undefined;
   }
 
@@ -379,23 +393,93 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       R.sortBy((c: CubeDefinition) => !!c.isView),
     )(cubes);
 
+    let cubeFailed = false;
+
     for (const cube of sortedByDependency) {
-      const splitViews: SplitViews = {};
+      // Views are compiled after cubes. Once a cube failed, a view built on it would report
+      // its members and join paths as missing, in a file that has no error.
+      if (cube.isView && cubeFailed) {
+        this.failedCubes.add(cube.name);
+      } else if (!this.compileCube(cube, errorReporter)) {
+        this.failedCubes.add(cube.name);
+        cubeFailed = cubeFailed || !cube.isView;
+      }
+    }
+  }
 
-      const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
+  protected compileCube(cube: CubeDefinition, errorReporter: ErrorReporter): boolean {
+    const splitViews: SplitViews = {};
+    const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
+    let compiled = true;
 
+    try {
       this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
 
       if (!cube.isView) {
         this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
       }
+    } catch (e: unknown) {
+      this.reportThrown(e, cubeErrorReporter);
+      compiled = false;
+    }
 
-      for (const viewName of Object.keys(splitViews)) {
-        // TODO can we define it when cubeList is defined?
-        this.cubeList.push(splitViews[viewName]);
-        this.symbols[viewName] = splitViews[viewName];
-        this.cubeDefinitions[viewName] = splitViews[viewName];
+    for (const viewName of Object.keys(splitViews)) {
+      // TODO can we define it when cubeList is defined?
+      this.cubeList.push(splitViews[viewName]);
+      this.symbols[viewName] = splitViews[viewName];
+      this.cubeDefinitions[viewName] = splitViews[viewName];
+    }
+
+    return compiled;
+  }
+
+  protected reportThrown(e: unknown, errorReporter: ErrorReporter): void {
+    if (e instanceof FailedCubeReferenceError) {
+      return;
+    }
+
+    // Thrown by the compiler's own code rather than for the model: the message alone would not say where
+    if (e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError) {
+      errorReporter.error({
+        message: `${e.name}: ${e.message}`,
+        compilerStack: e.stack?.split('\n').filter((line) => /^\s+at /.test(line)).join('\n'),
+      });
+    } else {
+      errorReporter.error(e);
+    }
+  }
+
+  /**
+   * A view that was not compiled may not have created its split views, so a reference to one
+   * is matched against the names its `split` includes would produce.
+   */
+  public isSplitViewOfFailedView(viewName: string): boolean {
+    for (const failedName of this.failedCubes) {
+      if (this.cubeDefinitions[failedName]?.isView && viewName.startsWith(`${failedName}_`)) {
+        const splitIncludes = this.getCubeDefinition(failedName).rawCubes().filter((include) => include.split);
+
+        if (splitIncludes.some((include) => `${failedName}_${this.splitViewCubeName(include)}` === viewName)) {
+          return true;
+        }
       }
+    }
+
+    return false;
+  }
+
+  protected splitViewCubeName(cubeInclude: ViewCubeInclude): string | undefined {
+    if (cubeInclude.alias) {
+      return cubeInclude.alias;
+    }
+
+    try {
+      const fullPath: string = this.evaluateReferences(null, cubeInclude.joinPath as () => ToString, { collectJoinHints: true });
+
+      return fullPath.split('.').pop();
+    } catch (e: unknown) {
+      // A path that starts at a cube that failed does not resolve, yet names that cube.
+      // Any other path that does not resolve could not create a split view.
+      return e instanceof FailedCubeReferenceError ? e.cubeName : undefined;
     }
   }
 
@@ -1757,7 +1841,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         return this.timeDimDependenciesProxy(parentIndex);
       }
     }
-    return cube || this.symbols[cubeName]?.[name];
+    const resolved = cube || this.symbols[cubeName]?.[name];
+
+    if (!resolved && this.failedCubes.has(name)) {
+      throw new FailedCubeReferenceError(name);
+    }
+
+    return resolved;
   }
 
   /**

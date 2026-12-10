@@ -16,6 +16,9 @@ export interface CompilerErrorInterface {
   fileName?: string;
   lineNumber?: string;
   position?: number;
+  // Stack frames of an error thrown by the compiler's own code. Not part of the message:
+  // the same error caught in two compile phases has two different stacks.
+  stack?: string;
 }
 
 export interface SyntaxErrorInterface {
@@ -150,7 +153,8 @@ export class ErrorReporter {
       message,
       fileName: targetFileName,
       lineNumber,
-      position
+      position,
+      ...(e.compilerStack ? { stack: e.compilerStack } : {}),
     });
   }
 
@@ -212,6 +216,9 @@ export class ErrorReporter {
 
       for (const error of fileErrors) {
         messageParts.push(error.message);
+        if (error.stack) {
+          messageParts.push(error.stack);
+        }
         if (error.plainMessage) {
           plainMessagesForFile.push(error.plainMessage);
         }
