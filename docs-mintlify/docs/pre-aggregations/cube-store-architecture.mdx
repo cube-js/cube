@@ -1017,12 +1017,12 @@ default, `0`, means no limit. Each refused item increments the
 ```mermaid actions={false}
 flowchart TB
   accTitle: What QUEUE ADD does with an item
-  accDescr: If the item's key is already queued, the existing item is only touched. Otherwise, an item claimed straight to Active by ADD_AND_RETRIEVE is added as Active. Any other new item is refused with an error and counted in cs.queue.add.refused if the queue already holds CUBESTORE_QUEUE_MAX_SIZE pending items, and added as Pending if it does not.
+  accDescr: If the item's key is already queued, the existing item is only touched. Otherwise, an item claimed straight to Active by ADD_AND_RETRIEVE is added as Active. Any other new item is refused with an error and counted in cs.queue.add.refused if CUBESTORE_QUEUE_MAX_SIZE is set and the queue already holds that many pending items. Otherwise, it is added as Pending.
   A(["<b>Add an item to a queue</b>"]):::start
   K{{"Is its key<br/>already queued?"}}:::ask
   T["<b>The existing item is touched</b><br/>Nothing is added"]:::out
   C{{"Is it claimed straight to Active?<br/>(<code>ADD_AND_RETRIEVE</code> only)"}}:::ask
-  F{{"Does the queue already hold<br/><code>CUBESTORE_QUEUE_MAX_SIZE</code><br/>pending items?"}}:::ask
+  F{{"Is <code>CUBESTORE_QUEUE_MAX_SIZE</code> set,<br/>and does the queue already<br/>hold that many pending items?"}}:::ask
   AC["<b>Added as Active</b>"]:::out
   R["<b>Refused with an error</b><br/>Counted in <code>cs.queue.add.refused</code>"]:::out
   P["<b>Added as Pending</b>"]:::out
