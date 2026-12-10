@@ -4118,8 +4118,7 @@ export class BaseQuery {
     }
 
     // A join key gets view access only in a join a view member makes, and only when its
-    // instance has no direct reads; otherwise it is checked against the cube. Reading the
-    // instance through a view must not cover the other joins the query makes through it.
+    // instance has no direct reads.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
     const joinAccesses = (this.join ? this.join.joins : []).flatMap((j) => {
       const viewJoin = viewJoins.has(`${j.originalFrom}.${j.originalTo}`);

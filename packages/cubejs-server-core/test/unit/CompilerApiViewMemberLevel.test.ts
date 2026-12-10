@@ -681,9 +681,9 @@ cubes:
       - name: customers
         sql: "{CUBE.customer_id} = {customers.id}"
         relationship: many_to_one
-      - name: stores
-        sql: "{CUBE.store_id} = {stores.id}"
-        relationship: many_to_one
+      - name: returns
+        sql: "{CUBE.id} = {returns.order_id}"
+        relationship: one_to_many
     dimensions:
       - name: id
         sql: id
@@ -691,9 +691,6 @@ cubes:
         primary_key: true
       - name: customer_id
         sql: customer_id
-        type: string
-      - name: store_id
-        sql: store_id
         type: string
       - name: number
         sql: number
@@ -717,6 +714,24 @@ cubes:
       - group: "*"
         member_level:
           includes: []
+
+  - name: returns
+    sql_table: returns
+    joins:
+      - name: stores
+        sql: "{CUBE.store_id} = {stores.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: order_id
+        sql: order_id
+        type: string
+      - name: store_id
+        sql: store_id
+        type: string
 
   - name: stores
     sql_table: stores
@@ -776,7 +791,8 @@ views:
         includes:
           - name: city
             alias: home_city
-      - join_path: orders.stores.regions
+      # A view can reach one cube twice only from different roots
+      - join_path: returns.stores.regions
         includes:
           - name: city
             alias: store_city

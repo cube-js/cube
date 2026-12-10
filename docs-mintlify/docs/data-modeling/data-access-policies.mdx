@@ -214,11 +214,12 @@ and in joins reached through one:
   `join_path: orders.customers.regions`, `regions.city`, a query of both view
   members joins through `customers` without a grant on its join keys.
 - Otherwise, join keys must be granted by the member-level security rules of
-  their cube. This includes a cube with a member read directly, and any join
-  that no view in the query makes, e.g., `customers` in a query of
-  `orders.number` and `regions.city`, or a join from a cube read through a view
-  to a cube outside that view. If they are not granted, access is denied and
-  the query returns no rows.
+  their cube. This applies to the join keys of a cube that the query reads a
+  member of directly, and to every join that no view in the query makes, e.g.,
+  the join through `customers` in a query that reads `orders.number` and
+  `regions.city` directly rather than through the view, or a join from a cube
+  read through a view to a cube outside that view. If they are not granted,
+  access is denied and the query returns no rows.
 
 Join conditions that reference columns, e.g., `{customers}.id`, are not checked.
 
