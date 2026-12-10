@@ -381,7 +381,6 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       R.sortBy((c: CubeDefinition) => !!c.isView),
     )(cubes);
 
-    this.failedCubes = new Set();
     let cubeFailed = false;
 
     for (const cube of sortedByDependency) {

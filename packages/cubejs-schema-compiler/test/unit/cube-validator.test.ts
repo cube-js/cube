@@ -3414,6 +3414,64 @@ ${body}`,
     });
   });
 
+  it('keeps reporting other files after an error is thrown', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      cubeFile('orders', `    joins:
+      - name: missing_cube
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {missing_cube.id}"
+`),
+      cubeFile('products', '', 'nonsense'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: missing_view_cube
+        includes: "*"
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'orders.yml': ['orders cube: Cube missing_cube doesn\'t exist'],
+      'products.yml': [expect.stringContaining('products cube: (measures.count.type = nonsense) must be one of')],
+      'views/customers_view.yml': ['customers_view cube: missing_view_cube is not defined'],
+    });
+  });
+
+  it('does not report a view group for the split views of a view that failed', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        split: true
+        includes: "*"
+      - join_path: missing_cube
+        split: true
+        includes: "*"
+`,
+      },
+      {
+        fileName: 'views/groups.yml',
+        content: `view_groups:
+  - name: sales
+    includes:
+      - customers_view_customers
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'views/customers_view.yml': ['customers_view cube: missing_cube is not defined'],
+    });
+  });
+
   it('does not report a view for a cube that failed to evaluate', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('orders', `    joins:

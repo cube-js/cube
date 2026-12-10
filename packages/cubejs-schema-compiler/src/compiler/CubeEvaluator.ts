@@ -623,11 +623,6 @@ export class CubeEvaluator extends CubeSymbols {
       return [];
     }
 
-    // A cube that is defined but not evaluated failed, and its own error is reported already
-    if (!this.evaluatedCubes[pathCubeName]) {
-      return [];
-    }
-
     const matchingCubeInclude = cube.rawCubes()?.find((c) => {
       const cubePath = this.evaluateReferences(null, c.joinPath, { collectJoinHints: true });
       return cubePath === fullPath;
