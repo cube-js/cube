@@ -434,16 +434,36 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   /**
-   * A view that was not compiled has not created its split views, so their names are known by prefix only.
+   * A view that was not compiled may not have created its split views, so a reference to one
+   * is matched against the names its `split` includes would produce.
    */
   public isSplitViewOfFailedView(viewName: string): boolean {
     for (const failedName of this.failedCubes) {
       if (this.cubeDefinitions[failedName]?.isView && viewName.startsWith(`${failedName}_`)) {
-        return true;
+        const splitIncludes = this.getCubeDefinition(failedName).rawCubes().filter((include) => include.split);
+
+        if (splitIncludes.some((include) => `${failedName}_${this.splitViewCubeName(include)}` === viewName)) {
+          return true;
+        }
       }
     }
 
     return false;
+  }
+
+  protected splitViewCubeName(cubeInclude: ViewCubeInclude): string | undefined {
+    if (cubeInclude.alias) {
+      return cubeInclude.alias;
+    }
+
+    try {
+      const fullPath: string = this.evaluateReferences(null, cubeInclude.joinPath as () => ToString, { collectJoinHints: true });
+
+      return fullPath.split('.').pop();
+    } catch {
+      // The join path does not resolve: this include could not create a split view
+      return undefined;
+    }
   }
 
   public getCubeDefinition(cubeName: string): CubeDefinitionExtended {

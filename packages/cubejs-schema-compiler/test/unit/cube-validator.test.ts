@@ -3479,6 +3479,7 @@ ${body}`,
   - name: sales
     includes:
       - customers_view_customers
+      - customers_view_summary
       - missing_view
 `,
     };
@@ -3494,12 +3495,16 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
 `).join('')}`,
     });
 
-    const missingView = 'View group "sales" includes "missing_view" which is not a defined view.';
+    // A name that only starts like a split view of the failed view is still a view that does not exist
+    const missingViews = [
+      'View group "sales" includes "customers_view_summary" which is not a defined view.',
+      'View group "sales" includes "missing_view" which is not a defined view.',
+    ];
 
     // The include that throws comes before the one that would create the split view
     expect(await compileErrorsByFile([cubeFile('customers'), view(['missing_cube', 'customers']), groups])).toEqual({
       'views/customers_view.yml': ['customers_view cube: missing_cube is not defined'],
-      'views/groups.yml': [missingView],
+      'views/groups.yml': missingViews,
     });
 
     // The view is skipped, because a cube failed
@@ -3527,7 +3532,7 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
 
     expect(await compileErrorsByFile([cubeFile('customers'), brokenCube, view(['customers']), groups])).toEqual({
       'orders.yml': ['orders cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
-      'views/groups.yml': [missingView],
+      'views/groups.yml': missingViews,
     });
   });
 
