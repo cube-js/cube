@@ -4,7 +4,7 @@ import { LRUCache } from 'lru-cache';
 import cronParser from 'cron-parser';
 import { isPredefinedGranularity, TIME_SERIES } from '@cubejs-backend/shared';
 
-import { CubeSymbols, CubeDefinition, ToString } from './CubeSymbols';
+import { CubeSymbols, CubeDefinition, SHARED_DIMENSION_TYPES, ToString } from './CubeSymbols';
 import type { ErrorReporter } from './ErrorReporter';
 import { CompilerInterface } from './PrepareCompiler';
 import { NAMED_NUMERIC_FORMATS } from './named-numeric-formats';
@@ -1063,7 +1063,7 @@ const SwitchDimension = Joi.object({
 const SharedDimension = Joi.object({
   shared: Joi.boolean().strict().valid(true).required()
     .description("Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions"),
-  type: Joi.any().valid('string', 'number', 'boolean', 'time').description('Type the remapped dimensions must have; inferred from them when omitted'),
+  type: Joi.any().valid(...SHARED_DIMENSION_TYPES).description('Type the remapped dimensions must have; inferred from them when omitted'),
   aliases: BaseDimensionWithoutSubQuery.aliases,
   shown: BaseDimensionWithoutSubQuery.shown,
   public: BaseDimensionWithoutSubQuery.public,

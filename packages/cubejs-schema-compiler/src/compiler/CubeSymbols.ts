@@ -16,7 +16,7 @@ import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
 import { CompilerInterface } from './PrepareCompiler';
 
-const SHARED_DIMENSION_TYPES = ['string', 'number', 'boolean', 'time'];
+export const SHARED_DIMENSION_TYPES = ['string', 'number', 'boolean', 'time'];
 
 export type ToString = { toString(): string };
 
