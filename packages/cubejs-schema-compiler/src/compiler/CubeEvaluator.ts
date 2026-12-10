@@ -367,7 +367,9 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     super.compile(cubes, errorReporter);
-    const validCubes = this.cubeList.filter(cube => this.cubeValidator.isCubeValid(cube)).sort((a, b) => {
+    const validCubes = this.cubeList.filter(
+      cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
+    ).sort((a, b) => {
       if (a.isView) {
         return 1;
       } else if (!a.isView && !b.isView) {

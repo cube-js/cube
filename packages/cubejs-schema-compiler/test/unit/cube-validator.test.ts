@@ -3378,6 +3378,97 @@ ${body}`,
     });
   });
 
+  it('does not report a view for a cube that failed to transform', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers', `    joins:
+      - name: orders
+        relationship: one_to_many
+        sql: "{CUBE}.id = {orders.customer_id}"
+`),
+      {
+        fileName: 'orders.yml',
+        content: `cubes:
+  - name: orders
+    sql_table: public.orders
+    measures:
+      - name: count
+        type: count
+      - name: amount
+        sql: amount
+        type: sum
+        format:
+          sql: "'usd'"
+      - name: amount___format
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: status
+        sql: status
+        type: string
+`,
+      },
+      {
+        fileName: 'views/orders_view.yml',
+        content: `views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - amount
+          - status
+`,
+      },
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes: "*"
+      - join_path: customers.orders
+        prefix: true
+        includes:
+          - amount
+    folders:
+      - name: orders
+        includes:
+          - join_path: customers.orders
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'orders.yml': ['orders cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+    });
+  });
+
+  it('reports a view that includes a member its cube does not define', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        fileName: 'views/customers_view.yml',
+        content: `views:
+  - name: customers_view
+    cubes:
+      - join_path: customers
+        includes:
+          - count
+          - missing_member
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'views/customers_view.yml': [
+        'customers_view cube: Member \'missing_member\' is included in \'customers_view\' but not defined in any cube',
+      ],
+    });
+  });
+
   it('reports a view folder with a join path to a cube that is not defined', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('customers'),
