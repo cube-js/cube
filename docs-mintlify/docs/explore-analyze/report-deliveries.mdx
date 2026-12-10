@@ -306,16 +306,18 @@ with the delivery's timezone, for example "Daily at 9:00 AM Europe/Berlin, Weekl
 Monday at 8:00 AM Europe/Berlin". A schedule too long for its column is cut with "…",
 and hovering it shows the whole schedule.
 
+{/* TODO: screenshot — retake the delivery menu, which now reads Transfer ownership */}
+
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-light.png"
-    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer ownership and Delete"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-dark.png"
-    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer ownership and Delete"
   />
 </Frame>
 
@@ -325,7 +327,7 @@ and hovering it shows the whole schedule.
 | **Pause** / **Resume** | Stops or restarts scheduled runs. Runs missed while paused aren't caught up. |
 | **Create delivery to this spreadsheet** | Opens the **Create delivery** dialog with this delivery's spreadsheet already filled in. See [Create a delivery](#create-a-delivery). |
 | **Edit** | Changes any setting. An admin or a role granting **Manage all scheduled tasks** editing someone else's delivery doesn't change its owner, so it still runs with the owner's data access and Google account. |
-| **Transfer owner** | Admins and roles granting **Manage all scheduled tasks** only. See [Transfer ownership](#transfer-ownership). |
+| **Transfer ownership** | Admins and roles granting **Manage all scheduled tasks** only. See [Transfer ownership](#transfer-ownership). |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 **Run now**, **Pause**, **Resume**, and **Delete** also work on several selected rows.
@@ -380,20 +382,22 @@ once you restore the workbook.
 
 A delivery runs as its owner: the query uses the owner's data access, and the owner's
 Google account writes the sheet. An admin, or a role granting **Manage all scheduled tasks**, can hand it to another user with **Transfer
-owner**. The new owner must be active, be able to read the report, and have a Google
+ownership**. The new owner must be active, be able to read the report, and have a Google
 account connected. A transfer returns an **Orphaned** or **Reconnect Google** delivery
 to **Active**.
+
+{/* TODO: screenshot — retake the dialog, whose title now reads Transfer ownership */}
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-light.png"
-    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+    alt="Transfer ownership dialog with the New owner picker and the Transfer button"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-dark.png"
-    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+    alt="Transfer ownership dialog with the New owner picker and the Transfer button"
   />
 </Frame>
 

@@ -291,6 +291,54 @@ All current and future content added to the folder will inherit its
 permissions. This makes folders ideal for organizing content by team or
 project, where everyone on the team needs the same level of access.
 
+## Transferring ownership
+
+Each workbook has one owner. To hand a workbook to another user, for example
+when its owner moves to another team:
+
+1. Open the workbook's menu: the action menu of its row on the **Workspace**
+   page, or the down arrow after its title on the workbook or its
+   [published dashboard][ref-workbook-menu].
+2. Select **Transfer ownership**.
+3. Under **New owner**, pick the user.
+4. Leave **Keep my Full access** selected to keep **Full access** to the
+   workbook, or clear it to give up your access. On a workbook someone else
+   owns, the checkbox reads **Keep Full access for** and the owner's name.
+5. Click **Transfer**.
+
+{/* TODO: screenshot — Transfer ownership dialog with the New owner picker, the Keep my Full access checkbox and the Transfer button */}
+
+The workbook and its published dashboard move to the new owner. So do the
+previous owner's [schedules][ref-schedules] on that dashboard. From then on,
+those schedules run with the new owner's data access, and the dialog says so
+before you click **Transfer**. Schedules that other users own stay theirs.
+
+A previous owner who keeps access but whose [role][ref-roles] can't edit
+workbooks gets **Can view** instead of **Full access**.
+
+**Transfer ownership** is shown to users with **Full access** to the workbook
+and to admins. It is not available in [signed embedding][ref-signed-embedding]
+or for a workbook in the [Trash][ref-trash].
+
+The **New owner** picker shows users who can't own the workbook as inactive,
+with the reason:
+
+| Reason | Meaning |
+| --- | --- |
+| **Current owner** | The user already owns the workbook. |
+| **Deactivated** | The user's account is deactivated. |
+| **No deployment access** | The user can't open the workbook's deployment. |
+| **Can only view** | The user's [role][ref-roles] can't edit workbooks. The new owner needs a role that can, such as Explorer. |
+
+### Assigning an owner
+
+When a workbook's owner is deleted, the workbook has no owner: the **Owner**
+column on the **Workspace** page shows **No owner**, and the deleted owner's
+schedules on its dashboard stop running. On such a workbook, the menu item
+reads **Assign owner**. Pick the user under **New owner** and click
+**Assign**. The stopped schedules move to the new owner and run again, with
+the new owner's data access.
+
 ## Requesting access
 
 When you open a link to a workbook, a dashboard, a folder, or a chat that
@@ -393,3 +441,4 @@ interface.
 [ref-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-trash]: /docs/organize-content/trash
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
