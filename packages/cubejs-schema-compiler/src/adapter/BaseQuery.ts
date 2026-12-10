@@ -3006,7 +3006,7 @@ export class BaseQuery {
   protected sharedDimensionTargets(viewName: string, name: string): string[] {
     const view = this.cubeEvaluator.cubeFromPath(viewName);
     const remapOf = (member: any) => member?.dimensionRemap?.[name];
-    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
+    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(!this.timeDimensions).map(m => m.getMembers()))
       .map(m => m.path?.())
       .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
       .map(([, member]) => member));
