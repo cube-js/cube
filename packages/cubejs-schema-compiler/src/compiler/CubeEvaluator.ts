@@ -358,6 +358,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   private isRbacEnabledCache: boolean | null = null;
 
+  protected hasSharedDimensionsCache: boolean | null = null;
+
   /**
    * Cubes with a multi-stage `filter.include` on a relative date range. Their
    * SQL depends on the current time.
@@ -1562,6 +1564,15 @@ export class CubeEvaluator extends CubeSymbols {
 
   public isRbacEnabledForCube(cube: any): boolean {
     return cube.accessPolicy?.length;
+  }
+
+  public hasSharedDimensions(): boolean {
+    if (this.hasSharedDimensionsCache === null) {
+      this.hasSharedDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => cube.isView && Object.values(cube.dimensions || {}).some(dimension => dimension.shared)
+      );
+    }
+    return this.hasSharedDimensionsCache;
   }
 
   public isRbacEnabled(): boolean {

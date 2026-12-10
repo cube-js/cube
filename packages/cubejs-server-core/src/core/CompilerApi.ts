@@ -641,12 +641,12 @@ export class CompilerApi {
     for (const { memberName, viewName, name, view } of remapping) {
       const type = view.measures?.[name] ? 'measures' : 'dimensions';
       const remap: Record<string, string> = view[type]?.[name]?.dimensionRemap || {};
-      const ownCube = (view.includedMembers || [])
-        .find((m: ViewIncludedMember) => m.type === type && m.name === name)?.memberPath.split('.')[0];
       const used = Object.entries(remap)
         .filter(([dimension]) => queryMemberNames.has(`${viewName}.${dimension}`));
 
       for (const [dimension, target] of used) {
+        const ownCube = (view.includedMembers || [])
+          .find((m: ViewIncludedMember) => m.type === type && m.name === name)?.memberPath.split('.')[0];
         const resolvedTarget = cubeEvaluator.resolveMemberPath(target);
         const cubeName = resolvedTarget?.targetCube;
         // A cube instance reached through an alias is other rows than the
@@ -709,8 +709,10 @@ export class CompilerApi {
     const memberAccesses = await this.getQueryMembers(
       evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
     );
-    const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
-    await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
+    if (cubeEvaluator.hasSharedDimensions()) {
+      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
+      await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
+    }
 
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that

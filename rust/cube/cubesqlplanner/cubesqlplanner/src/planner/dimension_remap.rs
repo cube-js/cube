@@ -121,6 +121,17 @@ pub fn partition_by_dimension_remap(
             }
         }
     }
+    // Remaps are of shared dimensions only: without one, nothing applies.
+    if shared.is_empty() {
+        return Ok(if leaves.is_empty() {
+            vec![]
+        } else {
+            vec![RemapPartition {
+                remaps: AppliedRemaps::default(),
+                measures: leaves,
+            }]
+        });
+    }
     if leaves.is_empty() {
         let remaps = dimension_only_remaps(&used_symbols, &shared)?;
         return Ok(if remaps.is_empty() {
