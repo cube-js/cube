@@ -46,8 +46,7 @@ impl MeasureFilterOp {
             MemberSymbol::Dimension(_)
             | MemberSymbol::TimeDimension(_)
             | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_)
-            | MemberSymbol::SharedDimension(_) => plan_templates.always_true(),
+            | MemberSymbol::Ref(_) => plan_templates.always_true(),
         }
     }
 }

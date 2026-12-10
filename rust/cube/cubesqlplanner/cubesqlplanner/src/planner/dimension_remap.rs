@@ -1,6 +1,6 @@
 use super::query_properties::QueryProperties;
 use super::symbols::transforms;
-use super::{MemberId, MemberSymbol};
+use super::{MemberId, MemberSymbol, RefSymbol};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::collections::{HashMap, HashSet};
@@ -51,10 +51,16 @@ impl AppliedRemaps {
         let used = used_dimensions(query);
         let mut replacements = HashMap::new();
         for ((dimension, _), target) in self.items.iter().zip(&self.targets) {
-            let Some(symbol) = used.iter().find(|symbol| symbol.id() == dimension) else {
+            let Some(symbol) = used
+                .iter()
+                .find(|symbol| symbol.id() == dimension && is_shared(symbol))
+            else {
                 continue;
             };
-            let replacement = symbol.as_shared_dimension()?.remapped(target.clone());
+            let replacement = MemberSymbol::new_ref(RefSymbol::new_member(
+                symbol.compiled_path().clone(),
+                target.clone(),
+            ));
             replacements.insert(dimension.clone(), replacement);
         }
         query.map_dimension_symbols(&|symbol| transforms::substitute_by_name(symbol, &replacements))
@@ -314,7 +320,9 @@ pub fn has_remaps(symbol: &Rc<MemberSymbol>) -> bool {
 }
 
 fn is_shared(symbol: &Rc<MemberSymbol>) -> bool {
-    matches!(symbol.as_ref(), MemberSymbol::SharedDimension(_))
+    symbol
+        .as_dimension()
+        .is_ok_and(|dimension| dimension.kind().is_shared())
 }
 
 // Without measures, a shared dimension stands for what the includes of the

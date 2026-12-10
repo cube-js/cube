@@ -129,16 +129,15 @@ impl SqlNode for TimeDimensionNode {
                     )
                 }
             }
-            MemberSymbol::Measure(_)
-            | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_)
-            | MemberSymbol::SharedDimension(_) => self.input.to_sql(
-                visitor,
-                node,
-                query_tools.clone(),
-                node_processor.clone(),
-                templates,
-            ),
+            MemberSymbol::Measure(_) | MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {
+                self.input.to_sql(
+                    visitor,
+                    node,
+                    query_tools.clone(),
+                    node_processor.clone(),
+                    templates,
+                )
+            }
         }
     }
 

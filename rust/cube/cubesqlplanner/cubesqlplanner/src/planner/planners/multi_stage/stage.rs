@@ -211,7 +211,7 @@ pub(super) fn add_member_by_kind(
         d.clone().resolve_reference_chain() == member.clone().resolve_reference_chain()
     };
     match member.as_ref() {
-        MemberSymbol::Dimension(_) | MemberSymbol::SharedDimension(_) => {
+        MemberSymbol::Dimension(_) => {
             if !dimensions.iter().any(same_chain) {
                 dimensions.push(member.clone())
             }

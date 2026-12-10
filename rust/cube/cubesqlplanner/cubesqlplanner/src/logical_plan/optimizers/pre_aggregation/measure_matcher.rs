@@ -74,9 +74,7 @@ impl MeasureMatcher {
                     _ => Ok(false),
                 };
             }
-            MemberSymbol::Dimension(_)
-            | MemberSymbol::TimeDimension(_)
-            | MemberSymbol::SharedDimension(_) => return Ok(false),
+            MemberSymbol::Dimension(_) | MemberSymbol::TimeDimension(_) => return Ok(false),
         }
 
         if symbol.get_dependencies().is_empty() {

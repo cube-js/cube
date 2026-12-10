@@ -316,7 +316,6 @@ impl TypedFilterBuilder {
                 _ => Some("number".to_string()),
             },
             MemberSymbol::Ref(r) => r.target_member().and_then(Self::resolve_member_type),
-            MemberSymbol::SharedDimension(s) => Some(s.dimension_type().clone()),
             MemberSymbol::TimeDimension(_) | MemberSymbol::MemberExpression(_) => None,
         }
     }

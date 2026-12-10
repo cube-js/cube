@@ -157,8 +157,7 @@ fn describe_grain_member(member: &Rc<MemberSymbol>) -> String {
         MemberSymbol::Dimension(_)
         | MemberSymbol::Measure(_)
         | MemberSymbol::MemberExpression(_)
-        | MemberSymbol::Ref(_)
-        | MemberSymbol::SharedDimension(_) => member.full_name(),
+        | MemberSymbol::Ref(_) => member.full_name(),
     }
 }
 
@@ -176,8 +175,7 @@ fn granular_time_dimension_base(member: &Rc<MemberSymbol>) -> Option<String> {
         MemberSymbol::Dimension(_)
         | MemberSymbol::Measure(_)
         | MemberSymbol::MemberExpression(_)
-        | MemberSymbol::Ref(_)
-        | MemberSymbol::SharedDimension(_) => None,
+        | MemberSymbol::Ref(_) => None,
     }
 }
 

@@ -277,19 +277,9 @@ impl TimeDimensionSymbol {
                         s.clone()
                     }
                 }
-                MemberSymbol::SharedDimension(shared) if shared.dimension_type() == "time" => {
-                    MemberSymbol::new_time_dimension(Self::new_with_alias(
-                        s.clone(),
-                        self.granularity.clone(),
-                        self.granularity_obj.clone(),
-                        self.date_range.clone(),
-                        self.alias_override.clone(),
-                    ))
-                }
                 MemberSymbol::TimeDimension(_)
                 | MemberSymbol::Measure(_)
-                | MemberSymbol::MemberExpression(_)
-                | MemberSymbol::SharedDimension(_) => s.clone(),
+                | MemberSymbol::MemberExpression(_) => s.clone(),
             })
             .collect()
     }

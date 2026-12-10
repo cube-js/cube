@@ -8,7 +8,6 @@ mod measure_symbol;
 mod member_expression_symbol;
 mod member_symbol;
 mod ref_symbol;
-mod shared_dimension_symbol;
 mod symbol_factory;
 mod time_dimension_symbol;
 pub mod transforms;
@@ -30,6 +29,5 @@ pub use measure_symbol::{
 pub use member_expression_symbol::{MemberExpressionExpression, MemberExpressionSymbol};
 pub use member_symbol::MemberSymbol;
 pub use ref_symbol::{DimensionRemapping, RefSymbol, RefTarget};
-pub use shared_dimension_symbol::SharedDimensionSymbol;
 pub use symbol_factory::SymbolFactory;
 pub use time_dimension_symbol::TimeDimensionSymbol;

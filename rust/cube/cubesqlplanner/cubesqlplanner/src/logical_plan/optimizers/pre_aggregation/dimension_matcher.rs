@@ -288,9 +288,7 @@ impl<'a> DimensionMatcher<'a> {
                 }
                 Ok(result)
             }
-            MemberSymbol::Measure(_) | MemberSymbol::SharedDimension(_) => {
-                Ok(MatchState::NotMatched)
-            }
+            MemberSymbol::Measure(_) => Ok(MatchState::NotMatched),
         }
     }
 

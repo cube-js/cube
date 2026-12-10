@@ -6,8 +6,7 @@ use crate::planner::{Case, CubeId, CubeRef, MemberId, SqlCall};
 use super::common::CompiledMemberPath;
 use super::deps::{self, DepVisitor, DepVisitorMut, SymbolDeps};
 use super::{
-    DimensionSymbol, MeasureSymbol, MemberExpressionSymbol, RefSymbol, SharedDimensionSymbol,
-    TimeDimensionSymbol,
+    DimensionSymbol, MeasureSymbol, MemberExpressionSymbol, RefSymbol, TimeDimensionSymbol,
 };
 use std::fmt::Debug;
 use std::ops::ControlFlow;
@@ -24,9 +23,8 @@ use std::rc::Rc;
 /// (a dimension at a chosen granularity and date range) or
 /// `MemberExpression` (synthetic, built from a SQL expression or a
 /// patched symbol). `Ref` is a member with an identity of its own whose
-/// value is another member's (a view member). `SharedDimension` is a view
-/// dimension with no value of its own until a remap replaces it with a `Ref`.
-/// Identity is `full_name` + variant.
+/// value is another member's (a view member). Identity is `full_name` +
+/// variant.
 ///
 /// Indivisible: renders as a single SQL expression. A symbol may depend
 /// on other symbols (`get_dependencies`); whether those deps are
@@ -41,7 +39,6 @@ pub enum MemberSymbol {
     Measure(Rc<MeasureSymbol>),
     MemberExpression(Rc<MemberExpressionSymbol>),
     Ref(Rc<RefSymbol>),
-    SharedDimension(Rc<SharedDimensionSymbol>),
 }
 
 impl Debug for MemberSymbol {
@@ -58,10 +55,6 @@ impl Debug for MemberSymbol {
                 .field(&self.full_name())
                 .finish(),
             Self::Ref(_) => f.debug_tuple("Ref").field(&self.full_name()).finish(),
-            Self::SharedDimension(_) => f
-                .debug_tuple("SharedDimension")
-                .field(&self.full_name())
-                .finish(),
         }
     }
 }
@@ -99,10 +92,6 @@ impl MemberSymbol {
         Rc::new(Self::Ref(symbol))
     }
 
-    pub fn new_shared_dimension(symbol: Rc<SharedDimensionSymbol>) -> Rc<Self> {
-        Rc::new(Self::SharedDimension(symbol))
-    }
-
     /// A symbol that reads `origin` from `name` of `source` instead of
     /// computing it.
     pub fn new_column_ref(
@@ -130,7 +119,6 @@ impl MemberSymbol {
             Self::Measure(m) => m.compiled_path(),
             Self::MemberExpression(e) => e.compiled_path(),
             Self::Ref(r) => r.compiled_path(),
-            Self::SharedDimension(s) => s.compiled_path(),
         }
     }
 
@@ -152,7 +140,7 @@ impl MemberSymbol {
             Self::TimeDimension(td) => td.base_symbol().mask_sql(),
             Self::Measure(m) => m.mask_sql().as_ref(),
             Self::Ref(r) => r.mask_sql().as_ref(),
-            Self::MemberExpression(_) | Self::SharedDimension(_) => None,
+            Self::MemberExpression(_) => None,
         }
     }
 
@@ -189,7 +177,7 @@ impl MemberSymbol {
             Self::TimeDimension(d) => d.is_multi_stage(),
             Self::Measure(m) => m.is_multi_stage(),
             Self::Ref(r) => r.target_member().is_some_and(|t| t.is_multi_stage()),
-            Self::MemberExpression(_) | Self::SharedDimension(_) => false,
+            Self::MemberExpression(_) => false,
         }
     }
 
@@ -201,9 +189,7 @@ impl MemberSymbol {
             MemberSymbol::TimeDimension(time_dimension_symbol) => {
                 time_dimension_symbol.base_symbol().case()
             }
-            MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_)
-            | MemberSymbol::SharedDimension(_) => None,
+            MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => None,
         }
     }
 
@@ -212,10 +198,7 @@ impl MemberSymbol {
         match self {
             Self::Measure(_) => true,
             Self::Ref(r) => r.target_member().is_some_and(|t| t.is_measure()),
-            Self::Dimension(_)
-            | Self::TimeDimension(_)
-            | Self::MemberExpression(_)
-            | Self::SharedDimension(_) => false,
+            Self::Dimension(_) | Self::TimeDimension(_) | Self::MemberExpression(_) => false,
         }
     }
 
@@ -223,7 +206,7 @@ impl MemberSymbol {
     /// its target.
     pub fn is_dimension(&self) -> bool {
         match self {
-            Self::Dimension(_) | Self::TimeDimension(_) | Self::SharedDimension(_) => true,
+            Self::Dimension(_) | Self::TimeDimension(_) => true,
             Self::Ref(r) => r.target_member().is_some_and(|t| t.is_dimension()),
             Self::Measure(_) | Self::MemberExpression(_) => false,
         }
@@ -255,7 +238,6 @@ impl MemberSymbol {
             Self::Measure(m) => m.is_reference(),
             Self::MemberExpression(e) => e.is_reference(),
             Self::Ref(_) => true,
-            Self::SharedDimension(_) => false,
         }
     }
 
@@ -279,7 +261,6 @@ impl MemberSymbol {
             Self::Measure(m) => m.reference_member(),
             Self::MemberExpression(e) => e.reference_member(),
             Self::Ref(r) => Some(r.referenced_member().clone()),
-            Self::SharedDimension(_) => None,
         }
     }
 
@@ -314,10 +295,7 @@ impl MemberSymbol {
                 r.referenced_member().time_dimension_behind_references()
             }
             Self::Ref(_) => None,
-            Self::Dimension(_)
-            | Self::Measure(_)
-            | Self::MemberExpression(_)
-            | Self::SharedDimension(_) => None,
+            Self::Dimension(_) | Self::Measure(_) | Self::MemberExpression(_) => None,
         }
     }
 
@@ -362,21 +340,19 @@ impl MemberSymbol {
             Self::Dimension(d) => d.owned_by_cube(),
             Self::TimeDimension(d) => d.owned_by_cube(),
             Self::Measure(m) => m.owned_by_cube(),
-            Self::MemberExpression(_) | Self::Ref(_) | Self::SharedDimension(_) => false,
+            Self::MemberExpression(_) | Self::Ref(_) => false,
         }
     }
 
     pub fn as_time_dimension(&self) -> Result<Rc<TimeDimensionSymbol>, CubeError> {
         match self {
             Self::TimeDimension(d) => Ok(d.clone()),
-            Self::Dimension(_)
-            | Self::Measure(_)
-            | Self::MemberExpression(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => Err(CubeError::internal(format!(
-                "{} is not a time dimension",
-                self.full_name()
-            ))),
+            Self::Dimension(_) | Self::Measure(_) | Self::MemberExpression(_) | Self::Ref(_) => {
+                Err(CubeError::internal(format!(
+                    "{} is not a time dimension",
+                    self.full_name()
+                )))
+            }
         }
     }
 
@@ -386,8 +362,7 @@ impl MemberSymbol {
             Self::TimeDimension(_)
             | Self::Measure(_)
             | Self::MemberExpression(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => Err(CubeError::internal(format!(
+            | Self::Ref(_) => Err(CubeError::internal(format!(
                 "{} is not a dimension",
                 self.full_name()
             ))),
@@ -400,8 +375,7 @@ impl MemberSymbol {
             Self::Dimension(_)
             | Self::TimeDimension(_)
             | Self::MemberExpression(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => Err(CubeError::internal(format!(
+            | Self::Ref(_) => Err(CubeError::internal(format!(
                 "{} is not a measure",
                 self.full_name()
             ))),
@@ -414,23 +388,8 @@ impl MemberSymbol {
             Self::Dimension(_)
             | Self::TimeDimension(_)
             | Self::Measure(_)
-            | Self::MemberExpression(_)
-            | Self::SharedDimension(_) => Err(CubeError::internal(format!(
+            | Self::MemberExpression(_) => Err(CubeError::internal(format!(
                 "{} is not a reference",
-                self.full_name()
-            ))),
-        }
-    }
-
-    pub fn as_shared_dimension(&self) -> Result<Rc<SharedDimensionSymbol>, CubeError> {
-        match self {
-            Self::SharedDimension(s) => Ok(s.clone()),
-            Self::Dimension(_)
-            | Self::TimeDimension(_)
-            | Self::Measure(_)
-            | Self::MemberExpression(_)
-            | Self::Ref(_) => Err(CubeError::internal(format!(
-                "{} is not a shared dimension",
                 self.full_name()
             ))),
         }
@@ -439,14 +398,9 @@ impl MemberSymbol {
     pub fn as_member_expression(&self) -> Result<Rc<MemberExpressionSymbol>, CubeError> {
         match self {
             Self::MemberExpression(m) => Ok(m.clone()),
-            Self::Dimension(_)
-            | Self::TimeDimension(_)
-            | Self::Measure(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => Err(CubeError::internal(format!(
-                "{} is not a member expression",
-                self.full_name()
-            ))),
+            Self::Dimension(_) | Self::TimeDimension(_) | Self::Measure(_) | Self::Ref(_) => Err(
+                CubeError::internal(format!("{} is not a member expression", self.full_name())),
+            ),
         }
     }
 
@@ -455,11 +409,9 @@ impl MemberSymbol {
     pub fn alias_suffix(&self) -> Option<String> {
         match self {
             Self::TimeDimension(d) => Some(d.alias_suffix()),
-            Self::Dimension(_)
-            | Self::Measure(_)
-            | Self::MemberExpression(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => None,
+            Self::Dimension(_) | Self::Measure(_) | Self::MemberExpression(_) | Self::Ref(_) => {
+                None
+            }
         }
     }
 
@@ -474,10 +426,9 @@ impl MemberSymbol {
         let sql_calls = match self {
             Self::Dimension(dim) => dim.iter_sql_calls(),
             Self::Measure(meas) => meas.iter_sql_calls(),
-            Self::TimeDimension(_)
-            | Self::MemberExpression(_)
-            | Self::Ref(_)
-            | Self::SharedDimension(_) => Box::new(std::iter::empty()),
+            Self::TimeDimension(_) | Self::MemberExpression(_) | Self::Ref(_) => {
+                Box::new(std::iter::empty())
+            }
         };
         if self.is_multi_stage() {
             for call in sql_calls {
@@ -535,7 +486,6 @@ impl SymbolDeps for MemberSymbol {
             Self::Measure(m) => m.as_ref().visit_deps(visitor),
             Self::MemberExpression(e) => e.as_ref().visit_deps(visitor),
             Self::Ref(r) => r.as_ref().visit_deps(visitor),
-            Self::SharedDimension(s) => s.as_ref().visit_deps(visitor),
         }
     }
 
@@ -566,7 +516,6 @@ impl SymbolDeps for MemberSymbol {
                 body.visit_deps_mut(visitor)?;
                 *r = Rc::new(body);
             }
-            Self::SharedDimension(_) => {}
         }
         Ok(())
     }
@@ -580,7 +529,6 @@ impl crate::utils::debug::DebugSql for MemberSymbol {
             MemberSymbol::TimeDimension(t) => t.debug_sql(expand_deps),
             MemberSymbol::MemberExpression(e) => e.debug_sql(expand_deps),
             MemberSymbol::Ref(r) => r.debug_sql(expand_deps),
-            MemberSymbol::SharedDimension(s) => s.debug_sql(expand_deps),
         }
     }
 }

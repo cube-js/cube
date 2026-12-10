@@ -52,10 +52,9 @@ impl TraversalVisitor for SubQueryDimensionsCollector {
                 Ok(Some(()))
             }
             MemberSymbol::TimeDimension(dim) => self.on_node_traverse(dim.base_symbol(), &()),
-            MemberSymbol::Measure(_)
-            | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_)
-            | MemberSymbol::SharedDimension(_) => Ok(Some(())),
+            MemberSymbol::Measure(_) | MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {
+                Ok(Some(()))
+            }
         }
     }
 }

@@ -109,9 +109,7 @@ impl<'a> MaskMatcher<'a> {
             MemberSymbol::MemberExpression(_) => {
                 self.pre_aggregation.segments.iter().any(|s| s.id() == id)
             }
-            MemberSymbol::TimeDimension(_)
-            | MemberSymbol::Ref(_)
-            | MemberSymbol::SharedDimension(_) => false,
+            MemberSymbol::TimeDimension(_) | MemberSymbol::Ref(_) => false,
         }
     }
 

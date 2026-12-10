@@ -3,11 +3,11 @@ use super::common::CompiledMemberPath;
 use super::common::MultiStageProperties;
 use super::deps::{self, symbol_deps};
 use super::dimension_kinds::{
-    CaseDimension, DimensionKind, GeoDimension, RegularDimension, SwitchDimension,
+    CaseDimension, DimensionKind, GeoDimension, RegularDimension, SharedDimension, SwitchDimension,
 };
 use super::measure_symbol::compile_dimension_remap;
 use super::SymbolPath;
-use super::{DimensionType, MemberSymbol, RefSymbol, SharedDimensionSymbol, SymbolFactory};
+use super::{DimensionType, MemberSymbol, RefSymbol, SymbolFactory};
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::evaluator::CubeEvaluator;
@@ -124,7 +124,7 @@ impl DimensionSymbol {
             DimensionKind::Regular(r) => Some(r.member_sql()),
             DimensionKind::Switch(s) => s.member_sql(),
             DimensionKind::Case(c) => c.member_sql(),
-            DimensionKind::Geo(_) => None,
+            DimensionKind::Geo(_) | DimensionKind::Shared(_) => None,
         }
     }
 
@@ -404,23 +404,6 @@ impl SymbolFactory for DimensionSymbolFactory {
         // A member a view re-exports from its `includes` is a `Ref`; one the
         // view declares itself keeps its own definition.
         let static_data = definition.static_data();
-        if static_data.shared.unwrap_or(false) {
-            let cube_symbol = compiler.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
-            let compiled_path = CompiledMemberPath::new_with_canonical_alias(
-                cube_symbol,
-                path.member_id()?,
-                path.symbol_name().clone(),
-                alias,
-                canonical_alias,
-                path.path().clone(),
-            );
-            let symbol = MemberSymbol::new_shared_dimension(SharedDimensionSymbol::new(
-                compiled_path,
-                dimension_type,
-            ));
-            return with_granularity(symbol, &path, cube_evaluator, compiler);
-        }
-
         let included = static_data.included.unwrap_or(false);
         if let Some(sql) = sql.as_ref().filter(|_| included) {
             let cube_symbol = compiler.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
@@ -524,7 +507,11 @@ impl SymbolFactory for DimensionSymbolFactory {
         let is_sub_query = definition.static_data().sub_query.unwrap_or(false);
         let is_multi_stage = multi_stage.is_some();
 
-        let kind = if let Some(case_val) = case {
+        let kind = if static_data.shared.unwrap_or(false) {
+            DimensionKind::Shared(SharedDimension::new(DimensionType::from_str(
+                &dimension_type,
+            )?))
+        } else if let Some(case_val) = case {
             let dim_type = DimensionType::from_str(&dimension_type)?;
             DimensionKind::Case(CaseDimension::new(dim_type, case_val, sql))
         } else if dimension_type == "geo" {

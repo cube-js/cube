@@ -22,10 +22,6 @@ impl ToSql for MemberSymbol {
                 }
                 RefTarget::Literal { value, .. } => ctx.templates.quote_string(value),
             },
-            Self::SharedDimension(s) => Err(CubeError::internal(format!(
-                "Shared dimension {} is rendered before a remap replaces it",
-                s.compiled_path().full_name()
-            ))),
         }
     }
 }
