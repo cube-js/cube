@@ -114,6 +114,17 @@ describe('View shared dimensions', () => {
     expect(dimensions.year).toMatchObject({ type: 'string', shared: true });
   });
 
+  it('gives a shared dimension no SQL, so it aliases no member', async () => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(cubes + view(cancelCalendar));
+    await compiler.compile();
+
+    const { dimensions } = cubeEvaluator.cubeFromPath('biz');
+    expect(dimensions.year.sql).toBeUndefined();
+    expect(dimensions.year.aliasMember).toBeUndefined();
+    expect(dimensions.year.ownedByCube).toBe(false);
+    expect(dimensions.dt_year_month.aliasMember).toBe('calendar.dt_year_month');
+  });
+
   it('keeps only the granularities every remap has', async () => {
     const { compiler, cubeEvaluator } = prepareYamlCompiler(cubes + view(`
           date: subscriptions.cancel_date

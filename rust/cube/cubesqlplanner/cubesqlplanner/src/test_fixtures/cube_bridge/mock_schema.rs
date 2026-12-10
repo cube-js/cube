@@ -620,7 +620,7 @@ impl MockViewBuilder {
                     (path, dimension, granularities)
                 })
                 .collect::<Vec<_>>();
-            let (path, dimension, granularities) = targets
+            let (_, dimension, granularities) = targets
                 .first()
                 .unwrap_or_else(|| panic!("Shared dimension '{}' is remapped by no include", name));
             let common = granularities
@@ -636,8 +636,6 @@ impl MockViewBuilder {
                 Rc::new(
                     MockDimensionDefinition::builder()
                         .dimension_type(dimension.static_data().dimension_type.clone())
-                        .sql(format!("{{{}}}", path))
-                        .included(Some(true))
                         .shared(Some(true))
                         .build(),
                 ),

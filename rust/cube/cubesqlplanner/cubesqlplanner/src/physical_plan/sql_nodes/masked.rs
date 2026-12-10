@@ -81,7 +81,8 @@ impl MaskedSqlNode {
                 MemberSymbol::Dimension(_)
                 | MemberSymbol::TimeDimension(_)
                 | MemberSymbol::MemberExpression(_)
-                | MemberSymbol::Ref(_) => false,
+                | MemberSymbol::Ref(_)
+                | MemberSymbol::SharedDimension(_) => false,
             };
 
         let masked_sql = if let Some(mask_call) = node.mask_sql() {

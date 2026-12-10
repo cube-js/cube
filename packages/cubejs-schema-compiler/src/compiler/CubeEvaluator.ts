@@ -1214,7 +1214,8 @@ export class CubeEvaluator extends CubeSymbols {
       let aliasMember;
 
       const member = members[memberName];
-      if (member.type === 'switch' || member.multiStage) {
+      // A shared dimension has no SQL: each include remaps it to a member of its own.
+      if (member.type === 'switch' || member.multiStage || member.shared) {
         ownedByCube = false;
       }
       if (this.usesQueryContextOutsideCase(member)) {

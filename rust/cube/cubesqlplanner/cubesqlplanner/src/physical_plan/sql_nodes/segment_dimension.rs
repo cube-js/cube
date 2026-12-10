@@ -48,7 +48,8 @@ impl SqlNode for SegmentDimensionSqlNode {
             | MemberSymbol::TimeDimension(_)
             | MemberSymbol::Measure(_)
             | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_) => Ok(input),
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => Ok(input),
         }
     }
 

@@ -7,7 +7,7 @@ use super::dimension_kinds::{
 };
 use super::measure_symbol::compile_dimension_remap;
 use super::SymbolPath;
-use super::{DimensionType, MemberSymbol, RefSymbol, SymbolFactory};
+use super::{DimensionType, MemberSymbol, RefSymbol, SharedDimensionSymbol, SymbolFactory};
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::evaluator::CubeEvaluator;
@@ -403,7 +403,25 @@ impl SymbolFactory for DimensionSymbolFactory {
 
         // A member a view re-exports from its `includes` is a `Ref`; one the
         // view declares itself keeps its own definition.
-        let included = definition.static_data().included.unwrap_or(false);
+        let static_data = definition.static_data();
+        if static_data.shared.unwrap_or(false) {
+            let cube_symbol = compiler.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
+            let compiled_path = CompiledMemberPath::new_with_canonical_alias(
+                cube_symbol,
+                path.member_id()?,
+                path.symbol_name().clone(),
+                alias,
+                canonical_alias,
+                path.path().clone(),
+            );
+            let symbol = MemberSymbol::new_shared_dimension(SharedDimensionSymbol::new(
+                compiled_path,
+                dimension_type,
+            ));
+            return with_granularity(symbol, &path, cube_evaluator, compiler);
+        }
+
+        let included = static_data.included.unwrap_or(false);
         if let Some(sql) = sql.as_ref().filter(|_| included) {
             let cube_symbol = compiler.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
             let compiled_path = CompiledMemberPath::new_with_canonical_alias(
@@ -414,17 +432,13 @@ impl SymbolFactory for DimensionSymbolFactory {
                 canonical_alias,
                 path.path().clone(),
             );
-            let static_data = definition.static_data();
             let dimension_remap = compile_dimension_remap(
                 compiler,
                 path.cube_id(),
                 static_data.dimension_remap.as_ref(),
             )?;
-            let mut reference = RefSymbol::try_new(compiled_path, sql, mask_sql)?
+            let reference = RefSymbol::try_new(compiled_path, sql, mask_sql)?
                 .with_dimension_remap(dimension_remap);
-            if static_data.shared.unwrap_or(false) {
-                reference = reference.with_shared();
-            }
             let symbol = MemberSymbol::new_ref(reference);
             return with_granularity(symbol, &path, cube_evaluator, compiler);
         }

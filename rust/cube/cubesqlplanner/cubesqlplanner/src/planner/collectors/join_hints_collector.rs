@@ -67,7 +67,9 @@ impl TraversalVisitor for JoinHintsCollector {
                     self.hints.push(join_hint(node.path(), &e.cube_id()));
                 }
             }
-            MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {}
+            MemberSymbol::MemberExpression(_)
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => {}
         };
         Ok(Some(()))
     }

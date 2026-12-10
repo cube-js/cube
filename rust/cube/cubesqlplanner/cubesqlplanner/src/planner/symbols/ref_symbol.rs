@@ -53,7 +53,6 @@ pub struct RefSymbol {
     pub(super) target: RefTarget,
     pub(super) mask_sql: Option<Rc<SqlCall>>,
     pub(super) dimension_remap: Vec<DimensionRemapping>,
-    pub(super) shared: bool,
 }
 
 /// A shared view dimension and the dimension it stands for in the include of
@@ -73,7 +72,6 @@ symbol_deps! {
         // Not dependencies: a member joins a remap's target only when the
         // query uses the shared dimension it remaps.
         dimension_remap: skip,
-        shared: skip,
     }
 }
 
@@ -96,7 +94,6 @@ impl RefSymbol {
             target: RefTarget::Member(target),
             mask_sql,
             dimension_remap: vec![],
-            shared: false,
         }))
     }
 
@@ -107,20 +104,13 @@ impl RefSymbol {
         })
     }
 
-    pub fn with_shared(&self) -> Rc<Self> {
+    /// A reference to `target` under `compiled_path`.
+    pub fn new_member(compiled_path: CompiledMemberPath, target: Rc<MemberSymbol>) -> Rc<Self> {
         Rc::new(Self {
-            shared: true,
-            ..self.clone()
-        })
-    }
-
-    /// The same member, under its own name and mask, standing for `target`: a
-    /// shared dimension stands for a dimension of its own from then on.
-    pub fn with_target(&self, target: Rc<MemberSymbol>) -> Rc<Self> {
-        Rc::new(Self {
+            compiled_path,
             target: RefTarget::Member(target),
-            shared: false,
-            ..self.clone()
+            mask_sql: None,
+            dimension_remap: vec![],
         })
     }
 
@@ -135,7 +125,6 @@ impl RefSymbol {
             },
             mask_sql: None,
             dimension_remap: vec![],
-            shared: false,
         })
     }
 
@@ -149,7 +138,6 @@ impl RefSymbol {
             },
             mask_sql: None,
             dimension_remap: vec![],
-            shared: false,
         })
     }
 
@@ -196,12 +184,6 @@ impl RefSymbol {
 
     pub fn dimension_remap(&self) -> &[DimensionRemapping] {
         &self.dimension_remap
-    }
-
-    /// A view dimension without SQL of its own, standing for what the include
-    /// of the query's member remaps it to.
-    pub fn is_shared(&self) -> bool {
-        self.shared
     }
 
     pub fn get_dependencies(&self) -> Vec<Rc<MemberSymbol>> {

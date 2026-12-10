@@ -1,4 +1,4 @@
-use super::super::MemberSymbol;
+use super::super::{MemberSymbol, SharedDimensionSymbol};
 use std::rc::Rc;
 
 /// Returns a copy of the symbol with the path reduced to just the
@@ -30,6 +30,12 @@ pub fn strip_join_prefix(symbol: &Rc<MemberSymbol>) -> Rc<MemberSymbol> {
             let mut new = (**r).clone();
             new.compiled_path = new.compiled_path.strip_join_prefix();
             Rc::new(MemberSymbol::Ref(Rc::new(new)))
+        }
+        MemberSymbol::SharedDimension(s) => {
+            MemberSymbol::new_shared_dimension(SharedDimensionSymbol::new(
+                s.compiled_path().strip_join_prefix(),
+                s.dimension_type().clone(),
+            ))
         }
     }
 }

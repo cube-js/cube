@@ -110,7 +110,8 @@ impl SqlNode for AutoPrefixSqlNode {
             }
             MemberSymbol::TimeDimension(_)
             | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_) => input,
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => input,
         };
         Ok(res)
     }

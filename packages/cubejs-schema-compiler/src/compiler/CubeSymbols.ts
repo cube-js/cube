@@ -1401,9 +1401,6 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     dimensions[name] = {
       ...declared,
       type: types[0],
-      // eslint-disable-next-line no-new-func
-      sql: new Function(first.path.split('.')[0], `return \`\${${first.path}}\`;`),
-      included: true,
       shared: true,
       ...(granularities.length ? { granularities: Object.fromEntries(granularities) } : {}),
     };

@@ -55,7 +55,9 @@ impl TraversalVisitor for CubeNamesCollector {
                     }
                 }
             }
-            MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {}
+            MemberSymbol::MemberExpression(_)
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => {}
         };
         Ok(Some(()))
     }

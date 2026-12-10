@@ -97,6 +97,12 @@ impl SqlNode for RootSqlNode {
                 node_processor.clone(),
                 templates,
             )?,
+            MemberSymbol::SharedDimension(_) => {
+                return Err(CubeError::internal(format!(
+                    "Shared dimension {} is rendered before a remap replaces it",
+                    node.full_name()
+                )))
+            }
             MemberSymbol::MemberExpression(_) => self.default_processor.to_sql(
                 visitor,
                 node,

@@ -137,7 +137,8 @@ impl Specializer {
             },
             MemberSymbol::TimeDimension(_)
             | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_) => {}
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => {}
         }
         Ok(symbol.clone())
     }
@@ -162,7 +163,8 @@ fn is_computed_elsewhere(symbol: &MemberSymbol, plans_multi_stage: bool) -> bool
         MemberSymbol::Measure(m) => plans_multi_stage && m.is_multi_stage(),
         MemberSymbol::TimeDimension(_)
         | MemberSymbol::Ref(_)
-        | MemberSymbol::MemberExpression(_) => false,
+        | MemberSymbol::MemberExpression(_)
+        | MemberSymbol::SharedDimension(_) => false,
     }
 }
 

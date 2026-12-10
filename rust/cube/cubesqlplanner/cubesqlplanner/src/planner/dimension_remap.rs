@@ -54,14 +54,7 @@ impl AppliedRemaps {
             let Some(symbol) = used.iter().find(|symbol| symbol.id() == dimension) else {
                 continue;
             };
-            let reference = symbol.as_ref_symbol()?;
-            if reference.mask_sql().is_some() {
-                return Err(CubeError::user(format!(
-                    "Masked dimension {} can't be remapped yet",
-                    symbol.full_name()
-                )));
-            }
-            let replacement = MemberSymbol::new_ref(reference.with_target(target.clone()));
+            let replacement = symbol.as_shared_dimension()?.remapped(target.clone());
             replacements.insert(dimension.clone(), replacement);
         }
         query.map_dimension_symbols(&|symbol| transforms::substitute_by_name(symbol, &replacements))
@@ -321,9 +314,7 @@ pub fn has_remaps(symbol: &Rc<MemberSymbol>) -> bool {
 }
 
 fn is_shared(symbol: &Rc<MemberSymbol>) -> bool {
-    symbol
-        .as_ref_symbol()
-        .is_ok_and(|reference| reference.is_shared())
+    matches!(symbol.as_ref(), MemberSymbol::SharedDimension(_))
 }
 
 // Without measures, a shared dimension stands for what the includes of the

@@ -108,7 +108,8 @@ impl SqlNode for TimeShiftSqlNode {
             MemberSymbol::TimeDimension(_)
             | MemberSymbol::Measure(_)
             | MemberSymbol::MemberExpression(_)
-            | MemberSymbol::Ref(_) => self.input.to_sql(
+            | MemberSymbol::Ref(_)
+            | MemberSymbol::SharedDimension(_) => self.input.to_sql(
                 visitor,
                 node,
                 query_tools.clone(),
