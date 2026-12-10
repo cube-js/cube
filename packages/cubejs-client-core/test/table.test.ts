@@ -1,5 +1,5 @@
 import ResultSet from '../src/ResultSet.js';
-import { PivotConfig } from '../src/types.js';
+import { Annotation, PivotConfig, TableColumn } from '../src/types.js';
 
 describe('resultSet tablePivot and tableColumns', () => {
   describe('it works with one measure', () => {
@@ -787,5 +787,67 @@ describe('resultSet tablePivot and tableColumns', () => {
         }
       ]
     );
+  });
+
+  describe('it keeps annotation type and format on columns', () => {
+    const resultSet = new ResultSet({
+      query: {
+        measures: ['Orders.amount'],
+        dimensions: ['Orders.website'],
+      },
+      data: [
+        {
+          'Orders.website': 'https://example.com',
+          'Orders.amount': 10,
+        },
+      ],
+      annotation: {
+        measures: {
+          'Orders.amount': {
+            title: 'Orders Amount',
+            shortTitle: 'Amount',
+            type: 'number',
+            format: 'currency',
+            currency: 'EUR',
+          },
+        },
+        dimensions: {
+          'Orders.website': {
+            title: 'Orders Website',
+            shortTitle: 'Website',
+            type: 'string',
+            format: { type: 'link', label: 'Open' },
+          },
+        },
+        segments: {},
+        timeDimensions: {},
+      },
+    } as any);
+
+    test('tableColumns', () => {
+      const columns = resultSet.tableColumns({
+        x: ['Orders.website'],
+        y: ['measures'],
+      });
+
+      expect(columns).toMatchObject([
+        {
+          key: 'Orders.website',
+          type: 'string',
+          format: { type: 'link', label: 'Open' },
+        },
+        {
+          key: 'Orders.amount',
+          type: 'number',
+          format: 'currency',
+          currency: 'EUR',
+        },
+      ]);
+    });
+
+    test('TableColumn type and format match Annotation', () => {
+      expectTypeOf<TableColumn['type']>().toEqualTypeOf<Annotation['type']>();
+      expectTypeOf<TableColumn['format']>().toEqualTypeOf<Annotation['format']>();
+    });
   });
 });
