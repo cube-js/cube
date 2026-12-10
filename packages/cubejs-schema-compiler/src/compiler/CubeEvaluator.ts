@@ -1222,6 +1222,7 @@ export class CubeEvaluator extends CubeSymbols {
       member.case?.else?.sql,
       member.case?.else?.label?.sql,
       ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
     ].filter(sql => typeof sql === 'function');
     const sharedIn = (member: any) => sqlsOf(member)
       .flatMap(sql => this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed)

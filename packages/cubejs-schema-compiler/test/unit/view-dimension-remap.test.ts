@@ -419,6 +419,13 @@ views:
       - name: eras
         sql: "{CUBE.era}"
         type: count_distinct`, 'biz.era'],
+    ['in its order', `
+      - name: carts_rank
+        multi_stage: true
+        type: rank
+        order_by:
+          - sql: "{CUBE.year}"
+            dir: asc`, 'biz.year'],
     ['in its grain', `
       - name: carts_by_year
         multi_stage: true
