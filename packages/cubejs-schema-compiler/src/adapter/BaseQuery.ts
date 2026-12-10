@@ -3657,6 +3657,10 @@ export class BaseQuery {
         }
       }
 
+      if (type === 'dimension' && !this.useNativeSqlPlanner && symbol.shared) {
+        throw new UserError(`Dimension '${cubeName}.${name}' is shared, which requires the Tesseract SQL planner`);
+      }
+
       if (type === 'measure') {
         if (!this.useNativeSqlPlanner && symbol.case?.when?.some((item: { context?: unknown }) => item.context)) {
           throw new UserError(`Measure '${cubeName}.${name}' uses QUERY_CONTEXT conditions, which require the Tesseract SQL planner`);

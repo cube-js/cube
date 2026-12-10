@@ -1,7 +1,7 @@
 use super::common::CompiledMemberPath;
 use super::deps::{self, symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
 use super::MemberSymbol;
-use crate::planner::SqlCall;
+use crate::planner::{MemberId, SqlCall};
 use crate::utils::debug::DebugSql;
 use cubenativeutils::CubeError;
 use std::ops::ControlFlow;
@@ -52,6 +52,17 @@ pub struct RefSymbol {
     pub(super) compiled_path: CompiledMemberPath,
     pub(super) target: RefTarget,
     pub(super) mask_sql: Option<Rc<SqlCall>>,
+    pub(super) dimension_remap: Vec<DimensionRemapping>,
+    pub(super) shared: bool,
+}
+
+/// A shared view dimension and the dimension it stands for in the include of
+/// the member that declares the remap.
+#[derive(Clone)]
+pub struct DimensionRemapping {
+    /// The shared dimension's own id, not the id of the member it references.
+    pub dimension: MemberId,
+    pub target: Rc<MemberSymbol>,
 }
 
 symbol_deps! {
@@ -59,6 +70,10 @@ symbol_deps! {
         target: dep,
         mask_sql: dep,
         compiled_path: skip,
+        // Not dependencies: a member joins a remap's target only when the
+        // query uses the shared dimension it remaps.
+        dimension_remap: skip,
+        shared: skip,
     }
 }
 
@@ -80,7 +95,33 @@ impl RefSymbol {
             compiled_path,
             target: RefTarget::Member(target),
             mask_sql,
+            dimension_remap: vec![],
+            shared: false,
         }))
+    }
+
+    pub fn with_dimension_remap(&self, dimension_remap: Vec<DimensionRemapping>) -> Rc<Self> {
+        Rc::new(Self {
+            dimension_remap,
+            ..self.clone()
+        })
+    }
+
+    pub fn with_shared(&self) -> Rc<Self> {
+        Rc::new(Self {
+            shared: true,
+            ..self.clone()
+        })
+    }
+
+    /// The same member, under its own name and mask, standing for `target`: a
+    /// shared dimension stands for a dimension of its own from then on.
+    pub fn with_target(&self, target: Rc<MemberSymbol>) -> Rc<Self> {
+        Rc::new(Self {
+            target: RefTarget::Member(target),
+            shared: false,
+            ..self.clone()
+        })
     }
 
     /// A reference reading `origin` from `name` of `source`.
@@ -93,6 +134,8 @@ impl RefSymbol {
                 origin: origin.clone(),
             },
             mask_sql: None,
+            dimension_remap: vec![],
+            shared: false,
         })
     }
 
@@ -105,6 +148,8 @@ impl RefSymbol {
                 origin: origin.clone(),
             },
             mask_sql: None,
+            dimension_remap: vec![],
+            shared: false,
         })
     }
 
@@ -147,6 +192,16 @@ impl RefSymbol {
 
     pub fn mask_sql(&self) -> &Option<Rc<SqlCall>> {
         &self.mask_sql
+    }
+
+    pub fn dimension_remap(&self) -> &[DimensionRemapping] {
+        &self.dimension_remap
+    }
+
+    /// A view dimension without SQL of its own, standing for what the include
+    /// of the query's member remaps it to.
+    pub fn is_shared(&self) -> bool {
+        self.shared
     }
 
     pub fn get_dependencies(&self) -> Vec<Rc<MemberSymbol>> {

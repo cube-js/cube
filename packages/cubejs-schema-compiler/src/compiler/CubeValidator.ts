@@ -1059,7 +1059,21 @@ const SwitchDimension = Joi.object({
     .description("Predefined set of allowed values for switch dimensions. Required when type is 'switch'.")
 });
 
-const DimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives().conditional(Joi.ref('.type'), {
+// Declared by a view without SQL: each of its includes remaps it to a dimension of its own.
+const SharedDimension = Joi.object({
+  shared: Joi.boolean().strict().valid(true).required()
+    .description("Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions"),
+  type: Joi.any().valid('string', 'number', 'boolean', 'time', 'geo').description('Type the remapped dimensions must have; inferred from them when omitted'),
+  aliases: BaseDimensionWithoutSubQuery.aliases,
+  shown: BaseDimensionWithoutSubQuery.shown,
+  public: BaseDimensionWithoutSubQuery.public,
+  title: BaseDimensionWithoutSubQuery.title,
+  description: BaseDimensionWithoutSubQuery.description,
+  meta: BaseDimensionWithoutSubQuery.meta,
+  format: formatSchema.description('How the dimension is displayed'),
+});
+
+const DimensionSchema = Joi.alternatives().conditional(Joi.ref('.type'), {
   is: 'switch',
   then: SwitchDimension,
   // Alternatives are tried in order and each miss builds a full error report, so the plain `sql`
@@ -1094,6 +1108,14 @@ const DimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives(
       timeShift: Joi.array().items(CalendarTimeShiftItem).description('Time shift configurations for calendar cube time dimensions (e.g., month_ago, year_ago)'),
     })
   )
+});
+
+const DimensionsSchema = Joi.object().pattern(identifierRegex, DimensionSchema);
+
+const ViewDimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives().conditional(Joi.ref('.shared'), {
+  is: true,
+  then: SharedDimension,
+  otherwise: DimensionSchema,
 }));
 
 const SegmentsSchema = Joi.object().pattern(identifierRegex, Joi.object().keys({
@@ -1384,10 +1406,13 @@ const viewSchema = inherit(baseSchema, {
         ]))
       ]).required().description("Specify which members to include from the cube. Use '*' for all members, or an array of member names/objects with aliases"),
       excludes: Joi.array().items(Joi.string().required()).description('Members to exclude from the cube'),
+      dimensionRemap: Joi.object().pattern(identifier, Joi.string().required()).meta({ yamlMap: true })
+        .description('Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path'),
     }).oxor('split', 'prefix').messages({
       'object.oxor': 'Using split together with prefix is not supported'
     })
   ).description('List of cubes to include in the view'),
+  dimensions: ViewDimensionsSchema.description('Dimension definitions'),
   folders: Joi.array().items(folderSchema).description('Folders for organizing view members into logical groups'),
   defaultFilters: Joi.array().items(ViewDefaultFilterSchema).description('Default filters applied to every query against the view'),
 });

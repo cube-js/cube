@@ -98,6 +98,10 @@ export type DimensionDefinition = {
   primaryKey?: true;
   ownedByCube: boolean;
   included?: boolean;
+  /** A view dimension that stands for a dimension each include remaps it to */
+  shared?: boolean;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
   fieldType?: string;
   multiStage?: boolean;
   shiftInterval?: string;
@@ -177,6 +181,8 @@ export type MeasureDefinition = {
   patchedFrom?: { cubeName: string; name: string };
   aliasMember?: string;
   case?: MemberCaseDefinition;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
 };
 
 export type CaseLabel = string | SqlDefinition;

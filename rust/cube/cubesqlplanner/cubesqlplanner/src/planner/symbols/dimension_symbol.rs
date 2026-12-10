@@ -5,6 +5,7 @@ use super::deps::{self, symbol_deps};
 use super::dimension_kinds::{
     CaseDimension, DimensionKind, GeoDimension, RegularDimension, SwitchDimension,
 };
+use super::measure_symbol::compile_dimension_remap;
 use super::SymbolPath;
 use super::{DimensionType, MemberSymbol, RefSymbol, SymbolFactory};
 use crate::cube_bridge::case_variant::CaseVariant;
@@ -413,7 +414,18 @@ impl SymbolFactory for DimensionSymbolFactory {
                 canonical_alias,
                 path.path().clone(),
             );
-            let symbol = MemberSymbol::new_ref(RefSymbol::try_new(compiled_path, sql, mask_sql)?);
+            let static_data = definition.static_data();
+            let dimension_remap = compile_dimension_remap(
+                compiler,
+                path.cube_id(),
+                static_data.dimension_remap.as_ref(),
+            )?;
+            let mut reference = RefSymbol::try_new(compiled_path, sql, mask_sql)?
+                .with_dimension_remap(dimension_remap);
+            if static_data.shared.unwrap_or(false) {
+                reference = reference.with_shared();
+            }
+            let symbol = MemberSymbol::new_ref(reference);
             return with_granularity(symbol, &path, cube_evaluator, compiler);
         }
 

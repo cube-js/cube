@@ -12,6 +12,7 @@ use cubenativeutils::wrappers::NativeObjectHandle;
 use cubenativeutils::CubeError;
 use serde::{Deserialize, Serialize};
 use std::any::Any;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Serialize, Deserialize, Debug, nativebridge::NativeBridgeStatic)]
@@ -35,6 +36,11 @@ pub struct DimensionDefinitionStatic {
     pub field_type: Option<String>,
     /// Re-exported by a view from its `includes`, rather than declared by it.
     pub included: Option<bool>,
+    /// A view dimension each include of the view remaps to a dimension of its own.
+    pub shared: Option<bool>,
+    /// Shared dimension name -> full path of the dimension it stands for in this member's include.
+    #[serde(rename = "dimensionRemap")]
+    pub dimension_remap: Option<HashMap<String, String>>,
 }
 
 #[nativebridge::native_bridge(DimensionDefinitionStatic, with_static_meta)]

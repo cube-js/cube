@@ -30,8 +30,10 @@ pub struct YamlDimensionBuildResult {
 
 #[derive(Debug, Deserialize)]
 pub struct YamlDimensionDefinition {
-    #[serde(rename = "type")]
+    #[serde(default, rename = "type")]
     dimension_type: String,
+    #[serde(default)]
+    shared: Option<bool>,
     #[serde(default)]
     multi_stage: Option<bool>,
     #[serde(default, rename = "add_group_by")]
@@ -120,6 +122,7 @@ impl YamlDimensionDefinition {
 
         let definition = MockDimensionDefinition::builder()
             .dimension_type(self.dimension_type)
+            .shared(self.shared)
             .multi_stage(self.multi_stage)
             .add_group_by_references(self.add_group_by_references)
             .sub_query(self.sub_query)
