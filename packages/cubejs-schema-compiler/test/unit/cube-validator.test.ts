@@ -3314,6 +3314,81 @@ ${body}`,
     });
   });
 
+  it('reports the errors thrown for cubes of several files in one run', async () => {
+    const evaluateFile = (name: string): ModelFile => ({
+      fileName: `${name}.yml`,
+      content: `cubes:
+  - name: ${name}
+    sql_table: public.${name}
+    measures:
+      - name: count
+        type: count
+      - name: staged
+        type: sum
+        sql: "{count}"
+        multi_stage: true
+        group_by:
+          - missing_in_${name}
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+    });
+
+    const transformFile = (name: string): ModelFile => ({
+      fileName: `${name}.yml`,
+      content: `cubes:
+  - name: ${name}
+    sql_table: public.${name}
+    measures:
+      - name: amount
+        sql: amount
+        type: sum
+        format:
+          sql: "'usd'"
+      - name: amount___format
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+    });
+
+    // Thrown by CubeEvaluator
+    expect(await compileErrorsByFile([evaluateFile('customers'), evaluateFile('orders'), cubeFile('products')])).toEqual({
+      'customers.yml': ['missing_in_customers is not defined'],
+      'orders.yml': ['missing_in_orders is not defined'],
+    });
+
+    // Thrown by CubeSymbols
+    expect(await compileErrorsByFile([transformFile('customers'), transformFile('orders'), cubeFile('products')])).toEqual({
+      'customers.yml': ['customers cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+      'orders.yml': ['orders cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+    });
+  });
+
+  it('reports the errors thrown for views of several files in one run', async () => {
+    const viewFile = (name: string): ModelFile => ({
+      fileName: `views/${name}.yml`,
+      content: `views:
+  - name: ${name}
+    cubes:
+      - join_path: missing_in_${name}
+        includes: "*"
+`,
+    });
+
+    expect(await compileErrorsByFile([cubeFile('customers'), viewFile('first_view'), viewFile('second_view')])).toEqual({
+      'views/first_view.yml': ['first_view cube: missing_in_first_view is not defined'],
+      'views/second_view.yml': ['second_view cube: missing_in_second_view is not defined'],
+    });
+  });
+
   it('does not report a view for a cube that failed to evaluate', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('orders', `    joins:
@@ -3437,6 +3512,8 @@ ${body}`,
       - name: orders
         includes:
           - join_path: customers.orders
+      - name: all
+        includes: "*"
 `,
       },
     ]);
