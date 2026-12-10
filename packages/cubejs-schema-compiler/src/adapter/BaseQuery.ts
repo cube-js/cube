@@ -530,6 +530,9 @@ export class BaseQuery {
       }
       return dimension;
     }).filter(R.identity).map(this.newTimeDimension.bind(this));
+    // Resolving a time dimension's member above read remaps without the time dimensions
+    this.sharedDimensionsCacheKeys.clear();
+    this.sharedDimensionSqls.clear();
     this.allFilters = (this.timeDimensions as any[]).concat(this.segments).concat(this.filters);
     this.customSubQueryJoins = this.options.subqueryJoins ?? [];
     this.useNativeSqlPlanner = this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner');
