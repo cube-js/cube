@@ -12595,7 +12595,6 @@ Object {
               "number",
               "boolean",
               "time",
-              "geo",
             ],
           },
         },

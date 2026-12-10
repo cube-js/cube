@@ -1063,7 +1063,7 @@ const SwitchDimension = Joi.object({
 const SharedDimension = Joi.object({
   shared: Joi.boolean().strict().valid(true).required()
     .description("Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions"),
-  type: Joi.any().valid('string', 'number', 'boolean', 'time', 'geo').description('Type the remapped dimensions must have; inferred from them when omitted'),
+  type: Joi.any().valid('string', 'number', 'boolean', 'time').description('Type the remapped dimensions must have; inferred from them when omitted'),
   aliases: BaseDimensionWithoutSubQuery.aliases,
   shown: BaseDimensionWithoutSubQuery.shown,
   public: BaseDimensionWithoutSubQuery.public,

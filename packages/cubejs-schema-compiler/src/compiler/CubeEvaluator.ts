@@ -1241,8 +1241,17 @@ export class CubeEvaluator extends CubeSymbols {
       }
     }
 
+    // A multi-stage measure's grain names members, not SQL
+    const sharedInGrain = (measure: any) => [measure.groupBy, measure.reduceBy, measure.addGroupBy]
+      .filter(references => typeof references === 'function')
+      .flatMap(references => this.evaluateReferences(cube.name, references))
+      .map((path: string) => path.split('.'))
+      .filter(([cubeName]) => cubeName === cube.name)
+      .map(([, name]) => name)
+      .find(name => shared.has(name));
+
     for (const [name, measure] of Object.entries<any>(cube.measures || {})) {
-      const dimension = sharedIn(measure);
+      const dimension = sharedIn(measure) || sharedInGrain(measure);
       if (dimension) {
         errorReporter.error(
           `Measure '${cube.name}.${name}' references '${cube.name}.${dimension}', which reads a shared dimension: only members of an include have a remap for it`

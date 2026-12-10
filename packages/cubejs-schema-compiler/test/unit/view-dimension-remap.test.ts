@@ -419,6 +419,12 @@ views:
       - name: eras
         sql: "{CUBE.era}"
         type: count_distinct`, 'biz.era'],
+    ['in its grain', `
+      - name: carts_by_year
+        multi_stage: true
+        sql: "{CUBE.carts_count}"
+        type: number
+        reduce_by: [year]`, 'biz.year'],
     ['through a segment built on it', `
       - name: count_this_year
         sql: "{CUBE.carts_count}"
@@ -461,6 +467,42 @@ views:
         type: string
 `));
     await compiler.compile();
+  });
+
+  it('rejects a shared dimension remapped to a geo dimension', async () => {
+    const { compiler } = prepareYamlCompiler(`
+cubes:
+  - name: stores
+    sql_table: stores
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: location
+        type: geo
+        latitude:
+          sql: lat
+        longitude:
+          sql: lng
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: shops
+    dimensions:
+      - name: place
+        shared: true
+    cubes:
+      - join_path: stores
+        includes: [count]
+        dimension_remap:
+          place: stores.location
+`);
+    await expect(compiler.compile()).rejects.toThrow(
+      /Shared dimension 'shops.place' is remapped to 'stores.location' \(geo\), but only string, number, boolean, time dimensions can be shared/
+    );
   });
 
   it('rejects a shared dimension no include remaps', async () => {

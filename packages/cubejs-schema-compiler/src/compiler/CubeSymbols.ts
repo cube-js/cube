@@ -16,6 +16,8 @@ import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
 import { CompilerInterface } from './PrepareCompiler';
 
+const SHARED_DIMENSION_TYPES = ['string', 'number', 'boolean', 'time'];
+
 export type ToString = { toString(): string };
 
 /**
@@ -1378,6 +1380,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     if (types.length > 1) {
       errorReporter.error(
         `Shared dimension '${fullName}' is remapped to dimensions of different types: ${targets.map(target => `'${target.path}' (${target.dimension.type})`).join(', ')}`
+      );
+      return;
+    }
+
+    const unsupported = targets.filter(target => !SHARED_DIMENSION_TYPES.includes(target.dimension.type || ''));
+    if (unsupported.length) {
+      errorReporter.error(
+        `Shared dimension '${fullName}' is remapped to ${unsupported.map(target => `'${target.path}' (${target.dimension.type})`).join(', ')}, but only ${SHARED_DIMENSION_TYPES.join(', ')} dimensions can be shared`
       );
       return;
     }
