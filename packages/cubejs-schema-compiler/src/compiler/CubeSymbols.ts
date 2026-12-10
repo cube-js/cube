@@ -389,32 +389,37 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       // its members and join paths as missing, in a file that has no error.
       if (cube.isView && cubeFailed) {
         this.failedCubes.add(cube.name);
-        continue;
-      }
-
-      const splitViews: SplitViews = {};
-
-      const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
-
-      try {
-        this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
-
-        if (!cube.isView) {
-          this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
-        }
-      } catch (e: unknown) {
-        cubeErrorReporter.error(e);
+      } else if (!this.compileCube(cube, errorReporter)) {
         this.failedCubes.add(cube.name);
         cubeFailed = cubeFailed || !cube.isView;
       }
-
-      for (const viewName of Object.keys(splitViews)) {
-        // TODO can we define it when cubeList is defined?
-        this.cubeList.push(splitViews[viewName]);
-        this.symbols[viewName] = splitViews[viewName];
-        this.cubeDefinitions[viewName] = splitViews[viewName];
-      }
     }
+  }
+
+  protected compileCube(cube: CubeDefinition, errorReporter: ErrorReporter): boolean {
+    const splitViews: SplitViews = {};
+    const cubeErrorReporter = errorReporter.inContext(`${cube.name} cube`, cube.fileName);
+    let compiled = true;
+
+    try {
+      this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
+
+      if (!cube.isView) {
+        this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
+      }
+    } catch (e: unknown) {
+      cubeErrorReporter.error(e);
+      compiled = false;
+    }
+
+    for (const viewName of Object.keys(splitViews)) {
+      // TODO can we define it when cubeList is defined?
+      this.cubeList.push(splitViews[viewName]);
+      this.symbols[viewName] = splitViews[viewName];
+      this.cubeDefinitions[viewName] = splitViews[viewName];
+    }
+
+    return compiled;
   }
 
   public getCubeDefinition(cubeName: string): CubeDefinitionExtended {
