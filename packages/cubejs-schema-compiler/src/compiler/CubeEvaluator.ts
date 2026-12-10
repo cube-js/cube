@@ -384,7 +384,7 @@ export class CubeEvaluator extends CubeSymbols {
         this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
       } catch (e: unknown) {
         // A thrown message does not name the cube, and a file can define several
-        errorReporter.inContext(`${cube.name} cube`, cube.fileName).error(e);
+        this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
       }
     }
 

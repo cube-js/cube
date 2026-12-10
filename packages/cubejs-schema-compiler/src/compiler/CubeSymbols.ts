@@ -407,7 +407,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         this.evaluateDimensionKeys(this.getCubeDefinition(cube.name), cubeErrorReporter);
       }
     } catch (e: unknown) {
-      cubeErrorReporter.error(e);
+      this.reportThrown(e, cubeErrorReporter);
       compiled = false;
     }
 
@@ -419,6 +419,26 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
 
     return compiled;
+  }
+
+  protected reportThrown(e: unknown, errorReporter: ErrorReporter): void {
+    // Thrown by the compiler's own code rather than for the model: the message alone would not say where
+    const compilerDefect = e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
+
+    errorReporter.error(compilerDefect && e.stack ? { message: e.stack } : e);
+  }
+
+  /**
+   * A view that was not compiled has not created its split views, so their names are known by prefix only.
+   */
+  public isSplitViewOfFailedView(viewName: string): boolean {
+    for (const failedName of this.failedCubes) {
+      if (this.cubeDefinitions[failedName]?.isView && viewName.startsWith(`${failedName}_`)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   public getCubeDefinition(cubeName: string): CubeDefinitionExtended {

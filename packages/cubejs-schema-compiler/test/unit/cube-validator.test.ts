@@ -3472,6 +3472,84 @@ ${body}`,
     });
   });
 
+  it('does not report a view group for the split views of a view that was not compiled', async () => {
+    const groups: ModelFile = {
+      fileName: 'views/groups.yml',
+      content: `view_groups:
+  - name: sales
+    includes:
+      - customers_view_customers
+      - missing_view
+`,
+    };
+
+    const view = (includes: string[]): ModelFile => ({
+      fileName: 'views/customers_view.yml',
+      content: `views:
+  - name: customers_view
+    cubes:
+${includes.map((joinPath) => `      - join_path: ${joinPath}
+        split: true
+        includes: "*"
+`).join('')}`,
+    });
+
+    const missingView = 'View group "sales" includes "missing_view" which is not a defined view.';
+
+    // The include that throws comes before the one that would create the split view
+    expect(await compileErrorsByFile([cubeFile('customers'), view(['missing_cube', 'customers']), groups])).toEqual({
+      'views/customers_view.yml': ['customers_view cube: missing_cube is not defined'],
+      'views/groups.yml': [missingView],
+    });
+
+    // The view is skipped, because a cube failed
+    const brokenCube: ModelFile = {
+      fileName: 'orders.yml',
+      content: `cubes:
+  - name: orders
+    sql_table: public.orders
+    measures:
+      - name: amount
+        sql: amount
+        type: sum
+        format:
+          sql: "'usd'"
+      - name: amount___format
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+    };
+
+    expect(await compileErrorsByFile([cubeFile('customers'), brokenCube, view(['customers']), groups])).toEqual({
+      'orders.yml': ['orders cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+      'views/groups.yml': [missingView],
+    });
+  });
+
+  it('reports an error of the compiler itself with its stack', () => {
+    class BrokenCubeSymbols extends CubeSymbols {
+      protected transform(): never {
+        throw new TypeError('Cannot read properties of undefined');
+      }
+    }
+
+    const reporter = new ErrorReporter();
+
+    new BrokenCubeSymbols().compile([{ name: 'orders', fileName: 'orders.yml' }], reporter);
+
+    expect(reporter.getErrors()).toEqual([{
+      message: expect.stringMatching(/^orders cube: TypeError: Cannot read properties of undefined\n\s+at /),
+      fileName: 'orders.yml',
+      lineNumber: undefined,
+      position: undefined,
+    }]);
+  });
+
   it('does not report a view for a cube that failed to evaluate', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('orders', `    joins:
