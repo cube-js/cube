@@ -333,6 +333,16 @@ export const CONTEXT_SYMBOLS = {
 
 export const CURRENT_CUBE_CONSTANTS = ['CUBE', 'TABLE'];
 
+/**
+ * Thrown for a reference to a cube that was not compiled. That cube's own error is reported
+ * already, so whatever catches this must not report a second one.
+ */
+export class FailedCubeReferenceError extends Error {
+  public constructor(cubeName: string) {
+    super(`${cubeName} was not compiled`);
+  }
+}
+
 export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface {
   public symbols: Record<string | symbol, CubeSymbolsDefinition>;
 
@@ -422,6 +432,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   protected reportThrown(e: unknown, errorReporter: ErrorReporter): void {
+    if (e instanceof FailedCubeReferenceError) {
+      return;
+    }
+
     // Thrown by the compiler's own code rather than for the model: the message alone would not say where
     if (e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError) {
       errorReporter.error({
@@ -1820,7 +1834,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         return this.timeDimDependenciesProxy(parentIndex);
       }
     }
-    return cube || this.symbols[cubeName]?.[name];
+    const resolved = cube || this.symbols[cubeName]?.[name];
+
+    if (!resolved && this.failedCubes.has(name)) {
+      throw new FailedCubeReferenceError(name);
+    }
+
+    return resolved;
   }
 
   /**

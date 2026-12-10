@@ -3563,6 +3563,34 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
     );
   });
 
+  it('names the member whose sql throws', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('customers'),
+      {
+        fileName: 'orders.yml',
+        content: `cubes:
+  - name: orders
+    sql_table: public.orders
+    measures:
+      - name: count
+        type: count
+      - name: ratio
+        type: number
+        sql: "{count} / {missing_cube.count}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'orders.yml': ['orders cube: Member \'orders.ratio\': missing_cube is not defined'],
+    });
+  });
+
   it('does not report a member that references a cube that failed to transform', async () => {
     const errors = await compileErrorsByFile([
       {

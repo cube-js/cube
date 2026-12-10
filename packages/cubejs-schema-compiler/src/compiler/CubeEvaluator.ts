@@ -6,6 +6,7 @@ import {
   CubeDefinitionExtended,
   CubeRefreshKey,
   CubeSymbols,
+  FailedCubeReferenceError,
   Folder,
   FolderInclude,
   FolderMember,
@@ -379,18 +380,12 @@ export class CubeEvaluator extends CubeSymbols {
       }
     });
 
-    // A cube that failed to transform has no symbols, so member SQL of another cube that
-    // references it throws, in a file that has no error.
-    const cubeFailedToTransform = [...this.failedCubes].some(name => !this.cubeDefinitions[name]?.isView);
-
     for (const cube of validCubes) {
       try {
         this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
       } catch (e: unknown) {
-        if (!cubeFailedToTransform) {
-          // A thrown message does not name the cube, and a file can define several
-          this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
-        }
+        // A thrown message does not name the cube, and a file can define several
+        this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
       }
     }
 
@@ -1190,6 +1185,19 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  protected memberSqlReferences(cubeName: string, memberName: string, sql: any) {
+    try {
+      return this.collectUsedCubeReferences(cubeName, sql);
+    } catch (e: any) {
+      // What the SQL throws names the reference that failed, but not the member it is in
+      if (!(e instanceof FailedCubeReferenceError) && typeof e?.message === 'string') {
+        e.message = `Member '${cubeName}.${memberName}': ${e.message}`;
+      }
+
+      throw e;
+    }
+  }
+
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {
     members = members || {};
 
@@ -1208,7 +1216,7 @@ export class CubeEvaluator extends CubeSymbols {
       }
       if (member.sql && !member.subQuery) {
         const funcArgs = this.funcArguments(member.sql);
-        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.collectUsedCubeReferences(cube.name, member.sql);
+        const { cubeReferencesUsed, evaluatedSql, pathReferencesUsed, joinAliasUsed } = this.memberSqlReferences(cube.name, memberName, member.sql);
         // We won't check for FILTER_PARAMS here as it shouldn't affect ownership, and it should obey the same reference rules.
         // To affect ownership FILTER_PARAMS can be declared as `${FILTER_PARAMS.Foo.bar.filter(`${Foo.bar}`)}`.
         // It isn't owned if there are non {CUBE} references
