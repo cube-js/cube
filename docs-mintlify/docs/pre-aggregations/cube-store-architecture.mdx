@@ -1109,7 +1109,7 @@ synchronization point.
 ```mermaid actions={false}
 flowchart TB
   accTitle: Instances racing to claim a queue item
-  accDescr: Two API instances and a refresh worker reconcile the same queue and send QUEUE RETRIEVE for the same pending item. Cube Store serializes the claims. The first one flips the item to Active and gets the payload. The others get a not enough concurrency or already taken response and move on.
+  accDescr: Two API instances and a refresh worker reconcile the same queue and send QUEUE RETRIEVE for the same pending item. Cube Store serializes the claims. The first claim flips the item to Active and gets the payload if the concurrency budget allows. The others get a not enough concurrency or already taken response and move on.
   A(["<b>API instance</b><br/>reconciles"]):::start
   B(["<b>API instance</b><br/>reconciles"]):::start
   W(["<b>Refresh worker</b><br/>reconciles"]):::start
@@ -1119,8 +1119,8 @@ flowchart TB
   A -.-> Q
   B -.-> Q
   W -.-> Q
-  Q -.->|first claim| Y
-  Q -.->|every later claim| N
+  Q -.->|first claim, if the budget allows| Y
+  Q -.->|other claims| N
 ```
 
 When a queue is already saturated (active count at the concurrency limit),
@@ -1167,14 +1167,14 @@ garbage-collected after a configurable expiry.
 ```mermaid actions={false}
 flowchart TB
   accTitle: Execution, heartbeats and result delivery
-  accDescr: The instance that claimed an item runs the query and heartbeats the item every 30 seconds while it runs. When the query finishes, the acknowledgment stores the result, finishes the item and wakes every QUEUE RESULT_BLOCKING waiter. A client request waits on the key. If the result does not arrive within 10 seconds, the API responds with Continue wait, and the client re-requests and waits on the same key again.
+  accDescr: The instance that claimed an item runs the query and heartbeats the item every 30 seconds by default while it runs. When the query finishes, the acknowledgment stores the result, finishes the item and wakes every QUEUE RESULT_BLOCKING waiter. A client request waits on the key. If the result does not arrive within the continue-wait window, 10 seconds by default, the API responds with Continue wait, and the client re-requests and waits on the same key again.
   C(["<b>An instance claims the item</b>"]):::start
   E["<b>The query runs</b>"]:::tile
-  H["<b>Heartbeat</b><br/>every 30 s"]:::tile
+  H["<b>Heartbeat</b><br/>every 30 s by default"]:::tile
   K["<b>Acknowledge</b><br/>Store the result, finish the item"]:::tile
   REQ(["<b>Client request</b>"]):::start
   W["<b>Wait on the key</b><br/><code>QUEUE RESULT_BLOCKING</code>"]:::tile
-  Q{{"Did the result arrive<br/>within 10 s?"}}:::ask
+  Q{{"Did the result arrive within<br/>the continue-wait window<br/>(10 s by default)?"}}:::ask
   R["<b>The result is returned</b>"]:::out
   CW["<b>Continue wait</b><br/>The client re-requests"]:::tile
   C -.-> E
