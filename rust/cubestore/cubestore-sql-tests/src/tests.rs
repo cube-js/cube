@@ -399,6 +399,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("sys_cachestore_healthcheck", sys_cachestore_healthcheck),
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
+        t(
+            "union_all_merge_window_partially_sorted",
+            union_all_merge_window_partially_sorted,
+        ),
     ];
 
     let test_list = if prefix == "migration" {
@@ -811,6 +815,53 @@ async fn group_by_nulls(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     assert_eq!(
         to_rows(&result),
         rows(&[(Some(1), 1), (Some(2), 2), (None, 6)])
+    );
+    Ok(())
+}
+
+/// Tesseract merges a multi-stage `rank` measure with a regular measure through
+/// `UNION ALL` + `GROUP BY` + `max()`. When the index sort key covers only a prefix of the
+/// group-by columns, planning failed in `SanityCheckPlan` with "does not satisfy
+/// distribution requirements". See https://github.com/cube-js/cube/issues/13447
+async fn union_all_merge_window_partially_sorted(
+    service: Box<dyn SqlClient>,
+) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    // `x` sits between `b` and `c` in the default index, so the group-by on (a, b, c)
+    // is only partially sorted.
+    service
+        .exec_query("CREATE TABLE s.t (a text, b text, x text, c text, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.t (a, b, x, c, n) VALUES \
+             ('p', 'P', 'z', 'p1', 5), ('q', 'Q', 'z', 'q1', 3), ('r', 'R', 'z', 'r1', 9)",
+        )
+        .await?;
+
+    let result = service
+        .exec_query(
+            "WITH ranked AS ( \
+               SELECT a, b, c, rank() OVER (ORDER BY cnt DESC) rk \
+               FROM (SELECT a, b, c, sum(n) cnt FROM s.t GROUP BY 1, 2, 3) agg \
+             ), \
+             plain AS (SELECT a, b, c, sum(n) cnt FROM s.t GROUP BY 1, 2, 3) \
+             SELECT a, b, c, max(rk) rk, max(cnt) cnt \
+             FROM ( \
+               SELECT a, b, c, rk, NULL cnt FROM ranked \
+               UNION ALL \
+               SELECT a, b, c, NULL rk, cnt FROM plain \
+             ) u \
+             GROUP BY 1, 2, 3 ORDER BY 5 DESC",
+        )
+        .await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[
+            ("r", "R", "r1", 1, 9),
+            ("p", "P", "p1", 2, 5),
+            ("q", "Q", "q1", 3, 3),
+        ])
     );
     Ok(())
 }
