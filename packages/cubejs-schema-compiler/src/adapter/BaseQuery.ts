@@ -313,6 +313,8 @@ export class BaseQuery {
 
   protected expandingViewMeasures = false;
 
+  protected sharedDimensionsCacheKeys = new Map<string, string[]>();
+
   public collectedJoinHints: (string | string[])[] | null = null;
 
   public ungrouped!: any;
@@ -3005,6 +3007,22 @@ export class BaseQuery {
       .filter(Boolean));
   }
 
+  // A view member's walk can pass through the view's shared dimensions, whose SQL depends
+  // on the query's remaps: they key what the walk collects.
+  protected sharedDimensionsCacheKey(cubeName: string): string[] {
+    if (!this.cubeEvaluator.hasSharedDimensions()) {
+      return [];
+    }
+    if (!this.sharedDimensionsCacheKeys.has(cubeName)) {
+      const cube = this.cubeEvaluator.cubeFromPath(cubeName);
+      const shared = Object.keys(cube.dimensions || {}).filter(name => cube.dimensions[name].shared);
+      this.sharedDimensionsCacheKeys.set(cubeName, shared.length ?
+        [JSON.stringify(shared.map(name => [name, this.sharedDimensionTargets(cubeName, name)]))] :
+        []);
+    }
+    return this.sharedDimensionsCacheKeys.get(cubeName)!;
+  }
+
   // A measure with a remap is itself; one without stands for the remapped view measures it is built on.
   protected remappedViewMeasures(viewName: string, name: string): string[] {
     const { measures } = this.cubeEvaluator.cubeFromPath(viewName);
@@ -3016,7 +3034,8 @@ export class BaseQuery {
       const memberNames: string[] = this.collectFrom(
         [this.newMeasure(`${viewName}.${name}`)],
         this.collectMemberNamesFor.bind(this),
-        'collectMemberNamesFor'
+        'collectMemberNamesFor',
+        this.queryCache
       );
       return R.uniq(memberNames
         .map(path => path.split('.'))
@@ -3202,7 +3221,7 @@ export class BaseQuery {
         return (cache || (hasSqlMask ? this.queryCache : this.compilerCache)).cache(
           ['collectFrom'].concat(methodCacheKey).concat(
             memberPath ? [memberPath] : [s.cube().name, s.expression?.toString() || s.expressionName || s.definition().sql]
-          ),
+          ).concat(memberPath && !cache ? this.sharedDimensionsCacheKey(memberPath.split('.')[0]) : []),
           () => fn(() => this.traverseSymbol(s))
         );
       }),

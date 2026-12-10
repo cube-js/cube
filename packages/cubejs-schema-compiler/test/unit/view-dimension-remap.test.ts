@@ -198,6 +198,20 @@ describe('View shared dimensions', () => {
     otherCubeNames.forEach(cube => expect(allCubeNames).not.toContain(cube));
   });
 
+  it('collects the cubes of each query\'s own remap on one compiled model', async () => {
+    const compilers = prepareYamlCompiler(cubes + view(`
+          date: subscriptions.cancel_date
+          year: subscriptions.cancel_year`));
+    await compilers.compiler.compile();
+    const cubeNames = (measure: string) => compilers.createQuery(PostgresQuery, {
+      measures: [measure], dimensions: ['biz.year'], timezone: 'UTC',
+    }).allCubeNames;
+
+    expect(cubeNames('biz.cancellations_count')).not.toContain('calendar');
+    expect(cubeNames('biz.carts_count')).toContain('calendar');
+    expect(cubeNames('biz.cancellations_count')).not.toContain('calendar');
+  });
+
   it('rejects a shared dimension under the legacy planner', async () => {
     const compilers = prepareYamlCompiler(cubes + view(cancelCalendar));
     await compilers.compiler.compile();
