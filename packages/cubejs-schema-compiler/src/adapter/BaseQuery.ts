@@ -2970,6 +2970,39 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The SQL of a shared view dimension: the dimensions the query's remaps stand it for,
+   * so that walks over the query's members reach the cubes the planner reads.
+   */
+  protected sharedDimensionSql(viewName: string, name: string): Function {
+    const targets = this.sharedDimensionTargets(viewName, name);
+    const roots = R.uniq(targets.map(target => target.split('.')[0]));
+    // eslint-disable-next-line no-new-func
+    return new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+  }
+
+  // Like the planner: the remaps of the query's view measures, else of its view dimensions.
+  // A query whose members remap nothing fails in the planner; until then it reads every remap.
+  protected sharedDimensionTargets(viewName: string, name: string): string[] {
+    const view = this.cubeEvaluator.cubeFromPath(viewName);
+    const remapOf = (member: any) => member?.dimensionRemap?.[name];
+    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
+      .map(m => m.path?.())
+      .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
+      .map(([, member]) => member));
+    const measureTargets = queryMembers.map(m => remapOf(view.measures?.[m])).filter(Boolean);
+    const hasMeasures = queryMembers.some(m => view.measures?.[m]);
+    const targets = hasMeasures ?
+      measureTargets :
+      queryMembers.map(m => remapOf(view.dimensions?.[m])).filter(Boolean);
+    if (targets.length) {
+      return R.uniq(targets);
+    }
+    return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
+      .map(remapOf)
+      .filter(Boolean));
+  }
+
   public collectCubeNames(): Array<string> {
     return this.collectFromMembers(
       false,
@@ -3787,7 +3820,8 @@ export class BaseQuery {
             { ignoreConvertTzForTimeDimension: true },
           );
         } else {
-          let res = this.autoPrefixAndEvaluateSql(cubeName, symbol.sql, isMemberExpr);
+          const sql = symbol.shared ? this.sharedDimensionSql(cubeName, name) : symbol.sql;
+          let res = this.autoPrefixAndEvaluateSql(cubeName, sql, isMemberExpr);
           const memPath = this.cubeEvaluator.pathFromArray([cubeName, name]);
 
           // Skip view's member evaluation as there will be underlying cube's same member evaluation
