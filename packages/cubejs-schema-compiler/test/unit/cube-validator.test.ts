@@ -3269,7 +3269,49 @@ ${body}`,
       },
     ]);
 
-    expect(Object.keys(errors)).toEqual(['views/customers_view.yml']);
+    expect(errors).toEqual({
+      'views/customers_view.yml': ['customers_view cube: missing_cube is not defined'],
+    });
+  });
+
+  it('reports the file of an error thrown while evaluating a cube with joins', async () => {
+    const errors = await compileErrorsByFile([
+      cubeFile('products'),
+      cubeFile('orders', `    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customers.id}"
+`),
+      {
+        fileName: 'customers.yml',
+        content: `cubes:
+  - name: customers
+    sql_table: public.customers
+    joins:
+      - name: products
+        relationship: many_to_one
+        sql: "{CUBE}.product_id = {products.id}"
+    measures:
+      - name: count
+        type: count
+      - name: staged
+        type: sum
+        sql: "{count}"
+        multi_stage: true
+        group_by:
+          - missing_member
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'customers.yml': ['missing_member is not defined'],
+    });
   });
 
   it('reports the file of a duplicate context', async () => {
