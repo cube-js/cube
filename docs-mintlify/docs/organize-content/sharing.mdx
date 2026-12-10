@@ -176,6 +176,37 @@ When organization-wide access is set, individual users and groups can
 still be granted higher access levels. For example, the organization
 might have **Can view** access while a specific team has **Can edit**.
 
+## Sharing several items at once
+
+To share several workbooks, dashboards, explorations, or folders in one go:
+
+1. On the **Workspace** page, [select the items][ref-folders-several].
+2. Click **Share** in the bar at the bottom of the page.
+3. In the **Share N items** dialog, add users or groups with the search field
+   and pick an [access level](#access-levels) for each.
+4. To give everyone in your organization access too, set **General access**
+   to **Organization** and pick a level. Leave it at **No change** to keep
+   each item's organization access as it is.
+5. Click **Share**.
+
+Sharing several items only adds access. When a user or group already has the
+same or a higher level set on an item, that level stays. To lower or remove
+someone's access, use the [Share dialog](#changing-access-for-existing-collaborators)
+of that item.
+
+Access set on an item takes priority over access it inherits from a folder,
+as described in [Permission inheritance](#permission-inheritance). If you share
+an item with a user or group at a lower level than they inherit, the lower
+level applies to that item. To keep their inherited access, share at that
+level or higher.
+
+A shared folder passes the access on to its contents through
+[permission inheritance](#permission-inheritance). If some items can't be
+shared, a message names them, and they stay selected, so you can click
+**Share** again to retry just those.
+
+Sharing several items at once sends no notifications or emails.
+
 ## Permission inheritance
 
 Permissions flow down through the [folder hierarchy][ref-folders]. When
@@ -378,6 +409,7 @@ users who can refresh the data on demand without needing to use the Cube
 interface.
 
 [ref-folders]: /docs/organize-content/folders
+[ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
