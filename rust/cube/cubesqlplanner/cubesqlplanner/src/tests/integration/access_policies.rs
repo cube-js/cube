@@ -250,3 +250,137 @@ async fn test_time_shift_does_not_move_the_row_filter() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_on_another_cube_keeps_rows_by_primary_key() {
+    let ctx = create_context();
+    let query = for_groups(COUNT_BY_STATUS, &["gold_buyers"]);
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains(" IN (SELECT"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_of_the_view_on_a_cube_the_query_does_not_name() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_customers_view.count
+            dimensions:
+              - orders_customers_view.status
+            order:
+              - id: orders_customers_view.status
+        "},
+        &["view_ann", "admin"],
+    );
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_of_the_view_on_a_cube_the_root_fans_out_to() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_items_view.count
+            dimensions:
+              - orders_items_view.status
+            order:
+              - id: orders_items_view.status
+        "},
+        &["view_big", "admin"],
+    );
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_of_the_view_keeps_the_rows_of_each_cube_read() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_items_view.count
+            dimensions:
+              - orders_items_view.line_items_qty
+            order:
+              - id: orders_items_view.line_items_qty
+        "},
+        &["view_big", "admin"],
+    );
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_without_an_applicable_policy_reads_no_rows() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_items_view.count
+        "},
+        &["admin"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains("1 = 0"), "got: {sql}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_semi_join_is_not_served_by_a_rollup() {
+    let ctx = create_context();
+    let query = for_groups(COUNT_BY_STATUS, &["gold_buyers"]);
+
+    let (_, pre_aggregations) = ctx.build_sql_with_used_pre_aggregations(&query).unwrap();
+    assert!(pre_aggregations.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_each_join_alias_instance_is_filtered_by_its_cube_policies() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - transfers.total
+            dimensions:
+              - transfers.sender.name
+              - transfers.receiver.name
+        "},
+        &["admin"],
+    );
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_join_alias_instance_the_query_does_not_read_is_not_filtered() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - transfers.total
+            dimensions:
+              - transfers.sender.name
+        "},
+        &["admin"],
+    );
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}

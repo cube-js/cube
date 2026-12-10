@@ -1,9 +1,13 @@
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::access_policy::{QueryAccessPolicies, RowAccess};
+use crate::planner::access_policy::{QueryAccessPolicies, QueryPolicyFilter, RowAccess};
+use crate::planner::collectors::collect_cube_names_from_symbols;
 use crate::planner::filter::compiler::FilterCompiler;
+use crate::planner::filter::FilterItem;
+use crate::planner::planners::multi_stage::PlanningScope;
+use crate::planner::planners::{CommonUtils, QueryPlanner};
 use crate::planner::state::State;
-use crate::planner::{CubeId, MemberSymbol, TraversalVisitor};
+use crate::planner::{CubeId, MemberSymbol, QueryProperties, TraversalVisitor};
 use cubenativeutils::CubeError;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -24,10 +28,11 @@ impl AccessPolicyOptimizer {
         let Some(user_groups) = self.query_tools.request_options().user_groups() else {
             return Ok(plan);
         };
-        let mut cubes = HashSet::new();
+        let mut cubes_and_views = HashSet::new();
         LogicalPlanRewriter::new().rewrite_top_down_with(plan.clone(), |node| {
             if let PlanNode::Query(query) = node {
-                cubes.extend(read_cubes(query).map(|cube| cube.target().to_string()));
+                cubes_and_views.extend(read_cubes(query).map(|cube| cube.target().to_string()));
+                cubes_and_views.extend(MembersRead::collect(query)?.by_view.into_keys());
             }
             Ok(NodeRewriteResult::pass())
         })?;
@@ -38,7 +43,7 @@ impl AccessPolicyOptimizer {
             .security_context()
             .clone();
         let policies = self.query_tools.model_context().access_policies().compile(
-            cubes.iter().map(|cube| cube.as_str()),
+            cubes_and_views.iter().map(|name| name.as_str()),
             &security_context,
             user_groups,
         )?;
@@ -64,8 +69,11 @@ impl AccessPolicyOptimizer {
     ) -> Result<ReadFilter, CubeError> {
         let members = MembersRead::collect(query)?;
         let mut items = vec![];
+        let mut semi_joins = vec![];
+        let mut view_filters = HashMap::new();
         for cube in read_cubes(query) {
-            let access = if members.via_view.contains(cube) {
+            let views = members.views_of.get(cube);
+            let access = if views.is_some() {
                 policies.row_access(cube.target(), [])
             } else {
                 let names = members.by_cube.get(cube).into_iter().flatten();
@@ -74,25 +82,91 @@ impl AccessPolicyOptimizer {
             match access {
                 RowAccess::Unrestricted => {}
                 RowAccess::Denied => return Ok(ReadFilter::Denied),
-                RowAccess::Filtered(filter) => {
-                    let mut compiler = self.query_tools.compiler().borrow_mut();
-                    let filter_compiler =
-                        FilterCompiler::new(&mut compiler, self.query_tools.query_tools().clone());
-                    let mut filter_compiler = if cube.is_joined() {
-                        filter_compiler.for_owner(cube.clone())
+                RowAccess::Filtered(policy_filter) => {
+                    let filter = self.compile(&policy_filter, None)?;
+                    if !reads_only(&filter, &CubeId::cube(cube.target()))? {
+                        semi_joins.push(self.semi_join(cube, filter)?);
+                    } else if cube.is_joined() {
+                        items.push(self.compile(&policy_filter, Some(cube))?);
                     } else {
-                        filter_compiler
+                        items.push(filter);
+                    }
+                }
+            }
+            for view in views.into_iter().flatten() {
+                if !view_filters.contains_key(view) {
+                    let names = members.by_view.get(view).into_iter().flatten();
+                    let access = policies.row_access(view, names.map(|name| name.as_str()));
+                    let filter = match access {
+                        RowAccess::Unrestricted => None,
+                        RowAccess::Denied => return Ok(ReadFilter::Denied),
+                        RowAccess::Filtered(filter) => Some(self.compile(&filter, None)?),
                     };
-                    items.push(filter.compile(&mut filter_compiler)?);
+                    view_filters.insert(view.clone(), filter);
+                }
+                if let Some(filter) = &view_filters[view] {
+                    if reads_only(filter, cube)? {
+                        items.push(filter.clone());
+                    } else {
+                        semi_joins.push(self.semi_join(cube, filter.clone())?);
+                    }
                 }
             }
         }
-        Ok(if items.is_empty() {
-            ReadFilter::Unrestricted
-        } else {
-            ReadFilter::Rows(items)
-        })
+        Ok(ReadFilter::new(items, semi_joins))
     }
+
+    // `owner` resolves the members against a joined instance of their cube.
+    fn compile(
+        &self,
+        filter: &QueryPolicyFilter,
+        owner: Option<&CubeId>,
+    ) -> Result<FilterItem, CubeError> {
+        let mut compiler = self.query_tools.compiler().borrow_mut();
+        let filter_compiler =
+            FilterCompiler::new(&mut compiler, self.query_tools.query_tools().clone());
+        let mut filter_compiler = match owner {
+            Some(owner) => filter_compiler.for_owner(owner.clone()),
+            None => filter_compiler,
+        };
+        filter.compile(&mut filter_compiler)
+    }
+
+    // The rows of `cube` that `filter`, written against the cube it
+    // instantiates or a view over it, keeps. Planned without access policies:
+    // a policy filter reads whatever its author wrote it against.
+    fn semi_join(&self, cube: &CubeId, filter: FilterItem) -> Result<Rc<SemiJoin>, CubeError> {
+        let utils = CommonUtils::new(self.query_tools.clone());
+        let keys = utils.primary_keys_dimensions(cube)?;
+        let selected_keys = utils.primary_keys_dimensions(&CubeId::cube(cube.target()))?;
+        if keys.is_empty() {
+            return Err(CubeError::user(format!(
+                "Cube '{}' needs a primary key: an access policy filters it by other cubes",
+                cube.target()
+            )));
+        }
+        let properties = QueryProperties::builder()
+            .query_tools(self.query_tools.clone())
+            .dimensions(selected_keys)
+            .dimensions_filters(vec![filter.clone()])
+            .order_by(vec![])
+            .build()?;
+        let mut scope = PlanningScope::new();
+        let query = QueryPlanner::new(properties, self.query_tools.clone()).plan(&mut scope)?;
+        let plan = Rc::new(
+            RootQuery::builder()
+                .subqueries(scope.into_members())
+                .query(query)
+                .build(),
+        );
+        Ok(Rc::new(SemiJoin { keys, filter, plan }))
+    }
+}
+
+// Whether every member `filter` reads belongs to `cube` itself.
+fn reads_only(filter: &FilterItem, cube: &CubeId) -> Result<bool, CubeError> {
+    let cubes = collect_cube_names_from_symbols(&filter.all_member_evaluators())?;
+    Ok(cubes.iter().all(|read| read == cube))
 }
 
 fn read_cubes(query: &Query) -> impl Iterator<Item = &CubeId> {
@@ -106,12 +180,13 @@ fn read_cubes(query: &Query) -> impl Iterator<Item = &CubeId> {
         })
 }
 
-/// The members of each cube a query reads, as access policies name them,
-/// and the cubes it reads through a view.
+/// The members of each cube and view a query reads, as access policies name
+/// them, and the views it reads each cube through.
 #[derive(Default)]
 struct MembersRead {
     by_cube: HashMap<CubeId, HashSet<String>>,
-    via_view: HashSet<CubeId>,
+    by_view: HashMap<String, HashSet<String>>,
+    views_of: HashMap<CubeId, HashSet<String>>,
 }
 
 impl MembersRead {
@@ -130,41 +205,44 @@ impl MembersRead {
         }
         let mut result = Self::default();
         for symbol in symbols.iter() {
-            result.apply(symbol, &false)?;
+            result.apply(symbol, &None)?;
         }
         Ok(result)
     }
 }
 
 impl TraversalVisitor for MembersRead {
-    // Whether the member is reached through a view.
-    type State = bool;
+    // The view the member is reached through.
+    type State = Option<String>;
 
     fn on_node_traverse(
         &mut self,
         node: &Rc<MemberSymbol>,
-        via_view: &bool,
-    ) -> Result<Option<bool>, CubeError> {
+        view: &Option<String>,
+    ) -> Result<Option<Option<String>>, CubeError> {
         let is_view = match node.as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => {
-                return self.on_node_traverse(time_dimension.base_symbol(), via_view);
+                return self.on_node_traverse(time_dimension.base_symbol(), view);
             }
             MemberSymbol::Dimension(dimension) => dimension.is_view(),
             MemberSymbol::Measure(measure) => measure.is_view(),
             MemberSymbol::Ref(reference) => reference.target_member().is_some(),
-            MemberSymbol::MemberExpression(_) => return Ok(Some(*via_view)),
+            MemberSymbol::MemberExpression(_) => return Ok(Some(view.clone())),
         };
-        if is_view {
-            return Ok(Some(true));
-        }
         let cube = node.cube_id();
-        if *via_view {
-            self.via_view.insert(cube.clone());
+        let name = format!("{}.{}", cube.target(), node.name());
+        if is_view {
+            let view = cube.target().to_string();
+            self.by_view.entry(view.clone()).or_default().insert(name);
+            return Ok(Some(Some(view)));
         }
-        self.by_cube
-            .entry(cube.clone())
-            .or_default()
-            .insert(format!("{}.{}", cube.target(), node.name()));
-        Ok(Some(*via_view))
+        if let Some(view) = view {
+            self.views_of
+                .entry(cube.clone())
+                .or_default()
+                .insert(view.clone());
+        }
+        self.by_cube.entry(cube.clone()).or_default().insert(name);
+        Ok(Some(view.clone()))
     }
 }

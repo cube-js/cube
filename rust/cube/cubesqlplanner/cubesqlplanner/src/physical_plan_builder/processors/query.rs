@@ -3,7 +3,7 @@ use crate::logical_plan::transforms as logical_transforms;
 use crate::logical_plan::{JoinOn, Query, ReadFilter, Relation};
 use crate::physical_plan::{
     CalcGroupItem, CalcGroupsJoin, Expr, From, MemberExpression, ReferenceSubstitutions,
-    ReferencesBuilder, Select, SelectBuilder,
+    ReferencesBuilder, Select, SelectBuilder, SemiJoin,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
 use crate::planner::filter::{map_filter, Filter};
@@ -79,6 +79,26 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         let mut read_filter = (!read_items.is_empty()).then(|| Filter {
             items: read_items.to_vec(),
         });
+        let semi_joins = logical_plan
+            .read_filter()
+            .semi_joins()
+            .iter()
+            .map(|semi_join| -> Result<_, CubeError> {
+                Ok(SemiJoin {
+                    keys: semi_join
+                        .keys
+                        .iter()
+                        .cloned()
+                        .map(Expr::new_member)
+                        .collect(),
+                    select: self.builder.build(
+                        semi_join.plan.clone(),
+                        context.original_sql_pre_aggregations.clone(),
+                        false,
+                    )?,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let mut having = logical_plan.applied_filter().measures_filter();
 
         let from_source = logical_plan.from();
@@ -294,7 +314,7 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         }
 
         if over_full_aggregated_source {
-            if filter.is_some() || read_filter.is_some() {
+            if filter.is_some() || read_filter.is_some() || !semi_joins.is_empty() {
                 return Err(CubeError::internal(
                     "A select over aggregated rows applies only measure filters".to_string(),
                 ));
@@ -313,7 +333,7 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
             }
             select_builder.set_having(having);
             select_builder.set_filter(filter);
-            select_builder.set_read_filter(read_filter);
+            select_builder.set_read_filter(read_filter, semi_joins);
             select_builder.set_binding_filter(binding_filter);
         }
 

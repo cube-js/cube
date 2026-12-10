@@ -98,7 +98,22 @@ pub fn same_read_filter(a: &ReadFilter, b: &ReadFilter) -> bool {
     match (a, b) {
         (ReadFilter::Unrestricted, ReadFilter::Unrestricted)
         | (ReadFilter::Denied, ReadFilter::Denied) => true,
-        (ReadFilter::Rows(a), ReadFilter::Rows(b)) => same_filter_items(a, b),
+        (
+            ReadFilter::Rows {
+                items: a_items,
+                semi_joins: a_semi_joins,
+            },
+            ReadFilter::Rows {
+                items: b_items,
+                semi_joins: b_semi_joins,
+            },
+        ) => {
+            same_filter_items(a_items, b_items)
+                && a_semi_joins.len() == b_semi_joins.len()
+                && a_semi_joins.iter().zip(b_semi_joins.iter()).all(|(a, b)| {
+                    same_members(&a.keys, &b.keys) && tree_ops::eq_with_member(&a.filter, &b.filter)
+                })
+        }
         _ => false,
     }
 }

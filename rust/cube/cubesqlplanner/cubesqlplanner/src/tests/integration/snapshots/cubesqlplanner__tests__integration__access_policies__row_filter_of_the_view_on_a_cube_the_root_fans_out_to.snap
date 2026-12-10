@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 304
+expression: result
+---
+orders_items_view__status | orders_items_view__count
+--------------------------+-------------------------
+completed                 | 3

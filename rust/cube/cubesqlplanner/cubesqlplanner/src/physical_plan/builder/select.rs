@@ -1,6 +1,7 @@
+use crate::physical_plan::select::SelectReadFilter;
 use crate::physical_plan::{
     AliasedExpr, Cte, Expr, From, FromSource, MemberExpression, OrderBy, QualifiedColumnName,
-    Schema, SchemaColumn, Select, SingleAliasedSource, SingleSource,
+    Schema, SchemaColumn, Select, SemiJoin, SingleAliasedSource, SingleSource,
 };
 use crate::planner::filter::Filter;
 use crate::planner::RowLimit;
@@ -23,6 +24,7 @@ pub struct SelectBuilder {
     group_by: Vec<Expr>,
     having: Option<Filter>,
     read_filter: Option<Filter>,
+    semi_joins: Vec<SemiJoin>,
     reads_no_rows: bool,
     order_by: Vec<OrderBy>,
     ctes: Vec<Rc<Cte>>,
@@ -43,6 +45,7 @@ impl SelectBuilder {
             group_by: vec![],
             having: None,
             read_filter: None,
+            semi_joins: vec![],
             reads_no_rows: false,
             order_by: vec![],
             ctes: vec![],
@@ -252,8 +255,9 @@ impl SelectBuilder {
 
     /// Conjoined with the WHERE filter, but rendered under no time shift: it
     /// keeps the rows the select reads, not the rows a shift maps them to.
-    pub fn set_read_filter(&mut self, read_filter: Option<Filter>) {
+    pub fn set_read_filter(&mut self, read_filter: Option<Filter>, semi_joins: Vec<SemiJoin>) {
         self.read_filter = read_filter;
+        self.semi_joins = semi_joins;
     }
 
     /// The select keeps no row of what it reads, whatever its filters.
@@ -376,14 +380,16 @@ impl SelectBuilder {
             self.binding_filter.unwrap_or(self.filter.clone()),
             self.filter_params_filters,
         );
-        let read_filter = self.read_filter.map(|read_filter| {
-            let context = VisitorContext::new(
-                query_tools.clone(),
-                &nodes_factory.without_time_shifts(),
-                binding_filters.clone(),
-            );
-            (read_filter, Rc::new(context))
-        });
+        let read_filter =
+            (self.read_filter.is_some() || !self.semi_joins.is_empty()).then(|| SelectReadFilter {
+                filter: self.read_filter,
+                semi_joins: self.semi_joins,
+                context: Rc::new(VisitorContext::new(
+                    query_tools.clone(),
+                    &nodes_factory.without_time_shifts(),
+                    binding_filters.clone(),
+                )),
+            });
         Select {
             projection_columns: self.projection_columns,
             from: self.from,

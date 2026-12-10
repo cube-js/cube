@@ -33,7 +33,7 @@ pub use references_builder::{
     column_reference, measure_over_column, ReferenceSubstitutions, ReferencesBuilder,
 };
 pub use schema::{QualifiedColumnName, Schema, SchemaColumn};
-pub use select::{AliasedExpr, Select};
+pub use select::{AliasedExpr, Select, SemiJoin};
 pub use sql_visitor::SqlEvaluatorVisitor;
 pub use time_series::{CalendarPeriodSource, TimeSeries, TimeSeriesDateRange, TimeSeriesSource};
 pub use union::Union;

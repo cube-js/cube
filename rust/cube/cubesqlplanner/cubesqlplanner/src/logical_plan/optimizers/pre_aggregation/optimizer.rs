@@ -272,6 +272,9 @@ impl PreAggregationOptimizer {
         } else {
             RowGrain::Aggregated
         };
+        if !query.read_filter().semi_joins().is_empty() {
+            return Ok(None);
+        }
         let filter = Self::with_read_filter(query.filter(), query.read_filter());
         if let Some(matched) =
             self.is_schema_and_filters_match(&query.schema(), &filter, pre_aggregation, row_grain)?
@@ -303,6 +306,10 @@ impl PreAggregationOptimizer {
         read_filter: &ReadFilter,
         compiled_pre_aggregations: &[Rc<CompiledPreAggregation>],
     ) -> Result<Option<Rc<Query>>, CubeError> {
+        // A rollup holds no rows of the cubes a semi-join reads.
+        if !read_filter.semi_joins().is_empty() {
+            return Ok(None);
+        }
         let matching_filter = Self::with_read_filter(filter, read_filter);
         let mut refused_branches = HashSet::new();
         for pre_aggregation in compiled_pre_aggregations.iter() {

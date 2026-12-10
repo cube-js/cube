@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 386
+expression: result
+---
+transfers__sender__name | transfers__total
+------------------------+-----------------
+Ann                     | 16

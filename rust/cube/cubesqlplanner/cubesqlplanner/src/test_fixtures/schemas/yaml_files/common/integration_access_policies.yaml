@@ -29,6 +29,9 @@ cubes:
           - name: customers
             relationship: many_to_one
             sql: "{orders}.customer_id = {customers.id}"
+          - name: line_items
+            relationship: one_to_many
+            sql: "{orders}.id = {line_items}.order_id"
       dimensions:
           - name: id
             type: number
@@ -43,6 +46,9 @@ cubes:
           - name: created_at
             type: time
             sql: created_at
+          - name: customer_tier
+            type: string
+            sql: "{customers.tier}"
       measures:
           - name: count
             type: count
@@ -101,6 +107,57 @@ cubes:
                     - member: created_at
                       operator: inDateRange
                       values: ["2025-02-01", "2025-02-28"]
+          - group: gold_buyers
+            row_level:
+                filters:
+                    - member: customer_tier
+                      operator: equals
+                      values: ["gold"]
+
+    - name: line_items
+      sql: "SELECT * FROM ap_line_items"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: qty
+            type: number
+            sql: qty
+      measures:
+          - name: count
+            type: count
+      access_policy:
+          - group: admin
+            row_level:
+                allow_all: true
+          - group: big
+            row_level:
+                filters:
+                    - member: qty
+                      operator: gt
+                      values: ["1"]
+
+    - name: transfers
+      sql: "SELECT * FROM ap_transfers"
+      joins:
+          - name: customers
+            alias: sender
+            relationship: many_to_one
+            sql: "{CUBE}.sender_id = {customers}.id"
+          - name: customers
+            alias: receiver
+            relationship: many_to_one
+            sql: "{CUBE}.receiver_id = {customers}.id"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+      measures:
+          - name: total
+            type: sum
+            sql: amount
 
 views:
     - name: orders_view
@@ -109,3 +166,39 @@ views:
             includes:
                 - status
                 - count
+
+    - name: orders_customers_view
+      cubes:
+          - join_path: orders
+            includes:
+                - status
+                - count
+          - join_path: orders.customers
+            prefix: true
+            includes:
+                - name
+      access_policy:
+          - group: view_ann
+            row_level:
+                filters:
+                    - member: customers_name
+                      operator: equals
+                      values: ["Ann"]
+
+    - name: orders_items_view
+      cubes:
+          - join_path: orders
+            includes:
+                - status
+                - count
+          - join_path: orders.line_items
+            prefix: true
+            includes:
+                - qty
+      access_policy:
+          - group: view_big
+            row_level:
+                filters:
+                    - member: line_items_qty
+                      operator: gt
+                      values: ["1"]
