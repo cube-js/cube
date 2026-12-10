@@ -457,6 +457,23 @@ updates the moment they arrive:
    versions are adjacent and the newest sorts last, this keeps exactly the
    latest version of every key, in a single pass with no hash table.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Read path of a unique-key table
+  accDescr: The partition's main Parquet file, persisted chunks and in-memory chunks are each sorted. Filters on unique key columns apply to each of them. A k-way merge combines them by sort key with __seq last. The last-row filter keeps the newest version of each key, and the other filters apply after it.
+  P(["<b>Main Parquet file</b>"]):::start
+  C(["<b>Persisted chunks</b>"]):::start
+  I(["<b>In-memory chunks</b>"]):::start
+  K["<b>K-way merge</b><br/>By sort key, <code>__seq</code> last"]:::tile
+  L["<b>Last-row filter</b><br/>Keeps the newest version of each key"]:::tile
+  O["<b>Filters on other columns,<br/>then the query's columns</b>"]:::out
+  P -.->|key-only filters| K
+  C -.->|key-only filters| K
+  I -.->|key-only filters| K
+  K -.-> L
+  L -.-> O
+```
+
 The plan then re-projects to the columns the query actually asked for.
 The extra cost over a plain scan is modest: the merge was needed anyway,
 and the last-row filter is a linear scan over already-sorted data.
@@ -531,6 +548,23 @@ metastore in a single round trip and picks the winner per table:
    shuffle or a query-time sort, which Cube Store deliberately does not
    do. See [Distributed joins](#distributed-joins) for the full
    mechanics.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Index selection for one table
+  accDescr: The planner checks each candidate index for eligibility. For a join, the join columns must form a prefix of the sort key, and an aggregating index must cover every projected column, filtered column and aggregate. Eligible indexes are scored and the best one is chosen. If no index is eligible for a join, planning fails with an error that includes a CREATE INDEX statement.
+  S(["<b>Candidate indexes</b><br/>of a scanned table"]):::start
+  E["<b>Eligibility</b><br/>For a join, the join columns form<br/>a prefix of the sort key. An aggregating<br/>index covers every projected column,<br/>filtered column and aggregate."]:::tile
+  Q{{"Is any index eligible?"}}:::ask
+  SC["<b>Scoring</b><br/>Aggregating beats regular, then<br/>earlier filter columns in the sort key,<br/>then earlier projected columns"]:::tile
+  W["<b>The index is chosen</b>"]:::out
+  ERR["<b>Planning fails</b><br/>The error includes the<br/><code>CREATE INDEX</code> statement"]:::out
+  S -.-> E
+  E -.-> Q
+  Q -.->|<b class=yes>Yes</b>| SC
+  Q -.->|<b class=no>No</b>, for a join| ERR
+  SC -.-> W
+```
 
 With indexes chosen, the planner attaches the concrete partition list to
 each scan, applying partition pruning as it goes, and inserts a
@@ -626,6 +660,25 @@ it: that worker becomes the query's coordinator, fanning the worker plans
 out to its peers (including possibly itself), merging their streams, and
 running the final aggregation and limit. The true router only plans the
 query and passes the finished result through.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Router, coordinator and workers
+  accDescr: The router plans the query and delegates the router plan to a randomly picked worker. That worker becomes the coordinator. It sends the worker plans to its peers, possibly including itself, merges the record batches they stream back, runs the final aggregation and limit, and returns the result through the router.
+  Q(["<b>Query</b>"]):::start
+  R["<b>Router</b><br/>Plans the query"]:::tile
+  CO["<b>Coordinator</b>, a random worker<br/>Runs the router plan: merges the streams,<br/>final aggregation and limit"]:::tile
+  W1["<b>Worker</b><br/>Worker plan"]:::tile
+  W2["<b>Worker</b><br/>Worker plan"]:::tile
+  W3["<b>Worker</b><br/>Worker plan"]:::tile
+  RES["<b>Result</b>"]:::out
+  Q -.-> R
+  R <-.->|router plan, result| CO
+  R -.-> RES
+  CO <-.->|record batches| W1
+  CO <-.->|record batches| W2
+  CO <-.->|record batches| W3
+```
 
 This has two effects. The metastore node — a shared dependency of the
 whole cluster — is kept free of heavy data processing, so a large merge
@@ -751,6 +804,23 @@ and poorly when both sides are large. A configurable guard
 the query fast when the right side is too fragmented, rather than letting
 it fan out into an expensive execution.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Batches of a distributed join
+  accDescr: The root table's partitions are split into batches, and each batch includes the right-side table in full. Each batch runs on a worker, which scans through the join-key indexes, merge-joins and partially aggregates. All batches sit under one cluster-send node, where the coordinator merges the joined results.
+  RT(["<b>Root table</b><br/>Partitions P1–P4"]):::start
+  RS(["<b>Right-side table</b><br/>All partitions"]):::start
+  B1["<b>Batch 1</b> on a worker<br/>P1, P2 and the whole right side:<br/>merge join, partial aggregation"]:::tile
+  B2["<b>Batch 2</b> on a worker<br/>P3, P4 and the whole right side:<br/>merge join, partial aggregation"]:::tile
+  CS["<b>Cluster send</b><br/>The coordinator merges the joined results"]:::out
+  RT -.-> B1
+  RT -.-> B2
+  RS -.-> B1
+  RS -.-> B2
+  B1 -.-> CS
+  B2 -.-> CS
+```
+
 Each worker then executes the same plan: scan its batch's partitions
 through the join-key indexes (each stream already sorted), merge-join
 them, apply whatever partial aggregation was pushed down, and stream
@@ -779,6 +849,23 @@ in-memory chunk (staying queryable in RAM); chunks that have grown past the
 size limit or aged past the lifetime threshold are merged and written out
 as persistent Parquet chunks. This is the ~1-minute cadence at which
 streaming data flows from memory into durable storage.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: In-memory chunk compaction
+  accDescr: A scheduled check compacts a partition's in-memory chunks when there are more of them than the count threshold, or the oldest buffered row is older than the lifetime threshold, CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD. Chunks within the size limit and the lifetime threshold are merged into one in-memory chunk. The others are written out as persistent Parquet chunks.
+  S(["<b>Scheduled check</b><br/>per partition"]):::start
+  T{{"Are there too many in-memory chunks,<br/>or is the oldest row past<br/>the lifetime threshold?"}}:::ask
+  N["<b>Not compacted yet</b>"]:::out
+  C{{"For each chunk: is it within the<br/>size limit and the lifetime threshold?"}}:::ask
+  M["<b>Merged in memory</b><br/>into one larger in-memory chunk"]:::out
+  P["<b>Written out</b><br/>as persistent Parquet chunks"]:::out
+  S -.-> T
+  T -.->|<b class=yes>Yes</b>| C
+  T -.->|<b class=no>No</b>| N
+  C -.->|<b class=yes>Yes</b>| M
+  C -.->|<b class=no>No</b>| P
+```
 
 ### Persistent chunk compaction
 
@@ -811,6 +898,28 @@ partition's main file:
    computed key ranges. Any query planned before the swap still sees the
    old files; any query planned after sees the new ones. There is no
    window of inconsistency, and old files are garbage-collected later.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Persistent chunk compaction
+  accDescr: Compaction selects the smallest chunks within the row and byte budgets, then merges them with the main file in a streaming k-way merge. An aggregating index combines rows, a regular index on a unique-key table keeps the last row per key, and other indexes skip this step. A partition that has outgrown its thresholds is written into several child partitions, otherwise into one main file. The files are uploaded and swapped in with one metastore transaction.
+  S(["<b>1. Select chunks</b><br/>Smallest first, within the<br/>row and byte budgets"]):::start
+  M["<b>2. Merge</b><br/>Main file and chunks,<br/>streaming k-way merge"]:::tile
+  U{{"3. How are rows merged?"}}:::ask
+  D["<b>Deduplicate</b><br/>Last row per unique key"]:::tile
+  A["<b>Aggregate</b><br/>Combine rows with the<br/>same sort key"]:::tile
+  SP{{"4. Has the partition outgrown<br/>its thresholds?"}}:::ask
+  SW["<b>5. Write, upload and swap</b><br/>in one metastore transaction"]:::out
+  S -.-> M
+  M -.-> U
+  U -.->|aggregating index| A
+  U -.->|regular index,<br/>unique-key table| D
+  U -.->|other| SP
+  D -.-> SP
+  A -.-> SP
+  SP -.->|<b class=yes>Yes</b> into child partitions| SW
+  SP -.->|<b class=no>No</b> into one main file| SW
+```
 
 If data arrives faster than one compaction pass can absorb, the cycle
 simply repeats: each pass halves the file count or splits the partition
@@ -905,6 +1014,27 @@ that starts executing immediately doesn't count toward the limit. The
 default, `0`, means no limit. Each refused item increments the
 `cs.queue.add.refused` metric, tagged with the queue's prefix.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: What QUEUE ADD does with an item
+  accDescr: If the item's key is already queued, nothing is added: the existing item is touched, and ADD_AND_RETRIEVE may also claim it if it is pending. Otherwise, an item claimed straight to Active by ADD_AND_RETRIEVE is added as Active. Any other new item is refused with an error and counted in cs.queue.add.refused if CUBESTORE_QUEUE_MAX_SIZE is above 0 and the queue already holds that many pending items. Otherwise, it is added as Pending.
+  A(["<b>Add an item to a queue</b>"]):::start
+  K{{"Is its key<br/>already queued?"}}:::ask
+  T["<b>Nothing is added</b><br/>The existing item is touched;<br/><code>ADD_AND_RETRIEVE</code> may claim it"]:::out
+  C{{"Is it claimed straight to Active?<br/>(<code>ADD_AND_RETRIEVE</code> only)"}}:::ask
+  F{{"Is <code>CUBESTORE_QUEUE_MAX_SIZE</code> above 0,<br/>and does the queue already<br/>hold that many pending items?"}}:::ask
+  AC["<b>Added as Active</b>"]:::out
+  R["<b>Refused with an error</b><br/>Counted in <code>cs.queue.add.refused</code>"]:::out
+  P["<b>Added as Pending</b>"]:::out
+  A -.-> K
+  K -.->|<b class=yes>Yes</b>| T
+  K -.->|<b class=no>No</b>| C
+  C -.->|<b class=yes>Yes</b>| AC
+  C -.->|<b class=no>No</b>| F
+  F -.->|<b class=yes>Yes</b>| R
+  F -.->|<b class=no>No</b>| P
+```
+
 Each pending item stores its full payload, and listing a queue returns
 every payload at once. Without a limit, a flood of requests for queries that
 miss pre-aggregations can grow those listings, and the memory needed to
@@ -926,6 +1056,28 @@ all, an API instance checks whether a result for that key is already
 available from a just-finished execution. After adding, all waiters —
 however many instances they are spread across — block on the same key and
 wake on the same result.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Deduplicated queue adds and results
+  accDescr: A request hashes its query into a key. If a result for the key is already available, it is returned. Otherwise, the item is added if absent. The request that created the item is the originator and the others are waiters. Every one of them blocks on the same key and wakes on the same result.
+  Q(["<b>Request for a query</b><br/>Key: a hash of the SQL, parameters<br/>and security context"]):::start
+  H{{"Is a result for the key<br/>already available?"}}:::ask
+  R["<b>The result is returned</b>"]:::out
+  A["<b>Insert-if-absent add</b>"]:::tile
+  C{{"Was the item created?"}}:::ask
+  O["<b>Originator</b>"]:::tile
+  W["<b>Waiter</b>"]:::tile
+  B["<b>Every request blocks on the same key</b><br/>and wakes on the same result"]:::out
+  Q -.-> H
+  H -.->|<b class=yes>Yes</b>| R
+  H -.->|<b class=no>No</b>| A
+  A -.-> C
+  C -.->|<b class=yes>Yes</b>| O
+  C -.->|<b class=no>No</b>| W
+  O -.-> B
+  W -.-> B
+```
 
 The net effect: a dashboard fanning the same expensive query out through a
 dozen concurrent requests costs exactly one data source execution.
@@ -953,6 +1105,23 @@ and receives the payload; the others get a "not enough concurrency" or
 "already taken" response and simply move on. Coordination requires no
 locks, no leader election, and no scheduler — the queue itself is the
 synchronization point.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Instances racing to claim a queue item
+  accDescr: Two API instances and a refresh worker reconcile the same queue and send QUEUE RETRIEVE for the same pending item. Cube Store serializes the claims. The first claim flips the item to Active and gets the payload if the concurrency budget allows. The others get a not enough concurrency or already taken response and move on.
+  A(["<b>API instance</b><br/>reconciles"]):::start
+  B(["<b>API instance</b><br/>reconciles"]):::start
+  W(["<b>Refresh worker</b><br/>reconciles"]):::start
+  Q["<b><code>QUEUE RETRIEVE</code></b><br/>Claims on the same pending item<br/>are serialized in Cube Store"]:::tile
+  Y["<b>One instance wins</b><br/>The item flips to Active,<br/>the winner gets the payload"]:::out
+  N["<b>The others move on</b><br/>Not enough concurrency,<br/>or already taken"]:::out
+  A -.-> Q
+  B -.-> Q
+  W -.-> Q
+  Q -.->|first claim, if the budget allows| Y
+  Q -.->|other claims| N
+```
 
 When a queue is already saturated (active count at the concurrency limit),
 reconciling instances limit themselves to a single claim attempt rather
@@ -995,6 +1164,31 @@ resumes waiting. Long-running queries thus survive any number of HTTP
 request cycles without ever being re-executed. Delivered results are
 garbage-collected after a configurable expiry.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Execution, heartbeats and result delivery
+  accDescr: The instance that claimed an item runs the query and heartbeats the item every 30 seconds by default while it runs. When the query finishes, the acknowledgment stores the result, finishes the item and wakes every QUEUE RESULT_BLOCKING waiter. A client request waits on the key. If the result does not arrive within the continue-wait window, 10 seconds by default, the API responds with Continue wait, and the client re-requests and waits on the same key again.
+  C(["<b>An instance claims the item</b>"]):::start
+  E["<b>The query runs</b>"]:::tile
+  H["<b>Heartbeat</b><br/>every 30 s by default"]:::tile
+  K["<b>Acknowledge</b><br/>Store the result, finish the item"]:::tile
+  REQ(["<b>Client request</b>"]):::start
+  W["<b>Wait on the key</b><br/><code>QUEUE RESULT_BLOCKING</code>"]:::tile
+  Q{{"Did the result arrive within<br/>the continue-wait window<br/>(10 s by default)?"}}:::ask
+  R["<b>The result is returned</b>"]:::out
+  CW["<b>Continue wait</b><br/>The client re-requests"]:::tile
+  C -.-> E
+  E -.->|while it runs| H
+  H -.-> E
+  E -.->|when it finishes| K
+  K -.->|wakes every waiter| W
+  REQ -.-> W
+  W -.-> Q
+  Q -.->|<b class=yes>Yes</b>| R
+  Q -.->|<b class=no>No</b>| CW
+  CW -.->|same key| W
+```
+
 #### Stalled and orphaned queries
 
 Two failure modes are handled by reconciliation, both detected from
@@ -1010,6 +1204,30 @@ timestamps Cube Store keeps on each item:
   typically means everyone who cared about the result has gone away —
   clients disconnected and stopped re-requesting — so executing the query
   would be wasted work.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Stalled and orphaned queue items
+  accDescr: Reconciliation checks each item. An Active item whose heartbeat has been quiet for more than four heartbeat intervals is stalled. A Pending item past its orphaned deadline is orphaned. Both are removed and canceled. Any other item keeps running or waiting.
+  S(["<b>Reconciliation</b><br/>on any instance"]):::start
+  ST{{"What is the item's status?"}}:::ask
+  A{{"Has its heartbeat been quiet<br/>for over 4× the interval?"}}:::ask
+  P{{"Is it past its<br/>orphaned deadline?"}}:::ask
+  SQ["<b>Stalled</b><br/>The claiming node died"]:::tile
+  OQ["<b>Orphaned</b><br/>No client waits for it"]:::tile
+  K["<b>Removed and canceled</b>"]:::out
+  N1["<b>Keeps running</b>"]:::out
+  N2["<b>Keeps waiting</b>"]:::out
+  S -.-> ST
+  ST -.->|Active| A
+  ST -.->|Pending| P
+  A -.->|<b class=no>No</b>| N1
+  A -.->|<b class=yes>Yes</b>| SQ
+  P -.->|<b class=yes>Yes</b>| OQ
+  P -.->|<b class=no>No</b>| N2
+  SQ -.-> K
+  OQ -.-> K
+```
 
 Any reconciling instance can collect both kinds via a single queue call,
 remove them, and invoke the registered cancel handlers — which, for a
@@ -1057,6 +1275,27 @@ A message beyond it is refused before it can be attributed to a query, so the
 connection is closed instead and the other queries multiplexed over it are
 re-sent on a new one. The close names the limit that refused it, so it says
 which of the two to raise.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: What happens to a message by its size
+  accDescr: A message over twice the lower of the two transport limits closes the connection, and the other queries on it are re-sent on a new one. A message over CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE gets an error and the connection stays up. A cache entry at or over CUBESTORE_CACHE_MAX_ENTRY_SIZE is rejected. Any other message is delivered.
+  M(["<b>A message to the cache<br/>and queue store</b>"]):::start
+  D{{"Is it over twice the lower<br/>of the two transport limits?"}}:::ask
+  T{{"Is it over<br/><code>CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE</code>?"}}:::ask
+  CE{{"Is it a cache entry at or over<br/><code>CUBESTORE_CACHE_MAX_ENTRY_SIZE</code>?"}}:::ask
+  CL["<b>The connection is closed</b><br/>Other queries on it are<br/>re-sent on a new one"]:::out
+  ER["<b>An error for this query</b><br/>The connection stays up"]:::out
+  CR["<b>The cache entry is rejected</b>"]:::out
+  OK["<b>Delivered</b>"]:::out
+  M -.-> D
+  D -.->|<b class=yes>Yes</b>| CL
+  D -.->|<b class=no>No</b>| T
+  T -.->|<b class=yes>Yes</b>| ER
+  T -.->|<b class=no>No</b>| CE
+  CE -.->|<b class=yes>Yes</b>| CR
+  CE -.->|<b class=no>No</b>| OK
+```
 
 A result too large for Cube's own limit is reported the same way, as
 `Cube Store response size exceeds the maximum message size of 100 MB`. That
