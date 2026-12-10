@@ -12,6 +12,8 @@ Folders and explorations don't go to the Trash: deleting them is permanent. So
 is deleting a workbook or unpublishing a dashboard in [Creator
 Mode](#creator-mode) or through the [API](#api), except deleting a workbook
 through the API with `trash` outside an [embed session][ref-embed-session].
+Cube also deletes [empty workbooks][ref-empty-workbooks] permanently, a day
+after anyone last opened them.
 
 ## Moving to the Trash
 
@@ -164,3 +166,4 @@ workbook or a dashboard was moved there.
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
 [ref-embed-session]: /reference/embed-apis/generate-session
+[ref-empty-workbooks]: /docs/explore-analyze/workbooks#empty-workbooks
