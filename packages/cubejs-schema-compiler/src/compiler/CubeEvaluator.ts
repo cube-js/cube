@@ -395,8 +395,7 @@ export class CubeEvaluator extends CubeSymbols {
       internStringsDeep(this.symbols);
     }
 
-    // A split view carries the file of its parent view for error reporting, but is not defined in it
-    this.byFileName = R.groupBy(v => (!v.isSplitView && v.fileName) || v.name, validCubes);
+    this.byFileName = R.groupBy(v => v.fileName || v.name, validCubes);
     this.primaryKeys = R.fromPairs(
       validCubes.map((v) => {
         const primaryKeyNamesToSymbols = R.compose(

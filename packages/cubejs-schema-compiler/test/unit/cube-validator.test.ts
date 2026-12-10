@@ -3293,7 +3293,7 @@ ${body}`,
     );
   });
 
-  it('keeps a view created by split out of the cubes of its parent file', async () => {
+  it('lists a view created by split among the cubes of its parent file', async () => {
     const { compiler, cubeEvaluator } = prepareCompiler([
       cubeFile('customers'),
       {
@@ -3310,6 +3310,9 @@ ${body}`,
 
     await compiler.compile();
 
-    expect(cubeEvaluator.cubesByFileName('views/customers_view.yml').map((cube) => cube.name)).toEqual(['customers_view']);
+    expect(cubeEvaluator.cubesByFileName('views/customers_view.yml').map((cube) => cube.name).sort()).toEqual([
+      'customers_view',
+      'customers_view_customers',
+    ]);
   });
 });
