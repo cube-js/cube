@@ -175,11 +175,11 @@ flowchart TB
   K["<img alt='' src='https://static.cube.dev/icons/ksqldb.svg' /><b>ksqlDB</b><br/>REST API"]:::tile
   CS["<b>Cube Store</b>"]:::tile
   KF["<img alt='' class=on-light src='https://static.cube.dev/icons/kafka.svg' /><img alt='' class=on-dark src='https://static.cube.dev/icons/kafka-dark.svg' /><b>Kafka</b><br/>brokers"]:::tile
-  C -->|"1. Discover tables,<br/>streams, schemas<br/>and backing topics"| K
-  C -->|"2. Build streaming<br/>pre-aggregations"| CS
+  C -->|"Discover tables,<br/>streams, schemas<br/>and backing topics"| K
+  C -->|"Build streaming<br/>pre-aggregations"| CS
   KF -->|backing topics| K
-  K -->|"3. Default mode:<br/>stream data via ksqlDB"| CS
-  KF -->|"3. Kafka streams mode:<br/>consume topics directly"| CS
+  K -->|"Default mode:<br/>stream data via ksqlDB"| CS
+  KF -->|"Kafka streams mode:<br/>consume topics directly"| CS
 ```
 
 ### Data modeling
