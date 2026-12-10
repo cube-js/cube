@@ -136,6 +136,25 @@ Embedded apps don't send these events, so the two views carry no embed-tenant
 breakdown. For a dashboard viewed only in embedded apps they return nothing:
 the data isn't collected, which doesn't mean nobody used the dashboard.
 
+## Download data
+
+You can download a chart's rows as CSV, a chart as PNG or PDF, and a whole
+dashboard as PNG or PDF. This works on the pre-built dashboards and on the
+dashboards you [build yourself](#build-your-own-dashboards).
+
+{/* TODO: video — downloading a chart and the dashboard on Usage Analytics (GTM-368) */}
+
+- **A chart:** hover the chart and click its **Download** button (the download
+  icon at the chart's top right). Pick **CSV**, **PNG** or **PDF**.
+- **The whole dashboard:** click the **Download** button (the download icon)
+  next to **Duplicate** in the dashboard's header. Pick **PNG** or **PDF**.
+
+Both buttons open the same **Download settings** dialog as on any published
+dashboard. See [Download as PNG, PDF, or
+CSV](/docs/explore-analyze/dashboards#download-as-png-or-pdf) for its options.
+To pull the same data from a script or a BI tool, [query it
+programmatically](#query-programmatically).
+
 ## Query programmatically
 
 Beyond the embedded dashboards, account administrators can mint a short-lived
