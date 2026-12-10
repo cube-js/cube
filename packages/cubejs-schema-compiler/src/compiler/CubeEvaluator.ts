@@ -379,12 +379,18 @@ export class CubeEvaluator extends CubeSymbols {
       }
     });
 
+    // A cube that failed to transform has no symbols, so member SQL of another cube that
+    // references it throws, in a file that has no error.
+    const cubeFailedToTransform = [...this.failedCubes].some(name => !this.cubeDefinitions[name]?.isView);
+
     for (const cube of validCubes) {
       try {
         this.evaluatedCubes[cube.name] = this.prepareCube(cube, errorReporter.forFile(cube.fileName));
       } catch (e: unknown) {
-        // A thrown message does not name the cube, and a file can define several
-        this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
+        if (!cubeFailedToTransform) {
+          // A thrown message does not name the cube, and a file can define several
+          this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
+        }
       }
     }
 

@@ -3563,6 +3563,56 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
     );
   });
 
+  it('does not report a member that references a cube that failed to transform', async () => {
+    const errors = await compileErrorsByFile([
+      {
+        fileName: 'customers.yml',
+        content: `cubes:
+  - name: customers
+    sql_table: public.customers
+    measures:
+      - name: count
+        type: count
+      - name: amount
+        sql: amount
+        type: sum
+        format:
+          sql: "'usd'"
+      - name: amount___format
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+      },
+      {
+        fileName: 'orders.yml',
+        content: `cubes:
+  - name: orders
+    sql_table: public.orders
+    measures:
+      - name: count
+        type: count
+      - name: ratio
+        type: number
+        sql: "{count} / {customers.count}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`,
+      },
+    ]);
+
+    expect(errors).toEqual({
+      'customers.yml': ['customers cube: Dynamic format of measure \'amount\' conflicts with existing measure \'amount___format\''],
+    });
+  });
+
   it('does not report a view for a cube that failed to evaluate', async () => {
     const errors = await compileErrorsByFile([
       cubeFile('orders', `    joins:
