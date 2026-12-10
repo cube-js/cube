@@ -311,6 +311,8 @@ export class BaseQuery {
 
   public collectedCubeNames: string[] | null = null;
 
+  protected expandingViewMeasures = false;
+
   public collectedJoinHints: (string | string[])[] | null = null;
 
   public ungrouped!: any;
@@ -2981,8 +2983,9 @@ export class BaseQuery {
     return new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
   }
 
-  // Like the planner: the remaps of the query's view measures, else of its view dimensions.
-  // A query whose members remap nothing fails in the planner; until then it reads every remap.
+  // Like the planner: the remaps of the query's view measures, a view's own measure over
+  // view measures standing for them, else of its view dimensions. A query whose members
+  // remap nothing fails in the planner; until then it reads every remap.
   protected sharedDimensionTargets(viewName: string, name: string): string[] {
     const view = this.cubeEvaluator.cubeFromPath(viewName);
     const remapOf = (member: any) => member?.dimensionRemap?.[name];
@@ -2990,17 +2993,38 @@ export class BaseQuery {
       .map(m => m.path?.())
       .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
       .map(([, member]) => member));
-    const measureTargets = queryMembers.map(m => remapOf(view.measures?.[m])).filter(Boolean);
-    const hasMeasures = queryMembers.some(m => view.measures?.[m]);
-    const targets = hasMeasures ?
-      measureTargets :
-      queryMembers.map(m => remapOf(view.dimensions?.[m])).filter(Boolean);
-    if (targets.length) {
-      return R.uniq(targets);
+    const measures = queryMembers.filter(m => view.measures?.[m]);
+    const targets = measures.length ?
+      measures.flatMap(m => this.remappedViewMeasures(viewName, m)).map(m => remapOf(view.measures[m])) :
+      queryMembers.map(m => remapOf(view.dimensions?.[m]));
+    if (targets.some(Boolean)) {
+      return R.uniq(targets.filter(Boolean));
     }
     return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
       .map(remapOf)
       .filter(Boolean));
+  }
+
+  // A measure with a remap is itself; one without stands for the remapped view measures it is built on.
+  protected remappedViewMeasures(viewName: string, name: string): string[] {
+    const { measures } = this.cubeEvaluator.cubeFromPath(viewName);
+    if (measures[name].dimensionRemap || this.expandingViewMeasures) {
+      return [name];
+    }
+    this.expandingViewMeasures = true;
+    try {
+      const memberNames: string[] = this.collectFrom(
+        [this.newMeasure(`${viewName}.${name}`)],
+        this.collectMemberNamesFor.bind(this),
+        'collectMemberNamesFor'
+      );
+      return R.uniq(memberNames
+        .map(path => path.split('.'))
+        .filter(([cube, member, ...rest]) => cube === viewName && !rest.length && measures[member]?.dimensionRemap)
+        .map(([, member]) => member));
+    } finally {
+      this.expandingViewMeasures = false;
+    }
   }
 
   public collectCubeNames(): Array<string> {

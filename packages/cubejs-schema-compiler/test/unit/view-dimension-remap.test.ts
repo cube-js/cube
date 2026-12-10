@@ -177,10 +177,20 @@ describe('View shared dimensions', () => {
     ['the remap of its dimensions without measures', {
       dimensions: ['biz.year', 'biz.dt_year_month'],
     }, ['calendar'], ['subscriptions']],
+    ['the remaps of the measures a view measure is built on', {
+      measures: ['biz.cancellation_rate'], dimensions: ['biz.year'],
+    }, ['subscriptions', 'calendar'], ['carts']],
+    ['a view measure next to another remapped measure', {
+      measures: ['biz.carts_count', 'biz.cancellation_rate'], dimensions: ['biz.year'],
+    }, ['subscriptions', 'carts', 'calendar'], []],
   ])('collects the cubes of %s', async (_name, query, cubeNames, otherCubeNames) => {
-    const compilers = prepareYamlCompiler(cubes + view(`
+    const compilers = prepareYamlCompiler(`${cubes + view(`
           date: subscriptions.cancel_date
-          year: subscriptions.cancel_year`));
+          year: subscriptions.cancel_year`)}    measures:
+      - name: cancellation_rate
+        sql: "{CUBE.cancellations_count} / NULLIF({CUBE.purchases_count}, 0)"
+        type: number
+`);
     await compilers.compiler.compile();
 
     const { allCubeNames } = compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC' });
