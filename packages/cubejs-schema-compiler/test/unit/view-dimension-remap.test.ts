@@ -415,6 +415,16 @@ views:
       - name: year_labels
         sql: "{CUBE.year_label}"
         type: count_distinct`, 'biz.year_label'],
+    ['through a case dimension built on it', `
+      - name: eras
+        sql: "{CUBE.era}"
+        type: count_distinct`, 'biz.era'],
+    ['through a segment built on it', `
+      - name: count_this_year
+        sql: "{CUBE.carts_count}"
+        type: number
+        filters:
+          - sql: "{CUBE.this_year}"`, 'biz.this_year'],
   ])('rejects a view\'s own measure reading a shared dimension %s', async (_name, measure, dimension) => {
     const { compiler } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
         shared: true
@@ -423,7 +433,18 @@ views:
       - name: year_label
         sql: "'FY' || {CUBE.year}"
         type: string
-`)}    measures:${measure}
+      - name: era
+        type: string
+        case:
+          when:
+            - sql: "{CUBE.year} < '2000'"
+              label: old
+          else:
+            label: new
+`)}    segments:
+      - name: this_year
+        sql: "{CUBE.year} = '2026'"
+    measures:${measure}
 `);
     await expect(compiler.compile()).rejects.toThrow(
       new RegExp(`references '${dimension}', which reads a shared dimension`)
