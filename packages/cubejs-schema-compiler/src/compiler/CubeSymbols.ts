@@ -423,9 +423,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   protected reportThrown(e: unknown, errorReporter: ErrorReporter): void {
     // Thrown by the compiler's own code rather than for the model: the message alone would not say where
-    const compilerDefect = e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
-
-    errorReporter.error(compilerDefect && e.stack ? { message: e.stack } : e);
+    if (e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError) {
+      errorReporter.error({
+        message: `${e.name}: ${e.message}`,
+        compilerStack: e.stack?.split('\n').filter((line) => /^\s+at /.test(line)).join('\n'),
+      });
+    } else {
+      errorReporter.error(e);
+    }
   }
 
   /**

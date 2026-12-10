@@ -3531,23 +3531,31 @@ ${includes.map((joinPath) => `      - join_path: ${joinPath}
     });
   });
 
-  it('reports an error of the compiler itself with its stack', () => {
-    class BrokenCubeSymbols extends CubeSymbols {
-      protected transform(): never {
-        throw new TypeError('Cannot read properties of undefined');
-      }
+  it('reports an error of the compiler itself once, with its stack', async () => {
+    // Every compile phase transforms the cubes with its own CubeSymbols, so each one hits the error
+    const transform = jest.spyOn(CubeSymbols.prototype as any, 'transform').mockImplementation(() => {
+      throw new TypeError('Cannot read properties of undefined');
+    });
+
+    const { compiler } = prepareCompiler([cubeFile('orders')]);
+
+    let error: unknown;
+    let transformCalls = 0;
+
+    try {
+      await compiler.compile();
+    } catch (e) {
+      error = e;
+    } finally {
+      transformCalls = transform.mock.calls.length;
+      transform.mockRestore();
     }
 
-    const reporter = new ErrorReporter();
-
-    new BrokenCubeSymbols().compile([{ name: 'orders', fileName: 'orders.yml' }], reporter);
-
-    expect(reporter.getErrors()).toEqual([{
-      message: expect.stringMatching(/^orders cube: TypeError: Cannot read properties of undefined\n\s+at /),
-      fileName: 'orders.yml',
-      lineNumber: undefined,
-      position: undefined,
-    }]);
+    expect(transformCalls).toBeGreaterThan(1);
+    expect((error as CompileError).message.match(/TypeError/g)).toHaveLength(1);
+    expect((error as CompileError).message).toMatch(
+      /^Compile errors:\norders\.yml Errors:\norders cube: TypeError: Cannot read properties of undefined\n\s+at /
+    );
   });
 
   it('does not report a view for a cube that failed to evaluate', async () => {
