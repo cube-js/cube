@@ -72,7 +72,7 @@ export class JoinGraph implements CompilerInterface {
     this.edges = Object.fromEntries(
       this.cubeEvaluator.cubeList
         .filter(v => this.cubeValidator.isCubeValid(v))
-        .flatMap(v => this.buildJoinEdges(v, errorReporter.inContext(`${v.name} cube`)))
+        .flatMap(v => this.buildJoinEdges(v, errorReporter.inContext(`${v.name} cube`, v.fileName)))
     );
 
     this.nodes = {};
@@ -226,8 +226,7 @@ export class JoinGraph implements CompilerInterface {
       if (problem) {
         conflicting.add(join.alias);
         errorReporter.error(
-          `Cube '${cube.name}' declares a join to '${join.name}' (joins[${index}]) with the alias '${join.alias}', ${problem}. Pick a different alias`,
-          cube.fileName
+          `Cube '${cube.name}' declares a join to '${join.name}' (joins[${index}]) with the alias '${join.alias}', ${problem}. Pick a different alias`
         );
       }
     });
@@ -237,8 +236,7 @@ export class JoinGraph implements CompilerInterface {
       if (join?.alias && join.alias === join.name) {
         conflicting.add(join.name);
         errorReporter.error(
-          `Cube '${cube.name}' declares a join to '${join.name}' (joins[${index}]) with the alias '${join.alias}', which is the name of the joined cube. Remove the alias, or pick a different one`,
-          cube.fileName
+          `Cube '${cube.name}' declares a join to '${join.name}' (joins[${index}]) with the alias '${join.alias}', which is the name of the joined cube. Remove the alias, or pick a different one`
         );
       }
     });
@@ -247,8 +245,7 @@ export class JoinGraph implements CompilerInterface {
       if (indexes.length > 1 && indexes.some(index => !ownJoins[index].alias)) {
         conflicting.add(joinedCube);
         errorReporter.error(
-          `Cube '${cube.name}' declares ${indexes.length} joins to '${joinedCube}' (${declarations(indexes)}). Several joins to the same cube must each declare a distinct alias. Add an alias to each of them, or keep a single join to '${joinedCube}'`,
-          cube.fileName
+          `Cube '${cube.name}' declares ${indexes.length} joins to '${joinedCube}' (${declarations(indexes)}). Several joins to the same cube must each declare a distinct alias. Add an alias to each of them, or keep a single join to '${joinedCube}'`
         );
       }
     }
@@ -258,8 +255,7 @@ export class JoinGraph implements CompilerInterface {
       if (indexes.length > 1 && indexes.some(index => ownJoins[index].alias)) {
         conflicting.add(name);
         errorReporter.error(
-          `Cube '${cube.name}' declares ${indexes.length} joins named '${name}' (${declarations(indexes)}). A join is named by its alias, or by the joined cube when it has no alias, and the name must be unique within a cube`,
-          cube.fileName
+          `Cube '${cube.name}' declares ${indexes.length} joins named '${name}' (${declarations(indexes)}). A join is named by its alias, or by the joined cube when it has no alias, and the name must be unique within a cube`
         );
       }
     }
@@ -274,8 +270,7 @@ export class JoinGraph implements CompilerInterface {
       if (name && parentJoin && (join.alias || parentJoin.alias)) {
         conflicting.add(name);
         errorReporter.error(
-          `Cube '${cube.name}' declares a join named '${name}' (joins[${index}]), which redeclares an aliased join of the cube it extends. An aliased join can not be overridden, pick a different alias`,
-          cube.fileName
+          `Cube '${cube.name}' declares a join named '${name}' (joins[${index}]), which redeclares an aliased join of the cube it extends. An aliased join can not be overridden, pick a different alias`
         );
       }
     });

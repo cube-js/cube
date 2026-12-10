@@ -49,6 +49,8 @@ export class ErrorReporter {
     protected readonly options: ErrorReporterOptions = {
       logger: (msg, _params) => console.log(msg),
     },
+    // Compilers report most errors after transpilation, when there is no current file to fall back to
+    protected readonly contextFileName?: string,
   ) {
   }
 
@@ -61,7 +63,7 @@ export class ErrorReporter {
   }
 
   public warning(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -71,7 +73,7 @@ export class ErrorReporter {
       const plainMessage = `Warning: ${e.message}`;
       const message = `${plainMessage}\n${codeFrame}`;
 
-      if (this.rootReporter().warnings.find(m => (m.message || m) === message)) {
+      if (this.hasWarning(message, targetFileName)) {
         return;
       }
 
@@ -88,7 +90,7 @@ export class ErrorReporter {
         this.options.logger(message, {});
       }
     } else {
-      if (this.rootReporter().warnings.find(m => (m.message || m) === e.message)) {
+      if (this.hasWarning(e.message, targetFileName)) {
         return;
       }
 
@@ -106,7 +108,7 @@ export class ErrorReporter {
   }
 
   public syntaxError(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -138,7 +140,7 @@ export class ErrorReporter {
   }
 
   public error(e: any, fileName?: any, lineNumber?: any, position?: any) {
-    const targetFileName = fileName || this.file?.fileName;
+    const targetFileName = fileName || this.file?.fileName || this.contextFileName;
     const message = `${this.context.length ? `${this.context.join(' -> ')}: ` : ''}${e.message ? e.message : (e.stack || e)}`;
     if (this.hasError(message, targetFileName)) {
       return;
@@ -157,8 +159,16 @@ export class ErrorReporter {
     return this.rootReporter().errors.some(e => e.message === message && e.fileName === fileName);
   }
 
-  public inContext(context: string) {
-    return new ErrorReporter(this, this.context.concat(context));
+  protected hasWarning(message: string, fileName?: string): boolean {
+    return this.rootReporter().warnings.some(w => w.message === message && w.fileName === fileName);
+  }
+
+  public inContext(context: string, fileName?: string) {
+    return new ErrorReporter(this, this.context.concat(context), this.options, fileName || this.contextFileName);
+  }
+
+  public forFile(fileName?: string) {
+    return new ErrorReporter(this, this.context, this.options, fileName || this.contextFileName);
   }
 
   private groupErrors(): Map<string, CompilerErrorInterface[]> {

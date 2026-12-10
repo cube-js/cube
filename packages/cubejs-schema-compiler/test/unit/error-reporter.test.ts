@@ -226,4 +226,47 @@ describe('ErrorReporter', () => {
       expect(e.message).toMatchSnapshot();
     }
   });
+
+  it('should fall back to the file a context is scoped to', () => {
+    const reporter = new ErrorReporter(null, [], {
+      logger: (_msg, _params) => { /* empty */ }
+    });
+
+    const cubeReporter = reporter.inContext('orders cube', 'orders.yml');
+    cubeReporter.error({ message: 'Scoped error' });
+    cubeReporter.inContext('nested').error({ message: 'Inherited error' });
+    cubeReporter.forFile().error({ message: 'Unprefixed inherited error' });
+    cubeReporter.error({ message: 'Explicit error' }, 'explicit.yml');
+    cubeReporter.warning({ message: 'Scoped warning' });
+    reporter.forFile('views.yml').error({ message: 'File only error' });
+    reporter.inContext('customers cube').error({ message: 'No file error' });
+
+    expect(reporter.getErrors().map((e) => [e.message, e.fileName])).toEqual([
+      ['orders cube: Scoped error', 'orders.yml'],
+      ['orders cube -> nested: Inherited error', 'orders.yml'],
+      ['orders cube: Unprefixed inherited error', 'orders.yml'],
+      ['orders cube: Explicit error', 'explicit.yml'],
+      ['File only error', 'views.yml'],
+      ['customers cube: No file error', undefined],
+    ]);
+    expect(reporter.getWarnings()).toEqual([{ message: 'Scoped warning', fileName: 'orders.yml' }]);
+  });
+
+  it('should keep the same warning reported for different files', () => {
+    const logger = jest.fn();
+    const reporter = new ErrorReporter(null, [], { logger });
+
+    reporter.forFile('a.yml').warning({ message: 'Same warning' });
+    reporter.forFile('a.yml').warning({ message: 'Same warning' });
+    reporter.forFile('b.yml').warning({ message: 'Same warning' });
+
+    expect(reporter.getWarnings()).toEqual([
+      { message: 'Same warning', fileName: 'a.yml' },
+      { message: 'Same warning', fileName: 'b.yml' },
+    ]);
+    expect(logger.mock.calls.map(([message]) => message)).toEqual([
+      'a.yml:\nSame warning',
+      'b.yml:\nSame warning',
+    ]);
+  });
 });
