@@ -168,6 +168,7 @@ Cube Cloud deployment should export their logs:
 | `cubestore` | Logs of Cube Store |
 | `query-history` | [Query History export](#query-history-export) |
 | `chat-history` | [Chat history export](#chat-history-export) |
+| `pre-aggregation-builds` | [Pre-aggregation builds export](#pre-aggregation-builds-export) |
 
 Example configuration for exporting logs to
 [Datadog][vector-docs-sinks-datadog]:
@@ -229,14 +230,15 @@ Before a log record reaches a sink, the following fields are attached to it:
 | `deployment_name` | Name of the deployment. |
 | `hostname` | Host name of the node that the record comes from. |
 | `pod_name` | Name of the pod that the record comes from. |
-| `service` | Name of the component that the record comes from, matching the input name: `cubejs-server`, `refresh-scheduler`, `warmup-job`, or `cubestore`. Records from the `query-history` and `chat-history` inputs use the input name on `datadog_logs` sinks. |
+| `service` | Name of the component that the record comes from, matching the input name: `cubejs-server`, `refresh-scheduler`, `warmup-job`, or `cubestore`. Records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs use the input name on `datadog_logs` sinks. |
 | `level` | Severity of the record, lower-cased: `error`, `warn`, `info`, or `debug`. Records with the `trace` severity are exported as `debug`, and records that carry no severity as `info`. |
 | `status` | Duplicate of `level`, for tools that expect the severity in a `status` field, e.g. Datadog. |
 | `origin` | Always `cube_cloud`. |
 
-Records from the `query-history` and `chat-history` inputs carry different sets of
-fields, see [Query History export](#query-history-export) and [Chat history
-export](#chat-history-export).
+Records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs
+carry different sets of fields, see [Query History export](#query-history-export),
+[Chat history export](#chat-history-export), and [Pre-aggregation builds
+export](#pre-aggregation-builds-export).
 
 #### Datadog attributes
 
@@ -245,7 +247,7 @@ uses for attribution:
 
 | Field | Description |
 | --- | --- |
-| `ddsource` | Name of the pod that the record comes from, or the input name for records from the `query-history` and `chat-history` inputs. |
+| `ddsource` | Name of the pod that the record comes from, or the input name for records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs. |
 | `ddtags` | Comma-separated list of tags. By default, the deployment name and the host name. |
 
 To send your own tags to Datadog, list them in the `ddtags` option of the sink.
@@ -600,6 +602,82 @@ above](#fields-in-exported-logs). On sinks of the `datadog_logs` type, they also
 `status` as the log level, the status of the turn moves to `turn_status`, and `status`
 is set to `error` for failed turns and `info` for others.
 
+## Pre-aggregation builds export
+
+With pre-aggregation builds export, you can send the results of
+[pre-aggregation][ref-preaggs] builds to an external monitoring solution, for
+example:
+* Set up alerts for pre-aggregations that fail to build.
+* Track build durations over time.
+* Keep build history longer than the 24 hours shown under [Build
+  History][ref-build-history].
+
+<Note>
+
+Pre-aggregation builds export is part of Monitoring Integrations, available on the
+[Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+<Warning>
+
+Pre-aggregation builds export requires the M [Monitoring Integrations
+tier](/admin/account-billing/pricing#monitoring-integrations-tiers), shown as
+**Medium (Up to 50 GB/mo)**, as for [Query History export](#query-history-export).
+On lower tiers, no records reach any sink, and no error is logged.
+
+</Warning>
+
+To configure pre-aggregation builds export, add the `pre-aggregation-builds` input to
+the `inputs` option of a sink. A sink without `inputs` doesn't export pre-aggregation
+builds.
+
+```toml
+[sinks.my_console]
+type = "console"
+inputs = [
+  "pre-aggregation-builds"
+]
+target = "stdout"
+encoding = { codec = "json" }
+```
+
+Each record is one finished build of a pre-aggregation partition: successful, failed,
+or cancelled. Builds that are queued or still running are not exported. Builds that
+finished before you added the input are not exported either.
+
+Delivery is best-effort, and a build can occasionally be sent more than once.
+Deduplicate records on `partition_id` and `started_at`.
+
+Exported data includes the following fields:
+
+| Field | Description |
+| --- | --- |
+| `name` | Always `pre-aggregation-build`. |
+| `account_name` | Name of the Cube Cloud account. |
+| `deployment_id` | Identifier of the [deployment][ref-deployments]. |
+| `environment_name` | Name of the [environment][ref-environments]. |
+| `pre_aggregation_id` | Identifier of the pre-aggregation, e.g., `orders.main`. |
+| `pre_aggregation_name` | Name of the pre-aggregation, e.g., `main`. |
+| `partition_id` | Name of the table of the built partition. |
+| `partition_granularity` | [Partition granularity][ref-partition-granularity] of the pre-aggregation, `null` if it is not partitioned. |
+| `status` | Status of the build: `success`, `failed`, or `cancelled`. |
+| `duration_ms` | Duration of the build in milliseconds, from `started_at` to `finished_at`. |
+| `error` | Error message, `null` for a successful build. |
+| `started_at` | When the build started, ISO 8601. |
+| `finished_at` | When the build finished, ISO 8601. |
+| `trace_id` | Identifier of the request that started the build. |
+| `triggered_by` | Email of the user who started the build manually, `null` for other builds. |
+
+The `error` field holds the error message returned by the data source. It is exported
+without [redaction](#inputs-for-logs) and can quote SQL or values from your data.
+
+Like Query History records, pre-aggregation build records carry only `origin` of the
+[fields listed above](#fields-in-exported-logs). On sinks of the `datadog_logs` type,
+they also get `service` and `ddsource` set to `pre-aggregation-builds`, and `ddtags`.
+Since Datadog reads `status` as the log level, the status of the build moves to
+`build_status`, and `status` is set to `error` for failed builds and `info` for others.
+
 
 [ref-autosuspend]: /admin/deployment/auto-suspension#effects-on-experience
 [self-sinks-for-metrics]: #configuration-sinks-for-metrics
@@ -643,3 +721,6 @@ is set to `error` for failed turns and `info` for others.
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
+[ref-preaggs]: /docs/pre-aggregations
+[ref-build-history]: /admin/monitoring/pre-aggregations#build-history
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
