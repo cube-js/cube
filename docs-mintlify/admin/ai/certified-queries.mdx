@@ -88,7 +88,7 @@ Each parameter has these properties:
 
 Every `:name` in the SQL must be declared, every declared parameter must be used in the SQL, and every default must be valid for its type. Otherwise, the agent configuration fails validation. A `:name` inside a string literal or a comment isn't a parameter. Quote a string default that YAML would read as a date, a number, or a boolean, such as `"02134"` or `"true"`.
 
-The agent sees each parameter with its type and default. When it fills a parameter, it writes the value into the SQL. The [Certified mark](#the-certified-mark-in-chat) stays as long as the agent changes nothing but declared parameters, and each value is valid for its type.
+The agent sees each parameter's name, type, default, and description, so a clear description helps it fill the right value. When it fills a parameter, it writes the value into the SQL. Filling parameters keeps the [Certified mark](#the-certified-mark-in-chat).
 
 ### Inlining certified queries in YAML
 
@@ -122,7 +122,7 @@ Certified queries inlined at the root of `agents/config.yml` are attached to the
 
 ## The Certified mark in chat
 
-When the agent runs a certified query, the query result in chat shows a **Certified** mark. The agent can run it unchanged or fill only its [parameters](#parameters). If the agent fills parameters, hover over the mark to see the values it used, such as `Certified with region = APAC, start_date = 2026-07-01`.
+When the agent runs a certified query unchanged, or changes only its declared [parameters](#parameters) and each value is valid for its type, the query result in chat shows a **Certified** mark. If the agent fills parameters, hover over the mark to see the values it used, such as `Certified with region = APAC, start_date = 2026-07-01`.
 
 If the agent adapts a certified query beyond its parameters, for example by adding a filter or a dimension, the result has no Certified mark.
 
