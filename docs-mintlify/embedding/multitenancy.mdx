@@ -56,6 +56,38 @@ See the following recipes:
 
 </Note>
 
+## Tenant Isolation
+
+Cube isolates tenants within a deployment: each tenant can get its own compiled
+data model, database connections, query queues, cache, and pre-aggregations, and
+the [execution environment][ref-schema-env] of JavaScript data models restricts
+what data model code can do. However, this isolation is not a full security
+sandbox: all tenants share the same Cube processes, and data model code
+(JavaScript, Jinja, and Python) is trusted code that runs with the privileges of
+the deployment.
+
+<Warning>
+
+The data model developer is responsible for everything that goes into a data
+model:
+
+- Data model code must be authored by you, not by tenants. That includes files
+  returned by [`repository_factory`][ref-config-repofactory]. Code can't be
+  reliably sanitized, so never compile tenant-authored data models.
+- Validate and sanitize the data a data model is built from: input for
+  definitions generated [dynamically][ref-dynamic-data-models] and any
+  [security context][ref-config-security-ctx] value that tenants or end users
+  can influence, before it is interpolated into SQL (directly or through
+  [`COMPILE_CONTEXT`][ref-cube-security-ctx]), a database name, or a file path,
+  such as the one passed to `repository_factory`. Security context values that
+  your own backend sets in a signed token, such as a tenant ID from your user
+  database, can be used as shown in the examples on this page.
+
+If you need complete isolation between tenants, use a separate Cube deployment
+for each tenant.
+
+</Warning>
+
 ## Multitenancy vs Multiple Data Sources
 
 In cases where your Cube data model is spread across multiple different data
@@ -452,5 +484,7 @@ input.
 [ref-security]: /docs/data-modeling/access-control
 [ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-cube-security-ctx]: /reference/data-modeling/context-variables#compile_context
+[ref-schema-env]: /docs/data-modeling/dynamic/schema-execution-environment
+[ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-per-tenant-data-source-recipe]: /recipes/configuration/multiple-sources-same-schema
 [ref-per-tenant-data-model-recipe]: /recipes/configuration/custom-data-model-per-tenant

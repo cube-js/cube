@@ -5,10 +5,20 @@ description: How JavaScript model code runs inside Cube’s Node VM, including c
 
 Cube Data Model Compiler uses [Node.js VM][nodejs-vm] to execute data model
 compiler code. It gives required flexibility allowing transpiling data model
-files before they get executed, storing data models in external databases and
-executing untrusted code in a safe manner. Cube data model JavaScript is
-standard JavaScript supported by Node.js starting in version 8 with the
-following exceptions.
+files before they get executed and storing data models in external databases.
+Data model JavaScript is standard JavaScript supported by the Node.js version
+Cube runs on, with the following exceptions.
+
+<Warning>
+
+The execution environment isolates data model code, but it is not a full
+security sandbox. Data model code is trusted code: it runs inside the Cube
+process with the privileges of the deployment, and the restrictions described on
+this page don't guarantee protection against malicious code. Never compile data
+models that come from an untrusted source. See
+[tenant isolation][ref-tenant-isolation] for details.
+
+</Warning>
 
 ## Require
 
@@ -200,3 +210,4 @@ cube(`users`, {
 [ref-dynamic-schemas]: /docs/data-modeling/dynamic
 [self-require]: #require
 [ref-schema-path]: /reference/configuration/config#schema_path
+[ref-tenant-isolation]: /embedding/multitenancy#tenant-isolation
