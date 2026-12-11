@@ -611,6 +611,12 @@ If you'd like to override the [format][ref-dim-format] of a member, you can use 
 If you'd like to override the [metadata][ref-dim-meta] of a member, you can use the
 `meta` parameter. Note that the `meta` is overridded as a whole.
 
+#### `drill_queries`
+
+If you'd like to add or replace [drill queries][ref-drill-queries] of an
+included measure, you can use the `drill_queries` parameter. A drill query with
+the name of an inherited one replaces it. Only a measure takes this parameter.
+
 ### `measures`
 
 The `measures` parameter defines measures on the view itself. A view measure is

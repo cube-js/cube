@@ -1666,8 +1666,11 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
             chain.unshift(obj.memberSets);
           }
         }
-        const sets = new Map(chain.flat().map(set => [set.name, set]));
-        return [...sets.values()];
+        // Merge by name across levels only, so that a duplicate within one level stays visible
+        return chain.reduce<Array<{ name: string; members: unknown }>>((merged, level) => {
+          const names = new Set(level.map(set => set.name));
+          return [...merged.filter(set => !names.has(set.name)), ...level];
+        }, []);
       },
       joinTarget: (cubeName, joinName) => {
         const joins = cubeObj(cubeName)?.joins;

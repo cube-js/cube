@@ -604,15 +604,15 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/reaches 'users.city' through a join path of cube 'orders'/);
   });
 
-  it('keeps unquoted YAML dates in filter values as written, without a timezone', async () => {
+  it('keeps unquoted YAML dates in filter values as dates, and timestamps as UTC instants', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
-      'filters: [{ member: created_at, operator: inDateRange, values: [2024-01-01, 2024-12-31 10:30:00] }]'
+      'filters: [{ member: created_at, operator: inDateRange, values: [2024-01-01, 2024-12-31 10:30:00+05:00] }]'
     ));
     await compilers.compile();
 
     expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
-      { member: 'orders.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-12-31T10:30:00.000'] },
+      { member: 'orders.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-12-31T05:30:00.000Z'] },
     ]);
   });
 
@@ -815,6 +815,11 @@ views:
       ['a member name', `
       - name: status
         members: [id]`, /has the name of a member of 'orders'/],
+      ['a duplicate name', `
+      - name: details
+        members: [id]
+      - name: details
+        members: [status]`, /Member set 'orders.details' is defined more than once/],
       ['an unknown member', `
       - name: a
         members: [nope]`, /Member set 'orders.a': 'nope' is not a member or member set/],
