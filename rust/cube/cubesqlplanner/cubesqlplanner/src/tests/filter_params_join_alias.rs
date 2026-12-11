@@ -355,3 +355,43 @@ fn two_part_path_naming_no_cube_stays_open() {
         "sql: {sql}"
     );
 }
+
+// A path with steps starts at a cube: a join alias is reached from its cube.
+#[test]
+fn path_with_steps_from_a_join_alias_is_an_error() {
+    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: calendar
+              sql_table: dates
+              dimensions:
+                  - name: dt_year
+                    type: string
+                    sql: dt_year
+                    primary_key: true
+            - name: subscriptions
+              sql: \"SELECT * FROM subscriptions WHERE {FILTER_PARAMS_COLUMN:cancel_calendar.calendar.dt_year:cancel_year}\"
+              joins:
+                  - name: calendar
+                    alias: cancel_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.cancel_year = {cancel_calendar.dt_year}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+    "}).unwrap())
+    .unwrap();
+
+    let err = ctx
+        .build_sql_and_params("measures: [subscriptions.count]\n")
+        .unwrap_err();
+    assert!(
+        err.message.contains("`cancel_calendar` is not a cube"),
+        "error: {}",
+        err.message
+    );
+}
