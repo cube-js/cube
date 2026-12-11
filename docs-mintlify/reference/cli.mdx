@@ -678,7 +678,8 @@ finishes. If the build failed or was cancelled, it exits non-zero with the
 build's error, and `pipefail` carries that exit code through `jq`. A finished
 build serves queries once its `deploymentStatus` is `Deployed`. Until then it
 is still rolling out, `jq` finds no match, and the step fails rather than
-record a build the run didn't test; retry it a little later.
+record a build the run didn't test; retry it a little later. Only the deploy
+branch reports `deploymentStatus`, so point the recipe at the deploy branch.
 
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
