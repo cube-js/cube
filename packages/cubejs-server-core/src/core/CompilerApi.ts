@@ -691,32 +691,37 @@ export class CompilerApi {
       const view = rest.length ? undefined : cubeEvaluator.cubeFromPath(viewName);
       const shared: string[] = view?.isView ? cubeEvaluator.sharedDimensionsReadBy(viewName, name) : [];
       const excluding = shared.length ?
-        this.remapDecidingMembers(view, viewName, queryMemberNames).find(
-          ({ remap }) => shared.some(dimension => remap?.[dimension] === null)
-        ) : undefined;
+        this.excludingMember(view, viewName, shared, queryMemberNames) :
+        undefined;
       if (excluding) {
         throw new UserError(
-          `An access policy filters rows by '${filterMember}', which can't restrict '${excluding.memberName}': its include excludes a shared dimension of '${viewName}'`
+          `An access policy filters rows by '${filterMember}', which can't restrict '${excluding}': its include excludes a shared dimension of '${viewName}'`
         );
       }
     }
   }
 
-  // The view's measures in the query decide which remap applies, or its dimensions
-  // when it has no measures.
-  protected remapDecidingMembers(
+  // Like the planner: a measure whose include excludes one of `shared`. Without
+  // measures, the query's dimensions exclude it only when none of their includes remaps it.
+  protected excludingMember(
     view: any,
     viewName: string,
+    shared: string[],
     queryMemberNames: Set<string>,
-  ): { memberName: string, remap?: Record<string, string | null> }[] {
+  ): string | undefined {
     const names = [...queryMemberNames]
       .map(memberName => memberName.split('.'))
       .filter(([memberView, , ...rest]) => memberView === viewName && !rest.length)
       .map(([, name]) => name);
     const measures = names.filter(name => view.measures?.[name]);
-    return measures.length ?
-      measures.map(name => ({ memberName: `${viewName}.${name}`, remap: view.measures[name].dimensionRemap })) :
-      names.map(name => ({ memberName: `${viewName}.${name}`, remap: view.dimensions?.[name]?.dimensionRemap }));
+    const remapOf = (name: string): Record<string, string | null> | undefined => (measures.length ?
+      view.measures[name] : view.dimensions?.[name])?.dimensionRemap;
+    const excludes = (name: string, dimension: string) => remapOf(name)?.[dimension] === null;
+    const excluding = measures.length ?
+      measures.find(name => shared.some(dimension => excludes(name, dimension))) :
+      names.find(name => shared.some(dimension => excludes(name, dimension) &&
+        names.every(other => remapOf(other)?.[dimension] === undefined || excludes(other, dimension))));
+    return excluding && `${viewName}.${excluding}`;
   }
 
   // No policy applying to the user leaves the cube unreadable, which the

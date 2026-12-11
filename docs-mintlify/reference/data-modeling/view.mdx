@@ -637,7 +637,11 @@ For the measures of an include that excludes a shared dimension:
   [`query_rewrite`][ref-query-rewrite] adds is an ordinary filter and doesn't
   restrict these measures.
 
-A query without measures follows the same rules for its dimensions.
+In a query without measures, a shared dimension is excluded only when the
+includes of all of the query's dimensions exclude it, and then the rules above
+apply to its filters, grouping and access policies. If any of those includes
+remaps it, filters and grouping on it apply to the whole query through that
+remap.
 
 <CodeGroup>
 

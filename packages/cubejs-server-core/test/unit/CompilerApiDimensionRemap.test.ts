@@ -206,6 +206,12 @@ describe('CompilerApi row level security with view shared dimensions', () => {
         includes: [origin]
         dimension_remap:
           code: {exclude: true}
+      - join_path: flights
+        alias: route
+        prefix: true
+        includes: [destination]
+        dimension_remap:
+          code: flights.destination_airport.code
     access_policy:
 ${policy}`);
 
@@ -248,6 +254,24 @@ ${policy}`);
     });
     expect(denied).toBe(false);
     expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+  });
+
+  test('applies a view policy on a shared dimension that another dimension\'s include remaps', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    const { query, denied } = await applyRls({
+      dimensions: ['airport_traffic.info_origin', 'airport_traffic.route_destination'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+  });
+
+  test('rejects a view policy on a shared dimension that every dimension\'s include excludes', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    await expect(applyRls({
+      dimensions: ['airport_traffic.info_origin'],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.info_origin'"
+    );
   });
 
   test('rejects a view policy unmasking by a shared dimension the measure\'s include excludes', async () => {
