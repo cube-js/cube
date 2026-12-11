@@ -1,5 +1,6 @@
 import ResultSet from '../src/ResultSet.js';
 import { PivotConfig } from '../src/types.js';
+import blendingLoadResponses from './fixtures/datablending/load-responses.json' with { type: 'json' };
 
 describe('resultSet tablePivot and tableColumns', () => {
   describe('it works with one measure', () => {
@@ -843,6 +844,59 @@ describe('resultSet tablePivot and tableColumns', () => {
           currency: 'EUR',
         },
       ]);
+    });
+  });
+
+  describe('members the API does not annotate', () => {
+    const annotation = {
+      measures: { 'Orders.count': { title: 'Orders Count', shortTitle: 'Count', type: 'number' } },
+      dimensions: {},
+      segments: {},
+      timeDimensions: { 'Orders.createdAt.day': { title: 'Orders Created at', shortTitle: 'Created at', type: 'time' } },
+    };
+    const query = (dateRange: [string, string]) => ({
+      measures: ['Orders.count'],
+      timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'day', dateRange }],
+      dimensions: [],
+      filters: [],
+      timezone: 'UTC',
+      order: [],
+    });
+    const result = (dateRange: [string, string]) => ({
+      query: query(dateRange),
+      data: [{
+        'Orders.createdAt.day': `${dateRange[0]}T00:00:00.000`,
+        'Orders.createdAt': `${dateRange[0]}T00:00:00.000`,
+        'Orders.count': 1,
+      }],
+      annotation,
+    });
+    const january: [string, string] = ['2020-01-01', '2020-01-02'];
+    const february: [string, string] = ['2020-02-01', '2020-02-02'];
+
+    test('compareDateRange is a string column', () => {
+      const resultSet = new ResultSet({
+        queryType: 'compareDateRangeQuery',
+        results: [result(january), result(february)],
+        pivotQuery: { ...query(january), dimensions: ['compareDateRange'], queryType: 'compareDateRangeQuery' },
+      } as any);
+
+      expect(resultSet.tableColumns({ x: ['compareDateRange', 'Orders.createdAt.day'], y: ['measures'] })).toMatchObject([
+        { key: 'compareDateRange', dataIndex: 'compareDateRange', type: 'string' },
+        { key: 'Orders.createdAt.day', type: 'time' },
+        { key: 'Orders.count', type: 'number' },
+      ]);
+    });
+
+    test('blending time axis is a time column', () => {
+      const resultSet = new ResultSet(blendingLoadResponses.loadResponse as any);
+
+      expect(resultSet.tableColumns()[0]).toMatchObject({
+        key: 'time.day',
+        dataIndex: 'time.day',
+        type: 'time',
+        granularity: 'day',
+      });
     });
   });
 });

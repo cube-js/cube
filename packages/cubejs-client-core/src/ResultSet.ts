@@ -916,8 +916,25 @@ export default class ResultSet<T extends Record<string, any> = any> {
     const flatMeta = Object.values(annotations).reduce((a, b) => ({ ...a, ...b }), {});
     const schema: Record<string, any> = {};
 
+    // The API adds these members to the pivot query without annotating them
+    const syntheticAnnotation = (key: string): Partial<Omit<Annotation, 'granularity'>> & { granularity?: { name: string } } => {
+      if (key === 'compareDateRange') {
+        return { type: 'string' };
+      }
+
+      const blendingTimeDimension = (this.loadResponse.pivotQuery?.timeDimensions || []).find(
+        (td) => td.dimension === 'time' && td.granularity && ResultSet.timeDimensionMember(td) === key
+      );
+
+      if (blendingTimeDimension?.granularity) {
+        return { type: 'time', granularity: { name: blendingTimeDimension.granularity } };
+      }
+
+      return {};
+    };
+
     const extractFields = (key: string) => {
-      const { title, shortTitle, type, format, meta, currency, granularity } = flatMeta[key] || {};
+      const { title, shortTitle, type, format, meta, currency, granularity } = flatMeta[key] || syntheticAnnotation(key);
 
       return {
         key,
