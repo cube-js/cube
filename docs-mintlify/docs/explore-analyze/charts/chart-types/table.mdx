@@ -78,11 +78,11 @@ The table shows its columns in the order of the **Pivot** section of the **Field
 
 ## Sorting
 
-Sorting is set on the query, not on the table — use the column header menus or the **Order & limit** button. See [Sorting](/docs/explore-analyze/workbooks/querying-data#sorting).
+In a workbook, sorting is set on the query, not on the table — use the column header menus or the **Order & limit** button. See [Sorting](/docs/explore-analyze/workbooks/querying-data#sorting).
 
 Pivot columns are the exception: they can also be sorted from the table itself, as described under [Pivots](#pivots).
 
-On a published dashboard, viewers can also sort a table by clicking a column header. This sort runs in the browser over the rows the table has fetched and isn't saved. It isn't available on a table that [groups rows](#row-grouping).
+On a dashboard, a table can also be sorted from its column headers. The dashboard builder saves that sort with the dashboard, and a viewer's sort lasts until they reload the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
 
 ## Pivots
 
@@ -778,7 +778,7 @@ The **Pagination** section holds a single toggle, off unless you turn it on. Wit
 
 {/* TODO: video — paging past the row limit in table charts (GTM-370) */}
 
-When the result reaches its row limit, **Next** on the last page fetches the next block of rows, as in the **Results** tab when you [page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit). This works in the **Chart** tab and on dashboards. Until the last row is reached, the page picker shows the page number without the total, for example **Page 20** instead of **Page 20 of 20**. A table pages only through the rows it has fetched when it groups rows, has a dimension in its pivot's **Columns**, shows values as rows, or has been [sorted by clicking a column header](#sorting) on a published dashboard. A table whose query [stops at the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit) in the **Results** tab stops at it here too. Downloads and printed dashboards hold the first block only.
+When the result reaches its row limit, **Next** on the last page fetches the next block of rows, as in the **Results** tab when you [page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit). This works in the **Chart** tab and on dashboards. Until the last row is reached, the page picker shows the page number without the total, for example **Page 20** instead of **Page 20 of 20**. A table pages only through the rows it has fetched when it groups rows, has a dimension in its pivot's **Columns**, shows values as rows, or has been [sorted from its column headers](#sorting) on a dashboard. A table whose query [stops at the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit) in the **Results** tab stops at it here too. Downloads and printed dashboards hold the first block only.
 
 Totals are pinned to the bottom of the table rather than being part of the paged rows, so a totals row stays visible on every page.
 
