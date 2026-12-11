@@ -1,0 +1,10 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap.rs
+expression: result
+---
+biz__dt_year | biz__subs_plan
+-------------+---------------
+2025         | basic         
+2025         | pro           
+2026         | basic         
+2026         | pro

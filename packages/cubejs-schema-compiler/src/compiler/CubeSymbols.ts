@@ -16,6 +16,8 @@ import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
 import { CompilerInterface } from './PrepareCompiler';
 
+export const SHARED_DIMENSION_TYPES = ['string', 'number', 'boolean', 'time'];
+
 export type ToString = { toString(): string };
 
 /**
@@ -249,6 +251,8 @@ export type ViewCubeInclude = {
   alias?: string;
   includes: '*' | (string | ViewCubeIncludeMember)[];
   excludes?: string[];
+  // Shared dimension name -> full path of the dimension it stands for in this include
+  dimensionRemap?: Record<string, string>;
 };
 
 export interface CubeDefinition {
@@ -312,6 +316,12 @@ type ViewResolvedMember = {
   // The cube the member is defined on, which the join path reaches
   cube: string;
   name: string;
+  dimensionRemap?: Record<string, string>;
+};
+
+type SharedDimensionTarget = {
+  path: string;
+  dimension: CubeSymbolDefinition;
 };
 
 type ViewExcludedMember = {
@@ -723,6 +733,9 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     if (this.evaluateViews && !cube.isView) {
       this.generateSyntheticLinkDimensions(cube);
+      Object.entries(cube.dimensions || {})
+        .filter(([, dimension]) => (dimension as any).shared)
+        .forEach(([name]) => errorReporter.error(`Dimension '${cube.name}.${name}' is shared, which only views can declare`));
     }
 
     if (this.evaluateViews) {
@@ -1012,6 +1025,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   protected prepareIncludes(cube: CubeDefinitionExtended, errorReporter: ErrorReporter, splitViews: SplitViews) {
     const includedCubes = cube.rawCubes();
+    const remaps = this.prepareSharedDimensions(cube, includedCubes, errorReporter);
     if (!includedCubes.length) {
       return;
     }
@@ -1081,7 +1095,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       }) : includedCubes;
 
       const cubesWithFormats = type === 'measures' ? cubes.map((it) => this.withSyntheticFormatIncludes(it)) : cubes;
-      cubeIncludes = this.membersFromCubes(cube, cubesWithFormats, type, errorReporter, splitViews, memberSets) || [];
+      cubeIncludes = this.membersFromCubes(cube, cubesWithFormats, type, errorReporter, splitViews, memberSets, remaps) || [];
       viewAllMembers.push(...cubeIncludes);
 
       if (type === 'hierarchies') {
@@ -1152,12 +1166,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     type: string,
     errorReporter: ErrorReporter,
     splitViews: SplitViews,
-    memberSets: MemberSets
+    memberSets: MemberSets,
+    remaps: (Record<string, string> | undefined)[] = [],
   ): ViewResolvedMember[] {
     const result: ViewResolvedMember[] = [];
     const seen = new Set<string>();
 
-    for (const cubeInclude of cubes) {
+    for (const [index, cubeInclude] of cubes.entries()) {
       const fullPath = this.evaluateReferences(
         null,
         cubeInclude.joinPath as () => ToString,
@@ -1263,17 +1278,166 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         const includeMembers = this.generateIncludeMembers(finalIncludes, type, splitViewDef, viewAllMembers);
         this.applyIncludeMembers(includeMembers, splitViewDef, type, errorReporter);
       } else {
+        const dimensionRemap = (type === 'measures' || type === 'dimensions') ? remaps[index] : undefined;
+
         for (const member of finalIncludes) {
           const key = `${member.member}|${member.name}`;
           if (!seen.has(key)) {
             seen.add(key);
-            result.push(member);
+            result.push(dimensionRemap ? { ...member, dimensionRemap } : member);
           }
         }
       }
     }
 
     return result;
+  }
+
+  // Defines the view's shared dimensions from the remaps of its includes, and
+  // returns each include's remap: shared dimension name -> full path.
+  protected prepareSharedDimensions(
+    view: CubeDefinitionExtended,
+    includes: ViewCubeInclude[],
+    errorReporter: ErrorReporter
+  ): (Record<string, string> | undefined)[] {
+    const shared = Object.entries(view.dimensions || {})
+      .filter(([, dimension]) => (dimension as any).shared)
+      .map(([name]) => name);
+
+    const remaps = includes.map(include => {
+      if (!shared.length && !include.dimensionRemap) {
+        return undefined;
+      }
+      const joinPath = this.evaluateReferences(null, include.joinPath, { collectJoinHints: true });
+      if (include.split) {
+        if (include.dimensionRemap) {
+          errorReporter.error(`The dimension remap of '${joinPath}' can't be used together with split`);
+        }
+        return undefined;
+      }
+      return this.resolveDimensionRemap(view, shared, include.dimensionRemap || {}, joinPath, errorReporter);
+    });
+
+    for (const name of shared) {
+      const targets = remaps.flatMap(remap => (remap?.[name] ? [remap[name]] : []));
+      this.defineSharedDimension(view, name, targets, errorReporter);
+    }
+
+    return remaps.map(remap => remap && Object.fromEntries(
+      Object.entries(remap).map(([name, target]) => [name, target.path])
+    ));
+  }
+
+  protected resolveDimensionRemap(
+    view: CubeDefinition,
+    shared: string[],
+    remap: Record<string, string>,
+    joinPath: string,
+    errorReporter: ErrorReporter
+  ): Record<string, SharedDimensionTarget> {
+    const result: Record<string, SharedDimensionTarget> = {};
+
+    for (const [name, path] of Object.entries(remap)) {
+      const prefix = `Dimension remap '${name}' of '${joinPath}'`;
+      const dimension = shared.includes(name) ?
+        this.resolveRemapTarget(path, joinPath) :
+        `names no shared dimension of view '${view.name}'`;
+      if (typeof dimension === 'string') {
+        errorReporter.error(`${prefix}${shared.includes(name) ? ':' : ''} ${dimension}`);
+      } else {
+        result[name] = { path, dimension };
+      }
+    }
+
+    const missing = shared.filter(name => !(name in remap));
+    if (missing.length) {
+      errorReporter.error(
+        `'${joinPath}' doesn't remap the shared dimensions ${missing.map(name => `'${view.name}.${name}'`).join(', ')}`
+      );
+    }
+
+    return result;
+  }
+
+  // A shared dimension takes the type of the dimensions it is remapped to, and
+  // the custom granularities all of them define alike. A declared type only checks them.
+  protected defineSharedDimension(
+    view: CubeDefinitionExtended,
+    name: string,
+    targets: SharedDimensionTarget[],
+    errorReporter: ErrorReporter
+  ) {
+    const dimensions = view.dimensions as Record<string, any>;
+    const { type: declaredType, sql: _sql, included: _included, shared: _shared, granularities: _granularities, ...declared } = dimensions[name];
+    const fullName = `${view.name}.${name}`;
+
+    if (!targets.length) {
+      errorReporter.error(`Shared dimension '${fullName}' is remapped by no include`);
+      return;
+    }
+
+    const types = R.uniq(targets.map(target => target.dimension.type));
+    if (types.length > 1) {
+      errorReporter.error(
+        `Shared dimension '${fullName}' is remapped to dimensions of different types: ${targets.map(target => `'${target.path}' (${target.dimension.type})`).join(', ')}`
+      );
+      return;
+    }
+
+    const unsupported = targets.filter(target => !SHARED_DIMENSION_TYPES.includes(target.dimension.type || ''));
+    if (unsupported.length) {
+      errorReporter.error(
+        `Shared dimension '${fullName}' is remapped to ${unsupported.map(target => `'${target.path}' (${target.dimension.type})`).join(', ')}, but only ${SHARED_DIMENSION_TYPES.join(', ')} dimensions can be shared`
+      );
+      return;
+    }
+
+    const mismatched = targets.filter(target => declaredType && target.dimension.type !== declaredType);
+    if (mismatched.length) {
+      errorReporter.error(
+        `Shared dimension '${fullName}' is of type '${declaredType}' but is remapped to ${mismatched.map(target => `'${target.path}' (${target.dimension.type})`).join(', ')}`
+      );
+      return;
+    }
+
+    const [first] = targets;
+    // A leg buckets by the definition copied here, so every target must define it alike
+    const sameAs = (a: any, b: any) => !!a && !a.sql && !b.sql &&
+      a.interval === b.interval && a.origin === b.origin && a.offset === b.offset;
+    const granularities = Object.entries(first.dimension.granularities || {})
+      .filter(([granularity, definition]) => targets
+        .every(target => sameAs(target.dimension.granularities?.[granularity], definition)));
+
+    dimensions[name] = {
+      ...declared,
+      type: types[0],
+      shared: true,
+      ...(granularities.length ? { granularities: Object.fromEntries(granularities) } : {}),
+    };
+  }
+
+  // The dimension a path from the include's join path, through joins by alias
+  // or cube name, names; or why it names none.
+  protected resolveRemapTarget(target: string, joinPath: string): CubeSymbolDefinition | string {
+    if (!target.startsWith(`${joinPath}.`)) {
+      return `'${target}' must start with the join path '${joinPath}'`;
+    }
+
+    const steps = target.slice(joinPath.length + 1).split('.');
+    const memberName = steps.pop() as string;
+    let cubeName = this.resolveJoinPathTarget(joinPath.split('.'));
+
+    for (const step of steps) {
+      const joins = this.symbols[cubeName]?.cubeObj()?.joins;
+      const join = Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === step) : undefined;
+      if (!join) {
+        return `'${cubeName}' has no join '${step}' in '${target}'`;
+      }
+      cubeName = join.name;
+    }
+
+    return this.getResolvedMember('dimensions', cubeName, memberName) ??
+      `'${target}' names no dimension of '${cubeName}'`;
   }
 
   protected diffByMember(includes: ViewResolvedMember[], excludes: ViewExcludedMember[]) {
@@ -1376,6 +1540,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...(resolvedMember.drillMembersGrouped && { drillMembersGrouped: resolvedMember.drillMembersGrouped }),
           ...(resolvedMember.mask !== undefined ? { mask: resolvedMember.mask } : {}),
           ...(resolvedMember.synthetic ? { synthetic: true } : {}),
+          ...(memberRef.dimensionRemap && { dimensionRemap: memberRef.dimensionRemap }),
         };
       } else if (type === 'dimensions') {
         memberDefinition = {
@@ -1394,6 +1559,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...(resolvedMember.mask !== undefined ? { mask: resolvedMember.mask } : {}),
           ...(resolvedMember.links ? { links: resolvedMember.links } : {}),
           ...(resolvedMember.synthetic ? { synthetic: true } : {}),
+          ...(memberRef.dimensionRemap && { dimensionRemap: memberRef.dimensionRemap }),
         };
       } else if (type === 'segments') {
         memberDefinition = {

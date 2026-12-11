@@ -98,6 +98,10 @@ export type DimensionDefinition = {
   primaryKey?: true;
   ownedByCube: boolean;
   included?: boolean;
+  /** A view dimension that stands for a dimension each include remaps it to */
+  shared?: boolean;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
   fieldType?: string;
   multiStage?: boolean;
   shiftInterval?: string;
@@ -177,6 +181,8 @@ export type MeasureDefinition = {
   patchedFrom?: { cubeName: string; name: string };
   aliasMember?: string;
   case?: MemberCaseDefinition;
+  /** Shared dimension name -> full path of the dimension it stands for in this member's include */
+  dimensionRemap?: Record<string, string>;
 };
 
 export type CaseLabel = string | SqlDefinition;
@@ -352,6 +358,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   private isRbacEnabledCache: boolean | null = null;
 
+  protected hasSharedDimensionsCache: boolean | null = null;
+
   /**
    * Cubes with a multi-stage `filter.include` on a relative date range. Their
    * SQL depends on the current time.
@@ -426,6 +434,7 @@ export class CubeEvaluator extends CubeSymbols {
     this.prepareMembers(cube.measures, cube, errorReporter);
     this.prepareMembers(cube.dimensions, cube, errorReporter);
     this.prepareMembers(cube.segments, cube, errorReporter);
+    this.rejectMeasuresOverSharedDimensions(cube, errorReporter);
 
     this.evaluateMultiStageReferences(cube.name, cube.measures);
     this.evaluateMultiStageReferences(cube.name, cube.dimensions);
@@ -1198,6 +1207,60 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  // A shared dimension stands for a member of the include of the query's measure, and a
+  // view's own measure has no include. Its dimensions and segments built on one stand for it alike.
+  protected rejectMeasuresOverSharedDimensions(cube: any, errorReporter: ErrorReporter) {
+    const dimensions: Record<string, any> = cube.dimensions || {};
+    const shared = new Set(Object.keys(dimensions).filter(name => dimensions[name].shared));
+    if (!cube.isView || !shared.size) {
+      return;
+    }
+    const sqlsOf = (member: any) => [
+      member.sql,
+      member.case?.switch,
+      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
+      member.case?.else?.sql,
+      member.case?.else?.label?.sql,
+      ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
+    ].filter(sql => typeof sql === 'function');
+    const sharedIn = (member: any) => sqlsOf(member)
+      .flatMap(sql => this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed)
+      .filter(([cubeName]) => cubeName === cube.name)
+      .map(([, name]) => name)
+      .find(name => shared.has(name));
+
+    const builtOn = Object.entries<any>({ ...dimensions, ...cube.segments });
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (const [name, member] of builtOn) {
+        if (!shared.has(name) && sharedIn(member)) {
+          shared.add(name);
+          grown = true;
+        }
+      }
+    }
+
+    // A multi-stage measure's grain names members, not SQL
+    const sharedInGrain = (measure: any) => [measure.groupBy, measure.reduceBy, measure.addGroupBy]
+      .filter(references => typeof references === 'function')
+      .flatMap(references => this.evaluateReferences(cube.name, references))
+      .map((path: string) => path.split('.'))
+      .filter(([cubeName]) => cubeName === cube.name)
+      .map(([, name]) => name)
+      .find(name => shared.has(name));
+
+    for (const [name, measure] of Object.entries<any>(cube.measures || {})) {
+      const dimension = sharedIn(measure) || sharedInGrain(measure);
+      if (dimension) {
+        errorReporter.error(
+          `Measure '${cube.name}.${name}' references '${cube.name}.${dimension}', which reads a shared dimension: only members of an include have a remap for it`
+        );
+      }
+    }
+  }
+
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {
     members = members || {};
 
@@ -1206,7 +1269,8 @@ export class CubeEvaluator extends CubeSymbols {
       let aliasMember;
 
       const member = members[memberName];
-      if (member.type === 'switch' || member.multiStage) {
+      // A shared dimension has no SQL: each include remaps it to a member of its own.
+      if (member.type === 'switch' || member.multiStage || member.shared) {
         ownedByCube = false;
       }
       if (this.usesQueryContextOutsideCase(member)) {
@@ -1556,6 +1620,15 @@ export class CubeEvaluator extends CubeSymbols {
 
   public isRbacEnabledForCube(cube: any): boolean {
     return cube.accessPolicy?.length;
+  }
+
+  public hasSharedDimensions(): boolean {
+    if (this.hasSharedDimensionsCache === null) {
+      this.hasSharedDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => cube.isView && Object.values(cube.dimensions || {}).some(dimension => dimension.shared)
+      );
+    }
+    return this.hasSharedDimensionsCache;
   }
 
   public isRbacEnabled(): boolean {

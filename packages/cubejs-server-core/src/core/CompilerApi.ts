@@ -20,6 +20,7 @@ import {
   QueryPlan,
   QueryPlanner,
   TransformedQuery,
+  UserError,
   ViewIncludedMember,
 } from '@cubejs-backend/schema-compiler';
 import { GraphQLSchema } from 'graphql';
@@ -622,6 +623,67 @@ export class CompilerApi {
     return result;
   }
 
+  // Masks and row filters of another cube instance aren't enforced per leg, so such remaps are rejected.
+  protected async rejectSharedDimensionsUnderPolicies(
+    queryMemberNames: Set<string>,
+    cubeEvaluator: any,
+    context: Context,
+    compilers: Compilers,
+  ) {
+    const members = [...queryMemberNames].map(memberName => {
+      const [viewName, name, ...rest] = memberName.split('.');
+      const view = rest.length ? undefined : cubeEvaluator.cubeFromPath(viewName);
+      return { memberName, viewName, name, view: view?.isView ? view : undefined };
+    });
+    const hasMeasures = members.some(({ view, name }) => view?.measures?.[name]);
+
+    const remapping = members.filter(({ view, name }) => view && (view.measures?.[name] || !hasMeasures));
+    for (const { memberName, viewName, name, view } of remapping) {
+      const type = view.measures?.[name] ? 'measures' : 'dimensions';
+      const remap: Record<string, string> = view[type]?.[name]?.dimensionRemap || {};
+      const used = Object.entries(remap)
+        .filter(([dimension]) => queryMemberNames.has(`${viewName}.${dimension}`));
+
+      for (const [dimension, target] of used) {
+        const ownCube = (view.includedMembers || [])
+          .find((m: ViewIncludedMember) => m.type === type && m.name === name)?.memberPath.split('.')[0];
+        const resolvedTarget = cubeEvaluator.resolveMemberPath(target);
+        const cubeName = resolvedTarget?.targetCube;
+        // A cube instance reached through an alias is other rows than the
+        // member's own, even when it is the same cube
+        if (cubeName && await this.policiesConflictWithRemap(
+          cubeEvaluator.cubeFromPath(cubeName),
+          !resolvedTarget.aliased && cubeName === ownCube,
+          context,
+          compilers,
+        )) {
+          throw new UserError(
+            `'${memberName}' remaps '${viewName}.${dimension}' to a cube that restricts rows or masks members by access policies, which shared dimensions don't support yet`
+          );
+        }
+      }
+    }
+  }
+
+  // No policy applying to the user leaves the cube unreadable, which the
+  // remapped legs would not enforce either.
+  protected async policiesConflictWithRemap(
+    cube: any,
+    ownRows: boolean,
+    context: Context,
+    compilers: Compilers,
+  ): Promise<boolean> {
+    if (!compilers.cubeEvaluator.isRbacEnabledForCube(cube)) {
+      return false;
+    }
+    const policies = await this.getApplicablePolicies(cube, context, compilers);
+    const filtersRows = (policy: any) => !!(
+      policy.rowLevel && !policy.rowLevel.allowAll && policy.rowLevel.filters?.length > 0
+    );
+    return policies.length === 0 ||
+      policies.some((policy: any) => !!policy.memberMasking || (!ownRows && filtersRows(policy)));
+  }
+
   /**
    * This method rewrites the query according to RBAC row level security policies.
    *
@@ -647,6 +709,10 @@ export class CompilerApi {
     const memberAccesses = await this.getQueryMembers(
       evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
     );
+    if (cubeEvaluator.hasSharedDimensions()) {
+      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
+      await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
+    }
 
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that

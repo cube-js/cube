@@ -1,0 +1,11 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/pre_aggregations/view_composite_measures.rs
+assertion_line: 151
+expression: result
+---
+sales__name | sales__refund_rate    
+------------+-----------------------
+Alice       | 0.23529411764705882353
+Bob         | 0.23636363636363636364
+Charlie     | NULL                  
+Diana       | NULL

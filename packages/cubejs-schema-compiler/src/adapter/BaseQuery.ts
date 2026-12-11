@@ -311,6 +311,12 @@ export class BaseQuery {
 
   public collectedCubeNames: string[] | null = null;
 
+  protected expandingViewMeasures = false;
+
+  protected sharedDimensionsCacheKeys = new Map<string, string[]>();
+
+  protected sharedDimensionSqls = new Map<string, Function>();
+
   public collectedJoinHints: (string | string[])[] | null = null;
 
   public ungrouped!: any;
@@ -524,6 +530,9 @@ export class BaseQuery {
       }
       return dimension;
     }).filter(R.identity).map(this.newTimeDimension.bind(this));
+    // Resolving a time dimension's member above read remaps without the time dimensions
+    this.sharedDimensionsCacheKeys.clear();
+    this.sharedDimensionSqls.clear();
     this.allFilters = (this.timeDimensions as any[]).concat(this.segments).concat(this.filters);
     this.customSubQueryJoins = this.options.subqueryJoins ?? [];
     this.useNativeSqlPlanner = this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner');
@@ -2970,6 +2979,88 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The SQL of a shared view dimension: the dimensions the query's remaps stand it for,
+   * so that walks over the query's members reach the cubes the planner reads.
+   */
+  protected sharedDimensionSql(viewName: string, name: string): Function {
+    const path = `${viewName}.${name}`;
+    const cached = this.sharedDimensionSqls.get(path);
+    if (cached) {
+      return cached;
+    }
+    const targets = this.sharedDimensionTargets(viewName, name);
+    const roots = R.uniq(targets.map(target => target.split('.')[0]));
+    // eslint-disable-next-line no-new-func
+    const sql = new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+    // While a view measure is expanded, the targets don't account for it yet
+    if (!this.expandingViewMeasures) {
+      this.sharedDimensionSqls.set(path, sql);
+    }
+    return sql;
+  }
+
+  // Like the planner: the remaps of the query's view measures, a view's own measure over
+  // view measures standing for them, else of its view dimensions. A query whose members
+  // remap nothing fails in the planner; until then it reads every remap.
+  protected sharedDimensionTargets(viewName: string, name: string): string[] {
+    const view = this.cubeEvaluator.cubeFromPath(viewName);
+    const remapOf = (member: any) => member?.dimensionRemap?.[name];
+    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(!this.timeDimensions).map(m => m.getMembers()))
+      .map(m => m.path?.())
+      .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
+      .map(([, member]) => member));
+    const measures = queryMembers.filter(m => view.measures?.[m]);
+    const targets = measures.length ?
+      measures.flatMap(m => this.remappedViewMeasures(viewName, m)).map(m => remapOf(view.measures[m])) :
+      queryMembers.map(m => remapOf(view.dimensions?.[m]));
+    if (targets.some(Boolean)) {
+      return R.uniq(targets.filter(Boolean));
+    }
+    return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
+      .map(remapOf)
+      .filter(Boolean));
+  }
+
+  // A view member's walk can pass through the view's shared dimensions, whose SQL depends
+  // on the query's remaps: they key what the walk collects.
+  protected sharedDimensionsCacheKey(cubeName: string): string[] {
+    if (!this.cubeEvaluator.hasSharedDimensions()) {
+      return [];
+    }
+    if (!this.sharedDimensionsCacheKeys.has(cubeName)) {
+      const cube = this.cubeEvaluator.cubeFromPath(cubeName);
+      const shared = Object.keys(cube.dimensions || {}).filter(name => cube.dimensions[name].shared);
+      this.sharedDimensionsCacheKeys.set(cubeName, shared.length ?
+        [JSON.stringify(shared.map(name => [name, this.sharedDimensionTargets(cubeName, name)]))] :
+        []);
+    }
+    return this.sharedDimensionsCacheKeys.get(cubeName)!;
+  }
+
+  // A measure with a remap is itself; one without stands for the remapped view measures it is built on.
+  protected remappedViewMeasures(viewName: string, name: string): string[] {
+    const { measures } = this.cubeEvaluator.cubeFromPath(viewName);
+    if (measures[name].dimensionRemap || this.expandingViewMeasures) {
+      return [name];
+    }
+    this.expandingViewMeasures = true;
+    try {
+      const memberNames: string[] = this.collectFrom(
+        [this.newMeasure(`${viewName}.${name}`)],
+        this.collectMemberNamesFor.bind(this),
+        'collectMemberNamesFor',
+        this.queryCache
+      );
+      return R.uniq(memberNames
+        .map(path => path.split('.'))
+        .filter(([cube, member, ...rest]) => cube === viewName && !rest.length && measures[member]?.dimensionRemap)
+        .map(([, member]) => member));
+    } finally {
+      this.expandingViewMeasures = false;
+    }
+  }
+
   public collectCubeNames(): Array<string> {
     return this.collectFromMembers(
       false,
@@ -3145,7 +3236,7 @@ export class BaseQuery {
         return (cache || (hasSqlMask ? this.queryCache : this.compilerCache)).cache(
           ['collectFrom'].concat(methodCacheKey).concat(
             memberPath ? [memberPath] : [s.cube().name, s.expression?.toString() || s.expressionName || s.definition().sql]
-          ),
+          ).concat(cache ? [] : this.sharedDimensionsCacheKey(memberPath ? memberPath.split('.')[0] : s.cube().name)),
           () => fn(() => this.traverseSymbol(s))
         );
       }),
@@ -3657,6 +3748,10 @@ export class BaseQuery {
         }
       }
 
+      if (type === 'dimension' && !this.useNativeSqlPlanner && symbol.shared) {
+        throw new UserError(`Dimension '${cubeName}.${name}' is shared, which requires the Tesseract SQL planner`);
+      }
+
       if (type === 'measure') {
         if (!this.useNativeSqlPlanner && symbol.case?.when?.some((item: { context?: unknown }) => item.context)) {
           throw new UserError(`Measure '${cubeName}.${name}' uses QUERY_CONTEXT conditions, which require the Tesseract SQL planner`);
@@ -3783,7 +3878,8 @@ export class BaseQuery {
             { ignoreConvertTzForTimeDimension: true },
           );
         } else {
-          let res = this.autoPrefixAndEvaluateSql(cubeName, symbol.sql, isMemberExpr);
+          const sql = symbol.shared ? this.sharedDimensionSql(cubeName, name) : symbol.sql;
+          let res = this.autoPrefixAndEvaluateSql(cubeName, sql, isMemberExpr);
           const memPath = this.cubeEvaluator.pathFromArray([cubeName, name]);
 
           // Skip view's member evaluation as there will be underlying cube's same member evaluation

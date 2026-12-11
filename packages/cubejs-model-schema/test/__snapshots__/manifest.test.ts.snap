@@ -965,6 +965,15 @@ Object {
       ],
       "type": "object",
     },
+    "cube_dimension_remap": Object {
+      "description": "Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path",
+      "patternProperties": Object {
+        ".*": Object {
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
     "cube_join_path": Object {
       "description": "The path to the cube, including any joins. Use cube name for direct access (e.g., 'Events') or dot notation for joined cubes (e.g., 'Events.Users')",
       "items": Object {
@@ -12068,7 +12077,7 @@ Object {
           "items": Object {
             "allOf": Array [
               Object {
-                "$ref": "#/definitions/dimension",
+                "$ref": "#/definitions/view_dimension",
               },
             ],
           },
@@ -12260,6 +12269,14 @@ Object {
         },
       ],
       "patternProperties": Object {
+        "^dimensionRemap$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/cube_dimension_remap",
+            },
+          ],
+          "deprecated": true,
+        },
         "^joinPath$": Object {
           "allOf": Array [
             Object {
@@ -12273,6 +12290,9 @@ Object {
         "alias": Object {
           "description": "Name of the cube in this view: the prefix of its members when prefix is true, and the end of a split view's name. Defaults to the last part of join_path",
           "type": "string",
+        },
+        "dimension_remap": Object {
+          "$ref": "#/definitions/cube_dimension_remap",
         },
         "excludes": Object {
           "description": "Members to exclude from the cube",
@@ -12491,6 +12511,99 @@ Object {
         "type": "object",
       },
       "type": "array",
+    },
+    "view_dimension": Object {
+      "else": Object {
+        "$ref": "#/definitions/dimension",
+      },
+      "if": Object {
+        "not": Object {
+          "properties": Object {
+            "shared": false,
+          },
+        },
+        "properties": Object {
+          "shared": Object {
+            "enum": Array [
+              true,
+            ],
+          },
+        },
+      },
+      "then": Object {
+        "additionalProperties": false,
+        "properties": Object {
+          "aliases": Object {
+            "description": "Other names for this dimension",
+            "items": Object {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "description": Object {
+            "description": "Description of what this dimension represents",
+            "type": "string",
+          },
+          "format": Object {
+            "anyOf": Array [
+              Object {
+                "enum": Array [
+                  "imageUrl",
+                  "link",
+                  "currency",
+                  "percent",
+                  "number",
+                  "id",
+                ],
+                "type": "string",
+              },
+              Object {
+                "$ref": "#/definitions/format_type",
+              },
+            ],
+            "description": "How the dimension is displayed",
+          },
+          "meta": Object {
+            "description": "Additional metadata for the dimension",
+          },
+          "name": Object {
+            "description": "Unique name within the list, used to reference it",
+            "type": "string",
+          },
+          "public": Object {
+            "description": "Whether this dimension is publicly accessible",
+            "type": "boolean",
+          },
+          "shared": Object {
+            "description": "Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions",
+            "enum": Array [
+              true,
+            ],
+          },
+          "shown": Object {
+            "description": "Same as public; prefer public",
+            "type": "boolean",
+          },
+          "title": Object {
+            "description": "Display title for the dimension",
+            "type": "string",
+          },
+          "type": Object {
+            "description": "Type the remapped dimensions must have; inferred from them when omitted",
+            "enum": Array [
+              "string",
+              "number",
+              "boolean",
+              "time",
+            ],
+          },
+        },
+        "required": Array [
+          "name",
+          "shared",
+        ],
+        "type": "object",
+      },
     },
     "view_group": Object {
       "additionalProperties": false,
