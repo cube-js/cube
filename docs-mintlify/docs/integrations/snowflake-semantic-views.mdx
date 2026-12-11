@@ -178,7 +178,7 @@ Each start request returns HTTP `202` with a `syncJobId` and `workflowId`. Use t
 Every push and pull is recorded as a run, including runs started from the IDE. The status endpoint returns it as `run` (`null` for runs started before run history was available), and the list endpoints return the deployment's runs newest first as `items` with `pageInfo`. Page through them with the `first` (default `25`, maximum `100`) and `after` query parameters, passing the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
 
 - `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe or convert. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
-- `trigger`: `manual` for a run started in the IDE, `api` otherwise; `client`: `ide` or `console` for a run started in Cube Cloud, `cli` for the Cube CLI, `api` for other API calls.
+- `trigger`: `manual` for a run started in the IDE, `api` for every other run, including console runs; `client`: `ide` or `console` for a run started in the Cube UI, `cli` for the Cube CLI, `api` for other API calls.
 - `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt`, and `durationMs`.
 - `views`: each view's `viewName` and `outcome` (`pushed`, `pulled`, or `skipped`). Pushed views include `ddlSha256`, a hash of the DDL that ran, so you can tell whether a view changed between runs.
 - `error`: set when the run failed, as `code`, `message`, and a `hint` with the next step (`null` for `UNKNOWN`).
