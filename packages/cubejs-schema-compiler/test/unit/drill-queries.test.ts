@@ -636,6 +636,16 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/Quote the date .* in drill query filter values/);
   });
 
+  it('accepts the list form of order in YAML', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'order: { created_at: desc }',
+      'order: [[created_at, desc], [id, asc]]'
+    ));
+    await compilers.compile();
+    const [recent] = measureMeta(compilers, 'orders', 'total_amount').drillQueries;
+    expect(recent.order).toEqual({ 'orders.created_at': 'desc', 'orders.id': 'asc' });
+  });
+
   it('accepts string operators on a switch dimension', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       `      - name: status
