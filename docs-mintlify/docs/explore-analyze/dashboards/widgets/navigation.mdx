@@ -62,7 +62,11 @@ Choose **Edit control** in the Navigation's **⋯** menu to open its settings si
 - **Remove**, in the row's **⋯** menu, deletes the item.
 - **Target** chooses **Tab**, **Dashboard** or **URL**; the fields below it change to match.
 
-**Save** stores every change at once, as one step that **Undo** reverses. **Cancel** leaves the Navigation as it was, and renames nothing ([Labels](#labels)). Save stays disabled while an item is incomplete, with the reason in its tooltip.
+**Save** stores every change to the Navigation, and to this dashboard's tabs and widgets, as one step that **Undo** reverses. **Cancel** leaves the Navigation as it was, and renames nothing ([Labels](#labels)). Save stays disabled while an item is incomplete, with the reason in its tooltip.
+
+<Warning>
+**Cancel** changes nothing on any dashboard. **Save** writes some changes outside the Navigation straight away, and **Undo** does not revert them: a slug or allowed fields it writes to another dashboard, and a dashboard name it changes through a bound label, this dashboard's included.
+</Warning>
 
 ### Tab items
 
