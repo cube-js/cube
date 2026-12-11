@@ -1875,7 +1875,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
         // @ts-ignore
-        const cubeName = this.cubeNameFromPath(name);
+        const cubeName = this.filterParamsRoot(name);
         // `propertyName` is the member, or a path to it through join aliases.
         const memberProxy = (propertyName: string): object => new Proxy({}, {
           get: (memberTarget, prop) => {
@@ -1916,6 +1916,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       return undefined;
     }
     return joins.find(join => join.alias === name)?.name;
+  }
+
+  /**
+   * Whether some cube joins another under the alias `name`.
+   */
+  public isJoinAlias(name: string): boolean {
+    return Object.keys(this.symbols).some(cubeName => this.joinAliasTarget(cubeName, name) !== undefined);
   }
 
   /**

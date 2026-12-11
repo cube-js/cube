@@ -164,3 +164,127 @@ fn path_from_the_cubes_own_join_alias_pushes_into_its_binding() {
         "SELECT * FROM refunds WHERE (refund_year = $1) AND 1 = 1"
     );
 }
+
+// A calendar reached through an alias binds the members of its own joins: one
+// aliased, one plain.
+fn nested_schema() -> MockSchema {
+    MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: fiscal
+              sql_table: fiscal_years
+              dimensions:
+                  - name: year
+                    type: string
+                    sql: year
+                    primary_key: true
+            - name: periods
+              sql_table: periods
+              dimensions:
+                  - name: year
+                    type: string
+                    sql: year
+                    primary_key: true
+            - name: calendar
+              sql: \"SELECT * FROM dates WHERE {FILTER_PARAMS_COLUMN:calendar.fy.year:fy_year} AND {FILTER_PARAMS_COLUMN:fiscal.year:fiscal_year}\"
+              joins:
+                  - name: periods
+                    alias: fy
+                    relationship: many_to_one
+                    sql: \"{CUBE}.period_year = {fy.year}\"
+                  - name: fiscal
+                    relationship: many_to_one
+                    sql: \"{CUBE}.fiscal_year = {fiscal.year}\"
+              dimensions:
+                  - name: dt_ts
+                    type: time
+                    sql: dt_ts
+                    primary_key: true
+            - name: orders
+              sql_table: orders
+              joins:
+                  - name: calendar
+                    alias: order_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.ordered_at = {order_calendar.dt_ts}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+    "})
+    .unwrap()
+}
+
+fn nested_scan(query: &str, table: &str) -> String {
+    let ctx = TestContext::new(nested_schema()).unwrap();
+    let (sql, _) = ctx.build_sql_and_params(query).unwrap();
+    let start = sql
+        .find(&format!("SELECT * FROM {table} WHERE "))
+        .unwrap_or_else(|| panic!("no {table} scan\nsql: {sql}"));
+    let scan = &sql[start..];
+    scan[..scan.find(")  AS").unwrap_or(scan.len())].to_string()
+}
+
+#[test]
+fn instance_binds_a_path_from_its_own_cube_name() {
+    let scan = nested_scan(
+        &year_filter("orders.count", "orders.order_calendar.fy.year"),
+        "dates",
+    );
+    assert_eq!(scan, "SELECT * FROM dates WHERE (fy_year = $1) AND 1 = 1");
+}
+
+#[test]
+fn instance_binds_a_plain_join_of_its_cube() {
+    let scan = nested_scan(
+        &year_filter("orders.count", "orders.order_calendar.fiscal.year"),
+        "dates",
+    );
+    assert_eq!(
+        scan,
+        "SELECT * FROM dates WHERE 1 = 1 AND (fiscal_year = $1)"
+    );
+}
+
+#[test]
+fn path_through_a_missing_join_is_an_error() {
+    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: calendar
+              sql_table: dates
+              dimensions:
+                  - name: dt_year
+                    type: string
+                    sql: dt_year
+                    primary_key: true
+            - name: subscriptions
+              sql: \"SELECT * FROM subscriptions WHERE {FILTER_PARAMS_COLUMN:subscriptions.cancel_calender.dt_year:cancel_year}\"
+              joins:
+                  - name: calendar
+                    alias: cancel_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.cancel_year = {cancel_calendar.dt_year}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+    "}).unwrap())
+    .unwrap();
+
+    let err = ctx
+        .build_sql_and_params("measures: [subscriptions.count]\n")
+        .unwrap_err();
+    assert!(
+        err.message
+            .contains("`cancel_calender` is not a join of cube `subscriptions`"),
+        "error: {}",
+        err.message
+    );
+}

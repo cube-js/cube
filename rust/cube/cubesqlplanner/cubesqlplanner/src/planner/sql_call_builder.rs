@@ -131,26 +131,63 @@ impl<'a> SqlCallBuilder<'a> {
         })
     }
 
-    // The filter a `FILTER_PARAMS` binding reads names the data-model cube.
-    // Inside a cube instance the query filters that instance's members, and a
-    // path starting at a join alias of the cube continues from that cube.
+    // The filter a `FILTER_PARAMS` binding reads. A path starting at the cube's
+    // own name, or at its join alias, continues from this cube instance; every
+    // later step must be a join.
     fn filter_symbol_name(
         &self,
         cube_id: &CubeId,
         item: &FilterParamsItem,
     ) -> Result<String, CubeError> {
-        if cube_id.is_joined() && item.cube_name == cube_id.target() {
-            return Ok(format!("{}.{}", cube_id, item.name));
-        }
-        let first = item.cube_name.split('.').next().unwrap_or_default();
-        if first != cube_id.target() {
-            if let Some(join) = self.model_cubes.find_join(cube_id.target(), first)? {
-                if join.alias().is_some() {
-                    return Ok(format!("{}.{}.{}", cube_id, item.cube_name, item.name));
+        let parts = item.cube_name.split('.').collect::<Vec<_>>();
+        let first = parts[0];
+        let (instance, steps) = if cube_id.is_joined() && first == cube_id.target() {
+            (Some(cube_id), &parts[1..])
+        } else if first != cube_id.target() && self.continues_from(cube_id, first)? {
+            (Some(cube_id), &parts[..])
+        } else {
+            (None, &parts[1..])
+        };
+        let start = instance.map_or(first, |cube_id| cube_id.target());
+        self.check_join_steps(start, steps, item)?;
+        Ok(match instance {
+            Some(cube_id) => std::iter::once(cube_id.to_string())
+                .chain(steps.iter().map(|step| step.to_string()))
+                .chain(std::iter::once(item.name.clone()))
+                .collect::<Vec<_>>()
+                .join("."),
+            None => format!("{}.{}", item.cube_name, item.name),
+        })
+    }
+
+    // Inside an instance every join leads to an instance, as member references
+    // resolve; at the root only an aliased join does.
+    fn continues_from(&self, cube_id: &CubeId, name: &str) -> Result<bool, CubeError> {
+        Ok(self
+            .model_cubes
+            .find_join(cube_id.target(), name)?
+            .is_some_and(|join| cube_id.is_joined() || join.alias().is_some()))
+    }
+
+    fn check_join_steps(
+        &self,
+        start: &str,
+        steps: &[&str],
+        item: &FilterParamsItem,
+    ) -> Result<(), CubeError> {
+        let mut cube = start.to_string();
+        for step in steps {
+            match self.model_cubes.find_join(&cube, step)? {
+                Some(join) => cube = join.name().clone(),
+                None => {
+                    return Err(CubeError::user(format!(
+                        "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
+                        item.cube_name, item.name, step, cube
+                    )))
                 }
             }
         }
-        Ok(format!("{}.{}", item.cube_name, item.name))
+        Ok(())
     }
 
     fn build_filter_group_item(

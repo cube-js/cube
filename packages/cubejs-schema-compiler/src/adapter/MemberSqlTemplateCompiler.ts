@@ -284,10 +284,8 @@ function filterBinding(cubeName: string, name: string, timeShiftName: string | n
   };
 }
 
-// `FILTER_PARAMS.<cube>.<member>` binds the member as the query filters it,
-// `FILTER_PARAMS.<cube>.<alias>.<member>` the member of the cube joined under
-// that alias; `.time_shifts.<name>` under it binds the member as a stage
-// shifted by that name reads it.
+// `FILTER_PARAMS.<cube>[.<alias>...].<member>` binds the member as the query
+// filters it; `.time_shifts.<name>` binds it as a stage shifted by that name reads it.
 function filterParamsItemProxy(cubeName: string, name: string, state: RecordingState): object {
   return new Proxy({}, {
     get(_t, prop) {

@@ -85,8 +85,9 @@ export function camelizeCube(cube: any): unknown {
 }
 
 /**
- * A property that names a further step of a FILTER_PARAMS path, rather than one JS reads off any object.
+ * A property that names a further step of a FILTER_PARAMS path, rather than one JS reads off any
+ * object or a `__` name FILTER_GROUP reads off a binding.
  */
 export function isFilterParamsPathStep(prop: string | symbol): prop is string {
-  return typeof prop === 'string' && !(prop in Object.prototype);
+  return typeof prop === 'string' && !(prop in Object.prototype) && !prop.startsWith('__');
 }
