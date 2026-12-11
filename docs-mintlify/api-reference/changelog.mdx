@@ -7,6 +7,17 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-11" description="v0.35.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `dashboardDraftHash` on `Workbook`, returned by `GET /api/v1/deployments/{deploymentId}/workbooks/{workbookId}`: the hash of the saved draft, to send as `expectedHash` when you save the draft. Other endpoints that return a `Workbook` leave it out.
+
+  ### Changed
+
+  - Every request sends `x-cube-nullable-report-owner: 1`, so report reads include a report whose author was deleted, with `userId` and `user` set to `null`. Without the header, `GET /api/v1/deployments/{deploymentId}/reports` and `GET /api/v1/deployments/{deploymentId}/workspace` leave such a report out of the list, its `count` and its pages, and `GET /api/v1/deployments/{deploymentId}/reports/{reportId}` answers `404` for it. A client on an older release keeps receiving reports that have an author.
+  - `updateDashboard` rejects a change to the deprecated `UpdateDashboardInput.status` with a `400` error and writes nothing. Publish the workbook to publish its dashboard, unpublish it with `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`, or move it to the Trash with `trashDashboard`. Sending the dashboard's current status is still accepted, so a client that re-sends the whole dashboard keeps working.
+</Update>
+
 <Update label="2026-12-05" description="v0.34.0" tags={["Added"]}>
   ### Added
 
