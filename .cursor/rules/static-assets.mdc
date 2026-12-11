@@ -19,7 +19,9 @@ If you're not sure: anything you'd reference from an `.mdx` page → Uploadcare.
 
 ## Uploading editorial assets
 
-Run from `docs-mintlify/`. The script needs only `curl`: no credentials.
+Run from `docs-mintlify/`. The script needs `curl`, `openssl` and the
+Uploadcare secret key in `UPLOADCARE_SECRET_KEY`, which signs each upload. If
+it isn't set, ask for it — don't guess it, and never commit it.
 
 ```bash
 ./scripts/upload-asset.sh <local-file> [<name>]

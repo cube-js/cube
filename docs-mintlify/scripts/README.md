@@ -4,8 +4,18 @@
 
 Uploads an image or video to Uploadcare, Cube's media CDN, and prints its URL
 (also copied to the clipboard on macOS). Use it for media referenced from
-`.mdx` / `.md` files in the Mintlify docs. It needs only `curl`: the upload uses
-the Cube project's public key, so there are no credentials to set up.
+`.mdx` / `.md` files in the Mintlify docs. It needs `curl` and `openssl`.
+
+### Setup
+
+Uploads are signed with the Uploadcare project's secret key. Ask the docs team
+for it, and export it before running the script:
+
+```bash
+export UPLOADCARE_SECRET_KEY=<secret key>
+```
+
+Never commit the key or paste it into a PR.
 
 ### Usage
 

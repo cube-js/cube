@@ -16,15 +16,18 @@
 #
 # Every upload gets a new URL. To change an image, upload the new file and
 # update the reference in the same PR.
+#
+# Uploads are signed, so UPLOADCARE_SECRET_KEY must hold the Uploadcare
+# project's secret key. The script also needs curl and openssl.
 
 set -euo pipefail
 
-# The Cube project's public key. It is public by design: it can upload, not read or delete.
+# The Cube project's public key. It names the project; uploads also need a signature.
 PUBLIC_KEY="bcd49eb0fe57ebd8785e"
 CDN_BASE="https://lgo0ecceic.ucarecd.net"
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -46,9 +49,21 @@ if [[ ! "$NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
   exit 1
 fi
 
+if [[ -z "${UPLOADCARE_SECRET_KEY:-}" ]]; then
+  echo "error: UPLOADCARE_SECRET_KEY is not set. Uploads are signed with the" >&2
+  echo "  Uploadcare project's secret key: ask the docs team for it." >&2
+  exit 1
+fi
+
+# A signature is the HMAC-SHA256 of the expiry time, keyed with the secret key.
+EXPIRE="$(( $(date +%s) + 600 ))"
+SIGNATURE="$(printf '%s' "$EXPIRE" | openssl dgst -sha256 -hmac "$UPLOADCARE_SECRET_KEY" | sed 's/^.*= //')"
+
 RESPONSE="$(curl -sS https://upload.uploadcare.com/base/ \
   --form-string "UPLOADCARE_PUB_KEY=${PUBLIC_KEY}" \
   --form-string "UPLOADCARE_STORE=1" \
+  --form-string "signature=${SIGNATURE}" \
+  --form-string "expire=${EXPIRE}" \
   -F "file=@${SRC};filename=${NAME}")"
 
 UUID="$(printf '%s' "$RESPONSE" | sed -n 's/.*"file": *"\([0-9a-f-]\{36\}\)".*/\1/p')"

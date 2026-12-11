@@ -368,7 +368,9 @@ Run from `docs-mintlify/`:
 
 `<name>` is the kebab-case filename at the end of the URL (`query-history-dark.png`); it
 defaults to the local file's name. The script prints the URL, checks that it serves, and
-copies it to the clipboard on macOS. It needs only `curl`: no credentials.
+copies it to the clipboard on macOS. It needs `curl`, `openssl` and the Uploadcare
+secret key in `UPLOADCARE_SECRET_KEY`, which signs each upload. If it isn't set, ask for
+it — don't guess it, and never commit it.
 
 Image URLs carry `-/format/auto/-/quality/smart/`, which converts and compresses them, so
 don't compress by hand. Retina screenshots of 3000px+ are still worth scaling down first.
