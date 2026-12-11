@@ -70,9 +70,9 @@ Three account-wide switches in the **AI chat** section under **Embed → Setting
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
 </Frame>
 
-The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true` — an embedded dashboard, an [embedded chat](/embedding/iframe/analytics-chat), or a [Chat API](/reference/embed-apis/chat-api) session — it can answer questions with queries, tables, and charts, but it does not save them.
+The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true`, such as an embedded dashboard or an [embedded chat](/embedding/iframe/analytics-chat), it can answer questions with queries, tables, and charts, but it does not save them. The [Chat API](/reference/embed-apis/chat-api) agent never saves, whoever the session user is.
 
-See [Session settings][ref-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for headless chat integrations that shouldn't let the agent create or modify workbooks, explorations, or dashboards.
+See [Session settings][ref-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for sessions whose agent shouldn't create or modify workbooks, explorations, or dashboards.
 
 To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the chat side panel, include `microphone` in the iframe's `allow` attribute, as in the [example below](#example). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
 

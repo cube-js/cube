@@ -14555,15 +14555,15 @@ components:
         allowChatWorkspaceAuthoring:
           description: >-
             Whether AI Chat authenticated with this session may create or modify persistent Cube
-            Workspace content. Set to `false` for headless chat integrations that render answers in
-            their own UI: ad-hoc data analysis and inline tables/charts remain available, but the
-            agent cannot save or update standalone explorations/reports, create or modify workbooks,
-            create or publish dashboards, or direct users to those Cube UI surfaces. Omit or set to
-            `true` to preserve the session user's role-derived authoring capabilities; `true` never
-            grants access the user does not already have. For an `externalId` session, authoring
-            also requires `creatorMode: true`: outside creator mode the agent never saves workspace
-            content. This setting changes only AI Chat tools and instructions. It does not change
-            user roles or permissions for direct API calls.
+            Workspace content. With `false`, ad-hoc data analysis and inline tables/charts remain
+            available, but the agent cannot save or update standalone explorations/reports, create
+            or modify workbooks, create or publish dashboards, or direct users to those Cube UI
+            surfaces. Omit or set to `true` to preserve the session user's role-derived authoring
+            capabilities; `true` never grants access the user does not already have. For an
+            `externalId` session, authoring also requires `creatorMode: true`: outside creator mode
+            the agent never saves workspace content. The Chat API agent never authors workspace
+            content, whatever this setting says. This setting changes only AI Chat tools and
+            instructions. It does not change user roles or permissions for direct API calls.
           oneOf:
             - type: boolean
             - type: 'null'
