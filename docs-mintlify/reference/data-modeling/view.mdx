@@ -833,7 +833,9 @@ engine][link-tesseract].
 A dimension with `shared: true` has no `sql` of its own. In each include, it
 stands for the dimension that the include's [`dimension_remap`](#dimension_remap)
 maps it to, so one filter or grouping applies to each measure through its own
-column, e.g., purchases and cancellations by one date. It takes its type and the
+column, e.g., purchases and cancellations by one date. An include can
+[exclude](#dimension_remap) it instead, and then it doesn't apply to that
+include's measures. It takes its type and the
 custom granularities that all of its remap targets define alike; a declared
 `type` only checks them. The view's own measures can't read a shared dimension.
 

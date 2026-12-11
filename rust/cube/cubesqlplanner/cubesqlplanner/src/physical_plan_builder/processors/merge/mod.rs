@@ -96,7 +96,8 @@ impl MergeProcessor<'_> {
             .flat_map(|leg| leg.schema().measures.clone())
             .collect::<Vec<_>>();
         let merged_alias = "q_m".to_string();
-        let merged_select = self.select_members(merged, &dimensions, &full_measures, None)?;
+        let merged_select =
+            select_members(self.builder, merged, &dimensions, &full_measures, None)?;
         let mut join_builder =
             JoinBuilder::new_from_subselect(merged_select.clone(), merged_alias.clone());
         for (i, leg) in partial.iter().enumerate() {
@@ -130,59 +131,14 @@ impl MergeProcessor<'_> {
             .into_iter()
             .chain(partial.iter().flat_map(|leg| leg.schema().measures.clone()))
             .collect::<Vec<_>>();
-        let select = self.select_members(from, &dimensions, &measures, Some(merged_alias))?;
+        let select = select_members(
+            self.builder,
+            from,
+            &dimensions,
+            &measures,
+            Some(merged_alias),
+        )?;
         Ok(From::new_from_subselect(select, "fk_aggregate".to_string()))
-    }
-
-    // Dimensions read from `dimensions_source` when given, else as the merge
-    // strategies expose them.
-    fn select_members(
-        &self,
-        from: Rc<From>,
-        dimensions: &[Rc<MemberSymbol>],
-        measures: &[Rc<MemberSymbol>],
-        dimensions_source: Option<String>,
-    ) -> Result<Rc<Select>, CubeError> {
-        let references_builder = ReferencesBuilder::new(from.clone());
-        let mut substitutions = ReferenceSubstitutions::new();
-        for dimension in dimensions {
-            if dimensions_source.is_some() {
-                references_builder.collect_substitutions_for_member(
-                    dimension.clone(),
-                    &dimensions_source,
-                    &mut substitutions,
-                )?;
-            } else {
-                self.builder.collect_query_dimension_substitution(
-                    dimension,
-                    &references_builder,
-                    &from,
-                    &mut substitutions,
-                )?;
-            }
-        }
-        for measure in measures {
-            references_builder.collect_substitutions_for_member(
-                measure.clone(),
-                &None,
-                &mut substitutions,
-            )?;
-        }
-        let mut select_builder =
-            SelectBuilder::new(from.substitute_join_conditions(&substitutions)?);
-        for dimension in dimensions {
-            let dimension = transforms::substitute_by_name(dimension, &substitutions)?;
-            self.builder
-                .project_query_dimension(&dimension, &mut select_builder)?;
-        }
-        for measure in measures {
-            let measure = transforms::substitute_by_name(measure, &substitutions)?;
-            select_builder.add_projection_member(&measure, None);
-        }
-        Ok(Rc::new(select_builder.build(
-            self.builder.query_tools().clone(),
-            SqlNodesFactory::new(),
-        )))
     }
 
     fn merge_full_legs(
@@ -210,6 +166,55 @@ impl MergeProcessor<'_> {
         };
         strategy.process(merge, context)
     }
+}
+
+// The dimensions and measures of the merged `from`, with the dimensions read from
+// `dimensions_source` when given, else as the merge strategies expose them.
+pub(super) fn select_members(
+    builder: &PhysicalPlanBuilder,
+    from: Rc<From>,
+    dimensions: &[Rc<MemberSymbol>],
+    measures: &[Rc<MemberSymbol>],
+    dimensions_source: Option<String>,
+) -> Result<Rc<Select>, CubeError> {
+    let references_builder = ReferencesBuilder::new(from.clone());
+    let mut substitutions = ReferenceSubstitutions::new();
+    for dimension in dimensions {
+        if dimensions_source.is_some() {
+            references_builder.collect_substitutions_for_member(
+                dimension.clone(),
+                &dimensions_source,
+                &mut substitutions,
+            )?;
+        } else {
+            builder.collect_query_dimension_substitution(
+                dimension,
+                &references_builder,
+                &from,
+                &mut substitutions,
+            )?;
+        }
+    }
+    for measure in measures {
+        references_builder.collect_substitutions_for_member(
+            measure.clone(),
+            &None,
+            &mut substitutions,
+        )?;
+    }
+    let mut select_builder = SelectBuilder::new(from.substitute_join_conditions(&substitutions)?);
+    for dimension in dimensions {
+        let dimension = transforms::substitute_by_name(dimension, &substitutions)?;
+        builder.project_query_dimension(&dimension, &mut select_builder)?;
+    }
+    for measure in measures {
+        let measure = transforms::substitute_by_name(measure, &substitutions)?;
+        select_builder.add_projection_member(&measure, None);
+    }
+    Ok(Rc::new(select_builder.build(
+        builder.query_tools().clone(),
+        SqlNodesFactory::new(),
+    )))
 }
 
 impl ProcessableNode for Merge {
