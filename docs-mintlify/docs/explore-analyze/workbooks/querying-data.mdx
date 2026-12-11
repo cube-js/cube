@@ -676,6 +676,8 @@ You can edit the Semantic SQL directly in the editor to refine a query — for e
 
 Semantic SQL is written in the [Postgres dialect][ref-sql-dialect], regardless of the data source behind the Semantic Model. The SQL can use the workbook's [SQL parameters][ref-sql-parameters] as `:name` placeholders.
 
+You can also paste a [REST (JSON) API query](/reference/core-data-apis/rest-api/query-format) into the editor, either the query itself or a request body with a `query` key. **Save and run** converts it to Semantic SQL, as **Paste JSON query** on the launchpad does, runs it, and shows it as **Semantic JSON**. If it can't be converted, the editor keeps the JSON and says why, and nothing runs.
+
 <iframe
   width="100%"
   height="400"
