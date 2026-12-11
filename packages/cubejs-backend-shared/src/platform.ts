@@ -72,7 +72,7 @@ export function isNativeSupported(): IsNativeSupportedResult {
     return true;
   }
 
-  if (process.platform === 'darwin' && process.arch === 'arm64') {
+  if (process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch)) {
     return true;
   }
 
