@@ -235,13 +235,10 @@ jobs:
         # We do not need to test under all versions, we do it under linux
         node-version: [24.x]
         target: ["aarch64-apple-darwin"]
+        python-version: ["3.13", "fallback"]
         include:
           - target: aarch64-apple-darwin
             os-version: macos-15
-            python-version: "3.13"
-          - target: aarch64-apple-darwin
-            os-version: macos-15
-            python-version: "fallback"
       fail-fast: false
 
     steps:
