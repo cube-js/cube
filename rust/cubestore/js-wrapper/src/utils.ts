@@ -8,8 +8,6 @@ export function getTarget(): string {
         return 'x86_64-pc-windows-msvc';
       case 'linux':
         return `x86_64-unknown-linux-${detectLibc()}`;
-      case 'darwin':
-        return 'x86_64-apple-darwin';
       default:
         throw new Error(
           `You are using ${process.env} platform on x86 which is not supported by Cube Store`,
@@ -44,7 +42,7 @@ export function getTarget(): string {
 
 export function isCubeStoreSupported(): boolean {
   if (process.arch === 'x64') {
-    return ['win32', 'darwin', 'linux'].includes(process.platform);
+    return ['win32', 'linux'].includes(process.platform);
   }
 
   if (process.arch === 'arm64') {
