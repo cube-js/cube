@@ -757,6 +757,19 @@ fn find_right_boundary(tokens: &[Token<'_>], idx: usize, depth: usize) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::planner::params_allocator::{
+        ParamsAllocator, NATIVE_PARAMS_MATCH_RE, PARAMS_MATCH_RE,
+    };
+    use regex::Regex;
+
+    fn is_single_param_token(sql: &str) -> bool {
+        let tokens = tokenize_all(sql);
+        tokens.len() == 1 && tokens[0].kind == TokenKind::Param
+    }
+
+    fn matches_whole(re: &Regex, text: &str) -> bool {
+        re.find(text).is_some_and(|m| m.range() == (0..text.len()))
+    }
 
     // ----- is_top_level_compound -----
 
@@ -940,6 +953,25 @@ mod tests {
         assert!(!is_top_level_compound("$_99999999999999999999999_$"));
     }
 
+    // The marker shape is defined by the allocator; the tokenizer has to follow it.
+    #[test]
+    fn allocator_markers_are_param_tokens() {
+        let allocator = ParamsAllocator::new(false);
+        for index in [0, 7, 12345, usize::MAX] {
+            let marker = allocator.make_placeholder(index);
+            assert!(matches_whole(&PARAMS_MATCH_RE, &marker), "{}", marker);
+            assert!(is_single_param_token(&marker), "{}", marker);
+
+            let native_marker = format!("${}$", index);
+            assert!(
+                matches_whole(&NATIVE_PARAMS_MATCH_RE, &native_marker),
+                "{}",
+                native_marker
+            );
+            assert!(is_single_param_token(&native_marker), "{}", native_marker);
+        }
+    }
+
     #[test]
     fn param_markers_do_not_open_a_dollar_quoted_string() {
         assert!(is_top_level_compound("$_0_$ + $_0_$"));
@@ -1009,6 +1041,15 @@ mod tests {
                 assert!(!tok.text.is_empty(), "empty token in {:?}", src);
                 assert!(start >= covered, "overlapping tokens in {:?}", src);
                 covered = start + tok.text.len();
+                if tok.kind == TokenKind::Param {
+                    assert!(
+                        matches_whole(&PARAMS_MATCH_RE, tok.text)
+                            || matches_whole(&NATIVE_PARAMS_MATCH_RE, tok.text),
+                        "param token {:?} in {:?} is not an allocator marker",
+                        tok.text,
+                        src
+                    );
+                }
             }
             assert!(covered <= src.len());
             is_top_level_compound(src);
