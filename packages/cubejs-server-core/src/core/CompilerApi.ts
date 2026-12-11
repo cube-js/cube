@@ -666,50 +666,57 @@ export class CompilerApi {
     }
   }
 
-  // A filter on a shared dimension places no condition on the members of an include
-  // that excludes it, so a policy filtering rows by it can't restrict them.
-  protected rejectRowFiltersOnExcludedDimensions(
-    rlsFilter: any,
+  // A filter on a shared dimension places no condition on the measures of an include
+  // that excludes it, so a policy filter reading it can't restrict them.
+  protected rejectPolicyFiltersOnExcludedDimensions(
+    policyFilters: any[],
     queryMemberNames: Set<string>,
     cubeEvaluator: any,
   ) {
-    const filterMembers: string[] = [];
+    const filterMembers = new Set<string>();
     const collect = (filter: any) => {
       if (!filter || typeof filter !== 'object') {
         return;
       }
       const member = this.filterMemberName(filter);
       if (member) {
-        filterMembers.push(member);
+        filterMembers.add(member);
       }
       [...(filter.and || []), ...(filter.or || [])].forEach(collect);
     };
-    collect(rlsFilter);
+    policyFilters.forEach(collect);
 
-    for (const filterMember of new Set(filterMembers)) {
-      const [viewName, dimensionName, ...rest] = filterMember.split('.');
+    for (const filterMember of filterMembers) {
+      const [viewName, name, ...rest] = filterMember.split('.');
       const view = rest.length ? undefined : cubeEvaluator.cubeFromPath(viewName);
-      const dimension = view?.isView ? view.dimensions?.[dimensionName] : undefined;
-      // A view's own dimension may be built on a shared one
-      if (dimension && (dimension.shared || !dimension.included)) {
-        const excluding = [...queryMemberNames].find(memberName => {
-          const [memberView, name, ...memberRest] = memberName.split('.');
-          if (memberView !== viewName || memberRest.length) {
-            return false;
-          }
-          const remap: Record<string, string | null> | undefined =
-            (view.measures?.[name] || view.dimensions?.[name])?.dimensionRemap;
-          return !!remap && (dimension.shared ?
-            remap[dimensionName] === null :
-            Object.values(remap).some(target => target === null));
-        });
-        if (excluding) {
-          throw new UserError(
-            `An access policy filters rows by '${filterMember}', which can't restrict '${excluding}': its include excludes a shared dimension of '${viewName}'`
-          );
-        }
+      const shared: string[] = view?.isView ? cubeEvaluator.sharedDimensionsReadBy(viewName, name) : [];
+      const excluding = shared.length ?
+        this.remapDecidingMembers(view, viewName, queryMemberNames).find(
+          ({ remap }) => shared.some(dimension => remap?.[dimension] === null)
+        ) : undefined;
+      if (excluding) {
+        throw new UserError(
+          `An access policy filters rows by '${filterMember}', which can't restrict '${excluding.memberName}': its include excludes a shared dimension of '${viewName}'`
+        );
       }
     }
+  }
+
+  // The view's measures in the query decide which remap applies, or its dimensions
+  // when it has no measures.
+  protected remapDecidingMembers(
+    view: any,
+    viewName: string,
+    queryMemberNames: Set<string>,
+  ): { memberName: string, remap?: Record<string, string | null> }[] {
+    const names = [...queryMemberNames]
+      .map(memberName => memberName.split('.'))
+      .filter(([memberView, , ...rest]) => memberView === viewName && !rest.length)
+      .map(([, name]) => name);
+    const measures = names.filter(name => view.measures?.[name]);
+    return measures.length ?
+      measures.map(name => ({ memberName: `${viewName}.${name}`, remap: view.measures[name].dimensionRemap })) :
+      names.map(name => ({ memberName: `${viewName}.${name}`, remap: view.dimensions?.[name]?.dimensionRemap }));
   }
 
   // No policy applying to the user leaves the cube unreadable, which the
@@ -1072,6 +1079,14 @@ export class CompilerApi {
       return false;
     });
 
+    if (queryMemberNames) {
+      this.rejectPolicyFiltersOnExcludedDimensions(
+        [...rlsConstraints, ...Object.values(memberMaskFiltersMap)],
+        queryMemberNames,
+        cubeEvaluator,
+      );
+    }
+
     if (!readsRowsOutsideFilters) {
       for (const member of Array.from(maskedMembersSet)) {
         const maskFilter = memberMaskFiltersMap[member];
@@ -1085,9 +1100,6 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
-    if (rlsFilter && queryMemberNames) {
-      this.rejectRowFiltersOnExcludedDimensions(rlsFilter, queryMemberNames, cubeEvaluator);
-    }
     if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);

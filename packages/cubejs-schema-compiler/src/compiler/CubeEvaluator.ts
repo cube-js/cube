@@ -1215,19 +1215,7 @@ export class CubeEvaluator extends CubeSymbols {
     if (!cube.isView || !shared.size) {
       return;
     }
-    const sqlsOf = (member: any) => [
-      member.sql,
-      member.case?.switch,
-      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
-      member.case?.else?.sql,
-      member.case?.else?.label?.sql,
-      ...(member.filters || []).map((filter: any) => filter.sql),
-      ...(member.orderBy || []).map((order: any) => order.sql),
-    ].filter(sql => typeof sql === 'function');
-    const sharedIn = (member: any) => sqlsOf(member)
-      .flatMap(sql => this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed)
-      .filter(([cubeName]) => cubeName === cube.name)
-      .map(([, name]) => name)
+    const sharedIn = (member: any) => this.ownMembersReadBy(cube.name, member)
       .find(name => shared.has(name));
 
     const builtOn = Object.entries<any>({ ...dimensions, ...cube.segments });
@@ -1259,6 +1247,48 @@ export class CubeEvaluator extends CubeSymbols {
         );
       }
     }
+  }
+
+  // Names of the members of `cubeName` that the SQL of `member` reads directly.
+  protected ownMembersReadBy(cubeName: string, member: any): string[] {
+    return [
+      member.sql,
+      member.case?.switch,
+      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
+      member.case?.else?.sql,
+      member.case?.else?.label?.sql,
+      ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
+    ]
+      .filter(sql => typeof sql === 'function')
+      .flatMap(sql => this.collectUsedCubeReferences(cubeName, sql).pathReferencesUsed)
+      .filter(([name]) => name === cubeName)
+      .map(([, name]) => name);
+  }
+
+  /**
+   * The shared dimensions of a view that its dimension or segment `memberName` is,
+   * or is built on through other dimensions of the view.
+   */
+  public sharedDimensionsReadBy(viewName: string, memberName: string): string[] {
+    const view = this.cubeFromPath(viewName);
+    const members: Record<string, any> = { ...view.dimensions, ...view.segments };
+    const result = new Set<string>();
+    const seen = new Set<string>();
+    const pending = [memberName];
+    while (pending.length) {
+      const name = pending.pop()!;
+      const member = members[name];
+      if (member && !seen.has(name)) {
+        seen.add(name);
+        if (member.shared) {
+          result.add(name);
+        } else if (!member.included) {
+          pending.push(...this.ownMembersReadBy(viewName, member));
+        }
+      }
+    }
+    return [...result];
   }
 
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {

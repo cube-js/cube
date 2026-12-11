@@ -619,8 +619,8 @@ include of a view with shared dimensions must list all of them. Each entry is
 one of the following:
 
 - `{ dimension: <path> }`: the full path of the dimension, starting with
-  `join_path`, through joins by name or [alias][ref-join-alias]. A plain path
-  is the short form of the same thing.
+  `join_path`, through each join by its [alias][ref-join-alias], or by name
+  when it has none. A plain path is the short form of the same thing.
 - `{ exclude: true }`: the shared dimension doesn't apply to this include,
   e.g., a calendar next to a snapshot of the current state.
 
@@ -629,11 +629,15 @@ For the measures of an include that excludes a shared dimension:
 - A filter on that dimension, or on a dimension or segment of the view built on
   it, places no condition. Inside an `or` group it is rejected.
 - When the query groups by that dimension, their values repeat across the
-  groups of the other measures. Grouping by it with no measure whose include
-  remaps it is rejected.
-- An [access policy](#access_policy) that filters rows by that dimension
-  rejects the query. A filter that [`query_rewrite`][ref-query-rewrite] adds is
-  an ordinary filter and doesn't restrict these measures.
+  groups of the other measures. A query grouped by shared dimensions is
+  rejected unless one of its measures comes from an include that remaps all of
+  them.
+- An [access policy](#access_policy) that filters rows by that dimension, or by
+  a dimension of the view built on it, rejects the query. A filter that
+  [`query_rewrite`][ref-query-rewrite] adds is an ordinary filter and doesn't
+  restrict these measures.
+
+A query without measures follows the same rules for its dimensions.
 
 <CodeGroup>
 
