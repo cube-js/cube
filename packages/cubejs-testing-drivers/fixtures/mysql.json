@@ -132,6 +132,11 @@
     ]
   },
   "skip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "No native approximate distinct count   ",
@@ -229,6 +234,11 @@
     "filtering ECommerce: gte a number in exponent notation"
   ],
   "tesseractSkip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "No native approximate distinct count   ",

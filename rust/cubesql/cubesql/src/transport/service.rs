@@ -9,7 +9,7 @@ use datafusion::{
         datatypes::{DataType, SchemaRef},
         record_batch::RecordBatch,
     },
-    logical_expr::AggregateUDF,
+    logical_expr::{AggregateUDF, BuiltinScalarFunction},
     logical_plan::window_frames::{WindowFrame, WindowFrameBound, WindowFrameUnits},
     physical_plan::{aggregates::AggregateFunction, windows::WindowFunction},
 };
@@ -542,7 +542,18 @@ impl SqlTemplates {
             AggregateFunction::VariancePop => "VAR_POP".to_string(),
             AggregateFunction::Stddev => "STDDEV_SAMP".to_string(),
             AggregateFunction::StddevPop => "STDDEV_POP".to_string(),
+            // DataFusion names these COVARIANCE and COVARIANCEPOP
+            AggregateFunction::Covariance => "COVAR_SAMP".to_string(),
+            AggregateFunction::CovariancePop => "COVAR_POP".to_string(),
             _ => aggregate_function.to_string(),
+        }
+    }
+
+    pub fn scalar_function_name(scalar_function: &BuiltinScalarFunction) -> String {
+        match scalar_function {
+            // Dialects define the base 10 logarithm template as DLOG10, not LOG10
+            BuiltinScalarFunction::Log10 => "DLOG10".to_string(),
+            _ => scalar_function.to_string().to_uppercase(),
         }
     }
 

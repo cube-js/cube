@@ -223,6 +223,9 @@ export class MysqlQuery extends BaseQuery {
     // PERCENTILE_CONT works but requires PARTITION BY
     delete templates.functions.PERCENTILECONT;
     delete templates.functions.WIDTH_BUCKET;
+    // MySQL has no covariance aggregates
+    delete templates.functions.COVAR_POP;
+    delete templates.functions.COVAR_SAMP;
     templates.quotes.identifiers = '`';
     templates.quotes.escape = '``';
     // NOTE: this template contains a comma; two order expressions are being generated
