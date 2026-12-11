@@ -856,6 +856,21 @@ mod tests {
     }
 
     #[test]
+    fn param_placeholder_before_multibyte_literal() {
+        // https://github.com/cube-js/cube/issues/13458
+        let sql = "CASE WHEN t.event_date >= $_0_$::timestamptz THEN '导入期' ELSE '成熟期' END";
+        assert!(!is_top_level_compound(sql));
+        assert!(!ends_in_line_comment(sql));
+    }
+
+    #[test]
+    fn param_placeholders_are_not_dollar_quotes() {
+        // `$_0_$ + $_1_$` must not be read as one dollar-quoted string.
+        assert!(is_top_level_compound("$_0_$ + $_1_$"));
+        assert!(is_top_level_compound("$0$ + $1$"));
+    }
+
+    #[test]
     fn triple_quoted_strings() {
         assert!(!is_top_level_compound("'''a + b'''"));
         assert!(!is_top_level_compound("\"\"\"a + b\"\"\""));
