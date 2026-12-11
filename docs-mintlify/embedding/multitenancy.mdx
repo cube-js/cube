@@ -58,12 +58,14 @@ See the following recipes:
 
 ## Tenant Isolation
 
-Multitenancy is not a security boundary between tenants: all tenants share the
-same Cube processes, and data model code (JavaScript, Jinja, and Python) is
-trusted code that runs with the privileges of the deployment. Cube hardens the
-[execution environment][ref-schema-env] of JavaScript data models on a
-best-effort basis, but it is not a security sandbox and comes with no guarantee
-of complete security.
+Cube isolates tenants within a deployment as far as a shared runtime allows:
+each tenant can get its own compiled data model, database connections, query
+queues, cache, and pre-aggregations, and the
+[execution environment][ref-schema-env] of JavaScript data models is hardened to
+limit what data model code can do. This isolation is best-effort, not a
+guaranteed security boundary: all tenants share the same Cube processes, and
+data model code (JavaScript, Jinja, and Python) is trusted code that runs with
+the privileges of the deployment.
 
 <Warning>
 
