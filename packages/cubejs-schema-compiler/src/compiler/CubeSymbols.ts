@@ -10,7 +10,7 @@ import {
   QueryContextConditionFn,
   isQueryContextPredicate,
 } from './QueryContext';
-import { camelizeCube } from './utils';
+import { camelizeCube, isFilterParamsPathStep } from './utils';
 
 import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
@@ -1876,21 +1876,28 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         // and do not check cube validity as it's part of compilation step.
         // @ts-ignore
         const cubeName = this.cubeNameFromPath(name);
-        return new Proxy({ cube: cubeName }, {
-          get: (cubeNameObj, propertyName) => ({
-            filter: (column: unknown) => ({
-              __column() {
-                return column;
-              },
-              __member() {
-                // @ts-ignore
-                return this.pathFromArray([cubeNameObj.cube, propertyName]);
-              },
-              toString() {
-                return '';
-              }
-            })
-          })
+        // `propertyName` is the member, or a path to it through join aliases.
+        const memberProxy = (propertyName: string): object => new Proxy({}, {
+          get: (memberTarget, prop) => {
+            if (prop === 'filter') {
+              return (column: unknown) => ({
+                __column() {
+                  return column;
+                },
+                __member: () => this.pathFromArray([cubeName, propertyName]),
+                toString() {
+                  return '';
+                }
+              });
+            }
+            if (isFilterParamsPathStep(prop)) {
+              return memberProxy(`${propertyName}.${prop}`);
+            }
+            return Reflect.get(memberTarget, prop);
+          }
+        });
+        return new Proxy({}, {
+          get: (_cubeTarget, propertyName) => memberProxy(propertyName as string)
         });
       }
     });

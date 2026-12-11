@@ -8,6 +8,7 @@ mod date_filters;
 mod dimension_symbol;
 mod filter;
 mod filter_params_callback_column;
+mod filter_params_join_alias;
 mod filter_params_multiplied_join_back;
 mod filter_params_param_markers;
 mod filter_params_rolling_calendar;

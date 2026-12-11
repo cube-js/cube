@@ -31,6 +31,7 @@
 
 import { QUERY_CONTEXT_ONLY_IN_CASE } from '../compiler/QueryContext';
 import { UserError } from '../compiler/UserError';
+import { isFilterParamsPathStep } from '../compiler/utils';
 
 const ARG_PREFIX = 'arg';
 const FILTER_PARAM_PREFIX = 'fp';
@@ -283,9 +284,10 @@ function filterBinding(cubeName: string, name: string, timeShiftName: string | n
   };
 }
 
-// `FILTER_PARAMS.<cube>.<member>` binds the member as the query filters it;
-// `.time_shifts.<name>` under it binds the member as a stage shifted by that
-// name reads it.
+// `FILTER_PARAMS.<cube>.<member>` binds the member as the query filters it,
+// `FILTER_PARAMS.<cube>.<alias>.<member>` the member of the cube joined under
+// that alias; `.time_shifts.<name>` under it binds the member as a stage
+// shifted by that name reads it.
 function filterParamsItemProxy(cubeName: string, name: string, state: RecordingState): object {
   return new Proxy({}, {
     get(_t, prop) {
@@ -306,6 +308,9 @@ function filterParamsItemProxy(cubeName: string, name: string, state: RecordingS
             return { filter: filterBinding(cubeName, name, timeShiftName, state) };
           },
         });
+      }
+      if (isFilterParamsPathStep(prop)) {
+        return filterParamsItemProxy(`${cubeName}.${name}`, prop, state);
       }
       return Reflect.get(_t, prop);
     },
