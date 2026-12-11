@@ -5988,7 +5988,7 @@ export class BaseQuery {
         }
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
-        const cubeName = (allFilters && cubeEvaluator.filterParamsRoot(name as string)) as string | null;
+        const cubeName = (allFilters && cubeEvaluator.cubeNameFromPath(name as string)) as string | null;
         // `propertyName` is the member, or a path to it through join aliases.
         const memberProxy = (propertyName: string): object => new Proxy({}, {
           get: (memberTarget, prop) => {

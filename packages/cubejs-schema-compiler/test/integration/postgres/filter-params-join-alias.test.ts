@@ -52,28 +52,6 @@ cubes:
       - name: count
         type: count
 
-  - name: refunds
-    sql: >
-      SELECT * FROM (
-        SELECT 1 AS id, TIMESTAMP '2025-11-03' AS refunded_at UNION ALL
-        SELECT 2, TIMESTAMP '2026-04-12'
-      ) AS r
-      WHERE {FILTER_PARAMS.refund_calendar.dt_year.filter("to_char(refunded_at, 'YYYY')")}
-        AND {FILTER_PARAMS.calendar.dt_year.filter("to_char(refunded_at, 'MM')")}
-    joins:
-      - name: calendar
-        alias: refund_calendar
-        relationship: many_to_one
-        sql: "{CUBE}.refunded_at = {refund_calendar.dt_ts}"
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-    measures:
-      - name: count
-        type: count
-
 views:
   - name: biz
     dimensions:
@@ -97,16 +75,6 @@ views:
         prefix: true
         includes:
           - dt_year
-
-  - name: refund_ledger
-    cubes:
-      - join_path: refunds
-        includes:
-          - count
-      - join_path: refunds.refund_calendar
-        prefix: true
-        includes:
-          - dt_year
 `);
 
   // The fact's `sql` is a subquery aliased as the cube, so everything before
@@ -125,16 +93,6 @@ views:
   const yearFilter = (member: string) => ({
     filters: [{ member, operator: 'equals', values: ['2026'] }],
   });
-
-  // Either planner evaluates a cube's sql naming its own join alias when the
-  // query filters something else.
-  it('runs a query on a cube whose sql names its own join alias', async () => dbRunner.runQueryTest({
-    measures: ['refunds.count'],
-    filters: [{ member: 'refunds.id', operator: 'equals', values: ['2'] }],
-    timezone: 'UTC',
-  }, [
-    { refunds__count: '1' },
-  ], compilers));
 
   if (getEnv('nativeSqlPlanner')) {
     it('pushes a filter on one role into that role\'s binding only', async () => {
@@ -187,36 +145,6 @@ views:
       expect(sql).toMatch(/\(to_char\(cancel_date, 'YYYY'\) = \$\d\)/);
     });
 
-    // Inside a cube's `sql` a path may start at the cube's own join alias. The
-    // calendar cube itself is not that role, so its binding stays open.
-    it('pushes a filter into a binding named from the cube\'s own join alias', async () => {
-      const sql = await buildSql({
-        measures: ['refunds.count'],
-        ...yearFilter('refunds.refund_calendar.dt_year'),
-      });
-      const scan = sql.slice(0, sql.indexOf('AS "refunds"'));
-
-      expect(scan).toMatch(/\(to_char\(refunded_at, 'YYYY'\) = \$\d\)/);
-      expect(scan).not.toMatch(/to_char\(refunded_at, 'MM'\)/);
-    });
-
-    it('pushes a filter on a view member into a binding named from the alias', async () => {
-      const sql = await buildSql({
-        measures: ['refund_ledger.count'],
-        ...yearFilter('refund_ledger.refund_calendar_dt_year'),
-      });
-
-      expect(sql.slice(0, sql.indexOf('AS "refunds"'))).toMatch(/\(to_char\(refunded_at, 'YYYY'\) = \$\d\)/);
-    });
-
-    it('counts refunds in 2026 through the cube\'s own join alias', async () => dbRunner.runQueryTest({
-      measures: ['refund_ledger.count'],
-      ...yearFilter('refund_ledger.refund_calendar_dt_year'),
-      timezone: 'UTC',
-    }, [
-      { refund_ledger__count: '1' },
-    ], compilers));
-
     it('counts subscriptions cancelled in 2026', async () => dbRunner.runQueryTest({
       measures: ['subscriptions.count'],
       ...yearFilter('subscriptions.cancel_calendar.dt_year'),
@@ -251,30 +179,22 @@ cubes:
         type: string
         primary_key: true
 
-  - name: fiscal
-    sql: SELECT '2026' AS year
-    dimensions:
-      - name: year
-        sql: year
-        type: string
-        primary_key: true
-
   - name: calendar
     sql: >
       SELECT * FROM (
-        SELECT d::timestamp AS dt_ts, to_char(d, 'YYYY') AS period_year, to_char(d, 'YYYY') AS fiscal_year
+        SELECT d::timestamp AS dt_ts, to_char(d, 'YYYY') AS period_year, 'paid' AS order_status
         FROM generate_series(DATE '2025-01-01', DATE '2026-12-31', interval '1 day') d
       ) AS dates
       WHERE {FILTER_PARAMS.calendar.fy.year.filter('period_year')}
-        AND {FILTER_PARAMS.fiscal.year.filter('fiscal_year')}
+        AND {FILTER_PARAMS.orders.status.filter('order_status')}
     joins:
       - name: periods
         alias: fy
         relationship: many_to_one
         sql: "{CUBE}.period_year = {fy.year}"
-      - name: fiscal
-        relationship: many_to_one
-        sql: "{CUBE}.fiscal_year = {fiscal.year}"
+      - name: orders
+        relationship: one_to_many
+        sql: "{CUBE}.dt_ts = {orders.ordered_at}"
     dimensions:
       - name: dt_ts
         sql: dt_ts
@@ -320,8 +240,8 @@ cubes:
     sql: >
       SELECT * FROM (
         SELECT 1 AS id, TIMESTAMP '2026-03-01' AS ordered_at, 1 AS product_id, 'lamp' AS product_name,
-          1 AS user_id, 'ann' AS manager_name UNION ALL
-        SELECT 2, TIMESTAMP '2025-03-01', 2, 'desk', 2, 'bob'
+          1 AS user_id, 'ann' AS manager_name, 'paid' AS status UNION ALL
+        SELECT 2, TIMESTAMP '2025-03-01', 2, 'desk', 2, 'bob', 'open'
       ) AS o
       WHERE {FILTER_PARAMS.orders.products.name.filter('product_name')}
         AND {FILTER_PARAMS.orders.users.manager.name.filter('manager_name')}
@@ -341,12 +261,18 @@ cubes:
         sql: id
         type: number
         primary_key: true
+      - name: status
+        sql: status
+        type: string
+      - name: ordered_at
+        sql: ordered_at
+        type: time
     measures:
       - name: count
         type: count
 
-  - name: stray
-    sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.order_calendar.dt_ts.filter('id')}
+  - name: ghosty
+    sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.ghost.status.filter('id')}
     dimensions:
       - name: id
         sql: id
@@ -397,17 +323,19 @@ cubes:
       const scan = scanOf(sql, 'orders__order_calendar');
 
       expect(scan).toMatch(/\(period_year = \$\d\)/);
-      expect(scan).not.toMatch(/fiscal_year = /);
+      expect(scan).not.toMatch(/order_status = /);
     });
 
-    it('binds a plain join of the instance\'s cube', async () => {
+    // A two-part path names the query member, wherever the sql sits.
+    it('binds a two-part path inside an instance to the query member', async () => {
       const sql = await buildSql({
         measures: ['orders.count'],
-        ...yearFilter('orders.order_calendar.fiscal.year'),
+        dimensions: ['orders.order_calendar.dt_ts'],
+        filters: [{ member: 'orders.status', operator: 'equals', values: ['paid'] }],
       });
       const scan = scanOf(sql, 'orders__order_calendar');
 
-      expect(scan).toMatch(/\(fiscal_year = \$\d\)/);
+      expect(scan).toMatch(/\(order_status = \$\d\)/);
       expect(scan).not.toMatch(/period_year = /);
     });
 
@@ -450,9 +378,12 @@ cubes:
       { orders__count: '1' },
     ], compilers));
 
-    it('rejects a path from a join alias of another cube', async () => {
-      await expect(buildSql({ measures: ['stray.count'] }))
-        .rejects.toThrow('`order_calendar` is neither a cube nor a join of cube `stray`');
+    // A two-part path naming no cube matches no filter; only a path with steps
+    // is checked.
+    it('leaves a two-part path naming no cube open', async () => {
+      const sql = await buildSql({ measures: ['ghosty.count'] });
+
+      expect(sql).toMatch(/WHERE 1\s*=\s*1/);
     });
 
     it('rejects a path through a join the cube does not have', async () => {

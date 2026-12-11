@@ -1845,7 +1845,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           return deps.length - 1;
         },
         currResolveIndexFn: () => deps.length - 1,
-        contextSymbols: this.depsContextSymbols(cubeName),
+        contextSymbols: this.depsContextSymbols(),
 
       });
       return deps;
@@ -1854,9 +1854,9 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
   }
 
-  protected depsContextSymbols(cubeName: string) {
+  protected depsContextSymbols() {
     return {
-      filterParams: this.filtersProxyDep(cubeName),
+      filterParams: this.filtersProxyDep(),
       filterGroup: this.filterGroupFunctionDep(),
       securityContext: CubeSymbols.contextSymbolsProxyFrom({}, (param) => param),
       sqlUtils: {
@@ -1866,7 +1866,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     };
   }
 
-  protected filtersProxyDep(ownerCubeName: string) {
+  protected filtersProxyDep() {
     return new Proxy({} as CubeSymbolsDefinition, {
       get: (target, name) => {
         if (name === '_objectWithResolvedProperties') {
@@ -1874,10 +1874,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         }
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
-        const cubeName = this.joinAliasTarget(ownerCubeName, name as string) !== undefined
-          ? name as string
-          // @ts-ignore
-          : this.cubeNameFromPath(name);
+        // @ts-ignore
+        const cubeName = this.cubeNameFromPath(name);
         // `propertyName` is the member, or a path to it through join aliases.
         const memberProxy = (propertyName: string): object => new Proxy({}, {
           get: (memberTarget, prop) => {
@@ -1918,13 +1916,6 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       return undefined;
     }
     return joins.find(join => join.alias === name)?.name;
-  }
-
-  /**
-   * Whether some cube joins another under the alias `name`.
-   */
-  public isJoinAlias(name: string): boolean {
-    return Object.keys(this.symbols).some(cubeName => this.joinAliasTarget(cubeName, name) !== undefined);
   }
 
   /**

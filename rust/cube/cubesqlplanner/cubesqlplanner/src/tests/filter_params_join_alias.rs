@@ -37,21 +37,6 @@ fn schema() -> MockSchema {
               measures:
                   - name: count
                     type: count
-            - name: refunds
-              sql: \"SELECT * FROM refunds WHERE {FILTER_PARAMS_COLUMN:refund_calendar.dt_year:refund_year} AND {FILTER_PARAMS_COLUMN:calendar.dt_year:any_year}\"
-              joins:
-                  - name: calendar
-                    alias: refund_calendar
-                    relationship: many_to_one
-                    sql: \"{CUBE}.refunded_at = {refund_calendar.dt_ts}\"
-              dimensions:
-                  - name: id
-                    type: number
-                    sql: id
-                    primary_key: true
-              measures:
-                  - name: count
-                    type: count
         views:
             - name: biz
               dimensions:
@@ -151,32 +136,12 @@ fn filter_on_a_shared_dimension_remapped_to_a_role_pushes_into_its_binding() {
     assert!(scan.contains("AND (cancel_year = $1) AND"), "scan: {scan}");
 }
 
-// Inside a cube's `sql` a path may start at the cube's own join alias. The
-// calendar cube itself is not that role, so its binding stays open.
-#[test]
-fn path_from_the_cubes_own_join_alias_pushes_into_its_binding() {
-    let scan = scan_of(
-        &year_filter("refunds.count", "refunds.refund_calendar.dt_year"),
-        "refunds",
-    );
-    assert_eq!(
-        scan,
-        "SELECT * FROM refunds WHERE (refund_year = $1) AND 1 = 1"
-    );
-}
-
-// A calendar reached through an alias binds the members of its own joins: one
-// aliased, one plain. `orders` binds members of its plain joins at the root.
+// A calendar reached through an alias binds a member of its own aliased join,
+// and a member of `orders`, which it joins back. `orders` binds members of its
+// plain joins at the root.
 fn nested_schema() -> MockSchema {
     MockSchema::from_yaml(indoc! {"
         cubes:
-            - name: fiscal
-              sql_table: fiscal_years
-              dimensions:
-                  - name: year
-                    type: string
-                    sql: year
-                    primary_key: true
             - name: periods
               sql_table: periods
               dimensions:
@@ -185,15 +150,15 @@ fn nested_schema() -> MockSchema {
                     sql: year
                     primary_key: true
             - name: calendar
-              sql: \"SELECT * FROM dates WHERE {FILTER_PARAMS_COLUMN:calendar.fy.year:fy_year} AND {FILTER_PARAMS_COLUMN:fiscal.year:fiscal_year}\"
+              sql: \"SELECT * FROM dates WHERE {FILTER_PARAMS_COLUMN:calendar.fy.year:fy_year} AND {FILTER_PARAMS_COLUMN:orders.status:order_status}\"
               joins:
                   - name: periods
                     alias: fy
                     relationship: many_to_one
                     sql: \"{CUBE}.period_year = {fy.year}\"
-                  - name: fiscal
-                    relationship: many_to_one
-                    sql: \"{CUBE}.fiscal_year = {fiscal.year}\"
+                  - name: orders
+                    relationship: one_to_many
+                    sql: \"{CUBE}.dt_ts = {orders.ordered_at}\"
               dimensions:
                   - name: dt_ts
                     type: time
@@ -249,6 +214,12 @@ fn nested_schema() -> MockSchema {
                     type: number
                     sql: id
                     primary_key: true
+                  - name: status
+                    type: string
+                    sql: status
+                  - name: ordered_at
+                    type: time
+                    sql: ordered_at
               measures:
                   - name: count
                     type: count
@@ -275,15 +246,23 @@ fn instance_binds_a_path_from_its_own_cube_name() {
     assert_eq!(scan, "SELECT * FROM dates WHERE (fy_year = $1) AND 1 = 1");
 }
 
+// A two-part path names the query member, wherever the sql sits.
 #[test]
-fn instance_binds_a_plain_join_of_its_cube() {
+fn instance_binds_a_two_part_path_to_the_query_member() {
     let scan = nested_scan(
-        &year_filter("orders.count", "orders.order_calendar.fiscal.year"),
+        indoc! {"
+            measures: [orders.count]
+            dimensions: [orders.order_calendar.dt_ts]
+            filters:
+              - member: orders.status
+                operator: equals
+                values: [\"paid\"]
+        "},
         "dates",
     );
-    assert_eq!(
-        scan,
-        "SELECT * FROM dates WHERE 1 = 1 AND (fiscal_year = $1)"
+    assert!(
+        scan.starts_with("SELECT * FROM dates WHERE 1 = 1 AND (order_status = $"),
+        "scan: {scan}"
     );
 }
 
@@ -346,31 +325,15 @@ fn path_through_a_missing_join_is_an_error() {
     );
 }
 
+// A two-part path naming no cube matches no filter, as before paths through
+// aliases; only a path with steps is checked.
 #[test]
-fn path_from_another_cubes_join_alias_is_an_error() {
-    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+fn two_part_path_naming_no_cube_stays_open() {
+    let ctx = TestContext::new(
+        MockSchema::from_yaml(indoc! {"
         cubes:
-            - name: calendar
-              sql_table: dates
-              dimensions:
-                  - name: dt_year
-                    type: string
-                    sql: dt_year
-                    primary_key: true
-            - name: subscriptions
-              sql_table: subscriptions
-              joins:
-                  - name: calendar
-                    alias: cancel_calendar
-                    relationship: many_to_one
-                    sql: \"{CUBE}.cancel_year = {cancel_calendar.dt_year}\"
-              dimensions:
-                  - name: id
-                    type: number
-                    sql: id
-                    primary_key: true
             - name: orders
-              sql: \"SELECT * FROM orders WHERE {FILTER_PARAMS_COLUMN:cancel_calendar.dt_year:cancel_year}\"
+              sql: \"SELECT * FROM orders WHERE {FILTER_PARAMS_COLUMN:ghost.status:status}\"
               dimensions:
                   - name: id
                     type: number
@@ -379,16 +342,16 @@ fn path_from_another_cubes_join_alias_is_an_error() {
               measures:
                   - name: count
                     type: count
-    "}).unwrap())
+    "})
+        .unwrap(),
+    )
     .unwrap();
 
-    let err = ctx
+    let (sql, _) = ctx
         .build_sql_and_params("measures: [orders.count]\n")
-        .unwrap_err();
+        .unwrap();
     assert!(
-        err.message
-            .contains("`cancel_calendar` is neither a cube nor a join of cube `orders`"),
-        "error: {}",
-        err.message
+        sql.contains("SELECT * FROM orders WHERE 1 = 1"),
+        "sql: {sql}"
     );
 }

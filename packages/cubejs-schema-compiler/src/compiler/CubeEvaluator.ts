@@ -1505,13 +1505,6 @@ export class CubeEvaluator extends CubeSymbols {
     return this.cubeFromPath(path).dataSource || 'default';
   }
 
-  /**
-   * The first step of a FILTER_PARAMS path: a cube, or a join alias the cube whose sql it is in resolves.
-   */
-  public filterParamsRoot(name: string): string {
-    return !this.cubeExists(name) && this.isJoinAlias(name) ? name : this.cubeNameFromPath(name);
-  }
-
   public cubeNameFromPath(path: string) {
     const cubeAndName = path.split('.');
     if (!this.evaluatedCubes[cubeAndName[0]]) {
