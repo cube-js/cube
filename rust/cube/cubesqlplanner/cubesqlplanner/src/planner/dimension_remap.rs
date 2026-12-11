@@ -161,14 +161,15 @@ pub fn partition_by_dimension_remap(
     }
     if leaves.is_empty() {
         let remaps = dimension_only_remaps(&used_symbols, &shared)?;
-        return Ok(if remaps.is_empty() {
-            vec![]
-        } else {
-            vec![RemapPartition {
-                remaps,
-                measures: vec![],
-            }]
-        });
+        if remaps.is_empty() {
+            return Ok(vec![]);
+        }
+        let partitions = vec![RemapPartition {
+            remaps,
+            measures: vec![],
+        }];
+        check_excluded_grouping(query, &shared, &partitions)?;
+        return Ok(partitions);
     }
     for measure in leaves {
         if let Some(nested) = nested_remapped_measure(&measure, &used) {
@@ -222,11 +223,23 @@ fn check_excluded_grouping(
     };
     for dimension in grouped.iter() {
         if partitions.iter().all(|p| excludes(p, dimension)) {
-            return Err(CubeError::user(format!(
-                "Measures {} can't be grouped by shared dimension {}: their includes exclude it. Add a measure whose include remaps it",
-                partitions.iter().flat_map(|p| &p.measures).map(|m| m.full_name()).join(", "),
-                dimension.full_name()
-            )));
+            let measures = partitions
+                .iter()
+                .flat_map(|p| &p.measures)
+                .map(|m| m.full_name())
+                .join(", ");
+            return Err(CubeError::user(if measures.is_empty() {
+                format!(
+                    "The query can't be grouped by shared dimension {}: the includes of its dimensions exclude it",
+                    dimension.full_name()
+                )
+            } else {
+                format!(
+                    "Measures {} can't be grouped by shared dimension {}: their includes exclude it. Add a measure whose include remaps it",
+                    measures,
+                    dimension.full_name()
+                )
+            }));
         }
     }
     let has_full_leg = partitions
@@ -394,7 +407,8 @@ fn is_shared(symbol: &Rc<MemberSymbol>) -> bool {
 }
 
 // Without measures, a shared dimension stands for what the includes of the
-// query's other dimensions remap it to, which has to be one dimension.
+// query's other dimensions remap it to, which has to be one dimension. When
+// they all exclude it, it is excluded.
 fn dimension_only_remaps(
     used: &[Rc<MemberSymbol>],
     shared: &[&Rc<MemberSymbol>],
@@ -407,13 +421,14 @@ fn dimension_only_remaps(
             .filter_map(|symbol| symbol.as_ref_symbol().ok())
             .flat_map(|reference| reference.dimension_remap().to_vec())
             .filter(|remap| &remap.dimension == dimension.id())
-            .filter_map(|remap| remap.target);
-        for target in remaps {
+            .collect_vec();
+        for target in remaps.iter().filter_map(|remap| remap.target.clone()) {
             if !targets.iter().any(|t| t.id() == target.id()) {
                 targets.push(target);
             }
         }
         match targets.as_slice() {
+            [] if !remaps.is_empty() => result.excluded.push(dimension.id().clone()),
             [] => {
                 return Err(CubeError::user(format!(
                     "Shared dimension {} needs a measure or a dimension of an include of the view in the query",

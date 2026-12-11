@@ -666,6 +666,52 @@ export class CompilerApi {
     }
   }
 
+  // A filter on a shared dimension places no condition on the members of an include
+  // that excludes it, so a policy filtering rows by it can't restrict them.
+  protected rejectRowFiltersOnExcludedDimensions(
+    rlsFilter: any,
+    queryMemberNames: Set<string>,
+    cubeEvaluator: any,
+  ) {
+    const filterMembers: string[] = [];
+    const collect = (filter: any) => {
+      if (!filter || typeof filter !== 'object') {
+        return;
+      }
+      const member = this.filterMemberName(filter);
+      if (member) {
+        filterMembers.push(member);
+      }
+      [...(filter.and || []), ...(filter.or || [])].forEach(collect);
+    };
+    collect(rlsFilter);
+
+    for (const filterMember of new Set(filterMembers)) {
+      const [viewName, dimensionName, ...rest] = filterMember.split('.');
+      const view = rest.length ? undefined : cubeEvaluator.cubeFromPath(viewName);
+      const dimension = view?.isView ? view.dimensions?.[dimensionName] : undefined;
+      // A view's own dimension may be built on a shared one
+      if (dimension && (dimension.shared || !dimension.included)) {
+        const excluding = [...queryMemberNames].find(memberName => {
+          const [memberView, name, ...memberRest] = memberName.split('.');
+          if (memberView !== viewName || memberRest.length) {
+            return false;
+          }
+          const remap: Record<string, string | null> | undefined =
+            (view.measures?.[name] || view.dimensions?.[name])?.dimensionRemap;
+          return !!remap && (dimension.shared ?
+            remap[dimensionName] === null :
+            Object.values(remap).some(target => target === null));
+        });
+        if (excluding) {
+          throw new UserError(
+            `An access policy filters rows by '${filterMember}', which can't restrict '${excluding}': its include excludes a shared dimension of '${viewName}'`
+          );
+        }
+      }
+    }
+  }
+
   // No policy applying to the user leaves the cube unreadable, which the
   // remapped legs would not enforce either.
   protected async policiesConflictWithRemap(
@@ -710,8 +756,10 @@ export class CompilerApi {
     const memberAccesses = await this.getQueryMembers(
       evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
     );
-    if (cubeEvaluator.hasSharedDimensions()) {
-      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
+    const queryMemberNames = cubeEvaluator.hasSharedDimensions() ?
+      new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId)) :
+      null;
+    if (queryMemberNames) {
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
@@ -1037,6 +1085,9 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
+    if (rlsFilter && queryMemberNames) {
+      this.rejectRowFiltersOnExcludedDimensions(rlsFilter, queryMemberNames, cubeEvaluator);
+    }
     if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);

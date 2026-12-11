@@ -304,3 +304,45 @@ fn test_excluded_filter_in_or_group_fails() {
         error.message
     );
 }
+
+// Without measures the year filter places no condition either: all four sites.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_dimension_only_query_ignores_excluded_filter() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        dimensions:
+          - biz.msid
+        filters:
+          - member: biz.dt_year
+            operator: equals
+            values: ["2026"]
+        order:
+          - id: biz.msid
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(!sql.contains("vdx_calendar"), "{sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[test]
+fn test_dimension_only_query_by_excluded_dimension_fails() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        dimensions:
+          - biz.msid
+          - biz.dt_year_month
+    "#};
+
+    let error = ctx.build_sql(query).unwrap_err();
+    assert!(
+        error.message.contains(
+            "can't be grouped by shared dimension biz.dt_year_month: the includes of its dimensions exclude it"
+        ),
+        "{}",
+        error.message
+    );
+}

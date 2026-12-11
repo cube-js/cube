@@ -173,6 +173,47 @@ describe('CompilerApi row level security with view shared dimensions', () => {
     expect(denied).toBe(false);
   });
 
+  const withViewPolicyOnExcludedDimension = () => model
+    .replace(airportsPolicy, '')
+    .replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+      - join_path: flights
+        alias: all_flights
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          code: {exclude: true}
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: "{CUBE}.code"
+              operator: equals
+              values: ["SFO"]
+`);
+
+  test('rejects a view policy filtering rows by a shared dimension the measure\'s include excludes', async () => {
+    content = withViewPolicyOnExcludedDimension();
+    await expect(applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.all_flights_count'"
+    );
+  });
+
+  test('applies a view policy on a shared dimension to a measure whose include remaps it', async () => {
+    content = withViewPolicyOnExcludedDimension();
+    const { query, denied } = await applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+  });
+
   test('allows a remap within a cube without access policies', async () => {
     const { denied } = await applyRls({
       measures: ['route_ends.arrivals_count'],

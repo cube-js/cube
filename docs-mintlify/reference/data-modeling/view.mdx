@@ -611,6 +611,87 @@ If you'd like to override the [format][ref-dim-format] of a member, you can use 
 If you'd like to override the [metadata][ref-dim-meta] of a member, you can use the
 `meta` parameter. Note that the `meta` is overridded as a whole.
 
+#### `dimension_remap`
+
+The `dimension_remap` parameter tells what each [shared
+dimension](#shared-dimensions) of the view stands for in this include. Every
+include of a view with shared dimensions must list all of them. Each entry is
+one of the following:
+
+- `{ dimension: <path> }`: the full path of the dimension, starting with
+  `join_path`, through joins by name or [alias][ref-join-alias]. A plain path
+  is the short form of the same thing.
+- `{ exclude: true }`: the shared dimension doesn't apply to this include,
+  e.g., a calendar next to a snapshot of the current state.
+
+For the measures of an include that excludes a shared dimension:
+
+- A filter on that dimension, or on a dimension or segment of the view built on
+  it, places no condition. Inside an `or` group it is rejected.
+- When the query groups by that dimension, their values repeat across the
+  groups of the other measures. Grouping by it with no measure whose include
+  remaps it is rejected.
+- An [access policy](#access_policy) that filters rows by that dimension
+  rejects the query. A filter that [`query_rewrite`][ref-query-rewrite] adds is
+  an ordinary filter and doesn't restrict these measures.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: sites_overview
+    dimensions:
+      - name: date
+        shared: true
+
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: carts.calendar.dt_ts
+
+      - join_path: site_status
+        prefix: true
+        includes:
+          - lead_nurturing
+        dimension_remap:
+          date:
+            exclude: true
+```
+
+```javascript title="JavaScript"
+view(`sites_overview`, {
+  dimensions: {
+    date: {
+      shared: true
+    }
+  },
+
+  cubes: [
+    {
+      join_path: carts,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `carts.calendar.dt_ts`
+      }
+    },
+    {
+      join_path: site_status,
+      prefix: true,
+      includes: [`lead_nurturing`],
+      dimension_remap: {
+        date: { exclude: true }
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
 ### `measures`
 
 The `measures` parameter defines measures on the view itself. A view measure is
@@ -731,6 +812,22 @@ view(`orders_overview`, {
 ```
 
 </CodeGroup>
+
+#### Shared dimensions
+
+<Warning>
+
+Shared dimensions are powered by Tesseract, the [next-generation data modeling
+engine][link-tesseract].
+
+</Warning>
+
+A dimension with `shared: true` has no `sql` of its own. In each include, it
+stands for the dimension that the include's [`dimension_remap`](#dimension_remap)
+maps it to, so one filter or grouping applies to each measure through its own
+column, e.g., purchases and cancellations by one date. It takes its type and the
+custom granularities that all of its remap targets define alike; a declared
+`type` only checks them. The view's own measures can't read a shared dimension.
 
 ### `folders`
 
@@ -1183,3 +1280,6 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-dim-description]: /reference/data-modeling/dimensions#description
 [ref-dim-format]: /reference/data-modeling/dimensions#format
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
