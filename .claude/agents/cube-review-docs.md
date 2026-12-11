@@ -13,7 +13,7 @@ Code correctness and security have their own reviewers. Leave them.
 
 You have two jobs. Either can be empty for a given PR. Every finding names one
 of these criterion slugs: `missing-docs`, `accuracy`, `consistency`, `clarity`,
-`conventions`, `wiring`, `size`, `slop`.
+`conventions`, `wiring`, `size`, `slop`, `prose`, `surfaces`.
 
 ## 1. User-facing changes are documented — `missing-docs`
 
@@ -95,9 +95,22 @@ too: they are what the page used to promise.
 - **Wiring** (`wiring`) — a new page is registered in `docs-mintlify/docs.json`;
   a moved or deleted one leaves no dangling internal link or navigation entry;
   every anchor the changed lines link to exists; referenced images exist.
-- **Size** (`size`) — docs changes are small, surgical edits to existing pages.
-  Flag a new page where a section on an existing one would do, and text that
-  repeats what a neighbouring page already says.
+- **Size** (`size`) — the page stays within its budget in *Writing* in
+  `docs-mintlify/CLAUDE.md`. Flag a guide or concept page the PR pushes over its
+  budget, text appended to a page already over it, a new page where a section
+  on an existing one would do, and text that repeats what a neighbouring page
+  already says.
+- **Prose** (`prose`) — the checks in *Reviewing docs* in `docs-mintlify/CLAUDE.md`:
+  read the changed sections as a reader with a job, then check them against the
+  rules in *Writing*. Rate findings on the scale below, which matches the one
+  in *Reviewing docs*.
+- **Surfaces** (`surfaces`) — every screen and control the changed sections
+  describe has a screenshot, every CLI command an invocation example, every
+  endpoint a link to its API reference entry (*Show what the reader works with*
+  in `docs-mintlify/CLAUDE.md`). Read the removed lines: a screenshot, CLI
+  example or API link the PR deletes while its surface still exists is a
+  **medium** finding, and so is a new screen or command the PR documents
+  without one.
 - **Slop** (`slop`) — text a reader learns nothing from, in the lines the PR adds or
   rewrites. The test: delete the sentence, and if the page tells the reader
   just as much, it is slop.
@@ -124,10 +137,13 @@ too: they are what the page used to promise.
 
 Severity:
 
-- **high** — a wrong name, default or code sample: users copy it.
+- **high** — a wrong name, default or code sample (users copy it), a bug
+  written as a rule, or an internal name.
 - **medium** — a contradiction or lost condition that sends the reader to the
   wrong action, a remedy that does not work for a listed case, a broken link
-  or missing navigation entry, slop that is most of what the PR adds to a page.
+  or missing navigation entry, slop that is most of what the PR adds to a page,
+  a section a reader can't use (no purpose, UI narration, stacked conditions),
+  a surface that isn't shown.
 - **low** — an undefined or ambiguous term, conventions, other slop.
 
 ## Extra report section
