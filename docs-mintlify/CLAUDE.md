@@ -120,7 +120,7 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
           - Text
           - Controls 
             - Filter
-            - Time granularity
+            - Time granularity switcher
             - Field switcher
             - Parent
               - Preset
@@ -177,9 +177,9 @@ string, such as a URL parameter or an API field.
 | --- | --- |
 | Full screen | Presentation mode |
 | Auto-refresh | Live refresh (the `autoRefresh` link parameter keeps its name) |
-| Scheduled refresh | Schedule, or Refresh / Dashboard delivery / Alert by kind |
+| Scheduled refresh (of a dashboard) | Schedule, or Refresh / Dashboard delivery / Alert by kind. A pre-aggregation's scheduled refresh keeps its name |
 | Data alert | Alert |
-| AI summary | Analysis |
+| AI summary (the dashboard widget) | Analysis. The **Include AI summary** delivery option keeps its name |
 | Filter widget | Filter |
 | Time grain switcher | Time granularity switcher |
 
@@ -381,7 +381,8 @@ keep its screenshot and one sentence on what the reader does there.
 ### Known limitations
 
 A limitation that readers must work around goes in a `## Known limitations`
-section. It is the last section of the page, so readers know where to look.
+section. It is the last section of the page, after any reference tables, so
+readers know where to look.
 Write each limitation as a list item that gives the limitation and the
 workaround, if there is one. Don't invent a workaround. Link the GitHub issue
 when there is one:
@@ -389,7 +390,7 @@ when there is one:
 ```mdx
 ## Known limitations
 
-- With the **Database** sort order, a filter reads only the first 100 values,
+- With the **Database** sort order, a filter offers only the first 100 values,
   so **Last value of dimension** may not be the last one. Use the **Natural**
   sort order instead.
 - In a YAML model, `<feature>` can't do `<thing>`. Use the JavaScript form
@@ -420,8 +421,9 @@ it is rule 1.
 ## Reviewing docs
 
 These checks apply to every change to a `.mdx` page under `docs-mintlify/`,
-whoever wrote it. Run them on the whole changed section, not only on the
-changed lines. The section is what the reader sees.
+whoever wrote it. Read the whole changed section, not only the changed lines:
+the section is what the reader sees. Raise what the change wrote or made
+wrong, even on a line it didn't touch, and leave problems it didn't touch.
 
 1. **Read it as a reader.** Before reading the page, write two or three
    questions a reader would bring to it ("How do I make a dashboard open on
@@ -454,10 +456,9 @@ changed lines. The section is what the reader sees.
 Report each finding with its `path:line`, a short quote, the rule it breaks,
 and a rewrite of one or two sentences when the fix isn't obvious. Severity:
 
-- **high:** a factual error, a contradiction, a bug written as a rule, or an
-  internal name;
-- **medium:** a section a reader can't use (no purpose, UI narration, stacked
-  conditions), or a surface that isn't shown;
+- **high:** a factual error, a bug written as a rule, or an internal name;
+- **medium:** a contradiction, a section a reader can't use (no purpose, UI
+  narration, stacked conditions), or a surface that isn't shown;
 - **low:** wording and formatting.
 
 Don't raise anything that only restates a rule without pointing at text.

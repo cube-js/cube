@@ -102,7 +102,8 @@ too: they are what the page used to promise.
   already says.
 - **Prose** (`prose`) — the checks in *Reviewing docs* in `docs-mintlify/CLAUDE.md`:
   read the changed sections as a reader with a job, then check them against the
-  rules in *Writing*. Use the severities that section gives.
+  rules in *Writing*. Rate findings on the scale below, which matches the one
+  in *Reviewing docs*.
 - **Surfaces** (`surfaces`) — every screen and control the changed sections
   describe has a screenshot, every CLI command an invocation example, every
   endpoint a link to its API reference entry (*Show what the reader works with*
@@ -136,7 +137,8 @@ too: they are what the page used to promise.
 
 Severity:
 
-- **high** — a wrong name, default or code sample: users copy it.
+- **high** — a wrong name, default or code sample (users copy it), a bug
+  written as a rule, or an internal name.
 - **medium** — a contradiction or lost condition that sends the reader to the
   wrong action, a remedy that does not work for a listed case, a broken link
   or missing navigation entry, slop that is most of what the PR adds to a page.
