@@ -1127,27 +1127,6 @@
                 ]
               },
               {
-                "group": "OAuth Integrations",
-                "openapi": "/api-reference/api.yaml",
-                "pages": [
-                  "GET /api/v1/oauth-integrations",
-                  "POST /api/v1/oauth-integrations",
-                  "GET /api/v1/oauth-integrations/{id}",
-                  "PUT /api/v1/oauth-integrations/{id}",
-                  "DELETE /api/v1/oauth-integrations/{id}"
-                ]
-              },
-              {
-                "group": "User OAuth Tokens",
-                "openapi": "/api-reference/api.yaml",
-                "pages": [
-                  "GET /api/v1/user-oauth-tokens",
-                  "GET /api/v1/user-oauth-tokens/{integrationId}",
-                  "DELETE /api/v1/user-oauth-tokens/{integrationId}",
-                  "POST /api/v1/user-oauth-tokens/{integrationId}/initiate"
-                ]
-              },
-              {
                 "group": "OIDC Token Configs",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [

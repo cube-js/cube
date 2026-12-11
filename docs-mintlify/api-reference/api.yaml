@@ -49,8 +49,6 @@ tags:
   - name: User Attributes
   - name: User Attribute Values
   - name: Tenant Settings
-  - name: OAuth Integrations
-  - name: User OAuth Tokens
   - name: OIDC Token Configs
   - name: App Theme
   - name: Embed
@@ -3244,6 +3242,11 @@ paths:
 
           Cursor pagination is not supported when sorting by `lastViewedAt` (a per-viewer sort with
           no stable cursor column).
+
+
+          Send the `x-cube-nullable-report-owner: 1` header to include reports whose author was
+          deleted, with `userId` and `user` set to `null`. Without it, such reports are left out of
+          the list, `count` and the pages.
     post:
       operationId: createReport
       parameters:
@@ -3413,6 +3416,10 @@ paths:
       summary: Get report
       tags:
         - Reports
+      x-mint:
+        content: >-
+          Send the `x-cube-nullable-report-owner: 1` header to read a report whose author was
+          deleted, with `userId` and `user` set to `null`. Without it, such a report answers `404`.
     put:
       operationId: updateReport
       parameters:
@@ -4067,8 +4074,9 @@ paths:
       x-mint:
         content: >-
           Pulls Snowflake Semantic Views into a Cube branch and returns a job ID to poll. Generated
-          files are committed to the branch. Requires an API key or OAuth deployment.write token,
-          SQL runner access, and preview enablement.
+          files are committed to the branch. Requires SQL runner access; an OAuth token needs the
+          deployment.write scope. This is currently in preview — reach out to the Cube support team
+          to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}:
     delete:
       operationId: cancelSnowflakeSemanticViewPull
@@ -4216,8 +4224,8 @@ paths:
       x-mint:
         content: >-
           Queues a push of selected Cube views to Snowflake and returns a syncJobId for polling.
-          Requires an API key or OAuth deployment.write token, Semantic View sync, SQL DDL access,
-          and preview enablement.
+          Requires SQL DDL access; an OAuth token needs the deployment.write scope. This is
+          currently in preview — reach out to the Cube support team to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}:
     delete:
       operationId: cancelSnowflakeSemanticViewPush
@@ -5510,6 +5518,10 @@ paths:
 
 
           Results are scoped to the calling user: only items the user can access are returned.
+
+
+          Send the `x-cube-nullable-report-owner: 1` header to include reports whose author was
+          deleted, with `userId` and `user` set to `null`. Without it, such reports are left out.
   /api/v1/deployments/{deploymentId}/workspace/bulk-delete:
     post:
       operationId: bulkDeleteWorkspaceObjects
@@ -6991,100 +7003,6 @@ paths:
       summary: Whether GitHub is linked, plus the link/install URLs
       tags:
         - GitHub
-  /api/v1/oauth-integrations:
-    get:
-      operationId: listOAuthIntegrations
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/OAuthIntegration'
-                type: array
-          description: ''
-      summary: List OAuth integrations
-      tags:
-        - OAuth Integrations
-    post:
-      operationId: createOAuthIntegration
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateOAuthIntegrationInput'
-        description: CreateOAuthIntegrationInput
-        required: false
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthIntegration'
-          description: ''
-      summary: Create OAuth integration
-      tags:
-        - OAuth Integrations
-  /api/v1/oauth-integrations/{id}:
-    delete:
-      operationId: deleteOAuthIntegration
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: number
-      responses:
-        '200':
-          content:
-            application/json: {}
-          description: Successful response
-      summary: Delete OAuth integration
-      tags:
-        - OAuth Integrations
-    get:
-      operationId: getOAuthIntegration
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: number
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthIntegration'
-          description: ''
-      summary: Get OAuth integration
-      tags:
-        - OAuth Integrations
-    put:
-      operationId: updateOAuthIntegration
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: number
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateOAuthIntegrationInput'
-        description: UpdateOAuthIntegrationInput
-        required: false
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthIntegration'
-          description: ''
-      summary: Update OAuth integration
-      tags:
-        - OAuth Integrations
   /api/v1/oidc-token-configs:
     get:
       operationId: listOidcTokenConfigs
@@ -7798,73 +7716,6 @@ paths:
       summary: Update user attribute
       tags:
         - User Attributes
-  /api/v1/user-oauth-tokens:
-    get:
-      operationId: listUserOAuthTokens
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/UserOAuthToken'
-                type: array
-          description: ''
-      summary: List user OAuth tokens
-      tags:
-        - User OAuth Tokens
-  /api/v1/user-oauth-tokens/{integrationId}:
-    delete:
-      operationId: revokeUserOAuthToken
-      parameters:
-        - in: path
-          name: integrationId
-          required: true
-          schema:
-            type: number
-      responses:
-        '200':
-          content:
-            application/json: {}
-          description: Successful response
-      summary: Revoke user OAuth token
-      tags:
-        - User OAuth Tokens
-    get:
-      operationId: getUserOAuthToken
-      parameters:
-        - in: path
-          name: integrationId
-          required: true
-          schema:
-            type: number
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserOAuthToken'
-          description: ''
-      summary: Get user OAuth token
-      tags:
-        - User OAuth Tokens
-  /api/v1/user-oauth-tokens/{integrationId}/initiate:
-    post:
-      operationId: initiateOAuthFlow
-      parameters:
-        - in: path
-          name: integrationId
-          required: true
-          schema:
-            type: number
-      responses:
-        '200':
-          content:
-            application/json: {}
-          description: Successful response
-      summary: Initiate OAuth flow
-      tags:
-        - User OAuth Tokens
   /api/v1/users:
     post:
       operationId: createUser
@@ -9227,6 +9078,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/EmbedSettings'
             - type: 'null'
+        floatChatEnabled:
+          type: boolean
         restrictDataDownload:
           type: boolean
         sheetsAgentChatEnabled:
@@ -9245,6 +9098,7 @@ components:
         - sheetsAgentChatEnabled
         - dashboardAppsEnabled
         - boardDashboardsEnabled
+        - floatChatEnabled
         - aiPaywalled
       type: object
     AppTheme:
@@ -10742,41 +10596,6 @@ components:
         - MONTHLY
         - CUSTOM
       type: string
-    CreateOAuthIntegrationInput:
-      properties:
-        authUrl:
-          format: url
-          type: string
-        clientId:
-          type: string
-        clientSecret:
-          type: string
-        config:
-          additionalProperties: true
-          type: object
-        name:
-          type: string
-        redirectUri:
-          format: url
-          type: string
-        scopes:
-          items:
-            type: string
-          type: array
-        tokenUrl:
-          format: url
-          type: string
-        type:
-          type: string
-      required:
-        - clientSecret
-        - name
-        - type
-        - authUrl
-        - tokenUrl
-        - clientId
-        - redirectUri
-      type: object
     CreateOidcTokenConfigInput:
       properties:
         audienceType:
@@ -15936,58 +15755,6 @@ components:
       required:
         - items
       type: object
-    OAuthIntegration:
-      properties:
-        authUrl:
-          format: url
-          type: string
-        clientId:
-          type: string
-        config:
-          oneOf:
-            - type: object
-              additionalProperties: true
-            - type: 'null'
-        createdAt:
-          oneOf:
-            - format: date
-              type: string
-            - format: date-time
-              type: string
-        id:
-          type: integer
-        name:
-          type: string
-        redirectUri:
-          format: url
-          type: string
-        scopes:
-          oneOf:
-            - items: {}
-              type: array
-            - type: 'null'
-        tokenUrl:
-          format: url
-          type: string
-        type:
-          type: string
-        updatedAt:
-          oneOf:
-            - format: date
-              type: string
-            - format: date-time
-              type: string
-      required:
-        - id
-        - name
-        - type
-        - authUrl
-        - tokenUrl
-        - clientId
-        - redirectUri
-        - createdAt
-        - updatedAt
-      type: object
     OidcTokenConfig:
       properties:
         audience:
@@ -18957,8 +18724,9 @@ components:
         code:
           description: >-
             Why the run failed, from a fixed set: TIMEOUT, UNSUPPORTED_MODEL, NO_SEMANTIC_VIEWS,
-            VIEW_NOT_MATCHED, DESCRIBE_FAILED, NOT_FOUND_OR_UNAUTHORIZED, INSUFFICIENT_PRIVILEGES,
-            AUTH_FAILED or UNKNOWN.
+            VIEW_NOT_MATCHED, DESCRIBE_FAILED, VIEW_NAME_COLLISION, NOT_FOUND_OR_UNAUTHORIZED,
+            INSUFFICIENT_PRIVILEGES, AUTH_FAILED, NO_CURRENT_DATABASE, NO_ACTIVE_WAREHOUSE or
+            UNKNOWN.
           type: string
         hint:
           description: A next step for the code, or null when there is none.
@@ -18990,6 +18758,9 @@ components:
             - type: string
             - type: 'null'
         client:
+          description: >-
+            `ide` and `console` for runs started in Cube Cloud, `cli` for the Cube CLI, `api` for
+            other API calls.
           oneOf:
             - $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseClient'
             - type: 'null'
@@ -19016,7 +18787,7 @@ components:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseStatus'
           description: >-
             QUEUED, RUNNING and CANCELLING are active. COMPLETED, PARTIAL (a whole-schema pull that
-            left out views it could not describe), FAILED and CANCELLED are terminal.
+            left out views it could not describe or convert), FAILED and CANCELLED are terminal.
         syncJobId:
           type: string
         trigger:
@@ -19038,6 +18809,7 @@ components:
         - ide
         - api
         - cli
+        - console
       type: string
     SnowflakeSemanticViewSyncRunResponseStatus:
       enum:
@@ -19963,42 +19735,6 @@ components:
         - MONTHLY
         - CUSTOM
       type: string
-    UpdateOAuthIntegrationInput:
-      properties:
-        authUrl:
-          format: url
-          type: string
-        clientId:
-          type: string
-        clientSecret:
-          oneOf:
-            - type: string
-            - type: 'null'
-        config:
-          additionalProperties: true
-          type: object
-        name:
-          type: string
-        redirectUri:
-          format: url
-          type: string
-        scopes:
-          items:
-            type: string
-          type: array
-        tokenUrl:
-          format: url
-          type: string
-        type:
-          type: string
-      required:
-        - name
-        - type
-        - authUrl
-        - tokenUrl
-        - clientId
-        - redirectUri
-      type: object
     UpdateOidcTokenConfigInput:
       properties:
         customAudience:
@@ -20847,56 +20583,6 @@ components:
                   type: string
             - type: 'null'
       type: object
-    UserOAuthToken:
-      properties:
-        accessTokenExpiresAt:
-          oneOf:
-            - oneOf:
-                - format: date
-                  type: string
-                - format: date-time
-                  type: string
-            - type: 'null'
-        createdAt:
-          oneOf:
-            - format: date
-              type: string
-            - format: date-time
-              type: string
-        id:
-          type: integer
-        integrationId:
-          type: integer
-        lastError:
-          oneOf:
-            - {}
-            - type: 'null'
-        refreshTokenExpiresAt:
-          oneOf:
-            - oneOf:
-                - format: date
-                  type: string
-                - format: date-time
-                  type: string
-            - type: 'null'
-        status:
-          type: string
-        updatedAt:
-          oneOf:
-            - format: date
-              type: string
-            - format: date-time
-              type: string
-        userId:
-          type: integer
-      required:
-        - id
-        - userId
-        - integrationId
-        - status
-        - createdAt
-        - updatedAt
-      type: object
     UserRoleAssignmentResponse:
       properties:
         builtIn:
@@ -21136,6 +20822,14 @@ components:
         dashboardDraft:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
+            - type: 'null'
+        dashboardDraftHash:
+          description: >-
+            SHA-256 of the saved draft. Returned only by `GET
+            /api/v1/deployments/{deploymentId}/workbooks/{workbookId}`. Send it as `expectedHash`
+            when saving the draft to refuse a write over a newer one.
+          oneOf:
+            - type: string
             - type: 'null'
         dashboardPublished:
           oneOf:
