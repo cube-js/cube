@@ -282,6 +282,17 @@ cubes:
       - name: count
         type: count
 
+  - name: from_alias
+    sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.order_calendar.fy.year.filter('id')}
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
   - name: typo
     sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.typo.cancel_calender.dt_ts.filter('id')}
     joins:
@@ -384,6 +395,12 @@ cubes:
       const sql = await buildSql({ measures: ['ghosty.count'] });
 
       expect(sql).toMatch(/WHERE 1\s*=\s*1/);
+    });
+
+    // A path with steps starts at a cube: a join alias is reached from its cube.
+    it('rejects a path with steps that starts at a join alias', async () => {
+      await expect(buildSql({ measures: ['from_alias.count'] }))
+        .rejects.toThrow('`order_calendar` is not a cube');
     });
 
     it('rejects a path through a join the cube does not have', async () => {
