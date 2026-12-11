@@ -1767,8 +1767,9 @@ inherited drill query replaces it. In a view, a member name can be:
 - an alias path, such as `orders.customer.city`.
 
 A view can't name a cube member set that reaches members through a join without
-an alias, such as `orders.with_customer`. Name those members directly instead,
-e.g., `[orders.order_details, users.city]`. The members of a
+an alias, such as an `orders.with_customer` set with members
+`[order_details, users.city]`. Name those members directly instead, e.g.,
+`[orders.order_details, users.city]`. The members of a
 view drill query must be joinable with the measure.
 
 ```yaml

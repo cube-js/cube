@@ -512,7 +512,7 @@ Response
   - `type` - Type can be "cube" or "view"
   - `title` - Human-readable cube/view name
   - `meta` - Custom metadata
-  - `measures` - Array of measures in this cube/view. A measure with [drill queries][ref-drill-queries] lists them in `drillQueries`, the same in the load response's `annotation`. Each has:
+  - `measures` - Array of measures in this cube/view. A measure with [drill queries][ref-drill-queries] lists them in `drillQueries`, here and in the `annotation` of the load response. Each drill query has:
     - `name`, and `title`, which defaults to the humanized name
     - `description` and `icon`, when set
     - `members` - Qualified names of the members to show, and `membersGrouped` - the same split into `dimensions` and `measures`
