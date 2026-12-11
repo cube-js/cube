@@ -1745,9 +1745,10 @@ cube(`orders`, {
 
 A view offers the drill queries of the measures it includes. Each member maps
 to the view member included through the same join path. Members the view
-doesn't include are dropped, as in `drill_members`. The view doesn't offer a
-drill query when a filter names a missing member, when it loses a sorted member
-while it has a `limit`, or when no members remain.
+doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+inherited drill query when a member in its `filters` is missing, when a member
+in its `order` is missing and the drill query has a `limit`, or when none of its
+members remain.
 
 A view can also define drill queries on an included measure, in its entry
 under `includes`, and on the view's own measures. One with the name of an
