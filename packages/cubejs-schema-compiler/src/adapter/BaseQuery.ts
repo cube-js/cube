@@ -3011,9 +3011,11 @@ export class BaseQuery {
       .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
       .map(([, member]) => member));
     const measures = queryMembers.filter(m => view.measures?.[m]);
-    const targets = measures.length ?
+    // Members without an entry, like the shared dimension itself, remap nothing
+    const targets = (measures.length ?
       measures.flatMap(m => this.remappedViewMeasures(viewName, m)).map(m => remapOf(view.measures[m])) :
-      queryMembers.map(m => remapOf(view.dimensions?.[m]));
+      queryMembers.map(m => remapOf(view.dimensions?.[m]))
+    ).filter(target => target !== undefined);
     if (targets.some(Boolean)) {
       return R.uniq(targets.filter(Boolean));
     }

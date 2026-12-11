@@ -180,6 +180,10 @@ describe('CompilerApi row level security with view shared dimensions', () => {
       - name: code
         shared: true
 `, `  - name: airport_traffic
+    measures:
+      - name: all_flights_share
+        type: number
+        sql: "{CUBE.all_flights_count} / NULLIF({CUBE.arrivals_count}, 0)"
     dimensions:
       - name: code
         shared: true
@@ -234,6 +238,15 @@ ${policy}`);
       measures: ['airport_traffic.all_flights_count'],
     })).rejects.toThrow(
       `An access policy filters rows by '${filterMember}', which can't restrict 'airport_traffic.all_flights_count'`
+    );
+  });
+
+  test('rejects a view policy on a shared dimension a view measure\'s leaf excludes', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    await expect(applyRls({
+      measures: ['airport_traffic.all_flights_share'],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.all_flights_count'"
     );
   });
 

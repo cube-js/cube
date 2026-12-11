@@ -197,6 +197,35 @@ describe('View shared dimensions', () => {
     expect(allCubeNames).not.toContain('calendar');
   });
 
+  it('collects no cube for a dimension the includes of a measure-less query exclude', async () => {
+    const compilers = prepareYamlCompiler(`${cubes}
+views:
+  - name: biz
+    dimensions:
+      - name: year
+        shared: true
+    cubes:
+      - join_path: subscriptions
+        includes: [id]
+        dimension_remap:
+          year: {exclude: true}
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          year: carts.calendar.dt_year
+`);
+    await compilers.compiler.compile();
+
+    const { allCubeNames } = compilers.createQuery(PostgresQuery, {
+      dimensions: ['biz.id'],
+      filters: [{ member: 'biz.year', operator: 'equals', values: ['2026'] }],
+      timezone: 'UTC',
+    });
+    expect(allCubeNames).toContain('subscriptions');
+    expect(allCubeNames).not.toContain('calendar');
+  });
+
   it.each([
     ['exclude: false', '{exclude: false}'],
     ['an empty remap object', '{}'],
