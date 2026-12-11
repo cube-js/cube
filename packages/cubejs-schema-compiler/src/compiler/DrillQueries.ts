@@ -176,7 +176,8 @@ const ANY_TYPE_OPERATORS = new Set(['equals', 'notEquals', 'set', 'notSet']);
 
 function memberDataType(target: DrillTarget): string | undefined {
   if (target.kind === 'dimensions' || !target.type) {
-    return target.type;
+    // Meta and queries treat a switch dimension as a string
+    return target.type === 'switch' ? 'string' : target.type;
   }
   return CubeSymbols.toMemberDataType(target.type);
 }

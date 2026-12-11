@@ -636,6 +636,30 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/Quote the date .* in drill query filter values/);
   });
 
+  it('accepts string operators on a switch dimension', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      `      - name: status
+        sql: status
+        type: string
+    measures:`,
+      `      - name: status
+        sql: status
+        type: string
+      - name: currency
+        type: switch
+        values: [USD, EUR]
+    measures:`
+    ).replace(
+      'filters: [{ member: status, operator: equals, values: [completed] }]',
+      'filters: [{ member: currency, operator: startsWith, values: [U] }]'
+    ));
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
+      { member: 'orders.currency', operator: 'startsWith', values: ['U'] },
+    ]);
+  });
+
   it('accepts onTheDate on a time dimension', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
