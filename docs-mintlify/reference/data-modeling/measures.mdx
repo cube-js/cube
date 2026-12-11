@@ -1671,9 +1671,10 @@ limit and filters. `drill_members` stays the default drill down.
 
 In a cube, a member name is a member or member set of the cube, or a join path
 from the cube to one, e.g., `users.city` or `line_items.products.name`. A cube
-drill query can't name a view. A join path without an alias names the member of
-the cube it reaches, e.g., `products.name`, and the query joins that cube as any
-query does. A join path can go through a [join alias][ref-join-alias]: if
+drill query can't name a view. A join path without an alias, such as
+`line_items.products.name`, names the member of the cube it reaches,
+`products.name`. The query joins that cube as any query does, not necessarily
+through `line_items`. A join path can go through a [join alias][ref-join-alias]: if
 `orders` joins `users` as `customer` and as `manager`, `customer.city` and
 `manager.city` are different members, and meta names them by their path in the
 query format, `orders.customer.city`.
@@ -1787,7 +1788,7 @@ qualified member names, and leaves out those naming members the user can't
 access, checking a member reached through a join alias as the joined cube's
 member. As with `drill_members`, a drill query can name members that are not
 `public`, e.g., of a cube that is exposed only through views. Call
-[`ResultSet.drillDown()`][ref-drilldowns] with a drill query's name to build
+[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to build
 its query.
 
 
@@ -1795,6 +1796,7 @@ its query.
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-schema-ref-types-formats-measures-formats]: /reference/data-modeling/measures#format
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
+[ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data

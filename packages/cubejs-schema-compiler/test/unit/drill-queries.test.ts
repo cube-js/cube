@@ -804,6 +804,36 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/Drill queries can be defined only on measures, but 'status' isn't one/);
   });
 
+  it('accepts the name of an extended cube in its drill queries', async () => {
+    const compilers = prepareYamlCompiler(`
+cubes:
+  - name: orders_base
+    sql_table: orders
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: status
+        sql: status
+        type: string
+    measures:
+      - name: total
+        sql: amount
+        type: sum
+        drill_queries:
+          - name: by_status
+            members: [orders_base.status, total]
+
+  - name: orders_eu
+    extends: orders_base
+`);
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders_eu', 'total').drillQueries[0].members)
+      .toEqual(['orders_eu.status', 'orders_eu.total']);
+  });
+
   it('inherits the member sets of an extended cube', async () => {
     const compilers = prepareYamlCompiler(`
 cubes:

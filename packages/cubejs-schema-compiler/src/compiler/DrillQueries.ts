@@ -32,6 +32,8 @@ export interface DrillQueryModel {
   isView(cubeName: string): boolean | undefined;
   member(cubeName: string, memberName: string): { kind: 'dimensions' | 'measures' | 'segments'; type?: string } | undefined;
   memberSets(cubeName: string): Array<{ name: string; members: unknown }>;
+  /** The cubes a cube `extends`, nearest first */
+  ancestors(cubeName: string): string[];
   /** The cube a declared join (by its name, or its alias when it has one) leads to */
   joinTarget(cubeName: string, joinName: string): { cube: string; aliased: boolean } | undefined;
   funcArguments(fn: Function): string[];
@@ -239,7 +241,8 @@ function resolveCubeSteps(
   stack: string[]
 ): CubeTarget[] {
   let parts = name.split('.');
-  if (parts.length > 1 && (parts[0] === 'CUBE' || parts[0] === cubeName)) {
+  // The name of a cube it extends names this cube too, as in the extended cube's own drill queries
+  if (parts.length > 1 && (parts[0] === 'CUBE' || parts[0] === cubeName || model.ancestors(cubeName).includes(parts[0]))) {
     parts = parts.slice(1);
   }
 

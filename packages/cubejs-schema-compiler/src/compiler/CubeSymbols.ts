@@ -1685,6 +1685,17 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           return [...merged.filter(set => !names.has(set.name)), ...level];
         }, []);
       },
+      ancestors: (name) => {
+        const names: string[] = [];
+
+        for (let obj = cubeObj(name); obj && obj !== Object.prototype; obj = Object.getPrototypeOf(obj)) {
+          const levelName = own(obj, 'name');
+          if (typeof levelName === 'string' && levelName !== name && !names.includes(levelName)) {
+            names.push(levelName);
+          }
+        }
+        return names;
+      },
       joinTarget: (cubeName, joinName) => {
         const joins = cubeObj(cubeName)?.joins;
         const join = Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === joinName) : undefined;
