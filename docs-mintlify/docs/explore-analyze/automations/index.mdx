@@ -9,7 +9,8 @@ deployment. Its trigger decides when the work starts, and its instructions or
 template settings decide what the run does.
 
 Open **Automations** in your deployment to find your automations and their run
-history.
+history. If you don’t see it, ask your account admin to check availability
+for your deployment and role.
 
 - [Create an automation](/docs/explore-analyze/automations/create) from a
   template, with the agent, or by writing instructions yourself.
@@ -30,16 +31,36 @@ permissions in [custom roles](/admin/users-and-permissions/custom-roles#deployme
 
 ## Existing scheduled tasks
 
-Create new recurring agent work in [Automations](/docs/explore-analyze/automations/create).
-If Cube has moved an existing task, open it from **Automations** to check its
-instructions and schedule. Some tasks continue to run with their existing
-settings, such as tasks with a metric condition or tasks configured to notify
-other people. If you replace a task, pause the original to avoid duplicate runs.
+Create recurring agent work in [Automations](/docs/explore-analyze/automations/create).
+Cube can move an existing scheduled task when it has no metric condition or
+specific agent, and its notifications are limited to the owner's Inbox.
+Look for the task by name in **Automations** and check its instructions,
+schedule, and recipients. Tasks that Cube leaves in place keep their
+existing settings. You can look up those tasks with the
+[Scheduled Tasks API](/api-reference/scheduled-tasks/list-scheduled-tasks).
 
-An existing scheduled task runs as its creator. Its notification settings
-specify the recipients and channels. A conditional task checks its measure
-before running the agent, and notifies when the condition starts to hold.
-The creator, people the task was shared with, and users with deployment-wide
-scheduled-task access can view it. See the
-[scheduled-task permissions](/admin/users-and-permissions/custom-roles#deployment-permissions)
-and [Inbox notifications](/docs/inbox#notification-types).
+### Check a task that still runs
+
+Open the task from an existing task link or from a finding in the
+[Content Validator](/docs/data-modeling/content-validator#fixing-broken-references).
+Its **Settings** show the instructions, agent, schedule, condition, and
+notification recipients. Open an entry under **History** to read the agent's
+response.
+
+- Use **Run now** or **Send now** to run the agent immediately. This skips
+  any metric condition and sends any configured notifications.
+- For a conditional task, use **Check condition** to evaluate the saved
+  measure and rule. See **Last check** for the outcome. The agent runs and
+  notifies recipients when the condition starts to hold.
+- If you need to change a task whose settings are read-only, create a
+  replacement in Automations. Pause the original before enabling the
+  replacement so the two jobs don't run together.
+
+Tasks run with their creator's data access. A task's creator, administrators,
+and users with **Manage all scheduled tasks** can run, check, pause, or
+delete that task. **View all scheduled tasks** includes view access. People
+the task was shared with can also view it.
+
+Under **Notify**, **People and groups** lists the Inbox and email recipients.
+**Send by** shows which channels are enabled, including any Slack channels.
+For Inbox notifications, see [notification types](/docs/inbox#notification-types).
