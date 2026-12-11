@@ -5,7 +5,9 @@ description: Notify only when a number crosses a threshold, changes by a percent
 
 <Note>
 
-To set up an alert, use the [metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert) in Automations.
+Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+to set up and manage a new alert in **Automations**. The dashboard sidebar in
+this guide applies to alerts configured on dashboard deliveries.
 
 </Note>
 
@@ -21,7 +23,7 @@ Two things can carry a condition, and both choose it the same way, with a
 | Carrier | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
 | A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. A dashboard delivery with a condition is called an **alert**. |
-| A scheduled task | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
+| A [scheduled task](/docs/explore-analyze/automations#existing-scheduled-tasks) | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
 Both use the same [rules](#rule-types), the same words for them, and the same
 [notify-once behaviour](#when-an-alert-notifies), and both offer the same two

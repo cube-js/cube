@@ -21,8 +21,25 @@ history.
 ## Access to automations
 
 You need **Create automations** on the deployment to set up an automation.
-**View all automations** lets you see automations owned by other people.
-**Manage all automations** lets you manage their operation or take ownership.
-Only the owner can edit its definition. Runs use the owner's data access,
+**View all automations** lets you see automations owned by other people
+and their run history. **Manage all automations** also lets you open run
+details, manage runs, and take ownership. Only the owner can edit an
+automation’s definition. Runs use the owner's data access,
 including when someone else starts a run. Administrators can grant these
 permissions in [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
+
+## Existing scheduled tasks
+
+Create new recurring agent work in [Automations](/docs/explore-analyze/automations/create).
+If Cube has moved an existing task, open it from **Automations** to check its
+instructions and schedule. Some tasks continue to run with their existing
+settings, such as tasks with a metric condition or tasks configured to notify
+other people. If you replace a task, pause the original to avoid duplicate runs.
+
+An existing scheduled task runs as its creator. Its notification settings
+specify the recipients and channels. A conditional task checks its measure
+before running the agent, and notifies when the condition starts to hold.
+The creator, people the task was shared with, and users with deployment-wide
+scheduled-task access can view it. See the
+[scheduled-task permissions](/admin/users-and-permissions/custom-roles#deployment-permissions)
+and [Inbox notifications](/docs/inbox#notification-types).

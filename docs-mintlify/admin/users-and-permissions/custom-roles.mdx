@@ -215,11 +215,11 @@ Either grant **Full access** (a shortcut that enables every current and future d
 | Data model  | Edit data model on dev branches     | Edit the data model only on non-default branches. Blocks any write that targets the main/deploy branch (including merging to main).                                       |
 | Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks, dashboard widgets based on them, the agent's SQL queries against data sources, and the legacy SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat, and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE, and dashboards.                                                                                                      |
-| AI          | Create scheduled tasks              | Allows creating scheduled tasks in deployments where that feature is available. For Automations, use **Create automations**. |
+| AI          | Create scheduled tasks              | Applies to the legacy [scheduled-task workflow](/docs/explore-analyze/automations#existing-scheduled-tasks). Use **Create automations** for new recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Edit, pause, run, delete, and share any scheduled task or report delivery in the deployment, and transfer a delivery to another owner. Each keeps running as its owner. |
 | AI          | Create automations                  | Create automations in the deployment, from a template or from scratch. Without it, a user still sees and manages the automations they already own. |
-| AI          | View all automations                | See every automation in the deployment, whoever owns it, with its runs and change requests. Without it, a user sees only their own. |
+| AI          | View all automations                | See every automation in the deployment, with its run history and change requests. To open another owner’s run and see its details, use **Manage all automations**. |
 | AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete, and take over any of them and manage its webhook. Only the owner can edit an automation, and it always runs with the owner's data access. |
 | Monitoring  | Access query history                | View deployment query history, performance, and traces.                                                                                                                   |
 | Monitoring  | Access chat history                 | View other users' chat conversations for the deployment, including Analytics Chat and the Excel/Google Sheets add-in panes (**Monitoring → Chat history**). |
@@ -282,7 +282,7 @@ A common pattern: someone who consumes dashboards and chats but never edits anyt
     Select **Viewer**.
   </Step>
   <Step title="Add a deployment policy">
-    Click **Add deployment policy**, leave **Scope** on **All deployments**, and check **Access deployment** under General and **Download data** under Data export. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI if the user should chat with the agent, schedule tasks and set up automations. The Base Role carries none of these, and all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays a Viewer.
+    Click **Add deployment policy**, leave **Scope** on **All deployments**, and check **Access deployment** under General and **Download data** under Data export. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI for the corresponding features. Use **Create automations** to set up recurring work. The Base Role carries none of these, and all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays a Viewer.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -303,7 +303,7 @@ For an analyst who works in one deployment.
     Add a deployment policy, switch **Scope** to **Specific deployments**, and pick the relevant deployment(s) from the picker.
   </Step>
   <Step title="Pick actions">
-    Check **Access deployment** so the user can open the deployment, and **Download data** if they should be able to export query results. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI if they should chat with the agent, schedule tasks and set up automations — all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays an Explorer. **Access query history** is not: checking it forces the Base Role to Developer.
+    Check **Access deployment** so the user can open the deployment, and **Download data** if they should be able to export query results. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI for the corresponding features. Use **Create automations** to set up recurring work. All five actions are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays an Explorer. **Access query history** is not: checking it forces the Base Role to Developer.
   </Step>
   <Step title="Save">
     Click **Create**.
