@@ -438,3 +438,148 @@ views:
     { finance__date_month: '2026-02-01T00:00:00.000Z', finance__income: '30', finance__expenses: '60' },
   ], compilers));
 });
+
+// Sites with a snapshot of their current status, next to carts on the calendar.
+// The snapshot reaches the calendar through a date of its own, yet its include
+// excludes the view's calendar dimensions.
+(tesseract ? describe : describe.skip)('View shared dimensions an include excludes', () => {
+  jest.setTimeout(200000);
+
+  // Lead nurturing today: s1, s2, s4; only s2 was first ready in 2026.
+  // Carts created in 2026: 2026-01: 2 (s1), 2026-03: 1 (s2), 2026-04: 1 (s4).
+  const compilers = prepareYamlCompiler(`
+cubes:
+  - name: calendar
+    sql: >
+      SELECT d::date AS dt_ts, to_char(d, 'YYYY') AS dt_year, to_char(d, 'YYYY-MM') AS dt_year_month
+      FROM generate_series(DATE '2024-01-01', DATE '2026-12-31', INTERVAL '1 day') d
+    dimensions:
+      - {name: dt_ts, sql: dt_ts, type: time, primary_key: true}
+      - {name: dt_year, sql: dt_year, type: string}
+      - {name: dt_year_month, sql: dt_year_month, type: string}
+
+  - name: sites
+    sql: >
+      SELECT * FROM (VALUES ('s1', 'US'), ('s2', 'US'), ('s3', 'DE'), ('s4', 'DE')) AS t(msid, country)
+    dimensions:
+      - {name: msid, sql: msid, type: string, primary_key: true}
+      - {name: country, sql: country, type: string}
+
+  - name: site_status
+    sql: >
+      SELECT * FROM (VALUES
+        ('s1', true, '2025-05-10'::date),
+        ('s2', true, '2026-02-03'::date),
+        ('s3', false, '2024-11-20'::date),
+        ('s4', true, '2024-11-20'::date)
+      ) AS t(msid, is_lead_nurturing, first_ready_date)
+    joins:
+      - {name: sites, relationship: one_to_one, sql: "{CUBE}.msid = {sites.msid}"}
+      - {name: calendar, relationship: many_to_one, sql: "{CUBE}.first_ready_date = {calendar.dt_ts}"}
+    dimensions:
+      - {name: msid, sql: msid, type: string, primary_key: true}
+    measures:
+      - {name: lead_nurturing, type: count, filters: [{sql: "{CUBE}.is_lead_nurturing"}]}
+
+  - name: carts
+    sql: >
+      SELECT * FROM (VALUES
+        ('c1', 's1', '2026-01-10'::date),
+        ('c2', 's2', '2026-03-02'::date),
+        ('c3', 's3', '2025-12-20'::date),
+        ('c4', 's4', '2026-04-15'::date),
+        ('c5', 's1', '2026-01-20'::date)
+      ) AS t(id, msid, created_date)
+    joins:
+      - {name: sites, relationship: many_to_one, sql: "{CUBE}.msid = {sites.msid}"}
+      - {name: calendar, relationship: many_to_one, sql: "{CUBE}.created_date = {calendar.dt_ts}"}
+    dimensions:
+      - {name: id, sql: id, type: string, primary_key: true}
+    measures:
+      - {name: count, type: count}
+
+views:
+  - name: biz
+    segments:
+      - name: year_2026
+        sql: "{CUBE.dt_year} = '2026'"
+    dimensions:
+      - {name: dt_ts, shared: true}
+      - {name: dt_year, shared: true}
+      - {name: dt_year_month, shared: true}
+    cubes:
+      - join_path: sites
+        includes: [msid, country]
+        dimension_remap:
+          dt_ts: {exclude: true}
+          dt_year: {exclude: true}
+          dt_year_month: {exclude: true}
+      - join_path: site_status
+        prefix: true
+        includes: [lead_nurturing]
+        dimension_remap:
+          dt_ts: {exclude: true}
+          dt_year: {exclude: true}
+          dt_year_month: {exclude: true}
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          dt_ts: carts.calendar.dt_ts
+          dt_year: {dimension: carts.calendar.dt_year}
+          dt_year_month: carts.calendar.dt_year_month
+`);
+
+  const year2026 = { member: 'biz.dt_year', operator: 'equals', values: ['2026'] };
+
+  it('ignores the excluded dimension\'s filter next to a dated measure', async () => dbRunner.runQueryTest({
+    measures: ['biz.site_status_lead_nurturing', 'biz.carts_count'],
+    filters: [year2026],
+    timezone: 'UTC',
+  }, [
+    { biz__site_status_lead_nurturing: '3', biz__carts_count: '4' },
+  ], compilers));
+
+  it('ignores a segment on the excluded dimension', async () => dbRunner.runQueryTest({
+    measures: ['biz.site_status_lead_nurturing', 'biz.carts_count'],
+    segments: ['biz.year_2026'],
+    timezone: 'UTC',
+  }, [
+    { biz__site_status_lead_nurturing: '3', biz__carts_count: '4' },
+  ], compilers));
+
+  it('keeps every site of the excluded measure under the filter', async () => dbRunner.runQueryTest({
+    measures: ['biz.site_status_lead_nurturing'],
+    dimensions: ['biz.msid'],
+    filters: [year2026],
+    order: [{ id: 'biz.msid' }],
+    timezone: 'UTC',
+  }, [
+    { biz__msid: 's1', biz__site_status_lead_nurturing: '1' },
+    { biz__msid: 's2', biz__site_status_lead_nurturing: '1' },
+    { biz__msid: 's3', biz__site_status_lead_nurturing: '0' },
+    { biz__msid: 's4', biz__site_status_lead_nurturing: '1' },
+  ], compilers));
+
+  it('repeats the excluded measure across the dated measure\'s groups', async () => dbRunner.runQueryTest({
+    measures: ['biz.site_status_lead_nurturing', 'biz.carts_count'],
+    dimensions: ['biz.dt_year_month'],
+    filters: [year2026],
+    order: [{ id: 'biz.dt_year_month' }],
+    timezone: 'UTC',
+  }, [
+    { biz__dt_year_month: '2026-01', biz__site_status_lead_nurturing: '3', biz__carts_count: '2' },
+    { biz__dt_year_month: '2026-03', biz__site_status_lead_nurturing: '3', biz__carts_count: '1' },
+    { biz__dt_year_month: '2026-04', biz__site_status_lead_nurturing: '3', biz__carts_count: '1' },
+  ], compilers));
+
+  it('rejects grouping the excluded measure alone by the excluded dimension', async () => {
+    await compilers.compiler.compile();
+    const query = new PostgresQuery(compilers, {
+      measures: ['biz.site_status_lead_nurturing'],
+      dimensions: ['biz.dt_year_month'],
+      timezone: 'UTC',
+    });
+    expect(() => query.buildSqlAndParams()).toThrow(/can't be grouped by shared dimension biz.dt_year_month/);
+  });
+});

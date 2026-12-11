@@ -126,7 +126,27 @@ struct YamlViewCube {
     #[serde(default)]
     alias: Option<String>,
     #[serde(default)]
-    dimension_remap: Option<HashMap<String, String>>,
+    dimension_remap: Option<HashMap<String, YamlDimensionRemap>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum YamlDimensionRemap {
+    Path(String),
+    Dimension { dimension: String },
+    Exclude { exclude: bool },
+}
+
+impl YamlDimensionRemap {
+    fn target(self) -> Option<String> {
+        match self {
+            Self::Path(dimension) | Self::Dimension { dimension } => Some(dimension),
+            Self::Exclude { exclude } => {
+                assert!(exclude, "Only `exclude: true` excludes a shared dimension");
+                None
+            }
+        }
+    }
 }
 
 impl YamlSchema {
@@ -244,7 +264,12 @@ impl YamlSchema {
                     aliased_includes,
                     prefix: view_cube.prefix.unwrap_or(false),
                     alias: view_cube.alias,
-                    dimension_remap: view_cube.dimension_remap,
+                    dimension_remap: view_cube.dimension_remap.map(|remap| {
+                        remap
+                            .into_iter()
+                            .map(|(name, remap)| (name, remap.target()))
+                            .collect()
+                    }),
                 });
             }
 
@@ -457,7 +482,15 @@ mod tests {
                     prefix: true
                     includes: [count]
                     dimension_remap:
-                      dt_year: subscriptions.cancel_cal.dt_year
+                      dt_year:
+                        dimension: subscriptions.cancel_cal.dt_year
+                  - join_path: subscriptions
+                    alias: snapshot
+                    prefix: true
+                    includes: [count]
+                    dimension_remap:
+                      dt_year:
+                        exclude: true
         "#};
 
         let yaml_schema: YamlSchema = serde_yaml::from_str(yaml).unwrap();
@@ -475,15 +508,19 @@ mod tests {
             mappings("purchases_count"),
             Some(HashMap::from([(
                 "dt_year".to_string(),
-                "subscriptions.purchase_cal.dt_year".to_string()
+                Some("subscriptions.purchase_cal.dt_year".to_string())
             )]))
         );
         assert_eq!(
             mappings("cancellations_count"),
             Some(HashMap::from([(
                 "dt_year".to_string(),
-                "subscriptions.cancel_cal.dt_year".to_string()
+                Some("subscriptions.cancel_cal.dt_year".to_string())
             )]))
+        );
+        assert_eq!(
+            mappings("snapshot_count"),
+            Some(HashMap::from([("dt_year".to_string(), None)]))
         );
     }
 

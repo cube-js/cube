@@ -251,9 +251,16 @@ export type ViewCubeInclude = {
   alias?: string;
   includes: '*' | (string | ViewCubeIncludeMember)[];
   excludes?: string[];
-  // Shared dimension name -> full path of the dimension it stands for in this include
-  dimensionRemap?: Record<string, string>;
+  // Shared dimension name -> the dimension it stands for in this include
+  dimensionRemap?: Record<string, DimensionRemapEntry>;
 };
+
+// A path is short for `{ dimension: path }`.
+export type DimensionRemapEntry = string | { dimension?: string; exclude?: boolean };
+
+// Shared dimension name -> full path of the dimension it stands for, or null
+// when the include excludes it.
+export type DimensionRemap = Record<string, string | null>;
 
 export interface CubeDefinition {
   name: string;
@@ -316,7 +323,7 @@ type ViewResolvedMember = {
   // The cube the member is defined on, which the join path reaches
   cube: string;
   name: string;
-  dimensionRemap?: Record<string, string>;
+  dimensionRemap?: DimensionRemap;
 };
 
 type SharedDimensionTarget = {
@@ -1167,7 +1174,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     errorReporter: ErrorReporter,
     splitViews: SplitViews,
     memberSets: MemberSets,
-    remaps: (Record<string, string> | undefined)[] = [],
+    remaps: (DimensionRemap | undefined)[] = [],
   ): ViewResolvedMember[] {
     const result: ViewResolvedMember[] = [];
     const seen = new Set<string>();
@@ -1294,12 +1301,12 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   // Defines the view's shared dimensions from the remaps of its includes, and
-  // returns each include's remap: shared dimension name -> full path.
+  // returns each include's remap.
   protected prepareSharedDimensions(
     view: CubeDefinitionExtended,
     includes: ViewCubeInclude[],
     errorReporter: ErrorReporter
-  ): (Record<string, string> | undefined)[] {
+  ): (DimensionRemap | undefined)[] {
     const shared = Object.entries(view.dimensions || {})
       .filter(([, dimension]) => (dimension as any).shared)
       .map(([name]) => name);
@@ -1324,28 +1331,34 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
 
     return remaps.map(remap => remap && Object.fromEntries(
-      Object.entries(remap).map(([name, target]) => [name, target.path])
+      Object.entries(remap).map(([name, target]) => [name, target?.path ?? null])
     ));
   }
 
   protected resolveDimensionRemap(
     view: CubeDefinition,
     shared: string[],
-    remap: Record<string, string>,
+    remap: Record<string, DimensionRemapEntry>,
     joinPath: string,
     errorReporter: ErrorReporter
-  ): Record<string, SharedDimensionTarget> {
-    const result: Record<string, SharedDimensionTarget> = {};
+  ): Record<string, SharedDimensionTarget | null> {
+    const result: Record<string, SharedDimensionTarget | null> = {};
 
-    for (const [name, path] of Object.entries(remap)) {
+    for (const [name, entry] of Object.entries(remap)) {
       const prefix = `Dimension remap '${name}' of '${joinPath}'`;
-      const dimension = shared.includes(name) ?
-        this.resolveRemapTarget(path, joinPath) :
-        `names no shared dimension of view '${view.name}'`;
-      if (typeof dimension === 'string') {
-        errorReporter.error(`${prefix}${shared.includes(name) ? ':' : ''} ${dimension}`);
-      } else {
-        result[name] = { path, dimension };
+      const path = typeof entry === 'string' ? entry : entry?.dimension;
+      if (!shared.includes(name)) {
+        errorReporter.error(`${prefix} names no shared dimension of view '${view.name}'`);
+      } else if (typeof entry === 'object' && entry?.exclude === true) {
+        result[name] = null;
+      } else if (typeof path === 'string') {
+        // The validator reports a malformed entry
+        const dimension = this.resolveRemapTarget(path, joinPath);
+        if (typeof dimension === 'string') {
+          errorReporter.error(`${prefix}: ${dimension}`);
+        } else {
+          result[name] = { path, dimension };
+        }
       }
     }
 

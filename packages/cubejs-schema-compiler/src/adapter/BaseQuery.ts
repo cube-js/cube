@@ -3017,6 +3017,10 @@ export class BaseQuery {
     if (targets.some(Boolean)) {
       return R.uniq(targets.filter(Boolean));
     }
+    // Every include of the query's members excludes it: it stands for nothing
+    if (targets.length && targets.every(target => target === null)) {
+      return [];
+    }
     return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
       .map(remapOf)
       .filter(Boolean));

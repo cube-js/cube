@@ -154,6 +154,25 @@ describe('CompilerApi row level security with view shared dimensions', () => {
     expect(query.filters).toEqual([]);
   });
 
+  test('reads no cube for a shared dimension the measure\'s include excludes', async () => {
+    content = model.replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+      - join_path: flights
+        alias: all_flights
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          code: {exclude: true}
+`);
+    const { denied } = await applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+      filters: [{ member: 'airport_traffic.code', operator: 'equals', values: ['SFO'] }],
+    });
+    expect(denied).toBe(false);
+  });
+
   test('allows a remap within a cube without access policies', async () => {
     const { denied } = await applyRls({
       measures: ['route_ends.arrivals_count'],

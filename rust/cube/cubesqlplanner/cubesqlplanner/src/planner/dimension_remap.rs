@@ -13,17 +13,18 @@ use std::rc::Rc;
 pub struct AppliedRemaps {
     items: Vec<(MemberId, MemberId)>,
     targets: Vec<Rc<MemberSymbol>>,
+    excluded: Vec<MemberId>,
 }
 
 impl PartialEq for AppliedRemaps {
     fn eq(&self, other: &Self) -> bool {
-        self.items == other.items
+        self.items == other.items && self.excluded == other.excluded
     }
 }
 
 impl AppliedRemaps {
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.items.is_empty() && self.excluded.is_empty()
     }
 
     /// The remaps of `member` whose shared dimension is in `used`.
@@ -31,24 +32,31 @@ impl AppliedRemaps {
         let Ok(reference) = member.as_ref_symbol() else {
             return Self::default();
         };
-        let (items, targets) = reference
+        let mut result = Self::default();
+        for remap in reference
             .dimension_remap()
             .iter()
             .filter(|o| used.contains(&o.dimension))
-            .map(|o| {
-                (
-                    (o.dimension.clone(), o.target.id().clone()),
-                    o.target.clone(),
-                )
-            })
-            .unzip();
-        Self { items, targets }
+        {
+            match &remap.target {
+                Some(target) => {
+                    result
+                        .items
+                        .push((remap.dimension.clone(), target.id().clone()));
+                    result.targets.push(target.clone());
+                }
+                None => result.excluded.push(remap.dimension.clone()),
+            }
+        }
+        result
     }
 
     /// `query` with each shared dimension standing for its remap,
     /// under its own name, wherever the query groups, filters or orders by it.
+    /// The excluded ones are dropped: their filters place no condition.
     pub fn apply(&self, query: &QueryProperties) -> Result<Rc<QueryProperties>, CubeError> {
-        let used = used_dimensions(query);
+        let query = self.drop_excluded(query)?;
+        let used = used_dimensions(&query);
         let mut replacements = HashMap::new();
         for ((dimension, _), target) in self.items.iter().zip(&self.targets) {
             let Some(symbol) = used
@@ -66,12 +74,32 @@ impl AppliedRemaps {
         query.map_dimension_symbols(&|symbol| transforms::substitute_by_name(symbol, &replacements))
     }
 
+    fn drop_excluded(&self, query: &QueryProperties) -> Result<Rc<QueryProperties>, CubeError> {
+        query
+            .without_dimensions(&|member| self.reads_excluded(member))
+            .map_err(|member| {
+                CubeError::user(format!(
+                    "Filter on {} can't be ignored inside an OR group: a measure of the query is from an include that excludes it",
+                    member.full_name()
+                ))
+            })
+    }
+
+    fn reads_excluded(&self, member: &Rc<MemberSymbol>) -> bool {
+        !self.excluded.is_empty()
+            && dimension_trees(vec![member.clone()])
+                .iter()
+                .any(|symbol| self.excluded.contains(symbol.id()))
+    }
+
     fn has_dimension(&self, dimension: &MemberId) -> bool {
-        self.items.iter().any(|(d, _)| d == dimension)
+        self.items.iter().any(|(d, _)| d == dimension) || self.excluded.contains(dimension)
     }
 }
 
-/// Measures of a query that agree on the remaps applying to them.
+/// Measures of a query that agree on the remaps applying to them. Their leg
+/// isn't grouped by the shared dimensions they exclude, so its values repeat
+/// across the groups of the legs that are.
 pub struct RemapPartition {
     remaps: AppliedRemaps,
     measures: Vec<Rc<MemberSymbol>>,
@@ -166,12 +194,51 @@ pub fn partition_by_dimension_remap(
             }),
         }
     }
+    check_excluded_grouping(query, &shared, &partitions)?;
     if query.ungrouped() && partitions.len() > 1 {
         return Err(CubeError::user(
             "An ungrouped query can't have measures that need different dimensions".to_string(),
         ));
     }
     Ok(partitions)
+}
+
+// Excluded shared dimensions don't group a leg: the groups come from a leg
+// grouped by every dimension of the query.
+fn check_excluded_grouping(
+    query: &QueryProperties,
+    shared: &[&Rc<MemberSymbol>],
+    partitions: &[RemapPartition],
+) -> Result<(), CubeError> {
+    let mut grouping = query.dimensions().clone();
+    grouping.extend(query.time_dimensions().iter().cloned());
+    grouping.extend(query.extract_dimensions_from_order());
+    let grouped = dimension_trees(grouping)
+        .into_iter()
+        .filter(|symbol| shared.iter().any(|s| s.id() == symbol.id()))
+        .collect_vec();
+    let excludes = |partition: &RemapPartition, dimension: &Rc<MemberSymbol>| {
+        partition.remaps.excluded.contains(dimension.id())
+    };
+    for dimension in grouped.iter() {
+        if partitions.iter().all(|p| excludes(p, dimension)) {
+            return Err(CubeError::user(format!(
+                "Measures {} can't be grouped by shared dimension {}: their includes exclude it. Add a measure whose include remaps it",
+                partitions.iter().flat_map(|p| &p.measures).map(|m| m.full_name()).join(", "),
+                dimension.full_name()
+            )));
+        }
+    }
+    let has_full_leg = partitions
+        .iter()
+        .any(|p| !grouped.iter().any(|dimension| excludes(p, dimension)));
+    if !has_full_leg {
+        return Err(CubeError::user(format!(
+            "No measure of the query is from an include that remaps all of the shared dimensions {} it is grouped by",
+            grouped.iter().map(|d| d.full_name()).join(", ")
+        )));
+    }
+    Ok(())
 }
 
 /// A measure a view declares over view measures only, computed over the
@@ -213,22 +280,23 @@ pub fn are_remaps_applied(measures: &[Rc<MemberSymbol>], dimensions: &[Rc<Member
         .collect::<HashSet<_>>();
     measures.iter().all(|measure| {
         let remaps = AppliedRemaps::for_member(measure, &used);
-        remaps
-            .items
-            .iter()
-            .zip(&remaps.targets)
-            .all(|((dimension, _), target)| {
-                dimensions
-                    .iter()
-                    .filter(|symbol| symbol.id() == dimension)
-                    .all(|symbol| {
-                        symbol
-                            .as_ref_symbol()
-                            .ok()
-                            .and_then(|reference| reference.target_member().cloned())
-                            .is_some_and(|member| member.id() == target.id())
-                    })
-            })
+        remaps.excluded.is_empty()
+            && remaps
+                .items
+                .iter()
+                .zip(&remaps.targets)
+                .all(|((dimension, _), target)| {
+                    dimensions
+                        .iter()
+                        .filter(|symbol| symbol.id() == dimension)
+                        .all(|symbol| {
+                            symbol
+                                .as_ref_symbol()
+                                .ok()
+                                .and_then(|reference| reference.target_member().cloned())
+                                .is_some_and(|member| member.id() == target.id())
+                        })
+                })
     })
 }
 
@@ -338,10 +406,11 @@ fn dimension_only_remaps(
             .iter()
             .filter_map(|symbol| symbol.as_ref_symbol().ok())
             .flat_map(|reference| reference.dimension_remap().to_vec())
-            .filter(|remap| &remap.dimension == dimension.id());
-        for remap in remaps {
-            if !targets.iter().any(|t| t.id() == remap.target.id()) {
-                targets.push(remap.target);
+            .filter(|remap| &remap.dimension == dimension.id())
+            .filter_map(|remap| remap.target);
+        for target in remaps {
+            if !targets.iter().any(|t| t.id() == target.id()) {
+                targets.push(target);
             }
         }
         match targets.as_slice() {

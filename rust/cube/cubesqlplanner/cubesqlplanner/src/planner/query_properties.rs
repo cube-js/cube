@@ -15,8 +15,8 @@ use crate::logical_plan::LogicalSubqueryJoinItem;
 use crate::planner::collectors::has_multi_stage_members;
 use crate::planner::filter::tree_ops;
 use crate::planner::filter::{
-    map_filter_items, BaseFilter, Filter, FilterGroup, FilterGroupOperator, FilterItem,
-    FilterOperator,
+    drop_filter_items, map_filter_items, BaseFilter, Filter, FilterGroup, FilterGroupOperator,
+    FilterItem, FilterOperator,
 };
 use crate::planner::join_hints::JoinHints;
 use crate::planner::planners::multi_stage::TimeShiftState;
@@ -191,6 +191,26 @@ impl QueryProperties {
                 order_item.member_evaluator = f(&order_item.member_evaluator)?;
             }
         }
+        Ok(Rc::new(result))
+    }
+
+    /// This query without the dimensions `drops` matches: not grouped or
+    /// ordered by them, and their filters place no condition. Fails with the
+    /// member an OR filter group reads, which can't drop one of its branches.
+    pub(crate) fn without_dimensions(
+        &self,
+        drops: &impl Fn(&Rc<MemberSymbol>) -> bool,
+    ) -> Result<Rc<QueryProperties>, Rc<MemberSymbol>> {
+        let mut result = self.clone();
+        result.dimensions.retain(|d| !drops(d));
+        result.time_dimensions.retain(|d| !drops(d));
+        result.dimensions_filters = drop_filter_items(&self.dimensions_filters, drops)?;
+        result.time_dimensions_filters = drop_filter_items(&self.time_dimensions_filters, drops)?;
+        result.segments = drop_filter_items(&self.segments, drops)?;
+        result.order_by.retain(|order| {
+            order.member_evaluator.peel_refs().as_measure().is_ok()
+                || !drops(&order.member_evaluator)
+        });
         Ok(Rc::new(result))
     }
 

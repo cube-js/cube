@@ -966,10 +966,76 @@ Object {
       "type": "object",
     },
     "cube_dimension_remap": Object {
-      "description": "Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path",
+      "description": "Remaps every shared dimension of the view to the dimension it stands for in this cube, or excludes it: shared dimension name -> full path of that dimension, starting with join_path, or a remap object",
       "patternProperties": Object {
         ".*": Object {
-          "type": "string",
+          "anyOf": Array [
+            Object {
+              "type": "string",
+            },
+            Object {
+              "additionalProperties": false,
+              "allOf": Array [
+                Object {
+                  "not": Object {
+                    "allOf": Array [
+                      Object {
+                        "not": Object {
+                          "not": Object {
+                            "properties": Object {
+                              "dimension": false,
+                            },
+                          },
+                        },
+                      },
+                      Object {
+                        "not": Object {
+                          "not": Object {
+                            "properties": Object {
+                              "exclude": false,
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+                Object {
+                  "not": Object {
+                    "allOf": Array [
+                      Object {
+                        "not": Object {
+                          "properties": Object {
+                            "dimension": false,
+                          },
+                        },
+                      },
+                      Object {
+                        "not": Object {
+                          "properties": Object {
+                            "exclude": false,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+              "properties": Object {
+                "dimension": Object {
+                  "description": "Full path of the dimension the shared dimension stands for in this cube, starting with join_path",
+                  "type": "string",
+                },
+                "exclude": Object {
+                  "description": "Whether the shared dimension doesn't apply to this cube: its filters are ignored for the cube's measures, and their values repeat across its groups",
+                  "enum": Array [
+                    true,
+                  ],
+                },
+              },
+              "type": "object",
+            },
+          ],
         },
       },
       "type": "object",

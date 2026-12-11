@@ -1112,6 +1112,17 @@ const DimensionSchema = Joi.alternatives().conditional(Joi.ref('.type'), {
 
 const DimensionsSchema = Joi.object().pattern(identifierRegex, DimensionSchema);
 
+// A path is short for `{ dimension: path }`.
+const DimensionRemapSchema = Joi.alternatives().try(
+  Joi.string(),
+  Joi.object({
+    dimension: Joi.string()
+      .description('Full path of the dimension the shared dimension stands for in this cube, starting with join_path'),
+    exclude: Joi.boolean().strict().valid(true)
+      .description("Whether the shared dimension doesn't apply to this cube: its filters are ignored for the cube's measures, and their values repeat across its groups"),
+  }).xor('dimension', 'exclude'),
+);
+
 const ViewDimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives().conditional(Joi.ref('.shared'), {
   is: true,
   then: SharedDimension,
@@ -1406,8 +1417,8 @@ const viewSchema = inherit(baseSchema, {
         ]))
       ]).required().description("Specify which members to include from the cube. Use '*' for all members, or an array of member names/objects with aliases"),
       excludes: Joi.array().items(Joi.string().required()).description('Members to exclude from the cube'),
-      dimensionRemap: Joi.object().pattern(identifier, Joi.string().required()).meta({ yamlMap: true })
-        .description('Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path'),
+      dimensionRemap: Joi.object().pattern(identifier, DimensionRemapSchema.required()).meta({ yamlMap: true })
+        .description('Remaps every shared dimension of the view to the dimension it stands for in this cube, or excludes it: shared dimension name -> full path of that dimension, starting with join_path, or a remap object'),
     }).oxor('split', 'prefix').messages({
       'object.oxor': 'Using split together with prefix is not supported'
     })

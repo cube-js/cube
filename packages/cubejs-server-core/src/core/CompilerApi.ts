@@ -640,8 +640,9 @@ export class CompilerApi {
     const remapping = members.filter(({ view, name }) => view && (view.measures?.[name] || !hasMeasures));
     for (const { memberName, viewName, name, view } of remapping) {
       const type = view.measures?.[name] ? 'measures' : 'dimensions';
-      const remap: Record<string, string> = view[type]?.[name]?.dimensionRemap || {};
+      const remap: Record<string, string | null> = view[type]?.[name]?.dimensionRemap || {};
       const used = Object.entries(remap)
+        .filter((entry): entry is [string, string] => entry[1] !== null)
         .filter(([dimension]) => queryMemberNames.has(`${viewName}.${dimension}`));
 
       for (const [dimension, target] of used) {

@@ -70,6 +70,38 @@ pub fn map_filter_items(
     items.iter().map(|item| item.map_symbols(f)).collect()
 }
 
+/// `items`, AND-joined, without the filters on members `drops` matches: such
+/// a filter places no condition. An OR group can't lose a branch that way, so
+/// a dropped member under one is the error.
+pub fn drop_filter_items(
+    items: &[FilterItem],
+    drops: &impl Fn(&Rc<MemberSymbol>) -> bool,
+) -> Result<Vec<FilterItem>, Rc<MemberSymbol>> {
+    let mut result = Vec::new();
+    for item in items {
+        match item {
+            FilterItem::Group(group) if group.operator == FilterGroupOperator::And => {
+                let items = drop_filter_items(&group.items, drops)?;
+                if !items.is_empty() {
+                    result.push(FilterItem::Group(Rc::new(FilterGroup::new(
+                        FilterGroupOperator::And,
+                        items,
+                    ))));
+                }
+            }
+            _ => {
+                let dropped = item.all_member_evaluators().into_iter().find(|m| drops(m));
+                match (dropped, item) {
+                    (Some(member), FilterItem::Group(_)) => return Err(member),
+                    (Some(_), _) => {}
+                    (None, _) => result.push(item.clone()),
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
 impl fmt::Display for FilterGroupOperator {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {

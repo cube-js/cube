@@ -17,5 +17,6 @@ mod sql_generation;
 mod ungrouped_gate;
 mod view_composite_measures;
 mod view_dimension_remap;
+mod view_dimension_remap_excluded;
 mod view_dimension_remap_unrelated_facts;
 mod views;

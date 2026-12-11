@@ -166,6 +166,64 @@ describe('View shared dimensions', () => {
     });
   });
 
+  it('reads a remap object like a path, and an excluded dimension as null', async () => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(cubes + view(`
+          date:
+            dimension: subscriptions.cancel_cal.dt_ts
+          year:
+            exclude: true`));
+    await compiler.compile();
+
+    const { measures, dimensions } = cubeEvaluator.cubeFromPath('biz');
+    expect(measures.cancellations_count.dimensionRemap).toEqual({
+      date: 'subscriptions.cancel_cal.dt_ts',
+      year: null,
+    });
+    expect(dimensions.year).toMatchObject({ type: 'string', shared: true });
+  });
+
+  it('collects no cube for a dimension the query\'s includes exclude', async () => {
+    const compilers = prepareYamlCompiler(cubes + view(`
+          date: {exclude: true}
+          year: {exclude: true}`));
+    await compilers.compiler.compile();
+
+    const { allCubeNames } = compilers.createQuery(PostgresQuery, {
+      measures: ['biz.cancellations_count'],
+      filters: [{ member: 'biz.year', operator: 'equals', values: ['2026'] }],
+      timezone: 'UTC',
+    });
+    expect(allCubeNames).toContain('subscriptions');
+    expect(allCubeNames).not.toContain('calendar');
+  });
+
+  it.each([
+    ['exclude: false', '{exclude: false}'],
+    ['an empty remap object', '{}'],
+    ['both a dimension and exclude', '{dimension: subscriptions.cancel_cal.dt_year, exclude: true}'],
+  ])('rejects a remap object with %s', async (_name, remap) => {
+    const { compiler } = prepareYamlCompiler(cubes + view(`
+          date: subscriptions.cancel_cal.dt_ts
+          year: ${remap}`));
+    await expect(compiler.compile()).rejects.toThrow(/dimensionRemap/);
+  });
+
+  it('rejects a shared dimension every include excludes', async () => {
+    const { compiler } = prepareYamlCompiler(`${cubes}
+views:
+  - name: biz
+    dimensions:
+      - name: year
+        shared: true
+    cubes:
+      - join_path: subscriptions
+        includes: [count]
+        dimension_remap:
+          year: {exclude: true}
+`);
+    await expect(compiler.compile()).rejects.toThrow(/Shared dimension 'biz.year' is remapped by no include/);
+  });
+
   it('plans a shared dimension under the SQL planner', async () => {
     const compilers = prepareYamlCompiler(cubes + view(cancelCalendar));
     await compilers.compiler.compile();

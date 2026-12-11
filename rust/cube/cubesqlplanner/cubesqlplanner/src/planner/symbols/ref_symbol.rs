@@ -61,7 +61,9 @@ pub struct RefSymbol {
 pub struct DimensionRemapping {
     /// The shared dimension's own id, not the id of the member it references.
     pub dimension: MemberId,
-    pub target: Rc<MemberSymbol>,
+    /// `None` when the include excludes the shared dimension: the member
+    /// ignores its filters and repeats its value across its groups.
+    pub target: Option<Rc<MemberSymbol>>,
 }
 
 symbol_deps! {
