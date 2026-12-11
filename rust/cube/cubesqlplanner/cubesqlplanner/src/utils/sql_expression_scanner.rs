@@ -344,28 +344,20 @@ impl<'a> Tokenizer<'a> {
     /// of the JS one. Both have the shape of a dollar-quote opener, and read as
     /// one they would swallow the SQL up to the next marker of the same param.
     fn try_read_param(&mut self, offset: usize) -> Option<Token<'a>> {
-        let mut end = self.pos + 1;
-        let wrapped = self.bytes.get(end) == Some(&b'_');
-        if wrapped {
-            end += 1;
-        }
-        let digits_start = end;
-        while self.bytes.get(end).is_some_and(|b| b.is_ascii_digit()) {
-            end += 1;
-        }
-        if end == digits_start {
+        let rest = &self.src[self.pos..];
+        let (open, close) = if rest.starts_with("$_") {
+            ("$_", "_$")
+        } else {
+            ("$", "$")
+        };
+        let digits = rest[open.len()..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits == 0 || !rest[open.len() + digits..].starts_with(close) {
             return None;
         }
-        if wrapped {
-            if self.bytes.get(end) != Some(&b'_') {
-                return None;
-            }
-            end += 1;
-        }
-        if self.bytes.get(end) != Some(&b'$') {
-            return None;
-        }
-        self.pos = end + 1;
+        self.pos += open.len() + digits + close.len();
         Some(Token {
             kind: TokenKind::Param,
             text: &self.src[offset..self.pos],
@@ -380,12 +372,14 @@ impl<'a> Tokenizer<'a> {
         if self.bytes.get(tag_end).is_some_and(|b| b.is_ascii_digit()) {
             return None;
         }
-        while tag_end < self.bytes.len()
-            && (self.bytes[tag_end] == b'_' || self.bytes[tag_end].is_ascii_alphanumeric())
+        while self
+            .bytes
+            .get(tag_end)
+            .is_some_and(|b| *b == b'_' || b.is_ascii_alphanumeric())
         {
             tag_end += 1;
         }
-        if tag_end >= self.bytes.len() || self.bytes[tag_end] != b'$' {
+        if self.bytes.get(tag_end) != Some(&b'$') {
             return None;
         }
         let delim = &self.src[self.pos..=tag_end];
