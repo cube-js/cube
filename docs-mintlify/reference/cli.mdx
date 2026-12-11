@@ -248,7 +248,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch and the Cube version it runs |
+| `deployments build-status` | Show the latest build status for a branch: its build number (`buildJobId`), commit (`lastHash`) and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -657,6 +657,23 @@ result carries its grading details, such as `scoreReasons`, `analysis`,
 
 `--timeout` bounds the run-status wait. If the run finishes at that deadline,
 the CLI allows up to five additional seconds to fetch its terminal results.
+
+To record which build of the data model a run tested, read it from
+`build-status`. `buildJobId` is the number the Cube UI shows as **Build #N**,
+and `lastHash` is the commit that build ran from:
+
+```bash
+BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
+  | jq -c '{buildJobId, lastHash}')
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+echo "$BUILD" > eval-build.json
+```
+
+`build-status` reports the newest build of the branch, so name the branch with
+`--branch` (without it, a signed-in user gets their active dev-mode branch) and
+pass `--wait` so a build that is still running isn't recorded. A finished build
+is serving once its `deploymentStatus` is `Deployed`; until then, it may still
+be rolling out.
 
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
