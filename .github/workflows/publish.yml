@@ -258,7 +258,6 @@ jobs:
     strategy:
       matrix:
         node-version: [24.x]
-        # x86_64-apple-darwin is not supported: GitHub deprecated its Intel macOS runners and Apple dropped Intel Macs from new macOS releases
         target: ["aarch64-apple-darwin"]
         python-version: ["3.13", "fallback"]
         include:
