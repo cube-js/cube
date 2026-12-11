@@ -96,6 +96,19 @@ describe('MemberSqlTemplateCompiler — FILTER_PARAMS / FILTER_GROUP', () => {
     ]);
   });
 
+  it('records a member reached through join aliases with the aliases in its cube path', () => {
+    const res = compileMemberSql(
+      (FILTER_PARAMS) => `${FILTER_PARAMS.orders.cancel_calendar.dt_year.filter('cancel_year')}`
+        + ` AND ${FILTER_PARAMS.orders.cancel_calendar.dt_ts.time_shifts.prior.filter('cancel_date')}`,
+      ['FILTER_PARAMS']
+    );
+    expect(res.template).toBe('{fp:0} AND {fp:1}');
+    expect(res.filterParams).toEqual([
+      { cube_name: 'orders.cancel_calendar', name: 'dt_year', time_shift_name: null, column: 'cancel_year' },
+      { cube_name: 'orders.cancel_calendar', name: 'dt_ts', time_shift_name: 'prior', column: 'cancel_date' },
+    ]);
+  });
+
   it('compiles a column callback into a template of its own and records {fp:N}', () => {
     const res = compileMemberSql(
       (FILTER_PARAMS) => `${FILTER_PARAMS.orders.status.filter((c: string) => `${c} > 0`)}`,
@@ -293,6 +306,13 @@ describe('MemberSqlTemplateCompiler — FILTER_PARAMS / FILTER_GROUP', () => {
       (FILTER_GROUP) => `${FILTER_GROUP('x')}`,
       ['FILTER_GROUP']
     )).toThrow();
+  });
+
+  it('throws when FILTER_GROUP receives a FILTER_PARAMS member without .filter()', () => {
+    expect(() => compileMemberSql(
+      (FILTER_GROUP, FILTER_PARAMS) => `${FILTER_GROUP(FILTER_PARAMS.orders.status, FILTER_PARAMS.orders.amount.filter('a'))}`,
+      ['FILTER_GROUP', 'FILTER_PARAMS']
+    )).toThrow('FILTER_GROUP expects FILTER_PARAMS args to be passed.');
   });
 
   it('coexists with a top-level FILTER_PARAMS reference in the same template', () => {
