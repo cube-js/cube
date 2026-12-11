@@ -1611,6 +1611,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     return drillQueries.flatMap(definition => {
       let resolved: ResolvedDrillQuery;
+
       try {
         resolved = resolveDrillQuery(
           model,
@@ -1643,6 +1644,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       },
       member: (cubeName, memberName) => {
         const cube = cubeObj(cubeName);
+
         for (const kind of ['dimensions', 'measures', 'segments'] as const) {
           const member = own(cube?.[kind], memberName);
           if (member) {
