@@ -1,0 +1,31 @@
+---
+title: Review model changes
+description: Inspect, merge, or close a data model change request from an automation.
+---
+
+An automation can propose data model changes on a development branch.
+Cube presents the changes for review before they can reach production.
+
+1. Open the change request from the run that produced it, or find it in
+   **Change requests** in the deployment.
+2. Read **Overview** for the summary and compile status. Check **Files changed**
+   for the diff and **Commits** for the revisions. Open the branch in the
+   Semantic Model IDE if you need to investigate further.
+3. Select **Merge** when the changes are ready. You need permission to
+   publish the data model, and the latest revision must compile. Resolve
+   merge conflicts on the branch and review the resulting diff before merging.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/change-request-light.jpg" alt="Change request showing the Files changed tab, a side-by-side model diff, and the Merge button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/change-request-dark.jpg" alt="Change request showing the Files changed tab, a side-by-side model diff, and the Merge button" />
+</Frame>
+
+Later runs can add commits to an open request. Review the latest diff before
+you merge if the branch has changed since your review.
+
+## Close a change request
+
+To decline a proposal, use the status menu to select **Close change request**.
+You can leave a note for future runs of the automation. Closing keeps the
+branch available and leaves production as it is. Use **Reopen change
+request** if you want to put the proposal back into review.

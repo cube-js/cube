@@ -1,0 +1,42 @@
+---
+title: Test and monitor runs
+description: Start an automation on demand, inspect its outputs, and recover from failures.
+---
+
+If you own or manage an automation and have access to chat, open it in
+**Automations** and select **Run now**. A manual run can send notifications
+or deliver files when those actions are configured. For webhook runs,
+[send a test event](/docs/explore-analyze/automations/create#connect-a-webhook).
+
+## Inspect a run
+
+Open a run from **Runs** to see what started it, its status, elapsed time,
+and cost where applicable. The automation owner and people who can manage
+automations can see run details. Agent runs show the conversation and the work
+the agent performed. A run can also include files or a
+[change request](/docs/explore-analyze/automations/review-changes), depending
+on what the automation does. Automations that perform a fixed action without
+AI, such as a Google Sheets delivery, show the result in the run.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-light.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
+</Frame>
+
+Use **Ask about this run** to start a follow-up on a finished agent run
+you own. For example, ask which data the agent used to reach a conclusion.
+
+## Recover from a failed run
+
+Open the failed run and use its error to decide what to fix. If your
+Google Sheets connection expired, reconnect it. If the destination tab
+was removed, select another one. Test again after fixing the issue.
+For agent runs that stop at a limit, review **Run time** and **AI usage per run**
+in the automation's **Settings**. You can also narrow the instructions so
+the run has less work to do.
+
+Use **Pause** to stop automatic runs while you investigate. A paused
+automation can still be run by hand when **Run now** is available. Resume
+automatic runs after you confirm the fix. Use **If it fails** in the editor
+to configure failure notifications and pause the automation after a number
+of consecutive failures.

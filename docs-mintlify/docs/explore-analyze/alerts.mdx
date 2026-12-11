@@ -3,6 +3,12 @@ title: Alerts
 description: Notify only when a number crosses a threshold, changes by a percentage, or falls outside its normal range, on a dashboard delivery or a scheduled task.
 ---
 
+<Note>
+
+To set up an alert, use the [metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert) in Automations.
+
+</Note>
+
 An alert is a condition on something that already runs on a schedule. Without
 one, every run notifies; with one, each run checks a number first, and people
 hear about it only when that number meets the condition you set — for example,
@@ -15,15 +21,12 @@ Two things can carry a condition, and both choose it the same way, with a
 | Carrier | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
 | A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. A dashboard delivery with a condition is called an **alert**. |
-| A [scheduled task][ref-scheduled-tasks] | A measure of the data model | The agent runs the task's instructions and notifies its recipients. See [Conditional tasks][ref-conditional-tasks]. |
+| A scheduled task | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
 Both use the same [rules](#rule-types), the same words for them, and the same
 [notify-once behaviour](#when-an-alert-notifies), and both offer the same two
 actions to run them by hand: **Send now** and **Check condition** (see
 [Sending now or checking the condition](#sending-now-or-checking-the-condition)).
-This page describes alerts on dashboards in full; the
-[Conditional tasks][ref-conditional-tasks] section of the Scheduled Tasks page
-covers what is specific to tasks.
 
 <Info>
 
@@ -274,7 +277,7 @@ has stopped holding and then starts again. While the condition keeps holding,
 later runs send nothing, so a value that stays above its threshold for a week
 sends one notification, not seven. There is no notification when the condition
 stops holding. This is the same on a dashboard alert and on a
-[conditional task][ref-conditional-tasks].
+conditional task.
 
 On a dashboard alert, a notification counts as sent when it reaches at least
 one person or Slack channel. One that reaches no one — for example, when the
@@ -481,7 +484,7 @@ remove a dashboard's alert, or to list the alerts on a dashboard, in plain
 language — for example, *"email me when the Orders KPI on the Sales dashboard
 drops 10% from one check to the next, every day at 9"* or *"what alerts are on
 the Sales dashboard?"* The agent never makes an alert on a chart of a published
-dashboard into a [scheduled task][ref-scheduled-tasks] with a condition: the
+dashboard into a scheduled task with a condition: the
 alert belongs to a dashboard delivery of that dashboard. See [Managing
 schedules from chat][ref-chat-schedules].
 
@@ -499,7 +502,6 @@ notification.
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-chat-schedules]: /docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat
 [ref-all-schedules]: /docs/explore-analyze/dashboard-deliveries#viewing-all-scheduled-refreshes
-[ref-conditional-tasks]: /docs/explore-analyze/scheduled-tasks#conditional-tasks
 [ref-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-schedule-cross-filters]: /docs/explore-analyze/dashboard-deliveries#cross-filters
@@ -508,7 +510,6 @@ notification.
 [ref-duplicate]: /docs/explore-analyze/dashboard-deliveries#duplicating-a-schedule
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-switcher
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-trash]: /docs/organize-content/trash

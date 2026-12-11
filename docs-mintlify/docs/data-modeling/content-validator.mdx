@@ -5,7 +5,7 @@ description: Find workbook reports and scheduled tasks that reference data model
 
 The Content Validator finds workbook reports whose queries reference data model
 members — individual fields or whole views — that no longer exist in your
-current data model. It also finds [scheduled tasks][ref-scheduled-tasks] whose
+current data model. It also finds scheduled tasks whose
 conditions reference such members. Use it to catch and fix broken content
 while you are changing the model, before the change ships and breaks live
 [dashboards][ref-dashboards] or scheduled tasks.
@@ -33,12 +33,11 @@ uses, so a reference flagged here is exactly the broken reference a viewer
 would hit when opening that report.
 
 The Content Validator also checks the
-[conditions][ref-conditional-tasks] of scheduled tasks. A task is flagged when
+conditions of scheduled tasks. A task is flagged when
 its condition's **Measure** or **Time dimension** is no longer a measure or a
 dimension of its view in the data model. Scheduled tasks are checked only when
-AI is available in your session, and only the tasks you can see (see
-[Managing tasks][ref-managing-tasks]). If the tasks can't be loaded, the page
-says so, and the tasks aren't checked.
+AI is available in your session, and only the tasks you can see. If the
+tasks can't be loaded, the page says so, and the tasks aren't checked.
 
 Validation is branch-aware: reports and scheduled tasks are checked against
 the data model of whatever context you are currently in — your
@@ -182,7 +181,4 @@ before anything is deleted, and validation re-runs afterwards.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-cube-public]: /reference/data-modeling/cube#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
-[ref-conditional-tasks]: /docs/explore-analyze/scheduled-tasks#conditional-tasks
-[ref-managing-tasks]: /docs/explore-analyze/scheduled-tasks#managing-tasks
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries

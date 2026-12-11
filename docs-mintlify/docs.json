@@ -101,7 +101,15 @@
                 ]
               },
               "docs/explore-analyze/analytics-chat",
-              "docs/explore-analyze/scheduled-tasks",
+              {
+                "group": "Automations",
+                "root": "docs/explore-analyze/automations/index",
+                "pages": [
+                  "docs/explore-analyze/automations/create",
+                  "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/review-changes"
+                ]
+              },
               "docs/explore-analyze/skills"
             ]
           },
@@ -1403,6 +1411,10 @@
     {
       "source": "/docs/explore-analyze/dashboards/widgets/ai-summary",
       "destination": "/docs/explore-analyze/dashboards/widgets/analysis"
+    },
+    {
+      "source": "/docs/explore-analyze/scheduled-tasks",
+      "destination": "/docs/explore-analyze/automations"
     },
     {
       "source": "/docs/explore-analyze/scheduled-refreshes",

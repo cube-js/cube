@@ -150,7 +150,7 @@ Global permissions are org-wide. Check any number of them on the **Global permis
 | AI                                   | Send email to yourself              | Have the agent send email to the address on your Cube account only. |
 | AI                                   | Send email to workspace members     | Have the agent send email to yourself, to other active members of the workspace, and to user groups. |
 
-The email permissions decide who the agent can email, in chats and in [scheduled runs][ref-scheduled-tasks-agent], and who you can email with [`POST /api/v1/email`][ref-email-api] in the Platform API. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
+The email permissions decide who the agent can email, in chats and in scheduled runs, and who you can email with [`POST /api/v1/email`][ref-email-api] in the Platform API. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
 
 **Send email to workspace members** also reaches [user groups][ref-user-groups], named by name. Each active member of a group gets their own copy, and a person named twice or in several groups gets one copy. An unknown or ambiguous group name, or an address that isn't an active workspace member, fails the request, and nothing is sent.
 
@@ -215,7 +215,7 @@ Either grant **Full access** (a shortcut that enables every current and future d
 | Data model  | Edit data model on dev branches     | Edit the data model only on non-default branches. Blocks any write that targets the main/deploy branch (including merging to main).                                       |
 | Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks, dashboard widgets based on them, the agent's SQL queries against data sources, and the legacy SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat, and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE, and dashboards.                                                                                                      |
-| AI          | Create scheduled tasks              | Create [scheduled tasks][ref-scheduled-tasks] in the deployment, from the **Scheduled** page, by asking the agent, or with the Platform API. Editing, pausing, running, and deleting a task stay with its creator, an admin, or a role with **Manage all scheduled tasks**. |
+| AI          | Create scheduled tasks              | Allows creating scheduled tasks in deployments where that feature is available. For Automations, use **Create automations**. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Edit, pause, run, delete, and share any scheduled task or report delivery in the deployment, and transfer a delivery to another owner. Each keeps running as its owner. |
 | AI          | Create automations                  | Create automations in the deployment, from a template or from scratch. Without it, a user still sees and manages the automations they already own. |
@@ -255,7 +255,6 @@ A custom role saved before the automation actions existed holds none of them, so
 </Note>
 
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-pre-aggregations-page]: /admin/monitoring/pre-aggregations
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server#pre-aggregations
@@ -263,7 +262,6 @@ A custom role saved before the automation actions existed holds none of them, so
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
-[ref-scheduled-tasks-agent]: /docs/explore-analyze/scheduled-tasks#what-the-agent-can-do-in-a-scheduled-run
 [ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 

@@ -1,0 +1,71 @@
+---
+title: Create an automation
+description: Set up an automation from a template or instructions and choose when it runs.
+---
+
+Open **Automations** in your deployment. On an empty page, the gallery
+opens directly. If you already have automations, select **New automation**.
+
+- **Use a template.** Pick a task such as speeding up slow queries, checking a
+  metric, delivering a dashboard, or sending results to Google Sheets. Fill
+  in the requested inputs, such as the dashboard, threshold, or destination.
+- **Ask the agent.** Describe what should happen and when. Review the draft
+  the agent prepares, including its trigger and any destinations.
+- **Create manually.** Enter a name and write the instructions yourself.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/template-gallery-light.jpg" alt="Create new automation gallery with a prompt field, templates, and the Create manually option" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/template-gallery-dark.jpg" alt="Create new automation gallery with a prompt field, templates, and the Create manually option" />
+</Frame>
+
+## Choose a trigger
+
+| Trigger | When to use it |
+| --- | --- |
+| **Manual only** | Start the job yourself with **Run now**, or start it from your code with the run API. |
+| **Schedule** | Run at a recurring time. Choose an interval or enter a five-field cron expression, then check the time zone. |
+| **When something happens in Cube** | Respond to a change such as a branch push, a completed production build, or a dashboard publish. Use the filters offered for the event to narrow when it runs. |
+| **Webhook is received** | Start a run when an external system sends an HTTP request to Cube. |
+
+## Write instructions for an agent run
+
+Specify what the run should read, the period or conditions it should use,
+and the output you want. In the instruction editor, type `@` to reference
+a dashboard, chart, or metric. Set the trigger separately when you create
+the automation manually.
+
+For a weekly briefing, set the schedule to Monday at 9:00 a.m. in your
+team's time zone. Use these instructions.
+
+> Use the Sales dashboard to summarize revenue and orders for the last
+> complete week. Compare both with the preceding week, and flag changes
+> larger than 10%. If the data is incomplete, say what is missing. Return
+> the summary in the run.
+
+Review the form and select **Create automation**. On the automation page,
+confirm the next run time and choose **Run now** to try the briefing. Check
+the recipients before testing any job that sends a message or delivers a
+file. See [Test and monitor runs](/docs/explore-analyze/automations/monitor-runs).
+
+## Set up a metric alert
+
+Choose **Alert when a metric changes** in the gallery. Pick a dashboard,
+chart, and measure. Set the rule and period, for example, alert when daily
+orders drop by more than 10% compared with the previous day. Choose where
+to send the alert and review the schedule before you create the automation.
+After the first scheduled check, [open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+to review the outcome.
+
+## Connect a webhook
+
+Choose **Webhook is received** when setting up the trigger. After you create
+the automation, copy the URL and secret from **Webhook ready** and select
+**Send test request** to try it. Cube shows the secret once. Save it in
+your calling system's secret store. The test starts an actual run.
+
+Send a `POST` with `Content-Type: application/json` and a JSON body.
+Authenticate the request with `Authorization: Bearer <secret>`. The run receives the JSON as input. If your
+sender retries requests, send a stable `Webhook-Id` header for each event so
+Cube can skip duplicate requests. Use **Show example** in the webhook
+settings to see the request format. If you generate a new secret, update
+the sender before making any more requests.
