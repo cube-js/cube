@@ -248,7 +248,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch and the Cube version it runs |
+| `deployments build-status` | Show the latest build status for a branch: its build number (`buildJobId`), commit (`lastHash`) and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -657,6 +657,29 @@ result carries its grading details, such as `scoreReasons`, `analysis`,
 
 `--timeout` bounds the run-status wait. If the run finishes at that deadline,
 the CLI allows up to five additional seconds to fetch its terminal results.
+
+To record which build of the data model a run tested, read it from
+`build-status`. `buildJobId` is the number the Cube UI shows as **Build #N**,
+and `lastHash` is the commit that build ran from:
+
+```bash
+set -o pipefail
+BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
+  | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
+  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
+echo "$BUILD" > eval-build.json
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+```
+
+`build-status` reports the newest build of the branch, so name the branch with
+`--branch`. Without it, the command reports the credential's active dev-mode
+branch if one is open, else the deploy branch. `--wait` stops when the build
+finishes. If the build failed or was cancelled, it exits non-zero with the
+build's error, and `pipefail` carries that exit code through `jq`. A finished
+build serves queries once its `deploymentStatus` is `Deployed`. Until then it
+is still rolling out, `jq` finds no match, and the step fails rather than
+record a build the run didn't test; retry it a little later. Only the deploy
+branch reports `deploymentStatus`, so point the recipe at the deploy branch.
 
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
