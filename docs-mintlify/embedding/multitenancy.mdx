@@ -58,24 +58,24 @@ See the following recipes:
 
 ## Tenant Isolation
 
-Multitenancy lets a single deployment serve many tenants. It is not a security
-boundary between them: all tenants share the same Cube processes, and data model
-code (JavaScript, Jinja, and Python) is trusted code that runs with the
-privileges of the deployment. The [execution environment][ref-schema-env] of
-JavaScript data models is not a security sandbox either.
-
-Cube still hardens the execution environment and keeps adding defense-in-depth
-measures to limit what data model code can do, but they are best-effort and come
-with no guarantee of complete security.
+Multitenancy is not a security boundary between tenants: all tenants share the
+same Cube processes, and data model code (JavaScript, Jinja, and Python) is
+trusted code that runs with the privileges of the deployment. Cube hardens the
+[execution environment][ref-schema-env] of JavaScript data models on a
+best-effort basis, but it is not a security sandbox and comes with no guarantee
+of complete security.
 
 <Warning>
 
 The data model developer is responsible for validating and sanitizing everything
 that goes into a data model: files returned by
 [`repository_factory`][ref-config-repofactory], definitions generated
-[dynamically][ref-dynamic-data-models], and values from
-[`COMPILE_CONTEXT`][ref-cube-security-ctx] interpolated into SQL. Don't let
-tenants author data model code or pass unvalidated tenant input into it.
+[dynamically][ref-dynamic-data-models], and any
+[`COMPILE_CONTEXT`][ref-cube-security-ctx] value that tenants or end users can
+influence, before it is interpolated into SQL or a file path. Security context
+values that your own backend sets in a signed token, such as a tenant ID from
+your user database, can be used as shown in the examples on this page. Don't let
+tenants author data model code.
 
 If you need complete isolation between tenants, use a separate Cube deployment
 for each tenant.
