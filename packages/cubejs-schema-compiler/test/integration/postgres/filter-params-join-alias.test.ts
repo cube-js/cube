@@ -126,6 +126,16 @@ views:
     filters: [{ member, operator: 'equals', values: ['2026'] }],
   });
 
+  // Either planner evaluates a cube's sql naming its own join alias when the
+  // query filters something else.
+  it('runs a query on a cube whose sql names its own join alias', async () => dbRunner.runQueryTest({
+    measures: ['refunds.count'],
+    filters: [{ member: 'refunds.id', operator: 'equals', values: ['2'] }],
+    timezone: 'UTC',
+  }, [
+    { refunds__count: '1' },
+  ], compilers));
+
   if (getEnv('nativeSqlPlanner')) {
     it('pushes a filter on one role into that role\'s binding only', async () => {
       const sql = factSql(await buildSql({
@@ -224,5 +234,139 @@ views:
     ], compilers));
   } else {
     test.skip('FILTER_PARAMS on a join alias', () => { expect(1).toBe(1); });
+  }
+});
+
+// FILTER_PARAMS in the sql of a cube reached through an alias.
+describe('FILTER_PARAMS paths inside cube instances', () => {
+  jest.setTimeout(200000);
+
+  const compilers = prepareYamlCompiler(`
+cubes:
+  - name: periods
+    sql: SELECT '2026' AS year
+    dimensions:
+      - name: year
+        sql: year
+        type: string
+        primary_key: true
+
+  - name: fiscal
+    sql: SELECT '2026' AS year
+    dimensions:
+      - name: year
+        sql: year
+        type: string
+        primary_key: true
+
+  - name: calendar
+    sql: >
+      SELECT * FROM (
+        SELECT d::timestamp AS dt_ts, to_char(d, 'YYYY') AS period_year, to_char(d, 'YYYY') AS fiscal_year
+        FROM generate_series(DATE '2025-01-01', DATE '2026-12-31', interval '1 day') d
+      ) AS dates
+      WHERE {FILTER_PARAMS.calendar.fy.year.filter('period_year')}
+        AND {FILTER_PARAMS.fiscal.year.filter('fiscal_year')}
+    joins:
+      - name: periods
+        alias: fy
+        relationship: many_to_one
+        sql: "{CUBE}.period_year = {fy.year}"
+      - name: fiscal
+        relationship: many_to_one
+        sql: "{CUBE}.fiscal_year = {fiscal.year}"
+    dimensions:
+      - name: dt_ts
+        sql: dt_ts
+        type: time
+        primary_key: true
+
+  - name: orders
+    sql: >
+      SELECT 1 AS id, TIMESTAMP '2026-03-01' AS ordered_at UNION ALL
+      SELECT 2, TIMESTAMP '2025-03-01'
+    joins:
+      - name: calendar
+        alias: order_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.ordered_at = {order_calendar.dt_ts}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+  - name: typo
+    sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.typo.cancel_calender.dt_ts.filter('id')}
+    joins:
+      - name: calendar
+        alias: cancel_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.id = 1"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+`);
+
+  const buildSql = async (query: any) => {
+    await compilers.compile();
+    return compilers.createQuery(PostgresQuery, { timezone: 'UTC', ...query }).buildSqlAndParams()[0];
+  };
+
+  const scanOf = (sql: string, alias: string) => {
+    const end = sql.indexOf(`AS "${alias}"`);
+    expect(end).toBeGreaterThan(-1);
+    return sql.slice(sql.lastIndexOf('SELECT * FROM (', end), end);
+  };
+
+  const yearFilter = (member: string) => ({
+    filters: [{ member, operator: 'equals', values: ['2026'] }],
+  });
+
+  if (getEnv('nativeSqlPlanner')) {
+    it('binds a path from the instance\'s own cube name', async () => {
+      const sql = await buildSql({
+        measures: ['orders.count'],
+        ...yearFilter('orders.order_calendar.fy.year'),
+      });
+      const scan = scanOf(sql, 'orders__order_calendar');
+
+      expect(scan).toMatch(/\(period_year = \$\d\)/);
+      expect(scan).not.toMatch(/fiscal_year = /);
+    });
+
+    it('binds a plain join of the instance\'s cube', async () => {
+      const sql = await buildSql({
+        measures: ['orders.count'],
+        ...yearFilter('orders.order_calendar.fiscal.year'),
+      });
+      const scan = scanOf(sql, 'orders__order_calendar');
+
+      expect(scan).toMatch(/\(fiscal_year = \$\d\)/);
+      expect(scan).not.toMatch(/period_year = /);
+    });
+
+    it('counts orders in the 2026 period through the instance binding', async () => dbRunner.runQueryTest({
+      measures: ['orders.count'],
+      ...yearFilter('orders.order_calendar.fy.year'),
+      timezone: 'UTC',
+    }, [
+      { orders__count: '1' },
+    ], compilers));
+
+    it('rejects a path through a join the cube does not have', async () => {
+      await expect(buildSql({ measures: ['typo.count'] }))
+        .rejects.toThrow('`cancel_calender` is not a join of cube `typo`');
+    });
+  } else {
+    test.skip('FILTER_PARAMS paths inside cube instances', () => { expect(1).toBe(1); });
   }
 });

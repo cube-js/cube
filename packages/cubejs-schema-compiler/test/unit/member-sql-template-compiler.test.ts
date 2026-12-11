@@ -308,6 +308,13 @@ describe('MemberSqlTemplateCompiler — FILTER_PARAMS / FILTER_GROUP', () => {
     )).toThrow();
   });
 
+  it('throws when FILTER_GROUP receives a FILTER_PARAMS member without .filter()', () => {
+    expect(() => compileMemberSql(
+      (FILTER_GROUP, FILTER_PARAMS) => `${FILTER_GROUP(FILTER_PARAMS.orders.status, FILTER_PARAMS.orders.amount.filter('a'))}`,
+      ['FILTER_GROUP', 'FILTER_PARAMS']
+    )).toThrow('FILTER_GROUP expects FILTER_PARAMS args to be passed.');
+  });
+
   it('coexists with a top-level FILTER_PARAMS reference in the same template', () => {
     const res = compileMemberSql(
       (FILTER_GROUP, FILTER_PARAMS) => `${FILTER_PARAMS.orders.a.filter('a')} ${FILTER_GROUP(
