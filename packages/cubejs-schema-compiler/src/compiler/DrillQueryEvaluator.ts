@@ -4,6 +4,7 @@ import {
   DrillQueryModel,
   ResolvedDrillQuery,
   drillQueryTargets,
+  mergeDrillQueries,
   resolveCubeName,
   resolveDrillQuery,
   resolveViewName,
@@ -46,10 +47,7 @@ export class DrillQueryEvaluator implements CompilerInterface {
       for (const [measureName, measure] of Object.entries<any>(cube.measures || {})) {
         const own = this.ownDrillQueries(cube, measureName, measure, model, resolve, reporter);
         const inherited: ResolvedDrillQuery[] = measure.inheritedDrillQueries || [];
-        const drillQueries = [
-          ...inherited.map(query => own.find(o => o.name === query.name) ?? query),
-          ...own.filter(query => !inherited.some(i => i.name === query.name)),
-        ];
+        const drillQueries = mergeDrillQueries(inherited, own);
 
         if (drillQueries.length) {
           this.byMeasure.set(`${cube.name}.${measureName}`, drillQueries);

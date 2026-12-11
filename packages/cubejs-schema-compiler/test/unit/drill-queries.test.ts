@@ -422,6 +422,62 @@ views:
       ]);
     });
 
+    it('passes drill queries on through a view that includes another view', async () => {
+      const compilers = prepareYamlCompiler(`${VIEWS}
+  - name: sales
+    cubes:
+      - join_path: orders_overview
+        includes: [total_amount, status, created_at]
+`);
+      await compilers.compile();
+
+      const { drillQueries } = measureMeta(compilers, 'sales', 'total_amount');
+      // The members of `top_customers` in another view are dropped, as members `sales` doesn't include
+      expect(drillQueries.map((q: any) => q.name))
+        .toEqual(['recent_orders', 'completed_only', 'by_city', 'by_product', 'top_customers']);
+      // Overridden by `orders_overview`
+      expect(drillQueries[0]).toMatchObject({
+        name: 'recent_orders',
+        members: ['sales.created_at', 'sales.status', 'sales.total_amount'],
+        order: { 'sales.created_at': 'desc' },
+        limit: 50,
+      });
+      // Inherited by `orders_overview` from the cube
+      expect(drillQueries[1]).toMatchObject({
+        name: 'completed_only',
+        members: ['sales.created_at', 'sales.status', 'sales.total_amount'],
+        filters: [{ member: 'sales.status', operator: 'equals', values: ['completed'] }],
+      });
+      expect(drillQueries[4]).toMatchObject({ name: 'top_customers', members: ['sales.total_amount'] });
+    });
+
+    it('passes on the drill queries of a measure defined in the included view', async () => {
+      const compilers = prepareYamlCompiler(`${CUBES}
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes: [total_amount, count, status]
+    measures:
+      - name: avg_amount
+        sql: "{CUBE.total_amount} / {CUBE.count}"
+        type: number
+        drill_queries:
+          - name: by_status
+            members: [status, avg_amount]
+
+  - name: sales
+    cubes:
+      - join_path: orders_overview
+        includes: [avg_amount, status]
+`);
+      await compilers.compile();
+
+      expect(measureMeta(compilers, 'sales', 'avg_amount').drillQueries).toEqual([
+        expect.objectContaining({ name: 'by_status', members: ['sales.status', 'sales.avg_amount'] }),
+      ]);
+    });
+
     it('skips an inherited drill query whose filter member is missing', async () => {
       const compilers = prepareYamlCompiler(`${CUBES}
 views:

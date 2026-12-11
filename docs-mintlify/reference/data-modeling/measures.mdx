@@ -1748,7 +1748,8 @@ to the view member included through the same join path. Members the view
 doesn't include are dropped, as in `drill_members`. The view doesn't offer an
 inherited drill query when a member in its `filters` is missing, when a member
 in its `order` is missing and the drill query has a `limit`, or when none of its
-members remain.
+members remain. Through a view that includes another view, a measure brings the
+drill queries it has in that view, without members of other views and cubes.
 
 A view can also define drill queries on an included measure, in its entry
 under `includes`, and on the view's own measures. One with the name of an

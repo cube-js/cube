@@ -536,6 +536,14 @@ export function mapDrillQuery(
   return missing ? undefined : { ...query, members, order, filters };
 }
 
+/** The drill queries a view measure offers: inherited ones, each replaced by an own one of the same name, then the other own ones */
+export function mergeDrillQueries(inherited: ResolvedDrillQuery[], own: ResolvedDrillQuery[]): ResolvedDrillQuery[] {
+  return [
+    ...inherited.map(query => own.find(o => o.name === query.name) ?? query),
+    ...own.filter(query => !inherited.some(i => i.name === query.name)),
+  ];
+}
+
 /** The drill query as meta lists it */
 export function drillQueryConfig(query: ResolvedDrillQuery, titleize: (name: string) => string): DrillQueryConfig {
   const membersGrouped = { dimensions: [] as string[], measures: [] as string[] };

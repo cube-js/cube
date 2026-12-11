@@ -15,8 +15,10 @@ import {
   DrillQueryModel,
   ResolvedDrillQuery,
   mapDrillQuery,
+  mergeDrillQueries,
   resolveCubeName,
   resolveDrillQuery,
+  resolveViewName,
 } from './DrillQueries';
 
 import type { ErrorReporter } from './ErrorReporter';
@@ -1525,8 +1527,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         processedDrillMembers = () => filteredDrillMembers;
       }
 
-      const inheritedDrillQueries = type === 'measures' && targetCube.isView && Array.isArray(resolvedMember.drillQueries)
-        ? this.inheritDrillQueries(sourceCubeName, resolvedMember.drillQueries, path.slice(0, -1), targetCube.name, viewAllMembers)
+      const inheritedDrillQueries = type === 'measures' && targetCube.isView
+        ? this.inheritDrillQueries(sourceCubeName, resolvedMember, path.slice(0, -1), targetCube.name, viewAllMembers)
         : [];
 
       // eslint-disable-next-line no-new-func
@@ -1601,33 +1603,44 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   /**
    * Maps each member to the view member included through exactly the same join path;
-   * a drill query the cube defines invalidly is reported on the cube, so it's skipped here.
+   * a drill query the source defines invalidly is reported on the source, so it's skipped here.
+   * From a view, the measure brings the drill queries it offers there, and members of
+   * other views and cubes are dropped like members the view doesn't include.
    */
   protected inheritDrillQueries(
     sourceCubeName: string,
-    drillQueries: unknown[],
+    resolvedMember: any,
     includePath: string[],
     viewName: string,
     viewAllMembers: ViewResolvedMember[]
   ): ResolvedDrillQuery[] {
     const model = this.drillQueryModel();
+    const sourceIsView = !!model.isView(sourceCubeName);
     const viewMemberNames = new Map(viewAllMembers.map(v => [v.member, v.name]));
+    const definitions: unknown[] = Array.isArray(resolvedMember.drillQueries) ? resolvedMember.drillQueries : [];
 
-    return drillQueries.flatMap(definition => {
-      let resolved: ResolvedDrillQuery;
-
+    const own = definitions.flatMap(definition => {
       try {
-        resolved = resolveDrillQuery(
+        return [resolveDrillQuery(
           model,
           definition,
-          (name, allowSets) => resolveCubeName(model, sourceCubeName, name, allowSets)
-        );
+          (name, allowSets) => (sourceIsView
+            ? resolveViewName(model, sourceCubeName, name, allowSets)
+            : resolveCubeName(model, sourceCubeName, name, allowSets))
+        )];
       } catch {
         return [];
       }
+    });
+    const offered = sourceIsView ? mergeDrillQueries(resolvedMember.inheritedDrillQueries || [], own) : own;
 
-      const inherited = mapDrillQuery(resolved, target => {
-        const viewMemberName = viewMemberNames.get([...includePath, target.key].join('.'));
+    return offered.flatMap(query => {
+      const inherited = mapDrillQuery(query, target => {
+        if (sourceIsView && target.owner !== sourceCubeName) {
+          return undefined;
+        }
+        const key = sourceIsView ? target.member : target.key;
+        const viewMemberName = viewMemberNames.get([...includePath, key].join('.'));
         return viewMemberName === undefined ? undefined : `${viewName}.${viewMemberName}`;
       });
       return inherited ? [inherited] : [];
