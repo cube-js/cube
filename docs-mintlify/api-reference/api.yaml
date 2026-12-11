@@ -18787,7 +18787,7 @@ components:
           $ref: '#/components/schemas/SnowflakeSemanticViewSyncRunResponseStatus'
           description: >-
             QUEUED, RUNNING and CANCELLING are active. COMPLETED, PARTIAL (a whole-schema pull that
-            left out views it could not describe), FAILED and CANCELLED are terminal.
+            left out views it could not describe or convert), FAILED and CANCELLED are terminal.
         syncJobId:
           type: string
         trigger:
