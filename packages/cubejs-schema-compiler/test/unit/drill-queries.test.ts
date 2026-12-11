@@ -534,6 +534,27 @@ views:
         ]);
     });
 
+    it('lets a view drill query name a view member included through an alias', async () => {
+      const compilers = prepareYamlCompiler(`${ALIASED}
+views:
+  - name: deals
+    cubes:
+      - join_path: orders
+        includes:
+          - name: total_amount
+            drill_queries:
+              - name: by_buyer_city
+                members: [buyer_city, total_amount]
+      - join_path: orders.buyer
+        prefix: true
+        includes: [city]
+`);
+      await compilers.compile();
+
+      expect(measureMeta(compilers, 'deals', 'total_amount').drillQueries.find((q: any) => q.name === 'by_buyer_city').members)
+        .toEqual(['deals.buyer_city', 'deals.total_amount']);
+    });
+
     it('lets a view name alias paths and cube member sets that go through an alias', async () => {
       const compilers = prepareYamlCompiler(`${ALIASED}
 views:

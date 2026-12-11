@@ -1651,6 +1651,8 @@ export class CubeEvaluator extends CubeSymbols {
 
     const cubeReferencesUsed: string[] = [];
     const pathReferencesUsed: string[][] = [];
+    // The cube that declares the join alias a reference goes through, by reference
+    const joinAliasRoots = new Map<string[], string>();
     let joinAliasUsed = false;
 
     const evaluatedSql = cubeEvaluator.resolveSymbolsCall(sqlFn, (name) => {
@@ -1675,12 +1677,16 @@ export class CubeEvaluator extends CubeSymbols {
         }
         const path = [cubeName, memberName];
         pathReferencesUsed.push(path);
+        const aliasPath = cubeEvaluator.joinAliasPath();
+        if (aliasPath?.length) {
+          joinAliasRoots.set(path, aliasPath[0]);
+        }
         return cubeEvaluator.pathFromArray(path);
       },
       contextSymbols: BaseQuery.emptyParametrizedContextSymbols(this, () => '$empty_param$'),
       cubeReferencesUsed,
     });
-    return { cubeReferencesUsed, pathReferencesUsed, evaluatedSql, joinAliasUsed };
+    return { cubeReferencesUsed, pathReferencesUsed, evaluatedSql, joinAliasUsed, joinAliasRoots };
   }
 
   /**

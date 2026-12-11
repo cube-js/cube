@@ -162,7 +162,11 @@ export class DrillQueryEvaluator implements CompilerInterface {
       return [];
     }
 
-    const { pathReferencesUsed } = this.cubeEvaluator.collectUsedCubeReferences(owner, sql);
-    return pathReferencesUsed.map(([cube]) => cube).filter(c => model.isView(c) === false);
+    // A member reached through a join alias joins from the cube that declares
+    // the alias, and aliased joins aren't in the join graph
+    const { pathReferencesUsed, joinAliasRoots } = this.cubeEvaluator.collectUsedCubeReferences(owner, sql);
+    return pathReferencesUsed
+      .map(path => joinAliasRoots.get(path) ?? path[0])
+      .filter(c => model.isView(c) === false);
   }
 }

@@ -1160,9 +1160,11 @@ filter is released and the explicit filter is used instead.
 
 ### `member_sets`
 
-The `member_sets` parameter defines named lists of view members to use in
-[drill queries][ref-drill-queries]. Other views use them by their qualified
-name, e.g., `customer_details.contact`.
+The `member_sets` parameter defines named lists of members to use in [drill
+queries][ref-drill-queries]. A set lists members and member sets of the view,
+`<view or cube>.<member or member set>`, or alias paths such as
+`orders.customer.city`, as in a view drill query. Other views use the set by its
+qualified name, e.g., `customer_details.contact`.
 
 ```yaml
 views:
