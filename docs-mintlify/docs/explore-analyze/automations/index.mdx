@@ -9,8 +9,7 @@ deployment. Its trigger decides when the work starts, and its instructions or
 template settings decide what the run does.
 
 Open **Automations** in your deployment to find your automations and their run
-history. If you don’t see it, ask your account admin to check availability
-for your deployment and role.
+history.
 
 - [Create an automation](/docs/explore-analyze/automations/create) from a
   template, with the agent, or by writing instructions yourself.
@@ -32,8 +31,9 @@ permissions in [custom roles](/admin/users-and-permissions/custom-roles#deployme
 ## Existing scheduled tasks
 
 Create recurring agent work in [Automations](/docs/explore-analyze/automations/create).
-Cube can move an existing scheduled task when it has no metric condition or
-specific agent, and its notifications are limited to the owner's Inbox.
+Cube moves eligible scheduled tasks as part of the transition to Automations.
+Eligible tasks use the **Deployment default** agent, have no metric condition,
+and either send no notifications or notify only their owner in Inbox.
 Look for the task by name in **Automations** and check its instructions,
 schedule, and recipients. Tasks that Cube leaves in place keep their
 existing settings. You can look up those tasks with the
@@ -41,8 +41,8 @@ existing settings. You can look up those tasks with the
 
 ### Check a task that still runs
 
-Open the task from an existing task link or from a finding in the
-[Content Validator](/docs/data-modeling/content-validator#fixing-broken-references).
+Open the task from the [deployment’s task list](/docs/explore-analyze/dashboard-deliveries#viewing-all-scheduled-refreshes),
+an existing task link, or a [Content Validator finding](/docs/data-modeling/content-validator#fixing-broken-references).
 Its **Settings** show the instructions, agent, schedule, condition, and
 notification recipients. Open an entry under **History** to read the agent's
 response.
@@ -52,9 +52,9 @@ response.
 - For a conditional task, use **Check condition** to evaluate the saved
   measure and rule. See **Last check** for the outcome. The agent runs and
   notifies recipients when the condition starts to hold.
-- If you need to change a task whose settings are read-only, create a
-  replacement in Automations. Pause the original before enabling the
-  replacement so the two jobs don't run together.
+- To change a task, create a replacement in Automations. The original task’s
+  settings are read-only. Pause it before enabling its replacement to avoid
+  duplicate runs.
 
 Tasks run with their creator's data access. A task's creator, administrators,
 and users with **Manage all scheduled tasks** can run, check, pause, or
