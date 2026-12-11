@@ -134,20 +134,30 @@ in place of `:name`, wrapped in parentheses. With the `finished_orders`
 parameter below, `WHERE :finished_orders` runs as
 `WHERE (status IN ('completed', 'shipped'))`.
 
+{/* TODO: video — the function reference in the SQL expression parameter's Default value editor (GTM-371) */}
+
 Write the **Default value** in the SQL editor in the panel. Cube stores the
 expression on one line, without comments, and shows it formatted when you open
 the parameter again.
 
+The editor completes functions as you type. While the cursor is inside a call,
+a hint shows the function's signature. To browse the functions, click **Insert
+function** next to the **Default value** label and pick one to insert its call
+at the cursor. [Function reference][ref-function-reference] describes completion,
+the signature hint and the **Insert function** list.
+Unlike the Semantic SQL editor, this editor doesn't complete semantic views or
+members: a parameter belongs to the workbook, not to one semantic view.
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-sql-expression-parameter-light.png"
-    alt="Create parameter panel with Type set to SQL expression and an IN condition on the order status as the default value in the SQL editor"
+    src="https://lgo0ecceic.ucarecd.net/3b316caa-4c45-4752-803e-b0c7cc82fc4b/-/format/auto/-/quality/smart/create-sql-expression-parameter-light.png"
+    alt="Create parameter panel with Type set to SQL expression, the Insert function button next to the Default value label, and an IN condition on the order status as the default value in the SQL editor"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-sql-expression-parameter-dark.png"
-    alt="Create parameter panel with Type set to SQL expression and an IN condition on the order status as the default value in the SQL editor"
+    src="https://lgo0ecceic.ucarecd.net/1764240a-b9fb-4ea8-9a29-6bb2ce16e7b7/-/format/auto/-/quality/smart/create-sql-expression-parameter-dark.png"
+    alt="Create parameter panel with Type set to SQL expression, the Insert function button next to the Default value label, and an IN condition on the order status as the default value in the SQL editor"
   />
 </Frame>
 
@@ -289,6 +299,7 @@ can't fill a [SQL expression parameter](#sql-expression-parameters).
 
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-edit-sql]: /docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand
+[ref-function-reference]: /docs/explore-analyze/workbooks/querying-data#function-reference
 [ref-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
 [ref-auto-run]: /docs/explore-analyze/workbooks/querying-data#running-queries
 [ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
