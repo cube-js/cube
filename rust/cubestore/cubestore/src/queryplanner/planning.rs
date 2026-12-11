@@ -2101,10 +2101,14 @@ impl ExtensionPlanner for CubeExtensionPlanner {
             self.serialized_plan
                 .logical_plan()
                 .visit(&mut find_cluster_send_cut_point)?;
+            let use_streaming = self
+                .cluster
+                .as_ref()
+                .map_or(false, |c| c.config().cluster_send_streaming_enabled());
             Ok(Some(self.plan_cluster_send(
                 input.clone(),
                 &cs.snapshots,
-                false,
+                use_streaming,
                 usize::MAX,
                 cs.limit_and_reverse.clone(),
                 cs.worker_sort_and_limit.clone(),

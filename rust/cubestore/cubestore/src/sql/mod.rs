@@ -5774,6 +5774,367 @@ LIMIT 10000"#,
         Ok(())
     }
 
+    // `cluster` with both result-transfer flags on: streamed sends, LZ4 results.
+    #[tokio::test]
+    async fn cluster_streaming_compressed_results() -> Result<(), CubeError> {
+        let worker_config = |name: &str, port: u16| {
+            Config::test(name).update_config(move |mut config| {
+                config.worker_bind_address = Some(format!("127.0.0.1:{}", port));
+                config.server_name = format!("127.0.0.1:{}", port);
+                config.metastore_remote_address = Some("127.0.0.1:15316".to_string());
+                config.store_provider = FileStoreProvider::Filesystem {
+                    remote_dir: Some(
+                        env::current_dir()
+                            .unwrap()
+                            .join("cluster_streaming_compressed_router-upstream"),
+                    ),
+                };
+                config.compaction_chunks_count_threshold = 0;
+                // The select runs on a worker, so the worker is the node whose cluster send streams.
+                config.cluster_send_streaming_enabled = true;
+                config.select_result_compression_enabled = true;
+                config
+            })
+        };
+        Config::test("cluster_streaming_compressed_router").update_config(|mut config| {
+            config.select_workers = vec!["127.0.0.1:14316".to_string(), "127.0.0.1:14317".to_string()];
+            config.metastore_bind_address = Some("127.0.0.1:15316".to_string());
+            config.compaction_chunks_count_threshold = 0;
+            config.cluster_send_streaming_enabled = true;
+            config.select_result_compression_enabled = true;
+            config
+        }).start_test(async move |services| {
+            let service = services.sql_service;
+            worker_config("cluster_streaming_compressed_worker_1", 14316).start_test_worker(async move |_| {
+                worker_config("cluster_streaming_compressed_worker_2", 14317).start_test_worker(async move |_| {
+                    service.exec_query("CREATE SCHEMA foo").await?.collect().await?;
+                    service.exec_query("CREATE TABLE foo.orders_1 (orders_customer_id text, orders_product_id int, amount int)").await?.collect().await?;
+                    service.exec_query("CREATE TABLE foo.orders_2 (orders_customer_id text, orders_product_id int, amount int)").await?.collect().await?;
+                    service.exec_query("CREATE TABLE foo.customers (customer_id text, city text, state text)").await?.collect().await?;
+                    service.exec_query(
+                        "INSERT INTO foo.orders_1 (orders_customer_id, orders_product_id, amount) VALUES ('a', 1, 10), ('b', 2, 2), ('b', 2, 3)"
+                    ).await?.collect().await?;
+                    service.exec_query(
+                        "INSERT INTO foo.orders_1 (orders_customer_id, orders_product_id, amount) VALUES ('b', 1, 10), ('c', 2, 2), ('c', 2, 3)"
+                    ).await?.collect().await?;
+                    service.exec_query(
+                        "INSERT INTO foo.orders_2 (orders_customer_id, orders_product_id, amount) VALUES ('c', 1, 10), ('d', 2, 2), ('d', 2, 3)"
+                    ).await?.collect().await?;
+                    service.exec_query(
+                        "INSERT INTO foo.customers (customer_id, city, state) VALUES ('a', 'San Francisco', 'CA'), ('b', 'New York', 'NY'), ('c', 'San Francisco', 'CA'), ('d', 'New York', 'NY')"
+                    ).await?.collect().await?;
+
+                    let result = service.exec_query(
+                        "SELECT city, sum(amount) FROM (SELECT * FROM foo.orders_1 UNION ALL SELECT * FROM foo.orders_2) o \
+                LEFT JOIN foo.customers c ON orders_customer_id = customer_id \
+                GROUP BY 1 ORDER BY 1"
+                    ).await?.collect().await?;
+                    assert_eq!(
+                        result.get_rows(),
+                        &vec![
+                            Row::new(vec![TableValue::String("New York".to_string()), TableValue::Int(20)]),
+                            Row::new(vec![TableValue::String("San Francisco".to_string()), TableValue::Int(25)]),
+                        ]
+                    );
+
+                    let result = service.exec_query(
+                        "SELECT orders_customer_id, orders_product_id, amount FROM foo.orders_1 ORDER BY 1, 2, 3"
+                    ).await?.collect().await?;
+                    assert_eq!(result.get_rows().len(), 6);
+                    Ok::<(), CubeError>(())
+                }).await;
+                Ok::<(), CubeError>(())
+            }).await;
+            Ok::<(), CubeError>(())
+        }).await;
+        Ok(())
+    }
+
+    // Concurrent streamed selects merging two workers that each have a single select process: a
+    // select process that waited for its reader would hold the slot the other query waits for.
+    #[tokio::test]
+    async fn cluster_streaming_pipeline_concurrent_merges() -> Result<(), CubeError> {
+        let worker_config = |name: &str, port: u16| {
+            Config::test(name).update_config(move |mut config| {
+                config.worker_bind_address = Some(format!("127.0.0.1:{}", port));
+                config.server_name = format!("127.0.0.1:{}", port);
+                config.metastore_remote_address = Some("127.0.0.1:15326".to_string());
+                config.store_provider = FileStoreProvider::Filesystem {
+                    remote_dir: Some(
+                        env::current_dir()
+                            .unwrap()
+                            .join("cluster_streaming_concurrent_router-upstream"),
+                    ),
+                };
+                config.compaction_chunks_count_threshold = 0;
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+        };
+        Config::test("cluster_streaming_concurrent_router")
+            .update_config(|mut config| {
+                config.select_workers =
+                    vec!["127.0.0.1:14326".to_string(), "127.0.0.1:14327".to_string()];
+                config.metastore_bind_address = Some("127.0.0.1:15326".to_string());
+                config.compaction_chunks_count_threshold = 0;
+                config.partition_split_threshold = 2000;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                worker_config("cluster_streaming_concurrent_worker_1", 14326)
+                    .start_test_worker(async move |_| {
+                        worker_config("cluster_streaming_concurrent_worker_2", 14327)
+                            .start_test_worker(async move |_| {
+                                service
+                                    .exec_query("CREATE SCHEMA foo")
+                                    .await?
+                                    .collect()
+                                    .await?;
+                                for table in ["a", "b"] {
+                                    service
+                                        .exec_query(&format!(
+                                            "CREATE TABLE foo.{} (id int, name text)",
+                                            table
+                                        ))
+                                        .await?
+                                        .collect()
+                                        .await?;
+                                    for chunk in 0..10 {
+                                        let values = (0..1000)
+                                            .map(|i| {
+                                                format!("({}, 'name {}')", chunk * 1000 + i, i)
+                                            })
+                                            .join(", ");
+                                        service
+                                            .exec_query(&format!(
+                                                "INSERT INTO foo.{} (id, name) VALUES {}",
+                                                table, values
+                                            ))
+                                            .await?
+                                            .collect()
+                                            .await?;
+                                    }
+                                }
+                                let ids = |table: &'static str| {
+                                    let service = service.clone();
+                                    async move {
+                                        let rows = service
+                                            .exec_query(&format!(
+                                                "SELECT id, name FROM foo.{} ORDER BY id",
+                                                table
+                                            ))
+                                            .await?
+                                            .collect()
+                                            .await?;
+                                        Ok::<_, CubeError>(
+                                            rows.get_rows()
+                                                .iter()
+                                                .map(|r| match r.values()[0] {
+                                                    TableValue::Int(i) => i,
+                                                    ref v => panic!("unexpected {:?}", v),
+                                                })
+                                                .collect::<Vec<_>>(),
+                                        )
+                                    }
+                                };
+                                for _ in 0..3 {
+                                    let (a, b) = timeout(
+                                        Duration::from_secs(60),
+                                        futures::future::join(ids("a"), ids("b")),
+                                    )
+                                    .await?;
+                                    assert_eq!(a?, (0..10000).collect::<Vec<_>>());
+                                    assert_eq!(b?, (0..10000).collect::<Vec<_>>());
+                                }
+                                Ok::<(), CubeError>(())
+                            })
+                            .await;
+                        Ok::<(), CubeError>(())
+                    })
+                    .await;
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    // Top-k reads a worker's stream incrementally; with a single subprocess, the next select only
+    // runs if top-k released it.
+    #[tokio::test]
+    async fn streaming_pipeline_topk_frees_select_process() -> Result<(), CubeError> {
+        Config::test("streaming_pipeline_topk_frees_select_process")
+            .update_config(|mut config| {
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA s")
+                    .await?
+                    .collect()
+                    .await?;
+                for table in ["Data1", "Data2"] {
+                    service
+                        .exec_query(&format!("CREATE TABLE s.{}(url text, hits int)", table))
+                        .await?
+                        .collect()
+                        .await?;
+                    for chunk in 0..10 {
+                        let values = (0..2000)
+                            .map(|i| {
+                                let id = chunk * 2000 + i;
+                                format!("('url{}', {})", id, id)
+                            })
+                            .join(", ");
+                        service
+                            .exec_query(&format!(
+                                "INSERT INTO s.{}(url, hits) VALUES {}",
+                                table, values
+                            ))
+                            .await?
+                            .collect()
+                            .await?;
+                    }
+                }
+
+                let rows = timeout(
+                    Duration::from_secs(30),
+                    service.exec_query(
+                        "SELECT `url` `url`, SUM(`hits`) `hits` \
+                     FROM (SELECT * FROM s.Data1 UNION ALL SELECT * FROM s.Data2) AS `Data` \
+                     GROUP BY 1 ORDER BY 2 DESC LIMIT 3",
+                    ),
+                )
+                .await??
+                .collect()
+                .await?;
+                assert_eq!(
+                    rows.get_rows(),
+                    &vec![
+                        Row::new(vec![
+                            TableValue::String("url19999".to_string()),
+                            TableValue::Int(39998)
+                        ]),
+                        Row::new(vec![
+                            TableValue::String("url19998".to_string()),
+                            TableValue::Int(39996)
+                        ]),
+                        Row::new(vec![
+                            TableValue::String("url19997".to_string()),
+                            TableValue::Int(39994)
+                        ]),
+                    ]
+                );
+
+                let rows = timeout(
+                    Duration::from_secs(30),
+                    service.exec_query("SELECT count(*) FROM s.Data1"),
+                )
+                .await??
+                .collect()
+                .await?;
+                assert_eq!(
+                    rows.get_rows(),
+                    &vec![Row::new(vec![TableValue::Int(20000)])]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    // A select subprocess streams its result; with a single subprocess, each select only runs if
+    // the previous one released it.
+    #[tokio::test]
+    async fn streaming_pipeline_through_select_process() -> Result<(), CubeError> {
+        Config::test("streaming_pipeline_through_select_process")
+            .update_config(|mut config| {
+                config.select_worker_pool_size = 1;
+                config.cluster_send_streaming_enabled = true;
+                config.select_streaming_pipeline_enabled = true;
+                config
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA foo")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query("CREATE TABLE foo.t (id int, name text)")
+                    .await?
+                    .collect()
+                    .await?;
+                for chunk in 0..10 {
+                    let values = (0..1000)
+                        .map(|i| {
+                            let id = chunk * 1000 + i;
+                            format!("({}, 'name {}')", id, id % 7)
+                        })
+                        .join(", ");
+                    service
+                        .exec_query(&format!("INSERT INTO foo.t (id, name) VALUES {}", values))
+                        .await?
+                        .collect()
+                        .await?;
+                }
+
+                let rows = service
+                    .exec_query("SELECT id FROM foo.t ORDER BY id")
+                    .await?
+                    .collect()
+                    .await?;
+                let ids = rows
+                    .get_rows()
+                    .iter()
+                    .map(|r| match r.values()[0] {
+                        TableValue::Int(i) => i,
+                        ref v => panic!("unexpected {:?}", v),
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(ids, (0..10000).collect::<Vec<_>>());
+
+                for _ in 0..3 {
+                    let rows = timeout(
+                        Duration::from_secs(30),
+                        service.exec_query(
+                            "SELECT id, count(*) FROM foo.t GROUP BY 1 HAVING count(*) > 0 LIMIT 5",
+                        ),
+                    )
+                    .await??
+                    .collect()
+                    .await?;
+                    assert_eq!(rows.get_rows().len(), 5);
+                }
+
+                let rows = service
+                    .exec_query("SELECT name, count(*) FROM foo.t GROUP BY 1 ORDER BY 1")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(rows.get_rows().len(), 7);
+                assert_eq!(
+                    rows.get_rows()[0],
+                    Row::new(vec![
+                        TableValue::String("name 0".to_string()),
+                        TableValue::Int(1429)
+                    ])
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn table_partition_split_threshold() -> Result<(), CubeError> {
         let test_name = "table_partition_split_threshold";
