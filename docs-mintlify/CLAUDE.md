@@ -48,8 +48,8 @@ When describing plan availability:
 
 #### Plan availability callouts
 
-Use Mintlify's `<Note>` (gray) component — **not** `<Info>` (blue) — for
-plan-availability messages. `<Info>` is the catch-all blue callout used
+Use Mintlify's `<Note>` (blue) component — **not** `<Info>` (gray) — for
+plan-availability messages. `<Info>` is the catch-all gray callout used
 heavily throughout the docs for general "by the way" notes; using a different
 color for plan gating makes it visually distinct and scannable.
 
