@@ -665,6 +665,10 @@ pub trait ConfigObj: DIService {
     /// merges them at execution, instead of one merge input per chunk. Off by default.
     fn merge_in_memory_chunks_enabled(&self) -> bool;
 
+    /// When enabled, an aggregate over an aggregate whose group keys cover a prefix of the index
+    /// sort key is computed on the workers, except for groups at partition bounds. Off by default.
+    fn nested_aggregate_pushdown_enabled(&self) -> bool;
+
     /// When enabled (default), a merge group's chunk parquets (PerPartition / Range strategies)
     /// are downloaded concurrently before building the merge inputs, instead of one at a time.
     /// The group is already bounded by repartition_merge_max_input_files and the download
@@ -895,6 +899,7 @@ pub struct ConfigObjImpl {
     pub compaction_split_by_total_file_size_enabled: bool,
     pub prefilter_in_memory_chunks_enabled: bool,
     pub merge_in_memory_chunks_enabled: bool,
+    pub nested_aggregate_pushdown_enabled: bool,
     pub repartition_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
@@ -1269,6 +1274,9 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn merge_in_memory_chunks_enabled(&self) -> bool {
         self.merge_in_memory_chunks_enabled
+    }
+    fn nested_aggregate_pushdown_enabled(&self) -> bool {
+        self.nested_aggregate_pushdown_enabled
     }
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
@@ -2250,6 +2258,10 @@ impl Config {
                     false,
                 ),
                 merge_in_memory_chunks_enabled: env_flag("CUBESTORE_MERGE_IN_MEMORY_CHUNKS", false),
+                nested_aggregate_pushdown_enabled: env_flag(
+                    "CUBESTORE_NESTED_AGGREGATE_PUSHDOWN",
+                    false,
+                ),
                 repartition_concurrent_download: env_flag(
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
@@ -2551,6 +2563,7 @@ impl Config {
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,
                 merge_in_memory_chunks_enabled: false,
+                nested_aggregate_pushdown_enabled: false,
                 repartition_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,

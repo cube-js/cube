@@ -12,7 +12,7 @@ use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
 use crate::queryplanner::metadata_cache::{MetadataCacheFactory, NoopParquetMetadataCache};
 use crate::queryplanner::optimizations::{CubeQueryPlanner, PreOptimizeRule};
 use crate::queryplanner::physical_plan_flags::PhysicalPlanFlags;
-use crate::queryplanner::planning::{get_worker_plan, Snapshot, Snapshots};
+use crate::queryplanner::planning::{get_worker_plan, is_single_index_scan, Snapshot, Snapshots};
 use crate::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, pp_plan, PPOptions};
 use crate::queryplanner::serialized_plan::{IndexSnapshot, RowFilter, RowRange, SerializedPlan};
 use crate::queryplanner::trace_data_loaded::DataLoadedSize;
@@ -621,20 +621,25 @@ impl QueryExecutorImpl {
         query_planner: CubeQueryPlanner,
     ) -> Result<Arc<SessionContext>, CubeError> {
         let config = self.session_config();
+        let planning_flags = query_planner.planning_flags();
         let session_state = QueryPlannerImpl::minimal_session_state_from_final_config(config)
             .with_query_planner(Arc::new(query_planner))
-            .with_physical_optimizer_rules(self.physical_optimizer_rules())
+            .with_physical_optimizer_rules(self.physical_optimizer_rules(planning_flags))
             .build();
         let ctx = SessionContext::new_with_state(session_state);
         Ok(Arc::new(ctx))
     }
 
-    fn physical_optimizer_rules(&self) -> Vec<Arc<dyn PhysicalOptimizerRule + Send + Sync>> {
+    fn physical_optimizer_rules(
+        &self,
+        planning_flags: PlanningFlags,
+    ) -> Vec<Arc<dyn PhysicalOptimizerRule + Send + Sync>> {
         vec![
             // Cube rules
             Arc::new(PreOptimizeRule::new(
                 self.config.push_partial_aggregate_below_merge_enabled(),
                 self.config.coalesce_under_hash_aggregate(),
+                planning_flags.nested_aggregate_pushdown,
             )),
             // DF rules without EnforceDistribution.  We do need to keep EnforceSorting.
             Arc::new(OutputRequirements::new_add_mode()),
@@ -1551,6 +1556,9 @@ pub struct ClusterSendExec {
     pub worker_sort_and_limit: Option<(Vec<(usize, bool, bool)>, usize)>,
     /// The flags this node planned with, sent to the worker so it plans its half the same way.
     pub planning_flags: PlanningFlags,
+    /// Reads exactly one index. Unlike the plan below, this doesn't depend on which partitions a
+    /// worker gets.
+    pub single_index_scan: bool,
 }
 
 pub type PartitionWithFilters = (u64, RowRange);
@@ -1596,6 +1604,7 @@ impl ClusterSendExec {
             required_input_ordering,
             worker_sort_and_limit,
             planning_flags,
+            single_index_scan: is_single_index_scan(union_snapshots),
         })
     }
 
@@ -1920,6 +1929,7 @@ impl ClusterSendExec {
             worker_sort_and_limit: self.worker_sort_and_limit.clone(),
             required_input_ordering: new_required_input_ordering,
             planning_flags: self.planning_flags,
+            single_index_scan: self.single_index_scan,
         }
     }
 
@@ -1989,6 +1999,7 @@ impl ExecutionPlan for ClusterSendExec {
             worker_sort_and_limit: self.worker_sort_and_limit.clone(),
             required_input_ordering: self.required_input_ordering.clone(),
             planning_flags: self.planning_flags,
+            single_index_scan: self.single_index_scan,
         }))
     }
 
@@ -2619,6 +2630,7 @@ mod tests {
         let flags = PlanningFlags {
             group_by_limit_factor: 3,
             topk_strategy: TopKAggregateStrategy::FullMerge,
+            nested_aggregate_pushdown: true,
         };
         let input: Arc<dyn ExecutionPlan> = Arc::new(EmptyExec::new(Arc::new(Schema::empty())));
         let plan = PreSerializedPlan::try_new(
@@ -2645,6 +2657,7 @@ mod tests {
             required_input_ordering: None,
             worker_sort_and_limit: None,
             planning_flags: flags,
+            single_index_scan: false,
         };
 
         let params = exec.worker_planning_params();
