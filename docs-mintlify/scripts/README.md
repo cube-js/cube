@@ -26,7 +26,9 @@ Run from the `docs-mintlify/` directory:
 ```
 
 `<name>` is the kebab-case filename at the end of the URL. It defaults to the
-local file's name. The CDN ignores it: it is there for people reading the page.
+local file's name and keeps the file's extension, which is added when `<name>`
+has none. The CDN serves the file by its UUID, so the name is there for people
+reading the page.
 
 ```bash
 ./scripts/upload-asset.sh ./snowflake.svg
@@ -46,8 +48,9 @@ WebP, SVG) carry `-/format/auto/-/quality/smart/`, so the CDN serves each browse
 AVIF or WebP at a compressed quality. Video and GIF URLs are plain. The script
 checks that the URL serves before printing it.
 
-Name UI screenshot pairs `<name>-light.png` and `<name>-dark.png`, and logo
-variants `<slug>-light.svg` and `<slug>-dark.svg`.
+Name UI screenshot pairs `<slug>-light.png` and `<slug>-dark.png` (e.g.
+`query-history-light.png`), and logo variants `<slug>-light.svg` and
+`<slug>-dark.svg`.
 
 ### Changing a file
 

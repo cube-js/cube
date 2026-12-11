@@ -49,6 +49,17 @@ if [[ ! "$NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
   exit 1
 fi
 
+# The uploaded file's extension decides the URL's image operations, so the name keeps it.
+EXT="$(basename "$SRC" | sed -n 's/.*\.\([A-Za-z0-9]\{1,\}\)$/\1/p' | tr '[:upper:]' '[:lower:]')"
+if [[ -n "$EXT" && "$NAME" != *.* ]]; then
+  NAME="${NAME}.${EXT}"
+fi
+NAME_EXT="$(printf '%s' "${NAME##*.}" | tr '[:upper:]' '[:lower:]')"
+if [[ -n "$EXT" && "$NAME_EXT" != "$EXT" ]]; then
+  echo "error: name must keep the file's extension (.${EXT}): $NAME" >&2
+  exit 1
+fi
+
 if [[ -z "${UPLOADCARE_SECRET_KEY:-}" ]]; then
   echo "error: UPLOADCARE_SECRET_KEY is not set. Uploads are signed with the" >&2
   echo "  Uploadcare project's secret key: ask the docs team for it." >&2
@@ -59,12 +70,16 @@ fi
 EXPIRE="$(( $(date +%s) + 600 ))"
 SIGNATURE="$(printf '%s' "$EXPIRE" | openssl dgst -sha256 -hmac "$UPLOADCARE_SECRET_KEY" | sed 's/^.*= //')"
 
+# Quote the path for curl's -F syntax, where ';' and ',' would otherwise split it.
+SRC_QUOTED="${SRC//\\/\\\\}"
+SRC_QUOTED="${SRC_QUOTED//\"/\\\"}"
+
 RESPONSE="$(curl -sS https://upload.uploadcare.com/base/ \
   --form-string "UPLOADCARE_PUB_KEY=${PUBLIC_KEY}" \
   --form-string "UPLOADCARE_STORE=1" \
   --form-string "signature=${SIGNATURE}" \
   --form-string "expire=${EXPIRE}" \
-  -F "file=@${SRC};filename=${NAME}")"
+  -F "file=@\"${SRC_QUOTED}\";filename=${NAME}")"
 
 UUID="$(printf '%s' "$RESPONSE" | sed -n 's/.*"file": *"\([0-9a-f-]\{36\}\)".*/\1/p')"
 if [[ -z "$UUID" ]]; then
@@ -72,14 +87,14 @@ if [[ -z "$UUID" ]]; then
   exit 1
 fi
 
-case "$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')" in
-  *.png|*.jpg|*.jpeg|*.webp|*.svg) OPERATIONS="-/format/auto/-/quality/smart/" ;;
-  *)                               OPERATIONS="" ;;
+case "$EXT" in
+  png|jpg|jpeg|webp|svg) OPERATIONS="-/format/auto/-/quality/smart/" ;;
+  *)                     OPERATIONS="" ;;
 esac
 
 URL="${CDN_BASE}/${UUID}/${OPERATIONS}${NAME}"
 
-STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$URL")"
+STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$URL" || true)"
 if [[ "$STATUS" != "200" ]]; then
   echo "error: uploaded, but the CDN answered ${STATUS} for ${URL}" >&2
   exit 1

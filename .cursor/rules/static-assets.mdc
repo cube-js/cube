@@ -38,8 +38,9 @@ The script prints (and copies to clipboard) the URL. Paste it into the
 relevant `.mdx` file. Full docs: `docs-mintlify/scripts/README.md`.
 
 `<name>` is the kebab-case filename at the end of the URL; it defaults to the
-local file's name. Name logo variants `<slug>-light.svg` / `<slug>-dark.svg`
-and UI screenshot pairs `<name>-light.png` / `<name>-dark.png`.
+local file's name and keeps the file's extension. Name logo variants
+`<slug>-light.svg` / `<slug>-dark.svg` and UI screenshot pairs
+`<slug>-light.png` / `<slug>-dark.png`.
 
 Image URLs carry `-/format/auto/-/quality/smart/`, so the CDN serves each
 browser AVIF or WebP at a compressed quality. Prefer SVG for logos and PNG for
