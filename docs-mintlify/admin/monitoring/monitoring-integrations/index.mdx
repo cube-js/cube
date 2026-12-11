@@ -654,9 +654,9 @@ Exported data includes the following fields:
 | Field | Description |
 | --- | --- |
 | `name` | Always `pre-aggregation-build`. |
-| `account_name` | Name of the Cube Cloud account. |
+| `account_name` | Name of the Cube account. |
 | `deployment_id` | Identifier of the [deployment][ref-deployments]. |
-| `environment_name` | Name of the [environment][ref-environments]. |
+| `environment_name` | Name of the [environment][ref-environments], `null` for production. |
 | `pre_aggregation_id` | Identifier of the pre-aggregation, e.g., `orders.main`. |
 | `pre_aggregation_name` | Name of the pre-aggregation, e.g., `main`. |
 | `partition_id` | Name of the table of the built partition. |
