@@ -55,9 +55,14 @@ const DATE_RANGE: &str = indoc! {"
 "};
 
 fn build(query: &str) -> String {
+    build_with_time_dimensions(query, "")
+}
+
+// `extra_time_dimensions` continues the list `DATE_RANGE` ends in.
+fn build_with_time_dimensions(query: &str, extra_time_dimensions: &str) -> String {
     let ctx = TestContext::new(schema()).unwrap();
     let (sql, _) = ctx
-        .build_sql_and_params(&format!("{}{}", query, DATE_RANGE))
+        .build_sql_and_params(&format!("{}{}{}", query, DATE_RANGE, extra_time_dimensions))
         .unwrap();
     sql
 }
@@ -128,20 +133,13 @@ fn reference_to_compound_member_starting_with_marker() {
 // The time zone conversion appends a cast, which binds tighter than `+`.
 #[test]
 fn time_zone_conversion_of_compound_member_starting_with_marker() {
-    let ctx = TestContext::new(schema()).unwrap();
-    let (sql, _) = ctx
-        .build_sql_and_params(indoc! {"
+    let sql = build_with_time_dimensions(
+        indoc! {"
             measures:
               - orders.count
-            time_dimensions:
-              - dimension: orders.event_date
-                dateRange:
-                  - \"2026-12-01\"
-                  - \"2026-12-09\"
-              - dimension: orders.range_start_next_day
-                granularity: day
-        "})
-        .unwrap();
+        "},
+        "  - dimension: orders.range_start_next_day\n    granularity: day\n",
+    );
 
     assert_contains(
         &sql,
