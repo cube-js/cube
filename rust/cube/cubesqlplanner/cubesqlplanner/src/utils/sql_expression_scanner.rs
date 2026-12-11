@@ -388,16 +388,11 @@ impl<'a> Tokenizer<'a> {
         if tag_end >= self.bytes.len() || self.bytes[tag_end] != b'$' {
             return None;
         }
-        // Matched on bytes: the body is arbitrary text, and a `str` slice of the
-        // delimiter's length taken at every byte offset would split its
-        // multi-byte characters. The delimiter is ASCII, so a match never starts
-        // or ends inside one.
-        let delim = &self.bytes[self.pos..=tag_end];
+        let delim = &self.src[self.pos..=tag_end];
         let body_start = tag_end + 1;
-        self.pos = self.bytes[body_start..]
-            .windows(delim.len())
-            .position(|window| window == delim)
-            .map_or(self.bytes.len(), |found| body_start + found + delim.len());
+        self.pos = self.src[body_start..]
+            .find(delim)
+            .map_or(self.src.len(), |found| body_start + found + delim.len());
         Some(Token {
             kind: TokenKind::StringLit,
             text: &self.src[offset..self.pos],
