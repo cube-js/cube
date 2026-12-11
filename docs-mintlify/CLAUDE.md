@@ -305,6 +305,23 @@ table on a roles page). Those tables don't count toward the guide's budget.
 | Reference | What are all the options, values and defaults? | None. One short entry per item, such as an error code: what it means and what to do. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
 
+### Show what the reader works with
+
+Everything customers can use is in the docs: every screen and control, every
+CLI command and every API endpoint. Show each one the way the reader meets it:
+
+- **A screen or control:** a screenshot under the text about it (see
+  [Images and screenshots](#images-and-screenshots)). The text says what you
+  can do there, and the screenshot shows where.
+- **A CLI command:** an invocation the reader can copy, in a `bash` code block,
+  with its output when the reader has to read it.
+- **An API endpoint:** its entry in the API reference, with parameters, a
+  request example and a response example. A guide links to the entry and
+  shows a payload only when the task needs one.
+
+Cutting text never removes a surface. When you drop narration of a screen,
+keep its screenshot and one sentence on what the reader does there.
+
 ### Rules
 
 1. **Open with the job.** In the first two sentences, say what the feature is
@@ -320,12 +337,13 @@ table on a roles page). Those tables don't count toward the guide's budget.
    run yet*." ✅ "You can see when the alert last ran on its card."
 3. **Head guide sections with tasks**, in the reader's words: "Open a filter
    on the latest value", not "Defaults resolved from the data".
-4. **Mention a UI element only with its outcome.** If you describe a chart,
-   panel or option, say what the reader can decide or do with it: "You can use
-   this chart to fine-tune auto-scaling." Otherwise leave it out.
+4. **Tie every UI element to its outcome.** When you describe a chart, panel
+   or option, say what the reader can decide or do with it: "You can use this
+   chart to fine-tune auto-scaling." If there's no outcome to name, drop the
+   description, not the element: the screenshot still shows it.
 5. **Stop a procedure at the result.** Don't narrate dialog titles, toasts,
-   tooltips, counters or disabled states. Quote UI text only when the reader
-   must find that exact text.
+   tooltips, counters or disabled states: the screenshot shows them. Quote UI
+   text only when the reader must find that exact text.
 6. **Give the main path and the best way.** When there's more than one way,
    document the best one. An edge case is behavior a reader meets only in an
    unusual combination of settings. What an option or permission covers is
@@ -425,6 +443,13 @@ changed lines. The section is what the reader sees.
    longer matches.
 4. **Check the length.** A guide or concept page over its budget should be
    split. Appending to a page that is already over budget is a finding.
+5. **Check that every surface is shown** (see
+   [Show what the reader works with](#show-what-the-reader-works-with)): each
+   screen and control the page's tasks use has a screenshot, each CLI command
+   an invocation, each endpoint a link to its API reference entry. On a change
+   that removes text, compare with the page before it. A screenshot, CLI
+   example or API link that went away while its surface still exists is a
+   finding.
 
 Report each finding with its `path:line`, a short quote, the rule it breaks,
 and a rewrite of one or two sentences when the fix isn't obvious. Severity:
@@ -432,7 +457,7 @@ and a rewrite of one or two sentences when the fix isn't obvious. Severity:
 - **high:** a factual error, a contradiction, a bug written as a rule, or an
   internal name;
 - **medium:** a section a reader can't use (no purpose, UI narration, stacked
-  conditions);
+  conditions), or a surface that isn't shown;
 - **low:** wording and formatting.
 
 Don't raise anything that only restates a rule without pointing at text.
@@ -499,8 +524,19 @@ the URL the upload prints. For PNG, JPEG and WebP, the CDN serves each browser t
 lightest format it accepts (AVIF, WebP). Media uploaded before Uploadcare stays on
 `https://static.cube.dev/`.
 
-Wrap screenshots in `<Frame>`. When a screenshot is needed but not yet available, leave
-an MDX comment placeholder: `{/* TODO: screenshot — ... */}`.
+Take each screenshot of the Cube UI twice, in the light and dark themes, and put the pair
+in one `<Frame>`, light first, with the same alt text on both. The alt text names the
+screen and its main controls:
+
+```mdx
+<Frame>
+  <img className="block dark:hidden" src="<url>-light.png" alt="Share dialog with the Copy link button" />
+  <img className="hidden dark:block" src="<url>-dark.png" alt="Share dialog with the Copy link button" />
+</Frame>
+```
+
+When a screenshot is needed but not yet available, leave an MDX comment placeholder:
+`{/* TODO: screenshot — ... */}`.
 
 The `Docs` workflow runs `scripts/check_media_hosts.py`, which fails the PR when an
 `<img>`, `<video>`, `<source>`, `poster`, `<Card img>` or Markdown image points anywhere other than
