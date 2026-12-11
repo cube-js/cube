@@ -52,6 +52,28 @@ cubes:
       - name: count
         type: count
 
+  - name: refunds
+    sql: >
+      SELECT * FROM (
+        SELECT 1 AS id, TIMESTAMP '2025-11-03' AS refunded_at UNION ALL
+        SELECT 2, TIMESTAMP '2026-04-12'
+      ) AS r
+      WHERE {FILTER_PARAMS.refund_calendar.dt_year.filter("to_char(refunded_at, 'YYYY')")}
+        AND {FILTER_PARAMS.calendar.dt_year.filter("to_char(refunded_at, 'MM')")}
+    joins:
+      - name: calendar
+        alias: refund_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.refunded_at = {refund_calendar.dt_ts}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
 views:
   - name: biz
     dimensions:
@@ -72,6 +94,16 @@ views:
         includes:
           - count
       - join_path: subscriptions.cancel_calendar
+        prefix: true
+        includes:
+          - dt_year
+
+  - name: refund_ledger
+    cubes:
+      - join_path: refunds
+        includes:
+          - count
+      - join_path: refunds.refund_calendar
         prefix: true
         includes:
           - dt_year
@@ -144,6 +176,36 @@ views:
 
       expect(sql).toMatch(/\(to_char\(cancel_date, 'YYYY'\) = \$\d\)/);
     });
+
+    // Inside a cube's `sql` a path may start at the cube's own join alias. The
+    // calendar cube itself is not that role, so its binding stays open.
+    it('pushes a filter into a binding named from the cube\'s own join alias', async () => {
+      const sql = await buildSql({
+        measures: ['refunds.count'],
+        ...yearFilter('refunds.refund_calendar.dt_year'),
+      });
+      const scan = sql.slice(0, sql.indexOf('AS "refunds"'));
+
+      expect(scan).toMatch(/\(to_char\(refunded_at, 'YYYY'\) = \$\d\)/);
+      expect(scan).not.toMatch(/to_char\(refunded_at, 'MM'\)/);
+    });
+
+    it('pushes a filter on a view member into a binding named from the alias', async () => {
+      const sql = await buildSql({
+        measures: ['refund_ledger.count'],
+        ...yearFilter('refund_ledger.refund_calendar_dt_year'),
+      });
+
+      expect(sql.slice(0, sql.indexOf('AS "refunds"'))).toMatch(/\(to_char\(refunded_at, 'YYYY'\) = \$\d\)/);
+    });
+
+    it('counts refunds in 2026 through the cube\'s own join alias', async () => dbRunner.runQueryTest({
+      measures: ['refund_ledger.count'],
+      ...yearFilter('refund_ledger.refund_calendar_dt_year'),
+      timezone: 'UTC',
+    }, [
+      { refund_ledger__count: '1' },
+    ], compilers));
 
     it('counts subscriptions cancelled in 2026', async () => dbRunner.runQueryTest({
       measures: ['subscriptions.count'],

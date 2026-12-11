@@ -37,6 +37,21 @@ fn schema() -> MockSchema {
               measures:
                   - name: count
                     type: count
+            - name: refunds
+              sql: \"SELECT * FROM refunds WHERE {FILTER_PARAMS_COLUMN:refund_calendar.dt_year:refund_year} AND {FILTER_PARAMS_COLUMN:calendar.dt_year:any_year}\"
+              joins:
+                  - name: calendar
+                    alias: refund_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.refunded_at = {refund_calendar.dt_ts}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
         views:
             - name: biz
               dimensions:
@@ -64,10 +79,14 @@ fn schema() -> MockSchema {
 }
 
 fn fact_scan(query: &str) -> String {
+    scan_of(query, "subscriptions")
+}
+
+fn scan_of(query: &str, table: &str) -> String {
     let ctx = TestContext::new(schema()).unwrap();
     let (sql, _) = ctx.build_sql_and_params(query).unwrap();
     let start = sql
-        .find("SELECT * FROM subscriptions WHERE ")
+        .find(&format!("SELECT * FROM {table} WHERE "))
         .unwrap_or_else(|| panic!("no fact scan\nsql: {sql}"));
     let scan = &sql[start..];
     scan[..scan.find(")  AS").unwrap_or(scan.len())].to_string()
@@ -130,4 +149,18 @@ fn filter_on_a_view_member_of_a_role_pushes_into_its_binding() {
 fn filter_on_a_shared_dimension_remapped_to_a_role_pushes_into_its_binding() {
     let scan = fact_scan(&year_filter("biz.cancels_count", "biz.year"));
     assert!(scan.contains("AND (cancel_year = $1) AND"), "scan: {scan}");
+}
+
+// Inside a cube's `sql` a path may start at the cube's own join alias. The
+// calendar cube itself is not that role, so its binding stays open.
+#[test]
+fn path_from_the_cubes_own_join_alias_pushes_into_its_binding() {
+    let scan = scan_of(
+        &year_filter("refunds.count", "refunds.refund_calendar.dt_year"),
+        "refunds",
+    );
+    assert_eq!(
+        scan,
+        "SELECT * FROM refunds WHERE (refund_year = $1) AND 1 = 1"
+    );
 }
