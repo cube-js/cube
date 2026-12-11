@@ -120,7 +120,7 @@ impl<'a> SqlCallBuilder<'a> {
         };
 
         Ok(SqlCallFilterParamsItem {
-            filter_symbol_name: Self::filter_symbol_name(cube_id, item),
+            filter_symbol_name: self.filter_symbol_name(cube_id, item)?,
             time_shift_name: item.time_shift_name.clone(),
             column: item.column.clone(),
             compiled_call,
@@ -132,13 +132,25 @@ impl<'a> SqlCallBuilder<'a> {
     }
 
     // The filter a `FILTER_PARAMS` binding reads names the data-model cube.
-    // Inside a cube instance the query filters that instance's members.
-    fn filter_symbol_name(cube_id: &CubeId, item: &FilterParamsItem) -> String {
+    // Inside a cube instance the query filters that instance's members, and a
+    // path starting at a join alias of the cube continues from that cube.
+    fn filter_symbol_name(
+        &self,
+        cube_id: &CubeId,
+        item: &FilterParamsItem,
+    ) -> Result<String, CubeError> {
         if cube_id.is_joined() && item.cube_name == cube_id.target() {
-            format!("{}.{}", cube_id, item.name)
-        } else {
-            format!("{}.{}", item.cube_name, item.name)
+            return Ok(format!("{}.{}", cube_id, item.name));
         }
+        let first = item.cube_name.split('.').next().unwrap_or_default();
+        if first != cube_id.target() {
+            if let Some(join) = self.model_cubes.find_join(cube_id.target(), first)? {
+                if join.alias().is_some() {
+                    return Ok(format!("{}.{}.{}", cube_id, item.cube_name, item.name));
+                }
+            }
+        }
+        Ok(format!("{}.{}", item.cube_name, item.name))
     }
 
     fn build_filter_group_item(
