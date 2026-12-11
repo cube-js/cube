@@ -345,63 +345,37 @@ expose internal feature-flag names in public docs.
 ## Images and screenshots
 
 **Do not commit images or other binaries to the repo.** Editorial media — screenshots,
-diagrams, logos, video — is uploaded to the `cube-dev-websites-shared` S3 bucket and
-served from `https://static.cube.dev/<key>`. Reference that URL from the `.mdx`.
+diagrams, logos, video — is uploaded to Uploadcare, Cube's media CDN, and referenced by
+the URL the upload prints. The CDN serves each browser the lightest image format it
+accepts (AVIF, WebP). Media uploaded before Uploadcare stays on `https://static.cube.dev/`.
 
 Wrap screenshots in `<Frame>`. When a screenshot is needed but not yet available, leave
 an MDX comment placeholder: `{/* TODO: screenshot — ... */}`.
 
 The `Docs` workflow runs `scripts/check_media_hosts.py`, which fails the PR when an
 `<img>`, `<video>`, `<source>`, `poster`, `<Card img>` or Markdown image points anywhere other than
-`https://static.cube.dev/`, including files committed under `/images/`. Embeds in an
+`https://lgo0ecceic.ucarecd.net/` or `https://static.cube.dev/`, including files committed under `/images/`. Embeds in an
 `<iframe>` are allowed only from YouTube (on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as
 string literals: `src={url}` can't be checked, so the workflow fails it too.
 
 ### Uploading
 
-Run from `docs-mintlify/` (**not** `pnpm upload-asset` — that's the landing repo's
-wrapper; this repo uses the script directly):
+Run from `docs-mintlify/`:
 
 ```bash
-./scripts/upload-asset.sh <local-file> <dest-key>
+./scripts/upload-asset.sh <local-file> [<name>]
 ```
 
-It prints the `https://static.cube.dev/<key>` URL and copies it to the clipboard on
-macOS. Full setup and the complete path table are in `scripts/README.md`.
+`<name>` is the kebab-case filename at the end of the URL (`query-history-dark.png`); it
+defaults to the local file's name. The script prints the URL, checks that it serves, and
+copies it to the clipboard on macOS. It needs only `curl`: no credentials.
 
-Key prefixes — use kebab-case filenames:
+Image URLs carry `-/format/auto/-/quality/smart/`, which converts and compresses them, so
+don't compress by hand. Retina screenshots of 3000px+ are still worth scaling down first.
+Prefer PNG for UI screenshots and SVG for logos.
 
-| Prefix | Purpose |
-| --- | --- |
-| `docs/<section>/<slug>/<file>` | Screenshots for a specific docs page |
-| `icons/<slug>.svg` | Provider / integration logos for `<Card>` |
-| `diagrams/<slug>.svg` | Architecture / flow diagrams |
-| `recipes/<slug>/<file>` | Recipe-specific screenshots |
-
-**Verify every upload before editing any `.mdx`:**
-
-```bash
-curl -sI https://static.cube.dev/<key>
-```
-
-Expect `200`, the right `content-type`, and a `content-length` matching the local file.
-Cheaper than finding a bad upload after rewriting ten pages.
-
-**Compress before uploading.** Nothing resizes these — the blog's image optimizer only
-rewrites Uploadcare (`ucarecdn.com`) URLs, and `static.cube.dev` passes through
-untouched. Retina screenshots straight from CleanShot are often 3000px+ and multiple
-megabytes; scale them down first. Prefer PNG for UI screenshots, WebP for large ones,
-SVG for logos.
-
-**Paths are immutable.** The script refuses to overwrite an existing key; upload a new
-one with a version suffix (`foo-v2.png`) and update the reference in the same PR.
-`--force` exists but objects carry `Cache-Control: max-age=31536000, immutable`, so an
-overwrite can sit stale in caches for a year — avoid it for anything already live.
-
-Credentials: AWS CLI plus a `cube-static` profile (region `us-west-2`) with
-`s3:PutObject` and `s3:HeadObject`. Check with
-`aws sts get-caller-identity --profile cube-static`. If it isn't configured, ask —
-don't guess credentials.
+**Every upload gets a new URL.** To change an image, upload the new file and update the
+reference in the same PR.
 
 ## AI / agent docs structure
 

@@ -1,111 +1,75 @@
 #!/usr/bin/env bash
-# Upload a static asset to the cube-dev-websites-shared S3 bucket and print
-# the resulting https://static.cube.dev/<key> URL.
+# Upload a media file to Uploadcare, Cube's media CDN, and print its URL.
 #
 # Usage:
-#   ./scripts/upload-asset.sh <local-file> <dest-key> [--force]
+#   ./scripts/upload-asset.sh <local-file> [<name>]
 #
 # Examples:
-#   ./scripts/upload-asset.sh ./snowflake.svg icons/snowflake.svg
-#   ./scripts/upload-asset.sh ./architecture.png docs/getting-started/architecture.png
-#   ./scripts/upload-asset.sh ./diagram.svg     diagrams/pre-aggregations-flow.svg
+#   ./scripts/upload-asset.sh ./snowflake.svg
+#   ./scripts/upload-asset.sh ~/Desktop/Screenshot.png query-history-dark.png
 #
-# Conventions (see scripts/README.md):
-#   icons/<slug>.{svg,png}                          — provider / integration logos
-#   docs/<section>/<slug>/<filename>                — screenshots & images per page
-#   diagrams/<slug>.{svg,png}                       — architecture / flow diagrams
-#   recipes/<slug>/<filename>                       — recipe-specific assets
+# <name> is the filename at the end of the URL, in kebab-case. It defaults to the
+# local file's name. The CDN ignores it: it is there for people reading the page.
 #
-# Paths are meant to be IMMUTABLE. If you need to change an image, upload a
-# new key (e.g. logo-v2.svg) and update the Markdown reference.
+# Images get a URL that serves each browser the lightest format it accepts
+# (AVIF, WebP) at a compressed quality. Video and GIFs get a plain URL.
+#
+# Every upload gets a new URL. To change an image, upload the new file and
+# update the reference in the same PR.
 
 set -euo pipefail
 
-BUCKET="cube-dev-websites-shared"
-REGION="us-west-2"
-PUBLIC_BASE="https://static.cube.dev"
-PROFILE="${AWS_PROFILE:-cube-static}"
+# The Cube project's public key. It is public by design: it can upload, not read or delete.
+PUBLIC_KEY="bcd49eb0fe57ebd8785e"
+CDN_BASE="https://lgo0ecceic.ucarecd.net"
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
-if [[ $# -lt 2 ]]; then
+if [[ $# -lt 1 || $# -gt 2 ]]; then
   usage
 fi
 
 SRC="$1"
-KEY="$2"
-FORCE="${3:-}"
+NAME="$(basename "${2:-$1}")"
 
 if [[ ! -f "$SRC" ]]; then
   echo "error: source file not found: $SRC" >&2
   exit 1
 fi
 
-if [[ "$KEY" == /* || "$KEY" == *..* ]]; then
-  echo "error: dest key must be a relative path without '..': $KEY" >&2
+if [[ ! "$NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "error: name must use only letters, digits, '.', '_' and '-': $NAME" >&2
+  echo "  Pass a kebab-case name as the second argument." >&2
   exit 1
 fi
 
-if ! command -v aws >/dev/null 2>&1; then
-  echo "error: aws CLI is not installed. Run: brew install awscli" >&2
+RESPONSE="$(curl -sS https://upload.uploadcare.com/base/ \
+  --form-string "UPLOADCARE_PUB_KEY=${PUBLIC_KEY}" \
+  --form-string "UPLOADCARE_STORE=1" \
+  -F "file=@${SRC};filename=${NAME}")"
+
+UUID="$(printf '%s' "$RESPONSE" | sed -n 's/.*"file": *"\([0-9a-f-]\{36\}\)".*/\1/p')"
+if [[ -z "$UUID" ]]; then
+  echo "error: upload failed: $RESPONSE" >&2
   exit 1
 fi
 
-guess_content_type() {
-  local f
-  f="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
-  case "$f" in
-    *.svg)          echo "image/svg+xml" ;;
-    *.png)          echo "image/png" ;;
-    *.jpg|*.jpeg)   echo "image/jpeg" ;;
-    *.gif)          echo "image/gif" ;;
-    *.webp)         echo "image/webp" ;;
-    *.avif)         echo "image/avif" ;;
-    *.ico)          echo "image/x-icon" ;;
-    *.mp4)          echo "video/mp4" ;;
-    *.webm)         echo "video/webm" ;;
-    *.pdf)          echo "application/pdf" ;;
-    *.json)         echo "application/json" ;;
-    *.txt|*.md)     echo "text/plain; charset=utf-8" ;;
-    *)              file --mime-type -b "$1" 2>/dev/null || echo "application/octet-stream" ;;
-  esac
-}
+case "$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')" in
+  *.png|*.jpg|*.jpeg|*.webp|*.svg) OPERATIONS="-/format/auto/-/quality/smart/" ;;
+  *)                               OPERATIONS="" ;;
+esac
 
-CONTENT_TYPE="$(guess_content_type "$SRC")"
-CACHE_CONTROL="public, max-age=31536000, immutable"
+URL="${CDN_BASE}/${UUID}/${OPERATIONS}${NAME}"
 
-echo "→ bucket:       s3://${BUCKET}/${KEY}"
-echo "→ region:       ${REGION}"
-echo "→ profile:      ${PROFILE}"
-echo "→ content-type: ${CONTENT_TYPE}"
-echo "→ cache:        ${CACHE_CONTROL}"
-echo
-
-# Refuse to overwrite unless --force is passed.
-if [[ "$FORCE" != "--force" ]]; then
-  if aws s3api head-object \
-       --bucket "$BUCKET" \
-       --key "$KEY" \
-       --region "$REGION" \
-       --profile "$PROFILE" >/dev/null 2>&1; then
-    echo "error: key already exists in bucket: ${KEY}" >&2
-    echo "  Our convention is immutable paths. Pick a new key (e.g. add -v2)," >&2
-    echo "  or pass --force if you really mean to overwrite." >&2
-    exit 1
-  fi
+STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$URL")"
+if [[ "$STATUS" != "200" ]]; then
+  echo "error: uploaded, but the CDN answered ${STATUS} for ${URL}" >&2
+  exit 1
 fi
 
-aws s3 cp "$SRC" "s3://${BUCKET}/${KEY}" \
-  --region "$REGION" \
-  --profile "$PROFILE" \
-  --content-type "$CONTENT_TYPE" \
-  --cache-control "$CACHE_CONTROL"
-
-URL="${PUBLIC_BASE}/${KEY}"
-echo
 echo "✓ uploaded"
 echo "  ${URL}"
 
