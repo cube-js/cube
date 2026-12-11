@@ -28,7 +28,8 @@ PUBLIC_KEY="bcd49eb0fe57ebd8785e"
 CDN_BASE="https://lgo0ecceic.ucarecd.net"
 
 usage() {
-  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+  # Print the header comment, up to the first line that isn't a comment.
+  awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
   exit 1
 }
 
