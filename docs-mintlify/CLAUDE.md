@@ -346,8 +346,9 @@ expose internal feature-flag names in public docs.
 
 **Do not commit images or other binaries to the repo.** Editorial media — screenshots,
 diagrams, logos, video — is uploaded to Uploadcare, Cube's media CDN, and referenced by
-the URL the upload prints. The CDN serves each browser the lightest image format it
-accepts (AVIF, WebP). Media uploaded before Uploadcare stays on `https://static.cube.dev/`.
+the URL the upload prints. For PNG, JPEG and WebP, the CDN serves each browser the
+lightest format it accepts (AVIF, WebP). Media uploaded before Uploadcare stays on
+`https://static.cube.dev/`.
 
 Wrap screenshots in `<Frame>`. When a screenshot is needed but not yet available, leave
 an MDX comment placeholder: `{/* TODO: screenshot — ... */}`.
@@ -372,9 +373,10 @@ copies it to the clipboard on macOS. It needs `curl`, `openssl` and the Uploadca
 secret key in `UPLOADCARE_SECRET_KEY`, which signs each upload. If it isn't set, ask for
 it — don't guess it, and never commit it.
 
-Image URLs carry `-/format/auto/-/quality/smart/`, which converts and compresses them, so
-don't compress by hand. Retina screenshots of 3000px+ are still worth scaling down first.
-Prefer PNG for UI screenshots and SVG for logos.
+PNG, JPEG and WebP URLs carry `-/format/auto/-/quality/smart/`, which converts and
+compresses them, so don't compress those by hand; retina screenshots of 3000px+ are still
+worth scaling down first. SVG, GIF and video URLs are served as uploaded, so compress GIFs
+and video first. Prefer PNG for UI screenshots and SVG for logos.
 
 **Every upload gets a new URL.** To change an image, upload the new file and update the
 reference in the same PR.

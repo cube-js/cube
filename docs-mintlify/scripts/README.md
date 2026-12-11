@@ -43,10 +43,11 @@ Output:
   (copied to clipboard)
 ```
 
-Paste the URL into the relevant `.mdx` file and commit. Image URLs (PNG, JPEG,
-WebP, SVG) carry `-/format/auto/-/quality/smart/`, so the CDN serves each browser
-AVIF or WebP at a compressed quality. Video and GIF URLs are plain. The script
-checks that the URL serves before printing it.
+Paste the URL into the relevant `.mdx` file and commit. PNG, JPEG and WebP URLs
+carry `-/format/auto/-/quality/smart/`, so the CDN serves each browser AVIF or
+WebP at a compressed quality. SVG, GIF and video URLs are plain and served as
+uploaded, so compress GIFs and video first. The script checks that the URL
+serves before printing it.
 
 Name UI screenshot pairs `<slug>-light.png` and `<slug>-dark.png` (e.g.
 `query-history-light.png`), and logo variants `<slug>-light.svg` and

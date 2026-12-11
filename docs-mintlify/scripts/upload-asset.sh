@@ -11,8 +11,9 @@
 # <name> is the filename at the end of the URL, in kebab-case. It defaults to the
 # local file's name. The CDN ignores it: it is there for people reading the page.
 #
-# Images get a URL that serves each browser the lightest format it accepts
-# (AVIF, WebP) at a compressed quality. Video and GIFs get a plain URL.
+# PNG, JPEG and WebP images get a URL that serves each browser the lightest
+# format it accepts (AVIF, WebP) at a compressed quality. SVG, GIF and video get
+# a plain URL: the operations would add preserveAspectRatio="none" to an SVG.
 #
 # Every upload gets a new URL. To change an image, upload the new file and
 # update the reference in the same PR.
@@ -88,8 +89,8 @@ if [[ -z "$UUID" ]]; then
 fi
 
 case "$EXT" in
-  png|jpg|jpeg|webp|svg) OPERATIONS="-/format/auto/-/quality/smart/" ;;
-  *)                     OPERATIONS="" ;;
+  png|jpg|jpeg|webp) OPERATIONS="-/format/auto/-/quality/smart/" ;;
+  *)                 OPERATIONS="" ;;
 esac
 
 URL="${CDN_BASE}/${UUID}/${OPERATIONS}${NAME}"

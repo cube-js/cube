@@ -42,9 +42,10 @@ local file's name and keeps the file's extension. Name logo variants
 `<slug>-light.svg` / `<slug>-dark.svg` and UI screenshot pairs
 `<slug>-light.png` / `<slug>-dark.png`.
 
-Image URLs carry `-/format/auto/-/quality/smart/`, so the CDN serves each
-browser AVIF or WebP at a compressed quality. Prefer SVG for logos and PNG for
-UI screenshots.
+PNG, JPEG and WebP URLs carry `-/format/auto/-/quality/smart/`, so the CDN
+serves each browser AVIF or WebP at a compressed quality. SVG, GIF and video
+are served as uploaded: compress GIFs and video first. Prefer SVG for logos
+and PNG for UI screenshots.
 
 ## Changing an asset
 
