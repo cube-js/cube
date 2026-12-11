@@ -10,7 +10,9 @@ use crate::cubesql_utils::with_session;
 use crate::tokio_runtime_node;
 use cubesql::compile::sql_filters::{self, SqlFiltersUpdate};
 use cubesql::sql::Session;
-use cubesql::transport::{MetaContext, TransportLoadRequestQueryFilterItem};
+use cubesql::transport::{
+    MetaContext, TransportLoadRequestQuery, TransportLoadRequestQueryFilterItem,
+};
 use cubesql::CubeError;
 use cubesql::CubeErrorCauseType;
 
@@ -82,9 +84,62 @@ fn resolved_sql_filters_error<'a>(
     Ok(promise.upcast::<JsValue>())
 }
 
-fn spawn_sql_filters_task<'a, Fut>(cx: &mut FunctionContext<'a>, task: Fut) -> JsResult<'a, JsValue>
+/// A response the native layer hands to JS.
+trait ToJsResponse {
+    fn to_js<'ctx>(&self, cx: &mut impl Context<'ctx>) -> JsResult<'ctx, JsObject>;
+}
+
+impl ToJsResponse for SqlFiltersResponse {
+    fn to_js<'ctx>(&self, cx: &mut impl Context<'ctx>) -> JsResult<'ctx, JsObject> {
+        SqlFiltersResponse::to_js(self, cx)
+    }
+}
+
+/// The scans of `/v1/sql-members`, each a REST query, or the caller's error.
+#[derive(Debug)]
+enum SqlMembersResponse {
+    Ok {
+        scans: Vec<TransportLoadRequestQuery>,
+    },
+    Error {
+        error: String,
+    },
+}
+
+impl ToJsResponse for SqlMembersResponse {
+    fn to_js<'ctx>(&self, cx: &mut impl Context<'ctx>) -> JsResult<'ctx, JsObject> {
+        let obj = cx.empty_object();
+
+        match &self {
+            SqlMembersResponse::Ok { scans } => {
+                let status = cx.string("ok");
+                obj.set(cx, "status", status)?;
+
+                let scans_json = serde_json::to_value(scans)
+                    .or_else(|e| cx.throw_error(format!("Failed to serialize scans: {}", e)))?;
+                let scans_js = json_value_to_js(cx, &scans_json)?;
+                obj.set(cx, "scans", scans_js)?;
+            }
+            SqlMembersResponse::Error { error } => {
+                let status = cx.string("error");
+                obj.set(cx, "status", status)?;
+
+                let error = cx.string(error);
+                obj.set(cx, "error", error)?;
+            }
+        }
+
+        Ok(obj)
+    }
+}
+
+fn spawn_sql_filters_task<'a, R, Fut>(
+    cx: &mut FunctionContext<'a>,
+    task: Fut,
+) -> JsResult<'a, JsValue>
 where
-    Fut: Future<Output = Result<SqlFiltersResponse, CubeError>> + Send + 'static,
+    R: ToJsResponse + Send + 'static,
+    Fut: Future<Output = Result<R, CubeError>> + Send + 'static,
 {
     let runtime = tokio_runtime_node(cx)?;
     let channel = cx.channel();
@@ -112,6 +167,23 @@ where
     Ok(promise.upcast::<JsValue>())
 }
 
+async fn handle_get_sql_members(
+    services: Arc<NodeCubeServices>,
+    native_auth_ctx: Arc<NativeSQLAuthContext>,
+    sql_query: String,
+) -> Result<SqlMembersResponse, CubeError> {
+    with_session(&services, native_auth_ctx.clone(), |session| async move {
+        let transport = session.server.transport.clone();
+        let meta_context = transport.meta(native_auth_ctx).await?;
+
+        match sql_filters::get_sql_members(&sql_query, meta_context, session).await {
+            Ok(scans) => Ok(SqlMembersResponse::Ok { scans }),
+            Err(err) => in_band_or_thrown(err, |error| SqlMembersResponse::Error { error }),
+        }
+    })
+    .await
+}
+
 async fn handle_get_sql_filters(
     services: Arc<NodeCubeServices>,
     native_auth_ctx: Arc<NativeSQLAuthContext>,
@@ -123,7 +195,7 @@ async fn handle_get_sql_filters(
 
         match sql_filters::get_sql_filters(&sql_query, meta_context, session).await {
             Ok(filters) => Ok(SqlFiltersResponse::Ok { sql: None, filters }),
-            Err(err) => in_band_or_thrown(err),
+            Err(err) => in_band_or_thrown(err, |error| SqlFiltersResponse::Error { error }),
         }
     })
     .await
@@ -131,10 +203,10 @@ async fn handle_get_sql_filters(
 
 /// The caller's failures are answered in-band, which the gateway maps to a 400;
 /// internal ones are thrown, so they reach its error handler as a 500.
-fn in_band_or_thrown(err: CubeError) -> Result<SqlFiltersResponse, CubeError> {
+fn in_band_or_thrown<R>(err: CubeError, in_band: impl FnOnce(String) -> R) -> Result<R, CubeError> {
     match err.cause {
         CubeErrorCauseType::Internal(_) => Err(err),
-        _ => Ok(SqlFiltersResponse::Error { error: err.message }),
+        _ => Ok(in_band(err.message)),
     }
 }
 
@@ -162,7 +234,7 @@ where
                 sql: Some(result.sql),
                 filters: result.filters,
             }),
-            Err(err) => in_band_or_thrown(err),
+            Err(err) => in_band_or_thrown(err, |error| SqlFiltersResponse::Error { error }),
         }
     })
     .await
@@ -227,6 +299,18 @@ pub fn get_sql_filters(mut cx: FunctionContext) -> JsResult<JsValue> {
     spawn_sql_filters_task(
         &mut cx,
         handle_get_sql_filters(services, native_auth_ctx, sql_query),
+    )
+}
+
+pub fn get_sql_members(mut cx: FunctionContext) -> JsResult<JsValue> {
+    let interface = cx.argument::<JsBox<crate::node_export::SQLInterface>>(0)?;
+    let sql_query = cx.argument::<JsString>(1)?.value(&mut cx);
+    let native_auth_ctx = parse_security_context_arg(&mut cx, 2)?;
+    let services = interface.services.clone();
+
+    spawn_sql_filters_task(
+        &mut cx,
+        handle_get_sql_members(services, native_auth_ctx, sql_query),
     )
 }
 

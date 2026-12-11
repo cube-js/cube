@@ -23,7 +23,7 @@ import {
   redactSqlLiterals,
   rowsToColumnar,
 } from '@cubejs-backend/native';
-import type { SqlFilterItem, SqlFiltersResponse } from '@cubejs-backend/native';
+import type { SqlFilterItem, SqlFiltersResponse, SqlMembersResponse } from '@cubejs-backend/native';
 import type {
   Application as ExpressApplication,
   ErrorRequestHandler,
@@ -556,6 +556,24 @@ class ApiGateway {
         set: req.body.set,
         delete: req.body.delete,
         replace: req.body.replace,
+        context: req.context,
+        res: this.resToResultFn(res)
+      });
+    }));
+
+    // Guarded by `meta` alone: planning never asks Cube for SQL, and a member
+    // the context can't see fails to plan rather than being reported
+    app.get(`${this.basePath}/v1/sql-members`, userMiddlewares, userAsyncHandler(async (req: any, res) => {
+      await this.getSqlMembers({
+        query: req.query.query,
+        context: req.context,
+        res: this.resToResultFn(res)
+      });
+    }));
+
+    app.post(`${this.basePath}/v1/sql-members`, jsonParser, userMiddlewares, userAsyncHandler(async (req, res) => {
+      await this.getSqlMembers({
+        query: req.body?.query,
         context: req.context,
         res: this.resToResultFn(res)
       });
@@ -1776,7 +1794,7 @@ class ApiGateway {
    * native layer decides which failures are in-band.
    */
   protected async resSqlFilters(
-    result: SqlFiltersResponse,
+    result: SqlFiltersResponse | SqlMembersResponse,
     res: ResponseResultFn,
     { query, context, requestStarted }: { query: string, context: any, requestStarted: Date },
   ) {
@@ -1812,6 +1830,39 @@ class ApiGateway {
       }
 
       const result = await this.sqlServer.getSqlFilters(query, context.securityContext);
+
+      await this.resSqlFilters(result, res, { query, context, requestStarted });
+    } catch (e: any) {
+      this.handleError({
+        e,
+        context,
+        query: { sql: query },
+        redactedQuery: this.redactedSqlForLog(query),
+        res,
+        requestStarted,
+      });
+    }
+  }
+
+  /**
+   * The members every Cube scan of a SQL API query reads, one REST query per
+   * scan. The query is planned, never run.
+   */
+  protected async getSqlMembers({
+    query,
+    context,
+    res,
+  }: { query: unknown } & BaseRequest) {
+    const requestStarted = new Date();
+
+    try {
+      await this.assertApiScope('meta', context.securityContext);
+
+      if (typeof query !== 'string' || !query.trim()) {
+        throw new UserError('query parameter must be a non-empty string');
+      }
+
+      const result = await this.sqlServer.getSqlMembers(query, context.securityContext);
 
       await this.resSqlFilters(result, res, { query, context, requestStarted });
     } catch (e: any) {

@@ -7,6 +7,7 @@ import {
   sql4sql,
   rest4sql,
   getSqlFilters,
+  getSqlMembers,
   addSqlFilters,
   setSqlFilters,
   deleteSqlFilters,
@@ -18,6 +19,7 @@ import {
   QueryConvertResponse,
   SqlFilterItem,
   SqlFiltersResponse,
+  SqlMembersResponse,
   SqlParams,
   SqlParamsResponse,
 } from '@cubejs-backend/native';
@@ -113,6 +115,10 @@ export class SQLServer {
 
   public async getSqlFilters(sqlQuery: string, securityContext?: unknown): Promise<SqlFiltersResponse> {
     return getSqlFilters(this.getSqlInterfaceInstance(), sqlQuery, securityContext);
+  }
+
+  public async getSqlMembers(sqlQuery: string, securityContext?: unknown): Promise<SqlMembersResponse> {
+    return getSqlMembers(this.getSqlInterfaceInstance(), sqlQuery, securityContext);
   }
 
   public async addSqlFilters(sqlQuery: string, filters: SqlFilterItem[], securityContext?: unknown): Promise<SqlFiltersResponse> {
