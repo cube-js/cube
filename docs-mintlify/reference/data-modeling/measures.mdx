@@ -1671,8 +1671,9 @@ limit and filters. `drill_members` stays the default drill down.
 
 In a cube, a member name is a member or member set of the cube, or a join path
 from the cube to one, e.g., `users.city` or `line_items.products.name`. A cube
-drill query can't name a view. A join path can go through a [join
-alias][ref-join-alias]: if `orders` joins `users` as `customer` and as
+drill query can't name a view. A join path without an alias names the member of
+the cube it reaches, e.g., `products.name`, and the query joins that cube as any
+query does. A join path can go through a [join alias][ref-join-alias]: if `orders` joins `users` as `customer` and as
 `manager`, `customer.city` and `manager.city` are different members, and meta
 names them by their path in the query format, `orders.customer.city`.
 
@@ -1751,10 +1752,11 @@ A view can also define drill queries on an included measure, in its entry
 under `includes`, and on the view's own measures. One with the name of an
 inherited drill query replaces it. In a view, a member name is a member or
 member set of the view, `<view or cube>.<member>` for a member or member set of
-another view or cube, or an alias path such as `orders.customer.city`. A cube
-member set used in a view can't reach members through a join without an alias,
-such as `users.city`; name such a member `users.city` instead. Its members must
-be joinable with the measure.
+another view or cube, or an alias path such as `orders.customer.city`. A view
+can't name a cube member set that reaches members through a join without an
+alias, such as `orders.with_customer` listing `users.city`; name those members
+directly instead, e.g., `[orders.order_details, users.city]`. The members of a
+view drill query must be joinable with the measure.
 
 ```yaml
 views:

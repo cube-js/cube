@@ -1658,8 +1658,16 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         return undefined;
       },
       memberSets: (name) => {
-        const sets = cubeObj(name)?.memberSets;
-        return Array.isArray(sets) ? sets : [];
+        // A cube that `extends` another inherits its member sets, its own winning on a name
+        const chain: Array<{ name: string; members: unknown }[]> = [];
+
+        for (let obj = cubeObj(name); obj && obj !== Object.prototype; obj = Object.getPrototypeOf(obj)) {
+          if (Object.prototype.hasOwnProperty.call(obj, 'memberSets') && Array.isArray(obj.memberSets)) {
+            chain.unshift(obj.memberSets);
+          }
+        }
+        const sets = new Map(chain.flat().map(set => [set.name, set]));
+        return [...sets.values()];
       },
       joinTarget: (cubeName, joinName) => {
         const joins = cubeObj(cubeName)?.joins;

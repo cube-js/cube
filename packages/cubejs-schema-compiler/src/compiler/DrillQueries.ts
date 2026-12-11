@@ -411,6 +411,18 @@ export function resolveDrillQuery(
   if (!members.length) {
     throw new UserError(`${what} has no members`);
   }
+  const byName = new Map<string, string>();
+
+  for (const member of members) {
+    const other = byName.get(member.name);
+    if (other) {
+      throw new UserError(
+        `${what} names '${member.name}' twice, as '${other}' and '${member.key}': a join path without ` +
+        'an alias names the member of the cube it reaches, so join that cube through join aliases instead'
+      );
+    }
+    byName.set(member.name, member.key);
+  }
 
   const memberKeys = new Set(members.map(m => m.key));
   const single = (name: string) => {

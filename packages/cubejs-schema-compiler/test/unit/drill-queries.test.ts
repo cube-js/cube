@@ -631,6 +631,73 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/Drill queries can be defined only on measures, but 'status' isn't one/);
   });
 
+  it('inherits the member sets of an extended cube', async () => {
+    const compilers = prepareYamlCompiler(`
+cubes:
+  - name: orders_base
+    sql_table: orders
+    member_sets:
+      - name: details
+        members: [id, status]
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: status
+        sql: status
+        type: string
+    measures:
+      - name: total
+        sql: amount
+        type: sum
+        drill_queries:
+          - name: recent
+            members: [details]
+
+  - name: orders_eu
+    extends: orders_base
+    member_sets:
+      - name: eu_details
+        members: [details, total]
+    measures:
+      - name: eu_total
+        sql: amount
+        type: sum
+        drill_queries:
+          - name: eu
+            members: [eu_details]
+`);
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders_eu', 'total').drillQueries[0].members)
+      .toEqual(['orders_eu.id', 'orders_eu.status']);
+    expect(measureMeta(compilers, 'orders_eu', 'eu_total').drillQueries[0].members)
+      .toEqual(['orders_eu.id', 'orders_eu.status', 'orders_eu.total']);
+  });
+
+  it('fails on a cube drill query reaching one member through two join paths', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'members: [line_items.products.name, total_amount]',
+      'members: [line_items.products.name, line_items.products.name, total_amount]\n' +
+      '          - name: two_paths\n' +
+      '            members: [users.city, line_items.users.city]'
+    ).replace(
+      `    joins:
+      - name: products
+        relationship: many_to_one`,
+      `    joins:
+      - name: users
+        relationship: many_to_one
+        sql: "{CUBE}.user_id = {users.id}"
+      - name: products
+        relationship: many_to_one`
+    ));
+    await expect(compilers.compile()).rejects.toThrow(
+      /names 'users.city' twice, as 'users.city' and 'line_items.users.city'/
+    );
+  });
+
   describe('validation', () => {
     const withDrillQueries = (drillQueries: string, extra = '') => `
 cubes:
