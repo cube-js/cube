@@ -1,13 +1,9 @@
-//! `FILTER_PARAMS` puts param markers (`$_N_$`) into a member's SQL, and every
-//! place that decides whether that SQL needs parentheses scans it. A marker has
-//! the shape of a dollar-quote opener: read as one, it hides the SQL after it
-//! from the scan, operators included. The members below put their operator
-//! after the first marker for that reason.
-
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
 use indoc::indoc;
 
+// Each member puts its operator after the first marker: a marker read as a
+// dollar-quote opener hides the SQL after it.
 fn schema() -> MockSchema {
     MockSchema::from_yaml(indoc! {"
         cubes:
