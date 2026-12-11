@@ -101,11 +101,14 @@ too: they are what the page used to promise.
   on an existing one would do, and text that repeats what a neighbouring page
   already says.
 - **Prose** (`prose`) — the checks in *Reviewing docs* in `docs-mintlify/CLAUDE.md`:
-  read the changed sections as a reader with a job, then check them against the
-  rules in *Writing*. Rate findings on the scale below, which matches the one
+  read each changed page as a reader with a job, then check it against the
+  rules in *Writing*. A PR that touches a docs page leaves the whole page
+  meeting the standard, so for `prose` and `surfaces` the whole page is in
+  scope, problems that were there before included. This overrides the rule in
+  `.claude/docs/review-findings.md` that leaves untouched problems out. Rate findings on the scale below, which matches the one
   in *Reviewing docs*.
-- **Surfaces** (`surfaces`) — every screen and control the changed sections
-  describe has a screenshot, every CLI command an invocation example, every
+- **Surfaces** (`surfaces`) — every screen and control a changed page
+  describes has a screenshot, every CLI command an invocation example, every
   endpoint a link to its API reference entry (*Show what the reader works with*
   in `docs-mintlify/CLAUDE.md`). Read the removed lines: a screenshot, CLI
   example or API link the PR deletes while its surface still exists is a
