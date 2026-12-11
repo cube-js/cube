@@ -670,6 +670,22 @@ views:
     ]);
   });
 
+  it.each([
+    ['in', '[completed, shipped]', ['completed', 'shipped']],
+    ['notIn', '[completed, shipped]', ['completed', 'shipped']],
+    ['equals', '[completed, null]', ['completed', null]],
+  ])('accepts %s with values %s', async (operator, yamlValues, values) => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'filters: [{ member: status, operator: equals, values: [completed] }]',
+      `filters: [{ member: status, operator: ${operator}, values: ${yamlValues} }]`
+    ));
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
+      { member: 'orders.status', operator, values },
+    ]);
+  });
+
   it('accepts onTheDate on a time dimension', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
@@ -878,7 +894,7 @@ views:
       ['a filter value that is not a string, number or boolean', `
           - name: q
             members: [id]
-            filters: [{ member: status, operator: equals, values: [{ a: 1 }] }]`, /values of 'orders.status' must be strings, numbers or booleans/],
+            filters: [{ member: status, operator: equals, values: [{ a: 1 }] }]`, /values of 'orders.status' must be strings, numbers, booleans or null/],
     ])('fails on %s', async (_title, drillQueries, error) => {
       const compilers = prepareYamlCompiler(withDrillQueries(drillQueries));
       await expect(compilers.compile()).rejects.toThrow(error);

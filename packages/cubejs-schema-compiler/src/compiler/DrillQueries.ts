@@ -172,7 +172,7 @@ function rawOrder(value: unknown, what: string): Array<[string, string]> {
 const DATE_OPERATORS = new Set(['inDateRange', 'notInDateRange', 'onTheDate', 'beforeDate', 'beforeOrOnDate', 'afterDate', 'afterOrOnDate']);
 const STRING_OPERATORS = new Set(['contains', 'notContains', 'startsWith', 'notStartsWith', 'endsWith', 'notEndsWith']);
 const COMPARISON_OPERATORS = new Set(['gt', 'gte', 'lt', 'lte']);
-const ANY_TYPE_OPERATORS = new Set(['equals', 'notEquals', 'set', 'notSet']);
+const ANY_TYPE_OPERATORS = new Set(['equals', 'notEquals', 'in', 'notIn', 'set', 'notSet']);
 
 function memberDataType(target: DrillTarget): string | undefined {
   if (target.kind === 'dimensions' || !target.type) {
@@ -182,8 +182,9 @@ function memberDataType(target: DrillTarget): string | undefined {
   return CubeSymbols.toMemberDataType(target.type);
 }
 
+// As in `query.ts`, `null` matches unset values
 function isFilterValue(value: unknown): boolean {
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+  return value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
 function checkOperator(target: DrillTarget, operator: string, values: unknown, what: string) {
@@ -203,7 +204,7 @@ function checkOperator(target: DrillTarget, operator: string, values: unknown, w
     throw new UserError(`${what}: operator '${operator}' on '${target.name}' needs values`);
   }
   if (Array.isArray(values) && !values.every(isFilterValue)) {
-    throw new UserError(`${what}: values of '${target.name}' must be strings, numbers or booleans`);
+    throw new UserError(`${what}: values of '${target.name}' must be strings, numbers, booleans or null`);
   }
 }
 
