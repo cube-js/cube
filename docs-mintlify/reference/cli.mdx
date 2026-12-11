@@ -666,7 +666,7 @@ and `lastHash` is the commit that build ran from:
 set -o pipefail
 BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
   | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
-  || { echo "main has no deployed build yet" >&2; exit 1; }
+  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
 cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
 echo "$BUILD" > eval-build.json
 ```
@@ -674,10 +674,11 @@ echo "$BUILD" > eval-build.json
 `build-status` reports the newest build of the branch, so name the branch with
 `--branch`. Without it, the command reports the credential's active dev-mode
 branch if one is open, else the deploy branch. `--wait` stops when the build
-finishes and exits non-zero if it failed; `pipefail` carries that exit code
-through `jq`. A finished build serves queries once its `deploymentStatus` is
-`Deployed`. Before that it is still rolling out, and the step fails rather
-than record a build the run didn't test, so retry it a little later.
+finishes. If the build failed or was cancelled, it exits non-zero with the
+build's error, and `pipefail` carries that exit code through `jq`. A finished
+build serves queries once its `deploymentStatus` is `Deployed`. Until then it
+is still rolling out, `jq` finds no match, and the step fails rather than
+record a build the run didn't test; retry it a little later.
 
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
