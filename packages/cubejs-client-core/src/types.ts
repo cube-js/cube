@@ -370,10 +370,12 @@ export type TableColumn = {
   key: string;
   dataIndex: string;
   meta?: any;
-  type: string | number;
+  /** Member type. Carried over from the annotation. */
+  type: Annotation['type'];
   title: string;
   shortTitle: string;
-  format?: any;
+  /** Member format. Carried over from the annotation. */
+  format?: Annotation['format'];
   /** ISO 4217 currency code in uppercase (e.g. USD, EUR). Carried over from the annotation for currency-formatted members. */
   currency?: string;
   /** Granularity name (e.g. 'day', 'month', 'year'). Carried over from the annotation for time dimensions. */

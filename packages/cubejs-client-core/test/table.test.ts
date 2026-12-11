@@ -788,4 +788,61 @@ describe('resultSet tablePivot and tableColumns', () => {
       ]
     );
   });
+
+  describe('it keeps annotation type and format on columns', () => {
+    const resultSet = new ResultSet({
+      query: {
+        measures: ['Orders.amount'],
+        dimensions: ['Orders.website'],
+      },
+      data: [
+        {
+          'Orders.website': 'https://example.com',
+          'Orders.amount': 10,
+        },
+      ],
+      annotation: {
+        measures: {
+          'Orders.amount': {
+            title: 'Orders Amount',
+            shortTitle: 'Amount',
+            type: 'number',
+            format: 'currency',
+            currency: 'EUR',
+          },
+        },
+        dimensions: {
+          'Orders.website': {
+            title: 'Orders Website',
+            shortTitle: 'Website',
+            type: 'string',
+            format: { type: 'link', label: 'Open' },
+          },
+        },
+        segments: {},
+        timeDimensions: {},
+      },
+    } as any);
+
+    test('tableColumns', () => {
+      const columns = resultSet.tableColumns({
+        x: ['Orders.website'],
+        y: ['measures'],
+      });
+
+      expect(columns).toMatchObject([
+        {
+          key: 'Orders.website',
+          type: 'string',
+          format: { type: 'link', label: 'Open' },
+        },
+        {
+          key: 'Orders.amount',
+          type: 'number',
+          format: 'currency',
+          currency: 'EUR',
+        },
+      ]);
+    });
+  });
 });
