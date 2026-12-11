@@ -1047,7 +1047,6 @@ jobs:
       matrix:
         target:
           - x86_64-pc-windows-msvc
-          - x86_64-apple-darwin
           - aarch64-apple-darwin
         include:
           - target: x86_64-pc-windows-msvc
@@ -1057,15 +1056,6 @@ jobs:
             # cubestored.exe: CantPackException: superfluous data between sections
             compress: false
             tar_executable: tar
-            # Please use minimal possible version of macOS, because it produces constraint on libstdc++
-          - target: x86_64-apple-darwin
-            os: macos-15-intel
-            executable_name: cubestored
-            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
-            strip: false
-            compress: false
-            # bsd tar has a different format with Sparse files which breaks download script
-            tar_executable: gtar
           - os: macos-15
             target: aarch64-apple-darwin
             executable_name: cubestored
