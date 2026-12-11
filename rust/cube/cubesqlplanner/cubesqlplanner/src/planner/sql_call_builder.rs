@@ -1,4 +1,4 @@
-use super::{Compiler, CubeId, ModelCubes};
+use super::{Compiler, CubeId, CubeJoin, ModelCubes};
 use super::{
     CubeRef, SqlCall, SqlCallFilterGroupItem, SqlCallFilterParamsItem, SqlDependency, SymbolPath,
     SymbolPathType,
@@ -133,7 +133,7 @@ impl<'a> SqlCallBuilder<'a> {
 
     // The filter a `FILTER_PARAMS` binding reads. A path starting at the cube's
     // own name, or at its join alias, continues from this cube instance; every
-    // later step must be a join.
+    // later step must be a join, and leads where a member reference would.
     fn filter_symbol_name(
         &self,
         cube_id: &CubeId,
@@ -141,53 +141,43 @@ impl<'a> SqlCallBuilder<'a> {
     ) -> Result<String, CubeError> {
         let parts = item.cube_name.split('.').collect::<Vec<_>>();
         let first = parts[0];
-        let (instance, steps) = if cube_id.is_joined() && first == cube_id.target() {
-            (Some(cube_id), &parts[1..])
+        let (mut current, steps) = if cube_id.is_joined() && first == cube_id.target() {
+            (cube_id.clone(), &parts[1..])
         } else if first != cube_id.target() && self.continues_from(cube_id, first)? {
-            (Some(cube_id), &parts[..])
+            (cube_id.clone(), &parts[..])
         } else {
-            (None, &parts[1..])
+            (CubeId::cube(first), &parts[1..])
         };
-        let start = instance.map_or(first, |cube_id| cube_id.target());
-        self.check_join_steps(start, steps, item)?;
-        Ok(match instance {
-            Some(cube_id) => std::iter::once(cube_id.to_string())
-                .chain(steps.iter().map(|step| step.to_string()))
-                .chain(std::iter::once(item.name.clone()))
-                .collect::<Vec<_>>()
-                .join("."),
-            None => format!("{}.{}", item.cube_name, item.name),
-        })
+        for step in steps {
+            let Some(join) = self.model_cubes.find_join(current.target(), step)? else {
+                return Err(CubeError::user(format!(
+                    "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
+                    item.cube_name,
+                    item.name,
+                    step,
+                    current.target()
+                )));
+            };
+            current = if Self::leads_to_instance(&current, &join) {
+                CubeId::joined(current, *step, join.name().clone())
+            } else {
+                CubeId::cube(join.name().clone())
+            };
+        }
+        Ok(format!("{}.{}", current, item.name))
     }
 
-    // Inside an instance every join leads to an instance, as member references
-    // resolve; at the root only an aliased join does.
     fn continues_from(&self, cube_id: &CubeId, name: &str) -> Result<bool, CubeError> {
         Ok(self
             .model_cubes
             .find_join(cube_id.target(), name)?
-            .is_some_and(|join| cube_id.is_joined() || join.alias().is_some()))
+            .is_some_and(|join| Self::leads_to_instance(cube_id, &join)))
     }
 
-    fn check_join_steps(
-        &self,
-        start: &str,
-        steps: &[&str],
-        item: &FilterParamsItem,
-    ) -> Result<(), CubeError> {
-        let mut cube = start.to_string();
-        for step in steps {
-            match self.model_cubes.find_join(&cube, step)? {
-                Some(join) => cube = join.name().clone(),
-                None => {
-                    return Err(CubeError::user(format!(
-                        "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
-                        item.cube_name, item.name, step, cube
-                    )))
-                }
-            }
-        }
-        Ok(())
+    // Inside an instance every join leads to an instance, as member references
+    // resolve; at the root only an aliased join does.
+    fn leads_to_instance(from: &CubeId, join: &CubeJoin) -> bool {
+        from.is_joined() || join.alias().is_some()
     }
 
     fn build_filter_group_item(

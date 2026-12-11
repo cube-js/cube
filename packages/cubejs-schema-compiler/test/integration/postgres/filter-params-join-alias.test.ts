@@ -281,11 +281,57 @@ cubes:
         type: time
         primary_key: true
 
+  - name: products
+    sql: SELECT 1 AS id, 'lamp' AS name UNION ALL SELECT 2, 'desk'
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
+  - name: people
+    sql: SELECT 1 AS id, 'ann' AS name UNION ALL SELECT 2, 'bob'
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
+  - name: users
+    sql: SELECT 1 AS id, 1 AS manager_id UNION ALL SELECT 2, 2
+    joins:
+      - name: people
+        alias: manager
+        relationship: many_to_one
+        sql: "{CUBE}.manager_id = {manager.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
   - name: orders
     sql: >
-      SELECT 1 AS id, TIMESTAMP '2026-03-01' AS ordered_at UNION ALL
-      SELECT 2, TIMESTAMP '2025-03-01'
+      SELECT * FROM (
+        SELECT 1 AS id, TIMESTAMP '2026-03-01' AS ordered_at, 1 AS product_id, 'lamp' AS product_name,
+          1 AS user_id, 'ann' AS manager_name UNION ALL
+        SELECT 2, TIMESTAMP '2025-03-01', 2, 'desk', 2, 'bob'
+      ) AS o
+      WHERE {FILTER_PARAMS.orders.products.name.filter('product_name')}
+        AND {FILTER_PARAMS.orders.users.manager.name.filter('manager_name')}
     joins:
+      - name: products
+        relationship: many_to_one
+        sql: "{CUBE}.product_id = {products.id}"
+      - name: users
+        relationship: many_to_one
+        sql: "{CUBE}.user_id = {users.id}"
       - name: calendar
         alias: order_calendar
         relationship: many_to_one
@@ -357,6 +403,37 @@ cubes:
     it('counts orders in the 2026 period through the instance binding', async () => dbRunner.runQueryTest({
       measures: ['orders.count'],
       ...yearFilter('orders.order_calendar.fy.year'),
+      timezone: 'UTC',
+    }, [
+      { orders__count: '1' },
+    ], compilers));
+
+    // At the root a plain join keeps naming its cube, as member references do.
+    it('binds a plain join of a root cube by its cube', async () => {
+      const sql = await buildSql({
+        measures: ['orders.count'],
+        filters: [{ member: 'products.name', operator: 'equals', values: ['lamp'] }],
+      });
+      const scan = scanOf(sql, 'orders');
+
+      expect(scan).toMatch(/\(product_name = \$\d\)/);
+      expect(scan).not.toMatch(/manager_name = /);
+    });
+
+    it('binds an alias behind a plain join of a root cube', async () => {
+      const sql = await buildSql({
+        measures: ['orders.count'],
+        filters: [{ member: 'users.manager.name', operator: 'equals', values: ['bob'] }],
+      });
+      const scan = scanOf(sql, 'orders');
+
+      expect(scan).toMatch(/\(manager_name = \$\d\)/);
+      expect(scan).not.toMatch(/product_name = /);
+    });
+
+    it('counts orders managed by bob through the pushed-down binding', async () => dbRunner.runQueryTest({
+      measures: ['orders.count'],
+      filters: [{ member: 'users.manager.name', operator: 'equals', values: ['bob'] }],
       timezone: 'UTC',
     }, [
       { orders__count: '1' },

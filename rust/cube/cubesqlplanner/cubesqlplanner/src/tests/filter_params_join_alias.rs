@@ -166,7 +166,7 @@ fn path_from_the_cubes_own_join_alias_pushes_into_its_binding() {
 }
 
 // A calendar reached through an alias binds the members of its own joins: one
-// aliased, one plain.
+// aliased, one plain. `orders` binds members of its plain joins at the root.
 fn nested_schema() -> MockSchema {
     MockSchema::from_yaml(indoc! {"
         cubes:
@@ -199,9 +199,47 @@ fn nested_schema() -> MockSchema {
                     type: time
                     sql: dt_ts
                     primary_key: true
-            - name: orders
-              sql_table: orders
+            - name: products
+              sql_table: products
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+                  - name: name
+                    type: string
+                    sql: name
+            - name: people
+              sql_table: people
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+                  - name: name
+                    type: string
+                    sql: name
+            - name: users
+              sql_table: users
               joins:
+                  - name: people
+                    alias: manager
+                    relationship: many_to_one
+                    sql: \"{CUBE}.manager_id = {manager.id}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+            - name: orders
+              sql: \"SELECT * FROM orders WHERE {FILTER_PARAMS_COLUMN:orders.products.name:product_name} AND {FILTER_PARAMS_COLUMN:orders.users.manager.name:manager_name}\"
+              joins:
+                  - name: products
+                    relationship: many_to_one
+                    sql: \"{CUBE}.product_id = {products.id}\"
+                  - name: users
+                    relationship: many_to_one
+                    sql: \"{CUBE}.user_id = {users.id}\"
                   - name: calendar
                     alias: order_calendar
                     relationship: many_to_one
@@ -246,6 +284,25 @@ fn instance_binds_a_plain_join_of_its_cube() {
     assert_eq!(
         scan,
         "SELECT * FROM dates WHERE 1 = 1 AND (fiscal_year = $1)"
+    );
+}
+
+// At the root a plain join keeps naming its cube, as member references do.
+#[test]
+fn root_binds_a_plain_join_by_its_cube() {
+    let scan = nested_scan(&year_filter("orders.count", "products.name"), "orders");
+    assert_eq!(
+        scan,
+        "SELECT * FROM orders WHERE (product_name = $1) AND 1 = 1"
+    );
+}
+
+#[test]
+fn root_binds_an_alias_behind_a_plain_join() {
+    let scan = nested_scan(&year_filter("orders.count", "users.manager.name"), "orders");
+    assert_eq!(
+        scan,
+        "SELECT * FROM orders WHERE 1 = 1 AND (manager_name = $1)"
     );
 }
 
