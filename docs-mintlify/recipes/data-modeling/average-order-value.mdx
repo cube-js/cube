@@ -232,7 +232,7 @@ since one is keyed by day and the other by timestamp.
 
 AOV can live on the view or on either cube — see [where to put
 it](#where-to-put-the-measure) below. On the view it is a [measure of the
-view][ref-view-measures], marked [`multi_stage`][ref-multi-stage]:
+view][ref-view-measures]:
 
 <CodeGroup>
 
@@ -260,7 +260,6 @@ views:
       - name: aov_basket
         type: number
         format: currency
-        multi_stage: true
         sql: "{CUBE.sales_amount} / NULLIF({CUBE.transactions_without_returns}, 0)"
 ```
 
@@ -293,7 +292,6 @@ view(`retail_analysis`, {
     aov_basket: {
       type: `number`,
       format: `currency`,
-      multi_stage: true,
       sql: `${CUBE.sales_amount} / NULLIF(${CUBE.transactions_without_returns}, 0)`
     }
   }
@@ -323,11 +321,12 @@ channel rules are applied exactly where they were defined.
 
 <Note>
 
-`multi_stage: true` is what defers the division until both facts have been
-aggregated. Without it, Cube plans the expression as an ordinary calculated
-measure, looks for a single join tree covering both fact cubes, and fails with
-`Can't find join path to join 'locations', 'item_location_sales',
-'sales_line_item'`.
+No single join reaches both facts, so Cube defers the division until both
+have been aggregated. A measure that a cube owns does this only when it's
+marked [`multi_stage`][ref-multi-stage], as in [where to put
+it](#where-to-put-the-measure) below. So does a view measure with the legacy
+SQL planner. Without it, such a measure fails with `Can't find join path to
+join 'locations', 'item_location_sales', 'sales_line_item'`.
 
 </Note>
 
@@ -387,8 +386,9 @@ cube(`sales_line_item`, {
 </CodeGroup>
 
 Both placements plan identically — the same per-fact subqueries, stitched the
-same way, divided in the same final stage — and `multi_stage` is required either
-way. What differs is reuse and coupling:
+same way, divided in the same final stage. The cube measure must be
+`multi_stage`; the view measure doesn't have to be. What differs is reuse and
+coupling:
 
 | | On a cube | On a view |
 | --- | --- | --- |

@@ -591,6 +591,79 @@ You can use the [`alias` parameter](#alias) to specify a custom prefix.
 If you'd like to [rename][ref-dim-name] an included member, you can use the `alias`
 parameter.
 
+#### `dimension_remap`
+
+The `dimension_remap` parameter maps each [shared dimension](#shared) of the
+view to the dimension it stands for in this include. The key is the name of a
+shared dimension. The value is a path that starts at the include's `join_path`,
+follows joins by their name or [alias][ref-join-alias], and ends at a dimension.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: support
+    dimensions:
+      - name: date
+        shared: true
+
+    cubes:
+      - join_path: tickets
+        alias: opened
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.opened_on.date
+      - join_path: tickets
+        alias: resolved
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.resolved_on.date
+```
+
+```javascript title="JavaScript"
+view(`support`, {
+  dimensions: {
+    date: { shared: true }
+  },
+
+  cubes: [
+    {
+      join_path: tickets,
+      alias: `opened`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.opened_on.date`
+      }
+    },
+    {
+      join_path: tickets,
+      alias: `resolved`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.resolved_on.date`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Members of the include read each shared dimension through this remap. Above,
+`opened_count` is grouped and filtered by `tickets.opened_on.date`, and
+`resolved_count` by `tickets.resolved_on.date`.
+
+Every include must remap every shared dimension of the view. Remapping a name
+that isn't a shared dimension of the view is an error, so a regular view
+dimension can't be remapped. See [one fact in several
+roles][ref-multi-fact-roles] for a full example.
+
 #### `title`
 
 If you'd like to override the [title][ref-dim-title] of a member, you can use the
@@ -641,7 +714,6 @@ views:
     measures:
       - name: average_line_value
         type: number
-        multi_stage: true
         sql: "{CUBE.total_amount} / NULLIF({CUBE.count}, 0)"
 ```
 
@@ -661,7 +733,6 @@ view(`orders_overview`, {
   measures: {
     average_line_value: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.total_amount} / NULLIF(${CUBE.count}, 0)`
     }
   }
@@ -675,19 +746,25 @@ member — is rejected at compile time with `View 'orders_overview' defines own
 member 'orders_overview.average_line_value'`. Move that definition to a cube and
 include it instead.
 
-Mark a measure that combines members of **different cubes**
-[`multi_stage`][ref-ref-multi-stage], as above. Without it the expression is
-evaluated inside a single joined scan, which is only correct when nothing in it
-is affected by the join:
+A measure that combines measures of **different cubes** doesn't need
+[`multi_stage`][ref-ref-multi-stage]. Cube computes each measure it references
+the same way as when that measure is queried on its own, so a `one_to_many` join
+between the cubes doesn't inflate either side. When no single join reaches all
+the referenced measures, as with the facts of a [multi-fact
+view][ref-multi-fact-views], or when they read a [shared dimension](#shared)
+through different remaps, Cube aggregates them separately, joins the results on
+the query's dimensions, and evaluates the expression over the joined rows.
 
-- Across cubes joined `one_to_many`, an aggregate on the one side is taken over
-  the rows the join multiplied, so the result is silently inflated.
-- Across cubes that don't join to each other at all, there is no single join
-  tree to evaluate it in and the query fails with `Can't find join path to
-  join …`. See [multi-fact views][ref-multi-fact-views].
+<Note>
 
-`multi_stage` defers the expression until each referenced measure has been
-aggregated on its own, so neither happens.
+**`multi_stage` on a view measure.** Marking a view measure `multi_stage` gives
+the same result. It's required with the legacy SQL planner
+(`CUBEJS_TESSERACT_SQL_PLANNER=false`), where a measure over cubes that don't
+join to each other fails with `Can't find join path to join …` without it. A
+`multi_stage` measure built on measures that a shared dimension remaps is
+rejected when the query uses that shared dimension.
+
+</Note>
 
 ### `dimensions`
 
@@ -731,6 +808,57 @@ view(`orders_overview`, {
 ```
 
 </CodeGroup>
+
+#### `shared`
+
+A dimension with `shared: true` has no `sql` of its own. It stands for a
+different dimension in each include of the view, which the include sets in its
+[`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+in a view, such as tickets opened and tickets resolved per day, or when facts
+with their own date or branch columns are put side by side. See [one fact in
+several roles][ref-multi-fact-roles].
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: support
+    dimensions:
+      - name: date
+        title: Date
+        shared: true
+```
+
+```javascript title="JavaScript"
+view(`support`, {
+  dimensions: {
+    date: {
+      title: `Date`,
+      shared: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A shared dimension takes its type from the dimensions it's remapped to, which
+must all be of the same type: `string`, `number`, `boolean` or `time`. A `time`
+shared dimension has the custom granularities that every remap target defines
+alike. A declared `type` only checks that every remap target has that type;
+nothing is cast. Display parameters, such as `title`, `description` and
+`format`, apply as for any view dimension.
+
+Only a view can declare a shared dimension. A query that uses one needs a
+measure or another dimension of the view's includes, which picks the remap.
+
+<Warning>
+
+Shared dimensions are powered by Tesseract, the [next-generation data modeling
+engine][link-tesseract], and are available since v1.8.39. The legacy SQL
+planner rejects any query that uses a shared dimension.
+
+</Warning>
 
 ### `folders`
 
@@ -1163,6 +1291,8 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-recipe-aov]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
@@ -1183,3 +1313,4 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-dim-description]: /reference/data-modeling/dimensions#description
 [ref-dim-format]: /reference/data-modeling/dimensions#format
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
+[link-tesseract]: https://cube.dev/blog/introducing-tesseract

@@ -36,8 +36,7 @@ each other. Both join to `customers` and `dates`.
 
 The base view, `customer_metrics`, includes the members that `refund_rate`
 needs and the dimensions that both facts share. It defines `refund_rate` as a
-[`multi_stage`][ref-multi-stage] measure, as in [combining facts in one
-measure][ref-multi-fact-measure]. `public: false` hides the base view from
+view measure, as in [combining facts in one measure][ref-multi-fact-measure]. `public: false` hides the base view from
 data consumers.
 
 Each team's view extends `customer_metrics` and adds its own includes and
@@ -72,7 +71,6 @@ views:
     measures:
       - name: refund_rate
         type: number
-        multi_stage: true
         sql: "{CUBE.returns_total_refund} / NULLIF({CUBE.orders_total_amount}, 0)"
 
   - name: sales_overview
@@ -136,7 +134,6 @@ view(`customer_metrics`, {
   measures: {
     refund_rate: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.returns_total_refund} / NULLIF(${CUBE.orders_total_amount}, 0)`
     }
   }
@@ -240,6 +237,5 @@ members in the child views.
 [ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-fact-measure]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
-[ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-view-excludes]: /reference/data-modeling/view#includes-and-excludes
 [link-tesseract]: https://cube.dev/blog/introducing-tesseract

@@ -247,6 +247,11 @@ alias, too. To expose both dates to end users, include each alias in a
 `subscriptions.purchase_calendar` and `subscriptions.cancellation_calendar`, and
 a `prefix` to tell them apart.
 
+To count purchases and cancellations side by side by one date, such as
+subscriptions purchased and cancelled per fiscal month, include `subscriptions`
+in the view once per role and map a [shared dimension][ref-view-shared] to the
+calendar of each role. See [one fact in several roles][ref-multi-fact-roles].
+
 ## Overriding time shifts
 
 Calendar cubes can be used to override the default time shift behavior of [time-shift
@@ -607,4 +612,6 @@ calendar in full.
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-view-shared]: /reference/data-modeling/view#shared
+[ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
 [ref-views]: /reference/data-modeling/view

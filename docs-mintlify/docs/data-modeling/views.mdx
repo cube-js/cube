@@ -309,7 +309,6 @@ views:
     measures:
       - name: average_line_value
         type: number
-        multi_stage: true
         sql: "{CUBE.total_amount} / NULLIF({CUBE.count}, 0)"
 ```
 
@@ -320,7 +319,6 @@ view(`orders_overview`, {
   measures: {
     average_line_value: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.total_amount} / NULLIF(${CUBE.count}, 0)`
     }
   }
@@ -329,12 +327,11 @@ view(`orders_overview`, {
 
 </CodeGroup>
 
-[`multi_stage`][ref-multi-stage] matters whenever the parts come from different
-cubes: it aggregates each of them before combining, instead of evaluating the
-expression inside one joined scan where a `one_to_many` join between them would
-inflate the numerator. If the cubes don't join to each other at all, see
-[multi-fact views][ref-multi-fact-views]. The full example, with the `cubes`
-block, is on the [view reference][ref-view-measures].
+Cube computes each part the same way as when it's queried on its own, so a
+`one_to_many` join between the cubes doesn't inflate either side. If the cubes
+don't join to each other at all, Cube aggregates each of them separately and
+combines the results; see [multi-fact views][ref-multi-fact-views]. The full
+example, with the `cubes` block, is on the [view reference][ref-view-measures].
 
 A cube can also own such a metric, by referencing the other cube's member
 directly — that keeps it defined once for every view that includes it, at the
@@ -514,7 +511,6 @@ parameters.
 [ref-view-public]: /reference/data-modeling/view#public
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-view-dimensions]: /reference/data-modeling/view#dimensions
-[ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-recipe-aov]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-view-folders]: /reference/data-modeling/view#folders
