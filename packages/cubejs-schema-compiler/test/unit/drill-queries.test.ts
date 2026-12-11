@@ -455,6 +455,29 @@ views:
 `);
       await expect(compilers.compile()).rejects.toThrow(/names members that can't be joined \('orders', 'unrelated'\): Can't find join path/);
     });
+
+    it('fails on a drill query of a measure defined in a view naming members that cannot be joined', async () => {
+      const compilers = prepareYamlCompiler(`${CUBES}
+views:
+  - name: lonely
+    cubes:
+      - join_path: unrelated
+        includes: [id]
+
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes: [total_amount, count]
+    measures:
+      - name: avg_amount
+        sql: "{CUBE.total_amount} / {CUBE.count}"
+        type: number
+        drill_queries:
+          - name: unrelated_rows
+            members: [lonely.id, avg_amount]
+`);
+      await expect(compilers.compile()).rejects.toThrow(/names members that can't be joined \('orders', 'unrelated'\): Can't find join path/);
+    });
   });
 
   describe('aliased joins', () => {

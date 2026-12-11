@@ -15,11 +15,7 @@ import type { ErrorReporter } from './ErrorReporter';
 import type { JoinGraph } from './JoinGraph';
 import type { CompilerInterface } from './PrepareCompiler';
 
-/**
- * Validates the drill queries and member sets of cubes and views, and
- * resolves the drill queries each measure offers. Runs after the join graph
- * is built, as a view drill query must name members that can be joined.
- */
+/** Runs after the join graph is built, as a view drill query must name members that can be joined */
 export class DrillQueryEvaluator implements CompilerInterface {
   protected byMeasure: Map<string, ResolvedDrillQuery[]> = new Map();
 
@@ -152,10 +148,22 @@ export class DrillQueryEvaluator implements CompilerInterface {
     }
   }
 
-  protected underlyingCubes(owner: string, kind: 'dimensions' | 'measures', memberName: string, model: DrillQueryModel): string[] {
+  protected underlyingCubes(
+    owner: string,
+    kind: 'dimensions' | 'measures',
+    memberName: string,
+    model: DrillQueryModel,
+    visited: Set<string> = new Set()
+  ): string[] {
     if (!model.isView(owner)) {
       return [owner];
     }
+
+    const key = `${owner}.${memberName}`;
+    if (visited.has(key)) {
+      return [];
+    }
+    visited.add(key);
 
     const sql = (this.cubeEvaluator.symbols[owner]?.cubeObj() as any)?.[kind]?.[memberName]?.sql;
     if (typeof sql !== 'function') {
@@ -165,8 +173,18 @@ export class DrillQueryEvaluator implements CompilerInterface {
     // A member reached through a join alias joins from the cube that declares
     // the alias, and aliased joins aren't in the join graph
     const { pathReferencesUsed, joinAliasRoots } = this.cubeEvaluator.collectUsedCubeReferences(owner, sql);
-    return pathReferencesUsed
-      .map(path => joinAliasRoots.get(path) ?? path[0])
-      .filter(c => model.isView(c) === false);
+    return pathReferencesUsed.flatMap(path => {
+      const root = joinAliasRoots.get(path) ?? path[0];
+      if (model.isView(root) === false) {
+        return [root];
+      }
+      // A view member defined over other view members, such as a measure in the
+      // view's own `measures`: follow them to their cubes
+      const viewName = path[path.length - 2];
+      const name = path[path.length - 1];
+      const members = this.cubeEvaluator.symbols[viewName]?.cubeObj() as any;
+      const refKind = members?.measures?.[name] ? 'measures' : 'dimensions';
+      return this.underlyingCubes(viewName, refKind, name, model, visited);
+    });
   }
 }
