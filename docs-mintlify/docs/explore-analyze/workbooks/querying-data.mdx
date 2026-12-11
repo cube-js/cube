@@ -535,16 +535,17 @@ the math.
 
 The companion query takes the report's [row limit](#limiting) and any `OFFSET`
 in its [Semantic SQL](#editing-semantic-sql-by-hand), so either one can cut
-rows from the comparison period, e.g., when the top 10 in the previous month
-are not the same 10. When a limit cuts the comparison period, or the query has
-an `OFFSET`, a row without a partner in the comparison period shows empty
-comparison columns, not `0`. Rows that found their partner keep their values,
-and each comparison is checked on its own. The **Results** tab then shows a
-*Period comparison may be incomplete* notice that names the limit or the
-`OFFSET`. On a [dashboard][ref-dashboards], the chart shows a warning icon with
-the same explanation in its tooltip; on a published dashboard, it appears when
-you hover the chart. For a complete comparison, raise the row limit or remove
-the `OFFSET`.
+rows from the comparison period, e.g., with a row limit of 10, when the 10 rows
+of the previous month are not the same 10 as in the current month. When a limit
+cuts the comparison period, or the query has an `OFFSET`, a row without a
+partner in the comparison period shows empty comparison columns, not `0`. Rows
+that found their partner keep their values. In a report with several
+comparisons, only the comparisons whose period was cut get empty columns. The
+**Results** tab then shows a *Period comparison may be incomplete* notice that
+names the limit or the `OFFSET`. On a [dashboard][ref-dashboards], the chart
+shows a warning icon with the same explanation in its tooltip. On a published
+dashboard, the icon shows only while you hover over the chart. For a complete
+comparison, raise the row limit or remove the `OFFSET`.
 
 A comparison follows the granularity of its time dimension. When you change
 that granularity, each comparison keeps its preset: **Previous period** at
