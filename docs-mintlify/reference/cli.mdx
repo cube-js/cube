@@ -667,8 +667,8 @@ set -o pipefail
 BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
   | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
   || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
-cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
 echo "$BUILD" > eval-build.json
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
 ```
 
 `build-status` reports the newest build of the branch, so name the branch with
