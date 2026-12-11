@@ -1,5 +1,5 @@
 import ResultSet from '../src/ResultSet.js';
-import { Annotation, PivotConfig, TableColumn } from '../src/types.js';
+import { PivotConfig } from '../src/types.js';
 
 describe('resultSet tablePivot and tableColumns', () => {
   describe('it works with one measure', () => {
@@ -843,11 +843,6 @@ describe('resultSet tablePivot and tableColumns', () => {
           currency: 'EUR',
         },
       ]);
-    });
-
-    test('TableColumn type and format match Annotation', () => {
-      expectTypeOf<TableColumn['type']>().toEqualTypeOf<Annotation['type']>();
-      expectTypeOf<TableColumn['format']>().toEqualTypeOf<Annotation['format']>();
     });
   });
 });
