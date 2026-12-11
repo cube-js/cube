@@ -604,15 +604,26 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/reaches 'users.city' through a join path of cube 'orders'/);
   });
 
-  it('keeps unquoted YAML dates in filter values as dates, and timestamps as UTC instants', async () => {
+  it.each([
+    ['a date', '2024-01-01'],
+    ['a midnight timestamp with an offset', '2024-03-10T05:00:00+05:00'],
+  ])('fails on %s unquoted in filter values', async (_title, value) => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
-      'filters: [{ member: created_at, operator: inDateRange, values: [2024-01-01, 2024-12-31 10:30:00+05:00] }]'
+      `filters: [{ member: created_at, operator: afterDate, values: [${value}] }]`
+    ));
+    await expect(compilers.compile()).rejects.toThrow(/Quote the date .* in drill query filter values/);
+  });
+
+  it('keeps quoted dates and timestamps in filter values as written', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'filters: [{ member: status, operator: equals, values: [completed] }]',
+      'filters: [{ member: created_at, operator: inDateRange, values: [\'2024-01-01\', \'2024-12-31T10:30:00+05:00\'] }]'
     ));
     await compilers.compile();
 
     expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
-      { member: 'orders.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-12-31T05:30:00.000Z'] },
+      { member: 'orders.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-12-31T10:30:00+05:00'] },
     ]);
   });
 

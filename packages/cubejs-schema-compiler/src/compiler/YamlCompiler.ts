@@ -250,12 +250,14 @@ export class YamlCompiler {
       return t.booleanLiteral(obj);
     } else if (typeof obj === 'number') {
       return t.numericLiteral(obj);
-    } else if (obj instanceof Date && propertyPath[propertyPath.length - 2] === 'values') {
-      // An unquoted date in a filter's values, which the YAML parser loads as a UTC Date. Keep a
-      // bare date as written, since a `Z` would make the filter convert it to the query timezone.
-      // A timestamp stays a UTC instant: YAML reads one without an offset as UTC
-      const iso = obj.toISOString();
-      return t.stringLiteral(iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso);
+    } else if (obj instanceof Date && propertyPath.some(p => p === 'drill_queries' || p === 'drillQueries')) {
+      // The YAML parser loads an unquoted date as a UTC Date, which no longer tells a date from a
+      // timestamp or keeps its offset, so it can't be passed on as written
+      errorsReport.error(
+        `Quote the date ${obj.toISOString()} in drill query filter values, e.g. '2024-01-01', ` +
+        'so that it is passed on as written'
+      );
+      return t.stringLiteral(obj.toISOString());
     } else if (obj === null && propertyPath.includes('meta')) {
       return t.nullLiteral();
     }

@@ -1667,7 +1667,7 @@ limit and filters. `drill_members` stays the default drill down.
 | `members` | Yes | Dimensions, measures and [member sets][ref-member-sets] to show. |
 | `order` | No | Sort, as in the [query format][ref-order-query]: `{ member: asc \| desc }`. Each member must be in `members`. |
 | `limit` | No | Maximum number of rows, a positive integer. |
-| `filters` | No | Extra filters, in the [query format][ref-filters-query]. |
+| `filters` | No | Extra filters, in the [query format][ref-filters-query]. In YAML, quote dates in `values`, e.g., `'2024-01-01'`. |
 
 In a cube, a member name is a member or member set of the cube, or a join path
 from the cube to one, e.g., `users.city` or `line_items.products.name`. A cube
