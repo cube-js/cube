@@ -11,10 +11,10 @@ Cube runs on, with the following exceptions.
 
 <Warning>
 
-The execution environment is not a security sandbox. Data model code is trusted
-code: it runs inside the Cube process with the privileges of the deployment, and
-the restrictions described on this page are best-effort hardening that doesn't
-guarantee protection against malicious code. Never compile data models that come
+The execution environment isolates data model code, but it is not a full
+security sandbox. Data model code is trusted code: it runs inside the Cube
+process with the privileges of the deployment, and the restrictions described on
+this page don't guarantee protection against malicious code. Never compile data models that come
 from an untrusted source. See [tenant isolation][ref-tenant-isolation] for
 details.
 
