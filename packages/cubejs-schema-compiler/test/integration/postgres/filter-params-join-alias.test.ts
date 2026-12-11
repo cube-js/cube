@@ -345,6 +345,17 @@ cubes:
       - name: count
         type: count
 
+  - name: stray
+    sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.order_calendar.dt_ts.filter('id')}
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
   - name: typo
     sql: SELECT * FROM (SELECT 1 AS id) AS t WHERE {FILTER_PARAMS.typo.cancel_calender.dt_ts.filter('id')}
     joins:
@@ -438,6 +449,11 @@ cubes:
     }, [
       { orders__count: '1' },
     ], compilers));
+
+    it('rejects a path from a join alias of another cube', async () => {
+      await expect(buildSql({ measures: ['stray.count'] }))
+        .rejects.toThrow('`order_calendar` is neither a cube nor a join of cube `stray`');
+    });
 
     it('rejects a path through a join the cube does not have', async () => {
       await expect(buildSql({ measures: ['typo.count'] }))

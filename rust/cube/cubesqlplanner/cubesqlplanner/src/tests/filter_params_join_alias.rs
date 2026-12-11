@@ -345,3 +345,50 @@ fn path_through_a_missing_join_is_an_error() {
         err.message
     );
 }
+
+#[test]
+fn path_from_another_cubes_join_alias_is_an_error() {
+    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: calendar
+              sql_table: dates
+              dimensions:
+                  - name: dt_year
+                    type: string
+                    sql: dt_year
+                    primary_key: true
+            - name: subscriptions
+              sql_table: subscriptions
+              joins:
+                  - name: calendar
+                    alias: cancel_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.cancel_year = {cancel_calendar.dt_year}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+            - name: orders
+              sql: \"SELECT * FROM orders WHERE {FILTER_PARAMS_COLUMN:cancel_calendar.dt_year:cancel_year}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+    "}).unwrap())
+    .unwrap();
+
+    let err = ctx
+        .build_sql_and_params("measures: [orders.count]\n")
+        .unwrap_err();
+    assert!(
+        err.message
+            .contains("`cancel_calendar` is neither a cube nor a join of cube `orders`"),
+        "error: {}",
+        err.message
+    );
+}
