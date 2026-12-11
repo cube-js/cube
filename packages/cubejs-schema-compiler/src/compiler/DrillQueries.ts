@@ -168,7 +168,8 @@ function rawOrder(value: unknown, what: string): Array<[string, string]> {
   });
 }
 
-const DATE_OPERATORS = new Set(['inDateRange', 'notInDateRange', 'beforeDate', 'beforeOrOnDate', 'afterDate', 'afterOrOnDate']);
+// The filter operators of the query format, as the API gateway lists them in `query.ts`
+const DATE_OPERATORS = new Set(['inDateRange', 'notInDateRange', 'onTheDate', 'beforeDate', 'beforeOrOnDate', 'afterDate', 'afterOrOnDate']);
 const STRING_OPERATORS = new Set(['contains', 'notContains', 'startsWith', 'notStartsWith', 'endsWith', 'notEndsWith']);
 const COMPARISON_OPERATORS = new Set(['gt', 'gte', 'lt', 'lte']);
 const ANY_TYPE_OPERATORS = new Set(['equals', 'notEquals', 'set', 'notSet']);

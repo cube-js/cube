@@ -615,6 +615,18 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/Quote the date .* in drill query filter values/);
   });
 
+  it('accepts onTheDate on a time dimension', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'filters: [{ member: status, operator: equals, values: [completed] }]',
+      'filters: [{ member: created_at, operator: onTheDate, values: [\'2024-01-01\'] }]'
+    ));
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
+      { member: 'orders.created_at', operator: 'onTheDate', values: ['2024-01-01'] },
+    ]);
+  });
+
   it('keeps quoted dates and timestamps in filter values as written', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
