@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+### Bug Fixes
+
+- **schema-compiler:** Report the file name for errors of every compiler ([#13429](https://github.com/cube-js/cube/issues/13429)) ([7d091a3](https://github.com/cube-js/cube/commit/7d091a3bf9bf1e1a4cadb3825033ebdb6c08a920)), closes [#13415](https://github.com/cube-js/cube/issues/13415) [#13450](https://github.com/cube-js/cube/issues/13450) [#13415](https://github.com/cube-js/cube/issues/13415) [#13414](https://github.com/cube-js/cube/issues/13414)
+- **schema-compiler:** Report thrown compile errors per cube with the file name, and drop errors that only follow from a failed cube ([#13450](https://github.com/cube-js/cube/issues/13450)) ([8ae4817](https://github.com/cube-js/cube/commit/8ae4817dea9ed43195a7613ce6df5da67a98a464))
+
+### Features
+
+- **tesseract:** Add shared view dimensions remapped per include ([#12998](https://github.com/cube-js/cube/issues/12998)) ([364198c](https://github.com/cube-js/cube/commit/364198ca586134652444cffbc82d720c824e9879))
+
+### Performance Improvements
+
+- **schema-compiler:** Cache funcArguments by function identity ([#13452](https://github.com/cube-js/cube/issues/13452)) ([e513242](https://github.com/cube-js/cube/commit/e513242c81d0aa4fcfb17b7e3a087612669bc527))
+
 ## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
 
 ### Bug Fixes

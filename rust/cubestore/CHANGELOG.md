@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+### Bug Fixes
+
+- **cubestore:** Do not abort on a wide UNION ALL time series ([#13434](https://github.com/cube-js/cube/issues/13434)) ([b098afd](https://github.com/cube-js/cube/commit/b098afd1d58cfd95c411d872d29f5b6f21756659))
+
 ## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
 
 ### Bug Fixes
