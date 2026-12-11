@@ -82,6 +82,11 @@ AI agent.
 A search box sits at the top of the launchpad. Typing filters every category at once; categories
 with no matches appear disabled, so you can tell at a glance which ones hold results.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/19eefd13-f9c0-43b0-a756-e9982aa631d8/-/format/auto/-/quality/smart/launchpad-search-light.png" alt="New tab page with order in the search box, the View groups, Views, Workbooks and Source tables categories with Workbooks disabled, and the Paste semantic SQL query and Ask Cube agent shortcuts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d7fc6748-f7ab-4cfd-b873-cff1784ba923/-/format/auto/-/quality/smart/launchpad-search-dark.png" alt="New tab page with order in the search box, the View groups, Views, Workbooks and Source tables categories with Workbooks disabled, and the Paste semantic SQL query and Ask Cube agent shortcuts" />
+</Frame>
+
 The category selector lets you switch between starting-point types:
 
 - **View groups** — browse [view groups](/docs/data-modeling/view-groups) as folders. Drilling
@@ -327,6 +332,16 @@ You can restore the state of your workbook from any previously published
 dashboard version. Restoring a version rebuilds the workbook with the
 charts and configuration from that published snapshot.
 
+In the dashboard editor, click the version button next to **Publish** (it
+reads **Draft** or the version number, such as **v2**) to open the
+[revision history][ref-revision-history]. Select an earlier version, click
+**Restore this version**, then confirm with **Restore**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2b61167a-d063-41cc-85b1-c7a52ab21dba/-/format/auto/-/quality/smart/version-history-restore-light.png" alt="Version history dialog with Version 1 selected and the Restore this version button in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cfb3e399-fdd3-4a91-9d69-d2729327c5ef/-/format/auto/-/quality/smart/version-history-restore-dark.png" alt="Version history dialog with Version 1 selected and the Restore this version button in the header" />
+</Frame>
+
 <Warning>
 Restoring a version replaces **all existing tabs** in the workbook with
 the tabs from the selected version. Any current work in the workbook that
@@ -334,6 +349,7 @@ has not been published will be lost.
 </Warning>
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-revision-history]: /docs/explore-analyze/dashboards#revision-history
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-sharing-duplicates]: /docs/organize-content/sharing#duplicates
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
