@@ -314,10 +314,9 @@ Putting measures from two facts side by side is often not the goal — you want 
 single metric derived from both, such as revenue per order where revenue and
 order count come from different fact tables.
 
-Define it as a [measure of the view][ref-view-measures], and mark it
-[`multi_stage`][ref-multi-stage]. One of the fact cubes can also own it instead;
-the [average order value recipe][ref-recipe-aov-placement] compares the two
-placements.
+Define it as a [measure of the view][ref-view-measures]. One of the fact cubes
+can also own it instead; the [average order value
+recipe][ref-recipe-aov-placement] compares the two placements.
 
 <CodeGroup>
 
@@ -345,7 +344,6 @@ views:
     measures:
       - name: refund_rate
         type: number
-        multi_stage: true
         sql: "{CUBE.returns_total_refund} / NULLIF({CUBE.orders_total_amount}, 0)"
 ```
 
@@ -375,7 +373,6 @@ view(`customer_overview`, {
   measures: {
     refund_rate: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.returns_total_refund} / NULLIF(${CUBE.orders_total_amount}, 0)`
     }
   }
@@ -384,23 +381,34 @@ view(`customer_overview`, {
 
 </CodeGroup>
 
-`multi_stage` is what makes this work. It defers the expression to a stage that
-runs _after_ the per-fact subqueries have been aggregated and joined, so the
-division happens once per row of the combined result:
+The two facts only meet through the shared dimensions, so no single join reaches
+both measures. Cube computes such a measure over the combined result instead: it
+aggregates each fact in its own subquery, joins the subqueries on the query's
+dimensions, and evaluates the expression once per row of the combined result:
 
 ```sql
 -- one aggregating subquery per fact, at the query's grain
 SUM(orders.amount)   GROUP BY city
 SUM(returns.refund)  GROUP BY city
--- final stage, once the two are joined on city
+-- once the two are joined on city
 total_refund / NULLIF(total_amount, 0)
 ```
 
-Without `multi_stage`, the same expression is planned as an ordinary calculated
-measure. Cube then looks for a single join tree covering both fact cubes, finds
-none — the facts only meet through the shared dimensions — and the query fails
-with `Can't find join path to join …`, naming both facts. If you see that error
-on a measure that spans facts, `multi_stage` is what's missing.
+Measure filters, ordering and the row limit of the query apply to the combined
+result. Facts that share no dimension cube at all can be combined the same way,
+such as income minus expenses by month and branch, when the view maps its
+dimensions to each fact's own columns. See [facts with dimensions of their
+own](#facts-with-dimensions-of-their-own).
+
+<Note>
+
+**`multi_stage` is optional on a view measure like this one.** Marking it
+[`multi_stage`][ref-multi-stage] gives the same result. It's required with the
+legacy SQL planner (`CUBEJS_TESSERACT_SQL_PLANNER=false`), where the query
+fails with `Can't find join path to join …` without it, and on a measure that
+a fact cube owns.
+
+</Note>
 
 The measure is queried like any other, on its own or next to its components, and
 grouped by any of the shared dimensions.
@@ -617,6 +625,287 @@ The `NULL AS customer_id` makes the join syntactically valid. Refund rows
 won't match a specific customer, but the subquery can still participate in
 the multi-fact join on the full set of common dimensions.
 
+### One fact in several roles
+
+A fact often has more than one date. For example, a support ticket is opened on
+one day and resolved on another. Two [join aliases][ref-join-alias] to the
+`dates` cube put both dates in the data model, but a view dimension is a single
+member. Grouping by the open date counts the resolved tickets by the day they
+were opened, too.
+
+To count the tickets opened and the tickets resolved per day in one query,
+declare a [shared dimension][ref-view-shared] on the view and include the fact
+once per role. Each include maps the shared dimension to the date of its role
+with [`dimension_remap`][ref-view-dimension-remap]:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: tickets
+    sql_table: tickets
+
+    joins:
+      - name: dates
+        alias: opened_on
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE}.opened_at) = {opened_on.date}"
+      - name: dates
+        alias: resolved_on
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE}.resolved_at) = {resolved_on.date}"
+
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: support
+    dimensions:
+      - name: date
+        shared: true
+
+    cubes:
+      - join_path: tickets
+        alias: opened
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.opened_on.date
+      - join_path: tickets
+        alias: resolved
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.resolved_on.date
+```
+
+```javascript title="JavaScript"
+cube(`tickets`, {
+  sql_table: `tickets`,
+
+  joins: [
+    {
+      name: `dates`,
+      alias: `opened_on`,
+      relationship: `many_to_one`,
+      sql: `DATE_TRUNC('day', ${CUBE}.opened_at) = ${opened_on.date}`
+    },
+    {
+      name: `dates`,
+      alias: `resolved_on`,
+      relationship: `many_to_one`,
+      sql: `DATE_TRUNC('day', ${CUBE}.resolved_at) = ${resolved_on.date}`
+    }
+  ],
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true }
+  },
+
+  measures: {
+    count: { type: `count` }
+  }
+})
+
+view(`support`, {
+  dimensions: {
+    date: { shared: true }
+  },
+
+  cubes: [
+    {
+      join_path: tickets,
+      alias: `opened`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.opened_on.date`
+      }
+    },
+    {
+      join_path: tickets,
+      alias: `resolved`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.resolved_on.date`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+The view exposes `date`, `opened_count` and `resolved_count`. Each measure reads
+`date` through the remap of its own include: `opened_count` by the open date and
+`resolved_count` by the resolve date. Cube aggregates each role in its own
+subquery and joins the subqueries on `date`:
+
+```mermaid actions={false}
+flowchart LR
+  accTitle: A shared dimension remapped per include
+  accDescr: The shared date dimension of the support view goes to tickets.opened_on.date for the opened include and to tickets.resolved_on.date for the resolved include. Each include aggregates its tickets on its own, and the two results are joined by date.
+  D(["<b>Shared dimension</b><br/><code>support.date</code>"]):::start
+  O["<b>opened</b> include<br/><code>tickets.opened_on.date</code>"]:::tile
+  R["<b>resolved</b> include<br/><code>tickets.resolved_on.date</code>"]:::tile
+  OA["<code>opened_count</code><br/>by open date"]:::tile
+  RA["<code>resolved_count</code><br/>by resolve date"]:::tile
+  M["<b>Joined on</b> <code>date</code>"]:::out
+  D --> O
+  D --> R
+  O --> OA
+  R --> RA
+  OA --> M
+  RA --> M
+```
+
+This query counts both by day:
+
+```json
+{
+  "measures": ["support.opened_count", "support.resolved_count"],
+  "timeDimensions": [
+    {
+      "dimension": "support.date",
+      "granularity": "day",
+      "dateRange": ["2025-01-01", "2025-01-05"]
+    }
+  ]
+}
+```
+
+| date | opened_count | resolved_count |
+| --- | --- | --- |
+| 2025-01-01 | 2 | NULL |
+| 2025-01-02 | 2 | 2 |
+| 2025-01-03 | 2 | 2 |
+| 2025-01-05 | NULL | 1 |
+
+A filter on `date` applies to each role through its own remap, so `date` equal
+to `2025-01-02` counts the tickets opened that day and the tickets resolved
+that day. A [view measure][ref-view-measures] can combine the roles, such as
+`{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
+served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
+`tickets` by `opened_on.date` serves `opened_count`, and a rollup by
+`resolved_on.date` serves `resolved_count`.
+
+<Warning>
+
+Shared dimensions are powered by Tesseract, the [next-generation data modeling
+engine][link-tesseract], and are available since v1.8.39. The legacy SQL
+planner rejects any query that uses a shared dimension.
+
+</Warning>
+
+Cube rejects these queries for now:
+
+- A query with a `multi_stage` measure built on measures that a shared
+  dimension of the query remaps, such as a `multi_stage` version of the ratio
+  above. Define the view measure without `multi_stage`.
+- An [ungrouped query][ref-ungrouped-query] whose measures need different
+  remaps.
+- A query whose remap reaches a cube where an [access policy][ref-access-policies]
+  filters the user's rows or masks members.
+- A query with a shared dimension and no measure or other dimension of the
+  view's includes.
+
+### Facts with dimensions of their own
+
+Two facts don't need a common dimension cube to be combined. If each fact has
+its own date and branch columns, declare the view's dimensions as shared and
+map them to each fact's own members. This view puts income and expenses side
+by side and computes the balance:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: finance
+    dimensions:
+      - name: date
+        shared: true
+      - name: branch
+        shared: true
+
+    measures:
+      - name: balance
+        type: number
+        sql: "COALESCE({CUBE.income}, 0) - COALESCE({CUBE.expenses}, 0)"
+
+    cubes:
+      - join_path: income
+        includes:
+          - name: amount
+            alias: income
+        dimension_remap:
+          date: income.received_at
+          branch: income.branch
+      - join_path: expenses
+        includes:
+          - name: amount
+            alias: expenses
+        dimension_remap:
+          date: expenses.spent_at
+          branch: expenses.branch
+```
+
+```javascript title="JavaScript"
+view(`finance`, {
+  dimensions: {
+    date: { shared: true },
+    branch: { shared: true }
+  },
+
+  measures: {
+    balance: {
+      type: `number`,
+      sql: `COALESCE(${CUBE.income}, 0) - COALESCE(${CUBE.expenses}, 0)`
+    }
+  },
+
+  cubes: [
+    {
+      join_path: income,
+      includes: [{ name: `amount`, alias: `income` }],
+      dimension_remap: {
+        date: `income.received_at`,
+        branch: `income.branch`
+      }
+    },
+    {
+      join_path: expenses,
+      includes: [{ name: `amount`, alias: `expenses` }],
+      dimension_remap: {
+        date: `expenses.spent_at`,
+        branch: `expenses.branch`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Grouped by `branch` and by `date` at the `month` granularity, the query returns
+the income, the expenses and the balance of each branch per month:
+
+| branch | date | income | expenses | balance |
+| --- | --- | --- | --- | --- |
+| North | 2025-01 | 1000 | 400 | 600 |
+| North | 2025-02 | 1200 | NULL | 1200 |
+| South | 2025-01 | 800 | 900 | -100 |
+| South | 2025-02 | NULL | 300 | -300 |
+
 ## Filters and segments
 
 **Common dimension filters** (like `city = 'New York'` or `date > '2025-01-01'`)
@@ -648,7 +937,9 @@ measures:
 
 ## Join path requirements
 
-- Each fact cube must declare **direct joins** to all shared dimension tables
+- Each fact cube must declare **direct joins** to all shared dimension tables,
+  unless the view maps a [shared dimension][ref-view-shared] to a member of
+  each fact
 - Dimension tables should be included in the view at **root-level join paths**,
   not nested under a specific fact (e.g., `customers`, not `orders.customers`)
 - Use `prefix` on fact cubes to disambiguate identically named members
@@ -663,4 +954,10 @@ measures:
 [ref-recipe-aov-placement]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-view-shared]: /reference/data-modeling/view#shared
+[ref-view-dimension-remap]: /reference/data-modeling/view#dimension_remap
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
+[ref-access-policies]: /docs/data-modeling/data-access-policies
 [link-tesseract]: https://cube.dev/blog/introducing-tesseract
