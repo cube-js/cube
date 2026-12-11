@@ -251,8 +251,10 @@ export class YamlCompiler {
     } else if (typeof obj === 'number') {
       return t.numericLiteral(obj);
     } else if (obj instanceof Date && propertyPath[propertyPath.length - 2] === 'values') {
-      // An unquoted date in a filter's values, which the YAML parser loads as a Date
-      return t.stringLiteral(obj.toISOString());
+      // An unquoted date in a filter's values, which the YAML parser loads as a UTC Date. Keep
+      // the date as written: a `Z` suffix would make the filter convert it to the query timezone
+      const iso = obj.toISOString();
+      return t.stringLiteral(iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso.slice(0, -1));
     } else if (obj === null && propertyPath.includes('meta')) {
       return t.nullLiteral();
     }

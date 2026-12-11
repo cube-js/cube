@@ -604,15 +604,15 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/reaches 'users.city' through a join path of cube 'orders'/);
   });
 
-  it('keeps an unquoted YAML date in filter values as an ISO string', async () => {
+  it('keeps unquoted YAML dates in filter values as written, without a timezone', async () => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'filters: [{ member: status, operator: equals, values: [completed] }]',
-      'filters: [{ member: created_at, operator: afterDate, values: [2024-01-01] }]'
+      'filters: [{ member: created_at, operator: inDateRange, values: [2024-01-01, 2024-12-31 10:30:00] }]'
     ));
     await compilers.compile();
 
     expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
-      { member: 'orders.created_at', operator: 'afterDate', values: ['2024-01-01T00:00:00.000Z'] },
+      { member: 'orders.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-12-31T10:30:00.000'] },
     ]);
   });
 
