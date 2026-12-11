@@ -145,8 +145,21 @@ impl<'a> SqlCallBuilder<'a> {
             (cube_id.clone(), &parts[1..])
         } else if first != cube_id.target() && self.continues_from(cube_id, first)? {
             (cube_id.clone(), &parts[..])
-        } else {
+        } else if first == cube_id.target()
+            || self
+                .model_cubes
+                .evaluator()
+                .cube_exists(first.to_string())?
+        {
             (CubeId::cube(first), &parts[1..])
+        } else {
+            return Err(CubeError::user(format!(
+                "FILTER_PARAMS.{}.{}: `{}` is neither a cube nor a join of cube `{}`",
+                item.cube_name,
+                item.name,
+                first,
+                cube_id.target()
+            )));
         };
         for step in steps {
             let Some(join) = self.model_cubes.find_join(current.target(), step)? else {

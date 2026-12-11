@@ -1845,7 +1845,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           return deps.length - 1;
         },
         currResolveIndexFn: () => deps.length - 1,
-        contextSymbols: this.depsContextSymbols(),
+        contextSymbols: this.depsContextSymbols(cubeName),
 
       });
       return deps;
@@ -1854,9 +1854,9 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
   }
 
-  protected depsContextSymbols() {
+  protected depsContextSymbols(cubeName: string) {
     return {
-      filterParams: this.filtersProxyDep(),
+      filterParams: this.filtersProxyDep(cubeName),
       filterGroup: this.filterGroupFunctionDep(),
       securityContext: CubeSymbols.contextSymbolsProxyFrom({}, (param) => param),
       sqlUtils: {
@@ -1866,7 +1866,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     };
   }
 
-  protected filtersProxyDep() {
+  protected filtersProxyDep(ownerCubeName: string) {
     return new Proxy({} as CubeSymbolsDefinition, {
       get: (target, name) => {
         if (name === '_objectWithResolvedProperties') {
@@ -1874,8 +1874,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         }
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
-        // @ts-ignore
-        const cubeName = this.filterParamsRoot(name);
+        const cubeName = this.joinAliasTarget(ownerCubeName, name as string) !== undefined
+          ? name as string
+          // @ts-ignore
+          : this.cubeNameFromPath(name);
         // `propertyName` is the member, or a path to it through join aliases.
         const memberProxy = (propertyName: string): object => new Proxy({}, {
           get: (memberTarget, prop) => {
