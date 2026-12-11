@@ -42,9 +42,11 @@ The style also sets the Navigation's size when you save it:
 - **Vertical list** and **Dropdown** are saved 2 columns wide.
 - Switching from one of those back to **Tabs**, **Buttons** or **Horizontal list** saves the Navigation at the full width of the dashboard, or of the grid it sits in.
 - Saving without changing the style keeps the width you gave it.
-- A **Vertical list** is as tall as it takes to show every item, and grows or shrinks as you add or remove items. Every other style is one row tall.
+- **Buttons** and **Dropdown** are saved two rows tall, and draw inside those two rows.
+- A **Vertical list** is as tall as it takes to show every item, and grows or shrinks as you add or remove items.
+- **Tabs** and **Horizontal list** are one row tall.
 
-A Navigation resizes by width only, and never narrows below 2 columns. The **Tabs**, **Buttons** and **Dropdown** styles are taller than one row, so they draw into the gap below it, the way a tabs container's strip does: a tabs container placed right below them, with its own strip hidden, sits flush under the Navigation, as if the strip were its own. On the bottom row of a grid, where there is no gap below inside the grid's card, they draw into the gap above their row instead.
+A Navigation resizes by width only, and never narrows below 2 columns. The **Tabs** style is taller than its one row, so it draws into the gap below it, the way a tabs container's strip does: a tabs container placed right below it, with its own strip hidden, sits flush under the Navigation, as if the strip were its own. On the bottom row of a grid, where there is no gap below inside the grid's card, it draws into the gap above its row instead.
 
 A label too long for its item is cut with an ellipsis; hover the item to read it whole in a tooltip.
 
@@ -54,10 +56,11 @@ In a window narrower than 920 pixels, such as on a phone, a Navigation in the **
 
 Choose **Edit control** in the Navigation's **⋯** menu to open its settings sidebar, **Navigation settings**. Under **Style**, each item is a row:
 
-- **Add item** adds a row at the end, with a **URL** target and an empty URL to fill in.
+- Each row starts collapsed, showing only the item's label, or its URL or target type while it has none. Press the row to open its fields, and again to close them.
+- **Add item** adds a row at the end and opens it. The new item is a **Tab** item with a bound label, pointing at the first tab of the first tabs container on the dashboard, or at **New Tabs widget** on a dashboard with none ([Tab items](#tab-items)).
 - Drag a row by its handle to reorder the items. With the keyboard, focus the handle, press <kbd>Space</kbd> to pick the item up, move it with the arrow keys and press <kbd>Space</kbd> again to drop it, or <kbd>Esc</kbd> to cancel.
 - **Remove**, in the row's **⋯** menu, deletes the item.
-- **Target** chooses **Tab**, **URL** or **Dashboard**; the fields below it change to match.
+- **Target** chooses **Tab**, **Dashboard** or **URL**; the fields below it change to match.
 
 **Save** stores every change at once, as one step that **Undo** reverses. **Cancel** leaves the Navigation as it was, and renames nothing ([Labels](#labels)). Save stays disabled while an item is incomplete, with the reason in its tooltip.
 
@@ -75,9 +78,10 @@ Type a web address starting with `https://` or `http://`, a `mailto:` address, o
 
 Pick the target in **Dashboard**, a searchable list of every dashboard you can see. **This dashboard**, the one you are editing, comes first; every other dashboard shows its [slug](/docs/explore-analyze/dashboards#dashboard-slug) under its name, or *no slug yet*.
 
-A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so the **Slug** field below the list shows the target's slug and follows the same rules:
+Until you pick one, **Save** stays disabled, with the tooltip *Pick a dashboard first*. **This dashboard** needs no slug, so it shows no **Slug** field.
 
-- With no dashboard picked, it is disabled, with *Pick a dashboard first* under it. With **This dashboard** picked, it is disabled, with *A link within this dashboard needs no slug*.
+A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so once you pick another dashboard, a **Slug** field appears below the list. It shows the target's slug and follows the same rules:
+
 - For a dashboard you can edit that doesn't require [review](/docs/explore-analyze/dashboards/reviews), it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty, with the tooltip *Enter a slug for this dashboard*.
 - For a dashboard you can only view, or one that requires review, it is read-only. When that dashboard has no slug, the field is empty, *Ask &lt;owner&gt; to set a slug in this dashboard's settings.* is shown under it, and **Save** stays disabled until the owner sets one.
 
@@ -85,7 +89,7 @@ While the target's settings load, **Save** waits, with the tooltip *Loading this
 
 **Forward current control values**, when on, passes along the values the viewer has picked in the controls they can see, under the tabs they have open, defaults included. When off, no current value travels.
 
-**Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a field picker and the editor that control type uses for its value. The value stays disabled, reading *Pick a field first*, until you pick a field, and changing the field clears the value. **Save** stays disabled while a row lacks a field or a value. Each row has a **✕** that removes it.
+**Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a semantic view picker, a field picker and the editor that control type uses for its value. Pick the view first: the field picker stays disabled until you do, then lists only that view's fields of the row's type, and picking another view clears the field. The value stays disabled, reading *Pick a field first*, until you pick a field, and changing the field clears the value. **Save** stays disabled while a row lacks a field or a value. Each row has a **✕** that removes it.
 
 The target applies a custom value only to a field it has a control for, or that its [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget allows. For a field it has neither for, the list says what **Save** does:
 
@@ -113,7 +117,7 @@ On the published dashboard, including [embedded views](/embedding/iframe/dashboa
 - **Tab** — shows the tab, as pressing it in the container's own strip does, and writes it into the page URL as `?tab_<widget_id>=<tab_id>`. When the container sits in a tab of another container, the outer tabs holding it are shown too. Browser **Back** returns to the tab you were on, and <kbd>⌘</kbd>/<kbd>Ctrl</kbd>-click opens it in a new browser tab.
 - **URL** — opens the page in place of the dashboard. In an embedded dashboard, a path on the same site opens in place, and a page on another site opens in a new browser tab, so it never replaces the dashboard inside the page that embeds it.
 - **Dashboard**, another dashboard — opens it with the item's custom values, plus the viewer's current values when **Forward current control values** is on. Neither the open tabs nor [cross-filters](/docs/explore-analyze/dashboards/cross-filtering) are passed. Browser **Back** returns to the dashboard.
-- **Dashboard**, **This dashboard** — applies the item's custom values to this dashboard's controls without reloading the page. With forwarding on, the viewer's other values stay as they are; with it off, the item's values replace them. Active cross-filters are kept either way. A value lands only on the controls the viewer can see under the open tabs ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)).
+- **Dashboard**, **This dashboard** — applies the item's custom values to this dashboard's controls without reloading the page. With forwarding on, the viewer's other values stay as they are; with it off, the item's values replace them. Active cross-filters are kept either way. A value on a field with no control on the page yet adds one to the Dynamic controls widget, under that control type's default title, such as *Filter: Status*; a control the page already shows keeps its own title. A value lands only on the controls the viewer can see under the open tabs ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)).
 
 An item pointing at another dashboard is disabled while Cube looks the dashboard up. When no dashboard holds its slug, or the viewer can't open it, it stays disabled, reading the slug, with the tooltip *No dashboard with the slug "&lt;slug&gt;" in this deployment*; when the lookup fails, the tooltip asks them to try again in a moment.
 

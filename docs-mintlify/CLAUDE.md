@@ -124,7 +124,7 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
             - Field switcher
             - Parent
               - Preset
-            - Navigation (items: Tab, URL, Dashboard)
+            - Navigation (items: Tab, Dashboard, URL)
             - Dynamic controls
           - Analysis
           - Layout
