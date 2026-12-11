@@ -166,7 +166,9 @@ pub struct Table {
     #[serde(default)]
     partition_split_threshold: Option<u64>,
     #[serde(default)]
-    extension: Option<String>  // TODO: Make this an Option<serde_json::Value> or Option<json::JsonValue>?  We have some problems implementing Hash.
+    extension: Option<String>,  // TODO: Make this an Option<serde_json::Value> or Option<json::JsonValue>?  We have some problems implementing Hash.
+    #[serde(default)]
+    bulk_import: bool
 }
 }
 
@@ -240,8 +242,19 @@ impl Table {
             location_download_sizes,
             partition_split_threshold,
             extension,
+            bulk_import: false,
         }
     }
+    /// Whether the router decided, when it created the table, to partition its import in bulk.
+    pub fn bulk_import(&self) -> bool {
+        self.bulk_import
+    }
+
+    pub fn with_bulk_import(mut self, bulk_import: bool) -> Table {
+        self.bulk_import = bulk_import;
+        self
+    }
+
     pub fn get_columns(&self) -> &Vec<Column> {
         &self.columns
     }

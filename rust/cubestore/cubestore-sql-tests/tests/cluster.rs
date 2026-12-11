@@ -75,6 +75,8 @@ impl MultiProcTest for ClusterSqlTest {
                     .iter()
                     .map(|p| format!("localhost:{}", p))
                     .collect();
+                // The router also runs jobs, so imports here check it stays out of the queue.
+                c.shared_import_queue = true;
                 c
             })
             .start_test(|services| async move {
@@ -119,6 +121,7 @@ impl WorkerProc<WorkerArgs> for WorkerFn {
                     .iter()
                     .map(|p| format!("localhost:{}", p))
                     .collect();
+                c.shared_import_queue = true;
                 c
             })
             .start_test_worker(|_| async move {

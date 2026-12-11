@@ -10,11 +10,14 @@ use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use datafusion::parquet::arrow::ArrowWriter;
+use datafusion::parquet::basic::Compression;
 use datafusion::parquet::file::properties::{
     WriterProperties, WriterPropertiesBuilder, WriterVersion,
 };
+use std::env;
 use std::fs::File;
-use std::sync::Arc;
+use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
 
 pub trait CubestoreParquetMetadataCache: DIService + Send + Sync {
     fn cache(self: &Self) -> Arc<dyn ParquetFileReaderFactory>;
@@ -82,6 +85,45 @@ impl CubestoreMetadataCacheFactory for CubestoreMetadataCacheFactoryImpl {
     }
 }
 
+// Readers take the codec from each file's metadata, so files written with any codec can be mixed
+// and the setting can be changed back at any time.
+fn parquet_compression() -> Compression {
+    const DEFAULT: Compression = Compression::UNCOMPRESSED;
+    static COMPRESSION: OnceLock<Compression> = OnceLock::new();
+    *COMPRESSION.get_or_init(|| match env::var("CUBESTORE_PARQUET_COMPRESSION") {
+        Err(_) => DEFAULT,
+        Ok(v) => match Compression::from_str(v.trim()) {
+            Ok(c) if writer_supports(c) => c,
+            parsed => {
+                log::warn!(
+                    "Ignoring CUBESTORE_PARQUET_COMPRESSION value '{}' ({}), using {:?}",
+                    v,
+                    match parsed {
+                        Ok(c) => format!("{:?} can't be written", c),
+                        Err(e) => e.to_string(),
+                    },
+                    DEFAULT
+                );
+                DEFAULT
+            }
+        },
+    })
+}
+
+// The parser also accepts codecs the writer has no implementation for, like LZO.
+fn writer_supports(compression: Compression) -> bool {
+    matches!(
+        compression,
+        Compression::UNCOMPRESSED
+            | Compression::SNAPPY
+            | Compression::GZIP(_)
+            | Compression::BROTLI(_)
+            | Compression::LZ4
+            | Compression::LZ4_RAW
+            | Compression::ZSTD(_)
+    )
+}
+
 pub struct ParquetTableStore {
     table: Index,
     row_group_size: usize,
@@ -137,7 +179,8 @@ impl ParquetTableStore {
                 table,
                 WriterProperties::builder()
                     .set_max_row_group_size(self.row_group_size)
-                    .set_writer_version(WriterVersion::PARQUET_2_0),
+                    .set_writer_version(WriterVersion::PARQUET_2_0)
+                    .set_compression(parquet_compression()),
             )
             .await
             .map_err(CubeError::from)
@@ -176,6 +219,18 @@ pub fn arrow_schema(i: &Index) -> Schema {
 #[cfg(test)]
 mod tests {
     use crate::assert_eq_columns;
+
+    #[test]
+    fn only_codecs_the_writer_implements_are_accepted() {
+        use super::writer_supports;
+        use datafusion::parquet::basic::Compression;
+        use std::str::FromStr;
+        for supported in ["uncompressed", "snappy", "lz4_raw", "zstd(3)", "gzip(6)"] {
+            assert!(writer_supports(Compression::from_str(supported).unwrap()));
+        }
+        assert!(!writer_supports(Compression::from_str("lzo").unwrap()));
+    }
+
     use crate::metastore::table::Table;
     use crate::metastore::{Column, ColumnType, IdRow, Index};
     use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;

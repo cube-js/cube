@@ -1,3 +1,4 @@
+use crate::config::env_flag;
 use crate::di_service;
 use crate::remotefs::{
     join_remote_path, CommonRemoteFsUtils, ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs,
@@ -28,6 +29,7 @@ pub struct MINIORemoteFs {
     bucket: arc_swap::ArcSwap<Bucket>,
     sub_path: Option<String>,
     delete_mut: Mutex<()>,
+    verify_upload: bool,
 }
 
 //TODO Not if this needs any changes
@@ -49,6 +51,7 @@ impl MINIORemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        crate::remotefs::s3::configure_http_client_reuse();
         // Incorrect naming for ENV variables...
         let access_key = env::var("CUBESTORE_MINIO_ACCESS_KEY_ID").ok();
         let secret_key = env::var("CUBESTORE_MINIO_SECRET_ACCESS_KEY").ok();
@@ -91,6 +94,7 @@ impl MINIORemoteFs {
             bucket: arc_swap::ArcSwap::new(Arc::new(bucket)),
             sub_path,
             delete_mut: Mutex::new(()),
+            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", true),
         });
         spawn_creds_refresh_loop(access_key, secret_key, bucket_name, region, &fs);
 
@@ -201,8 +205,10 @@ impl RemoteFs for MINIORemoteFs {
             info!("Uploaded {} ({:?})", remote_path, time.elapsed()?);
         }
 
-        let size = fs::metadata(&temp_upload_path).await?.len();
-        self.check_upload_file(remote_path.clone(), size).await?;
+        if self.verify_upload {
+            let size = fs::metadata(&temp_upload_path).await?.len();
+            self.check_upload_file(remote_path.clone(), size).await?;
+        }
 
         if Path::new(&temp_upload_path) != local_path {
             fs::create_dir_all(local_path.parent().unwrap())

@@ -36,6 +36,7 @@ use crate::scheduler::SchedulerImpl;
 use crate::sql::cache::SqlResultCache;
 use crate::sql::{SqlService, SqlServiceImpl};
 use crate::sql::{TableExtensionService, TableExtensionServiceImpl};
+use crate::store::bulk_partitioning::BulkImports;
 use crate::store::compaction::{CompactionService, CompactionServiceImpl};
 use crate::store::{ChunkDataStore, ChunkStore, WALDataStore, WALStore};
 use crate::streaming::kafka::{KafkaClientService, KafkaClientServiceImpl};
@@ -671,6 +672,14 @@ pub trait ConfigObj: DIService {
     /// pool by download_concurrency, so no extra budget is needed.
     fn repartition_concurrent_download(&self) -> bool;
 
+    /// Upload the files a repartition merge group writes concurrently, bounded by
+    /// upload_concurrency, instead of one at a time.
+    fn repartition_concurrent_upload(&self) -> bool;
+
+    /// Download a compaction's chunk parquets concurrently, bounded by download_concurrency,
+    /// before the merge reads them, instead of one at a time as the merge reaches each.
+    fn compaction_concurrent_download(&self) -> bool;
+
     /// Which repartition strategy to use for an inactive parent's persisted chunks.
     /// Defaults to Range.
     fn repartition_strategy(&self) -> RepartitionStrategy;
@@ -800,6 +809,25 @@ pub trait ConfigObj: DIService {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64>;
 
+    /// Partition a fresh CSV import once, after all of its files are loaded, at boundaries
+    /// sampled from the whole input, instead of splitting while the import is still running.
+    fn bulk_import_partitioning(&self) -> bool;
+
+    /// Sort keys sampled from each chunk written by a bulk import.
+    fn bulk_import_samples_per_chunk(&self) -> usize;
+
+    /// The fewest shuffle ranges a bulk import index is cut into; unset means half the workers.
+    /// Each range writes a file per child partition, so fewer ranges mean fewer, larger files.
+    fn bulk_import_shuffle_ranges(&self) -> Option<usize>;
+
+    /// Threads one bulk import shuffle job merges its chunks with; above 1 the shuffle is cut
+    /// into that many times fewer, larger ranges, so it writes that many times fewer files.
+    fn bulk_import_shuffle_merge_threads(&self) -> usize;
+
+    /// Queue CSV file imports for any worker to take, instead of pinning each to a worker
+    /// when the table is created.
+    fn shared_import_queue(&self) -> bool;
+
     fn max_joined_partitions(&self) -> usize;
 
     fn max_joined_partitions_message(&self) -> &str;
@@ -896,6 +924,8 @@ pub struct ConfigObjImpl {
     pub prefilter_in_memory_chunks_enabled: bool,
     pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
+    pub repartition_concurrent_upload: bool,
+    pub compaction_concurrent_download: bool,
     pub repartition_strategy: RepartitionStrategy,
     pub repartition_merge_max_input_files: usize,
     pub repartition_merge_max_rows: u64,
@@ -944,6 +974,11 @@ pub struct ConfigObjImpl {
     pub remote_files_cleanup_delete_concurrency: usize,
     pub create_table_max_retries: u64,
     pub compaction_readiness_chunks_threshold: Option<u64>,
+    pub bulk_import_partitioning: bool,
+    pub bulk_import_samples_per_chunk: usize,
+    pub bulk_import_shuffle_ranges: Option<usize>,
+    pub bulk_import_shuffle_merge_threads: usize,
+    pub shared_import_queue: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
 }
@@ -1273,6 +1308,12 @@ impl ConfigObj for ConfigObjImpl {
     fn repartition_concurrent_download(&self) -> bool {
         self.repartition_concurrent_download
     }
+    fn repartition_concurrent_upload(&self) -> bool {
+        self.repartition_concurrent_upload
+    }
+    fn compaction_concurrent_download(&self) -> bool {
+        self.compaction_concurrent_download
+    }
     fn repartition_strategy(&self) -> RepartitionStrategy {
         self.repartition_strategy
     }
@@ -1461,6 +1502,26 @@ impl ConfigObj for ConfigObjImpl {
         self.compaction_readiness_chunks_threshold
     }
 
+    fn bulk_import_partitioning(&self) -> bool {
+        self.bulk_import_partitioning
+    }
+
+    fn shared_import_queue(&self) -> bool {
+        self.shared_import_queue
+    }
+
+    fn bulk_import_samples_per_chunk(&self) -> usize {
+        self.bulk_import_samples_per_chunk
+    }
+
+    fn bulk_import_shuffle_ranges(&self) -> Option<usize> {
+        self.bulk_import_shuffle_ranges
+    }
+
+    fn bulk_import_shuffle_merge_threads(&self) -> usize {
+        self.bulk_import_shuffle_merge_threads
+    }
+
     fn max_joined_partitions(&self) -> usize {
         self.max_joined_partitions
     }
@@ -1613,7 +1674,7 @@ fn parse_flag(value: &str) -> Option<bool> {
 /// [`parse_flag`] does not recognize. Unlike [`env_bool`] it never panics -- a malformed value on a
 /// performance flag must not take a node down on startup, and for a flag that is on by default the
 /// value an operator writes to turn it off is the one path that must work.
-fn env_flag(name: &str, default: bool) -> bool {
+pub(crate) fn env_flag(name: &str, default: bool) -> bool {
     match env::var(name) {
         Err(_) => default,
         Ok(v) => parse_flag(&v).unwrap_or_else(|| {
@@ -1651,6 +1712,23 @@ pub fn env_parse_positive_lenient(name: &str, default: usize) -> usize {
             default
         }
         value => value,
+    }
+}
+
+/// Like [`env_parse_positive_lenient`] for a setting without a default: unset reads as `None`,
+/// and a malformed or `0` value is warned about and read as `None` too.
+pub fn env_optparse_positive_lenient(name: &str) -> Option<usize> {
+    let value = env::var(name).ok()?;
+    match value.trim().parse::<usize>() {
+        Ok(n) if n > 0 => Some(n),
+        _ => {
+            log::warn!(
+                "Ignoring environment variable '{}' with '{}' value: it must be a positive number",
+                name,
+                value
+            );
+            None
+        }
     }
 }
 
@@ -2254,6 +2332,14 @@ impl Config {
                     "CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD",
                     true,
                 ),
+                repartition_concurrent_upload: env_flag(
+                    "CUBESTORE_REPARTITION_CONCURRENT_UPLOAD",
+                    false,
+                ),
+                compaction_concurrent_download: env_flag(
+                    "CUBESTORE_COMPACTION_CONCURRENT_DOWNLOAD",
+                    false,
+                ),
                 repartition_strategy: env_repartition_strategy(),
                 repartition_merge_max_input_files: env_parse(
                     "CUBESTORE_REPARTITION_MERGE_MAX_INPUT_FILES",
@@ -2414,6 +2500,19 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
+                bulk_import_partitioning: env_flag("CUBESTORE_BULK_IMPORT_PARTITIONING", false),
+                bulk_import_samples_per_chunk: env_parse_positive_lenient(
+                    "CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK",
+                    128,
+                ),
+                bulk_import_shuffle_ranges: env_optparse_positive_lenient(
+                    "CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES",
+                ),
+                bulk_import_shuffle_merge_threads: env_parse_positive_lenient(
+                    "CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS",
+                    1,
+                ),
+                shared_import_queue: env_flag("CUBESTORE_SHARED_IMPORT_QUEUE", false),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
@@ -2552,6 +2651,8 @@ impl Config {
                 prefilter_in_memory_chunks_enabled: true,
                 merge_in_memory_chunks_enabled: false,
                 repartition_concurrent_download: true,
+                repartition_concurrent_upload: true,
+                compaction_concurrent_download: true,
                 repartition_strategy: RepartitionStrategy::Range,
                 repartition_merge_max_input_files: 50,
                 repartition_merge_max_rows: 400_000,
@@ -2604,6 +2705,11 @@ impl Config {
                 remote_files_cleanup_delete_concurrency: 1,
                 create_table_max_retries: 3,
                 compaction_readiness_chunks_threshold: None,
+                bulk_import_partitioning: false,
+                bulk_import_samples_per_chunk: 128,
+                bulk_import_shuffle_ranges: None,
+                bulk_import_shuffle_merge_threads: 1,
+                shared_import_queue: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }
@@ -3183,6 +3289,10 @@ impl Config {
         let cluster_meta_store_sender = metastore_event_sender_to_move.clone();
 
         self.injector
+            .register_typed::<BulkImports, _, _, _>(async move |_| BulkImports::new())
+            .await;
+
+        self.injector
             .register_typed_with_default::<dyn Cluster, _, _, _>(async move |i| {
                 ClusterImpl::new(
                     i.get_service_typed::<dyn ConfigObj>()
@@ -3200,6 +3310,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
+                    i.get_service_typed().await,
                 )
             })
             .await;
@@ -3211,6 +3322,7 @@ impl Config {
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     metastore_event_sender_to_move.subscribe(),
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 ))
             })
@@ -3328,6 +3440,7 @@ impl Config {
                     Duration::from_secs(c.query_timeout()),
                     Duration::from_secs(c.import_job_timeout() * 2),
                     query_cache_to_move,
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 )
             })

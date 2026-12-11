@@ -38,7 +38,8 @@ use crate::config::{Config, ConfigObj};
 use crate::metastore::chunks::{ChunkIndexKey, ChunkRocksIndex};
 use crate::metastore::index::IndexIndexKey;
 use crate::metastore::job::{
-    Job, JobIndexKey, JobRocksIndex, JobRocksTable, JobRunnerPool, JobStatus, JobType,
+    pick_next_job, takes_shared_imports, Job, JobIndexKey, JobRocksIndex, JobRocksTable,
+    JobRunnerPool, JobStatus, JobType, SHARED_IMPORT_QUEUE,
 };
 use crate::metastore::multi_index::{
     MultiIndexIndexKey, MultiPartition, MultiPartitionIndexKey, MultiPartitionRocksIndex,
@@ -58,6 +59,7 @@ use crate::metastore::trace_object::{
 };
 use crate::metastore::wal::{WALIndexKey, WALRocksIndex};
 
+use crate::store::bulk_partitioning::should_bulk_import;
 use crate::table::{Row, TableValue};
 
 use crate::util::lock::acquire_lock_duration;
@@ -257,6 +259,22 @@ impl DataFrameValue<String> for Option<DateTime<Utc>> {
     fn value(v: &Self) -> String {
         v.as_ref()
             .map(|s| s.to_string())
+            .unwrap_or("NULL".to_string())
+    }
+}
+
+/// A sort-key prefix sampled from a sorted chunk, with the number of chunk rows up to and
+/// including it.
+#[derive(Clone, Serialize, Deserialize, Debug, Eq, PartialEq, Hash, PartialOrd)]
+pub struct KeySample {
+    pub rank: u64,
+    pub key: Row,
+}
+
+impl DataFrameValue<String> for Option<Vec<KeySample>> {
+    fn value(v: &Self) -> String {
+        v.as_ref()
+            .map(|s| format!("{} samples", s.len()))
             .unwrap_or("NULL".to_string())
     }
 }
@@ -783,7 +801,9 @@ pub struct Chunk {
     replay_handle_id: Option<u64>,
     min: Option<Row>,
     #[serde(default)]
-    max: Option<Row>
+    max: Option<Row>,
+    #[serde(default)]
+    key_samples: Option<Vec<KeySample>>
 }
 }
 
@@ -892,6 +912,14 @@ pub trait MetaStore: DIService + Send + Sync {
     async fn create_partitions(
         &self,
         partitions: Vec<Partition>,
+    ) -> Result<Vec<IdRow<Partition>>, CubeError>;
+    /// Replaces an active root partition with empty active children cut at `boundaries` and
+    /// drops the key samples of its chunks. With no boundaries the single child takes over the
+    /// root's chunks directly.
+    async fn split_partition_by_keys(
+        &self,
+        partition_id: u64,
+        boundaries: Vec<Row>,
     ) -> Result<Vec<IdRow<Partition>>, CubeError>;
     async fn get_partition(&self, partition_id: u64) -> Result<IdRow<Partition>, CubeError>;
     async fn get_partition_out_of_queue(
@@ -1129,6 +1157,8 @@ pub trait MetaStore: DIService + Send + Sync {
 
     async fn all_jobs(&self) -> Result<Vec<IdRow<Job>>, CubeError>;
     async fn in_flight_import_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError>;
+    /// Scheduled and running jobs per node, long-term (stream) jobs excluded.
+    async fn in_flight_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError>;
     async fn add_job(&self, job: Job) -> Result<Option<IdRow<Job>>, CubeError>;
     async fn get_job(&self, job_id: u64) -> Result<IdRow<Job>, CubeError>;
     async fn get_job_by_ref(
@@ -1136,6 +1166,15 @@ pub trait MetaStore: DIService + Send + Sync {
         row_reference: RowKey,
         job_type: JobType,
     ) -> Result<Option<IdRow<Job>>, CubeError>;
+    /// The jobs found for each of `refs`, in one read outside the write queue; a reference
+    /// without a job yields nothing.
+    async fn get_jobs_by_refs(
+        &self,
+        refs: Vec<(RowKey, JobType)>,
+    ) -> Result<Vec<IdRow<Job>>, CubeError>;
+    /// The inactive partitions of `index_ids` that still hold active persisted chunks, i.e.
+    /// whose rows queries can't see until a repartition moves them.
+    async fn get_draining_partitions(&self, index_ids: Vec<u64>) -> Result<Vec<u64>, CubeError>;
     async fn get_orphaned_jobs(
         &self,
         orphaned_timeout: Duration,
@@ -1702,7 +1741,13 @@ impl RocksMetaStore {
     }
 
     pub fn prepare_test_metastore(test_name: &str) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
-        let config = Config::test(test_name);
+        Self::prepare_test_metastore_with_config(test_name, Config::test(test_name))
+    }
+
+    pub fn prepare_test_metastore_with_config(
+        test_name: &str,
+        config: Config,
+    ) -> (Arc<LocalDirRemoteFs>, Arc<Self>) {
         let store_path = env::current_dir()
             .unwrap()
             .join(format!("test-{}-local", test_name));
@@ -2356,6 +2401,7 @@ impl MetaStore for RocksMetaStore {
         drop_if_exists: bool,
         extension: Option<String>,
     ) -> Result<IdRow<Table>, CubeError> {
+        let config = self.store.config.clone();
         self.write_operation("create_table", move |db_ref, batch_pipe| {
             batch_pipe.set_post_commit_callback(|metastore| {
                 metastore.cached_tables.reset();
@@ -2463,7 +2509,8 @@ impl MetaStore for RocksMetaStore {
                 partition_split_threshold,
                 extension,
             );
-            let table_id = rocks_table.insert(table, batch_pipe)?;
+            let bulk_import = should_bulk_import(&table, config.as_ref());
+            let table_id = rocks_table.insert(table.with_bulk_import(bulk_import), batch_pipe)?;
 
             if let Some(trace_obj) = trace_obj {
                 let trace_object = TraceObject::new(table_id.get_id(), trace_obj);
@@ -2818,6 +2865,73 @@ impl MetaStore for RocksMetaStore {
                 result.push(table.insert(partition, batch_pipe)?);
             }
             Ok(result)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn split_partition_by_keys(
+        &self,
+        partition_id: u64,
+        boundaries: Vec<Row>,
+    ) -> Result<Vec<IdRow<Partition>>, CubeError> {
+        self.write_operation("split_partition_by_keys", move |db_ref, batch_pipe| {
+            let partitions = PartitionRocksTable::new(db_ref.clone());
+            let chunks = ChunkRocksTable::new(db_ref);
+            let root = partitions.get_row_or_not_found(partition_id)?;
+            // The shuffle moves only chunks, so the rows of a partition file would be lost.
+            if !root.get_row().is_active()
+                || root.get_row().parent_partition_id().is_some()
+                || root.get_row().main_table_row_count() != 0
+            {
+                return Err(CubeError::internal(format!(
+                    "Only an active root partition without a partition file can be split by keys: {:?}",
+                    root
+                )));
+            }
+
+            let mut lower = root.get_row().get_min_val().clone();
+            let mut children = Vec::with_capacity(boundaries.len() + 1);
+            for upper in boundaries
+                .into_iter()
+                .map(Some)
+                .chain(std::iter::once(root.get_row().get_max_val().clone()))
+            {
+                let child = Partition::new_child(&root, None)
+                    .update_min_max_and_row_count(lower, upper.clone(), 0, None, None)
+                    .to_active(true);
+                children.push(partitions.insert(child, batch_pipe)?);
+                lower = upper;
+            }
+
+            let root_chunks = chunks.get_rows_by_index(
+                &ChunkIndexKey::ByPartitionId(partition_id),
+                &ChunkRocksIndex::PartitionId,
+            )?;
+            for chunk in root_chunks {
+                let reparent_to = if children.len() == 1 && chunk.get_row().active() {
+                    Some(children[0].get_id())
+                } else {
+                    None
+                };
+                if chunk.get_row().key_samples().is_none() && reparent_to.is_none() {
+                    continue;
+                }
+                chunks.update_with_fn(
+                    chunk.get_id(),
+                    |c| {
+                        let c = c.clear_key_samples();
+                        match reparent_to {
+                            Some(id) => c.set_partition_id(id),
+                            None => c,
+                        }
+                    },
+                    batch_pipe,
+                )?;
+            }
+
+            partitions.update_with_fn(partition_id, |p| p.to_active(false), batch_pipe)?;
+            Ok(children)
         })
         .await
     }
@@ -4352,6 +4466,27 @@ impl MetaStore for RocksMetaStore {
         .await
     }
 
+    async fn in_flight_jobs_by_node(&self) -> Result<HashMap<String, u64>, CubeError> {
+        self.read_operation_out_of_queue("in_flight_jobs_by_node", move |db_ref| {
+            let jobs_table = JobRocksTable::new(db_ref);
+            let mut counts: HashMap<String, u64> = HashMap::new();
+            for job in jobs_table.scan_all_rows()? {
+                let job = job?;
+                if job.get_row().is_long_term() {
+                    continue;
+                }
+                match job.get_row().status() {
+                    JobStatus::Scheduled(node) | JobStatus::ProcessingBy(node) => {
+                        *counts.entry(node.to_string()).or_insert(0) += 1;
+                    }
+                    _ => {}
+                }
+            }
+            Ok(counts)
+        })
+        .await
+    }
+
     #[tracing::instrument(level = "trace", skip_all)]
     async fn add_job(&self, job: Job) -> Result<Option<IdRow<Job>>, CubeError> {
         let result = self
@@ -4369,6 +4504,21 @@ impl MetaStore for RocksMetaStore {
                     &JobRocksIndex::RowReference,
                 )?;
                 if result.len() > 0 {
+                    // A deduplicated job must not lose the priority the new request carries.
+                    if let Some(order_key) = job.order_key() {
+                        for id in result {
+                            let existing = table.get_row_or_not_found(id)?;
+                            if existing.get_row().order_key().is_none()
+                                && matches!(existing.get_row().status(), JobStatus::Scheduled(_))
+                            {
+                                table.update_with_fn(
+                                    id,
+                                    |row| row.clone().with_order_key(Some(order_key)),
+                                    batch_pipe,
+                                )?;
+                            }
+                        }
+                    }
                     return Ok(None);
                 }
 
@@ -4410,6 +4560,55 @@ impl MetaStore for RocksMetaStore {
                 &JobRocksIndex::RowReference,
             )?;
             Ok(result.into_iter().next())
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn get_jobs_by_refs(
+        &self,
+        refs: Vec<(RowKey, JobType)>,
+    ) -> Result<Vec<IdRow<Job>>, CubeError> {
+        self.read_operation_out_of_queue("get_jobs_by_refs", move |db_ref| {
+            let jobs_table = JobRocksTable::new(db_ref);
+            let mut jobs = Vec::new();
+            for (row_reference, job_type) in refs {
+                jobs.extend(jobs_table.get_rows_by_index(
+                    &JobIndexKey::RowReference(row_reference, job_type),
+                    &JobRocksIndex::RowReference,
+                )?);
+            }
+            Ok(jobs)
+        })
+        .await
+    }
+
+    async fn get_draining_partitions(&self, index_ids: Vec<u64>) -> Result<Vec<u64>, CubeError> {
+        self.read_operation_out_of_queue("get_draining_partitions", move |db_ref| {
+            let partitions = PartitionRocksTable::new(db_ref.clone());
+            let chunks = ChunkRocksTable::new(db_ref);
+            let mut draining = Vec::new();
+            for index_id in index_ids {
+                for p in partitions.get_rows_by_index(
+                    &PartitionIndexKey::ByIndexId(index_id),
+                    &PartitionRocksIndex::IndexId,
+                )? {
+                    if p.get_row().is_active() {
+                        continue;
+                    }
+                    let holds_chunks = chunks
+                        .get_rows_by_index(
+                            &ChunkIndexKey::ByPartitionId(p.get_id()),
+                            &ChunkRocksIndex::PartitionId,
+                        )?
+                        .iter()
+                        .any(|c| c.get_row().active() && !c.get_row().in_memory());
+                    if holds_chunks {
+                        draining.push(p.get_id());
+                    }
+                }
+            }
+            Ok(draining)
         })
         .await
     }
@@ -4457,9 +4656,10 @@ impl MetaStore for RocksMetaStore {
                 .all_rows()?
                 .into_iter()
                 .filter(|j| match j.get_row().status() {
-                    JobStatus::Scheduled(node) | JobStatus::ProcessingBy(node) => {
-                        !nodes.contains(node)
+                    JobStatus::Scheduled(node) => {
+                        node != SHARED_IMPORT_QUEUE && !nodes.contains(node)
                     }
+                    JobStatus::ProcessingBy(node) => !nodes.contains(node),
                     _ => false,
                 })
                 .collect::<Vec<_>>();
@@ -4529,22 +4729,30 @@ impl MetaStore for RocksMetaStore {
         server_name: String,
         pool: JobRunnerPool,
     ) -> Result<Option<IdRow<Job>>, CubeError> {
+        let takes_shared_imports =
+            takes_shared_imports(self.store.config.select_workers(), &server_name);
         self.write_operation("start_processing_job", move |db_ref, batch_pipe| {
             let table = JobRocksTable::new(db_ref);
-            let next_job = table
-                .get_rows_by_index(
-                    &JobIndexKey::ScheduledByShard(Some(server_name.to_string())),
+            let mut scheduled = table.get_rows_by_index(
+                &JobIndexKey::ScheduledByShard(Some(server_name.to_string())),
+                &JobRocksIndex::ByShard,
+            )?;
+            if takes_shared_imports && !matches!(pool, JobRunnerPool::LongTerm) {
+                scheduled.extend(table.get_rows_by_index(
+                    &JobIndexKey::ScheduledByShard(Some(SHARED_IMPORT_QUEUE.to_string())),
                     &JobRocksIndex::ByShard,
-                )?
-                .into_iter()
-                // Jobs with an unknown type were written by a newer binary; this
-                // worker can't run them. Skip silently here — they are reported and
-                // removed by the scheduler's cleanup_unknown_jobs sweep.
-                .filter(|j| !matches!(j.get_row().job_type(), JobType::Unknown))
-                .filter(|j| j.get_row().matches_pool(pool))
-                //We use min_by instead of the max_by because of min_by returns the first element
-                //if priority is equal while max_by returns the last element
-                .min_by(|a, b| b.get_row().priority().cmp(&a.get_row().priority()));
+                )?);
+                scheduled.sort_by_key(|j| j.get_id());
+            }
+            let next_job = pick_next_job(
+                scheduled
+                    .into_iter()
+                    // Jobs with an unknown type were written by a newer binary; this
+                    // worker can't run them. Skip silently here — they are reported and
+                    // removed by the scheduler's cleanup_unknown_jobs sweep.
+                    .filter(|j| !matches!(j.get_row().job_type(), JobType::Unknown))
+                    .filter(|j| j.get_row().matches_pool(pool)),
+            );
 
             if let Some(job) = next_job {
                 if let JobStatus::ProcessingBy(node) = job.get_row().status() {
@@ -5577,7 +5785,7 @@ mod tests {
 
     #[test]
     fn test_structures_size() {
-        assert_eq!(std::mem::size_of::<MetaStoreEvent>(), 640);
+        assert_eq!(std::mem::size_of::<MetaStoreEvent>(), 656);
     }
 
     #[tokio::test]
@@ -6268,6 +6476,356 @@ mod tests {
             );
         }
 
+        Ok(())
+    }
+
+    async fn root_with_chunks(
+        meta_store: &RocksMetaStore,
+        chunks: usize,
+    ) -> Result<(IdRow<Partition>, Vec<IdRow<Chunk>>), CubeError> {
+        meta_store.create_schema("foo".to_string(), false).await?;
+        let columns = vec![Column::new("col1".to_string(), ColumnType::Int, 0)];
+        let table = meta_store
+            .create_table(
+                "foo".to_string(),
+                "t1".to_string(),
+                columns,
+                None,
+                None,
+                vec![],
+                true,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await?;
+        let index = meta_store.get_default_index(table.get_id()).await?;
+        let root = meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await?[0]
+            .clone();
+        let samples = vec![KeySample {
+            rank: 10,
+            key: Row::new(vec![TableValue::Int(5)]),
+        }];
+        let created = meta_store
+            .insert_chunks(
+                (0..chunks)
+                    .map(|_| {
+                        Chunk::new(root.get_id(), 10, None, None, false)
+                            .with_key_samples(samples.clone())
+                    })
+                    .collect(),
+            )
+            .await?;
+        meta_store
+            .activate_chunks(
+                table.get_id(),
+                created.iter().map(|c| (c.get_id(), Some(1))).collect(),
+                None,
+            )
+            .await?;
+        Ok((root, created))
+    }
+
+    #[tokio::test]
+    async fn split_partition_by_keys_cuts_root_into_children() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("split_partition_by_keys_children");
+        let (root, chunks) = root_with_chunks(&meta_store, 2).await?;
+
+        let bound = |v| Row::new(vec![TableValue::Int(v)]);
+        let children = meta_store
+            .split_partition_by_keys(root.get_id(), vec![bound(10), bound(20)])
+            .await?;
+
+        let bounds = children
+            .iter()
+            .map(|c| {
+                (
+                    c.get_row().get_min_val().clone(),
+                    c.get_row().get_max_val().clone(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            bounds,
+            vec![
+                (None, Some(bound(10))),
+                (Some(bound(10)), Some(bound(20))),
+                (Some(bound(20)), None)
+            ]
+        );
+        for child in &children {
+            let child = meta_store.get_partition(child.get_id()).await?;
+            assert!(child.get_row().is_active());
+            assert_eq!(child.get_row().parent_partition_id(), &Some(root.get_id()));
+        }
+        assert!(!meta_store
+            .get_partition(root.get_id())
+            .await?
+            .get_row()
+            .is_active());
+        for chunk in &chunks {
+            let chunk = meta_store.get_chunk(chunk.get_id()).await?;
+            assert_eq!(chunk.get_row().get_partition_id(), root.get_id());
+            assert!(chunk.get_row().active());
+            assert!(chunk.get_row().key_samples().is_none());
+        }
+        assert!(meta_store
+            .split_partition_by_keys(root.get_id(), vec![])
+            .await
+            .is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn draining_partitions_are_inactive_ones_with_active_chunks() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("draining_partitions_inactive_with_chunks");
+        let (root, chunks) = root_with_chunks(&meta_store, 2).await?;
+        let index_ids = vec![root.get_row().get_index_id()];
+        // An active partition with chunks is not draining.
+        assert!(meta_store
+            .get_draining_partitions(index_ids.clone())
+            .await?
+            .is_empty());
+
+        meta_store
+            .split_partition_by_keys(root.get_id(), vec![Row::new(vec![TableValue::Int(5)])])
+            .await?;
+        assert_eq!(
+            meta_store
+                .get_draining_partitions(index_ids.clone())
+                .await?,
+            vec![root.get_id()]
+        );
+
+        meta_store
+            .deactivate_chunks(vec![chunks[0].get_id()])
+            .await?;
+        assert_eq!(
+            meta_store
+                .get_draining_partitions(index_ids.clone())
+                .await?,
+            vec![root.get_id()]
+        );
+        meta_store
+            .deactivate_chunks(vec![chunks[1].get_id()])
+            .await?;
+        assert!(meta_store
+            .get_draining_partitions(index_ids)
+            .await?
+            .is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn split_partition_by_keys_refuses_a_root_with_a_partition_file() -> Result<(), CubeError>
+    {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("split_partition_by_keys_partition_file");
+        let (root, _) = root_with_chunks(&meta_store, 1).await?;
+        let with_file = meta_store
+            .create_partition(
+                Partition::new(root.get_row().get_index_id(), None, None, None)
+                    .update_min_max_and_row_count(None, None, 5, None, None)
+                    .to_active(true),
+            )
+            .await?;
+
+        assert!(meta_store
+            .split_partition_by_keys(with_file.get_id(), vec![])
+            .await
+            .is_err());
+        assert!(meta_store
+            .get_partition(with_file.get_id())
+            .await?
+            .get_row()
+            .is_active());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn split_partition_by_keys_hands_chunks_to_a_single_child() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("split_partition_by_keys_single");
+        let (root, chunks) = root_with_chunks(&meta_store, 2).await?;
+
+        let children = meta_store
+            .split_partition_by_keys(root.get_id(), vec![])
+            .await?;
+
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].get_row().get_min_val(), &None);
+        assert_eq!(children[0].get_row().get_max_val(), &None);
+        for chunk in &chunks {
+            let chunk = meta_store.get_chunk(chunk.get_id()).await?;
+            assert_eq!(chunk.get_row().get_partition_id(), children[0].get_id());
+            assert!(chunk.get_row().key_samples().is_none());
+        }
+        Ok(())
+    }
+
+    async fn add_compaction_job(
+        meta_store: &RocksMetaStore,
+        partition_id: u64,
+        order_key: Option<u64>,
+    ) -> Result<(), CubeError> {
+        meta_store
+            .add_job(
+                Job::new(
+                    RowKey::Table(TableId::Partitions, partition_id),
+                    JobType::PartitionCompaction,
+                    "node1".to_string(),
+                )
+                .with_order_key(order_key),
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn next_job_partition(meta_store: &RocksMetaStore) -> Result<u64, CubeError> {
+        let job = meta_store
+            .start_processing_job("node1".to_string(), JobRunnerPool::Regular)
+            .await?
+            .unwrap();
+        match job.get_row().row_reference() {
+            RowKey::Table(TableId::Partitions, id) => Ok(*id),
+            r => panic!("unexpected row reference {:?}", r),
+        }
+    }
+
+    #[tokio::test]
+    async fn keyed_jobs_reorder_only_among_themselves() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("keyed_jobs_reorder_only_among_themselves");
+        add_compaction_job(&meta_store, 1, Some(20)).await?;
+        add_compaction_job(&meta_store, 2, Some(10)).await?;
+        add_compaction_job(&meta_store, 3, None).await?;
+        add_compaction_job(&meta_store, 4, Some(5)).await?;
+        meta_store
+            .add_job(Job::new(
+                RowKey::Table(TableId::Partitions, 5),
+                JobType::InMemoryChunksCompaction,
+                "node1".to_string(),
+            ))
+            .await?;
+
+        let mut order = Vec::new();
+        for _ in 0..5 {
+            order.push(next_job_partition(&meta_store).await?);
+        }
+        // Job 4 has the lowest key but is queued after the unkeyed job 3, so it waits for it.
+        assert_eq!(order, vec![5, 2, 1, 3, 4]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn deduplicated_job_takes_the_order_key() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("deduplicated_job_takes_the_order_key");
+        add_compaction_job(&meta_store, 1, Some(30)).await?;
+        add_compaction_job(&meta_store, 2, None).await?;
+        add_compaction_job(&meta_store, 2, Some(5)).await?;
+        add_compaction_job(&meta_store, 1, Some(1)).await?;
+
+        assert_eq!(next_job_partition(&meta_store).await?, 2);
+        assert_eq!(next_job_partition(&meta_store).await?, 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn shared_imports_go_to_whichever_worker_asks_first() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("shared_imports_go_to_whichever_worker");
+        let import = |location: &str, shard: &str| {
+            Job::new(
+                RowKey::Table(TableId::Tables, 1),
+                JobType::TableImportCSV(location.to_string()),
+                shard.to_string(),
+            )
+        };
+        meta_store
+            .add_job(import("a.csv", SHARED_IMPORT_QUEUE))
+            .await?;
+        meta_store.add_job(import("b.csv", "worker-2")).await?;
+        meta_store
+            .add_job(import("c.csv", SHARED_IMPORT_QUEUE))
+            .await?;
+
+        let location = |job: Option<IdRow<Job>>| match job.unwrap().get_row().job_type() {
+            JobType::TableImportCSV(l) => l.clone(),
+            t => panic!("unexpected job {:?}", t),
+        };
+        assert!(meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::LongTerm)
+            .await?
+            .is_none());
+        let first = meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::CsvImport)
+            .await?;
+        assert_eq!(location(first), "a.csv");
+        let second = meta_store
+            .start_processing_job("worker-2".to_string(), JobRunnerPool::CsvImport)
+            .await?;
+        assert_eq!(location(second), "b.csv");
+        let third = meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::Regular)
+            .await?;
+        assert_eq!(location(third), "c.csv");
+        assert!(meta_store
+            .start_processing_job("worker-2".to_string(), JobRunnerPool::CsvImport)
+            .await?
+            .is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn router_never_takes_a_shared_import() -> Result<(), CubeError> {
+        init_test_logger().await;
+        let name = "router_never_takes_a_shared_import";
+        let config = Config::test(name).update_config(|mut c| {
+            c.server_name = "router".to_string();
+            c.select_workers = vec!["worker-1".to_string()];
+            c
+        });
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore_with_config(name, config);
+        meta_store
+            .add_job(Job::new(
+                RowKey::Table(TableId::Tables, 1),
+                JobType::TableImportCSV("a.csv".to_string()),
+                SHARED_IMPORT_QUEUE.to_string(),
+            ))
+            .await?;
+
+        for pool in [JobRunnerPool::CsvImport, JobRunnerPool::Regular] {
+            assert!(meta_store
+                .start_processing_job("router".to_string(), pool)
+                .await?
+                .is_none());
+        }
+        assert!(meta_store.get_jobs_on_non_exists_nodes().await?.is_empty());
+        assert!(meta_store
+            .start_processing_job("worker-1".to_string(), JobRunnerPool::CsvImport)
+            .await?
+            .is_some());
         Ok(())
     }
 

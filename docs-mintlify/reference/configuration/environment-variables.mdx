@@ -2318,6 +2318,65 @@ The address/port pair for Cube Store's MySQL-compatible interface.
 | ------------------------- | ---------------------- | --------------------- |
 | A valid address/port pair | `0.0.0.0:3306`         | `0.0.0.0:3306`        |
 
+## `CUBESTORE_BULK_IMPORT_PARTITIONING`
+
+If `true`, Cube Store partitions a table created from CSV files once, after all of
+its files are imported. It picks the partition boundaries from key samples of the
+whole input, moves the imported data into these partitions and compacts each of
+them once. If `false`, Cube Store splits partitions while the import is still
+running, so the same data can be rewritten several times.
+
+It only applies when
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set and [`CUBESTORE_REPARTITION_STRATEGY`](#cubestore_repartition_strategy) is
+`range`. Tables with a unique key or a stream location are not affected.
+
+Only the value on the Cube Store router matters: when it creates a table, it decides
+whether that table is partitioned in bulk, and workers follow that decision whatever their
+own value.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
+
+## `CUBESTORE_BULK_IMPORT_SAMPLES_PER_CHUNK`
+
+The number of sort key samples that Cube Store keeps for each chunk written during
+an import with [bulk partitioning](#cubestore_bulk_import_partitioning). More
+samples make partitions closer in size.
+
+Should be passed to the Cube Store router and to each Cube Store worker.
+
+| Possible Values         | Default in Development | Default in Production |
+| ----------------------- | ---------------------- | --------------------- |
+| A positive whole number | `128`                  | `128`                 |
+
+## `CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS`
+
+The number of threads that one job uses to merge chunks when it moves imported data
+into partitions with [bulk partitioning](#cubestore_bulk_import_partitioning). With
+more threads, each job takes proportionally more chunks, so Cube Store writes fewer,
+larger files.
+
+Read by the Cube Store router, which sizes the jobs; workers derive the thread count from
+the job size.
+
+| Possible Values         | Default in Development | Default in Production |
+| ----------------------- | ---------------------- | --------------------- |
+| A positive whole number | `1`                    | `1`                   |
+
+## `CUBESTORE_BULK_IMPORT_SHUFFLE_RANGES`
+
+The minimum number of jobs that move the imported data of an index into partitions
+with [bulk partitioning](#cubestore_bulk_import_partitioning). Each job writes a file
+for each partition, so fewer jobs write fewer, larger files. When not set, it is
+half the number of workers divided by
+[`CUBESTORE_BULK_IMPORT_SHUFFLE_MERGE_THREADS`](#cubestore_bulk_import_shuffle_merge_threads).
+
+| Possible Values         | Default in Development | Default in Production |
+| ----------------------- | ---------------------- | --------------------- |
+| A positive whole number | N/A                    | N/A                   |
+
 ## `CUBESTORE_CACHE_EVICTION_SIZE_CLASSES`
 
 <Warning>
@@ -2356,6 +2415,17 @@ minus 1 MiB.
 If `true`, Cube Store replaces the sort-preserving merge in front of a grouped hash
 aggregate with a plain partition coalesce. The hash aggregate does not use the
 input order, so the merge is not necessary.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
+
+## `CUBESTORE_COMPACTION_CONCURRENT_DOWNLOAD`
+
+If `true`, Cube Store downloads all chunk files of a compaction at the same time
+before it merges them. If `false`, it downloads each file when the merge reaches it.
+The number of simultaneous downloads is limited by `CUBESTORE_MAX_ACTIVE_DOWNLOADS`
+(default `8`).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2727,6 +2797,17 @@ If `true`, prevents uploading serialized pre-aggregations to cloud storage.
 | --------------- | ---------------------- | --------------------- |
 | `true`, `false` | `false`                | `false`               |
 
+## `CUBESTORE_PARQUET_COMPRESSION`
+
+The compression codec for the Parquet files that Cube Store writes. Files written
+with any codec can be read, so the value can be changed at any time; existing files
+are not rewritten. Partition size limits in bytes are compared with compressed file
+sizes, so with compression a partition holds more rows.
+
+| Possible Values                                                                       | Default in Development | Default in Production |
+| ------------------------------------------------------------------------------------- | ---------------------- | --------------------- |
+| `UNCOMPRESSED`, `SNAPPY`, `LZ4_RAW`, `ZSTD(level)`, `GZIP(level)`, `BROTLI(level)` | `UNCOMPRESSED`         | `UNCOMPRESSED`        |
+
 ## `CUBESTORE_PORT`
 
 The port for Cube Store to listen to connections on. Ignored when
@@ -2776,6 +2857,17 @@ production usage
 | ----------------------------------------------------------- | ---------------------- | --------------------- |
 | A valid path on the local filesystem with read/write access | N/A                    | N/A                   |
 
+## `CUBESTORE_REMOTE_FS_VERIFY_UPLOAD`
+
+If `true`, Cube Store lists every file it uploads to AWS S3 or MinIO and checks its
+size before it uses the file. If `false`, it relies on the upload response alone,
+which saves one listing request per upload. Keep it `true` for S3-compatible
+storage that does not guarantee strong read-after-write consistency.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `true`                 | `true`                |
+
 ## `CUBESTORE_REPARTITION_CONCURRENT_DOWNLOAD`
 
 If `true`, Cube Store downloads the chunk files of a merge group at the same time
@@ -2786,6 +2878,16 @@ one.
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
 | `true`, `false` | `true`                 | `true`                |
+
+## `CUBESTORE_REPARTITION_CONCURRENT_UPLOAD`
+
+If `true`, Cube Store uploads the files that a repartition merge group writes at the
+same time. If `false`, it uploads them one by one. The number of simultaneous uploads
+is limited by `CUBESTORE_MAX_ACTIVE_UPLOADS` (default `4`).
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
 
 ## `CUBESTORE_REPARTITION_MERGE_MAX_ROWS`
 
@@ -2828,6 +2930,15 @@ The name of a bucket in AWS S3. Required when using AWS S3.
 | Possible Values                        | Default in Development | Default in Production |
 | -------------------------------------- | ---------------------- | --------------------- |
 | [A valid AWS region][aws-docs-regions] | N/A                    | N/A                   |
+
+## `CUBESTORE_S3_REUSE_HTTP_CLIENT`
+
+If `true`, requests to AWS S3 and MinIO reuse pooled HTTP connections. If `false`,
+each request opens a new connection.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
 
 ## `CUBESTORE_S3_SSE`
 
@@ -2876,6 +2987,21 @@ Should be passed to the Cube Store router and to each Cube Store worker.
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
 | A valid address/port pair | `localhost`            | `localhost`           |
+
+## `CUBESTORE_SHARED_IMPORT_QUEUE`
+
+If `true`, Cube Store puts CSV file imports in a queue that any worker takes from
+when it is free, and
+[`CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT`](#cubestore_load_aware_import_placement) no
+longer decides which worker runs an import. If `false`, each import is assigned to a
+worker when the table is created. Upgrade every Cube Store node to a version that has
+this variable before you set it to `true` on any of them.
+
+Should be passed to the Cube Store router and to each Cube Store worker.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `false`                | `false`               |
 
 ## `CUBESTORE_SQL_PARSER_RECURSION_LIMIT`
 
@@ -2969,7 +3095,8 @@ The number of chunks at which a table's partitions are considered ready during t
 creation. When set, it must not be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold), otherwise
 compaction would never reduce the number of chunks below this threshold. By default,
-it is not set.
+it is not set. It is required for
+[bulk partitioning](#cubestore_bulk_import_partitioning).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |

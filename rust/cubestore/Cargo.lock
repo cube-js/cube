@@ -549,7 +549,7 @@ checksum = "ace50bade8e6234aa140d9a2f552bbee1db4d353f69b8217bc503490fc1a9f26"
 [[package]]
 name = "aws-creds"
 version = "0.38.0"
-source = "git+https://github.com/cube-js/rust-s3.git?rev=9deb3475c7963deaa6c30de59771e61af5b15b8f#9deb3475c7963deaa6c30de59771e61af5b15b8f"
+source = "git+https://github.com/cube-js/rust-s3.git?rev=b758e8084aa9d4b0dd390d091b2978a5e6e2a887#b758e8084aa9d4b0dd390d091b2978a5e6e2a887"
 dependencies = [
  "attohttpc",
  "home",
@@ -5224,7 +5224,7 @@ dependencies = [
 [[package]]
 name = "rust-s3"
 version = "0.32.3"
-source = "git+https://github.com/cube-js/rust-s3.git?rev=9deb3475c7963deaa6c30de59771e61af5b15b8f#9deb3475c7963deaa6c30de59771e61af5b15b8f"
+source = "git+https://github.com/cube-js/rust-s3.git?rev=b758e8084aa9d4b0dd390d091b2978a5e6e2a887#b758e8084aa9d4b0dd390d091b2978a5e6e2a887"
 dependencies = [
  "async-trait",
  "aws-creds",
@@ -5234,6 +5234,7 @@ dependencies = [
  "hex",
  "hmac",
  "http 0.2.12",
+ "hyper 0.14.28",
  "log",
  "maybe-async",
  "md5 0.7.0",

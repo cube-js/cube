@@ -1,5 +1,7 @@
+pub mod bulk_partitioning;
 pub mod compaction;
 
+use crate::store::bulk_partitioning::{is_bulk_import_table, sample_sorted_keys};
 use async_trait::async_trait;
 use datafusion::arrow::compute::{concat_batches, SortOptions};
 use datafusion::config::TableParquetOptions;
@@ -22,7 +24,7 @@ use bincode::{deserialize_from, serialize_into};
 
 use crate::metastore::{
     deactivate_table_due_to_corrupt_data, deactivate_table_on_corrupt_data, table::Table, Chunk,
-    Column, ColumnType, IdRow, Index, IndexType, MetaStore, Partition, WAL,
+    Column, ColumnType, IdRow, Index, IndexType, KeySample, MetaStore, Partition, WAL,
 };
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
@@ -45,7 +47,8 @@ use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
 use compaction::{
-    cast_plan_to_schema, merge_chunks, merge_replay_handles, write_chunks_split_into_children,
+    cast_plan_to_schema, merge_chunks, merge_chunks_in_parallel, merge_replay_handles,
+    write_chunks_split_into_children,
 };
 use datafusion::arrow::array::{Array, ArrayRef, Int64Builder, StringBuilder, UInt64Array};
 use datafusion::arrow::error::ArrowError;
@@ -695,6 +698,15 @@ impl ChunkDataStore for ChunkStore {
         if group.is_empty() {
             return Ok(());
         }
+        // The router gives a bulk shuffle range up to this many input files per merge thread, so
+        // the range itself says how many threads it was sized for.
+        let merge_threads = if is_bulk_import_table(table.get_row()) {
+            group
+                .len()
+                .div_ceil(self.config.repartition_merge_max_input_files().max(1))
+        } else {
+            1
+        };
         self.merge_chunk_group_into_children(
             &partition,
             &index,
@@ -702,6 +714,7 @@ impl ChunkDataStore for ChunkStore {
             &children,
             &boundaries,
             &group,
+            merge_threads,
             data_loaded_size,
         )
         .await
@@ -956,6 +969,27 @@ impl ChunkStore {
 
 const MEMORY_CHUNK_LOOKUP_BATCH: usize = 1000;
 
+/// Downloads the files of persisted chunks concurrently, so reading them one by one afterwards
+/// hits the local cache instead of waiting on remote storage for each in turn.
+pub async fn prefetch_chunk_files(remote_fs: &Arc<dyn RemoteFs>, chunks: &[IdRow<Chunk>]) {
+    let downloads = chunks
+        .iter()
+        .filter(|c| !c.get_row().in_memory())
+        .map(|chunk| {
+            let file_size = chunk.get_row().file_size();
+            let remote_path = ChunkStore::chunk_file_name(chunk.clone());
+            let remote_fs = remote_fs.clone();
+            cube_ext::spawn(async move {
+                // A genuine error surfaces when the chunk is read.
+                let _ = remote_fs.download_file(remote_path, file_size).await;
+            })
+        })
+        .collect::<Vec<_>>();
+    for d in downloads {
+        let _ = d.await;
+    }
+}
+
 fn chunk_id_from_file_name(name: &str) -> Option<u64> {
     name.split(|c| c == '-' || c == '.').next()?.parse().ok()
 }
@@ -1031,6 +1065,7 @@ impl ChunkStore {
                 &children,
                 &boundaries,
                 &group,
+                1,
                 data_loaded_size.clone(),
             )
             .await?;
@@ -1141,6 +1176,7 @@ impl ChunkStore {
         children: &[IdRow<Partition>],
         boundaries: &[Row],
         group: &[IdRow<Chunk>],
+        merge_threads: usize,
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
         if group.is_empty() {
@@ -1161,27 +1197,15 @@ impl ChunkStore {
         // conserves the row count, so we keep the checked swap there as an integrity guard.
         let merge_collapses_rows = unique_key.is_some() || aggregate_columns.is_some();
         let schema = Arc::new(arrow_schema(index.get_row()));
+        let started = std::time::Instant::now();
 
-        // Download the group's chunk parquets into the local cache concurrently before
-        // building the merge inputs, so downloads overlap instead of running one-at-a-time
-        // in chunk_exec below. The group is bounded by max_input_files and the download
-        // pool by download_concurrency. download_file is idempotent so chunk_exec then hits
-        // the cache.
+        // Download the group's chunk parquets into the local cache concurrently, so chunk_exec
+        // below hits the cache. The whole group lands on local disk at once: up to
+        // max_input_files chunks, times the merge threads for a bulk import shuffle.
         if self.config.repartition_concurrent_download() {
-            let mut downloads = Vec::with_capacity(group.len());
-            for chunk in group.iter() {
-                let file_size = chunk.get_row().file_size();
-                let remote_path = ChunkStore::chunk_file_name(chunk.clone());
-                let remote_fs = self.remote_fs.clone();
-                downloads.push(cube_ext::spawn(async move {
-                    // Warm the cache; a genuine error surfaces later in chunk_exec.
-                    let _ = remote_fs.download_file(remote_path, file_size).await;
-                }));
-            }
-            for d in downloads {
-                let _ = d.await;
-            }
+            prefetch_chunk_files(&self.remote_fs, group).await;
         }
+        let downloaded = started.elapsed();
 
         let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(group.len());
         for chunk in group.iter() {
@@ -1205,15 +1229,25 @@ impl ChunkStore {
         // ties on the full sort key, i.e. rows with identical (unique key, seq) that are
         // duplicates anyway. Dedup is group-local and re-applied at query/compaction time
         // over the child's chunks, so the final result matches the per-chunk path.
-        let records = merge_chunks(
-            key_size,
-            Arc::new(EmptyExec::new(schema.clone())),
-            chunk_inputs,
-            unique_key,
-            aggregate_columns,
-            task_context,
-        )
-        .await?;
+        let records = if merge_threads > 1 && !merge_collapses_rows {
+            merge_chunks_in_parallel(
+                key_size,
+                schema.clone(),
+                chunk_inputs,
+                merge_threads,
+                task_context,
+            )?
+        } else {
+            merge_chunks(
+                key_size,
+                Arc::new(EmptyExec::new(schema.clone())),
+                chunk_inputs,
+                unique_key,
+                aggregate_columns,
+                task_context,
+            )
+            .await?
+        };
 
         for child in children.iter() {
             self.check_node_disk_space(child).await?;
@@ -1251,12 +1285,12 @@ impl ChunkStore {
             wal_split.max(1),
         )
         .await?;
+        let merged = started.elapsed();
 
-        let mut new_chunk_ids: Vec<(u64, Option<u64>)> = Vec::new();
+        // The chunks stay inactive until the swap below, so all of them are created before any
+        // upload, the same visibility as creating each right before its own upload.
+        let mut files_and_chunks = Vec::new();
         if self.config.metastore_batch_rpc() {
-            // Create all child chunks in one metastore write, then upload their files. The
-            // chunks are inactive until the swap below, so creating them before the uploads
-            // matches the per-item path's visibility.
             let mut specs = Vec::new();
             let mut spec_files = Vec::new();
             for w in written {
@@ -1276,11 +1310,7 @@ impl ChunkStore {
             }
             if !specs.is_empty() {
                 let chunks = self.meta_store.insert_chunks(specs).await?;
-                for (file, chunk) in spec_files.into_iter().zip(chunks) {
-                    let remote = ChunkStore::chunk_file_name(chunk.clone());
-                    let file_size = self.remote_fs.upload_file(file, remote).await?;
-                    new_chunk_ids.push((chunk.get_id(), Some(file_size)));
-                }
+                files_and_chunks.extend(spec_files.into_iter().zip(chunks));
             }
         } else {
             for w in written {
@@ -1299,11 +1329,44 @@ impl ChunkStore {
                         false,
                     )
                     .await?;
-                let remote = ChunkStore::chunk_file_name(chunk.clone());
-                let file_size = self.remote_fs.upload_file(w.file, remote).await?;
-                new_chunk_ids.push((chunk.get_id(), Some(file_size)));
+                files_and_chunks.push((w.file, chunk));
             }
         }
+        let upload = |(file, chunk): (String, IdRow<Chunk>)| {
+            let remote_fs = self.remote_fs.clone();
+            async move {
+                let remote = ChunkStore::chunk_file_name(chunk.clone());
+                let file_size = remote_fs.upload_file(file, remote).await?;
+                Ok::<_, CubeError>((chunk.get_id(), Some(file_size)))
+            }
+        };
+        // A group writes about one file per child, and uploading them one by one dominated the
+        // job; the remote fs queue bounds how many run at once.
+        let new_chunk_ids: Vec<(u64, Option<u64>)> = if self.config.repartition_concurrent_upload()
+        {
+            // Every upload settles before an error returns: a dropped multipart upload is never
+            // aborted and its parts stay stored.
+            join_all(files_and_chunks.into_iter().map(upload))
+                .await
+                .into_iter()
+                .collect::<Result<_, _>>()?
+        } else {
+            let mut ids = Vec::with_capacity(files_and_chunks.len());
+            for file_and_chunk in files_and_chunks {
+                ids.push(upload(file_and_chunk).await?);
+            }
+            ids
+        };
+        let uploaded = started.elapsed();
+        log::info!(
+            "Repartition of {} chunks of partition {} into {} files: download {:?}, merge and write {:?}, register and upload {:?}",
+            group.len(),
+            partition.get_id(),
+            new_chunk_ids.len(),
+            downloaded,
+            merged - downloaded,
+            uploaded - merged,
+        );
 
         let group_ids: Vec<u64> = group.iter().map(|c| c.get_id()).collect();
 
@@ -2840,7 +2903,7 @@ impl ChunkStore {
             .meta_store
             .get_table_by_id(index.get_row().table_id())
             .await?;
-        self.partition_rows_for_index(&index, &table, None, columns, in_memory)
+        self.partition_rows_for_index(&index, &table, None, columns, in_memory, false)
             .await
     }
     #[tracing::instrument(level = "trace", skip_all)]
@@ -2851,6 +2914,7 @@ impl ChunkStore {
         preset_partitions: Option<Vec<IdRow<Partition>>>,
         mut columns: Vec<ArrayRef>,
         in_memory: bool,
+        sample_keys: bool,
     ) -> Result<Vec<JoinHandle<Result<(IdRow<Chunk>, Option<u64>), CubeError>>>, CubeError> {
         let index_id = index.get_id();
         let partitions = match preset_partitions {
@@ -2948,13 +3012,25 @@ impl ChunkStore {
                 let columns = self
                     .post_process_columns(index.clone(), table, columns)
                     .await?;
+                // Only a root's chunks are sampled: the split that consumes samples also
+                // clears them, and nothing splits any other partition by samples.
+                let is_root = partition.get_row().parent_partition_id().is_none()
+                    && partition.get_row().multi_partition_id().is_none();
+                let key_samples = (sample_keys && is_root).then(|| {
+                    sample_sorted_keys(
+                        &columns,
+                        sort_key_size,
+                        self.config.bulk_import_samples_per_chunk(),
+                    )
+                });
 
-                futures.push(self.add_chunk_columns(
+                futures.push(self.add_chunk_columns_with_samples(
                     index.clone(),
                     table,
                     partition.clone(),
                     columns,
                     in_memory,
+                    key_samples,
                 ));
             }
             remaining_rows = next;
@@ -3101,12 +3177,37 @@ impl ChunkStore {
         data: Vec<ArrayRef>,
         in_memory: bool,
     ) -> Result<ChunkUploadJob, CubeError> {
+        self.add_chunk_columns_with_samples(index, table, partition, data, in_memory, None)
+            .await
+    }
+
+    async fn add_chunk_columns_with_samples(
+        &self,
+        index: IdRow<Index>,
+        table: &IdRow<Table>,
+        partition: IdRow<Partition>,
+        data: Vec<ArrayRef>,
+        in_memory: bool,
+        key_samples: Option<Vec<KeySample>>,
+    ) -> Result<ChunkUploadJob, CubeError> {
         let key_size = index.get_row().sort_key_size() as usize;
         let (min, max) = min_max_values_from_data(&data, key_size);
-        let chunk = self
-            .meta_store
-            .create_chunk(partition.get_id(), data[0].len(), min, max, in_memory)
-            .await?;
+        let chunk = match key_samples {
+            None => {
+                self.meta_store
+                    .create_chunk(partition.get_id(), data[0].len(), min, max, in_memory)
+                    .await?
+            }
+            Some(key_samples) => {
+                let chunk = Chunk::new(partition.get_id(), data[0].len(), min, max, in_memory)
+                    .with_key_samples(key_samples);
+                self.meta_store
+                    .insert_chunks(vec![chunk])
+                    .await?
+                    .pop()
+                    .ok_or_else(|| CubeError::internal("Chunk was not inserted".to_string()))?
+            }
+        };
         if in_memory {
             trace!(
                 "New in memory chunk allocated during partitioning: {:?}",
@@ -3168,6 +3269,7 @@ impl ChunkStore {
         // The table is the same for every index/chunk produced by this call, so load it once
         // here instead of re-fetching it per chunk over the metastore RPC downstream.
         let table = self.meta_store.get_table_by_id(table_id).await?;
+        let sample_keys = !in_memory && is_bulk_import_table(table.get_row());
         // When batching is enabled, fetch the active partitions of all indexes in one RPC
         // instead of one per index inside partition_rows_for_index. The result is positionally
         // aligned with `indexes` (result[i] holds index indexes[i]'s active partitions).
@@ -3221,6 +3323,7 @@ impl ChunkStore {
                 preset_partitions,
                 remapped,
                 in_memory,
+                sample_keys,
             ));
         }
 
