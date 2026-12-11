@@ -1230,6 +1230,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
           memberSets.resolvedMembers.add(name);
 
+          if (include.drillQueries && type !== 'measures') {
+            errorReporter.error(`Drill queries can be defined only on measures, but '${name}' isn't one`);
+          }
+
           const override = (include.title || include.description || include.format || include.meta || include.currency || include.drillQueries)
             ? {
               title: include.title,

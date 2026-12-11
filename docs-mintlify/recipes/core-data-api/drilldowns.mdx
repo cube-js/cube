@@ -10,7 +10,7 @@ on how to use this feature on the client side.
 
 A drilldown is defined on the [measure][ref-schema-ref-measures] level in your
 data model. It’s defined as a list of dimensions and measures called **drill
-members**. Once defined, these drill members will always be used to show
+members**. Once defined, these drill members are used by default to show
 underlying data when drilling into that measure. See the [`drill_members`
 reference][ref-drill-members] for details.
 
@@ -116,10 +116,10 @@ cubes:
         type: count
         drill_members: [id, status, products.name, users.city]
         drill_queries:
-          - name: recent_orders
-            title: Recent orders
-            members: [id, created_at, status]
-            order: { created_at: desc }
+          - name: latest_orders
+            title: Latest orders
+            members: [id, status, products.name]
+            order: { id: desc }
             limit: 50
 
           - name: by_city

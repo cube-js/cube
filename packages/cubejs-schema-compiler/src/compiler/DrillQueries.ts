@@ -1,4 +1,5 @@
 import { UserError } from './UserError';
+import { CubeSymbols } from './CubeSymbols';
 
 /** Named drill queries on measures (`drill_queries`) and the member sets they use (`member_sets`) */
 
@@ -173,11 +174,14 @@ const COMPARISON_OPERATORS = new Set(['gt', 'gte', 'lt', 'lte']);
 const ANY_TYPE_OPERATORS = new Set(['equals', 'notEquals', 'set', 'notSet']);
 
 function memberDataType(target: DrillTarget): string | undefined {
-  if (target.kind === 'dimensions') {
+  if (target.kind === 'dimensions' || !target.type) {
     return target.type;
   }
-  // The data type of a measure, as `CubeSymbols.toMemberDataType` gives it
-  return ['string', 'time', 'boolean'].includes(target.type || '') ? target.type : 'number';
+  return CubeSymbols.toMemberDataType(target.type);
+}
+
+function isFilterValue(value: unknown): boolean {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
 function checkOperator(target: DrillTarget, operator: string, values: unknown, what: string) {
@@ -195,6 +199,9 @@ function checkOperator(target: DrillTarget, operator: string, values: unknown, w
   }
   if (operator !== 'set' && operator !== 'notSet' && !(Array.isArray(values) && values.length)) {
     throw new UserError(`${what}: operator '${operator}' on '${target.name}' needs values`);
+  }
+  if (Array.isArray(values) && !values.every(isFilterValue)) {
+    throw new UserError(`${what}: values of '${target.name}' must be strings, numbers or booleans`);
   }
 }
 

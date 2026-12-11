@@ -250,6 +250,9 @@ export class YamlCompiler {
       return t.booleanLiteral(obj);
     } else if (typeof obj === 'number') {
       return t.numericLiteral(obj);
+    } else if (obj instanceof Date && propertyPath[propertyPath.length - 2] === 'values') {
+      // An unquoted date in a filter's values, which the YAML parser loads as a Date
+      return t.stringLiteral(obj.toISOString());
     } else if (obj === null && propertyPath.includes('meta')) {
       return t.nullLiteral();
     }

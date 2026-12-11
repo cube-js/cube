@@ -604,6 +604,33 @@ views:
     await expect(compilers.compile()).rejects.toThrow(/reaches 'users.city' through a join path of cube 'orders'/);
   });
 
+  it('keeps an unquoted YAML date in filter values as an ISO string', async () => {
+    const compilers = prepareYamlCompiler(CUBES.replace(
+      'filters: [{ member: status, operator: equals, values: [completed] }]',
+      'filters: [{ member: created_at, operator: afterDate, values: [2024-01-01] }]'
+    ));
+    await compilers.compile();
+
+    expect(measureMeta(compilers, 'orders', 'total_amount').drillQueries[1].filters).toEqual([
+      { member: 'orders.created_at', operator: 'afterDate', values: ['2024-01-01T00:00:00.000Z'] },
+    ]);
+  });
+
+  it('fails on drill queries in the include of a dimension', async () => {
+    const compilers = prepareYamlCompiler(`${CUBES}
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes:
+          - name: status
+            drill_queries:
+              - name: q
+                members: [status]
+`);
+    await expect(compilers.compile()).rejects.toThrow(/Drill queries can be defined only on measures, but 'status' isn't one/);
+  });
+
   describe('validation', () => {
     const withDrillQueries = (drillQueries: string, extra = '') => `
 cubes:
@@ -700,6 +727,10 @@ views:
           - name: q
             members: [id]
             filters: [{ member: status, operator: unknownOp, values: [x] }]`, /unknown filter operator 'unknownOp'/],
+      ['a filter value that is not a string, number or boolean', `
+          - name: q
+            members: [id]
+            filters: [{ member: status, operator: equals, values: [{ a: 1 }] }]`, /values of 'orders.status' must be strings, numbers or booleans/],
     ])('fails on %s', async (_title, drillQueries, error) => {
       const compilers = prepareYamlCompiler(withDrillQueries(drillQueries));
       await expect(compilers.compile()).rejects.toThrow(error);
