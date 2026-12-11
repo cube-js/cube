@@ -1,8 +1,6 @@
 import { UserError } from './UserError';
 import { CubeSymbols } from './CubeSymbols';
 
-/** Named drill queries on measures (`drill_queries`) and the member sets they use (`member_sets`) */
-
 export type DrillQueryOrderDirection = 'asc' | 'desc';
 
 export type DrillQueryFilter =
