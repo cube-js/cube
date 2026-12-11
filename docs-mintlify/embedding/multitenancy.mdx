@@ -76,10 +76,12 @@ model:
   reliably sanitized, so never compile tenant-authored data models.
 - Validate and sanitize the data a data model is built from: input for
   definitions generated [dynamically][ref-dynamic-data-models] and any
-  [`COMPILE_CONTEXT`][ref-cube-security-ctx] value that tenants or end users can
-  influence, before it is interpolated into SQL or a file path. Security context
-  values that your own backend sets in a signed token, such as a tenant ID from
-  your user database, can be used as shown in the examples on this page.
+  [security context][ref-config-security-ctx] value that tenants or end users
+  can influence, before it is interpolated into SQL (directly or through
+  [`COMPILE_CONTEXT`][ref-cube-security-ctx]), a database name, or a file path,
+  such as the one passed to `repository_factory`. Security context values that
+  your own backend sets in a signed token, such as a tenant ID from your user
+  database, can be used as shown in the examples on this page.
 
 If you need complete isolation between tenants, use a separate Cube deployment
 for each tenant.
