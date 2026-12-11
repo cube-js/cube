@@ -1657,7 +1657,7 @@ cube(`orders`, {
 
 Using the `drill_queries` parameter, you can define several named [drill
 downs][ref-drilldowns] on a measure. Each drill query has its own members, sort,
-limit and filters. `drill_members` is the default drill down.
+limit and filters. `drill_members` is the default drilldown.
 
 | Key | Required | Description |
 | --- | --- | --- |
@@ -1674,10 +1674,10 @@ from the cube to one, e.g., `users.city` or `line_items.products.name`. A cube
 drill query can't name a view. A join path without an alias, such as
 `line_items.products.name`, names the member of the cube it reaches,
 `products.name`. The query joins that cube as any query does, not necessarily
-through `line_items`. A join path can go through a [join alias][ref-join-alias]: if
-`orders` joins `users` as `customer` and as `manager`, `customer.city` and
-`manager.city` are different members, and meta names them by their path in the
-query format, `orders.customer.city`.
+through `line_items`. A join path can go through a [join alias][ref-join-alias].
+If `orders` joins `users` as `customer` and as `manager`, `customer.city` and
+`manager.city` are different members. [`/v1/meta`][ref-meta] names each by its
+path in the query format, e.g., `orders.customer.city`.
 
 <CodeGroup>
 
@@ -1753,8 +1753,10 @@ inherited drill query in these cases:
 - a member in its `order` is missing, and the drill query has a `limit`;
 - none of its members remain.
 
-Through a view that includes another view, a measure brings the drill queries
-it has in that view, without members of other views and cubes.
+When a view includes a measure from another view, it inherits the drill queries
+the measure has in that view. Members those drill queries name as
+`<other view or cube>.<member>` are dropped, and the rules above decide whether
+the drill query is still offered.
 
 A view can also define drill queries on an included measure, in its entry
 under `includes`, and on the view's own measures. One with the name of an
@@ -1764,9 +1766,9 @@ inherited drill query replaces it. In a view, a member name can be:
 - `<view or cube>.<member or member set>`;
 - an alias path, such as `orders.customer.city`.
 
-A view can't name a cube member set that reaches members through a join without an
-alias, such as `orders.with_customer` listing `users.city`; name those members
-directly instead, e.g., `[orders.order_details, users.city]`. The members of a
+A view can't name a cube member set that reaches members through a join without
+an alias, such as `orders.with_customer`. Name those members directly instead,
+e.g., `[orders.order_details, users.city]`. The members of a
 view drill query must be joinable with the measure.
 
 ```yaml
@@ -1793,10 +1795,12 @@ A drill query runs under the access policies of every view and cube it names.
 [`/v1/meta`][ref-meta] lists the drill queries of each measure in
 `drillQueries`, with qualified member names. It leaves out a drill query that
 names a member the user can't access. A member reached through a join alias is
-checked as the joined cube's member. As with `drill_members`, a drill query can name members that are not
-`public`, e.g., of a cube that is exposed only through views. Call
-[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to build
-its query.
+checked as the joined cube's member.
+
+As with `drill_members`, a drill query can name members that are not `public`,
+e.g., of a cube that is exposed only through views. Call
+[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
+build its query.
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context

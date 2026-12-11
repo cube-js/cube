@@ -3,9 +3,8 @@ title: Drilldowns
 description: Configure measure drill members and named drill queries in the data model and invoke `ResultSet.drillDown()` to fetch detail rows behind an aggregate.
 ---
 
-Drilldowns are a powerful feature to facilitate data exploration. It allows
-building an interface to let users dive deeper into visualizations and data
-tables. See [`ResultSet.drillDown()`][ref-cube-client-ref-resultset-drilldown]
+Drilldowns let your users open the rows behind an aggregate in a chart or
+table. See [`ResultSet.drillDown()`][ref-cube-client-ref-resultset-drilldown]
 on how to use this feature on the client side.
 
 A drilldown is defined on the [measure][ref-schema-ref-measures] level in your
@@ -14,9 +13,7 @@ members**. Once defined, these drill members are used by default to show
 underlying data when drilling into that measure. See the [`drill_members`
 reference][ref-drill-members] for details.
 
-Let’s consider the following example of our imaginary e-commerce store. We have
-the `orders` cube, which describes orders in our store. It’s connected to
-`users` and `products`.
+In this example, the `orders` cube joins `users` and `products`.
 
 <CodeGroup>
 
@@ -103,9 +100,9 @@ cube(`orders`, {
 You can follow [this tutorial][blog-drilldown-api] to learn more about building
 a UI for drilldowns.
 
-## Named drill queries
+## Offer several drilldowns on one measure
 
-`drill_members` is the default drill down. To offer several drill downs on one
+`drill_members` is the default drilldown. To offer several drilldowns on one
 measure, each with its own members, sort, limit and filters, define [drill
 queries][ref-drill-queries]:
 
