@@ -72,7 +72,8 @@ export function isNativeSupported(): IsNativeSupportedResult {
     return true;
   }
 
-  if (process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch)) {
+  // darwin-x64 is not built: GitHub deprecated its Intel macOS runners and Apple dropped Intel Macs from new macOS releases
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
     return true;
   }
 
