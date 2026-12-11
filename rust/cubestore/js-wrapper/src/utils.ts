@@ -1,19 +1,5 @@
 import process from 'process';
-import { execFileSync } from 'child_process';
 import { displayCLIWarning, internalExceptions, detectLibc } from '@cubejs-backend/shared';
-
-// x64 Node under Rosetta 2 on Apple Silicon can still run the arm64 binary.
-// The key doesn't exist on Intel Macs, so sysctl fails there.
-function isAppleSilicon(): boolean {
-  try {
-    return execFileSync('/usr/sbin/sysctl', ['-n', 'hw.optional.arm64'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim() === '1';
-  } catch {
-    return false;
-  }
-}
 
 export function getTarget(): string {
   if (process.arch === 'x64') {
@@ -22,14 +8,6 @@ export function getTarget(): string {
         return 'x86_64-pc-windows-msvc';
       case 'linux':
         return `x86_64-unknown-linux-${detectLibc()}`;
-      case 'darwin':
-        if (isAppleSilicon()) {
-          return 'aarch64-apple-darwin';
-        }
-
-        throw new Error(
-          'Cube Store is not supported on macOS with Intel (x86_64) processors',
-        );
       default:
         throw new Error(
           `You are using ${process.env} platform on x86 which is not supported by Cube Store`,
@@ -64,10 +42,6 @@ export function getTarget(): string {
 
 export function isCubeStoreSupported(): boolean {
   if (process.arch === 'x64') {
-    if (process.platform === 'darwin') {
-      return isAppleSilicon();
-    }
-
     return ['win32', 'linux'].includes(process.platform);
   }
 
