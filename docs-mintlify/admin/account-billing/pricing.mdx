@@ -95,10 +95,10 @@ your usage in two parts: a _platform fee_ and _committed consumption_.
 **The platform fee includes a listed set of resources.** The order form lists each
 included resource with its quantity, for example, 1 Dedicated deployment or 2
 Shared deployments. A quantity of 1 covers one instance of the resource running
-all the time. Included resources don't consume CCUs. Each Dedicated deployment
-also includes 2 [Cube API instances][ref-api-instance-scaling].
-Shared deployments are included as an allowance of hours (see
-[Shared deployment hours](#shared-deployment-hours)).
+all the time, except for Shared deployments: they are included as an allowance of
+hours (see [Shared deployment hours](#shared-deployment-hours)). Included
+resources don't consume CCUs. Each Dedicated deployment also includes 2
+[Cube API instances][ref-api-instance-scaling].
 
 **The platform fee includes seats.** The order form lists the seats it includes.
 Seats don't consume CCUs. Seats added beyond the included ones are charged at the
@@ -169,15 +169,18 @@ Upgrading to the Performance M tier is only available on the [Enterprise][cube-p
 ### Shared deployment hours
 
 A [Shared deployment][ref-development-instance] consumes CCUs only while it runs.
-It auto-suspends after 30 minutes without API requests, and it resumes on the next
-request. While it is suspended, it doesn't consume CCUs.
+It auto-suspends after 30 minutes without API requests that [count as
+activity][ref-auto-suspension-activity], and it resumes when such a request
+arrives. While it is suspended, it doesn't consume CCUs.
 
 On an [Enterprise subscription](#enterprise-subscriptions), the order form lists
 Shared deployments as a quantity. Each one is an allowance of 720 hours a month,
 shared by all Shared deployments of the same [deployment tier](#deployment-tiers)
 in your account. For example, 2 Shared deployments cover 1,440 hours a month:
-2 deployments that run all the time, or more deployments that are suspended part
-of the time.
+2 deployments that run all the time in a 30-day month, or more deployments that
+are suspended part of the time. The allowance doesn't depend on the length of the
+month: in a 31-day month, a Shared deployment that never suspends runs 744 hours,
+24 of them beyond its allowance.
 
 * Hours beyond the allowance consume CCUs and draw down the commit.
 * Unused hours don't carry over to the next month.
@@ -351,3 +354,4 @@ for the AI token consumption at the **Billing** page of their Cube Cloud account
 [ref-ai-token-packages]: /admin/account-billing/ai-tokens#token-packages
 [ref-cube-store-sizing]: /admin/deployment/scalability#sizing-cube-store-workers
 [ref-api-instance-scaling]: /admin/deployment/scalability#auto-scaling-of-api-instances
+[ref-auto-suspension-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
