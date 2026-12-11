@@ -1603,9 +1603,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   /**
    * Maps each member to the view member included through exactly the same join path;
-   * a drill query the source defines invalidly is reported on the source, so it's skipped here.
-   * From a view, the measure brings the drill queries it offers there, and members of
-   * other views and cubes are dropped like members the view doesn't include.
+   * invalid source drill queries are reported on the source.
    */
   protected inheritDrillQueries(
     sourceCubeName: string,
@@ -1614,10 +1612,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     viewName: string,
     viewAllMembers: ViewResolvedMember[]
   ): ResolvedDrillQuery[] {
+    const definitions: unknown[] = Array.isArray(resolvedMember.drillQueries) ? resolvedMember.drillQueries : [];
+    if (!definitions.length && !resolvedMember.inheritedDrillQueries?.length) {
+      return [];
+    }
+
     const model = this.drillQueryModel();
     const sourceIsView = !!model.isView(sourceCubeName);
     const viewMemberNames = new Map(viewAllMembers.map(v => [v.member, v.name]));
-    const definitions: unknown[] = Array.isArray(resolvedMember.drillQueries) ? resolvedMember.drillQueries : [];
 
     const own = definitions.flatMap(definition => {
       try {
