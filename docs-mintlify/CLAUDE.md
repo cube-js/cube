@@ -403,10 +403,20 @@ Remove the item once the limitation is fixed.
 
 ### Changing an existing page
 
-When a feature changes, rewrite the affected section so it reads as if it were
-written today. Don't append a paragraph to it. If the page goes over its budget,
-split it by task. Aim for the shortest page that gets the reader's jobs done,
-not for the smallest diff.
+A docs page is the source of truth for how the product works now, not a log of
+changes. Every change maintains each page it touches as a whole:
+
+- Read the whole page before you write. Rewrite the sections the change affects
+  so they read as if they were written today. Don't append a paragraph.
+- Fix the rest of the page too: anything the change makes untrue, and anything
+  that doesn't meet this standard. When you're done, the whole page passes
+  [Reviewing docs](#reviewing-docs), not only the lines you changed.
+- If the page goes over its budget, split it by task in the same change.
+
+Aim for the shortest page that gets the reader's jobs done, not for the
+smallest diff. The first change to a page written before this standard may
+become a rewrite. Later changes stay small, because the page is already in
+shape.
 
 Add a new page only when the topic has no home. Don't add generic scaffolding
 (*Overview*, *Best practices*). Saying what a feature is for is not scaffolding:
@@ -422,10 +432,12 @@ it is rule 1.
 
 ## Reviewing docs
 
-These checks apply to every change to a `.mdx` page under `docs-mintlify/`,
-whoever wrote it. Read the whole changed section, not only the changed lines:
-the section is what the reader sees. Raise what the change wrote or made
-wrong, even on a line it didn't touch, and leave problems it didn't touch.
+These checks apply to every `.mdx` page under `docs-mintlify/` that a change
+touches, whoever wrote it. Check the whole page, not only the changed lines:
+the page is what the reader sees, and a change leaves it meeting this standard
+as a whole (see [Changing an existing page](#changing-an-existing-page)). So
+raise problems anywhere on a touched page, including ones that were there
+before the change.
 
 1. **Read it as a reader.** Before reading the page, write two or three
    questions a reader would bring to it ("How do I make a dashboard open on
