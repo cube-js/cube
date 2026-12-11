@@ -676,12 +676,15 @@ cubes:
       .toEqual(['orders_eu.id', 'orders_eu.status', 'orders_eu.total']);
   });
 
-  it('fails on a cube drill query reaching one member through two join paths', async () => {
+  it.each([
+    ['directly', 'users.city'],
+    ['through a member set', 'with_city'],
+  ])('fails on a cube drill query reaching one member through two join paths, %s', async (_title, first) => {
     const compilers = prepareYamlCompiler(CUBES.replace(
       'members: [line_items.products.name, total_amount]',
       'members: [line_items.products.name, line_items.products.name, total_amount]\n' +
       '          - name: two_paths\n' +
-      '            members: [users.city, line_items.users.city]'
+      `            members: [${first}, line_items.users.city]`
     ).replace(
       `    joins:
       - name: products
