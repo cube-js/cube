@@ -141,7 +141,9 @@ Severity:
   written as a rule, or an internal name.
 - **medium** — a contradiction or lost condition that sends the reader to the
   wrong action, a remedy that does not work for a listed case, a broken link
-  or missing navigation entry, slop that is most of what the PR adds to a page.
+  or missing navigation entry, slop that is most of what the PR adds to a page,
+  a section a reader can't use (no purpose, UI narration, stacked conditions),
+  a surface that isn't shown.
 - **low** — an undefined or ambiguous term, conventions, other slop.
 
 ## Extra report section

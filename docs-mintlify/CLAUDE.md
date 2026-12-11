@@ -294,9 +294,10 @@ the purpose from the code.
 
 ### Page types
 
-Each page is one type. Don't mix them, with one exception: a guide may end
+Each page is one type. Don't mix them, with two exceptions. A guide may end
 with reference tables for the options it covers (for example, a permissions
 table on a roles page). Those tables don't count toward the guide's budget.
+And any page may end with a *Troubleshooting* section and *Known limitations*.
 
 | Type | Answers | Budget |
 | --- | --- | --- |
@@ -356,7 +357,8 @@ keep its screenshot and one sentence on what the reader does there.
    a rule. If readers must know about it, list it under *Known limitations*
    (below). Behavior that is intended but surprising stays on the main path,
    with its reason (rule 8). Use a `<Warning>` only where the main path risks
-   losing data, access or money.
+   losing data, access or money, and for the preview callout (see
+   [Preview features](#preview-features)).
 8. **Explain surprising behavior with a reason, not more branches:** "This is
    consistent with how column-level security works in SQL databases."
 9. **One idea per sentence.** Allow at most one condition per sentence. Keep
