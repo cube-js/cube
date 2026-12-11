@@ -132,6 +132,22 @@ cube(`page_views`, {
 
 </CodeGroup>
 
+Besides measures, dimensions, and segments, a child cube gets these items from
+the parent cube:
+
+- The [hierarchies][ref-cube-hierarchies]. They are merged the same way as
+  measures.
+- The [joins][ref-cube-joins]. The child cube's own joins are added to them.
+- The [pre-aggregations][ref-cube-pre-aggregations]. A child pre-aggregation
+  with the same name as an inherited one replaces it. The child cube's own
+  pre-aggregations come first, so they are [matched][ref-matching-pre-aggs]
+  before inherited ones. Cube builds inherited pre-aggregations as separate
+  tables for each child cube.
+- The [access policies][ref-cube-access-policy]. The child cube's own policies
+  are added to them; they do not replace the parent's.
+- The [`sql_table`][ref-cube-sql-table] or [`sql`][ref-cube-sql] parameter,
+  unless the child cube sets either of them.
+
 ## Extending views
 
 A child view that extends a parent view gets these items from the parent view:
@@ -295,6 +311,13 @@ cube(`base_events`, {
 
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-view-extends]: /reference/data-modeling/view#extends
+[ref-cube-hierarchies]: /reference/data-modeling/cube#hierarchies
+[ref-cube-joins]: /reference/data-modeling/cube#joins
+[ref-cube-pre-aggregations]: /reference/data-modeling/cube#pre_aggregations
+[ref-cube-access-policy]: /reference/data-modeling/cube#access_policy
+[ref-cube-sql-table]: /reference/data-modeling/cube#sql_table
+[ref-cube-sql]: /reference/data-modeling/cube#sql
+[ref-matching-pre-aggs]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-view-cubes]: /reference/data-modeling/view#cubes
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-view-dimensions]: /reference/data-modeling/view#dimensions
