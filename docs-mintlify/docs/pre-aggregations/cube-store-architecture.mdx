@@ -231,20 +231,20 @@ Every 5 seconds, Cube Store checks each partition's in-memory chunks and
 compacts them when there are more than
 `CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD` of them, 10 by default, or the
 oldest row is older than `CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`,
-60 seconds by default. Small, young chunks are merged into one in-memory chunk. Chunks
-with more than 65,536 rows, or older than the lifetime threshold, are
-written to Parquet. So streamed rows reach durable storage within about a
+60 seconds by default. Small, young chunks are merged into in-memory chunks
+of about 65,536 rows each. Chunks with more than 65,536 rows, or older than
+the lifetime threshold, are written to Parquet. So streamed rows reach durable storage within about a
 minute.
 
 ```mermaid actions={false}
 flowchart TB
   accTitle: In-memory chunk compaction
-  accDescr: Every 5 seconds, Cube Store checks a partition's in-memory chunks. It compacts them when there are more than 10, or the oldest row is older than 60 seconds. Chunks with at most 65,536 rows and younger than 60 seconds are merged into one in-memory chunk. The others are written to Parquet.
+  accDescr: Every 5 seconds, Cube Store checks a partition's in-memory chunks. It compacts them when there are more than 10, or the oldest row is older than 60 seconds. Chunks with at most 65,536 rows and younger than 60 seconds are merged into in-memory chunks of about 65,536 rows each. The others are written to Parquet.
   S(["<b>Check every 5 s</b><br/>per partition"]):::start
   T{{"More than 10 in-memory chunks,<br/>or the oldest row older than 60 s?"}}:::ask
   N["<b>Not compacted yet</b>"]:::out
   C{{"For each chunk: at most 65,536 rows<br/>and younger than 60 s?"}}:::ask
-  M["<b>Merged in memory</b><br/>into one in-memory chunk"]:::out
+  M["<b>Merged in memory</b><br/>into chunks of about 65,536 rows"]:::out
   P["<b>Written to Parquet</b><br/>as persisted chunks"]:::out
   S -.-> T
   T -.->|<b class=yes>Yes</b>| C
@@ -506,8 +506,9 @@ pre-aggregation in the `rollup_join` needs one (see
 
 The join runs on the workers. The joined tables are partitioned separately,
 so their partition ranges don't line up. Cube Store splits the partitions of
-the first table in the join, the left side, into batches. It includes every
-partition of the other tables, the right side, in each batch, which a
+the rollup the join starts from, the left side, into batches: that's
+`orders_rollup` when `orders` joins `users`. Each batch also includes every
+partition of the rollups of the joined cubes, the right side, which a
 `LEFT JOIN` needs to stay correct. So the right side is copied into every
 batch: this works well for dimension tables joined to a large fact table,
 and poorly when both sides are large.

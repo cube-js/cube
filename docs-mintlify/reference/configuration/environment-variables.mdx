@@ -260,9 +260,9 @@ model in these ways:
 
 ## `CUBEJS_CONCURRENCY`
 
-How many queries, and pre-aggregation builds unless
-`CUBEJS_REFRESH_WORKER_CONCURRENCY` is set, run at once on each data source
-for each orchestrator ID, across all Cube instances that use the same value.
+How many queries run at once on each data source, for each orchestrator ID,
+across all Cube instances that use the same value. It also sets this for
+pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY` is set.
 See [How many queries run on a data source at
 once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 

@@ -7,9 +7,11 @@ Besides storing pre-aggregations, Cube Store hosts the cache and queue store.
 Cube uses it to cache query results and refresh keys, and to queue queries
 and pre-aggregation builds across all API instances and refresh workers. Since
 the queue state lives in one place, any instance can add work, run it, or pick
-up its result. This page explains how the cache and queue work, so you can
-size them, set concurrency, and find out why a queue is full, a query is
-stuck, or a result can't be delivered. For how Cube Store stores and queries
+up its result. Queries streamed through the SQL API are the one exception,
+covered in [Identical queries run once](#identical-queries-run-once). This
+page explains how the cache and queue work, so you can size them, set
+concurrency, and find out why a queue is full, a query is stuck, or a result
+can't be delivered. For how Cube Store stores and queries
 pre-aggregations, see
 [Cube Store architecture](/docs/pre-aggregations/cube-store-architecture).
 
@@ -113,6 +115,10 @@ is atomic and adds it only if the key isn't queued yet. So the first request
 creates the item, and every identical request, from the same API instance or
 any other, waits for that item instead. Before adding, an instance also checks whether a result for
 the key has just finished.
+
+Queries that stream their results through the SQL API are the exception. Each
+instance queues its own item for them, and only that instance runs it, so
+the same streamed query from several instances runs once on each.
 
 ```mermaid actions={false}
 flowchart TB
@@ -324,7 +330,7 @@ Cube Store request size of <size> exceeds the maximum message size of <limit>. R
 Request of <size> bytes exceeds the maximum message size of <limit> bytes. Reduce the size of the query, e.g. by sending fewer or smaller inline tables, or raise CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE.
 Unable to SET cache with '<key>' key, exceeds maximum allowed size for payload: <size>, max allowed: <limit>
 Cube Store response size exceeds the maximum message size of 100 MB. Reduce the amount of data the query returns, e.g. by adding filters or a limit, or raise CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE.
-Cube Store closed the connection: Message of <size> bytes exceeds the maximum message size of <limit> bytes. Reduce the size of the query and of the inline tables it sends, or raise CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE or CUBESTORE_TRANSPORT_MAX_FRAME_SIZE on the Cube Store side.
+Cube Store closed the connection: Message of <size> bytes exceeds the maximum <message|frame> size of <limit> bytes. Reduce the size of the query and of the inline tables it sends, or raise CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE or CUBESTORE_TRANSPORT_MAX_FRAME_SIZE on the Cube Store side.
 ```
 
 Most of these errors leave the connection up, so other queries aren't
