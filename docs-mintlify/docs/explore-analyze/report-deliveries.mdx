@@ -3,6 +3,11 @@ title: Report deliveries
 description: Run, pause, or delete existing Google Sheets deliveries, and fix failed runs.
 ---
 
+A report delivery writes the results of a saved exploration to a destination. Cube
+runs it on a schedule, or whenever you start it from the Cube interface or the
+[Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
+the results itself.
+
 <Warning>
 
 Google Sheets deliveries are currently in preview, and the user experience and API may
@@ -11,12 +16,14 @@ activate this feature for your account.
 
 </Warning>
 
-<Info>
-
 Use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 For deliveries already listed on the **Scheduled** page, see
-[Manage deliveries](#manage-deliveries). If the [Scheduled page][ref-scheduled] does not show
+[Manage deliveries](#manage-deliveries).
+
+## Set up a delivery from Scheduled
+
+If the [Scheduled page][ref-scheduled] does not show
 **Scheduled has moved to Automations**, open **Scheduled → Report deliveries**
 and select **Create delivery** to choose the report, spreadsheet, tab, start cell,
 and schedule. You need the Explorer role or higher, read access to the report,
@@ -24,7 +31,6 @@ and a connected Google account with edit access to the spreadsheet. Creation
 is unavailable in embedded analytics. Use **Edit**
 on an existing delivery’s row to change those settings.
 
-</Info>
 
 <Frame>
   <img
@@ -38,11 +44,6 @@ on an existing delivery’s row to change those settings.
     alt="Create delivery dialog with the Report and Name fields, a pasted Spreadsheet URL with the Opened confirmation, the Tab picker set to Sheet1, and Start at cell A1"
   />
 </Frame>
-
-A report delivery writes the results of a saved exploration to a destination. Cube
-runs it on a schedule, or whenever you start it from the Cube interface or the
-[Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
-the results itself.
 
 ## Existing delivery settings {#create-a-delivery}
 
@@ -63,11 +64,39 @@ Its [write mode](#write-modes) determines how each run changes the spreadsheet.
 Each saved cron expression uses the delivery’s time zone. Runs from the same
 expression must be at least 15 minutes apart. The `L`, `W`, `#`, `?`, and `H` tokens
 are unsupported. The default is manual. A new scheduled delivery waits for its
-first scheduled time.
+first scheduled time. The example below shows the schedule dialog in an
+account without the banner.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/schedule-daily-light.png"
+    alt="Schedule section of the Create delivery dialog with Frequency set to Daily, Time at 9:00 AM, the Every day at 9:00 AM summary, and the Timezone picker"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/schedule-daily-dark.png"
+    alt="Schedule section of the Create delivery dialog with Frequency set to Daily, Time at 9:00 AM, the Every day at 9:00 AM summary, and the Timezone picker"
+  />
+</Frame>
 
 ### Notifications
 
 A delivery notifies its **owner** when it fails and when it starts working again.
+The following notification settings appear in accounts without the banner.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/notifications-light.png"
+    alt="Notifications section of the Create delivery dialog with the Inbox, Email and Slack checkboxes, Inbox ticked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/notifications-dark.png"
+    alt="Notifications section of the Create delivery dialog with the Inbox, Email and Slack checkboxes, Inbox ticked"
+  />
+</Frame>
 
 | Channel | Where the notification goes |
 | --- | --- |
@@ -145,6 +174,21 @@ to fix both.
 
 ### Write modes
 
+You can choose the write mode when editing is available.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-light.png"
+    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-dark.png"
+    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
+  />
+</Frame>
+
 | Mode | What each run does |
 | --- | --- |
 | **Overwrite** | Replaces the delivered block, starting at the start cell, with the current results. |
@@ -200,7 +244,20 @@ cell, schedule, next run, last run, and status. The schedule names each cron exp
 with the delivery's timezone, for example "Daily at 9:00 AM Europe/Berlin, Weekly on
 Monday at 8:00 AM Europe/Berlin".
 
-{/* TODO: screenshot — Report deliveries list with run, pause, and delete actions */}
+The row menu in an account without the banner looks like this.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-light.png"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/deliveries-list-actions-dark.png"
+    alt="Report deliveries tab of the Scheduled page with one delivery row and its menu open, showing Run now, Pause, Create delivery to this spreadsheet, Edit, Transfer owner and Delete"
+  />
+</Frame>
 
 | Action | Description |
 | --- | --- |
@@ -238,7 +295,7 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
 | **Active** | The last run succeeded, or none has run yet. |
 | **Failing** | The last run failed. The run history shows why. |
 | **Reconnect Google** | The owner's Google connection stopped working. The owner must [reconnect](#connect-a-google-account). |
-| **Orphaned** | The owner was deactivated or deleted. Restore the owner’s access. Without the banner, an admin or a role granting **Manage all scheduled tasks** can [transfer the delivery](#platform-api). With the banner, create a replacement automation. |
+| **Orphaned** | The owner was deactivated or deleted. An admin can reactivate an inactive owner. Without the banner, an admin or a role granting **Manage all scheduled tasks** can [transfer the delivery](#platform-api). With the banner, create a replacement automation. |
 | **Paused** | Scheduled runs are stopped. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
@@ -246,6 +303,21 @@ A failing delivery keeps running on its schedule; it isn't paused automatically.
 
 While a workbook is in the [Trash][ref-trash], the deliveries of its reports
 don't run. Scheduled runs pick up again when you restore the workbook.
+
+The delivery detail shows **Resume** when the account does not show the banner.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-paused-light.png"
+    alt="Delivery page with the Paused status and the Resume and Run now buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/delivery-paused-dark.png"
+    alt="Delivery page with the Paused status and the Resume and Run now buttons"
+  />
+</Frame>
 
 ## Retries and failures
 

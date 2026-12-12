@@ -492,8 +492,8 @@ paths:
       x-mint:
         content: >-
           Whom a run of an automation the caller owns may email, whether it can post to Slack, and
-          the limits it stops at. A run acts with its owner's access, so this answers for the
-          caller. Changes nothing.
+          the limits it stops at. The result describes capabilities for runs using the caller's
+          access. Changes nothing.
   /api/v1/deployments/{deploymentId}/automation-runs:
     get:
       operationId: listAutomationRuns
@@ -1044,10 +1044,10 @@ paths:
       x-mint:
         content: >-
           Saves a new version with the fields sent. Pass `inputs` to update the settings of a
-          structured dashboard action. Only the owner may update an automation because runs act with
-          the owner's access. `400` for an invalid trigger or a schedule that runs more often than
-          allowed. `409` when a new schedule would pass the account's limit of active scheduled
-          automations.
+          structured dashboard action. Only the owner may update an automation. Schedule, event, and
+          webhook runs use the owner's access. `400` for an invalid trigger or a schedule that runs
+          more often than allowed. `409` when a new schedule would pass the account's limit of
+          active scheduled automations.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft:
     put:
       operationId: saveAutomationDraft

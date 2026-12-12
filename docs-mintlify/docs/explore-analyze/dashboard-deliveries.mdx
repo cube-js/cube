@@ -13,35 +13,9 @@ Existing dashboard refreshes, deliveries, and alerts are available on
 Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric changes**
 in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
 
-## Schedule controls
-
-Open **Scheduled** in the deployment sidebar. The **Scheduled has moved to
-Automations** banner reflects an account setting that applies across its
-deployments. With the banner, you can run, pause, or delete existing schedules.
-Without that banner, an Explorer or higher with **Edit** or **Manage** permission
-on the workbook can open the
-[sidebar](#accessing-scheduled-refreshes) and select **Create schedule**. In the dialog, set
-the cadence and time zone, then use **Control values** to keep the dashboard
-defaults, set a value, or clear a control. For a notification, choose **Every
-time** or **Alert on condition** under **How**, then select recipients and
-an attachment format. Open a schedule’s **Edit** action to change these settings.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-light.png"
-    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-dark.png"
-    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
-  />
-</Frame>
-
 | Kind | What it does |
 | --- | --- |
-| **Refresh** | Re-runs the dashboard's queries in the background and notifies nobody. This refreshes Cube's in-memory cache, so the dashboard loads instantly when people open it. |
+| **Refresh** | Re-runs the dashboard's queries in the background and notifies nobody. This refreshes the results before people open the dashboard. |
 | **Dashboard delivery** | Refreshes the dashboard and sends it to people by email, to Slack channels, or both, on every run. |
 | **Alert** | A dashboard delivery that checks a value on the dashboard and sends only when that value meets a condition. See [Alerts][ref-alerts]. |
 
@@ -62,7 +36,46 @@ your permission on the workbook:
 - **View only** lets you see schedules and
   [subscribe or unsubscribe](#subscribing-to-notifications) from their emails.
 
-{/* TODO: screenshot — sidebar with existing schedules */}
+The sidebar shown here is from an account without the banner.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/sidebar-light.png"
+    alt="Published dashboard with the Refreshes, deliveries and alerts sidebar open from the calendar icon in the toolbar, listing a refresh, an alert, and a dashboard delivery above the Create schedule button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/sidebar-dark.png"
+    alt="Published dashboard with the Refreshes, deliveries and alerts sidebar open from the calendar icon in the toolbar, listing a refresh, an alert, and a dashboard delivery above the Create schedule button"
+  />
+</Frame>
+
+## Schedule controls
+
+Open **Scheduled** in the deployment sidebar. The **Scheduled has moved to
+Automations** banner reflects an account setting that applies across its
+deployments. With the banner, you can run, pause, or delete existing schedules.
+Without the banner, open the [sidebar](#accessing-scheduled-refreshes) and select
+**Create schedule**. You need the Explorer role or higher and **Edit** or
+**Manage** permission on the workbook. In the dialog, set
+the cadence and time zone, then use **Control values** to keep the dashboard
+defaults, set a value, or clear a control. For a notification, choose **Every
+time** or **Alert on condition** under **How**, then select recipients and
+an attachment format. Open a schedule’s **Edit** action to change these settings.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-light.png"
+    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-dark.png"
+    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
+  />
+</Frame>
 
 ## Existing schedule settings {#creating-a-schedule}
 
@@ -88,7 +101,21 @@ Notifications apply the saved values to both the dashboard link and the
 attachment. A run applies them on each tab container's default tab.
 Controls on other tabs follow their own defaults. A saved or cleared
 value overrides a parent control's default, and a member that no control
-uses has no effect on the attachment.
+uses has no effect on the attachment. The following dialog example applies to
+accounts without the banner.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/control-values-card-light.png"
+    alt="Control values card with the Status row on Set to, filtering to completed, and the State row on Use default"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/control-values-card-dark.png"
+    alt="Control values card with the Status row on Set to, filtering to completed, and the State row on Use default"
+  />
+</Frame>
 
 #### Added controls {#added-controls}
 
@@ -104,6 +131,21 @@ dashboard no longer supports it, for example when its source chart was
 removed or cross-filtering is off.
 
 ### Notification {#notifications}
+
+In accounts without the banner, the schedule dialog shows these notification options.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/notification-card-v2-light.png"
+    alt="Notification card with Email ticked under Send by, the Users and User groups pickers, Connect to Slack, Attach dashboard as PNG or PDF, the Snapshot and Print version layouts, and the Include AI summary switch"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/notification-card-v2-dark.png"
+    alt="Notification card with Email ticked under Send by, the Users and User groups pickers, Connect to Slack, Attach dashboard as PNG or PDF, the Snapshot and Print version layouts, and the Include AI summary switch"
+  />
+</Frame>
 
 #### Recipients {#delivery-channel}
 
@@ -198,7 +240,18 @@ not get the delivery", or "…did not get the alert" for an alert.
 While a dashboard or its workbook is in the [Trash][ref-trash], its schedules
 do not run. They run again when you restore it.
 
-{/* TODO: screenshot — existing schedule cards */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/schedule-cards-light.png"
+    alt="Sidebar cards of an hourly refresh, a weekly alert with its condition and last check, and a daily dashboard delivery with its control values and Email channel, each with its action buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/schedule-cards-dark.png"
+    alt="Sidebar cards of an hourly refresh, a weekly alert with its condition and last check, and a daily dashboard delivery with its control values and Email channel, each with its action buttons"
+  />
+</Frame>
 
 ### Actions
 
@@ -301,9 +354,9 @@ access. It can notify recipients by Inbox, email, or Slack. If a task has a
 starts to hold.
 
 When **Scheduled** shows the **Scheduled has moved to Automations** banner,
-look in **Automations** for tasks with the same name that used the
-**Deployment default** agent, had no metric condition, and notified nobody
-or only their owner in Inbox.
+Cube has moved qualifying tasks to **Automations** under the same name. A task
+qualified if it used the **Deployment default** agent, had no metric condition,
+and notified nobody or only its owner in Inbox.
 
 Open other tasks from **Scheduled → Tasks**, a task link, or a
 [Content Validator finding](/docs/data-modeling/content-validator#fixing-broken-references).
@@ -320,8 +373,8 @@ The creator, admins, and users with **Manage all scheduled tasks** can:
   condition. **Send now** also notifies recipients.
 - Select **Check condition** to test a saved condition and notify if it starts
   to hold.
-- Turn off the switch on the task’s row to pause it, or select **Delete** on
-  the task page to remove it.
+- Turn off the switch on the task’s row to pause it. The banner means you
+  cannot turn it back on. Select **Delete** on the task page to remove it.
 - Edit the task in **Settings** when the banner is absent.
 
 {/* TODO: screenshot — Tasks tab with an existing task and its pause switch */}
@@ -373,7 +426,8 @@ Only the schedule’s owner can see the values read by its last alert check.
 With **Edit** or **Manage** permission on the dashboard's workbook, you can
 ask about the schedule’s recipients or ask the agent to delete it.
 
-Some agents can refresh a published dashboard you can open. Ask “Refresh the
+An agent with the dashboard refresh tool can refresh a published dashboard
+you can open. Ask “Refresh the
 Sales dashboard now” to re-run its queries with your own data access. The chat
 on a published dashboard and embedded chat cannot manage schedules or refresh
 a dashboard.

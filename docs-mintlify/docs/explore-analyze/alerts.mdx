@@ -12,24 +12,7 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 <Info>
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-in **Automations** to create a new alert. If the [Scheduled page][ref-scheduled] does not show **Scheduled has moved to Automations**, you can
-also choose **Create alert** in a published chart’s menu. Select the measure,
-rule, and recipients. You need **Edit** or **Manage** permission on the workbook.
-The action is unavailable on embedded dashboards. In the builder, the chart
-must already be published.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-light.png"
-    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-dark.png"
-    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
-  />
-</Frame>
+in **Automations** to create a new alert.
 
 </Info>
 
@@ -47,6 +30,27 @@ the previous month, or when this week's sign-ups look unusual.
 For a dashboard delivery, see [Sending now or checking the condition](#sending-now-or-checking-the-condition).
 For a scheduled task, [open the task][ref-existing-tasks], choose **Check condition** on its detail page, then read
 **Last check** for the outcome.
+
+## Create an alert from a chart
+
+If the [Scheduled page][ref-scheduled] does not show **Scheduled has moved to Automations**, you can
+also choose **Create alert** in a published chart’s menu. Select the measure,
+rule, and recipients. You need **Edit** or **Manage** permission on the workbook.
+The action is unavailable on embedded dashboards. In the builder, the chart
+must already be published.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-light.png"
+    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-dark.png"
+    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
+  />
+</Frame>
 
 ## Rule types
 
@@ -199,19 +203,6 @@ Both carriers of a condition offer two actions, on the sidebar card and the
 list's row menu of a dashboard alert, and on the page and the list's row menu
 of a conditional task:
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-light.png"
-    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-dark.png"
-    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
-  />
-</Frame>
-
 - **Send now** sends to everyone now, without checking the condition. On a
   dashboard alert, it sends the dashboard as a plain dashboard delivery would,
   without the alert's findings; on a task, it runs the agent and notifies the
@@ -226,6 +217,19 @@ of a conditional task:
 **Run now** takes the place of **Send now** on something that notifies nobody:
 a [refresh][ref-deliveries], or a scheduled task that notifies no one. Like
 **Send now**, it runs without checking any condition.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-light.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-dark.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+</Frame>
 
 ## The notification
 
@@ -360,6 +364,9 @@ resets the condition and clears its remembered values.
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
 do not run. They run again when you restore it.
+
+If alerts are off for your account, schedules keep their conditions and send
+nothing. Alerts resume checking when they are turned back on.
 
 ## Find alerts from chat {#managing-alerts-from-chat}
 
