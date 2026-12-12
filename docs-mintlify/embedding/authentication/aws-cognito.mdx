@@ -86,8 +86,12 @@ off. You can copy one from your app.
 To get one without your app, use the [OpenID Connect
 debugger][link-openid-playground]. It needs a client secret, which an app client for a
 single-page app doesn't have, so create a second app client with a client secret for
-testing. Add `https://openidconnect.net/callback` to its allowed callback URLs, then
-click **Configuration** in the debugger:
+testing, and add `https://openidconnect.net/callback` to its allowed callback URLs.
+Cognito sets the `aud` claim of the test client's ID tokens to the test client's ID,
+so while you test, set `CUBEJS_JWT_AUDIENCE` to that ID. Afterwards, set it back to
+your app client's ID.
+
+Click **Configuration** in the debugger:
 
 <Frame>
   <img

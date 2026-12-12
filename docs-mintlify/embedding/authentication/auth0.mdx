@@ -45,28 +45,49 @@ The identifier becomes the token's audience: you set it in your app and in Cube.
 ## Request tokens for the API
 
 In your app, pass the API identifier as the audience to the Auth0 SDK. With
-[`@auth0/auth0-react`][link-auth0-react]:
+[`@auth0/auth0-react`][link-auth0-react], wrap your app in `Auth0Provider`:
 
-```tsx
-<Auth0Provider
-  domain="<AUTH0_DOMAIN>"
-  clientId="<CLIENT_ID>"
-  authorizationParams={{
-    redirect_uri: window.location.origin,
-    audience: "https://cube.example.com"
-  }}
->
+```jsx
+import { createRoot } from "react-dom/client"
+import { Auth0Provider } from "@auth0/auth0-react"
+import App from "./App"
+
+createRoot(document.getElementById("root")).render(
+  <Auth0Provider
+    domain="<AUTH0_DOMAIN>"
+    clientId="<CLIENT_ID>"
+    authorizationParams={{
+      redirect_uri: window.location.origin,
+      audience: "https://cube.example.com"
+    }}
+  >
+    <App />
+  </Auth0Provider>
+)
 ```
 
-Then pass a function that returns the token to the [JavaScript SDK][ref-js-sdk],
-which calls it before each request:
+Then, in `App` or any other component under `Auth0Provider`, pass a function that
+returns the token to the [JavaScript SDK][ref-js-sdk], which calls it before each
+request:
 
-```tsx
-const { getAccessTokenSilently } = useAuth0()
+```jsx
+import { useMemo } from "react"
+import { useAuth0 } from "@auth0/auth0-react"
+import cube from "@cubejs-client/core"
 
-const cubeApi = cube(() => getAccessTokenSilently(), {
-  apiUrl: "https://<YOUR_CUBE_HOST>/cubejs-api/v1"
-})
+export default function App() {
+  const { getAccessTokenSilently } = useAuth0()
+
+  const cubeApi = useMemo(
+    () =>
+      cube(() => getAccessTokenSilently(), {
+        apiUrl: "https://<YOUR_CUBE_HOST>/cubejs-api/v1"
+      }),
+    [getAccessTokenSilently]
+  )
+
+  // Query Cube with cubeApi.load(...)
+}
 ```
 
 Auth0's quickstarts show the same setup for [Angular][link-auth0-angular] and
@@ -75,9 +96,11 @@ Auth0's quickstarts show the same setup for [Angular][link-auth0-angular] and
 ## Add claims to the access token
 
 Your access control rules usually need more about the user than Auth0 puts in the
-token, such as their company or roles. Add these claims with a post-login
-[Action][link-auth0-actions]: create the Action, deploy it, and add it to the Login
-flow.
+token, such as their company or roles. Add these claims with an
+[Action][link-auth0-actions] on the **Login / Post Login** trigger. In the Auth0
+dashboard, go to **Actions → Library** and create a custom Action with that trigger.
+Paste the code below, deploy the Action, and add it to the Login flow, as in Auth0's
+[guide to your first Action][link-auth0-first-action].
 
 Use a namespaced claim, as Auth0 recommends: a claim named with a URL, such as
 `https://cube.example.com/`, that can't collide with other claims. Choose any URL you
@@ -202,6 +225,7 @@ first:
 [link-auth0-angular]: https://auth0.com/docs/quickstart/spa/angular
 [link-auth0-vue]: https://auth0.com/docs/quickstart/spa/vuejs
 [link-auth0-actions]: https://auth0.com/docs/customize/actions
+[link-auth0-first-action]: https://auth0.com/docs/customize/actions/write-your-first-action
 [link-jwt-io-debug]: https://jwt.io/#debugger-io
 [link-openid-playground]: https://openidconnect.net/
 [ref-sec-ctx]: /docs/data-modeling/access-control/context

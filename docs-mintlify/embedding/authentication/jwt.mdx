@@ -9,8 +9,7 @@ Cube verifies the token and uses its payload as the [security context][ref-sec-c
 the claims about the user, such as their ID or tenant. Your access control rules, such
 as [row-level access policies][ref-row-level-security] or
 [`query_rewrite`][ref-config-query-rewrite], read these claims to decide which data
-the user may see. So one token both lets your app query Cube and tells Cube who is
-asking.
+the user may see.
 
 You can sign tokens on your backend with Cube's API secret, or have Cube accept the
 tokens your identity provider issues.
