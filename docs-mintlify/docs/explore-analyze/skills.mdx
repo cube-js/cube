@@ -1,98 +1,99 @@
 ---
 title: Agent skills
-description: Run saved agent workflows using skill buttons, the slash menu, or automatic matching.
+description: Run a saved agent workflow from chat with a skill button, the slash menu, the + menu, or by asking for it.
 ---
 
-Skills are reusable, named workflows the agent can run on demand wherever you work with
-it — [Analytics Chat](/docs/explore-analyze/analytics-chat), Workbooks, dashboards, and
-the IDE. Instead of re-typing the same multi-step request every time, you pick a skill and
-the agent follows the workflow your team has already defined — for example, a
-**Weekly revenue report** that totals revenue, breaks it down by region, and calls out
-week-over-week trends.
+Skills are named workflows that your team saves for the agent. You can run one
+wherever you work with the agent, in [Analytics Chat](/docs/explore-analyze/analytics-chat),
+workbooks, dashboards, and the IDE, instead of typing the same multi-step
+request every time. For example, a **Weekly revenue report** skill can total
+revenue, break it down by region, and call out week-over-week trends.
 
-Most skills are authored by your data team as part of the semantic model; Cube also
-ships a few built-in ones, such as **Build a dashboard**. This page covers how
-to find and run them. To create skills, see [Skills](/admin/ai/skills) in the agent
-configuration docs.
+Your data team writes most skills in the semantic model, and Cube adds a few
+built-in ones, such as **Build a dashboard**. Anyone who can use the chat can
+run skills, including the **Explorer** and **Viewer**
+[roles](/admin/users-and-permissions/roles-and-permissions). To write a skill,
+see [Skills](/admin/ai/skills).
 
-This page covers **Agent Skills in Cube**. These are not
-[Cube agent skills](/docs/integrations/agent-skills), workflows for coding agents that
-use the Cube MCP server and CLI, or the [Cube connector](/docs/integrations/mcp-server),
-which connects Claude and other MCP clients directly to Cube.
+These skills are not the [Cube agent skills](/docs/integrations/agent-skills)
+for coding agents that use the Cube MCP server and CLI, and not the
+[Cube connector](/docs/integrations/mcp-server) for Claude and other MCP
+clients.
+
+## Running a skill
+
+You can start a skill with a skill button, the slash menu, the **+** menu, or
+by asking for it. Picking a skill from a button or a menu doesn't send anything: it puts the skill's command, such as
+`/weekly-revenue-report`, into the message input, so you can
+[add context](#adding-context-before-you-run) first.
+
+### Skill buttons
+
+On a new chat in Analytics Chat, each skill your team wrote has a button
+under the message input, labeled with the skill's title. Hover over a button
+to read what the skill does, and click it to pick the skill. Built-in skills have no buttons;
+pick them from a menu.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-light.png"
+    alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-dark.png"
+    alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
+  />
+</Frame>
+
+### Slash menu
+
+Type `/` in the message input, at the start or after a space, to open the
+list of skills with their titles and commands. Keep typing to filter it, and
+pick a skill with the pointer or the arrow keys and Enter. If the agent has
+skills, you see **Type / for skills** in the empty message input.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-light.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-dark.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
 </Frame>
 
-## Running a skill
+### The + menu
 
-There are three ways to run a skill from the chat input.
+Click **+** in the message input and point to **Skills** to see every skill
+with its title and command, then click one. The command goes in at the cursor.
 
-<Steps>
-  <Step title="Skill buttons">
-    When skills are available, they appear as buttons in the chat empty state — one button
-    per skill, labeled with the skill's title. Click a button to start the skill.
-    Built-in skills have no buttons; run them from the slash menu.
+{/* TODO: screenshot — the + menu of the message input with the Skills submenu open, listing skills with their titles and commands */}
 
-    <Frame>
-      <img
-        className="block dark:hidden"
-        src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-light.png"
-        alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the chat input"
-      />
-      <img
-        className="hidden dark:block"
-        src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-dark.png"
-        alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the chat input"
-      />
-    </Frame>
-  </Step>
-  <Step title="Slash menu">
-    Type `/` in the chat input to open the skill menu. The menu filters as you type and is
-    keyboard-navigable. When skills are available, the input placeholder reads
-    **"Type / for skills."**
-  </Step>
-  <Step title="Automatic matching">
-    You don't always have to pick a skill explicitly. If a free-text request matches a
-    skill's description, the agent recognizes the intent and runs the matching skill on
-    its own — asking "can I get the weekly revenue summary?" may trigger a weekly revenue
-    report skill.
-  </Step>
-</Steps>
+### Asking for it
+
+You can also describe what you want in your own words. When a request matches
+a skill's description, the agent runs that skill on its own. For example,
+asking "can I get the weekly revenue summary?" can run a weekly revenue report
+skill.
 
 ## Adding context before you run
 
-Picking a skill — whether from a button or the `/` menu — does **not** send the message
-immediately. Instead, it inserts the `/skill-name` command into the chat input and
-keeps your cursor there.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-light.png"
-    alt="Chat input with the /weekly-revenue-report command followed by added context"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-dark.png"
-    alt="Chat input with the /weekly-revenue-report command followed by added context"
-  />
-</Frame>
-
-This lets you add specifics before running. Type any extra context after the command, then
-send. On send, the message becomes the skill invocation plus whatever you added. For
-example:
+Type any details after the skill's command, then send the message. The agent
+runs the skill with what you added:
 
 ```text
 /weekly-revenue-report for EMEA, last 6 weeks
 ```
 
-runs the weekly revenue report skill, scoped to the EMEA region over the last six weeks.
+This runs the weekly revenue report skill for the EMEA region over the last
+six weeks.
 
-<Note>
-Running skills is available to anyone with chat access, including **Explorer** and
-**Viewer** [roles](/admin/users-and-permissions/roles-and-permissions). Authoring skills
-requires data-model edit access — see [Skills](/admin/ai/skills) in the agent
-configuration docs.
-</Note>
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-light.png"
+    alt="Message input with the /weekly-revenue-report command followed by added context"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-dark.png"
+    alt="Message input with the /weekly-revenue-report command followed by added context"
+  />
+</Frame>
