@@ -82,9 +82,6 @@ CUBEJS_DB_USER=mongodb_user
 CUBEJS_DB_PASS=**********
 ```
 
-If the BI Connector runs on the same machine as Cube Core, set
-`CUBEJS_DB_HOST` to `localhost`.
-
 ## Environment variables
 
 Set these variables in the `.env` file of Cube Core or on a Cube deployment's
@@ -98,11 +95,11 @@ Set these variables in the `.env` file of Cube Core or on a Cube deployment's
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name to connect with | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password to connect with | A valid password | ✅ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection with SSL. Default: `false`. | `true`, `false` | ❌ |
-| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA. Until it's `true`, Cube doesn't verify the server certificate. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube checks that the server certificate is signed by a trusted CA and refuses the connection if it isn't. It also turns SSL on. Default: `false`, so Cube doesn't check the certificate. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA bundle to verify the server certificate with, in PEM format | The contents of a PEM file or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. Cube reads it only in some setups (see [Limitations](#limitations)). | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
 ## Pre-aggregation build strategies
@@ -134,12 +131,21 @@ described in [Using SSL connections to a data source][ref-recipe-enable-ssl].
 
 ## Troubleshooting
 
-### The connection fails or collections are missing
+### The connection fails
 
-The BI Connector builds its SQL schema from a sample of your documents. If the
-connection fails, or new or changed collections don't show up in the data
-model editor, refresh the schema: connect to the BI Connector with a MySQL
-client and run [`FLUSH SAMPLE`][link-flush-sample].
+- Check that **Hostname** is the address of the BI Connector, not of MongoDB.
+- In Cube Core, set `CUBEJS_DB_PORT` to the port the BI Connector listens on,
+  `3307` by default. If it isn't set, Cube connects to `3306`.
+- If `mongosqld` accepts only TLS connections, turn on [SSL](#ssl).
+- If the BI Connector accepts connections only from known IP addresses, add
+  Cube's IP addresses to its allowlist (see [Connection form](#connection-form)).
+
+### Collections are missing
+
+The BI Connector builds its SQL schema from a sample of your documents. If new
+or changed collections don't show up in the data model editor, refresh the
+schema: connect to the BI Connector with a MySQL client and run
+[`FLUSH SAMPLE`][link-flush-sample].
 
 ```sql
 FLUSH SAMPLE;
