@@ -1366,11 +1366,13 @@ deprecated and no longer happens; Cube prints a warning if it sees a non-product
 
 ## `CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`
 
-If `true`, it enables dropping pre-aggregations that Refresh Worker doesn't
-touch within [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-A pre-aggregation's table is touched when it is rebuilt, when a Refresh Worker
-checks its freshness, when a build job with `"force": false` finds it current,
-and when a query reads it. The first drop will be initiated when the Refresh Worker
+If `true`, Cube drops pre-aggregation tables that nothing touched within
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+A table is touched when it is rebuilt, when a Refresh Worker checks its
+freshness, and when a build job with `"force": false` finds it current. A query
+on an API instance doesn't touch it: it keeps the table only for
+[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout).
+The first drop will be initiated when the Refresh Worker
 is able to check freshness for every `scheduledRefresh: true` pre-aggregation.
 If you have multiple Refresh Workers with different data model versions sharing
 the same Cube Store cluster, then touches from both refresh workers are
