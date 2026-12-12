@@ -1,37 +1,126 @@
 ---
 title: Heatmap
-description: Visualize a measure across two categorical dimensions as a color-coded grid.
+description: Show a measure across two dimensions as a color-coded grid, to spot patterns and outliers.
 ---
 
-Heatmaps render data as a grid where each cell's color encodes a measure value at the intersection of two dimensions. Use them to spot patterns, dense clusters, and outliers across two categorical axes at once.
+A heatmap draws a grid with one dimension across and another down, and colors
+each cell by a measure. Use it to spot patterns, clusters and outliers across
+two dimensions at once, such as which months and statuses have the most orders.
 
-## Variant
+## Fields
 
-### Color-scaled grid
+A heatmap takes three fields, set on the **Fields** tab:
 
-One dimension on the X axis, one on the Y axis, and one measure mapped to the **Color** channel. Each cell's color encodes that measure's value for its row/column pair.
+- **X-axis** is the dimension across, one column per value.
+- **Y-axis** is the dimension down, one row per value.
+- **Color** is the field that colors each cell, usually a measure.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-light.png" alt="Heatmap of monthly order count by status, colored from light to dark" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-dark.png" alt="Heatmap of monthly order count by status, colored from light to dark" />
-</Frame>
-
-## Color palette
-
-A continuous gradient palette is applied by default — low values map to the lighter end, high values to the darker end. To change it, click the **Color scale** swatch in the **Color** section of the Style tab. The popover sets the start and end colors, and **Reverse** swaps them.
+A cell with no row in the query results stays blank.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-light.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-dark.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6e3a60eb-cebf-4d72-ab06-4fc0f0203b0d/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value in each cell, beside the Fields tab with X-axis, Y-axis, Color, Tooltips and Data labels" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/21cc34a2-aca8-4051-bb3f-081916bb5383/-/format/auto/-/quality/smart/heatmap-fields-dark.png" alt="Heatmap of monthly order count by status with a value in each cell, beside the Fields tab with X-axis, Y-axis, Color, Tooltips and Data labels" />
 </Frame>
 
-For custom palettes, see [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+Under each axis field, you can set how the chart reads it:
 
-## Data structure
+- **Type** sets the scale. **Ordinal** gives each value its own row or column,
+  in order, and is what a heatmap of categories or periods needs. **Temporal**
+  places dates on a time scale, and **Quantitative** places numbers on a
+  continuous scale.
+- **Time unit** groups the dates of a time dimension by a period, from **Year**
+  down to seconds. It's there only for a time dimension queried without a
+  granularity. With a granularity, such as `Created at (Month)`, the query
+  already groups the dates.
+- **Sort** orders the rows or columns. **Ascending** is the default.
+  **Descending** reverses it, and **None** keeps the order of the query results.
+  **Y-axis ascending** and **Y-axis descending** on the **X-axis** field, and
+  their **X-axis** counterparts on the **Y-axis** field, sort by the values on
+  the other axis. A time dimension with a granularity has no **Sort**: its
+  periods are always in date order.
 
-A heatmap requires exactly:
-- One dimension on the **X axis**
-- One dimension on the **Y axis**
-- One measure on the **Color** channel
+A heatmap needs dimensions on both axes. A measure on an axis gets **Aggregate**
+and **Stacking** instead of **Type** and **Sort**; replace it with a dimension.
 
-Cells with no data in the result set are left blank.
+## Data labels
+
+Data labels print each cell's value in the cell, so readers can compare exact
+numbers without hovering. Turn them on with the **Data labels** switch on the
+**Fields** tab, and expand the section to set:
+
+- **Format**, the number format of the values. See
+  [Number formatting][ref-number-formatting].
+- **Font size**, 12 px by default.
+
+## Color
+
+When **Color** is a measure or a time dimension, the heatmap colors its cells
+with a continuous scale: by default, low values are light and high values are
+dark blue. To change it, click the **Color scale** swatch in the **Color**
+section of the **Style** tab. You can pick the start and end colors, switch to a
+diverging scale with a middle color or a scientific scale with five colors, and
+reverse the scale. See [Color & stacking][ref-color] for the color scale
+settings.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-light.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-dark.png" alt="Color scale popover of a heatmap with Sequential (2-stop) selected in Scale family, Start and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch" />
+</Frame>
+
+When **Color** is a text dimension, each value takes its own color instead,
+from the **Palette** dropdown in the **Color** section. See
+[Choose a palette][ref-palettes].
+
+## Legend
+
+The legend shows which color stands for which value. Hide it with the
+**Legend** switch in the **Color** section of the **Style** tab, or move it
+with **Orientation**: **Right** by default, or **Left**, **Top** or **Bottom**.
+
+## Axes
+
+The **X-axis** and **Y-axis** sections of the **Style** tab set how each axis
+looks. The switch next to the section's name hides or shows the whole axis.
+
+- **Title** replaces the axis title, which is the field's name by default.
+- **Grid** draws grid lines from the axis ticks. It's on by default.
+- **Labels** hides or shows the tick labels. Under it:
+  - **Label angle** rotates the labels, in degrees.
+  - **Format** sets how dates or numbers read on the axis, such as **Year and
+    month**. A dimension of text values has no **Format**. See
+    [Number formatting][ref-number-formatting].
+  - **Label overlap** decides what happens when labels would collide. **Auto**
+    hides some of them to make room, and **None** shows them all.
+- **Reference lines** adds lines at fixed values. See
+  [Reference lines][ref-reference-lines].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-light.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-dark.png" alt="Heatmap of monthly order count by status, beside the Style tab with the X-axis, Y-axis and Color sections" />
+</Frame>
+
+## Tooltips
+
+Hovering a cell shows the columns checked in **Tooltips** on the **Fields** tab.
+The two axis fields and the **Color** field are checked by default. See
+[Tooltips][ref-tooltips].
+
+## Drill down
+
+Click a cell to open the [value menu][ref-value-menu]. When **Color** is a
+measure that defines [`drill_members`][ref-drill-members], choose **Drill down**
+there to see the rows behind the cell.
+
+## Limitations
+
+- With **Grid** on, the grid lines run through the middle of each cell and
+  cross out the data labels. Turn off **Grid** in the **X-axis** and **Y-axis**
+  sections of the **Style** tab.
+
+[ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
+[ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking#color-scale
+[ref-palettes]: /docs/explore-analyze/charts/configuration/color-and-stacking#palettes
+[ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
+[ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
+[ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
+[ref-drill-members]: /reference/data-modeling/measures#drill_members

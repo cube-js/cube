@@ -45,13 +45,22 @@ count such as **2 fields**, or **None**.
   />
 </Frame>
 
-A new chart starts with every field it draws checked. A
-[sankey chart](/docs/explore-analyze/charts/chart-types/sankey) starts with every field except the
-source, target and value it already draws.
+A new chart starts with every field it draws checked. Three chart types start differently:
+
+- A [pie chart](/docs/explore-analyze/charts/chart-types/pie) checks every field of the query,
+  including measures the pie doesn't draw.
+- A [funnel chart](/docs/explore-analyze/charts/chart-types/funnel) lists only the stage and the
+  value, and checks both.
+- A [sankey chart](/docs/explore-analyze/charts/chart-types/sankey) checks every field except the
+  source, target and value it already draws.
 
 ## Turn tooltips off
 
 Uncheck every field in the list. Hovering the chart then shows no tooltip.
+
+A [funnel chart](/docs/explore-analyze/charts/chart-types/funnel#data-labels) with no fields
+checked still shows the conversion percentages turned on under **Data labels**. To hide its
+tooltip, also turn off **First** and **Prev**, which removes the percentages from the chart too.
 
 A sankey chart always has tooltips. With no fields checked, hovering a ribbon shows its source,
 target and value, and hovering a node always shows its name and value.
