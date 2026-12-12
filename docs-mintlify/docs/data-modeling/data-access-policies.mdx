@@ -218,10 +218,18 @@ see a transformed value (e.g., `***`, `-1`, `NULL`) rather than receiving an err
 To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
 Members in `member_level` get real values; members not in `member_level` but in
-`member_masking` get masked values; members in neither are denied. If the
-policy also has a `row_level` filter, a member listed in both `member_level` and
-`member_masking` gets real values only where that filter applies. See
-[Masking across multiple policies](#masking-across-multiple-policies).
+`member_masking` get masked values; members in neither are denied.
+
+If the policy also has a `row_level` filter, it returns only the rows that
+filter matches. To return the other rows with masked values, add a second
+policy with no `row_level` that masks every member the query uses, such as
+`member_masking: { includes: "*" }` (see
+[Masking across multiple policies](#masking-across-multiple-policies)).
+
+When a measure gets real values only through a row-filtered policy and a
+matching policy also masks it, the measure shows the mask value unless the
+query groups by or filters on the filter's members. See
+[Conditional masking on measures](#conditional-masking-on-measures).
 
 <CodeGroup>
 
@@ -348,11 +356,11 @@ Otherwise, a member listed under `member_masking` is masked in one of two ways:
 
 - **Masked only.** The member is exposed solely through `member_masking`. The
   member is masked for **all** rows.
-- **Conditionally unmasked.** A matching policy, this one or another, grants
-  full access _and_ defines a `row_level` filter — full access is conditional on
-  that filter. Masking then
-  becomes **conditional on the row filter**: rows matching the filter show the
-  real value, while the rest show the masked value. The generated SQL is roughly
+- **Conditionally unmasked.** A matching policy gives the member full access
+  and has a `row_level` filter. Rows that match the filter show the real value,
+  and rows outside it show the masked value. Those rows are returned only when
+  other matching policies grant every queried member on them, such as a masking
+  policy with no `row_level`. The generated SQL is roughly
   `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`.
 
 <Info>
