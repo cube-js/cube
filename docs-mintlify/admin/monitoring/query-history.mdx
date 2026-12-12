@@ -71,7 +71,8 @@ Each row is one request:
   SQL, DAX or MDX.
 - **Duration** is how long the request took. The bolt icon next to it shows the
   [cache type][ref-cache-types] that served it: pre-aggregations in Cube Store,
-  pre-aggregations in the data source, the in-memory cache, or no cache.
+  pre-aggregations in the data source, the in-memory cache, or no cache (a
+  crossed-out bolt).
 - **Time** is when the request was made.
 
 The list shows the latest 100 requests that match the filters. To see older
@@ -325,8 +326,7 @@ left out.
 
 Reading Query History this way uses no CCUs and doesn't count toward any usage.
 The only cost is the deployment's [Query History
-tier](/admin/account-billing/pricing#query-history-tiers), which also sets how
-far back you can read.
+tier](/admin/account-billing/pricing#query-history-tiers).
 
 <Tabs>
 <Tab title="CLI">
