@@ -1,12 +1,12 @@
 ---
 title: Share content
-description: Share workbooks, dashboards, and explorations with specific users, groups, or your entire organization.
+description: Share workbooks, dashboards, explorations, and folders with specific users, groups, or your entire organization.
 ---
 
-Sharing content with your team keeps everyone aligned on key metrics,
-reduces duplicated work, and ensures stakeholders have access to the
-insights they need. Cube lets you control exactly who can see and edit
-each piece of content — from individual users to your entire organization.
+You can share content with users, groups, or your whole organization, so
+your team works from the same workbooks and dashboards. Each share gives one
+of three [access levels](#access-levels), and sharing a folder shares
+everything in it.
 
 ## What can be shared
 
@@ -16,6 +16,8 @@ You can share the following content types:
 - **Dashboards** — share published dashboard views with stakeholders
 - **Explorations** — share saved explorations from Analytics Chat, the
   Explore page, or dashboards
+- **Folders** — share everything in a folder at once, see
+  [Sharing folders](#sharing-folders)
 
 <Info>
 
@@ -137,6 +139,10 @@ To update a collaborator's access level:
 
 To remove access entirely, select **Remove access** from the dropdown.
 
+Access inherited from a folder can be raised here, but not lowered or
+removed: change it in the **Share** dialog of that folder. See
+[Permission inheritance](#permission-inheritance).
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -191,9 +197,9 @@ To share several workbooks, dashboards, explorations, or folders in one go:
 
 Sharing several items only adds access. When a user or group already has the
 same or a higher level on an item, set on the item itself or inherited from a
-folder, that level stays, and nobody loses access. To lower or remove someone's
-access, use the [Share dialog](#changing-access-for-existing-collaborators) of
-that item.
+folder, that level stays, and nobody loses access. To lower or remove access
+set on an item, use the [Share dialog](#changing-access-for-existing-collaborators)
+of that item. To lower access inherited from a folder, change it on that folder.
 
 Sharing a folder also shares its contents, through
 [permission inheritance](#permission-inheritance).
@@ -205,29 +211,39 @@ Sharing several items at once sends no notifications or emails.
 
 ## Permission inheritance
 
-Permissions flow down through the [folder hierarchy][ref-folders]. When
-you share a folder, all content inside it — including workbooks,
-dashboards, explorations, and subfolders — inherits the folder's
-permissions.
+Sharing a [folder][ref-folders] gives access to everything inside it: its
+workbooks, dashboards, explorations, and subfolders, including content added
+later. A user can get access to one item from several places at once, and the
+highest level applies.
 
 ```text
-Marketing (Full access for Marketing team)
-├── Q1 Campaign Dashboard    ← inherits Full access
-├── Revenue Workbook         ← inherits Full access
-└── Weekly Reports           ← inherits Full access
-    └── Week 1 Exploration   ← inherits Full access
+Marketing                    ← shared with the Marketing group: Full access
+├── Q1 Campaign Dashboard    ← Marketing group: Full access
+├── Revenue Workbook         ← Marketing group: Full access
+└── Weekly Reports           ← also shared with the organization: Can view
+    └── Week 1 Exploration   ← Marketing group: Full access, organization: Can view
 ```
 
 ### How inheritance works
 
-- **Direct permissions override inherited ones.** If a workbook has an
-  explicit permission set, that takes priority over the folder permission.
-- **Closest folder wins.** When multiple ancestor folders have
-  permissions for the same user, the nearest folder in the hierarchy
-  determines the effective access level.
-- **Inherited permissions are visible in the Share dialog.** Users and
-  groups with inherited access appear under **Additional access** with an
-  indication of which folder the permission comes from.
+- **The highest level applies.** Access to an item can be granted on the
+  item itself and on every folder above it. Each grant goes to the user, to a
+  group they belong to, or to the organization, and the user gets the highest
+  level among them. In the example, the Marketing group keeps **Full access**
+  in **Weekly Reports**, even though that folder gives the organization only
+  **Can view**.
+- **Reduce access on the folder that grants it.** Sharing an item or a
+  subfolder at a lower level doesn't reduce access inherited from a folder
+  above it, so the **Share** dialog doesn't let you pick a level below the
+  inherited one. To reduce or remove inherited access, change it in the
+  **Share** dialog of the folder it comes from. To give someone less access
+  to one item than its folder gives them, move the item out of the folder.
+- **Folder creators keep Full access.** The creator of a folder has **Full
+  access** to everything inside it, including its subfolders and the content
+  other people add to it.
+- **Inherited access shows in the Share dialog** with the folder it comes
+  from: under **General access** for the organization, and under
+  **Additional access** for users and groups.
 
 <Frame>
   <img
@@ -293,8 +309,7 @@ shows too; see [Keeping the controls you added][ref-duplicate-added-controls].
 
 ## Sharing folders
 
-Sharing a folder is the most efficient way to manage access for a
-collection of related content:
+Share a folder to give a team access to everything in it at once:
 
 1. Navigate to the folder in the **Workspace** page.
 2. Open the folder's action menu and select **Share** (or open the folder
@@ -313,10 +328,6 @@ collection of related content:
     alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
   />
 </Frame>
-
-All current and future content added to the folder will inherit its
-permissions. This makes folders ideal for organizing content by team or
-project, where everyone on the team needs the same level of access.
 
 ## Requesting access
 
