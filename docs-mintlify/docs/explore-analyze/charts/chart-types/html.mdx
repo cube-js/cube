@@ -1,57 +1,136 @@
 ---
 title: HTML
-description: Build fully custom layouts using HTML templates with Handlebars and JavaScript.
+description: Build custom layouts, such as scorecards and branded cards, from query results with HTML or Markdown templates and Handlebars.
 ---
 
-HTML charts let you render any layout that Vega-Lite cannot produce — custom scorecards, branded cards, rich tables, or any structure built with HTML, CSS, and JavaScript. Query results are available inside the template via [Handlebars](https://handlebarsjs.com/) expressions.
+HTML charts render your query results in a layout you write yourself. Use them for what the
+other chart types can't draw: scorecards, branded cards, a sentence with live numbers in it, or
+a table styled your way. You write a template in HTML or Markdown, style it with CSS, and bind
+query results into it with [Handlebars](https://handlebarsjs.com/) expressions.
 
-## Variant
+## Write the template
 
-### HTML template
+Pick **HTML** in the chart type picker, and write the template in the editor in the chart settings
+panel. The chart updates as you type.
 
-A free-form HTML document with Handlebars expressions. Write any markup and bind query result data directly in the template.
+- **HTML:** when the template starts with a tag, such as `<style>` or `<div>`, the chart reads
+  it as HTML.
+- **Markdown:** otherwise, the chart reads it as Markdown, including tables. You can mix HTML
+  tags into Markdown.
+
+Style the template with a `<style>` tag or `style` attributes. Text and backgrounds you don't
+style follow the light or dark theme.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/html/scorecard-light.png" alt="HTML chart with a card per order status showing its order count and line item revenue, beside the HTML editor" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/html/scorecard-dark.png" alt="HTML chart with a card per order status showing its order count and line item revenue, beside the HTML editor" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/de8f8efc-b3f7-4b8e-a724-266385ab9c77/-/format/auto/-/quality/smart/html-chart-cards-light.png" alt="HTML chart with a card per order status showing its order count and line item total, beside the HTML editor with the Open in fullscreen mode button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7582d812-cf80-4026-833f-16234b0bb964/-/format/auto/-/quality/smart/html-chart-cards-dark.png" alt="HTML chart with a card per order status showing its order count and line item total, beside the HTML editor with the Open in fullscreen mode button" />
 </Frame>
 
-## Template structure
+The chart renders the template in a sandbox for security, so a template can't run scripts or
+load anything from the internet:
 
-Query results are available in the template context as `data`, one entry per row. Member names contain a dot, so wrap them in brackets: `[order_items.status]`.
+- `<script>` tags don't run, so charting libraries such as D3 or Chart.js don't work. Use a
+  built-in [chart type](/docs/explore-analyze/charts/chart-types) for charts.
+- Images, fonts and stylesheets from URLs don't load. Put your CSS in the template.
 
-**Access a row** by its index, such as `data.0` for the first row:
+### Edit in fullscreen mode
+
+For a longer template, click **Open in fullscreen mode**. The editor opens next to a panel with
+two tabs:
+
+- **Preview** shows the chart as you type.
+- **Handlebars reference** lists, under **Data bindings in current query**, the binding for each
+  column of your query, ready to copy into the template. Below it are the **Helpers** and two
+  **Examples**.
+
+Your edits are kept when you close the dialog.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/69c63a4f-0776-4f4d-b6f2-f853a459d7f7/-/format/auto/-/quality/smart/html-chart-handlebars-reference-light.png" alt="Fullscreen HTML editor beside the Handlebars reference tab, with the Data bindings in current query table, the Helpers table and the Examples" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/87d9dd29-684b-4bd0-b116-4aeb31df4d22/-/format/auto/-/quality/smart/html-chart-handlebars-reference-dark.png" alt="Fullscreen HTML editor beside the Handlebars reference tab, with the Data bindings in current query table, the Helpers table and the Examples" />
+</Frame>
+
+## Bind query data
+
+The template gets your query results in these variables:
+
+| Variable | What it holds |
+|---|---|
+| `data` | The rows of the result. Get a value by row index and binding, such as `{{data.0.[status]}}`, or loop over rows with `{{#each data}}` and use `this.[status]`. |
+| `columns` | The columns of the result, each with its `name` and `title`. |
+| `rowCount` | The number of rows. |
+| `columnCount` | The number of columns. |
+
+Each column has a binding, the name the template uses for it. Copy it from **Data bindings in
+current query** in [fullscreen mode](#edit-in-fullscreen-mode), which lists bindings such as
+`status` for the **Status** dimension. To see everything a template can use, add
+`{{json this 2}}` to it.
+
+This template, the one in the screenshots above, shows a card for each order status. It loops
+over the rows, formats the numbers, and highlights the `completed` status:
 
 ```html
-<div class="scorecard">
-  <h2>{{data.0.[order_items.status]}}</h2>
-  <p>{{data.0.[order_items.count]}} orders</p>
+<style>
+  .cards { margin: 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; font-family: system-ui, sans-serif; }
+  .card { border: 1px solid #d9d9e3; border-top: 4px solid #7a77ff; border-radius: 8px; padding: 16px; }
+  .card.completed { border-top-color: #2e9e5b; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .big { font-size: 32px; font-weight: 700; }
+  .sub { color: #8c8c99; }
+</style>
+<div class="cards">
+  {{#each data}}
+  <div class="card {{#if (eq this.[status] "completed")}}completed{{/if}}">
+    <h3>{{this.[status]}}</h3>
+    <div class="big">{{formatNumber this.[count] ","}} orders</div>
+    <div class="sub">{{formatNumber (coalesce this.[line_items_sum_price] 0) "$,.0f"}} in line items</div>
+  </div>
+  {{/each}}
 </div>
 ```
 
-**Iterate over all rows** with `{{#each data}}`:
+To use a helper's result as an argument of another helper or of `#if`, wrap it in parentheses,
+as `(eq this.[status] "completed")` does here.
 
-```html
-<ul>
-  {{#each data}}
-    <li>{{this.[order_items.status]}}: {{this.[order_items.count]}}</li>
-  {{/each}}
-</ul>
-```
+## Helpers
 
-## Using JavaScript
+Besides the built-in Handlebars helpers, such as `#each`, `#if` and `lookup`, a template can
+use these:
 
-Standard `<script>` tags are supported, enabling the use of charting libraries (D3, Chart.js, etc.) or any JavaScript that manipulates the rendered DOM.
+| Helper | What it returns |
+|---|---|
+| `formatNumber value "format"` | The number in a [d3-format](https://d3js.org/d3-format) format: `","` gives `20,003`, `"$,.0f"` gives `$445,096,960`, `".3s"` gives `445M`, and `".1%"` gives `25.6%` for `0.256`. |
+| `formatDate value "format"` | The date in a [date-fns](https://date-fns.org/docs/format) format, in UTC: `"MMM d, yyyy"` gives `Mar 7, 2025`. Time dimensions come in as ISO 8601 strings, such as `2025-03-07T00:00:00.000Z`. |
+| `now` | The current date and time, for `formatDate`: `{{formatDate (now) "yyyy"}}`. |
+| `coalesce value fallback` | `value`, or `fallback` when `value` is empty. |
+| `eq a b`, `ne a b` | Whether `a` and `b` are equal, or not equal. |
+| `and a b`, `or a b` | Whether both, or either, of `a` and `b` are true. |
+| `concat a b ...` | Its arguments joined into one string. |
+| `get object "path"` | The value at a dotted path, such as `{{get data.[0] "count"}}`. |
+| `entries object` | The object's key and value pairs, for `#each`. |
+| `json value indent` | The value as JSON, indented by `indent` spaces. Use it to see what a variable holds. |
 
-```html
-<canvas id="myChart"></canvas>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  const labels = [{{#each data}}"{{this.[order_items.status]}}"{{#unless @last}},{{/unless}}{{/each}}];
-  const data = [{{#each data}}{{this.[order_items.count]}}{{#unless @last}},{{/unless}}{{/each}}];
-  new Chart(document.getElementById('myChart'), {
-    type: 'bar',
-    data: { labels, datasets: [{ data }] }
-  });
-</script>
-```
+When a helper argument ends with a row index, put the index in brackets: `{{json data.[0] 2}}`.
+
+## Troubleshooting
+
+### The chart shows "Template error: ... not defined"
+
+The template uses a binding that the query doesn't return, often a misspelled one. Copy the
+binding from **Data bindings in current query** in [fullscreen mode](#edit-in-fullscreen-mode).
+
+### The chart shows only 10 rows in the workbook
+
+In the workbook, the chart and its preview use the first 10 rows of the result, and
+`rowCount` is at most 10. On a dashboard, the chart uses every row.
+
+## Limitations
+
+- `formatDate` renders nothing without a format. Always pass one, such as
+  `"yyyy-MM-dd"`.
+- `coalesce` takes one value and a fallback. Given more values, as in the **Handlebars
+  reference** tab, it returns the second one. Nest it instead:
+  `(coalesce a (coalesce b "fallback"))`.
+- [Pivoting](/docs/explore-analyze/workbooks/querying-data#pivoting) the query of an HTML chart
+  stops the workbook from responding. Keep the query unpivoted, and loop over its rows in the
+  template.

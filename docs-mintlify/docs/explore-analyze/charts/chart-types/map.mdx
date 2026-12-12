@@ -3,10 +3,14 @@ title: Map
 description: Plot geographic data as point maps (latitude/longitude), density maps, or region maps (choropleth from GeoJSON polygons).
 ---
 
-Map charts visualize geographic data in two modes:
+Map charts show where your data is. You can use them to see which cities bring the most
+orders, where deliveries cluster, or how a measure varies across countries and states. A map
+works in two modes:
 
-- **Point map** — plot rows at their latitude/longitude coordinates, optionally sized and colored by additional fields. A point map can also show its rows as a [density](#density) surface.
-- **Region map** — paint polygons (countries, US states, or any custom [GeoJSON](https://en.wikipedia.org/wiki/GeoJSON)) as a choropleth colored by a measure or a dimension.
+- **Point map:** a point for each row at its latitude and longitude, sized and colored by other
+  fields. A point map can also show its rows as a [density](#density) surface.
+- **Region map:** a choropleth that fills polygons (countries, US states, or your own
+  [GeoJSON](https://en.wikipedia.org/wiki/GeoJSON)) by a measure or a dimension.
 
 <iframe
   width="100%"
@@ -17,6 +21,150 @@ Map charts visualize geographic data in two modes:
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+## When to use
+
+- **Point map:** locations with known coordinates (stores, shipments, sign-ups), geographic
+  clusters and outliers.
+- **Density:** many locations that overlap, where hot spots matter more than single rows.
+- **Region map:** a measure aggregated by country, state, postcode, sales territory, or any
+  polygon set you define.
+
+## Settings
+
+The chart settings panel has two tabs:
+
+- **Fields:** what the map shows. Pick **Point** or **Region** in the **Type** row (the default
+  is **Point**), then the fields the map is built on.
+- **Style:** how the map looks: [zoom](#zoom), point size, clustering, density settings, and
+  colors.
+
+## Projection
+
+Pick the projection in the **Projection** row of the **Fields** tab. Both map types support both
+projections.
+
+| Projection | Use it for |
+|---|---|
+| **Mercator** | A flat map. Best for most data. This is the default. |
+| **Globe** | A 3D globe, for data that spans several continents. |
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/projection-light.png" alt="Point map in the Globe projection, with Globe selected in the Projection row of the Fields tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/projection-dark.png" alt="Point map in the Globe projection, with Globe selected in the Projection row of the Fields tab" />
+</Frame>
+
+## Point map
+
+A point map needs two numeric fields in the **Geography** section of the **Fields** tab:
+**Latitude** and **Longitude**, in decimal degrees. In the **Points** section, you can also set:
+
+- **Size by:** a measure that scales each point by its value.
+- **Color by:** a dimension that gives each value its own color, or a measure that colors points
+  on a color scale.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/point-map-light.png" alt="Point map of order counts in ten US cities, with the Fields tab showing Latitude, Longitude, Size by Count and Color by Users City" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/point-map-dark.png" alt="Point map of order counts in ten US cities, with the Fields tab showing Latitude, Longitude, Size by Count and Color by Users City" />
+</Frame>
+
+If your data model has no coordinates, you can add them when you
+[edit the Semantic SQL by hand](/docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand),
+for example with a `CASE` expression that maps each city to its latitude and longitude.
+
+### Point color
+
+Set colors in the **Color** section of the **Style** tab:
+
+- With **Color by** empty, every point takes the **Point color**.
+- With a dimension in **Color by**, each value takes a color from the **Palette**.
+- With a measure in **Color by**, points take colors from the **Color scale**. The **Start** and
+  **End** rows pin the ends of the scale to the minimum and maximum, a number, or a percentile.
+  When the scale has more than two colors, you can pin each middle color to the midpoint, the
+  average, the median, a number, or a percentile.
+
+To change the palette or the scale's colors, see
+[Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking). The
+[region map](#region-map) section shows the **Color** section with a color scale.
+
+### Point size
+
+**Default size** in the **Points** section of the **Style** tab sets the radius of every point,
+from 2 to 20 pixels (5 by default). With a measure in **Size by**, points grow with the value,
+from the default size for the smallest value to 15 pixels larger for the largest.
+
+### Clustering
+
+Turn on **Clustering** in the **Points** section of the **Style** tab to group nearby points into one circle that splits apart as you zoom in.
+Use it when points overlap and you want to see how many are in each area. It's off by default.
+**Cluster until zoom** sets the zoom level, from 1 to 17, up to which points stay clustered
+(14 by default).
+
+Clustering is off while [density](#density) is on. Turn **Density** off on the **Fields** tab to
+cluster points.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8456d0e8-097a-4b7f-83da-eb1d21ad2259/-/format/auto/-/quality/smart/map-chart-style-points-light.png" alt="Clustered point map of US cities beside the Style tab, with the Points section showing Default size, the Clustering toggle on and Cluster until zoom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cfbeac6c-a0df-413b-b2fb-35fa0d5b1594/-/format/auto/-/quality/smart/map-chart-style-points-dark.png" alt="Clustered point map of US cities beside the Style tab, with the Points section showing Default size, the Clustering toggle on and Cluster until zoom" />
+</Frame>
+
+## Density
+
+A density map draws a continuous heat surface from the latitude and longitude of the rows, so
+dense areas show as hot spots. Use it when many points overlap.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/NHpT3j0V8jM"
+  title="Density layer on map charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Turn it on with the **Density** toggle on the **Fields** tab. The picker beside the toggle sets
+what each row adds to the surface:
+
+- **Count of rows:** every row adds the same amount. This is the default.
+- A measure: rows with a larger value add more. Rows where the measure is empty, zero, or
+  negative add nothing.
+
+So, with one row per city, **Count of rows** weighs every city the same. Pick a measure such as
+the order count to weigh each city by its orders.
+
+The **Density** section of the **Style** tab sets how the surface looks:
+
+| Setting | Description | Default |
+|---|---|---|
+| **Radius** | How far each row spreads, from 5 to 100 pixels | 20 px |
+| **Intensity** | A multiplier on the whole surface, from 0.5 to 5 | 1 |
+| **Opacity** | Opacity of the surface, from 10% to 100% | 80% |
+| **Show from zoom** | The zoom level, from 1 to 22, at which points replace the surface | 12 |
+| **Density scale** | The colors from low to high density, in the **Color** section | Plasma |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d6344dbe-3e80-4ae2-b708-e44b9f4811b2/-/format/auto/-/quality/smart/map-chart-style-density-light.png" alt="Density map of US cities beside the Style tab, with the Density section showing Radius, Intensity, Opacity and Show from zoom, and the Density scale in the Color section" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a833eeb1-448c-4476-b899-9f4f1ef561ed/-/format/auto/-/quality/smart/map-chart-style-density-dark.png" alt="Density map of US cities beside the Style tab, with the Density section showing Radius, Intensity, Opacity and Show from zoom, and the Density scale in the Color section" />
+</Frame>
+
+To make hot spots larger, raise **Radius**. To make them stronger, raise **Intensity**.
+
+Areas with no data stay transparent. As you zoom in, the surface fades out and the points fade
+in over the last zoom level before **Show from zoom** (from 11 to 12 by default). From there, the
+map shows the points with their size, color, and tooltips.
+
+## Region map
+
+A region map joins each row of your query to a polygon and fills it. Set the join in the
+**Geography** section of the **Fields** tab:
+
+- **Source:** the polygons to draw: **World countries**, **US states**, or **Custom**.
+- **Property:** the property of each polygon that holds its key. **World countries** offers
+  **Name**, **2-letter code** and **3-letter code**; **US states** offers **Name** and
+  **2-letter code**.
+- **Dimension:** the dimension of your query whose values match **Property**, such as `CA` or
+  `NY` for the **2-letter code** of US states.
 
 <Frame>
   <img
@@ -31,146 +179,65 @@ Map charts visualize geographic data in two modes:
   />
 </Frame>
 
-## When to use
+Then pick **Color by** in the **Regions** section: a measure fills regions on a color scale, and
+a dimension gives each value its own color. When you switch to **Region**, Cube fills in
+**Dimension** and **Color by** for you if your query has one clear match for each.
 
-- **Point map** — locations with known coordinates (stores, shipments, sign-ups), geographic clusters and outliers.
-- **Density** — many locations that overlap, where individual points pile up and hot spots matter more than single rows.
-- **Region map** — measures aggregated by country, state, postcode, sales territory, or any user-defined polygon set.
-
-## Settings panel
-
-The chart settings panel has two tabs:
-
-- **Fields** — the projection, the map type, and the fields the map is built on: geography, **Size by**, **Color by**, the [density](#density) toggle and its weight, and tooltips.
-- **Style** — how the map looks: [zoom](#zoom), point size, clustering, density settings, and colors.
-
-## Chart type
-
-Pick **Point** or **Region** in the **Type** row of the **Fields** tab. The default is **Point**.
-
-## Projection
-
-| Projection | Description |
-|---|---|
-| **Mercator (2D)** | Standard flat map projection — best for most use cases |
-| **Globe (3D)** | Spherical globe view — useful for data spanning multiple continents |
-
-Both modes support either projection.
+On the **Style** tab, the **Color** section holds the **Color scale** for a measure or the
+**Palette** for a dimension. They work as for [point color](#point-color).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/projection-light.png" alt="Point map in the Globe projection, with Globe selected in the Projection row of the Fields tab" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/projection-dark.png" alt="Point map in the Globe projection, with Globe selected in the Projection row of the Fields tab" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30545232-8a31-4ad8-96e7-4e07e0ea9163/-/format/auto/-/quality/smart/map-chart-style-color-scale-light.png" alt="Region map of US states beside the Style tab, with the Color section showing Default, Color scale, Start, End and Fill unmatched" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3511ec0d-91e4-41ee-888d-96e7d21ea9e4/-/format/auto/-/quality/smart/map-chart-style-color-scale-dark.png" alt="Region map of US states beside the Style tab, with the Color section showing Default, Color scale, Start, End and Fill unmatched" />
 </Frame>
-
-## Point map
-
-A point map requires:
-
-- **Latitude** — numeric field containing decimal latitude.
-- **Longitude** — numeric field containing decimal longitude.
-
-Optional:
-
-- **Size by** — numeric measure that scales point radius proportionally.
-- **Color by** — dimension or measure that colors points by category or value.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/point-map-light.png" alt="Point map of order counts in ten US cities, with the Fields tab showing Latitude, Longitude, Size by Count and Color by Users City" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/point-map-dark.png" alt="Point map of order counts in ten US cities, with the Fields tab showing Latitude, Longitude, Size by Count and Color by Users City" />
-</Frame>
-
-### Point color
-
-When **Color by** is empty, all points render in the **Point color**. When a dimension is assigned, each unique value gets a distinct color from the active palette — pick from the built-in palettes or supply a custom one, see [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking). When a measure is assigned, points are colored by a color scale, and you can pin each stop of the scale to a value such as the minimum, the median, a percentile, or a fixed number.
-
-### Point size
-
-**Default size** sets the radius of every point, from 2 to 20 pixels. Assign a measure to **Size by** to scale point radius by value, starting from the default size.
-
-### Clustering
-
-Clustering groups nearby points into a single circle that expands on zoom. It is **off by default** and can be enabled on the **Style** tab. **Cluster until zoom** sets the zoom level up to which points stay clustered; the default is 14. Clustering is not available while [density](#density) is on.
-
-## Density
-
-A density map draws a continuous heat surface from the latitude and longitude of the rows, so dense areas show as hot spots. Use it when many points overlap.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/NHpT3j0V8jM"
-  title="Density layer on map charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Turn it on with the **Density** toggle on the **Fields** tab. Beside the toggle, **Weight** sets what each row adds to the surface:
-
-- **Count of rows** — every row adds the same amount. This is the default.
-- A measure — rows with a larger value add more. Rows where the measure is empty, zero, or negative add nothing.
-
-The **Style** tab sets how the surface looks:
-
-| Setting | Description | Default |
-|---|---|---|
-| **Radius** | How far each row spreads, from 5 to 100 pixels | 20 px |
-| **Intensity** | A multiplier on the whole surface, from 0.5 to 5 | 1 |
-| **Opacity** | Opacity of the surface, from 10% to 100% | 80% |
-| **Show from zoom** | Zoom level from which individual points replace the surface | 12 |
-| **Density scale** | The colors from low to high density, in the **Color** section | Plasma |
-
-Areas with no data stay transparent. When you zoom in, the surface fades out and the points fade in over the last zoom level before **Show from zoom** (from 11 to 12 by default). From there, the map shows the points with their size, color, and tooltips.
-
-## Region map
-
-A region map requires:
-
-- **Source** — the GeoJSON to render: `World countries`, `US states`, or `Custom`.
-- **Property** — which property in each GeoJSON feature acts as the join key (e.g. `name`, `ISO3166-1-Alpha-2`, `state_code`).
-- **Dimension** — which column from your query joins to **Property**.
-- **Color by** — the field that drives the choropleth fill: a measure for a color scale, or a dimension for distinct colors.
-
-Built-in sources expose a fixed list of allowed properties. **Custom** lets you point at any public GeoJSON URL; the property dropdown then enumerates every key present in the feature collection.
-
-When the chart enters Region mode, the join dimension and the **Color by** field are auto-picked when an unambiguous match exists in your query.
-
-The choropleth fill comes from a color scale on the **Style** tab. You can change its colors and pin each stop to a value such as the minimum, the median, a percentile, or a fixed number. When **Color by** is a dimension, each value gets a distinct color from the active palette instead, see [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
 
 ### Custom GeoJSON
 
-When **Source** is set to **Custom**, paste a URL serving a GeoJSON `FeatureCollection`. Requirements:
+To draw your own regions, such as sales territories, set **Source** to **Custom** and enter the
+URL of a GeoJSON `FeatureCollection` in **GeoJSON URL**. **Property** then lists every property
+key in the file. The file must:
 
-- Served over HTTPS with CORS enabled.
-- Polygons or multipolygons (not points or lines).
-- Each feature must have a `properties` object containing the join key.
-
-The fetched GeoJSON is cached for the session.
+- be served over HTTPS with CORS enabled, because your browser downloads it;
+- contain polygons or multipolygons, not points or lines;
+- have a `properties` object on each feature with the key you join on.
 
 ### Unmatched regions
 
-Regions in the GeoJSON with no matching data row are hidden by default. Toggle **Fill unmatched** on the **Style** tab to render them with the **Default** color from the **Color** section at reduced opacity instead.
+Regions with no matching row aren't drawn. To draw them, turn on **Fill unmatched** in the
+**Color** section of the **Style** tab: they take the **Default** color at reduced opacity.
 
 ## Tooltip fields
 
-The **Tooltips** section controls which fields appear when a user hovers over a point or region. See [Tooltips](/docs/explore-analyze/charts/configuration/tooltips).
+The **Tooltips** picker on the **Fields** tab sets which fields appear when you hover over a
+point or region. See [Tooltips](/docs/explore-analyze/charts/configuration/tooltips).
 
 ## Zoom
 
-The **Zoom** section on the **Style** tab sets where the map opens. Its **Default** row has two options:
+The **Zoom** section on the **Style** tab sets where the map opens. Its **Default** row has two
+options:
 
-- **Auto** — the map fits the data every time it opens. The number next to it, for example **Auto (9)**, is the zoom level that fit lands on for the current data. This is the default.
-- **Custom** — the map opens at a saved **Level** and **Center** for every viewer. Switching to **Custom** saves the view on screen, so the map does not move.
+- **Auto:** the map fits the data every time it opens. The number next to it, for example
+  **Auto (9)**, is the zoom level that fits the current data. This is the default.
+- **Custom:** the map opens at a saved **Level** and **Center** for every viewer. Switching to
+  **Custom** saves the view on screen, so the map doesn't move.
 
-In **Custom**, **Level** and **Center** follow the map: pan or zoom the chart, and they update. Type a value, and the map moves. **Center** takes latitude and longitude in decimal degrees; south and west are negative.
+In **Custom**, **Level** and **Center** follow the map: pan or zoom the chart, and they update.
+Type a value, and the map moves. **Center** takes latitude and longitude in decimal degrees;
+south and west are negative.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/zoom-light.png" alt="Zoom section of the Style tab with Custom selected next to Auto, and the Level and Center inputs beside the map" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/map/zoom-dark.png" alt="Zoom section of the Style tab with Custom selected next to Auto, and the Level and Center inputs beside the map" />
 </Frame>
 
-The saved zoom is a zoom level, not an area. A chart on a dashboard can be smaller or larger than in the workbook, so it shows a smaller or larger area at the same zoom.
+Viewers can pan and zoom any map. In **Auto**, the map keeps its view while you edit other
+settings, and fits the new bounds when the data or the projection changes. In **Custom**, panning
+or zooming in the workbook saves the new view, and a change of data or projection keeps it.
 
-## Map interaction
+The saved zoom is a zoom level, not an area. A chart on a dashboard can be smaller or larger than
+in the workbook, so it shows a smaller or larger area at the same zoom.
 
-The map is interactive — users can pan and zoom. In **Auto**, the viewport is kept while you edit other settings, and a change of data or projection fits the map to the new bounds. In **Custom**, panning or zooming saves the new view, and a change of data or projection keeps it.
+## Limitations
+
+- On a point map, a row with an empty latitude or longitude is drawn at latitude 0, longitude 0,
+  off the coast of Africa. Filter out rows with empty coordinates in the query.
