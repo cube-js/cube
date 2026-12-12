@@ -250,8 +250,9 @@ folder that still has subfolders can't be deleted this way.
 <Warning>
 
 These paths only check that you have **Full access** (**manage** access, for
-the REST API) to the folder itself. They don't check whether your role can
-delete what's inside it.
+the REST API) to the folder itself, even when your role can't delete workbooks.
+The contents moved to the workspace root lose all access that came from this
+folder and the folders above it.
 
 </Warning>
 
