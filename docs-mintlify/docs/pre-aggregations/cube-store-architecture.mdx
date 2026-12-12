@@ -149,16 +149,6 @@ the files divided by the number of workers, kept between
 `CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
 loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
-Cube Store can wait to split a new table's partitions until its imports finish. It
-does so when `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` is set, unless
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
-is turned off. When the imports finish, it splits each partition into its final partitions in
-one compaction, with no 16-partition cap. If a partition has more than
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks, Cube Store first merges the
-smallest ones. That compaction reads at most
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows; the remaining chunks are moved into
-the new partitions afterwards.
-
 ```text
 Before compaction:                    After a split at compaction:
 
@@ -167,6 +157,19 @@ Before compaction:                    After a split at compaction:
   │ main file + N chunks  │    ──►    Partition [S₂ .. K₂)
   └───────────────────────┘
 ```
+
+When [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold)
+is set, `CREATE TABLE` waits until the new table's partitions are compacted. Unless
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
+is turned off, Cube Store then splits the table only after its imports finish, so rows
+are not rewritten at each level of repeated splits.
+When the imports finish, it splits each partition in one compaction, with no
+16-partition cap. If a partition has more than
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_fanin)
+chunks, Cube Store first merges the smallest ones. That compaction reads at most
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
+rows; the remaining chunks are moved into the new partitions afterwards and compacted
+the regular way, which can split those partitions again.
 
 Rows with the same sort key always stay in one partition. A partition is the
 unit of parallel work: a small table is one partition on one worker, and a
@@ -208,13 +211,6 @@ A compaction pass works like this:
    transaction, so a query sees either the old files or the new ones, never a
    mix. Cube Store deletes the old files a few minutes later.
 
-A new table whose split waits for its imports (see
-[Partition splits](#partition-splits)) is compacted on different terms. While its
-imports run, Cube Store only merges the freshly imported chunks of a partition, once
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` of them pile up. When the last import
-finishes, Cube Store compacts every partition that has chunks, whatever their count,
-rows or age, with no limit on file size.
-
 ```mermaid actions={false}
 flowchart TB
   accTitle: Persistent chunk compaction
@@ -236,6 +232,15 @@ flowchart TB
   SP -.->|<b class=yes>Yes</b> into several partitions| SW
   SP -.->|<b class=no>No</b> into one main file| SW
 ```
+
+A new table whose split waits for its imports (see
+[Partition splits](#partition-splits)) is compacted on different terms. While its
+imports run, Cube Store only merges the freshly imported chunks of a partition, once
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` of them pile up. When the last import
+finishes, Cube Store compacts every partition that has chunks without waiting for the
+thresholds above. That compaction has no limit on file size, but reads at most
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows.
 
 ### Streaming data and unique keys
 
