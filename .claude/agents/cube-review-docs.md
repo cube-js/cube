@@ -95,11 +95,12 @@ too: they are what the page used to promise.
 - **Wiring** (`wiring`) — a new page is registered in `docs-mintlify/docs.json`;
   a moved or deleted one leaves no dangling internal link or navigation entry;
   every anchor the changed lines link to exists; referenced images exist.
-- **Size** (`size`) — the page stays within its budget in *Writing* in
-  `docs-mintlify/CLAUDE.md`. Flag a guide or concept page the PR pushes over its
-  budget, text appended to a page already over it, a new page where a section
-  on an existing one would do, and text that repeats what a neighbouring page
-  already says.
+- **Size** (`size`) — the page stays within its budget, and pages are added,
+  split, merged and moved only as *Structure* in `docs-mintlify/CLAUDE.md`
+  says. Flag a guide or concept page the PR pushes over its budget, text
+  appended to a page already over it, a new page where a section on an
+  existing one would do, a moved file, and text that repeats what a
+  neighbouring page already says.
 - **Prose** (`prose`) — the checks in *Reviewing docs* in `docs-mintlify/CLAUDE.md`:
   read each changed page as a reader with a job, then check it against the
   rules in *Writing*. A PR that touches a docs page leaves the whole page

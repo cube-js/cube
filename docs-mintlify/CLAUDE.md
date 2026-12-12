@@ -301,8 +301,8 @@ And any page may end with a *Troubleshooting* section and *Known limitations*.
 
 | Type | Answers | Budget |
 | --- | --- | --- |
-| Guide | How do I get this done? | About 1,500 words of prose. Split by task beyond that. |
-| Concept | How does this work, and why? | About 1,500 words. |
+| Guide | How do I get this done? | About 1,500 words of prose. Cut back to it; split only as [Structure](#structure) says. |
+| Concept | How does this work, and why? | About 1,500 words, as for a guide. |
 | Reference | What are all the options, values and defaults? | None. One short entry per item, such as an error code: what it means and what to do. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
 
@@ -319,6 +319,10 @@ CLI command and every API endpoint. Show each one the way the reader meets it:
 - **An API endpoint:** its entry in the API reference, with parameters, a
   request example and a response example. A guide links to the entry and
   shows a payload only when the task needs one.
+
+When the same capability has more than one surface, such as a CLI command and
+an API endpoint, show each one in its own tab, with the CLI first. Readers pick
+the one they use.
 
 Cutting text never removes a surface. When you drop narration of a screen,
 keep its screenshot and one sentence on what the reader does there.
@@ -345,8 +349,10 @@ keep its screenshot and one sentence on what the reader does there.
 5. **Stop a procedure at the result.** Don't narrate dialog titles, toasts,
    tooltips, counters or disabled states: the screenshot shows them. Quote UI
    text only when the reader must find that exact text.
-6. **Give the main path and the best way.** When there's more than one way,
-   document the best one. An edge case is behavior a reader meets only in an
+6. **Give the main path and the best way.** When there's more than one way to
+   do something on the same surface, document the best one. Different surfaces
+   for one capability aren't alternatives: show each (see
+   [Show what the reader works with](#show-what-the-reader-works-with)). An edge case is behavior a reader meets only in an
    unusual combination of settings. What an option or permission covers is
    not an edge case: it belongs with the option. Document an edge case only if
    it changes what the reader does or pays, and put it in a *Troubleshooting*
@@ -411,16 +417,55 @@ changes. Every change maintains each page it touches as a whole:
 - Fix the rest of the page too: anything the change makes untrue, and anything
   that doesn't meet this standard. When you're done, the whole page passes
   [Reviewing docs](#reviewing-docs), not only the lines you changed.
-- If the page goes over its budget, split it by task in the same change.
+- If the page goes over its budget, cut it back. Split it only as
+  [Structure](#structure) says.
 
 Aim for the shortest page that gets the reader's jobs done, not for the
 smallest diff. The first change to a page written before this standard may
 become a rewrite. Later changes stay small, because the page is already in
 shape.
 
-Add a new page only when the topic has no home. Don't add generic scaffolding
-(*Overview*, *Best practices*). Saying what a feature is for is not scaffolding:
-it is rule 1.
+Don't add generic scaffolding (*Overview*, *Best practices*). Saying what a
+feature is for is not scaffolding: it is rule 1.
+
+### Structure
+
+The structure of the docs changes only when one of these rules fires on a
+change. Most changes fire none. A URL comes from the file path, and other pages
+and the product link to it, so structure changes rarely and never moves files.
+
+1. **Edit the page that owns it.** A change goes into the page of the thing it
+   affects, the thing's place in the [Product Taxonomy](#product-taxonomy).
+   Options, parameters and endpoints go into reference pages.
+2. **Add a page** only for a new thing or entry point (a screen, an API
+   resource, a CLI command group) with at least 400 words of prose or two
+   tasks. Anything smaller is a section of its parent's page. A new item of a
+   catalog, such as a data source, chart type, identity provider or monitoring
+   integration, always gets its own page, shaped like the catalog's others.
+3. **Split a page** only when it's over 3,000 words of prose, or has three or
+   more sections that each cover a different thing. Split it by task into
+   child pages in the same group. The original page becomes the group's first
+   page and keeps every anchor that other pages or the product link to, each
+   with a short section that links to the new page.
+4. **Merge a thin page.** A page under 150 words of prose merges into the page
+   whose job it serves, with a redirect. Catalog items, a group's first page
+   and recipes are exempt.
+5. **Keep sidebar groups between 3 and 15 items.** A group with fewer than 3
+   items dissolves: its pages stay separate pages and move up into the parent
+   group. A group with more than 15 items, catalogs aside, gets sub-groups by
+   job. The sidebar is never deeper than tab, group, sub-group, page.
+6. **Regroup in `docs.json`, never on disk.** Moving a page to another group or
+   tab changes only `docs.json`, so its URL stays. A URL changes only when a
+   page merges or is deleted, always with a redirect and with its linked
+   anchors kept. Every published page is in the sidebar, or `hidden: true` and
+   not in `docs.json`.
+7. **A new tab or top-level group** comes only with a new reader role or a new
+   product line.
+
+Rules 1–4 and 6 are the author's to apply. Two pages that document the same
+thing for the same reader, rule 5 and rule 7 need a human decision: propose
+the change with the current and the proposed sidebar, and don't make it in the
+same change.
 
 ### Tone and format
 
@@ -457,8 +502,10 @@ before the change.
    disagree, a term used for two things or two terms for one thing (see
    [Naming conventions](#naming-conventions)), and headings whose anchor no
    longer matches.
-4. **Check the length.** A guide or concept page over its budget should be
-   split. Appending to a page that is already over budget is a finding.
+4. **Check the length and the structure.** A guide or concept page over its
+   budget should be cut back. Appending to a page that is already over budget
+   is a finding, and so is a new, split, merged or moved page that breaks
+   [Structure](#structure).
 5. **Check that every surface is shown** (see
    [Show what the reader works with](#show-what-the-reader-works-with)): each
    screen and control the page's tasks use has a screenshot, each CLI command
