@@ -125,7 +125,10 @@ Cube runs `ratio` as if you wrote `sql: (CUBE, count) => ...`. This applies to
 references, such as the measures, dimensions and time dimension of a
 pre-aggregation.
 
-It only applies to code written inside a `cube()` or `view()` call. A
+It only applies to code written inside a `cube()` or `view()` call. There,
+`sql` and `sql_table` are converted wherever you write them, even in a callback.
+The other properties are converted only in their usual place, such as
+`drill_members` directly in a measure under `measures`. A
 definition you build outside of one, such as a shared object or a helper that
 builds members, is used as written: a string `sql` fails validation, and a
 template literal with `${CUBE}` fails with `CUBE is not defined`. Write the

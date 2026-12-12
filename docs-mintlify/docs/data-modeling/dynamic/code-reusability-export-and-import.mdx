@@ -62,7 +62,9 @@ cube(`events`, {
 })
 ```
 
-A file can also have one default export, which you import without braces:
+A file can instead have one default export, which you import without braces.
+Put it in a file of its own: a default export replaces the named exports
+declared before it.
 
 ```javascript title="model/users-sql.js"
 export default (table) => `SELECT * FROM ${table} WHERE deleted_at IS NULL`
