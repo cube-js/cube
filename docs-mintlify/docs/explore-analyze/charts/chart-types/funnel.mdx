@@ -34,10 +34,11 @@ field**:
 
 - The stage is a dimension. Each distinct value becomes one stage. A time
   dimension works too, one stage per period of its granularity.
-- The value is a measure. When the query has more columns than the stage, the
-  funnel adds up each stage's rows into one bar. That's correct only for a
-  count or a sum. For any other measure, such as a distinct count, an average or
-  a ratio, query only the stage dimension and the measure.
+- The value is a measure. When the query has other dimensions besides the
+  stage, each stage has several rows, and the funnel adds them up into one bar.
+  That's correct only for a count or a sum. For any other measure, such as a
+  distinct count, an average or a ratio, query only the stage dimension and the
+  measure.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/fields-light.png" alt="Fields tab of a funnel chart with Status as the stage and Count as the value" />
@@ -85,8 +86,7 @@ connectors:
 - **Prev** shows each stage as a share of the stage before it, such as
   `20% of previous`.
 
-With both on, each connector shows two lines. With both off, the connectors have
-no labels.
+With both on, each connector shows two lines.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/percentages-light.png" alt="Funnel chart with percent of first and percent of previous on each connector, beside the Style tab with the First and Prev toggles on" />

@@ -13,7 +13,7 @@ A heatmap takes three fields, set on the **Fields** tab:
 
 - **X-axis** is the dimension across, one column per value.
 - **Y-axis** is the dimension down, one row per value.
-- **Color** is the measure that colors each cell.
+- **Color** is the field that colors each cell, usually a measure.
 
 A cell with no row in the query results stays blank.
 
@@ -54,21 +54,26 @@ numbers without hovering. Turn them on with the **Data labels** switch on the
 
 ## Color
 
-A heatmap colors its cells with a continuous scale: by default, low values are
-light and high values are dark blue. To change it, click the **Color scale**
-swatch in the **Color** section of the **Style** tab. You can pick the start and
-end colors, switch to a diverging scale with a middle color or a scientific
-scale with five colors, and reverse the scale. See
-[Color & stacking][ref-color] for the color scale settings.
+When **Color** is a measure or a time dimension, the heatmap colors its cells
+with a continuous scale: by default, low values are light and high values are
+dark blue. To change it, click the **Color scale** swatch in the **Color**
+section of the **Style** tab. You can pick the start and end colors, switch to a
+diverging scale with a middle color or a scientific scale with five colors, and
+reverse the scale. See [Color & stacking][ref-color] for the color scale
+settings.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-light.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/color-scale-dark.png" alt="Color scale popover of a heatmap with the start and end colors, Reverse and Link colors" />
 </Frame>
 
+When **Color** is a text dimension, each value takes its own color instead,
+from the **Palette** dropdown in the **Color** section. See
+[Choose a palette][ref-palettes].
+
 ## Legend
 
-The legend shows the color scale with the values it maps to. Hide it with the
+The legend shows which color stands for which value. Hide it with the
 **Legend** switch in the **Color** section of the **Style** tab, or move it
 with **Orientation**: **Right** by default, or **Left**, **Top** or **Bottom**.
 
@@ -112,6 +117,7 @@ and the actions available for them.
 
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
 [ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking#color-scale
+[ref-palettes]: /docs/explore-analyze/charts/configuration/color-and-stacking#palettes
 [ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
