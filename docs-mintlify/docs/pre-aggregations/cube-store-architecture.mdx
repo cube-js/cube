@@ -374,8 +374,8 @@ such as `>=`, narrows the scan only when every column before it is fixed with
 
 For each table, Cube Store picks one index, the default index included:
 
-1. **Eligibility.** For a join, the join columns must form the start of the
-   index's sort key. An aggregating index qualifies only if it has every
+1. **Eligibility.** For a join, the index's sort key must start with the join
+   columns, after any columns that the query filters with `=`. An aggregating index qualifies only if it has every
    column the query selects or filters on, and every aggregate the query
    needs.
 2. **Preference.** Indexes whose sort key starts with the columns the query
@@ -391,9 +391,9 @@ For each table, Cube Store picks one index, the default index included:
 ```mermaid actions={false}
 flowchart TB
   accTitle: Index selection for one table
-  accDescr: The planner checks each candidate index, the default one included, for eligibility. For a join, the join columns form the start of the sort key, and an aggregating index has every selected column, filtered column and aggregate. If no index is eligible for a join, planning fails with an error that includes a CREATE INDEX statement. If some eligible indexes start with the grouped and equality-filtered columns, only they are ranked; otherwise every eligible index is ranked. The best-ranked index is chosen.
+  accDescr: The planner checks each candidate index, the default one included, for eligibility. For a join, the sort key starts with the join columns, after any columns filtered with =, and an aggregating index has every selected column, filtered column and aggregate. If no index is eligible for a join, planning fails with an error that includes a CREATE INDEX statement. If some eligible indexes start with the grouped and equality-filtered columns, only they are ranked; otherwise every eligible index is ranked. The best-ranked index is chosen.
   S(["<b>Candidate indexes</b><br/>of a scanned table,<br/>the default one included"]):::start
-  E["<b>Eligibility</b><br/>For a join, the join columns start<br/>the sort key. An aggregating index has<br/>every selected column, filtered column<br/>and aggregate."]:::tile
+  E["<b>Eligibility</b><br/>For a join, the sort key starts with<br/>the join columns, after any<br/><code>=</code>-filtered columns. An aggregating index has<br/>every selected column, filtered column<br/>and aggregate."]:::tile
   Q{{"Is any index eligible?"}}:::ask
   P{{"Does any eligible index start<br/>with the grouped and<br/><code>=</code>-filtered columns?"}}:::ask
   RP["<b>Rank those indexes</b>"]:::tile
@@ -489,7 +489,8 @@ pre-aggregation joins tables inside Cube Store. Cube Store joins tables by
 merging two streams sorted by the join key in one pass, with no hash table.
 Sorting billions of rows at query time would defeat the purpose, so each side
 has to be read through an index whose sort key starts with the join columns,
-in the order of the join condition. Without one, the query fails rather
+in the order of the join condition. Only columns that the query filters with
+`=` can come before them. Without one, the query fails rather
 than falling back to a slow plan:
 
 ```text
