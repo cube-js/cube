@@ -150,9 +150,9 @@ cancel it.
 By default, a Source SQL tab runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`
 and `DESCRIBE` statements. It rejects any other statement, even one that only
 reads, such as Cube Store's `QUEUE LIST`. This applies to Cube Store and to the
-queries the agent runs as well. To run statements that change data
-or tables, such as `CREATE`, `INSERT` or `DROP`, turn on **Enable DDL
-operations in SQL** in the deployment's **Settings → Configuration**.
+queries the agent runs as well. To run any other statement, such as
+`CREATE`, `DROP` or `QUEUE LIST`, turn on **Enable DDL operations in SQL** in
+the deployment's **Settings → Configuration**.
 
 <Warning>
 
@@ -172,7 +172,9 @@ To have the [agent][ref-workbook-agent] write the query, open the chat with
 **Show chat** and describe what you need, such as "Find the table with orders
 and show the 10 largest ones". The agent looks up data sources, schemas,
 tables and columns, then writes the query and runs it in the tab. It can query
-Cube Store too.
+Cube Store too. The agent browses the data source and writes SQL only when
+your role also has **Edit data model** or **Edit data model on dev branches**
+(see [Custom roles][ref-custom-roles-actions]).
 
 When a query fails, click **Fix in chat** under the error. The chat opens with
 a request to fix the error, ready for you to send. To undo the last change to

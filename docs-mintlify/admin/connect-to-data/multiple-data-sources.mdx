@@ -10,6 +10,8 @@ reference whichever source they need via the
 
 Manage data sources from your deployment's **Settings → Data Sources** page.
 
+{/* TODO: screenshot — Settings → Data Sources with the default and a named data source, and the Edit and Delete actions on a row */}
+
 ## Adding a data source
 
 Click **+ Add data source**, pick the driver, give the source a short
@@ -29,9 +31,9 @@ connection form — the same form the deployment wizard uses.
   />
 </Frame>
 
-Cube tests the connection before saving; on success it persists the
-env vars and restarts the development environment, on failure it surfaces
-the driver's error and saves nothing.
+Cube tests the connection before it saves. If the test passes, Cube saves
+the connection as environment variables and restarts the development
+environment. If it fails, Cube shows the driver's error and saves nothing.
 
 The first named source also creates `CUBEJS_DATASOURCES` (see
 [Under the hood](#under-the-hood)). Once it's set, Cube rejects queries to
@@ -49,6 +51,8 @@ save and asks you to confirm it:
   source again: the page keeps every name the variable lists. You can
   also save and add the missing name afterwards, but queries to that data
   source fail until you do.
+
+{/* TODO: screenshot — confirmation dialog listing the data sources to save in CUBEJS_DATASOURCES, with the Cancel button */}
 
 ## Editing and deleting
 
