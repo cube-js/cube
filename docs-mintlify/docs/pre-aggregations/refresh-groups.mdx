@@ -140,15 +140,17 @@ Queries read the recorded tables as follows:
 Choose a `watermark` whose value changes less often than once per full rebuild
 of the partitions that read it. Otherwise, queries never switch to the newer tables.
 
-To see which `watermark` and table queries read for each partition, read the
-`refreshGroupSnapshots` property of a [build job's
-status](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs).
-A [dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) returns
-it too, without building anything.
-
 A pre-aggregation can be in several groups, and each group records its tables
 apart. Tenants whose security contexts render the group's SQL differently have
 separate records too, and so does each time zone.
+
+## See which load queries read
+
+Read the `refreshGroupSnapshots` property of a [build job's
+status](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs):
+it names the `watermark` and the table that queries read for each partition. A
+[dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) returns
+it without building anything.
 
 ## When queries read the latest tables
 
