@@ -1,9 +1,11 @@
 ---
 title: Bar
-description: Compare values across categories with side-by-side, stacked, 100% stacked, and horizontal variants.
+description: Compare a measure across categories or over time, with bars stacked, side by side, stacked to 100% or turned horizontal.
 ---
 
-Bar charts compare values across discrete categories. Use them when the magnitude of individual values matters and direct comparison between categories is the goal.
+A bar chart draws one bar for each value of a dimension, such as a state or a month. Use it to
+compare a measure across categories, or totals across periods. You can split each bar into series
+to show what makes up each total.
 
 <iframe
   width="100%"
@@ -15,11 +17,15 @@ Bar charts compare values across discrete categories. Use them when the magnitud
   allowFullScreen
 />
 
-## Variants
+## Build a bar chart
 
-### Basic
-
-One dimension on the X axis, one measure on the Y axis. Each category gets a single bar.
+1. Add at least one measure and one dimension to the query, such as `Count` and `Created at` by
+   month.
+2. On the **Chart** tab, pick **Bar** in the chart picker. If the chart already has a type,
+   click the type at the top of the design panel to open the picker.
+3. On the **Fields** tab, check the fields Cube picked: the measure in **Measure** and the
+   dimension in **Dimension**. If the query has a second dimension, Cube puts it in
+   **Break down by** and places the bars side by side (see [stacking](#stacking)).
 
 <Frame>
   <img
@@ -34,99 +40,161 @@ One dimension on the X axis, one measure on the Y axis. Each category gets a sin
   />
 </Frame>
 
-### Side by side
+To change the fields, add measures or split the chart into panels, see
+[series mapping](/docs/explore-analyze/charts/configuration/series-mapping).
 
-Each series renders as a separate bar, side by side with the others at every X-axis value. Best for comparing absolute values across multiple series at each category.
+## Stack the bars or place them side by side {#stacking}
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/grouped-light.png" alt="Bar chart of order count by state with the Status bars side by side, beside the Fields tab with Side by side selected next to Break down by" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/grouped-dark.png" alt="Bar chart of order count by state with the Status bars side by side, beside the Fields tab with Side by side selected next to Break down by" />
-</Frame>
+To split each bar into series, pick a dimension in the measure's **Break down by** field on the
+**Fields** tab, such as `Status`. Then pick how the series are placed with the icons next to it:
+**Stacked**, **Side by side** or **Stacked to 100%**. The icons are unavailable until the measure
+has a breakdown.
 
-### Stacked
-
-Series are stacked on top of each other at each X-axis value. Use when you want to show both individual contributions and the total at a glance.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-light.png" alt="Stacked bar chart of order count by state, split by status, beside the Fields tab with Stacked selected next to Break down by" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-dark.png" alt="Stacked bar chart of order count by state, split by status, beside the Fields tab with Stacked selected next to Break down by" />
-</Frame>
-
-### Stacked to 100%
-
-Each stack is normalized to 100%, showing each series as a proportion of the total per X-axis value. Use when relative distribution matters more than absolute values.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-percent-light.png" alt="Bar chart of order count by state stacked to 100%, split by status, beside the Fields tab with Stacked to 100% selected" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-percent-dark.png" alt="Bar chart of order count by state stacked to 100%, split by status, beside the Fields tab with Stacked to 100% selected" />
-</Frame>
-
-### Horizontal
-
-All three vertical variants are also available horizontally. Horizontal bars work well for long category labels, many categories, or when a left-to-right reading direction feels more natural.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/horizontal-light.png" alt="Horizontal stacked bar chart of order count by state, beside the Fields tab with Orientation set to Horizontal" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/horizontal-dark.png" alt="Horizontal stacked bar chart of order count by state, beside the Fields tab with Orientation set to Horizontal" />
-</Frame>
-
-### Composite (bar + line)
-
-Assign one series to the right Y axis and set its mark type to **Line** in [series configuration](/docs/explore-analyze/charts/configuration/series-configuration). This creates a dual-axis chart — useful for overlaying a rate on top of volume data (e.g. order count as bars, revenue per order as a line).
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/composite-light.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/composite-dark.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
-</Frame>
-
-### Top N with Other
-
-A bar chart can show the biggest categories and group the rest into one bar. Cube builds it from a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields):
-
-1. Add a measure, such as `Count`, and a string dimension with many values to the query.
-2. Open the dimension's menu and choose **Top N…**. Set the number of values to show, for example 5, and choose **Create**.
-3. On the **Chart** tab, choose **Bar**.
-
-The chart has a bar for each of the top members and one `Other` bar for the rest. For a measure like `Count`, the bars add up to the same total as the original dimension. Cube computes `Other` in SQL, so its value is also correct for measures that can't be summed, such as percentages.
-
-The bars follow the order of the results, and `Other` comes last. **Sort** under **Dimension** on the **Fields** tab reads **None**. Pick another **Sort** to change the order. With **Ascending**, **Descending** or a Y-axis sort, `Other` is sorted like any other bar.
-
-To split the bars of another dimension by the top members, add that dimension to the query, such as `Status`. Then set the Top N field as the measure's **Break down by** field on the **Fields** tab. The legend has one entry for each top member and one for `Other`. To pick the top members separately for each bar, choose **Edit Top N…** in the field's menu and set **Ranked within** to that dimension.
-
-{/* Screenshot: bar chart of Count by Users City, top 5 — five bars and an Other bar. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
-
-## Stacking
-
-To split a bar into series, set the measure's **Break down by** field on the Fields tab. Then pick a placement with the icons next to it:
-
-| Placement | Behavior |
-|---|---|
-| **Stacked** | Series at the same X value are stacked. This is the default |
-| **Side by side** | Series at the same X value are placed next to each other |
-| **Stacked to 100%** | Series are stacked and stretched to the full height |
-
-Each measure has its own placement, so a chart with several measures can combine them, for example into grouped clusters of stacked sub-groups. See [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options).
+The starting placement depends on how the breakdown got there. A breakdown you pick yourself
+starts as **Stacked**. When you pick **Bar** for a query with two dimensions, Cube breaks the
+measure down by the second one and places the bars side by side.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacking-placement-light.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacking-placement-dark.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
 </Frame>
 
-## Data labels
+Each measure has its own placement. With two or more bar measures on one axis, each measure already
+draws its own bar, so **Side by side** is unavailable for their breakdowns. See
+[color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options)
+to stack several measures.
 
-Bar charts support totals labels on stacked charts — showing the aggregate value above each full stack. Enable **Data labels** in the Style tab, then configure:
+### Stacked
 
-- **Format** — **Auto** by default, which uses the measure's format from the data model; pick **Number**, **Percentage** or **Currency** to override it. See [Data labels](/docs/explore-analyze/charts/configuration/data-labels)
-- **Font size** — size of the label text
-- **Position** — **Inside the bar end** or **Outside the bar end**
+Use stacked bars to show each total and what makes it up. The series stack inside one bar, and you
+can hover a segment to see its own value.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-light.png" alt="Stacked bar chart of order count by state, split by status, beside the Fields tab with Stacked selected next to Break down by" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-dark.png" alt="Stacked bar chart of order count by state, split by status, beside the Fields tab with Stacked selected next to Break down by" />
+</Frame>
+
+### Side by side
+
+Use side by side bars to compare the series with each other. Each series gets its own bar.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/grouped-light.png" alt="Bar chart of order count by state with the Status bars side by side, beside the Fields tab with Side by side selected next to Break down by" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/grouped-dark.png" alt="Bar chart of order count by state with the Status bars side by side, beside the Fields tab with Side by side selected next to Break down by" />
+</Frame>
+
+### Stacked to 100%
+
+Use bars stacked to 100% to compare shares rather than totals. Each bar is stretched to the full
+height.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-percent-light.png" alt="Bar chart of order count by state stacked to 100%, split by status, beside the Fields tab with Stacked to 100% selected" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/stacked-percent-dark.png" alt="Bar chart of order count by state stacked to 100%, split by status, beside the Fields tab with Stacked to 100% selected" />
+</Frame>
+
+## Turn the bars horizontal
+
+Horizontal bars leave room for long category names and read well with many categories. Set
+**Orientation** at the top of the **Fields** tab to **Horizontal**. The categories go down the
+Y axis, and the measures go along the X axis. Every placement works the same way.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/horizontal-light.png" alt="Horizontal stacked bar chart of order count by state, beside the Fields tab with Orientation set to Horizontal" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/horizontal-dark.png" alt="Horizontal stacked bar chart of order count by state, beside the Fields tab with Orientation set to Horizontal" />
+</Frame>
+
+## Draw a second measure as a line
+
+To show a rate over a volume, such as the average price over the order count, draw a second
+measure as a line:
+
+1. On the **Fields** tab, click **⋮** next to **Measure** and choose **Add measure**. Pick the
+   second measure in the new **Measure 2** section.
+2. In the mark type menu next to it, choose **Line**. The chart type changes to **Composite**,
+   since the chart mixes bars and a line.
+3. If the measure has a different scale, click the **Right axis** icon next to the mark type.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/composite-light.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/composite-dark.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
+</Frame>
+
+Over a numeric dimension, the line uses the same evenly spaced slots as the bars (see
+[order the bars](#order-the-bars)). See [mark type override](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)
+and [put a measure on the right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis).
+
+## Show the top N and group the rest as Other {#top-n-with-other}
+
+A bar chart can show the biggest categories and group the rest into one `Other` bar. You build it
+from a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields):
+
+1. Add a measure, such as `Count`, and a dimension with many values, such as `Users City`, to the
+   query.
+2. Open the dimension's **⋮** menu, in the sidebar or in its column header on the **Results** tab,
+   and choose **Top N…**. Set the number of values to show, for example 5, and choose **Create**.
+   The Top N field replaces the dimension in the query.
+3. On the **Chart** tab, pick **Bar**.
+
+The chart has a bar for each top value and one `Other` bar for the rest, so the bars cover every
+value of the original dimension. Cube computes `Other` in SQL, so its value is right even for
+measures that can't be summed, such as percentages.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c6c439d6-06af-40ea-8c18-7f05cc3fe225/-/format/auto/-/quality/smart/bar-top-n-light.png" alt="Bar chart of order count for the top 5 cities and an Other bar, beside the Fields tab with the Top N field as the dimension and Sort set to None" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/33c4c68a-cf1f-4d3e-a6d5-8ed40bf509b8/-/format/auto/-/quality/smart/bar-top-n-dark.png" alt="Bar chart of order count for the top 5 cities and an Other bar, beside the Fields tab with the Top N field as the dimension and Sort set to None" />
+</Frame>
+
+The bars follow the order of the results, with `Other` last, because **Sort** under **Dimension**
+is **None**. Pick another **Sort** to reorder them. `Other` is then sorted like any other bar.
+
+To split the bars of another dimension by the top values, add that dimension to the query, such as
+`Status`, and set the Top N field as the measure's **Break down by** field. The legend has one
+entry for each top value and one for `Other`. To pick the top values separately for each bar, set
+**Ranked within** to that dimension when you create the Top N field.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8eab30d6-aff9-41a5-b374-55f59ace11a5/-/format/auto/-/quality/smart/bar-top-n-dialog-light.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e23ad84b-fef1-45a1-81e3-32043f778429/-/format/auto/-/quality/smart/bar-top-n-dialog-dark.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
+</Frame>
+
+## Label the bars
+
+To print each value on the chart, turn on **Data labels** on the **Style** tab. Stacked bars get
+one label with the total of each stack. Side by side bars get one label for each bar. Next to the
+toggle, choose **Inside the bar end** or **Outside the bar end**, the number format and the font
+size. See [data labels](/docs/explore-analyze/charts/configuration/data-labels) and
+[number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-light.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-dark.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
 </Frame>
 
-## Axis behavior
+## Order the bars
 
-Bar charts use an ordinal X axis — each bar is labeled independently, the axis is not time-aware, and categories not present in the result set are not plotted. With time fields, bars are ordered ascending automatically. Other dimensions are sorted in ascending order by default, while bins, value groups and Top N fields keep the results order. Pick another **Sort** for the dimension on the Fields tab to change the order, such as **None** to keep the results table order.
+To put the bars in another order, such as the largest first, pick a **Sort** under **Dimension** on
+the **Fields** tab. It's **Ascending** by default, which sorts by the dimension's values. The
+[series mapping](/docs/explore-analyze/charts/configuration/series-mapping) page lists the other
+orders. Bars over a time dimension are always in time order.
 
-Tooltips on stacked bars are scoped to the segment under the cursor, not the full stack total.
+Each value of the dimension gets its own evenly spaced slot, numeric dimensions too. A value that
+isn't in the results gets no slot: if no customer made 10 or 11 orders, the bar for 9 sits next to
+the bar for 12.
+
+## More settings
+
+Bar, line, area and scatter charts share these settings:
+
+- [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping): measures,
+  breakdowns, the dimension and the axis of each measure.
+- [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration): the mark
+  type, color and trend line of each measure.
+- [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking): palettes,
+  stacking several measures and the legend.
+- [Axes](/docs/explore-analyze/charts/configuration/axes): axis titles, scale, reference lines and
+  reference bands.
+- [Data labels](/docs/explore-analyze/charts/configuration/data-labels),
+  [number formatting](/docs/explore-analyze/charts/configuration/number-formatting),
+  [tooltips](/docs/explore-analyze/charts/configuration/tooltips) and
+  [small multiples](/docs/explore-analyze/charts/configuration/small-multiples).
