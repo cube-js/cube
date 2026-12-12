@@ -1,69 +1,146 @@
 ---
 title: Styling
-description: Customize the appearance of a dashboard from the Theme tab in the dashboard builder.
+description: Match a dashboard to your brand or to the app it's embedded in by setting its background, widget cards, titles, text and controls.
 ---
 
-You can customize the appearance of any dashboard — background, padding, widget cards, borders, titles, and fonts — from the **Theme** tab in the dashboard builder.
+You can make a dashboard match your brand or the app it's embedded in. From the
+**Theme** tab in the dashboard builder, set the dashboard's background, the cards of
+its widgets, their titles and text, and the look of its controls.
 
-Styling is **per-dashboard**: settings are saved to the dashboard's configuration and apply equally to the dashboard in Cube and to its [embedded view](/embedding/iframe/dashboards) (both [private](/embedding/iframe/auth/private) and [signed](/embedding/iframe/auth/signed) embedding).
+Styling belongs to one dashboard. It applies to the dashboard in Cube and to its
+[embedded view](/embedding/iframe/dashboards), with [private](/embedding/iframe/auth/private)
+and [signed](/embedding/iframe/auth/signed) embedding alike. To style several dashboards
+the same way, save the styling as a [dashboard theme][ref-themes].
 
 ## Open the Theme tab {#open-the-styling-panel}
 
-1. Open your dashboard
-2. Click the **Builder** tab in the top bar
-3. Click the gear icon, then the **Theme** tab
+1. Open the dashboard and click the **Builder** tab in the top bar.
+2. Click the gear icon, then the **Theme** tab.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/styling/theme-tab-v2-light.png" alt="Theme tab of the dashboard options with the theme picker and the Background and Widgets settings" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/styling/theme-tab-v2-dark.png" alt="Theme tab of the dashboard options with the theme picker and the Background and Widgets settings" />
 </Frame>
 
-Changes show in the builder as you make them. Click **Reset** to discard them and return to the theme's defaults. Publish the dashboard for the styling to take effect in embedded views.
+## Style a dashboard
+
+Your changes show in the builder at once. Viewers and embedded views get them only
+after you [publish](/docs/explore-analyze/dashboards#publishing-and-versions) the
+dashboard.
+
+1. Pick a [theme][ref-themes] in the theme picker at the top of the tab. Each field
+   shows the theme's value in gray.
+2. Type a value into any field to override the theme on this dashboard, then press
+   Enter or leave the field.
+3. Publish the dashboard.
+
+To reuse the styling on other dashboards, open the menu next to the theme picker and
+choose **Save as...** (see [Create a custom theme][ref-themes-create]).
+
+Fields take CSS values: colors as hex (`#1A1A2E`), `rgb()` or a named color (`white`),
+and lengths in CSS units (`16px`). Set colors as they should look in light mode. In dark
+mode, Cube turns light colors dark and dark colors light, so `#FFFFFF` cards become
+dark cards.
+
+## Go back to the theme's values
+
+To drop every override on the dashboard, open the menu next to the theme picker and
+choose **Reset**. Each field then shows the theme's value again.
 
 ## Options
 
-All values accept standard CSS — colors as hex (`#1a1a2e`), `rgb()`, or named colors; lengths as CSS units (e.g., `16px`).
-
 ### Background
 
-Settings that apply to the dashboard canvas as a whole.
+The dashboard canvas as a whole.
 
-| Option       | Description                                        | Example     |
-|--------------|----------------------------------------------------|-------------|
-| Background   | Dashboard background color                         | `#f9f9fb`   |
-| Padding      | Outer padding around the dashboard grid            | `16px`      |
+| Option     | Description                                 | Example   |
+|------------|---------------------------------------------|-----------|
+| Background | Dashboard background color                  | `#F9F9FB` |
+| Padding    | Outer padding around the dashboard grid     | `16px`    |
 
-When neither the dashboard nor its [theme](/admin/customization/dashboard-themes) sets a background, the canvas has the same background as Cube's own pages, such as **Home**, and follows the app's light, dark, and high-contrast modes. The built-in **Cube** theme sets `#F9F9FB`, so a dashboard with that theme assigned uses `#F9F9FB` instead.
+A new dashboard has no theme assigned, although its theme picker shows **Cube**. Until
+you set a background, its canvas has the same background as Cube's own pages, such as
+**Home**, and follows the app's light, dark, and high-contrast modes. A dashboard with
+the built-in **Cube** theme assigned uses that theme's `#F9F9FB` instead.
 
 ### Widgets
 
-Settings that apply to every widget card on the dashboard. A [text widget](/docs/explore-analyze/dashboards/widgets/text#background) has no card by default, so it uses the background and border settings only after you choose **Show background** for it. Padding applies to it either way, except that a text widget without a background has no bottom padding.
+Every widget card, such as a chart's. A [text widget][ref-text-background] has
+no card by default, so it uses the background and border settings only after you
+choose **Show background** for it. Padding applies to a text widget either way. Without
+a background, it has no bottom padding.
 
-| Option       | Description                                        | Example     |
-|--------------|----------------------------------------------------|-------------|
-| Background   | Widget card background color                       | `#ffffff`   |
-| Padding      | Inner padding within each widget                   | `12px`      |
+| Option     | Description                        | Example   |
+|------------|------------------------------------|-----------|
+| Background | Widget card background color       | `#FFFFFF` |
+| Padding    | Inner padding within each widget   | `12px`    |
 
 ### Widgets → Borders
 
-Border styling for widget cards.
-
-| Option   | Description                                                          | Example     |
-|----------|----------------------------------------------------------------------|-------------|
-| Color    | Border color                                                         | `#E1E2E8`   |
-| Radius   | Corner radius                                                        | `8px`       |
-| Style    | Border style (`solid`, `dashed`, `dotted`, `double`, `none`)         | `solid`     |
-| Width    | Border thickness                                                     | `1px`       |
+| Option | Description                                                    | Example   |
+|--------|----------------------------------------------------------------|-----------|
+| Color  | Border color                                                   | `#E1E2E8` |
+| Radius | Corner radius                                                  | `8px`     |
+| Style  | Border style: `solid`, `dashed`, `dotted`, `double` or `none`  | `solid`   |
+| Width  | Border thickness                                               | `1px`     |
 
 ### Widgets → Titles
 
-Typography for widget titles.
+| Option      | Description        | Example          |
+|-------------|--------------------|------------------|
+| Color       | Title text color   | `#1A1A2E`        |
+| Font size   | Title font size    | `18px`           |
+| Font weight | Title font weight  | `600`            |
+| Font family | Title font family  | `Georgia, serif` |
 
-| Option       | Description                  | Example       |
-|--------------|------------------------------|---------------|
-| Color        | Title text color             | `#1a1a2e`     |
-| Font Size    | Title font size              | `18px`        |
-| Font Weight  | Title font weight            | `600`         |
-| Font Family  | Title font family            | `Georgia, serif` |
+Leave **Font family** empty to use the title font of the dashboard's
+[theme][ref-themes], or set it to `system-ui` to use the heading font of the
+[app theme](/admin/customization/app-theme#fonts). A theme with no title font, or with
+`system-ui` like the built-in **Cube** theme, also uses the app theme's heading font.
 
-Leave **Font Family** empty to use the title font of the dashboard's [theme](/admin/customization/dashboard-themes), or set it to `system-ui` to use the heading font of the [app theme](/admin/customization/app-theme#fonts). A theme with no title font, or with `system-ui` like the built-in **Cube** theme, also uses the app theme's heading font.
+### Widgets → Text
+
+The Markdown in [text widgets][ref-text].
+
+| Option           | Description                                                   | Example                  |
+|------------------|---------------------------------------------------------------|--------------------------|
+| Color            | Body text color                                               | `#191A2E`                |
+| Secondary color  | Color of less prominent text, such as blockquotes             | `#5F6470`                |
+| Body font family | Font of the text and its headings                             | `Georgia, serif`         |
+| Code font family | Font of inline code and code blocks                           | `'JetBrains Mono', monospace` |
+
+Leave **Body font family** empty to use the text font of the dashboard's
+[theme][ref-themes]. A theme with no text font, or with `system-ui` like the built-in
+**Cube** theme, uses the body and heading fonts of the
+[app theme](/admin/customization/app-theme#fonts).
+
+### Controls
+
+Give the [filters, time granularity switchers, field switchers and parent
+controls][ref-controls] on the dashboard a card like the charts have. By default, a
+control has no card: its background is `transparent`, its padding is `0px` and its
+border style is `none`. Set a background, padding and a border style to add one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/464298b6-d0fc-4d15-b7bc-9cabf61fa0cc/-/format/auto/-/quality/smart/dashboard-controls-styling-light.png" alt="Dashboard builder with a Status filter in a card, next to the Theme tab with the Controls background, padding and border style set" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e0c20a9f-9c1a-48ef-84eb-f5c6b34f7d7a/-/format/auto/-/quality/smart/dashboard-controls-styling-dark.png" alt="Dashboard builder with a Status filter in a card, next to the Theme tab with the Controls background, padding and border style set" />
+</Frame>
+
+| Option     | Description                          | Example   |
+|------------|--------------------------------------|-----------|
+| Background | Control card background color        | `#FFFFFF` |
+| Padding    | Inner padding within each control    | `12px`    |
+
+### Controls → Borders
+
+The same options as **Widgets → Borders**, for control cards.
+
+### Controls → Titles
+
+The same options as **Widgets → Titles**, for control titles.
+
+[ref-themes]: /admin/customization/dashboard-themes
+[ref-themes-create]: /admin/customization/dashboard-themes#create-a-custom-theme
+[ref-text]: /docs/explore-analyze/dashboards/widgets/text
+[ref-text-background]: /docs/explore-analyze/dashboards/widgets/text#background
+[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
