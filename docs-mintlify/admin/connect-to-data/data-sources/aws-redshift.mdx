@@ -79,8 +79,8 @@ authentication](#iam-authentication). The form offers this method once OIDC is
   guide][ref-oidc-aws-redshift] shows how to create it.
 
 Cube saves **IAM role ARN** as the deployment's `AWS_ROLE_ARN` variable. Every
-data source in the deployment uses that role for its AWS calls, because the
-variable has no data source prefix.
+data source in the deployment that uses the AWS SDK's default credentials uses
+that role, because the variable has no data source prefix.
 
 ### Cube Core
 
@@ -120,7 +120,7 @@ on a deployment's [Environment variables][ref-env-vars-page] page.
 | [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, as PEM content or a path to a PEM file | A PEM certificate or a file path | ❌ |
 | [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, as PEM content or a path to a PEM file | A PEM key or a file path | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query can run before Redshift cancels it. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`, but see [Limitations](#limitations). | A valid number | ❌ |
 | `CUBEJS_DB_MIN_POOL` | The minimum number of connections in the pool. Default: `0`. | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
@@ -198,8 +198,6 @@ To learn more about pre-aggregation build strategies, see
 | Batching      |             ❌             |     ✅      |
 | Export bucket |             ❌             |     ❌      |
 
-By default, Redshift uses [batching](#batching) to build pre-aggregations.
-
 ### Batching
 
 Batching needs no configuration. Cube writes pre-aggregation tables to the
@@ -222,8 +220,8 @@ Set the bucket, its region, and one of two kinds of credentials:
   with the AWS SDK's default credentials. In Cube, those come from the
   deployment's `AWS_ROLE_ARN`, which [OIDC workload identity
   federation](#oidc-workload-identity-federation) sets. The [AWS OIDC
-  guide][ref-oidc-aws-s3] shows the bucket permissions. Without OIDC, use the
-  key pair.
+  guide][ref-oidc-aws-s3] shows the bucket permissions. In Cube without OIDC,
+  also set the key pair so that Cube can read the files.
 - **An AWS key pair** in `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and
   `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`, with read and write access to the
   bucket. Redshift writes the files with it, and Cube reads them with it.

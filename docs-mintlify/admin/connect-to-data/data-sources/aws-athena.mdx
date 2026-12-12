@@ -77,13 +77,21 @@ store an access key in Cube.
 - **External ID**: the external ID that the role's trust policy requires, if
   any.
 
-If your account uses [OIDC workload identity][ref-oidc], available on the
-[Enterprise plan](https://cube.dev/pricing), the form shows only **IAM role
-ARN**. Cube assumes the role through OIDC federation, so its trust policy must
-trust Cube's OIDC issuer, as the [AWS OIDC guide][ref-oidc-aws-athena] shows.
-Cube saves the role as the deployment's `AWS_ROLE_ARN` variable. Every data
-source in the deployment uses that role for its AWS calls, because the
-variable has no data source prefix.
+#### OIDC workload identity federation
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+If your account uses [OIDC workload identity][ref-oidc], the **IAM role
+authentication** method shows only **IAM role ARN**. Cube assumes the role
+through OIDC federation, so its trust policy must trust Cube's OIDC issuer, as
+the [AWS OIDC guide][ref-oidc-aws-athena] shows. Cube saves the role as the
+deployment's `AWS_ROLE_ARN` variable. Every data source in the deployment that
+uses the AWS SDK's default credentials uses that role, because the variable
+has no data source prefix.
 
 ### Cube Core
 
@@ -118,8 +126,8 @@ deployment's [Environment variables][ref-env-vars-page] page.
 | [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`](/reference/configuration/environment-variables#cubejs_aws_athena_assume_role_arn) | An IAM role for Cube to assume. See [Assuming an IAM role](#assuming-an-iam-role). | A valid IAM role ARN | ❌ |
 | [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_EXTERNAL_ID`](/reference/configuration/environment-variables#cubejs_aws_athena_assume_role_external_id) | The external ID that the trust policy of the assumed role requires | A string | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The S3 bucket, and optionally a path in it, for the [export bucket](#export-bucket) | A bucket name or an S3 path, such as `s3://my-bucket/exports` | ❌ |
-| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | The default for `CUBEJS_DB_POLL_TIMEOUT`. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
-| `CUBEJS_DB_POLL_TIMEOUT` | How long Cube waits for an Athena query to finish before it stops the query. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query before it fails the query. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
+| `CUBEJS_DB_POLL_TIMEOUT` | How long Cube polls an Athena query before it stops the query. A value above `CUBEJS_DB_QUERY_TIMEOUT` doesn't let queries run longer. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
 | `CUBEJS_DB_POLL_MAX_INTERVAL` | The longest wait between two checks of a running query's status. Cube checks often at first, then less often, up to this interval. Default: `5s`. | A number of seconds or a duration, such as `5s` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
 
@@ -174,9 +182,6 @@ To learn more about pre-aggregation build strategies, see
 | ------------- | :------------------------: | :---------: |
 | Batching      |             ✅             |     ✅      |
 | Export bucket |             ✅             |     ❌      |
-
-By default, Athena uses [batching](#batching) to build
-pre-aggregations.
 
 ### Batching
 
