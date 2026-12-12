@@ -732,6 +732,34 @@ describe('QueryOrchestrator', () => {
     expect(await sourceValues('new version')).toEqual([['2024-02-01T00:00:00.000Z']]);
   });
 
+  test('a query reads one version of a refresh group\'s snapshot for pre-aggregations in different schemas', async () => {
+    const group = { id: 'orders.etl', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []] as QueryWithParams] };
+    // `cubeStorePreAggregationsSchema` moves a pre-aggregation to its own schema, keeping the source one
+    const preAggregation = (schema: string, name: string) => partialMock<PreAggregationDescription>({
+      preAggregationsSchema: schema,
+      sourcePreAggregationsSchema: 'stb_pre_aggregations',
+      tableName: `${schema}.${name}`,
+      loadSql: [`CREATE TABLE ${schema}.${name} AS SELECT count(*) FROM orders`, []],
+      invalidateKeyQueries: [['SELECT 1', []]],
+      refreshGroups: [group],
+    });
+    const preAggregations = queryOrchestrator.getPreAggregations();
+    const getRefreshGroupSnapshot = jest.spyOn(preAggregations, 'getRefreshGroupSnapshot');
+
+    try {
+      await preAggregations.loadAllPreAggregationsIfNeeded(partialMock<QueryBody>({
+        query: 'SELECT 1',
+        values: [],
+        preAggregations: [preAggregation('stb_pre_aggregations', 'orders_totals'), preAggregation('cube_store_schema', 'orders_counts')],
+        requestId: 'two schemas',
+      }));
+      // A second read could see the snapshot switch in between
+      expect(getRefreshGroupSnapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      getRefreshGroupSnapshot.mockRestore();
+    }
+  });
+
   test('a query that reads WATERMARKS finds its cached result when it is too slow to renew', async () => {
     const queryBody: TestQueryBody = {
       query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',

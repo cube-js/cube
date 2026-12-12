@@ -1352,6 +1352,7 @@ export class PreAggregations {
     const preAggregations = queryBody.preAggregations || [];
 
     const loadCacheByDataSource = queryBody.preAggregationsLoadCacheByDataSource || {};
+    const refreshGroupSnapshots = {};
 
     const getLoadCacheByDataSource = (
       dataSource = 'default',
@@ -1371,7 +1372,8 @@ export class PreAggregations {
                 !queryBody.preAggregationsLoadCacheByDataSource ?
                   preAggregations
                     .filter(p => (p.dataSource || 'default') === dataSource)
-                    .map(p => p.tableName.split('.')[1]) : null
+                    .map(p => p.tableName.split('.')[1]) : null,
+              refreshGroupSnapshots,
             }
           );
       }

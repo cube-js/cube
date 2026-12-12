@@ -21,6 +21,8 @@ type PreAggregationLoadCacheOptions = {
   requestId?: string,
   dataSource: string,
   tablePrefixes?: string[],
+  // Shared by a query's load caches, so all of them read one version of a group's snapshot
+  refreshGroupSnapshots?: { [redisKey: string]: Promise<RefreshGroupSnapshot | null> },
 };
 
 export class PreAggregationLoadCache {
@@ -70,7 +72,7 @@ export class PreAggregationLoadCache {
     this.versionEntries = {};
     this.tables = {};
     this.tableColumnTypes = {};
-    this.refreshGroupSnapshots = {};
+    this.refreshGroupSnapshots = options.refreshGroupSnapshots || {};
   }
 
   protected async tablesFromCache(preAggregation: PreAggregationDescription, forceRenew: boolean = false): Promise<TableCacheEntry[]> {
@@ -268,6 +270,6 @@ export class PreAggregationLoadCache {
     this.tableColumnTypes = {};
     this.queryStageState = undefined;
     this.versionEntries = {};
-    this.refreshGroupSnapshots = {};
+    // Keeps refreshGroupSnapshots: a build doesn't change them, and the query's other load caches share them
   }
 }
