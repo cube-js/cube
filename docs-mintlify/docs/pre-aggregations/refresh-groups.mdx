@@ -117,9 +117,9 @@ in the [cache and queue
 store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
 run that ends while a build is still in progress records them at most once a
 minute. Builds through the [Orchestration API](/reference/orchestration-api)
-record them too, in the background, each time a [request for the status of their
-jobs](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs)
-finds a job done. Queries read the recorded tables as
+record them too, in the background, the first time a [request for the status of
+their jobs](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs)
+finds a job done. Later requests for the same job don't record them again. Queries read the recorded tables as
 follows:
 
 - Queries switch to all of the group's tables at once when every partition of
@@ -169,8 +169,8 @@ once half of that time has passed. Without a refresh worker, as on a Shared
 deployment, only Orchestration API build jobs check the group. So trigger build
 jobs for the group's pre-aggregations with `"force": false` more often than
 that, and request their statuses until they're `done`. A job for a partition
-that's already current reports `done` without a rebuild. The status request that
-finds it `done` checks the group.
+that's already current reports `done` without a rebuild. The first status
+request that finds a new job `done` checks the group.
 
 ## New partitions
 
