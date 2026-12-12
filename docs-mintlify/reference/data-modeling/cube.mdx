@@ -634,9 +634,9 @@ default with `COALESCE`, as in the example below, for when there's no load yet
 (see [Set up a refresh group](/docs/pre-aggregations/refresh-groups#set-up-a-refresh-group)
 for what the default costs).
 
-`every` sets how often the `watermark` query runs: a number and a unit of
-`second`, `minute`, `hour`, `day` or `week`, such as `1 hour`. By default it
-runs every 10 seconds. On Athena, BigQuery, Databricks,
+`watermark.every` sets how often the `watermark` query runs: a number and a unit
+of `second`, `minute`, `hour`, `day` or `week`, such as `1 hour`. It's optional.
+By default, the query runs every 10 seconds. On Athena, BigQuery, Databricks,
 Firebolt, Hive, Pinot, Presto, Snowflake and Trino, it runs every 2 minutes.
 CRON expressions and a `timezone` aren't supported here.
 

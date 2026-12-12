@@ -435,8 +435,7 @@ cubes:
       })).toThrow("A query value can't start with '__cube_watermark__:'");
     });
 
-    it('versions a rollup of another cube with the watermark of a grouped cube it joins', async () => {
-      const compilers = prepareYamlCompiler(`${watermarkYaml.replace('    dimensions:\n', `    dimensions:
+    const joinedYaml = (customersRefreshGroups = '') => `${watermarkYaml.replace('    dimensions:\n', `    dimensions:
       - name: id
         sql: id
         type: number
@@ -449,7 +448,7 @@ cubes:
 
   - name: customers
     sql_table: customers
-    dimensions:
+${customersRefreshGroups}    dimensions:
       - name: id
         sql: id
         type: number
@@ -465,7 +464,10 @@ cubes:
           - region
         refresh_key:
           sql: SELECT MAX(updated_at) FROM customers
-`);
+`;
+
+    it('versions a rollup of another cube with the watermark of a grouped cube it joins', async () => {
+      const compilers = prepareYamlCompiler(joinedYaml());
       await compilers.compiler.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
@@ -481,6 +483,32 @@ cubes:
         ['SELECT MAX(updated_at) FROM customers', [], { external: false, renewalThreshold: 10 }],
         groupKeyQuery,
       ]);
+    });
+
+    it.each([
+      ['sync', "Pre-aggregation 'customers.by_region' is built with the watermark of refresh group 'orders.etl': add it to its refresh_group"],
+      ['[sync, orders.etl]', null],
+    ])('is an error in a rollup of another group built with a watermark it isn\'t gated by (refresh_group: %s)', async (refreshGroup, error) => {
+      const compilers = prepareYamlCompiler(joinedYaml(`    refresh_groups:
+      - name: sync
+        watermark:
+          sql: SELECT MAX(synced_at) FROM syncs
+`).replace('          sql: SELECT MAX(updated_at) FROM customers\n', `          sql: SELECT MAX(updated_at) FROM customers
+        refresh_group: ${refreshGroup}
+`));
+      await compilers.compiler.compile();
+
+      const describe = () => compilers.createQuery(PostgresQuery, {
+        measures: ['orders.count'],
+        dimensions: ['customers.region'],
+        timezone: 'UTC',
+      }).preAggregations!.preAggregationsDescription()[0];
+
+      if (error) {
+        expect(describe).toThrow(error);
+      } else {
+        expect(describe().refreshGroups!.map(({ id }: { id: string }) => id)).toEqual(['customers.sync', 'orders.etl']);
+      }
     });
 
     it('is an error in a cube without a refresh group', async () => {

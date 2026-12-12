@@ -91,6 +91,10 @@ With `CURRENT_TIMESTAMP` as the fallback, queries read the latest data until the
 first load. Until then, the `watermark` returns a new value each time it runs,
 as often as its `every` sets. Each time, every pre-aggregation that reads
 `WATERMARKS` rebuilds all of its partitions.
+The group gets its first record only when a full rebuild finishes within
+`every`. Until then, queries read each pre-aggregation's latest tables. So set
+`every` longer than a full rebuild, or record a first load before you deploy the
+group.
 
 ## When partitions are rebuilt
 
@@ -115,6 +119,9 @@ A pre-aggregation outside the group whose SQL reads the group's watermark
 through `WATERMARKS`, such as a
 rollup of another cube that joins a grouped cube, is rebuilt the same way, but
 queries read its latest tables.
+A pre-aggregation in another refresh group whose SQL reads this group's
+watermark must list both groups in its `refresh_group`. Otherwise, Cube returns
+an error for queries it would serve.
 
 ## Which tables queries read
 
@@ -137,8 +144,10 @@ Queries read the recorded tables as follows:
   tables recorded for its previous value until every partition is current for
   the new one.
 
-Choose a `watermark` whose value changes less often than once per full rebuild
-of the partitions that read it. Otherwise, queries never switch to the newer tables.
+Keep each `watermark` value for longer than it takes to rebuild every
+partition that a new value rebuilds (see
+[When partitions are rebuilt](#when-partitions-are-rebuilt)). Otherwise, queries
+never switch to the newer tables.
 
 A pre-aggregation can be in several groups, and each group records its tables
 apart. Tenants whose security contexts render the group's SQL differently have

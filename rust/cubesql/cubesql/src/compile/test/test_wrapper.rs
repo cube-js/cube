@@ -9039,3 +9039,32 @@ async fn test_wrapper_regroup_by_same_columns() {
         Some(vec!["MultiTypeCube.dim_str0".to_string()])
     );
 }
+
+#[tokio::test]
+async fn test_wrapper_rejects_watermark_param_literal() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+
+    // Cube would replace the literal's param with a refresh group's watermark
+    let error = context
+        .convert_sql_to_cube_query(
+            r#"
+            SELECT CONCAT(customer_gender, '__cube_watermark__:KibanaSampleDataEcommerce.etl') AS w
+            FROM KibanaSampleDataEcommerce
+            GROUP BY 1
+            "#,
+        )
+        .await
+        .expect_err("a literal that looks like a watermark param should fail");
+    assert!(
+        error
+            .to_string()
+            .contains("A query value can't start with '__cube_watermark__:'"),
+        "unexpected error: {}",
+        error
+    );
+}
