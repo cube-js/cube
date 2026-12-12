@@ -335,9 +335,9 @@ crate::plan_to_language! {
             input: Arc<LogicalPlan>,
             finalized: bool,
         },
-        // A pulled up form of a subquery of a wrapped select, rendered as the plan it holds.
-        // The forms of a subquery are kept in a class of their own, apart from the plans and
-        // scans of the subquery, one per data source of the query the subquery is pulled into
+        // A pulled up form of a subquery of a wrapped select or of a query of a union, rendered
+        // as the plan it holds, in a class of its own per data source. Both share this node, so
+        // their classes would merge over one form; their rules admit different forms
         WrappedSubquery {
             input: Arc<LogicalPlan>,
             input_data_source: Arc<LogicalPlan>,
@@ -1392,8 +1392,8 @@ type ListNodeTransform = Box<dyn Fn(&mut CubeEGraph, &mut Subst) -> bool + Sync 
 struct ListNodeApplier {
     list_pattern: PatternAst<LogicalPlanLanguage>,
     lists: Vec<ListNodeApplierList>,
-    /// Runs once the substitution carries the list's own variables, so it can build nodes
-    /// the pattern cannot spell out. Returning false drops this match.
+    /// Builds nodes the pattern cannot spell out; returning false drops this match. Per
+    /// element it runs before the lists are built, and only `transform_vars` are kept.
     transform: Option<ListNodeTransform>,
     /// The variables the transform inserts. Only these are exempt from egg's check that the
     /// searcher binds every variable the applier uses, so a typo anywhere else in the
@@ -1527,11 +1527,11 @@ impl Applier<LogicalPlanLanguage, LogicalPlanAnalysis> for ListNodeApplier {
 impl ListNodeApplier {
     /// Instantiate every list once per group. An element's node is instantiated from each of
     /// its matches and all of them have to resolve to one class, which is what the list
-    /// holds: that is the case with the searcher's own element pattern, where every match
-    /// maps back to the class the element was matched in, and anything else would put
-    /// unrelated plans into one class, so it is asserted. The transform and the list pattern
-    /// see the top level variables and the element variables of the first match of the
-    /// first element, so they must not depend on which alternative of an element that is.
+    /// holds: that is the case with an element pattern built over the searcher's own, where
+    /// every match maps back to the class the element was matched in, and anything else would
+    /// put unrelated plans into one class, so it is asserted. The transform and the list
+    /// pattern see the top level variables and the element variables of the first match of
+    /// the first element, so they must not depend on which alternative of an element that is.
     fn apply_per_elem(
         &self,
         egraph: &mut CubeEGraph,
@@ -1542,6 +1542,21 @@ impl ListNodeApplier {
         let mut result_ids = vec![];
         for group in &elem_matches.groups {
             let mut subst = subst.clone();
+            // Before the lists, so their element patterns can use what it derives. `Subst`
+            // keeps the first binding of a variable, so only the transform's own variables
+            // are carried over, not the first element's
+            if let Some(transform) = &self.transform {
+                let mut transform_subst = subst.clone();
+                transform_subst.extend(group[0][0].iter());
+                if !transform(egraph, &mut transform_subst) {
+                    continue;
+                }
+                for var in &self.transform_vars {
+                    if let Some(id) = transform_subst.get(*var) {
+                        subst.insert(*var, *id);
+                    }
+                }
+            }
             for list in &self.lists {
                 let new_list = group
                     .iter()
@@ -1561,7 +1576,7 @@ impl ListNodeApplier {
                                 assert_eq!(
                                     egraph.find(id),
                                     elem,
-                                    "the applier's element pattern must be the searcher's, \
+                                    "the applier's element pattern must be built over the searcher's, \
                                      so every alternative resolves to the element's class"
                                 );
                             }
@@ -1573,11 +1588,6 @@ impl ListNodeApplier {
                 subst.insert(list.new_list_var, egraph.add(list.make_node(new_list)));
             }
             subst.extend(group[0][0].iter());
-            if let Some(transform) = &self.transform {
-                if !transform(egraph, &mut subst) {
-                    continue;
-                }
-            }
             let new_id = egraph.add_instantiation(&self.list_pattern, &subst);
             if egraph.union(eclass, new_id) {
                 result_ids.push(new_id);

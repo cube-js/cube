@@ -3,9 +3,9 @@ use crate::{
         cube_scan_wrapper, distinct, rewrite,
         rewriter::{CubeEGraph, CubeRewrite},
         rules::wrapper::WrapperRules,
-        transforming_list_rewrite_per_elem_with_lists_and_vars, union, wrapped_union,
-        wrapper_pullup_replacer, wrapper_replacer_context, ListApplierListPattern, ListPattern,
-        ListType, LogicalPlanLanguage, UnionAlias, WrappedUnionAlias,
+        transforming_list_rewrite_per_elem_with_lists_and_vars, union, wrapped_subquery,
+        wrapped_union, wrapper_pullup_replacer, wrapper_replacer_context, ListApplierListPattern,
+        ListPattern, ListType, LogicalPlanLanguage, UnionAlias, WrappedUnionAlias,
         WrapperReplacerContextAliasToCube, WrapperReplacerContextGroupedSubqueries,
         WrapperReplacerContextInputDataSource,
     },
@@ -32,6 +32,55 @@ impl WrapperRules {
             ),
             "CubeScanWrapperFinalized:false",
         );
+        // A query read by the union, in the union's context: one class per query and data
+        // source, which gets the forms of the query reaching that data source
+        // (`wrapper-pull-up-union-query`) and nothing that renders elsewhere
+        let union_context = wrapper_replacer_context(
+            "?out_alias_to_cube",
+            "WrapperReplacerContextPushToCube:false",
+            "WrapperReplacerContextInProjection:false",
+            "?out_cube_members",
+            "?out_grouped_subqueries",
+            "WrapperReplacerContextUngroupedScan:false",
+            "?input_data_source",
+        );
+        let union_query = wrapped_subquery(
+            wrapper_pullup_replacer(&query, &union_context),
+            "?input_data_source",
+        );
+        rules.push(rewrite(
+            "wrapper-pull-up-union-query",
+            wrapped_subquery(
+                wrapper_pullup_replacer(
+                    cube_scan_wrapper(
+                        wrapper_pullup_replacer(
+                            "?query_input",
+                            wrapper_replacer_context(
+                                "?query_alias_to_cube",
+                                "?query_push_to_cube",
+                                "?query_in_projection",
+                                "?query_cube_members",
+                                "?query_grouped_subqueries",
+                                "?query_ungrouped_scan",
+                                "?input_data_source",
+                            ),
+                        ),
+                        "CubeScanWrapperFinalized:false",
+                    ),
+                    wrapper_replacer_context(
+                        "?alias_to_cube",
+                        "?push_to_cube",
+                        "?in_projection",
+                        "?cube_members",
+                        "?grouped_subqueries",
+                        "?ungrouped_scan",
+                        "?input_data_source",
+                    ),
+                ),
+                "?input_data_source",
+            ),
+            wrapped_subquery("?query_input", "?input_data_source"),
+        ));
         rules.extend(vec![
             // The queries of a union arrive already pulled up, so there is nothing to push
             // into them: the whole list is matched at once and the set operation is built
@@ -39,12 +88,9 @@ impl WrapperRules {
             // query has to reach the same data source for this to match at all: a union
             // spanning two of them is left to post processing without a check of its own.
             //
-            // The element pattern of the new list is the matched query itself, so each
-            // element resolves to the query's class whichever of its pulled up forms
-            // matched, and the union is one node rather than one per combination of forms.
-            // Extraction picks the form of each query, in the wrapper's state (see
-            // `plan_nodes_inside_wrapper` in `cost.rs`), and SQL generation reads the
-            // nested wrapper as the query it holds.
+            // Each element is the query in the union's context (`union_query`) whichever form
+            // matched, so the union is one node, and extraction picks each query's form among
+            // those reaching the union's data source.
             transforming_list_rewrite_per_elem_with_lists_and_vars(
                 "wrapper-pull-up-union",
                 ListType::UnionInputs,
@@ -77,7 +123,7 @@ impl WrapperRules {
                 [ListApplierListPattern {
                     list_type: ListType::WrappedUnionInputs,
                     new_list_var: "?new_list".to_string(),
-                    elem_pattern: query,
+                    elem_pattern: union_query,
                 }],
                 &["?input_data_source"],
                 // One query is not a union, and folding a `Distinct` into a single query
