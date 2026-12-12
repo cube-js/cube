@@ -43,12 +43,13 @@ The following tags are used with Docker images:
 to the most recently published release within that minor and major version. An LTS
 patch release also moves the major tag, so pin a minor version, e.g., `v1.8`, to stay
 on a release line.
-- `latest`, always pointing to the latest release.
+- `latest`, pointing to the latest release from the main release line. LTS patch
+releases don't move it, or the `jdk` and `non-avx` tags.
 - `dev` for Cube and `edge` for Cube Store, always pointing to the bleeding-edge
 image built for the latest commit.
 - `-jdk` for Cube and `-non-avx` for Cube Store, appended to the version tags for
 the image variants, e.g., `cubejs/cube:v1.1.0-jdk`. The `jdk` and `non-avx` tags
-point to the latest release of each variant.
+point to the latest main-line release of each variant.
 
 Images carry signed build provenance and an SBOM; see
 [Verifying Cube images](/cube-core/verifying-images).
