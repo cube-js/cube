@@ -27,11 +27,13 @@ curl -X PUT https://YOUR_CUBE_HOST/api/v1/tenant/settings \
   -d '{"auditLogEnabled": true}'
 ```
 
-You can also ask the [Cube support team][ref-support] to turn it on. Set
-`auditLogEnabled` to `false` to stop recording.
+Use an admin's [API key][ref-api-keys], and your account's host, such as
+`your-account.cubecloud.dev`, as `YOUR_CUBE_HOST`. You can also ask the [Cube
+support team][ref-support] to turn it on. Set `auditLogEnabled` to `false` to
+stop recording.
 
-While Audit Log is on, it consumes CCUs every hour at the rate of its
-[tier][ref-tiers]. If you turn it off, it's still billed until the end of the
+While Audit Log is on, it consumes CCUs every hour at the rate of your
+account's [Audit Log tier][ref-tiers]. If you turn it off, it's still billed until the end of the
 month.
 
 ## Open the audit log
@@ -132,7 +134,9 @@ secret it replaced, such as `[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 ## Download events {#downloading-events}
 
 To keep a copy of events for a compliance review, click **CSV** at the top of
-the page. It downloads the events of the selected time range as a CSV file.
+the page. It downloads the events of the selected time range as a CSV file. If
+you picked a **User email**, it downloads only that user's events. The search
+and the other filters don't apply to the download.
 
 ### Export events through the API {#exporting-events-via-api}
 
@@ -142,8 +146,7 @@ optional filters.
 
 ## Event types
 
-Audit Log collects the following types of events. To list the events of one
-type, pick its name in the **Event name** filter.
+Audit Log collects the following types of events.
 
 | Category | Event type |
 | --- | --- |
@@ -177,6 +180,7 @@ belongs to.
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-export]: /api-reference/audit-log/export-the-audit-log
 [ref-support]: /admin/account-billing/support
+[ref-api-keys]: /admin/account-billing/api-keys
 [ref-tiers]: /admin/account-billing/pricing#audit-log-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-limits]: /admin/deployment/limits

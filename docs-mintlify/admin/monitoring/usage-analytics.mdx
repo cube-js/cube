@@ -24,15 +24,13 @@ In the sidebar, click **Admin**, then **Usage Analytics**.
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/f2JWhbzWL40"
-  title="Usage Analytics in Cube Cloud — pre-built dashboards for your account"
+  title="Usage Analytics in Cube — pre-built dashboards for your account"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
 ## Pre-built dashboards
-
-Each dashboard answers a different question about your account's usage.
 
 <Frame>
   <img
@@ -149,7 +147,8 @@ dashboard.
 To query the same usage and billing data from a script, a BI tool or the
 [REST (JSON) API](/reference/core-data-apis/rest-api), get a short-lived Cube
 API token with the [Issue a Cube API token for Usage Analytics][ref-api-token]
-endpoint. You need an API key of an account administrator.
+endpoint. You need the [API key](/admin/account-billing/api-keys) of an account
+administrator.
 
 ```bash
 curl -X POST https://your-account.cubecloud.dev/api/v1/usage-analytics/token \
