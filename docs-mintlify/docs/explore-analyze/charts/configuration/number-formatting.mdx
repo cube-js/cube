@@ -3,16 +3,18 @@ title: Number formatting
 description: Change how numbers and dates read in a chart or in the workbook's Results table — as currency, a percentage, an abbreviated number or any d3 format — without changing the data model.
 ---
 
-By default, a number or a date in the **Results** table, on a KPI or in a data
-label shows in the format of its member in the data model (see the `format`
-parameter of [measures](/reference/data-modeling/measures#format) and
-[dimensions](/reference/data-modeling/dimensions#format)). Measure axes on bar,
-line, area and scatter charts show plain numbers until you
-[pick a preset](#pick-a-preset-on-a-bar-line-area-or-scatter-chart).
-
 You can change how a value looks where you show it, for example show revenue as
 `$1.2M` on a KPI, or a date as `Dec 2023` on an axis, and leave the data model
 as it is.
+
+By default, a number or a date in the **Results** table shows in the format of
+its member in the data model (see the `format` parameter of
+[measures](/reference/data-modeling/measures#format) and
+[dimensions](/reference/data-modeling/dimensions#format)). A KPI, and data labels
+set to **Auto**, follow the column's format in the **Results** table, so they
+show the data model format until you change it there. Measure axes on bar, line,
+area and scatter charts show plain numbers until you
+[pick a preset](#pick-a-preset-on-a-bar-line-area-or-scatter-chart).
 
 There are two controls for this:
 
@@ -97,8 +99,8 @@ the format popover for a number column and the
 unavailable until you select a column, and for columns that hold neither
 numbers nor dates.
 
-The format applies to the column wherever the tab shows it. Charts on the tab
-that follow a measure's own format show it too, such as
+The format applies to the column everywhere in the workbook tab. Charts in the
+same workbook tab that follow a measure's own format show it too, such as
 [data labels](/docs/explore-analyze/charts/configuration/data-labels) set to
 **Auto**. See [querying data](/docs/explore-analyze/workbooks/querying-data) for
 the rest of the **Results** table.
