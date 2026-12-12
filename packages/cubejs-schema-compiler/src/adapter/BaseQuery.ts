@@ -4749,7 +4749,8 @@ export class BaseQuery {
       timezone: this.timezone,
       preAggregationQuery: this.options.preAggregationQuery,
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
-      contextSymbols: this.contextSymbols,
+      // The caller's object, not a copy: a recording one keeps its cache key apart
+      contextSymbols: this.options.contextSymbols || this.contextSymbols,
       preAggregationsSchema: this.preAggregationsSchemaOption,
       cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchemaOption,
       cubeLatticeCache: this.options.cubeLatticeCache,

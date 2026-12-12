@@ -10,7 +10,7 @@ export class ContextReads {
 
   protected readonly proxies = new Map<string, object>();
 
-  // `toJSON` of a recorded context: unique, so caches keyed by context don't share entries across recordings
+  // `toJSON` of the recorded root: unique, so caches keyed by context don't share entries across recordings
   protected readonly marker: string;
 
   public constructor(protected readonly contextSymbols: Record<string, unknown>) {
@@ -70,7 +70,12 @@ export class ContextReads {
     const proxy = new Proxy(target, {
       get: (obj, prop, receiver) => {
         if (prop === 'toJSON') {
-          return () => this.marker;
+          if (root) {
+            return () => this.marker;
+          }
+          // Serialising a nested object reads all of it
+          this.record(path);
+          return Reflect.get(obj, prop, receiver);
         }
         const value = Reflect.get(obj, prop, receiver);
         if (typeof prop === 'symbol') {

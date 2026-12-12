@@ -1374,7 +1374,7 @@ instance that builds pre-aggregations, such as one with
 `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to `true`, queries it. A query on an
 instance that only reads pre-aggregations, the default for API instances (see
 [`externalRefresh`](/reference/configuration/config#orchestrator_options)),
-doesn't touch it: it keeps the table only for
+doesn't touch it. Such a query keeps the table from being dropped only for
 [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout).
 Cube keeps the tables a [refresh group](/docs/pre-aggregations/refresh-groups)
 records for as long as its record lasts.

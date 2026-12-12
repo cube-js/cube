@@ -1,6 +1,6 @@
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { QueryFactory } from '../../src/adapter/QueryFactory';
-import { prepareCompiler, prepareYamlCompiler } from './PrepareCompiler';
+import { prepareCompiler, prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { ErrorReporter } from '../../src/compiler/ErrorReporter';
 
 const ordersYaml = (preAggregationRefreshGroup: string) => `
@@ -199,9 +199,9 @@ describe('Refresh groups', () => {
     }
 
     // A query factory gives subqueries a param allocator of their own, as the API does
-    const counting = async (yaml: string, withQueryFactory = false) => {
+    const counting = async (yaml: string, withQueryFactory = false, js = false) => {
       CountingQuery.renders = 0;
-      const compilers = prepareYamlCompiler(yaml);
+      const compilers = js ? prepareJsCompiler(yaml) : prepareYamlCompiler(yaml);
       await compilers.compiler.compile();
       const queryFactory = withQueryFactory ? new QueryFactory({ default: CountingQuery }) : undefined;
       return (contextSymbols: Record<string, unknown> = {}, granularity = 'day') => compilers.createQuery(CountingQuery, {
@@ -210,22 +210,22 @@ describe('Refresh groups', () => {
         timezone: 'UTC',
         contextSymbols,
         queryFactory,
-      }).preAggregations!.preAggregationsDescription()[0].refreshGroups[0].version;
+      }).preAggregations!.preAggregationsDescription()[0].refreshGroups[0];
     };
 
     it('is computed once for the queries that render the group alike', async () => {
-      const versionFor = await counting(ordersYaml('etl'));
+      const groupFor = await counting(ordersYaml('etl'));
 
-      expect(versionFor({}, 'month')).toEqual(versionFor({}, 'day'));
+      expect(groupFor({}, 'month')).toEqual(groupFor({}, 'day'));
       expect(CountingQuery.renders).toEqual(1);
     });
 
     it.each([false, true])('is computed once for security contexts that differ only in values the SQL doesn\'t read (query factory: %s)', async withQueryFactory => {
-      const versionFor = await counting(ordersYaml('etl'), withQueryFactory);
+      const groupFor = await counting(ordersYaml('etl'), withQueryFactory);
 
-      const version = versionFor({ securityContext: { userId: 'a' } });
-      expect(versionFor({ securityContext: { userId: 'b' } })).toEqual(version);
-      expect(versionFor({ securityContext: { userId: 'c', groups: ['x'] } })).toEqual(version);
+      const version = groupFor({ securityContext: { userId: 'a' } });
+      expect(groupFor({ securityContext: { userId: 'b' } })).toEqual(version);
+      expect(groupFor({ securityContext: { userId: 'c', groups: ['x'] } })).toEqual(version);
       expect(CountingQuery.renders).toEqual(1);
     });
 
@@ -233,13 +233,35 @@ describe('Refresh groups', () => {
       ['a pre-aggregation\'s SQL', (yaml: string) => yaml.replace('    sql_table: orders', '    sql: "SELECT * FROM orders WHERE {SECURITY_CONTEXT.tenant.filter(\'tenant\')}"')],
       ['the watermark query', (yaml: string) => yaml.replace('FROM etl_runs', 'FROM etl_runs WHERE tenant = {SECURITY_CONTEXT.tenant.unsafeValue()}')],
     ])('is computed per value of the security context that %s reads', async (_, withTenant) => {
-      const versionFor = await counting(withTenant(ordersYaml('etl')));
+      const groupFor = await counting(withTenant(ordersYaml('etl')));
 
-      const a = versionFor({ securityContext: { tenant: 'a', userId: 'x' } });
-      expect(versionFor({ securityContext: { tenant: 'a', userId: 'y' } })).toEqual(a);
-      expect(versionFor({ securityContext: { tenant: 'b', userId: 'x' } })).not.toEqual(a);
-      expect(versionFor({ securityContext: { userId: 'x' } })).not.toEqual(a);
+      const a = groupFor({ securityContext: { tenant: 'a', userId: 'x' } });
+      expect(groupFor({ securityContext: { tenant: 'a', userId: 'y' } })).toEqual(a);
+      expect(groupFor({ securityContext: { tenant: 'b', userId: 'x' } })).not.toEqual(a);
+      expect(groupFor({ securityContext: { userId: 'x' } })).not.toEqual(a);
       expect(CountingQuery.renders).toEqual(3);
+    });
+    it('is computed per value of a security context object the watermark query serialises', async () => {
+      const groupFor = await counting(`
+cube('orders', {
+  sql_table: 'orders',
+  refresh_groups: [{
+    name: 'etl',
+    watermark: { sql: () => \`SELECT MAX(loaded_at) FROM etl_runs WHERE tenant_ids = '\${JSON.stringify(SECURITY_CONTEXT.tenantIds.unsafeValue())}'\` },
+  }],
+  measures: { count: { type: 'count' } },
+  dimensions: { created_at: { sql: 'created_at', type: 'time' } },
+  pre_aggregations: { daily: { measures: [CUBE.count], time_dimension: CUBE.created_at, granularity: 'day', refresh_group: 'etl' } },
+});
+`, false, true);
+
+      const a = groupFor({ securityContext: { tenantIds: ['a'] } });
+      expect(a.invalidateKeyQueries[0][0]).toContain('tenant_ids = \'["a"]\'');
+      expect(groupFor({ securityContext: { tenantIds: ['a'] } })).toEqual(a);
+      const b = groupFor({ securityContext: { tenantIds: ['b'] } });
+      expect(b.invalidateKeyQueries[0][0]).toContain('tenant_ids = \'["b"]\'');
+      expect(b.version).not.toEqual(a.version);
+      expect(CountingQuery.renders).toEqual(2);
     });
   });
 

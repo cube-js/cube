@@ -1342,8 +1342,11 @@ cube(`orders`, {
 ### `scheduled_refresh`
 
 `scheduled_refresh` sets whether the refresh worker builds and refreshes the
-pre-aggregation. It defaults to `true`. The refresh worker doesn't build pre-aggregations with `scheduled_refresh: false`: trigger their
-builds through the [Orchestration API](/reference/orchestration-api). By
+pre-aggregation. It defaults to `true`. The refresh worker doesn't build pre-aggregations with `scheduled_refresh: false`.
+A query builds one on demand on an instance that builds pre-aggregations, such
+as one in development mode or with `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to
+`true`. Otherwise, trigger its builds through the
+[Orchestration API](/reference/orchestration-api). By
 default, Cube drops a table that nothing has touched within
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
 (see
