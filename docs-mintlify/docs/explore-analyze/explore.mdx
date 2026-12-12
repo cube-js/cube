@@ -139,20 +139,22 @@ dashboard or in your application:
 
 - **Inspect the query.** Open the SQL panel to see the query as semantic SQL and as
   a REST (JSON) or GraphQL API query. With the
-  [**Access SQL Runner**][ref-custom-roles] permission, its **Generated SQL** tab also
-  shows the SQL that Cube generates for your data source; see
+  [**Access SQL Runner**][ref-custom-roles] permission, the panel also has a
+  **Generated SQL** tab with the SQL that Cube generates for your data source; see
   [Inspecting queries][ref-inspecting-queries].
 - **See if a pre-aggregation served it.** If you can open
   [Query History][ref-query-history], hover over the leaf icon next to the result. Its
   tooltip reads **Served from a pre-aggregation** when one did; see
   [Result freshness and provenance][ref-freshness].
-- **See which pre-aggregation.** The **Generated SQL** tab of the SQL panel names the
-  pre-aggregation that serves each part of the query; see
+- **See which pre-aggregation.** With **Access SQL Runner**, the **Generated SQL** tab
+  names the pre-aggregation that serves each part of the query; see
   [Where each part runs][ref-where-each-part-runs].
 - **Query under a security context.** With the Developer or Admin role, click the
   padlock icon at the right of the header to
   [apply a security context][ref-security-context]. Explore then shows the data that
   users with that context, or the agent acting for them, would see.
+
+{/* TODO: screenshot — SQL panel in Explore with the Semantic SQL and Generated SQL tabs, and the freshness and pre-aggregation icons next to the result */}
 
 ## Querying source data
 
@@ -216,8 +218,9 @@ where the exploration goes, then click **Save**.
 </Frame>
 
 Under **Folder**, you can pick any folder you can edit; the others are dimmed. The
-first time you save, it starts on **Workspace**, the root of your workspace. After
-that, it starts on the last folder you saved an exploration to in this deployment. If that folder is gone or you can't edit it, it starts on **Workspace**.
+**Folder** field starts on **Workspace**, the root of your workspace, the first time
+you save. After that, it starts on the last folder you saved an exploration to in
+this deployment, or on **Workspace** if that folder is gone or you can't edit it.
 
 Once an exploration is saved:
 
