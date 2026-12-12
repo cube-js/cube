@@ -31,8 +31,10 @@ cubes:
         sql: lng
       - name: location
         type: geo
-        latitude: "{lat}"
-        longitude: "{lng}"
+        latitude:
+          sql: "{lat}"
+        longitude:
+          sql: "{lng}"
     measures:
       - name: credit
         type: sum
