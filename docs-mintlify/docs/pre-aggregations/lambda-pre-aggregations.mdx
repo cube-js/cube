@@ -139,8 +139,7 @@ only rows after the end of the rollup. So with `build_range_start` set, a query
 that starts earlier, or has no date range, returns data from
 `build_range_start` onward. Nothing in the response says that data is missing.
 To serve the full history, leave `build_range_start` unset: the build range then
-starts at the earliest value of the time dimension. With several rollups, the
-same applies to the `build_range_start` of the first one.
+starts at the earliest value of the time dimension.
 
 Cube reads at most [`CUBEJS_MAX_SOURCE_ROW_LIMIT`][ref-max-source-row-limit]
 rows from the data source per query, 200,000 by default, counted after
@@ -265,6 +264,11 @@ Cube checks these rules when it plans a query, not when it compiles the model.
 So a model that breaks them compiles, and then queries to the cube fail
 with an error that names the rollups involved.
 
+The first rollup's `build_range_start` limits the lambda pre-aggregation too: a
+query that starts before it returns data from `build_range_start` onward, with
+no error (see [Add fresh data from the data source](#batch-and-source-data)).
+Leave it unset on the first rollup if queries need older data.
+
 ## Combine batch and streaming data {#batch-and-streaming-data}
 
 To serve real-time data from a stream, list a [streaming
@@ -296,10 +300,8 @@ flowchart TB
   U --> DA
 ```
 
-The batch rollup is defined in a cube on your data warehouse, and the
-streaming rollup in a cube on [ksqlDB][ref-ksqldb]. The `rollup_lambda` goes
-first in the batch cube. The rollups follow the rules in
-[Refresh recent data more often](#batch-and-recent-data), so give the members
+The `rollup_lambda` goes first in the batch cube. The rollups follow the rules
+in [Refresh recent data more often](#batch-and-recent-data), so give the members
 the same names in both cubes, as `count`, `status` and `created_at` below.
 
 A ksqlDB rollup with a `partition_granularity` also needs `build_range_start`
