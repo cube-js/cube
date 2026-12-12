@@ -49,7 +49,7 @@ impl DimensionSubqueryPlanner {
         let cube_name = subquery_dimension.cube_id().clone();
         let dimension_symbol = subquery_dimension.as_dimension()?;
 
-        let primary_keys_dimensions = self.utils.primary_keys_dimensions(&cube_name)?;
+        let primary_keys_dimensions = self.utils.join_back_keys(&cube_name)?;
 
         let expression = if let Some(sql_call) = dimension_symbol.member_sql() {
             sql_call.clone()
