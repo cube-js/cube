@@ -1236,6 +1236,39 @@ describe('CubeApi meta onlyViews', () => {
   });
 });
 
+describe('CubeApi meta with the POST method', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('should send meta as GET and load as POST', async () => {
+    const fetchSpy = vi.fn((url: string) => {
+      const body = url.endsWith('/meta') ? { cubes: [] } : DescriptiveQueryResponse;
+      return Promise.resolve({
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify(body)),
+        json: () => Promise.resolve(body),
+      } as any);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const cubeApi = new CubeApi('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+      method: 'POST',
+    });
+
+    const meta = await cubeApi.meta();
+    await cubeApi.load(DescriptiveQueryRequest as Query);
+
+    expect(meta.cubes).toEqual([]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls.map(([url, init]: any) => [url, init.method])).toEqual([
+      ['http://localhost:4000/cubejs-api/v1/meta', 'GET'],
+      ['http://localhost:4000/cubejs-api/v1/load', 'POST'],
+    ]);
+  });
+});
+
 describe('CubeApi Mutex Cancellation', () => {
   afterEach(() => {
     vi.clearAllMocks();

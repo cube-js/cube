@@ -106,6 +106,51 @@ describe('HttpTransport', () => {
     expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${apiUrl}/meta?onlyViews=true`);
   });
 
+  test('it sends meta as GET when the transport method is POST', async () => {
+    const transport = new HttpTransport({
+      authorization: 'token',
+      apiUrl,
+      method: 'POST',
+    });
+    await transport.request('meta', { signal: undefined, baseRequestId: undefined, onlyViews: true }).subscribe(() => undefined);
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${apiUrl}/meta?onlyViews=true`);
+    expect(mockedFetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: null });
+    expect(mockedFetch.mock.calls[0]?.[1]?.headers).not.toHaveProperty('Content-Type');
+  });
+
+  test('it sends meta as GET even when the URL is 2000 characters or longer', async () => {
+    const longApiUrl = `http://localhost:3000/${'a'.repeat(2000)}/cubejs-api/v1`;
+    const transport = new HttpTransport({
+      authorization: 'token',
+      apiUrl: longApiUrl,
+    });
+    await transport.request('meta', {}).subscribe(() => undefined);
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${longApiUrl}/meta`);
+    expect(mockedFetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: null });
+  });
+
+  test('it still sends other requests as POST when the transport method is POST', async () => {
+    const transport = new HttpTransport({
+      authorization: 'token',
+      apiUrl,
+      method: 'POST',
+    });
+    await transport.request('meta', {}).subscribe(() => undefined);
+    await transport.request('load', { query }).subscribe(() => undefined);
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(mockedFetch.mock.calls[1]?.[0]).toBe(`${apiUrl}/load`);
+    expect(mockedFetch.mock.calls[1]?.[1]).toMatchObject({ method: 'POST', body: queryJson });
+  });
+
+  test('it accepts only GET and POST as the method', () => {
+    // @ts-expect-error Cube serves no PUT routes
+    expect(() => new HttpTransport({ authorization: 'token', apiUrl, method: 'PUT' })).not.toThrow();
+    // @ts-expect-error Cube serves no PATCH routes
+    expect(() => new HttpTransport({ authorization: 'token', apiUrl, method: 'PATCH' })).not.toThrow();
+  });
+
   test('it serializes the query object and sends it in the body', async () => {
     const transport = new HttpTransport({
       authorization: 'token',
