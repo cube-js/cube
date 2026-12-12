@@ -2401,7 +2401,7 @@ every partition of the new table has at most this many chunks, so the first quer
 on the table don't read many unmerged chunks. Streaming tables don't wait. It must not be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube Store
 fails to start if it is, because compaction would never get a partition below that
-many chunks. See [compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
+many chunks. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2430,17 +2430,17 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD`
 
-If `true`, a table that is still being created is not split into partitions while
-its imports run. Cube Store only merges imported chunks into larger chunks once
+If `true` and
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set, Cube Store doesn't split a new table loaded from files into partitions while
+its imports run. It only merges imported chunks into larger chunks once
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
 of them pile up. After the last import, Cube Store compacts each partition once,
 reading up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
 rows and splitting it into as many partitions as its rows and size need, with no
 16-partition cap, instead of splitting it again as more rows arrive.
-This cuts the rewrites of large imported tables. Takes effect only when
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-is set. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+This cuts the rewrites of large imported tables. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2448,10 +2448,11 @@ is set. See [partition splits](/docs/pre-aggregations/cube-store-architecture#pa
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
-The maximum number of chunks Cube Store reads at once when it splits a table's
-partitions after its imports with [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build).
-When a partition has more chunks, Cube Store first merges its smallest chunks into
-larger ones. Larger values use more memory per build; values below `2` are raised to
+The maximum number of chunks one compaction reads while a table builds with
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). While imports
+run, Cube Store merges a partition's freshly imported chunks once this many pile up;
+after the last import, a partition with more chunks first has its smallest ones
+merged. Larger values use more memory per build; values below `2` are raised to
 `2`. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
