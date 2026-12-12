@@ -525,8 +525,8 @@ ResultSet.getNormalizedPivotConfig(query?: PivotQuery, pivotConfig?: PivotConfig
 ```
 
 Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y` and
-`fillMissingDates`. It also holds `joinDateRange`, which the client sets itself:
-pass it back as is. Use it to
+`fillMissingDates`. It also holds `joinDateRange`, `false` by default: pass it
+back as is. Use it to
 show the current axes in a pivot editor. Pass the query the client pivots:
 `resultSet.pivotQuery()`, or the `pivotQuery` of a [`dryRun`](#dryrun) result.
 For a query of `orders.count` by `orders.status`:
@@ -651,9 +651,11 @@ import { formatValue, getFormat, formatDateByGranularity } from '@cubejs-client/
 formatValue(value: any, options: FormatValueOptions): string
 ```
 
-Formats a value of a member. `options` takes the member's `type`, `format`,
-`currency` and `granularity` from [`annotation`](#annotation) or
-[`Meta`](#meta-2), plus these:
+Formats a value of a member. `options` takes the member's `type`, `format` and
+`currency`, from a [`tableColumns`](#tablecolumns) column or [`Meta`](#meta-2),
+and `granularity`, the granularity name, such as `month`. A `tableColumns`
+column has that name, and so does `granularity.name` in
+[`annotation`](#annotation). Pass these too:
 
 - `locale`, such as `en-US` or `de-DE`. The runtime's locale by default.
 - `emptyPlaceholder`, returned for `null` and `undefined`. `∅` by default.
@@ -675,7 +677,8 @@ formatValue(0.1234, { type: 'number', format: 'percent', locale: 'en-US' })
 getFormat(member: FormatValueMember, options?: { locale?: string }): { formatString: string | null, formatFunc: (value: any) => string }
 ```
 
-Returns a formatter for a member. Use it to format many values of one member,
+Returns a formatter for a member, which takes the same fields as the `options`
+of [`formatValue`](#formatvalue). Use it to format many values of one member,
 such as a column of a table. `formatString` is the [d3-format][link-d3-format]
 specifier of a number, such as `$,.2~f`, or the
 [d3-time-format][link-d3-time-format] specifier of a time, such as `%Y %b` for a
@@ -714,7 +717,7 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 | `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
-| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube, by `sessionGranularity` (`day` by default), and returns `line`. When that cube has no time dimension, it removes the time dimensions and returns `number`. |
+| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube and returns `line`. That time dimension keeps the granularity and date range of the query's first time dimension; with no granularity there, it uses `sessionGranularity` (`day` by default). When that cube has no time dimension, it removes the time dimensions and returns `number`. |
 | `movePivotItem(pivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis)` | Returns a `pivotConfig` with a member moved within or between the `x` and `y` axes. Use it for drag and drop in a pivot editor. |
 | `GRANULARITIES` | The time dimension granularities, each with a `name` and a `title`, for a granularity picker. The first one has no `name` and stands for no grouping. |
 
