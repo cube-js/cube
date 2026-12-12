@@ -63,8 +63,9 @@ database connection** step, and **Settings → Data sources** has them under
 **Allow queries from these IPs**. See [Egress IP addresses][ref-egress-ips] for
 the addresses of your infrastructure.
 
-If the connection fails, or the data model editor doesn't show your
-collections, see [Troubleshooting](#troubleshooting).
+If the connection fails, or your collections don't show up as tables when you
+[generate data model files][ref-generate-data-model], see
+[Troubleshooting](#troubleshooting).
 
 To set a variable that the form doesn't have, such as the SSL certificate
 variables, add it on the deployment's **Environment variables** page.
@@ -143,9 +144,9 @@ described in [Using SSL connections to a data source][ref-recipe-enable-ssl].
 ### Collections are missing
 
 The BI Connector builds its SQL schema from a sample of your documents. If new
-or changed collections don't show up in the data model editor, refresh the
-schema: connect to the BI Connector with a MySQL client and run
-[`FLUSH SAMPLE`][link-flush-sample].
+or changed collections don't show up as tables when you [generate data model
+files][ref-generate-data-model], refresh the schema: connect to the BI Connector
+with a MySQL client and run [`FLUSH SAMPLE`][link-flush-sample].
 
 ```sql
 FLUSH SAMPLE;
@@ -171,5 +172,6 @@ FLUSH SAMPLE;
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-generate-data-model]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type

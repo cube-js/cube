@@ -71,7 +71,7 @@ Set these variables in the `.env` file of Cube Core or on a Cube deployment's
 | [`CUBEJS_FIREBOLT_ACCOUNT`](/reference/configuration/environment-variables#cubejs_firebolt_account) | The name of your Firebolt account | A valid account name | ✅ |
 | [`CUBEJS_FIREBOLT_ENGINE_NAME`](/reference/configuration/environment-variables#cubejs_firebolt_engine_name) | The name of the engine to run queries on. If the engine is stopped, Cube starts it. | A valid engine name | ✅ |
 | [`CUBEJS_FIREBOLT_API_ENDPOINT`](/reference/configuration/environment-variables#cubejs_firebolt_api_endpoint) | The Firebolt API endpoint that Cube authenticates with. Default: `api.app.firebolt.io`. | A host name of a Firebolt API endpoint | ❌ |
-| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run on Firebolt before it's cancelled. Default: `10m`. It applies to every Firebolt data source (see [Limitations](#limitations)). | A number in seconds or a duration string, such as `5m` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run on Firebolt before it's cancelled. Default: `10m`. In Cube, set it with **Query timeout** in [Model configuration][ref-model-configuration]. It applies to every Firebolt data source (see [Limitations](#limitations)). | A number in seconds or a duration string, such as `5m` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
 
 ## Pre-aggregation build strategies
@@ -104,3 +104,4 @@ Firebolt doesn't support export buckets.
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-model-configuration]: /docs/data-modeling/configuration#query-timeout
