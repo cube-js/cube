@@ -1,71 +1,184 @@
 ---
 title: Import a Git repository
-description: This guide walks you through setting up Cube Cloud, importing a generic Git repository with an existing Cube project via SSH, and connecting to your database.
+description: Deploy a Cube Core project from any Git host over SSH or HTTP, and rebuild it on every push.
 ---
 
-## Step 1: Create an account
+Use this path to move a Cube Core project from any Git host, such as GitLab,
+Bitbucket, Azure DevOps or a self-hosted server, to Cube. Cube pulls the
+project from the repository over SSH or HTTP, and a webhook on the repository
+rebuilds the deployment on every push. For a repository on GitHub, [import it
+with the GitHub app][ref-import-github] instead. For GitLab and Bitbucket,
+follow the [GitLab][ref-import-gitlab] or [Bitbucket][ref-import-bitbucket]
+page: they add those hosts' settings to these steps.
 
-Navigate to [cubecloud.dev](https://cubecloud.dev/), and create a new Cube Cloud
-account.
+## Prerequisites
 
-## Step 2: Create a new Deployment
+- A Cube account. Sign up at [cubecloud.dev](https://cubecloud.dev/).
+- A Cube Core project in a Git repository, with the data model in a `model`
+  or `schema` folder.
+- Permission to add a webhook to the repository, and to give Cube read and
+  write access to it: with a deploy key, or with a personal access token.
 
-Click **Create deployment** button. This is the first step in the
-deployment creation. Give it a name and select the cloud provider and region of
-your choice.
+## What carries over from Cube Core
+
+Cube deploys the data model and the `cube.js` or `cube.py` configuration file
+from the repository. Cube runs the deployment itself, so you don't need the
+Docker Compose file or image you ran Cube Core with.
+
+Set the environment variables from your `.env` or Docker Compose file on the
+deployment instead. You enter the data source's variables when you [connect
+your database](#connect-your-database). Add the rest on the [**Environment
+variables**][ref-env-vars] page of the deployment's **Settings** once it's
+created.
+
+## Create a deployment
+
+Click **Create deployment**, and give the deployment a name. Then select the
+cloud platform and the region to run it in.
+
+<Note>
+
+Microsoft Azure is available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
-<Note>
+## Connect the repository
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
-[Contact us](https://cube.dev/contact) for details.
-
-</Note>
-
-## Step 3: Import Git repository
-
-Next up, the second step in creating a Cube App from scratch in Cube Cloud is to
-click **Import Git repository via SSH / HTTP** button.
+On the **Set up Cube project** step, click **Import Git repository via SSH /
+HTTP**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-Enter the SSH URL of your Git repository, and click **Generate SSH key**:
+Cube connects over SSH with a key it generates, or over HTTP with a personal
+access token. Either way, it needs both read and write access to the
+repository: it pulls the project, and it pushes the data model changes you
+[commit in Cube][ref-dev-mode].
+
+If your Git server accepts connections only from known IP addresses, allow the
+[Cube control plane's addresses][ref-control-plane-ips] first. Otherwise, Cube
+can't read the repository when you click **Connect**.
+
+### Connect over SSH
+
+1. On the **SSH** tab, click **Generate SSH key**, and copy the **SSH key**.
+2. Add the key to the repository with write access, for example as a deploy
+   key in the repository's settings.
+3. In **Git repo URL**, enter the repository's SSH URL. It starts with `git@`
+   or `ssh://`, as in `git@gitlab.com:acme-analytics/cube-project.git`.
+4. Fill in the [branch and project directory](#branch-and-project-directory)
+   if needed, and click **Connect**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
 </Frame>
 
-Copy the SSH key and add it to your hosted Git repository. Back in Cube Cloud,
-click **Connect**. After a connection is successfully established, you
-should see the next screen:
+To replace the key, click **Regenerate SSH key**, and add the new key to the
+repository.
+
+### Connect over HTTP
+
+1. On your Git host, create a personal access token with read and write access
+   to the repository.
+2. On the **HTTP** tab, enter the token in **Personal access token**, and the
+   name of the account it belongs to in **Username**.
+3. In **Git repo URL**, enter the repository's HTTPS URL, as in
+   `https://gitlab.com/acme-analytics/cube-project.git`.
+4. Fill in the [branch and project directory](#branch-and-project-directory)
+   if needed, and click **Connect**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8d57ce5b-485d-4f58-906b-817e0ce31483/-/format/auto/-/quality/smart/git-http-light.png" alt="HTTP tab of the Git import step with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/23779914-a78e-4b46-9ee2-183e3249fb40/-/format/auto/-/quality/smart/git-http-dark.png" alt="HTTP tab of the Git import step with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+</Frame>
+
+### Branch and project directory
+
+Both tabs have the same two optional fields:
+
+- **Default branch** is the branch Cube deploys to production. Leave it empty
+  to use the repository's default branch.
+- **Project directory (for monorepos)** is the path to the Cube project when
+  it isn't at the root of the repository, such as `analytics/cube`. Cube checks
+  that the directory holds a `model` or `schema` folder, and shows *Data model
+  folder not found at this location* if it doesn't.
+
+## Add the webhook
+
+Once Cube connects to the repository, it shows the **Cube Git webhook URL**.
+Copy it, and add a webhook with this URL in your repository's settings. Enable
+push events for it, so that each push to the repository starts a build in
+Cube.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-dark.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
 </Frame>
 
-Copy the **Cube Git webhook URL** and add it your hosted Git
-repository's webhooks. Ensure that the Git repository can push events which
-should trigger a build on Cube Cloud. Back in Cube Cloud,
-click **Connect** to test the webhook.
+Then click **Connect** to go on to the database. Cube doesn't test the webhook
+here: after your next push, check that it's listed in the [**Webhook
+history**](#check-the-webhook-history). If your Git host sends webhooks in a
+format Cube doesn't recognize, [start builds with a
+request](#webhook-format) instead.
 
-### Webhook format
+## Connect your database
 
-Cube recognizes push webhooks in the formats sent by GitLab, Bitbucket, and
-Azure DevOps out of the box, so you can usually point your repository's native
-webhook integration at the webhook URL without any extra configuration.
+Select your data source: the one your Cube Core project sets in
+`CUBEJS_DB_TYPE`.
 
-If your Git host does not send one of these formats (for example, AWS
-CodeCommit), or you want to trigger a sync from a CI/CD pipeline or manually,
-send a `POST` request to the webhook URL with the `x-git-event: push` header:
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step with the grid of data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
+</Frame>
+
+Enter the credentials, and click **Apply**. Cube tests the connection before
+it saves it. Each data source's options are on its page under [data
+sources][ref-data-sources].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+</Frame>
+
+If the test fails, check that the database accepts connections from Cube. The
+form lists the Cube IP addresses to allow in the database's firewall, such as
+a security group on AWS. All of them are under [Egress IP
+addresses][ref-egress-ips].
+
+To connect the database later, click **Set up later**.
+
+## Check the deployment
+
+Cube builds the project from the repository and starts the deployment. If the
+first build fails, click **Check logs** to see why, or **Update environment
+variables** to fix the deployment's settings.
+
+The deployment's **Status** page shows its builds, its resources and the
+activity log:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+</Frame>
+
+Once the deployment is up, query the data model in [Playground][ref-playground],
+or connect your application through the [Core Data APIs][ref-core-data-apis].
+
+## Start builds from a pipeline or another Git host {#webhook-format}
+
+Cube recognizes push webhooks in the formats that GitLab, Bitbucket and Azure
+DevOps send, so a webhook from those hosts needs no extra configuration. To
+start a build from a CI/CD pipeline, or from a Git host that sends another
+format (for example, AWS CodeCommit), send a `POST` request to the **Cube Git
+webhook URL** with the `x-git-event: push` header:
 
 ```bash
 curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
@@ -74,78 +187,44 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   --data '{"ref": "refs/heads/main"}'
 ```
 
-- Use the full webhook URL exactly as shown in the UI — it includes the
-  `token` query parameter that authenticates the request.
-- The `x-git-event: push` header is required. Requests that do not carry a
-  recognized Git event are ignored: Cube responds with `204`, does not pull
-  the repository, and the request is not shown under recent webhook requests.
-- `ref` is optional and names the branch to sync (in the `refs/heads/<branch>`
-  form). If omitted, the production branch configured for the deployment is
-  used.
+- Use the full webhook URL as the UI shows it. Its `token` query parameter
+  authenticates the request.
+- The `x-git-event: push` header is required. Without it, Cube doesn't pull
+  the repository or list the request in the **Webhook history**.
+- `ref` names the branch to sync, in the `refs/heads/<branch>` form. Without
+  it, Cube syncs the deployment's default branch and deploys it to
+  production. A [branch already added to Cube][ref-cd-branches] syncs without
+  changing production.
 
-Response status codes:
+Cube answers before it syncs the branch, with one of these status codes:
 
-| Status | Meaning                                                                                   |
-| ------ | ----------------------------------------------------------------------------------------- |
-| `201`  | The event was accepted and a build was triggered                                           |
-| `204`  | The event was ignored — no recognized Git event in the request, or nothing new to build    |
-| `403`  | The `token` query parameter is missing or invalid                                          |
-| `429`  | Rate limited — there is a short per-branch cooldown between webhook calls; retry in ~30 s  |
+| Status | Meaning                                                                    |
+| ------ | -------------------------------------------------------------------------- |
+| `202`  | Cube accepted the event, and syncs and builds the branch in the background  |
+| `204`  | Cube ignored the request: it has no recognized Git event                    |
+| `403`  | The `token` query parameter is missing or invalid                           |
 
-## Step 4: Connect your Database
+A `202` doesn't mean the build started. Cube syncs each branch at most once
+every 30 seconds, and an event that arrives sooner after the previous one
+still gets a `202` but starts no build. Send it again after 30 seconds.
 
-Enter your credentials to connect to your database. Check the [connecting to
-databases][link-connecting-to-databases] guide for more details.
+### Check the webhook history
 
-<Info>
+To see how each accepted event ended, open the **Webhook history** on the
+**Build & deploy** tab of the deployment's **Settings**. It lists the most
+recent webhook requests, including the ones that started no build, with the
+error.
 
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube Cloud:
+{/* TODO: screenshot — Most recent webhook requests on Settings → Build & deploy, with the Webhook history dialog */}
 
-<br />
-
-| Field    | Value              |
-| -------- | ------------------ |
-| Host     | `demo-db.cube.dev` |
-| Port     | `5432`             |
-| Database | `ecom`             |
-| Username | `cube`             |
-| Password | `12345`            |
-
-</Info>
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step with the grid of data sources" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
-</Frame>
-
-In the UI it'll look exactly like the image below.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
-</Frame>
-
-If you run into issues here, make sure to allow the Cube Cloud IPs to access
-your database. This means you need to enable these IPs in your firewall. If you
-are using AWS, this would mean adding a security group with allowed IPs.
-
-## Step 5: Check the deployment
-
-Cube builds the data model from your repository and spins up your
-deployment. The **Status** page shows the build, the deployment's resources,
-and the activity log:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
-</Frame>
-
-You're ready for the last step, running queries in the Playground.
-
-## Step 6: Try out Cube Cloud
-
-Now you can navigate to Playground to try out your queries or connect your
-application to the Cube Cloud API.
-
-[link-connecting-to-databases]: /admin/connect-to-data/data-sources
+[ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
+[ref-import-gitlab]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh
+[ref-import-bitbucket]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
+[ref-cd-branches]: /admin/deployment/continuous-deployment
+[ref-playground]: /docs/explore-analyze/playground
+[ref-core-data-apis]: /reference/core-data-apis
