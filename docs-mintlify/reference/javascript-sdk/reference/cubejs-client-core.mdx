@@ -363,10 +363,13 @@ resultSet.chartPivot()
 ```
 
 In a data blending query, a measure that more than one query has gets the index
-of its series among all series as a prefix. For example, with the queries
-`[orders.count, orders.amount]` and `[orders.count]`, the keys are
-`0,orders.count` and `2,orders.count`. Set
-`aliasSeries` in [`PivotConfig`](#pivotconfig) to use your own prefixes.
+of its series among all series as a prefix when `y` has no dimensions. For
+example, with the queries `[orders.count, orders.amount]` and `[orders.count]`,
+the keys are `0,orders.count` and `2,orders.count`. When the queries have
+dimensions, `y` has them by default, and the series of such a measure get the
+same key, so only the last one is kept. Set `aliasSeries` in
+[`PivotConfig`](#pivotconfig) to use your own prefixes, which keeps those series
+apart.
 
 ### `series`
 
@@ -429,8 +432,11 @@ drillDown(locator: { xValues: string[], yValues?: string[] }, pivotConfig?: Pivo
 ```
 
 Returns a query for the rows behind one value, so you can show them when someone
-clicks a point on a chart or a cell in a table. Pass the `xValues` (and the
-`yValues`) of that point, and the `pivotConfig` you used to display it.
+clicks a point on a chart or a cell in a table. Pass the `xValues` of the
+point's [`chartPivot`](#chartpivot) row and the `pivotConfig` you used to
+display it. When `y` has dimensions, also pass the `yValues` of the point's
+series from [`seriesNames`](#seriesnames). Without them, the query filters each
+`y` dimension to values that are not set.
 
 The query has the measure's [`drill_members`][ref-drill-members] as dimensions,
 and filters for the measure, the original query's filters and the clicked
