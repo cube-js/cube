@@ -2927,15 +2927,19 @@ If `true`, then sends telemetry to Cube.
 
 ## `CUBESTORE_TOPK_STRATEGY`
 
-The strategy that the router uses to merge results from workers for queries with
-`GROUP BY`, `ORDER BY` on an aggregate, and `LIMIT`. The value on the router applies
-to the whole query. Set the same value on the router and every worker: during a
-rolling upgrade, a worker can plan its part of the query with its own value.
+The strategy that the coordinator uses to merge results from workers for queries
+with `GROUP BY`, `ORDER BY` on an aggregate, and `LIMIT`. The coordinator is one of
+the workers, or the router when there are no workers; see
+[distributed execution](/docs/pre-aggregations/cube-store-architecture#distributed-execution).
+The value on the router applies to the whole query. Set the same value on the
+router and every worker: during a rolling upgrade, a worker can plan its part of
+the query with its own value.
 
-- `full_merge` aggregates all groups again on the router, then sorts them and
-  applies the limit. The router keeps all distinct groups in memory.
+- `full_merge` aggregates all groups again on the coordinator, then sorts them
+  and applies the limit. The coordinator keeps all distinct groups in memory.
+  Queries with an approximate distinct count merge sorted streams instead.
 - `streaming` merges the sorted streams from workers and can stop early. It uses
-  less memory on the router.
+  less memory on the coordinator.
 - `vectorized_streaming` is the same as `streaming`, with vectorized processing.
 
 | Possible Values                                   | Default in Development | Default in Production |
@@ -2944,8 +2948,10 @@ rolling upgrade, a worker can plan its part of the query with its own value.
 
 ## `CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`
 
-The maximum size of a single message on the WebSocket connection between Cube
-and Cube Store. Messages above this size are answered with an error; see
+The maximum size of a single message Cube Store accepts from Cube. A larger
+message gets an error, and one over twice the lower of this limit and
+[`CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`](#cubestore_transport_max_frame_size)
+closes the connection; see
 [message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 
 | Possible Values | Default in Development | Default in Production |
@@ -2974,8 +2980,9 @@ insertion.
 
 ## `CUBESTORE_CHUNKS_COUNT_THRESHOLD`
 
-The number of chunks a partition can accumulate before Cube Store compacts them into
-a single chunk.
+The number of persisted chunks a partition can hold before Cube Store compacts
+them into the partition's main file; see
+[compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
