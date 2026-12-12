@@ -3,6 +3,12 @@ title: "Agent-to-agent: using the Chat API as a tool"
 description: "Give your own AI agent a tool that asks the Cube agent data questions through the Chat API, as the end user and with follow-ups."
 ---
 
+<Note>
+
+The Chat API is available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
 You can give an AI agent you build, for example with LangChain, a tool that
 asks the Cube agent data questions through the [Chat API][ref-chat-api]. Your
 agent decides when it needs data. The Cube agent finds the right views, queries
@@ -34,7 +40,6 @@ text.
 
 ## Prerequisites
 
-- The Chat API, available on [Premium and above plans](https://cube.dev/pricing).
 - The **Chat API URL** of the Cube agent. Copy it from its settings in
   **Admin → Agents**.
 
@@ -206,18 +211,19 @@ The tool fills in two `sessionSettings` fields:
   Attributes** before you send it.
 
 With these attributes, a sales manager in EMEA who asks about revenue gets the
-EMEA figures only. Your agent's code is the same for every user. The [request
-body reference][ref-chat-api-request] lists the
-other `sessionSettings` fields, such as `email` and `groups`.
+EMEA figures only. The [request body reference][ref-chat-api-request] lists
+the other `sessionSettings` fields, such as `email` and `groups`.
 
 If your application already signs Cube tokens for its users, you can turn on
 [Cube token authentication][ref-cube-token] and send the user's token in the
 `X-Cube-Auth-Token` header instead of the API key. The token must include
 `chat` in its `scope` and identify the user in its `externalId` or `sub` claim.
-The Cube agent then takes the user and their security context from the token.
-Of the `sessionSettings` fields, the Chat API still reads `timezone`, and
-`securityContext` if [the security context in the request body][ref-body-security-context]
-is enabled for your account. It ignores the rest, such as `externalId` and
+The Cube agent then takes the user from the token. It takes the user's
+security context from the token's claims, or from
+`sessionSettings.securityContext` when
+[the security context in the request body][ref-body-security-context] is
+enabled for your account. Of the other `sessionSettings` fields, the Chat API
+reads only `timezone`, and ignores the rest, such as `externalId` and
 `userAttributes`.
 
 ### Ask follow-up questions
