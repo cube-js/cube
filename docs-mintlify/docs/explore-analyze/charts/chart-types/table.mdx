@@ -225,13 +225,22 @@ The totals row stays pinned to the bottom of the table, on every page when the t
 
 ### Subtotals
 
-In a table pivoted by two or more dimensions, subtotals add a bold **Total for ‹value›**
-column after each pivot group's columns, at every nesting level. They differ from
-[per-group subtotals](#per-group-subtotals), which add a value to each row group's header.
-Turn them on with **Subtotals** in the totals menu of the **Results** table: they carry
-over to the table chart, in workbooks and on dashboards, and combine with column and row
-totals. See [Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for
-details and limitations.
+Subtotals add a bold **Total for ‹value›** column after each pivot group's columns, at
+every nesting level. They differ from [per-group subtotals](#per-group-subtotals), which
+add a value to each row group's header.
+
+Two pivots decide whether subtotals show:
+
+- **Turning them on** takes the **Results** table's pivot. Pick **Subtotals** in the totals
+  menu of the **Results** table, which is disabled until the **Results** are pivoted by two
+  or more dimensions. The **Style** tab has no subtotals toggle.
+- **Drawing them** takes the table chart's own [pivot](#pivots): it needs two or more
+  dimensions in **Columns** and the measures across the top. Switching a chart to **Table**
+  starts its pivot from the **Results** pivot, so the two match until you change one.
+
+Subtotals show in workbooks and on dashboards, and combine with column and row totals. See
+[Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for details and
+limitations.
 
 ## Pagination
 
@@ -273,17 +282,19 @@ A table with [grouped rows](#row-grouping), or with a dimension in **Columns** o
 **1 to 50 of 2,522**, and the page number. With grouped rows, the count includes the group
 headers.
 
+{/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
+
 ## Cell menu
 
 Each cell has a menu to act on its value:
 
 - the [`links`](/docs/data-modeling/dimensions#links) defined on the dimension, to open
   another dashboard (`dashboard:`) or an external URL (`url:`);
-- **Copy value**;
-- **Drill down**, where it applies;
 - on a published dashboard with a
   [drill-through](/docs/explore-analyze/dashboards/drill-through), **Open in** and the
-  target dashboard's title, after the dimension's links;
+  target dashboard's title;
+- **Drill down**, where it applies;
+- **Copy value**;
 - on a published dashboard with
   [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on,
   **Filter dashboard by this point** (**Filter tab by this point** in a
