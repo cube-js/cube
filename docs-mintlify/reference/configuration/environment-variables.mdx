@@ -63,11 +63,10 @@ different for multitenant setups.
 
 The deployment-wide default for whether [Explore](/docs/explore-analyze/explore)
 and [Workbooks](/docs/explore-analyze/workbooks/querying-data) tabs run their
-query automatically as it's built, or wait for an explicit **Run query**. Set
-via the **Auto-run** switch in [Model Configuration](/docs/data-modeling/configuration#auto-run).
+query automatically as it's built, or wait for an explicit **Run**. Set
+via the **Auto-run queries** switch in [Model configuration](/docs/data-modeling/configuration#auto-run).
 A view's `meta.auto_run` setting and a user's per-tab toggle both take
-precedence over this default. Only the literal string `false` turns it off —
-any other value (including unset) is treated as on.
+precedence over this default.
 
 | Possible Values | Default in Development | Default in Production |
 | ---------------- | ----------------------- | ----------------------- |
@@ -906,7 +905,8 @@ The authentication token to use when connecting to Presto/Trino. It will be sent
 
 ## `CUBEJS_DB_QUERY_TIMEOUT`
 
-The timeout value for any queries made to the database by Cube.
+The timeout value for any queries made to the database by Cube. Set via
+**Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout).
 
 | Possible Values                          | Default in Development | Default in Production |
 | ---------------------------------------- | ---------------------- | --------------------- |
@@ -1256,8 +1256,9 @@ The username used to connect to the database.
 
 ## `CUBEJS_DB_QUERY_DEFAULT_LIMIT`
 
-The default [row limit][ref-row-limit] in the result set if it's not explicitly
-specified in an API query.
+The default [row limit][ref-row-limit] for a REST (JSON) API or GraphQL API query
+that doesn't set one. The [SQL API][ref-sql-api] doesn't use it. Set via
+**Default row limit** in [Model configuration](/docs/data-modeling/configuration#default-row-limit).
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -1265,11 +1266,17 @@ specified in an API query.
 
 ## `CUBEJS_DB_QUERY_LIMIT`
 
-The maximum [row limit][ref-row-limit] in the result set. An explicit limit in a
-query cannot exceed this value, except for [SQL API][ref-sql-api] queries when
-[streaming mode][ref-sql-api-streaming] is enabled. SQL API queries that are not
-streamed can be capped separately, at a lower value, with
+The maximum [row limit][ref-row-limit] in the result set. Set via **Maximum row
+limit** in [Model configuration](/docs/data-modeling/configuration#maximum-row-limit).
+
+A REST (JSON) API or GraphQL API query that asks for more rows fails. A
+[SQL API][ref-sql-api] query that asks for more rows, or sets no `LIMIT`,
+returns up to this many rows unless it's [streamed][ref-sql-api-streaming].
+SQL API queries that are not streamed can be capped separately, at a lower
+value, with
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
+A higher [`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](#cubejs_db_query_default_limit) is
+reduced to this value.
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -1285,7 +1292,8 @@ untrusted environments.
 
 ## `CUBEJS_DEFAULT_TIMEZONE`
 
-The default [time zone][ref-time-zone] for queries.
+The default [time zone][ref-time-zone] for queries. Set via **Default time
+zone** in [Model configuration](/docs/data-modeling/configuration#default-time-zone).
 
 | Possible Values        | Default in Development | Default in Production |
 | ---------------------- | ---------------------- | --------------------- |
@@ -1914,20 +1922,22 @@ bounded result read Cube Store.
 ## `CUBESQL_STREAM_MODE`
 
 If `true`, enables the [streaming mode][ref-sql-api-streaming] in the [SQL API][ref-sql-api].
-When enabled, SQL API queries with no `LIMIT` clause, or with one above the maximum row
-limit set by
+When enabled, SQL API queries with no `LIMIT` clause, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit),
 are streamed instead and aren't capped by it.
 Queries with a `LIMIT` at or below that limit are not streamed.
 
 Cube Store can't stream, so streamed queries read the data source rather than
 pre-aggregations in Cube Store. A [pushed down][ref-sql-api-pushdown] query reads them
-only when a `LIMIT` at or below that limit bounds its whole result: a `LIMIT` below a
-join or grouping sets doesn't, and the rows of each query in a `UNION` add up. With
-[`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), which doesn't allow querying the data source,
-a streamed query fails unless a pre-aggregation stored in the data source serves it; for
-clients that can't add such a `LIMIT`, turn off the streaming mode, which caps results at
-that limit.
+only when a `LIMIT` at or below that limit bounds its whole result:
+
+- A `LIMIT` below a join or grouping sets doesn't bound it.
+- In a `UNION`, the rows of each query add up.
+
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), which doesn't allow querying the data
+source, a streamed query fails unless a pre-aggregation stored in the data source serves
+it. For clients that can't add such a `LIMIT`, turn off the streaming mode, which caps
+results at that limit.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1936,8 +1946,7 @@ that limit.
 ## `CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`
 
 If `true`, the [SQL API][ref-sql-api] rejects a query when part of it has to run outside
-the data source over a Cube query with no `LIMIT` clause, or with one above the maximum
-row limit set by
+the data source over a Cube query with no `LIMIT` clause, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
 
 Such a query is capped at that limit, without any ordering, and a `LIMIT` above it is
@@ -1981,9 +1990,9 @@ streamed instead.
 | ------------------------- | ------------------------------------------------- | ------------------------------------------------- |
 | A positive integer number | [`CUBEJS_DB_QUERY_LIMIT`](#cubejs_db_query_limit) (`50000`) | [`CUBEJS_DB_QUERY_LIMIT`](#cubejs_db_query_limit) (`50000`) |
 
-Set it below `CUBEJS_DB_QUERY_LIMIT` to let other APIs return large result sets
-while keeping SQL API responses small enough to fit in a single batch, or streamed
-if streaming mode is enabled. Buffering very large non-streamed responses can
+Set it below `CUBEJS_DB_QUERY_LIMIT` to keep SQL API responses small while the
+REST (JSON) API and the GraphQL API still return up to `CUBEJS_DB_QUERY_LIMIT`
+rows. Buffering very large non-streamed responses can
 exhaust memory and break the client connection.
 
 <Warning>
