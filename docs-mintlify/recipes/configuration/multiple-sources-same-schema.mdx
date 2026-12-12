@@ -19,8 +19,8 @@ Put the following code into your `cube.py` or `cube.js` [configuration
 file][ref-config-files]. Each option has a part in keeping tenants apart:
 
 - [`driver_factory`][ref-driver-factory] returns the connection settings for the
-  tenant in the security context. It raises an error for a tenant that isn't on
-  the list, so requests from that tenant fail.
+  tenant in the security context. It raises an error for a tenant that isn't in
+  `databases`, so requests from that tenant fail.
 - [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] gives each
   tenant its own database connections, query queues and query results cache.
   Without it, all tenants query the database that Cube connected to first.
@@ -31,8 +31,8 @@ file][ref-config-files]. Each option has a part in keeping tenants apart:
   tenant. Without it, every tenant uses the pre-aggregation schema resolved for
   the first tenant, and reads that tenant's pre-aggregations.
 - [`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] lists the
-  tenants, so that Cube refreshes [pre-aggregations][ref-pre-aggregations] in
-  each tenant's database.
+  tenants, so that Cube builds and refreshes each tenant's
+  [pre-aggregations][ref-pre-aggregations] from that tenant's database.
 
 <CodeGroup>
 
@@ -122,9 +122,11 @@ module.exports = {
 
 </CodeGroup>
 
-If your tenants' databases share a server and differ only in name, derive the
-database name from the security context instead of listing the tenants. See
-[multitenancy][ref-multitenancy-multiple-dbs].
+If your tenants' databases share a server and differ only in name, have
+`driver_factory` build the database name from the tenant instead of reading it
+from `databases`. Keep the other options and the list of tenants:
+`scheduled_refresh_contexts` needs the list, and `driver_factory` uses it to
+reject unknown tenants. See [multitenancy][ref-multitenancy-multiple-dbs].
 
 ## Data modeling
 
@@ -195,9 +197,8 @@ tenant's [JSON Web Token][ref-jwt]:
 }
 ```
 
-The token's payload names the tenant. Here's the payload for `avocado`. The
-tokens for `mango` and for `peach`, a tenant that isn't configured, differ only
-in `tenant`:
+Here's the token's payload for `avocado`. The tokens for `mango` and for
+`peach`, a tenant that isn't configured, differ only in `tenant`:
 
 ```json
 {

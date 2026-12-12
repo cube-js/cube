@@ -258,10 +258,11 @@ And here's the generated SQL for `Bob`:
 
 ### Add members for some tenants
 
-To add measures, dimensions or joins to a shared cube for some tenants, set
-the cube's [`extends`][ref-cube-extends] parameter from the tenant ID. To build
-members that exist only for some tenants, build the data model
-[dynamically][ref-dynamic-data-modeling].
+To give some tenants extra measures or dimensions in a shared cube, add them
+under a condition on the tenant ID. The example below does this by building the
+data model [dynamically][ref-dynamic-data-modeling]. To add joins, or a set of
+members kept in another cube, set the cube's [`extends`][ref-cube-extends]
+parameter from the tenant ID instead.
 
 With the following data model, `cube_x` has the `count_a` measure for `Alice`
 and the `count_b` measure for `Bob`:
