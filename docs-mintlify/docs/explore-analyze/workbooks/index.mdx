@@ -37,10 +37,11 @@ switch between its tabs and its dashboard.
 - **Share and Copy link.** **Share** opens the [Share dialog][ref-sharing],
   where you choose who can open the workbook. To send someone a link, click
   **Copy link**, the link icon next to **Share**. The link opens the workbook,
-  or its builder if you copied it there. A recipient with **Can view** access
-  lands on the published dashboard instead, when the workbook has one (see
-  [Read-only workbooks](#read-only-workbooks)). Both buttons are shown only with **Full access**, and they're
-  disabled while the workbook is empty.
+  or its builder if you copied it there. Anyone the workbook is
+  [read-only](#read-only-workbooks) to lands on its published dashboard
+  instead, when it has one. Both buttons are shown only with **Full access**.
+  They're disabled until a tab has a query or the dashboard has a widget or an
+  app, but **Share** stays enabled while someone's request for access waits.
 - **Security context.** The padlock lets developers and admins
   [run queries under a security context][ref-security-context].
 - **Download.** In the builder, downloads the dashboard; see
@@ -123,7 +124,7 @@ account is out of [AI tokens][ref-ai-tokens], the name lists the query's measure
 and dimensions, for example **Orders by Status**.
 
 Rename a tab to keep its name: Cube never changes a name that you gave it. Tabs in
-a [duplicated workbook](#duplicating-workbooks), [pasted tabs](#pasting-a-tab) and
+a [duplicated workbook](#duplicating-workbooks), [pasted tabs](#copying-and-pasting-tabs) and
 tabs created before Cube started naming tabs also keep their names.
 
 ### Undoing changes
@@ -238,15 +239,9 @@ agent. The type is offered only to roles with the **Access SQL Runner**
 You can copy a tab from one workbook and paste it into another, with its query,
 chart configuration and settings.
 
-### Copying a tab
-
-Choose **Copy to clipboard** from the tab's menu.
-
-### Pasting a tab
-
-Open the target workbook and press **⌘V** (macOS) or **Ctrl+V** (Windows and
-Linux), with the focus outside any text field. Cube adds the tab from the
-clipboard as a new tab.
+Choose **Copy to clipboard** from the tab's menu, open the target workbook, and
+press **⌘V** (macOS) or **Ctrl+V** (Windows and Linux) with the focus outside any
+text field. Cube adds the tab from the clipboard as a new tab.
 
 You can also copy an exploration from [Explore](/docs/explore-analyze/explore)
 and paste it as a new tab in the same way.
@@ -269,9 +264,9 @@ reorder or delete tabs, or paste a tab.
 To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
 and edit the copy, if your role allows it. To edit the workbook itself, you
 need **Can edit** access. If the workbook has a published dashboard, click
-**Request access** in the dashboard's header to ask for it (see
-[Requesting access](/docs/organize-content/sharing#requesting-access)).
-Otherwise, ask someone with **Full access** on the workbook. As a Viewer, ask
+**Request access** in the dashboard's header, optionally add a message, and
+click **Send**. The request asks for **Can edit** on the workbook, and the
+button reads **Access requested** until someone answers it. Otherwise, ask someone with **Full access** on the workbook. As a Viewer, ask
 an admin for a role that can edit instead.
 
 A workbook in the [Trash][ref-trash] opens read-only too.
