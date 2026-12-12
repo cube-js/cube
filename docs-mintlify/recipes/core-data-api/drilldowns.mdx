@@ -1,18 +1,25 @@
 ---
 title: Drilldowns
-description: Configure measure drill members and named drill queries in the data model and invoke `ResultSet.drillDown()` to fetch detail rows behind an aggregate.
+description: Define the rows a user sees when they drill into a measure, and build the drill-down query in your front-end app with `ResultSet.drillDown()`.
 ---
 
-Drilldowns let your users open the rows behind an aggregate in a chart or
-table. See [`ResultSet.drillDown()`][ref-cube-client-ref-resultset-drilldown]
-on how to use this feature on the client side.
+A drilldown shows the rows behind an aggregate value: a user clicks the number
+of orders in March and sees those orders. You define what a drilldown shows on
+the measure, in the data model. Your front-end app then builds the query for
+the clicked value with the [JavaScript SDK][ref-js-sdk] and runs it.
 
-You define a drilldown on a [measure][ref-schema-ref-measures] as a list of
-dimensions and measures, its **drill members**. Cube uses them by default to
-show the rows behind that measure. See the [`drill_members`
-reference][ref-drill-members] for details.
+## Use case
 
-In this example, the `orders` cube joins `users` and `products`.
+Your app shows a chart of orders by month. When a user clicks a month, you want
+to show a table of that month's orders, with each order's status, product and
+customer city.
+
+## Data modeling
+
+List the members a drilldown shows in the measure's
+[`drill_members`][ref-drill-members]. They can be dimensions and measures of
+the cube, or of a cube it joins. In this example, `orders` joins `users` and
+`products`:
 
 <CodeGroup>
 
@@ -30,16 +37,6 @@ cubes:
         relationship: many_to_one
         sql: "{CUBE}.product_id = {products.id}"
 
-    measures:
-      - name: count
-        type: count
-        # Members to show when you drill down into this measure
-        drill_members:
-          - id
-          - status
-          - products.name
-          - users.city
-
     dimensions:
       - name: id
         sql: id
@@ -50,6 +47,19 @@ cubes:
       - name: status
         sql: status
         type: string
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
+        drill_members:
+          - id
+          - status
+          - products.name
+          - users.city
 ```
 
 ```javascript title="JavaScript"
@@ -68,25 +78,29 @@ cube(`orders`, {
     }
   },
 
-  measures: {
-    count: {
-      type: `count`,
-      // Members to show when you drill down into this measure
-      drill_members: [id, status, products.name, users.city]
-    }
-  },
-
   dimensions: {
     id: {
-      type: `number`,
       sql: `id`,
+      type: `number`,
       primary_key: true,
       public: true
     },
 
     status: {
-      type: `string`,
-      sql: `status`
+      sql: `status`,
+      type: `string`
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`,
+      drill_members: [id, status, products.name, users.city]
     }
   }
 })
@@ -94,16 +108,64 @@ cube(`orders`, {
 
 </CodeGroup>
 
-You can follow [this tutorial][blog-drilldown-api] to learn more about building
-a UI for drilldowns.
+A primary key isn't [public][ref-public] by default, and the API doesn't
+query members that aren't public. Set `public: true` on `id` so the drilldown
+can show it.
 
-## Offer several drilldowns on one measure
+Workbooks and dashboards in Cube use the same drill members: a measure with
+`drill_members` gets **Drill down** in the [menu of a clicked
+value][ref-clicking-a-value].
 
-`drill_members` is the default drilldown. To offer several drilldowns on one
-measure, each with its own members, sort, limit and filters, define [drill
-queries][ref-drill-queries]:
+## Query
 
-```yaml
+Load the chart's query as usual. When a user clicks a value, pass its
+`xValues` and `yValues` to [`ResultSet.drillDown()`][ref-drilldown], and load
+the query it returns:
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ["orders.count"],
+  timeDimensions: [
+    {
+      dimension: "orders.created_at",
+      granularity: "month",
+      dateRange: ["2025-01-01", "2025-06-30"]
+    }
+  ],
+  filters: [
+    {
+      member: "orders.status",
+      operator: "equals",
+      values: ["completed"]
+    }
+  ]
+})
+
+// A point of resultSet.chartPivot(), e.g., the one the user clicked
+const { xValues } = resultSet.chartPivot()[2]
+
+const drillDownQuery = resultSet.drillDown({
+  xValues,
+  yValues: ["orders.count"]
+})
+
+const drillDownResultSet = await cubeApi.load(drillDownQuery)
+```
+
+`yValues` names the clicked measure. If you pass a
+[`pivotConfig`][ref-pivot-config] to lay out the chart, pass the same one to
+`drillDown()` as its second argument. `drillDown()` returns `null` when the
+measure has no drill members.
+
+### Offer several drilldowns on one measure
+
+`drill_members` is the default drilldown. To let users choose among several,
+each with its own members, sort, limit and filters, add [drill
+queries][ref-drill-queries] to the measure:
+
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: orders
     # ...
@@ -125,15 +187,109 @@ cubes:
             limit: 10
 ```
 
-Pass the name of a drill query to `drillDown()` to get its query, filtered the
-same way as the default drilldown:
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-```javascript
-resultSet.drillDown({ xValues, yValues }, pivotConfig, { drillQuery: "by_city" })
+  measures: {
+    count: {
+      type: `count`,
+      drill_members: [id, status, products.name, users.city],
+      drill_queries: [
+        {
+          name: `latest_orders`,
+          title: `Latest orders`,
+          members: [id, status, products.name],
+          order: { id: `desc` },
+          limit: 50
+        },
+        {
+          name: `by_city`,
+          members: [users.city, count],
+          order: { count: `desc` },
+          limit: 10
+        }
+      ]
+    }
+  }
+})
 ```
 
-[ref-cube-client-ref-resultset-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[blog-drilldown-api]: https://cube.dev/blog/introducing-a-drill-down-table-api-in-cubejs/
-[ref-schema-ref-measures]: /reference/data-modeling/measures
-[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+</CodeGroup>
+
+Each measure in a query result carries its drill queries in the response
+annotation. List their titles in your UI, and pass the name of the one the
+user picks as `drillQuery` in the third argument of `drillDown()`:
+
+```javascript
+// [{ name: "latest_orders", title: "Latest orders", ... },
+//  { name: "by_city", title: "By City", ... }]
+const { drillQueries } = resultSet.annotation().measures["orders.count"]
+
+const byCityQuery = resultSet.drillDown(
+  { xValues, yValues: ["orders.count"] },
+  undefined,
+  { drillQuery: "by_city" }
+)
+```
+
+`drillDown()` throws an error if the measure has no drill query with that name.
+
+## Result
+
+For a click on March 2025, `drillDown()` returns this query:
+
+```json
+{
+  "measures": [],
+  "dimensions": [
+    "orders.id",
+    "orders.status",
+    "products.name",
+    "users.city"
+  ],
+  "filters": [
+    {
+      "member": "orders.count",
+      "operator": "measureFilter"
+    },
+    {
+      "member": "orders.status",
+      "operator": "equals",
+      "values": ["completed"]
+    }
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_at",
+      "dateRange": ["2025-03-01T00:00:00.000", "2025-03-31T23:59:59.999"]
+    }
+  ],
+  "segments": [],
+  "timezone": "UTC"
+}
+```
+
+The query lists the drill members and keeps the chart's filters. The clicked
+month becomes a date range. The `measureFilter` filter applies the measure's
+own [`filters`][ref-measure-filters], so the drilldown shows only the rows
+the measure counts. The drill members don't include `count`, so the query has
+no measures and returns one row per order.
+
+With `drillQuery: "by_city"`, the query has `users.city` and `orders.count`,
+the drill query's `order` and `limit`, and the same filters and date range.
+
+## Limitations
+
+- `drillDown()` doesn't support [compare date range][ref-compare-date-range]
+  queries or data blending queries, and throws an error for them.
+
+[ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+[ref-measure-filters]: /reference/data-modeling/measures#filters
+[ref-public]: /reference/data-modeling/dimensions#public
+[ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
+[ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
