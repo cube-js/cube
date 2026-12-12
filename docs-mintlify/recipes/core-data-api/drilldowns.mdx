@@ -1,6 +1,6 @@
 ---
 title: Drilldowns
-description: Define the rows a user sees when they drill into a measure, and build the drill-down query in your front-end app with `ResultSet.drillDown()`.
+description: Define the rows a user sees when they drill into a measure, and build the drilldown query in your front-end app with `ResultSet.drillDown()`.
 ---
 
 A drilldown shows the rows behind an aggregate value: a user clicks the number
@@ -152,16 +152,22 @@ const drillDownQuery = resultSet.drillDown({
 const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
-`yValues` names the clicked measure. If you pass a
-[`pivotConfig`][ref-pivot-config] to lay out the chart, pass the same one to
-`drillDown()` as its second argument. `drillDown()` returns `null` when the
-measure has no drill members.
+`yValues` names the clicked series, in the order of the chart's pivot config
+`y` axis. By default, that's the values of the dimensions the chart splits
+series by, then the measure. Pass the `yValues` of the clicked series' entry in
+`resultSet.seriesNames()`, e.g., `["Berlin", "orders.count"]` for a chart
+split by `users.city`. If you pass a [`pivotConfig`][ref-pivot-config] to
+lay out the chart, pass the same one to `drillDown()` as its second argument.
+Without a drill query, `drillDown()` returns `null` when the measure has no
+drill members.
 
 ### Offer several drilldowns on one measure
 
-`drill_members` is the default drilldown. To let users choose among several,
-each with its own members, sort, limit and filters, add [drill
-queries][ref-drill-queries] to the measure:
+The drilldown from `drill_members` is the default. To let users choose among
+several,
+add [drill queries][ref-drill-queries] to the measure, then pass the name of
+the one the user picks as the `drillQuery` option of `drillDown()`. Each drill
+query has its own members, sort, limit and filters:
 
 <CodeGroup>
 
@@ -218,12 +224,12 @@ cube(`orders`, {
 </CodeGroup>
 
 Each measure in a query result carries its drill queries in the response
-annotation. List their titles in your UI, and pass the name of the one the
-user picks as `drillQuery` in the third argument of `drillDown()`:
+annotation. List their titles in your UI, and pass the chosen name as
+`drillQuery` in the third argument of `drillDown()`:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
-//  { name: "by_city", title: "By City", ... }]
+//  { name: "by_city", title: "By City", ... }]  (a title made from the name)
 const { drillQueries } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
@@ -270,14 +276,26 @@ For a click on March 2025, `drillDown()` returns this query:
 }
 ```
 
-The query lists the drill members and keeps the chart's filters. The clicked
-month becomes a date range. The `measureFilter` filter applies the measure's
-own [`filters`][ref-measure-filters], so the drilldown shows only the rows
-the measure counts. The drill members don't include `count`, so the query has
-no measures and returns one row per order.
+The query lists the drill members and selects the rows behind the clicked
+value:
+
+- The `measureFilter` filter applies the measure's own
+  [`filters`][ref-measure-filters], so the drilldown shows only the rows the
+  measure counts.
+- The chart's filters and segments carry over as they are.
+- The clicked time value replaces the chart's time dimension with the date
+  range of its period, here March 2025, without a granularity. The range
+  stays within the chart's date range.
+- Each other value of the clicked point becomes an `equals` filter, or a
+  `notSet` filter when the value is empty.
+
+The drill members don't include `count`, so the query has no measures and
+returns one row per order.
 
 With `drillQuery: "by_city"`, the query has `users.city` and `orders.count`,
-the drill query's `order` and `limit`, and the same filters and date range.
+and the drill query's `order` and `limit`. Its filters are the drill query's
+own `filters`, if it has any, followed by the same filters as above. The
+date range is the same too.
 
 ## Limitations
 
