@@ -133,7 +133,7 @@ generate a family of members when the data model compiles instead, see
     Make averages and distinct counts additive, so one rollup serves queries at any level of detail.
   </Card>
   <Card title="Incremental builds" icon="grid-dots" href="/recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range">
-    Build partitions only from a chosen date, rebuild only the latest one, and use `FILTER_PARAMS` so each partition's build reads only its own dates.
+    Build partitions only from a chosen date, rebuild only the latest ones, and use `FILTER_PARAMS` so each partition's build reads only its own dates.
   </Card>
   <Card title="Disabling pre-aggregations" icon="toggle-left" href="/recipes/pre-aggregations/disabling-pre-aggregations">
     Turn a cube's pre-aggregations off with an environment variable, e.g., in every deployment except production.
@@ -194,6 +194,6 @@ generate a family of members when the data model compiles instead, see
     Update charts as data changes by subscribing to queries over WebSockets.
   </Card>
   <Card title="Groups and user attributes" icon="shield-lock" href="/recipes/core-data-api/cloud-groups-and-user-attributes">
-    Apply group- and attribute-based access policies to API requests from your app by passing them in a JWT.
+    Pass a user's groups and user attributes in a JWT, so your access policies apply to Core Data API requests from your app.
   </Card>
 </CardGroup>
