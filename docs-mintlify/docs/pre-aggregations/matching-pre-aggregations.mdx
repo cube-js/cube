@@ -66,10 +66,11 @@ flowchart TB
   member it filters on. A time dimension can be stored at a finer granularity
   than the query asks for (see [Matching time dimensions](#matching-time-dimensions)).
   For a [calculated measure][ref-calculated-measures], such as
-  `{revenue} / {count}`, storing its leaf measures is enough. A dimension whose
-  `sql` references only other dimensions, such as `UPPER({status})`, is computed
-  from the stored ones, but then Cube treats the query as not grouping by every
-  dimension (see the next question). A dimension that reads a column, such as
+  `{revenue} / {count}`, storing its leaf measures is enough. A
+  [`switch` dimension](#matching-switch-dimensions) doesn't have to be stored.
+  A dimension whose `sql` references only other dimensions, such as
+  `UPPER({status})`, is computed from the stored ones, but then Cube treats the
+  query as not grouping by every dimension (see the next question). A dimension that reads a column, such as
   `{CUBE}.status`, must be stored itself.
 - **Does the query group by every dimension of the pre-aggregation, at its
   granularity?** That includes the rollup's time dimension, at the rollup's
@@ -277,12 +278,13 @@ periods. So the rollup's granularity must divide each of these evenly:
 - the unit of the window's `trailing` and `leading` intervals, not their
   length: `7 day` needs a `day` rollup even though it spans a week, while
   `1 week` works with a `week` rollup;
-- the period of a `to_date` window: a month-to-date or a year-to-date measure
-  needs a `day` or `month` rollup. A `week` rollup can't serve it at all,
-  because weeks straddle month boundaries.
+- the period of a `to_date` window: a `day` or `month` rollup serves a
+  month-to-date measure, and a `quarter` rollup also serves a year-to-date one.
+  A `week` rollup can't serve either, because weeks straddle month and year
+  boundaries.
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
-only by a rollup that stores it. A [multi-stage][ref-multi-stage] one that
+only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
 references another measure, such as `sql: "{revenue}"`, is also served by a
 rollup that stores `revenue`. For example, this rollup stores a month-to-date
 measure at `day`:
@@ -346,8 +348,9 @@ cube(`orders`, {
 Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
 measure it references and the time dimension, by shifting the stored time
 dimension values. That doesn't work for a time shift on a time dimension of a
-[calendar cube][ref-calendar-cubes], whose shift is defined by a column. For
-such a time shift, add the time-shift measure to the rollup's `measures`:
+[calendar cube][ref-calendar-cubes], even one defined with `interval`, because
+Cube applies it through the calendar's rows. For such a time shift, add the
+time-shift measure to the rollup's `measures`:
 
 <CodeGroup>
 
