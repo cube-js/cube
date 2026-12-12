@@ -220,8 +220,8 @@ different [`context_to_app_id`][ref-context-to-app-id],
 the security context. Filter each cube's `sql` or `sql_table` by the tenant
 with [`COMPILE_CONTEXT`][ref-compile-context], so that each tenant's tables
 hold only its rows. [Multitenancy][ref-multitenancy-preaggs] shows the
-configuration, and [Scheduled refreshes][ref-multitenancy-refresh] how to make
-the refresh worker build every tenant's tables. On a Multi-cluster deployment,
+configuration, and also [how to make the refresh worker build every tenant's
+tables][ref-multitenancy-refresh]. On a Multi-cluster deployment,
 [Multi-router Cube Store][ref-multi-router] can then spread the tenants over
 separate Cube Store routers.
 
@@ -308,8 +308,8 @@ the joined rollup for partition pruning][ref-joining-pruning].
 ## Pre-aggregation build strategies
 
 When Cube builds a pre-aggregation in Cube Store, it moves the data from your
-data source in one of three ways. Cube picks the first one that the data source
-supports and that you configured: export bucket, then batching, then simple.
+data source in one of three ways. Cube uses an export bucket when you configure
+one, otherwise batching when the data source supports it, otherwise simple.
 The page of each [data source][ref-config-db] lists the strategies it supports,
 its default, and which ones work with a read-only database user. Some data
 sources first write the pre-aggregation to a temporary table in the data
@@ -321,8 +321,8 @@ bucket.
 
 Cube runs the pre-aggregation query, loads the whole result into memory, and
 inserts it into Cube Store. Large pre-aggregations need a lot of memory on the
-Cube instance, so use [batching](#batching) or an [export bucket](#export-bucket)
-for them where the data source supports one.
+Cube instance, so configure an [export bucket](#export-bucket) for them where
+the data source supports one.
 
 ```mermaid actions={false}
 flowchart TB
@@ -475,9 +475,9 @@ limit.
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
 [ref-cache-refresh-keys]: /docs/pre-aggregations/index#refresh-keys
-[ref-multitenancy-preaggs]: /embedding/multitenancy#same-db-instance-with-per-tenant-pre-aggregations
+[ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
-[ref-multitenancy-refresh]: /embedding/multitenancy#scheduled-refreshes-for-pre-aggregations
+[ref-multitenancy-refresh]: /embedding/multitenancy#refresh-pre-aggregations-for-every-tenant
 [ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-pre-aggregations-schema]: /reference/configuration/config#pre_aggregations_schema

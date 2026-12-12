@@ -173,10 +173,11 @@ queries often filter on `users.country`:
 
 - add `users.country` to `users_rollup` and to the `rollup_join`'s `dimensions`,
   so that these queries match it;
-- add an index on `country`, then `id`, to `users_rollup`;
-- add an index on `id` alone, because `country` now comes first in the default
-  index, and queries without the `country` filter need an index that starts with
-  the join key.
+- `country` now comes first in the default index of `users_rollup`, followed by
+  `id`, so the default index serves these queries; when the filtered dimension
+  sorts after the join key, add an index on it, then the join key;
+- add an index on `id` alone, because queries without the `country` filter need
+  an index that starts with the join key.
 
 <CodeGroup>
 
@@ -211,10 +212,6 @@ cubes:
           - CUBE.name
           - CUBE.country
         indexes:
-          - name: country_index
-            columns:
-              - CUBE.country
-              - CUBE.id
           - name: id_index
             columns:
               - CUBE.id
@@ -245,9 +242,6 @@ cube(`users`, {
     users_rollup: {
       dimensions: [CUBE.id, CUBE.name, CUBE.country],
       indexes: {
-        country_index: {
-          columns: [CUBE.country, CUBE.id]
-        },
         id_index: {
           columns: [CUBE.id]
         }
@@ -259,8 +253,8 @@ cube(`users`, {
 
 </CodeGroup>
 
-A query with `users.country` `equals` `US` now reads `country_index` and skips
-the partitions that hold other countries. This works only for single-value
+A query with `users.country` `equals` `US` now reads the default index of
+`users_rollup` and skips the partitions that hold other countries. This works only for single-value
 filters: with a range filter on `country`, Cube Store needs an index that starts
 with the join key.
 
