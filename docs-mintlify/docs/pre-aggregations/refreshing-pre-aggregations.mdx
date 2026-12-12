@@ -124,10 +124,11 @@ builds connect to that host with the driver's default user and password.
 
 [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema),
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder),
-[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time)
-and [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
+[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time),
+[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
+and [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router)
 share the prefix but don't turn on the dedicated connection. Other variables
-with the prefix do (see [Limitations](#limitations)).
+with the prefix do.
 
 A custom [`driver_factory`][ref-config-driver-factory] takes precedence over
 these variables. If you configure both, Cube builds pre-aggregations over the
@@ -349,11 +350,6 @@ To reduce the load:
 
 ## Limitations
 
-- Setting
-  [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router),
-  which configures pre-aggregation queues rather than a connection, also turns
-  on the dedicated pre-aggregation connection for the default data source. If
-  you set it, also configure the dedicated connection in full.
 - Tenants whose pre-aggregations of a group have different SQL replace each
   other's record of the group's tables when they share all of these:
   - the refresh group and time zone;
