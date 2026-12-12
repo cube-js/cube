@@ -303,8 +303,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-If no `mask` is defined, the default mask value is `NULL`. See
-[data masking][ref-data-masking] for more details.
+If no `mask` is defined, the measure is masked as `NULL`, unless an environment
+variable [changes the default][ref-data-masking].
 
 <Warning>
 
@@ -597,25 +597,33 @@ without it.
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: total_amount_prior_year
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    time_shift:
-      - interval: 1 year
-        type: prior
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount_prior_year
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        time_shift:
+          - interval: 1 year
+            type: prior
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  total_amount_prior_year: {
-    multi_stage: true,
-    sql: `${total_amount}`,
-    type: `number`,
-    time_shift: [{ interval: `1 year`, type: `prior` }]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    total_amount_prior_year: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      time_shift: [{ interval: `1 year`, type: `prior` }]
+    }
   }
-}
+})
 ```
 
 </CodeGroup>
@@ -641,27 +649,35 @@ three keys, each taking a list of dimension names from the same cube:
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: country_revenue
-    multi_stage: true
-    sql: "{revenue}"
-    type: sum
-    grain:
-      keep_only:
-        - country
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: country_revenue
+        multi_stage: true
+        sql: "{revenue}"
+        type: sum
+        grain:
+          keep_only:
+            - country
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  country_revenue: {
-    multi_stage: true,
-    sql: `${revenue}`,
-    type: `sum`,
-    grain: {
-      keep_only: [country]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    country_revenue: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `sum`,
+      grain: {
+        keep_only: [country]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
@@ -765,27 +781,35 @@ dimensions that [`grain`](#grain) leaves in.
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: city_rank
-    multi_stage: true
-    order_by:
-      - sql: "{total_amount}"
-        dir: desc
-    grain:
-      exclude:
-        - city
-    type: rank
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: city_rank
+        multi_stage: true
+        order_by:
+          - sql: "{total_amount}"
+            dir: desc
+        grain:
+          exclude:
+            - city
+        type: rank
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  city_rank: {
-    multi_stage: true,
-    order_by: [{ sql: `${total_amount}`, dir: `desc` }],
-    grain: { exclude: [city] },
-    type: `rank`
+cube(`orders`, {
+  // ...
+
+  measures: {
+    city_rank: {
+      multi_stage: true,
+      order_by: [{ sql: `${total_amount}`, dir: `desc` }],
+      grain: { exclude: [city] },
+      type: `rank`
+    }
   }
-}
+})
 ```
 
 </CodeGroup>
@@ -806,27 +830,35 @@ instead.
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: amount_all_statuses
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    filter:
-      exclude:
-        - status
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: amount_all_statuses
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        filter:
+          exclude:
+            - status
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  amount_all_statuses: {
-    multi_stage: true,
-    sql: `${total_amount}`,
-    type: `number`,
-    filter: {
-      exclude: [status]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    amount_all_statuses: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      filter: {
+        exclude: [status]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
@@ -849,9 +881,9 @@ that changes the filters too:
 - `fixed`: they apply to the query's own filters, and the changes made by the
   referencing measures are ignored.
 
-An `include` entry uses the same shape as a [query filter][ref-filters-query]
-(`member`, `operator`, `values`), and `and` / `or` groups can be nested
-arbitrarily.
+An `include` entry uses the same shape as a [query filter][ref-filters-query]:
+`member` is the full `cube.member` path as a string, plus `operator` and
+`values`. `and` / `or` groups can be nested arbitrarily.
 
 An `inDateRange` filter on a time dimension anchors [rolling windows][ref-rolling-window]
 like a query's `dateRange` does. This works for a filter at the top level of
@@ -872,47 +904,55 @@ orders with a positive amount from NYC or SF:
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: high_value_nyc_sf
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    filter:
-      mode: relative
-      exclude:
-        - status
-      include:
-        - member: amount
-          operator: gt
-          values: ["0"]
-        - or:
-            - member: city
-              operator: equals
-              values: [NYC]
-            - member: city
-              operator: equals
-              values: [SF]
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: high_value_nyc_sf
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        filter:
+          mode: relative
+          exclude:
+            - status
+          include:
+            - member: orders.amount
+              operator: gt
+              values: ["0"]
+            - or:
+                - member: orders.city
+                  operator: equals
+                  values: [NYC]
+                - member: orders.city
+                  operator: equals
+                  values: [SF]
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  high_value_nyc_sf: {
-    multi_stage: true,
-    sql: `${total_amount}`,
-    type: `number`,
-    filter: {
-      mode: `relative`,
-      exclude: [status],
-      include: [
-        { member: amount, operator: `gt`, values: [`0`] },
-        { or: [
-          { member: city, operator: `equals`, values: [`NYC`] },
-          { member: city, operator: `equals`, values: [`SF`] }
-        ] }
-      ]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    high_value_nyc_sf: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      filter: {
+        mode: `relative`,
+        exclude: [status],
+        include: [
+          { member: `orders.amount`, operator: `gt`, values: [`0`] },
+          { or: [
+            { member: `orders.city`, operator: `equals`, values: [`NYC`] },
+            { member: `orders.city`, operator: `equals`, values: [`SF`] }
+          ] }
+        ]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
@@ -933,6 +973,10 @@ The `interval` parameter defines the size of the time shift and has the followin
 <CodeGroup>
 
 ```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
     measures:
       - name: revenue
         sql: revenue
@@ -956,6 +1000,9 @@ The `interval` parameter defines the size of the time shift and has the followin
 ```
 
 ```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
   measures: {
     revenue: {
       sql: `revenue`,
@@ -986,6 +1033,7 @@ The `interval` parameter defines the size of the time shift and has the followin
       ]
     }
   }
+})
 ```
 
 </CodeGroup>
@@ -996,14 +1044,16 @@ The `time_dimension` parameter is used to specify the time dimension for the tim
 If it's omitted, Cube will apply the time shift to all time dimensions in the query.
 In this case, only single time shift configuration is allowed in `time_shift`.
 
-If `time_dimension` is specified, the time shift will only happen if the query contains
-this very time dimension. This is useful if you'd like to apply different time shifts to
-different time dimensions or if you want to apply a time shift only when a specific time
-dimension is present in the query.
+With `time_dimension`, the shift applies only when the query contains that time
+dimension, so you can shift each time dimension by a different interval.
 
 <CodeGroup>
 
 ```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
     measures:
       - name: revenue
         sql: revenue
@@ -1028,6 +1078,9 @@ dimension is present in the query.
 ```
 
 ```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
   measures: {
     revenue: {
       sql: `revenue`,
@@ -1057,6 +1110,7 @@ dimension is present in the query.
       ]
     }
   }
+})
 ```
 
 </CodeGroup>
