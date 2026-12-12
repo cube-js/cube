@@ -1,127 +1,169 @@
 ---
 title: MongoDB
-description: Query MongoDB from Cube through the BI Connector’s SQL interface, including community-driver and Atlas deprecation caveats.
+description: Connect Cube to MongoDB through the MongoDB Connector for BI, with optional SSL, and know what the connector's end of life means for your setup.
 ---
 
-[MongoDB](https://www.mongodb.com) is a popular document database. It can be
-accessed using SQL via the [MongoDB Connector for BI][link-bi-connector], also
-known as _BI Connector_.
+[MongoDB][mongodb] is a document database. Cube connects to it through the
+[MongoDB Connector for BI][link-bi-connector] (_BI Connector_), which serves
+MongoDB collections as SQL tables, so you can build a data model on them and
+query them through Cube's APIs.
 
 <Warning>
 
-The driver for MongoDB is community-supported and is not maintained by Cube or the database vendor.
+MongoDB ended support for BI Connector, for both Atlas and self-managed
+deployments, in [September 2026][link-bi-connector], and recommends the
+[MongoDB SQL Interface][link-sql-interface] instead. Cube connects to MongoDB
+only through BI Connector, so you need a BI Connector that you already run.
 
 </Warning>
 
-<Warning>
+<Info>
 
-BI Connector for MongoDB Atlas, cloud-based MongoDB service, is approaching
-[end-of-life](https://www.mongodb.com/docs/atlas/bi-connection/#std-label-bi-connection).
-It will be deprecated and no longer supported in June 2025.
+The driver for MongoDB is community-supported. Neither Cube nor MongoDB
+maintains it.
 
-</Warning>
+</Info>
 
 ## Prerequisites
 
-<Info>
-
-To use Cube with MongoDB you need to install the [MongoDB Connector for
-BI][mongobi-download]. [Learn more about setup for MongoDB
-here][cube-blog-mongodb].
-
-</Info>
-
-- [MongoDB Connector for BI][mongobi-download]
-- The hostname for the [MongoDB][mongodb] database server
-- The username/password for the [MongoDB][mongodb] database server
+- A running BI Connector (`mongosqld`) that can reach your MongoDB deployment.
+  To connect it to a remote MongoDB deployment, set the deployment's address in
+  the [`mongosqld` configuration file][mongobi-with-remote-db].
+- The host name or IP address of the BI Connector, and the port it listens on.
+- The user name and password of a MongoDB user that can read the collections
+  you want to model.
+- The name of the MongoDB database to connect to.
 
 ## Setup
 
-### Manual
+### Connection form
 
-Add the following to a `.env` file in your Cube project:
+In Cube, you connect MongoDB with the **MongoDB** form. The form is the same in
+the deployment wizard's **Set up a database connection** step and in
+**Settings → Data sources**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="Database connection form with the Hostname, Port, Database, Username, Password and SSL fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="Database connection form with the Hostname, Port, Database, Username, Password and SSL fields" />
+</Frame>
+
+Fill in these fields. All of them except **SSL** are required.
+
+- **Hostname:** the host name or IP address of the BI Connector, not of
+  MongoDB itself.
+- **Port:** the port the BI Connector listens on. The form fills in `3307`,
+  the BI Connector's default.
+- **Database:** the name of the MongoDB database.
+- **Username** and **Password:** the credentials of the MongoDB user.
+- **SSL:** select it to encrypt the connection (see [SSL](#ssl)).
+
+If the BI Connector accepts connections only from known IP addresses, add
+Cube's IP addresses to its allowlist. The wizard lists them on the **Set up a
+database connection** step, and **Settings → Data sources** has them under
+**Allow queries from these IPs**. See [Egress IP addresses][ref-egress-ips] for
+the addresses of your infrastructure.
+
+If the connection fails, or the data model editor doesn't show your
+collections, see [Troubleshooting](#troubleshooting).
+
+To set a variable that the form doesn't have, such as the SSL certificate
+variables, add it on the deployment's **Environment variables** page.
+
+### Cube Core
+
+Add the following to the `.env` file of your Cube Core project:
 
 ```dotenv
 CUBEJS_DB_TYPE=mongobi
-# The MongoBI connector host. If using on local machine, it should be either `localhost` or `127.0.0.1`:
 CUBEJS_DB_HOST=my.mongobi.host
-# The default port of the MongoBI connector service
 CUBEJS_DB_PORT=3307
 CUBEJS_DB_NAME=my_mongodb_database
-CUBEJS_DB_USER=mongodb_server_user
-CUBEJS_DB_PASS=mongodb_server_password
-# MongoBI requires SSL connections, so set the following to `true`:
-CUBEJS_DB_SSL=true
+CUBEJS_DB_USER=mongodb_user
+CUBEJS_DB_PASS=**********
 ```
 
-If you are connecting to a local MongoBI Connector, which is pointing to a local
-MongoDB instance, If MongoBI Connector and MongoDB are both running locally,
-then the above should work. To connect to a remote MongoDB instance, first
-configure `mongosqld` appropriately. See [here for an example config
-file][mongobi-with-remote-db].
+If the BI Connector runs on the same machine as Cube Core, set
+`CUBEJS_DB_HOST` to `localhost`.
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable | Description                                                                         | Possible Values           | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)     | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)     | The port for the database connection                                                | A valid port number       |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)     | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the database                                        | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the database                                        | A valid database password |    ✅    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)      | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`           |    ✅    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number            |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+Set these variables in the `.env` file of Cube Core or on a Cube deployment's
+**Environment variables** page.
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the BI Connector | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port the BI Connector listens on. The BI Connector's default is `3307`, but if this variable isn't set, Cube connects to `3306`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The name of the MongoDB database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name to connect with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password to connect with | A valid password | ✅ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection with SSL. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA. Until it's `true`, Cube doesn't verify the server certificate. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA bundle to verify the server certificate with, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-### count_distinct_approx
+## Pre-aggregation build strategies
 
-Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using MongoDB as a source database.
+MongoDB supports one way to [build pre-aggregations][ref-caching-using-preaggs-build-strats]:
 
-## Pre-Aggregation Build Strategies
-
-<Info>
-
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Batching      |             ✅             |     ✅      |
-| Export Bucket |             -              |      -      |
-
-By default, MongoDB uses [batching][self-preaggs-batching] to build
-pre-aggregations.
+| Strategy | Works with a read-only user? | Default? |
+| --- | :---: | :---: |
+| Batching | ✅ | ✅ |
+| Export bucket | — | — |
 
 ### Batching
 
-No extra configuration is required to configure batching for MongoDB.
+Cube builds pre-aggregations from MongoDB with batching. It needs no
+configuration.
 
-### Export Bucket
+### Export bucket
 
-MongoDB does not support export buckets.
+MongoDB doesn't support export buckets.
 
 ## SSL
 
-To enable SSL-encrypted connections between Cube and MongoDB, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+If `mongosqld` accepts only TLS connections, or you want to encrypt the
+connection between Cube and the BI Connector, select **SSL** in the connection
+form, or set `CUBEJS_DB_SSL` to `true`. To also verify the server certificate, set
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. To verify it against your own CA
+or to authenticate with a client certificate, set the certificate variables as
+described in [Using SSL connections to a data source][ref-recipe-enable-ssl].
+
+## Troubleshooting
+
+### The connection fails or collections are missing
+
+The BI Connector builds its SQL schema from a sample of your documents. If the
+connection fails, or new or changed collections don't show up in the data
+model editor, refresh the schema: connect to the BI Connector with a MySQL
+client and run [`FLUSH SAMPLE`][link-flush-sample].
+
+```sql
+FLUSH SAMPLE;
+```
+
+## Limitations
+
+- Measures of type
+  [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+  don't work with MongoDB: a query that uses one fails with `Approximate
+  distinct count is not supported by this DB`. Use `count_distinct` instead.
+- Cube ignores `CUBEJS_DB_MAX_POOL` unless
+  [`driver_factory`](/reference/configuration/config#driver_factory) returns
+  options besides `type`. Otherwise, it sizes the pool at twice the sum of the
+  query and pre-aggregation queue concurrency. To set the pool size, return
+  `maxPoolSize` from `driver_factory`.
 
 [mongodb]: https://www.mongodb.com/
-[mongobi-with-remote-db]:
-  https://docs.mongodb.com/bi-connector/current/reference/mongosqld/#example-configuration-file
-[cube-blog-mongodb]:
-  https://cube.dev/blog/building-mongodb-dashboard-using-nodejs
-[mongobi-download]: https://www.mongodb.com/download-center/bi-connector
+[link-bi-connector]: https://www.mongodb.com/docs/bi-connector/current/
+[link-sql-interface]: https://www.mongodb.com/docs/sql-interface/
+[link-flush-sample]: https://www.mongodb.com/docs/bi-connector/current/schema/resample-schema/
+[mongobi-with-remote-db]: https://www.mongodb.com/docs/bi-connector/current/reference/mongosqld/#example-configuration-file
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-batching]: #batching
-[link-bi-connector]: https://www.mongodb.com/docs/bi-connector/current/

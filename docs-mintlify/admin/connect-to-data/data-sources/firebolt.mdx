@@ -1,47 +1,107 @@
 ---
 title: Firebolt
-description: "The driver for Firebolt is supported by its vendor. Please report any issues to their Help Center."
+description: Connect Cube to Firebolt with a service account and an engine, and build pre-aggregations from it.
 ---
 
-<Warning>
+[Firebolt][firebolt] is a cloud data warehouse. Connect it to Cube to build a
+data model on its tables and query them through Cube's APIs. Cube runs queries
+on a Firebolt engine that you choose.
 
-The driver for Firebolt is supported by its vendor. Please report any issues to
-their [Help Center][firebolt-help].
+<Info>
 
-</Warning>
+Firebolt maintains the driver for Firebolt. Report issues with it to [Firebolt
+support][firebolt-help].
+
+</Info>
 
 ## Prerequisites
 
-- The id/secret (client id/client secret) for your [Firebolt][firebolt] [service account][firebolt-service-accounts]
+- The ID and secret of a Firebolt [service account][firebolt-service-accounts]
+  that can use the engine and read the tables you want to model.
+- The name of your Firebolt account.
+- The name of the database to connect to.
+- The name of the engine to run queries on.
 
 ## Setup
 
-### Manual
+### Connection form
 
-Add the following to a `.env` file in your Cube project:
+In Cube, you connect Firebolt with the **Firebolt** form. The form is the same
+in the deployment wizard's **Set up a database connection** step and in
+**Settings → Data sources**.
+
+{/* TODO: screenshot — Firebolt connection form with the Database, Account name, Client ID, Client secret and Engine name fields */}
+
+Fill in these fields. All of them are required.
+
+- **Database:** the name of the database.
+- **Account name:** the name of your Firebolt account.
+- **Client ID:** the ID of the service account.
+- **Client secret:** the secret of the service account.
+- **Engine name:** the name of the engine to run queries on. If the engine is
+  stopped, Cube starts it when it connects.
+
+To set a variable that the form doesn't have, such as
+`CUBEJS_FIREBOLT_API_ENDPOINT`, add it on the deployment's **Environment
+variables** page.
+
+### Cube Core
+
+Add the following to the `.env` file of your Cube Core project:
 
 ```dotenv
+CUBEJS_DB_TYPE=firebolt
 CUBEJS_DB_NAME=firebolt_database
-CUBEJS_DB_USER=aaaa-bbb-3244-wwssd
+CUBEJS_DB_USER=service_account_id
 CUBEJS_DB_PASS=**********
-CUBEJS_FIREBOLT_ACCOUNT=cube
-CUBEJS_FIREBOLT_ENGINE_NAME=engine_name
+CUBEJS_FIREBOLT_ACCOUNT=my_account
+CUBEJS_FIREBOLT_ENGINE_NAME=my_engine
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable           | Description                                                                         | Possible Values                                                         | Required |
-| ------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | :------: |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)               | The name of the database to connect to                                              | A valid database name                                                   |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)               | A service account ID for accessing Firebolt programmatically                        | A valid service id                                                      |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)               | A service account secret for accessing Firebolt programmatically                    | A valid service secret                                                  |    ✅    |
-| [`CUBEJS_FIREBOLT_ACCOUNT`](/reference/configuration/environment-variables#cubejs_firebolt_account)      | Account name                                                                        | An account name                                                         |    ✅    |
-| [`CUBEJS_FIREBOLT_ENGINE_NAME`](/reference/configuration/environment-variables#cubejs_firebolt_engine_name)  | Engine name to connect to                                                           | A valid engine name                                                     |    ✅    |
-| [`CUBEJS_FIREBOLT_API_ENDPOINT`](/reference/configuration/environment-variables#cubejs_firebolt_api_endpoint) | Firebolt API endpoint. Used for authentication                                      | `api.dev.firebolt.io`, `api.staging.firebolt.io`, `api.app.firebolt.io` |    -     |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)           | The maximum number of concurrent database connections to pool. Default is `20`      | A valid number                                                          |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+Set these variables in the `.env` file of Cube Core or on a Cube deployment's
+**Environment variables** page.
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The name of the database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The ID of the service account. Set by **Client ID** in the connection form. | A valid service account ID | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The secret of the service account. Set by **Client secret** in the connection form. | A valid service account secret | ✅ |
+| [`CUBEJS_FIREBOLT_ACCOUNT`](/reference/configuration/environment-variables#cubejs_firebolt_account) | The name of your Firebolt account | A valid account name | ✅ |
+| [`CUBEJS_FIREBOLT_ENGINE_NAME`](/reference/configuration/environment-variables#cubejs_firebolt_engine_name) | The name of the engine to run queries on. If the engine is stopped, Cube starts it. | A valid engine name | ✅ |
+| [`CUBEJS_FIREBOLT_API_ENDPOINT`](/reference/configuration/environment-variables#cubejs_firebolt_api_endpoint) | The Firebolt API endpoint that Cube authenticates with. Default: `api.app.firebolt.io`. | A host name of a Firebolt API endpoint | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run on Firebolt before it's cancelled. Default: `10m`. It applies to every Firebolt data source (see [Limitations](#limitations)). | A number in seconds or a duration string, such as `5m` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
+
+## Pre-aggregation build strategies
+
+Firebolt supports one way to [build pre-aggregations][ref-caching-using-preaggs-build-strats]:
+
+| Strategy | Works with a read-only user? | Default? |
+| --- | :---: | :---: |
+| Batching | ✅ | ✅ |
+| Export bucket | — | — |
+
+### Batching
+
+Cube builds pre-aggregations from Firebolt with batching. It needs no
+configuration.
+
+### Export bucket
+
+Firebolt doesn't support export buckets.
+
+## Limitations
+
+- With [multiple data sources][ref-multiple-data-sources], a named Firebolt
+  data source ignores `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` and uses
+  `CUBEJS_DB_QUERY_TIMEOUT`. To change the query timeout of a named Firebolt
+  data source, set `CUBEJS_DB_QUERY_TIMEOUT`.
+
 [firebolt]: https://www.firebolt.io/
-[firebolt-help]: https://help.firebolt.io/
-[firebolt-service-accounts]: https://docs.firebolt.io/godocs/Guides/managing-your-organization/service-accounts.html
+[firebolt-help]: https://docs.firebolt.io/managed-service/support
+[firebolt-service-accounts]: https://docs.firebolt.io/managed-service/organization/service-accounts
+[ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
