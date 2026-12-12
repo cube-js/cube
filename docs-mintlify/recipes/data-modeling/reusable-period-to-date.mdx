@@ -213,7 +213,7 @@ Do not pass a name like `retail_month`. A variable-length period is defined with
 and a granularity defined that way must be named after a default granularity, so
 `retail_month` does not compile.
 
-A fixed-length period is different: a [custom granularity][ref-custom-granularities]
+A period of a regular interval is different: a [custom granularity][ref-custom-granularities]
 defined with `interval` does carry a name of your own, and the macro takes it like any
 other period. This too requires Tesseract — on the legacy planner a custom granularity
 name in a `to_date` window compiles but fails at query time.

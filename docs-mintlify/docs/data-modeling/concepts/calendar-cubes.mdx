@@ -177,12 +177,11 @@ A calendar cube has exactly one primary key. With a second one, queries that use
 the calendar cube's dimensions fail with `Cube 'fiscal_calendar' has multiple
 primary keys, but only one is allowed for calendar cubes`.
 
-You can also define the granularities and time shifts on a time dimension other
-than the primary key, as in the [`time_shift` reference][ref-dimension-time-shift].
-Facts still join on the primary key, and for a time shift Cube replaces the primary
-key in that join with the mapped date. So the primary key must hold the same dates
-as the mapped columns: with a numeric key such as `20240101`, time-shift measures
-don't return the prior period's facts.
+You can also define the granularities and time shifts on another time dimension of
+the calendar cube, as in the [`time_shift` reference][ref-dimension-time-shift]. The
+primary key must then hold the same dates as that dimension: for a time shift, Cube
+replaces the primary key with the mapped date in the join. With a numeric key such
+as `20240101`, time-shift measures don't return the prior period's facts.
 
 ### Join cubes to the calendar {#joins}
 
