@@ -12,7 +12,7 @@ import crypto from 'crypto';
 import { LRUCache } from 'lru-cache';
 import type { DownloadTableData, TableStructure } from '@cubejs-backend/base-driver';
 
-import { PreAggregationLoadCache, PreAggregationLoader, PreAggregationPartitionRangeLoader, PreAggregations, QueryCache, QueryCacheOptions, LocalCacheDriver, version, type DriverFactory, type LambdaQuery, type LoadPreAggregationResult, type RefreshGroupSnapshot, type RefreshGroupKeyDescription, type VersionEntriesObj, getStructureVersion, type PreAggregationDescription, type PreAggregationsOptions, type PreAggregationTableToTempTable, type QueryBody, type QueryWithParams, type PreAggsPartitionRangeLoaderOpts, type PreAggregationLoaderOptions, type RefreshClient, type WatermarkQueries, type WatermarkValues, watermarkValueFromResult } from '../../src';
+import { PreAggregationLoadCache, PreAggregationLoader, PreAggregationPartitionRangeLoader, PreAggregations, QueryCache, QueryCacheOptions, LocalCacheDriver, version, type DriverFactory, type LambdaQuery, type LoadPreAggregationResult, type RefreshGroupSnapshot, type RefreshGroupKeyDescription, type VersionEntriesObj, getStructureVersion, type PreAggregationDescription, type PreAggregationsOptions, type PreAggregationTableToTempTable, type QueryBody, type QueryWithParams, type PreAggsPartitionRangeLoaderOpts, type PreAggregationLoaderOptions, type RefreshClient, type WatermarkQueries, type WatermarkValues, watermarkValueFromResult, replaceWatermarksInDescription } from '../../src';
 import { evaluateLocalRefreshKey } from '../../src/orchestrator/utils';
 import { asDriver, partialMock, unusedDriverFactory } from './mocks';
 
@@ -2903,6 +2903,15 @@ describe('PreAggregations', () => {
       expect(groupVersion(daily, totals)).not.toEqual(groupVersion(daily));
       expect(groupVersion(daily)).not.toEqual(groupVersion(description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 2', []] })));
       expect(groupVersion(daily)).not.toEqual(groupVersion(description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] })));
+
+      // A new watermark value keeps the group's version and snapshot key: it changes only the tables
+      const readsWatermark = description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT $1', [watermarkParam('orders.etl')]] });
+      const withValue = (value: string) => replaceWatermarksInDescription(readsWatermark, { 'orders.etl': value });
+      expect(groupVersion(withValue('w1'))).toEqual(groupVersion(readsWatermark));
+      expect(groupVersion(withValue('w2'))).toEqual(groupVersion(withValue('w1')));
+      expect(preAggregations.refreshGroupSnapshotKey(groupOf(withValue('w2')), groupVersion(withValue('w2'))))
+        .toEqual(preAggregations.refreshGroupSnapshotKey(groupOf(withValue('w1')), groupVersion(withValue('w1'))));
+      expect(preAggregations.refreshGroupVersionKey(groupOf(withValue('w2')))).toEqual(preAggregations.refreshGroupVersionKey(groupOf(withValue('w1'))));
     });
 
     test('tells a pre-aggregation a later one is built from', () => {
