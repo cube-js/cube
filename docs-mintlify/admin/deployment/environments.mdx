@@ -102,8 +102,9 @@ See [`enable-branch`][ref-cli-enable-branch] in the CLI reference.
 </Tab>
 <Tab title="API">
 
-The API takes an [API key][ref-api-keys] in the `Authorization` header. Use your
-Cube host, and the deployment ID from the deployment's URL.
+The API takes an [API key][ref-api-keys] in the `Authorization` header. Replace
+`YOUR_CUBE_CLOUD_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the ID in the deployment's URL.
 
 ```bash
 curl -X PUT \
@@ -268,8 +269,8 @@ tokens][ref-api-list-tokens] in the API reference.
 
 The DAX API and MDX API are available on the [Enterprise plan](https://cube.dev/pricing)
 with the Performance M [deployment tier][ref-pricing-tiers], and the Chat API on
-[Premium and above plans](https://cube.dev/pricing). On other plans, their tabs
-offer an upgrade instead.
+[Premium and above plans](https://cube.dev/pricing). On other plans, you see an
+upgrade offer on their tabs instead.
 
 </Note>
 
@@ -280,19 +281,20 @@ offer an upgrade instead.
   [REST (JSON) API][ref-rest-api] and the [GraphQL API][ref-graphql-api].
 - **SQL API**: what a BI tool needs to connect over the Postgres protocol:
   **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
-  connection string** to test it from the terminal. If the SQL API is off, the
-  tab asks you to turn on **Enable SQL API** under **Settings → Configuration**.
+  connection string** to test it from the terminal. If the SQL API is off, turn
+  on **Enable SQL API** under **Settings → Configuration** to see them.
   See the [SQL API][ref-sql-api].
 
   {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 - **DAX API**: the **XMLA endpoint** that Power BI connects to, with a
   **Username** and **Password**. If **Token-based authentication in DAX API and
-  MDX API** is set to expire tokens, the endpoint carries a short-lived token
-  instead; see [Authentication][ref-dax-auth]. The tab asks you to turn on
-  **Enable DAX API and MDX API** under **Settings → Configuration** until it's
-  on. With personal credentials activated for your account, it also has a
-  **Connect Power BI Desktop** panel; see [Power BI Desktop with personal
-  credentials][ref-dax-personal]. See the [DAX API][ref-dax-api].
+  MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
+  days**, the endpoint carries a short-lived token instead; see
+  [Authentication][ref-dax-auth]. To see the endpoint, turn on **Enable DAX API
+  and MDX API** under **Settings → Configuration**. With personal credentials
+  activated for your account, it also has a **Connect Power BI Desktop** panel;
+  see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
+  [DAX API][ref-dax-api].
 
   {/* TODO: screenshot — Settings → API credentials, DAX API tab with the XMLA endpoint, Username, the masked Password and the Connect Power BI Desktop panel */}
 - **MDX API**: the **XMLA endpoint** for Microsoft Excel, with the same
@@ -300,10 +302,9 @@ offer an upgrade instead.
   the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
-  and embedding APIs** turned on under **Settings → Configuration**; until then,
-  the tab asks you to turn it on. Call it with a Cube token that has the `chat`
-  scope, not the token from the **REST API** tab. See [Cube token
-  authentication][ref-chat-api-auth].
+  and embedding APIs** turned on under **Settings → Configuration**, so turn it
+  on first. Call it with a Cube token that has the `chat` scope, not the token
+  from the **REST API** tab. See [Cube token authentication][ref-chat-api-auth].
 
   {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint and the sample curl command */}
 
@@ -321,7 +322,7 @@ time. For a development environment, enter development mode on the branch again.
 The SQL API is off. The DAX API and MDX API connect through it, so turn on
 **Enable SQL API** under **Settings → Configuration**.
 
-### The SQL API tab asks to set `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD`
+### The SQL API tab shows no credentials
 
 The deployment has no SQL API credentials. Set the
 [`CUBEJS_SQL_USER`][ref-sql-user] and [`CUBEJS_SQL_PASSWORD`][ref-sql-password]
