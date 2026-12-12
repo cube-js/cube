@@ -286,7 +286,8 @@ or a chart needs.
 
 In [`chartPivot`](#chartpivot) and [`series`](#series), measure values are
 numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata), they're strings,
-unless you set `castNumerics`.
+unless you set `castNumerics`. A `tablePivot` cell that `fillWithValue` fills holds
+that value as is, which is the number `0` by default.
 
 The examples below use the result of this query:
 
@@ -523,8 +524,9 @@ const restored = ResultSet.deserialize(JSON.parse(stored))
 ResultSet.getNormalizedPivotConfig(query?: PivotQuery, pivotConfig?: PivotConfig): PivotConfig
 ```
 
-Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y`,
-`fillMissingDates`, and `joinDateRange`, which the client sets itself. Use it to
+Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y` and
+`fillMissingDates`. It also holds `joinDateRange`, which the client sets itself:
+pass it back as is. Use it to
 show the current axes in a pivot editor. Pass the query the client pivots:
 `resultSet.pivotQuery()`, or the `pivotQuery` of a [`dryRun`](#dryrun) result.
 For a query of `orders.count` by `orders.status`:
@@ -544,7 +546,7 @@ values of a dimension into columns of a table or series of a chart.
 | --- | --- | --- |
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
-| `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. `true` by default. When it adds dates, it overrides the query's `order`. |
+| `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. `true` by default. While it applies, rows come in ascending date order, whatever the query's `order`. Set it to `false` to keep the query's order. |
 | `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query. |
 
@@ -712,7 +714,7 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 | `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
-| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it adds the cube's time dimension by `sessionGranularity`, `day` by default, and returns `line`. |
+| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube, by `sessionGranularity` (`day` by default), and returns `line`. When that cube has no time dimension, it removes the time dimensions and returns `number`. |
 | `movePivotItem(pivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis)` | Returns a `pivotConfig` with a member moved within or between the `x` and `y` axes. Use it for drag and drop in a pivot editor. |
 | `GRANULARITIES` | The time dimension granularities, each with a `name` and a `title`, for a granularity picker. The first one has no `name` and stands for no grouping. |
 
