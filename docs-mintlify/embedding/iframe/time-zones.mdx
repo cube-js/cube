@@ -20,7 +20,8 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
 <Info>
-  Embedded time zones require **user time zones** to be enabled for the account. See
+  Embedded time zones require **user time zones** to be enabled for the account. While
+  they're off, embeds run in the deployment's default time zone. See
   [Time zones](/admin/time-zones) for the account-wide policy, what a zone changes, and
   the console-side behavior.
 </Info>
@@ -57,11 +58,6 @@ Everything the integrator supplies — the runtime message, the URL parameter, t
 setting — outranks a dashboard's pinned zone by design: you are speaking for the whole
 frame, and you know your user's zone better than the dashboard's author does.
 
-<Note>
-  While user time zones are off, none of this applies: embeds run in the deployment's
-  default time zone.
-</Note>
-
 ## Embed default {#account-wide-default}
 
 Set a default time zone for all embedded surfaces:
@@ -70,6 +66,8 @@ Set a default time zone for all embedded surfaces:
    they're off, the **Time zone** card has no picker.
 2. Go to **Admin → Embed → Settings**.
 3. In the **Time zone** card, pick a zone from the dropdown.
+
+{/* TODO: screenshot — the Time zone card under Admin → Embed → Settings with its dropdown open and the Tenant default row */}
 
 The selected zone applies to every embedded surface across the account, unless one of
 steps 1–4 of the [ladder above](#how-the-zone-is-resolved) overrides it. A **Viewer time
@@ -102,9 +100,7 @@ rather than quietly shifting every number.
 
 Switch the zone after the embed has loaded by sending a
 [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message
-from the host page. This takes precedence over every other source — the URL parameter, a
-session's `settings.timezone`, a dashboard's own pinned zone, and the embed default —
-use it when your own user changes their zone. `sendAction` is the helper from
+from the host page. Use it when your own user changes their zone. `sendAction` is the helper from
 [Sending actions](/embedding/iframe/events#sending-actions), which posts the message to
 the embed iframe:
 

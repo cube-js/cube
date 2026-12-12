@@ -229,17 +229,17 @@ dashboard pages inside the app do not emit it.
 
 #### `cube:event:download` {#cube-event-download}
 
-Emitted when a viewer exports something: a widget's data as CSV or XLSX, or a widget
+Emitted when a viewer exports something: a widget's data as CSV, or a widget
 or the whole dashboard as PNG or PDF. Reports _that_ an export happened and its shape — never
 the exported rows themselves.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `format` | `"csv" \| "xlsx" \| "png" \| "pdf"` | The file format produced. A print version reports `"pdf"`, from the **Download settings** of the dashboard and of a table chart. |
+| `format` | `"csv" \| "png" \| "pdf"` | The file format produced. A print version reports `"pdf"`, from the **Download settings** of the dashboard and of a table chart. |
 | `target` | `"widget" \| "dashboard"` | Whether a single widget or the whole dashboard was exported. |
 | `widgetId` | `string` _(optional)_ | Id of the source widget, when `target` is `"widget"`. |
 | `title` | `string` _(optional)_ | Title of the exported widget / dashboard. |
-| `rowCount` | `number` _(optional)_ | Rows exported, for data exports (`csv` / `xlsx`). |
+| `rowCount` | `number` _(optional)_ | Rows exported, for a CSV export. |
 
 ```json
 {
