@@ -129,9 +129,7 @@ cube(`orders`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a measure. Valid
-values for `public` are `true` and `false`. When set to `false`, this measure
-can't be queried through the API. Defaults to `true`.
+Set `public` to `false` to hide the measure from the API. Defaults to `true`.
 
 <CodeGroup>
 
@@ -639,9 +637,9 @@ three keys, each taking a list of dimension names from the same cube:
   listed. A listed dimension that isn't in the query is ignored. Time dimensions count
   too: to keep the query's time dimension, list it. Use it for a
   [share of a coarser total][ref-share-coarser].
-- `exclude` — group the inner stage by the query's dimensions *minus* the listed
+- `exclude` — group the inner stage by the query's dimensions minus the listed
   dimensions. Use it for [ranking][ref-ranking] within groups.
-- `include` — group the inner stage by the query's dimensions *plus* the listed
+- `include` — group the inner stage by the query's dimensions plus the listed
   dimensions. Use it for [nested aggregates][ref-nested-aggregate] (an aggregate of an aggregate).
 
 `keep_only` and `exclude` are mutually exclusive.
@@ -681,12 +679,6 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
-
-| `grain` key | Inner `GROUP BY` | Outer `GROUP BY` |
-|---|---|---|
-| `keep_only` | Query dimensions that are listed | Query dimensions |
-| `exclude` | Query dimensions minus listed | Query dimensions |
-| `include` | Query dimensions plus listed | Query dimensions |
 
 `grain` sets the inner stage of the measure that declares it, and the
 multi-stage measures it references are computed at that grain. A measure that
@@ -818,9 +810,7 @@ cube(`orders`, {
 
 The `filter` parameter is used with [multi-stage measures][ref-multi-stage] to
 override the filter context that the inner aggregation stage inherits from the
-query. By default, a multi-stage measure inherits all filters applied to the
-query; `filter` lets you drop or add to those filters at the inner
-stage.
+query.
 
 Use it for a [share of a total that ignores a filter][ref-share-unfiltered], such as
 the share of each country's revenue that comes from the status the query is
@@ -868,8 +858,8 @@ exclusive, and each can be combined with `include` and `mode`:
 
 | Key | Description |
 |---|---|
-| `exclude` | A list of members (dimensions or segments) whose query filters are *dropped* at the inner stage. |
-| `keep_only` | A list of members whose query filters are *kept*; all other inherited filters are dropped. |
+| `exclude` | A list of members (dimensions or segments) whose query filters are dropped at the inner stage. |
+| `keep_only` | A list of members whose query filters are kept; all other inherited filters are dropped. |
 | `include` | A list of additional filters applied at the inner stage, regardless of the query. |
 | `mode` | How the override composes along a multi-stage chain: `relative` (default) or `fixed`. |
 
@@ -1041,8 +1031,8 @@ cube(`orders`, {
 #### `time_dimension`
 
 The `time_dimension` parameter is used to specify the time dimension for the time shift.
-If it's omitted, Cube will apply the time shift to all time dimensions in the query.
-In this case, only single time shift configuration is allowed in `time_shift`.
+If it's omitted, Cube applies the time shift to every time dimension in the
+query, and `time_shift` can hold only one configuration.
 
 With `time_dimension`, the shift applies only when the query contains that time
 dimension, so you can shift each time dimension by a different interval.
@@ -1317,8 +1307,10 @@ cube(`sales`, {
 
 </CodeGroup>
 
-A rollup that stores the referenced measure can serve a time-shift measure. See
-[matching time-shift measures][ref-matching-time-shift] for the conditions.
+A rollup can serve a time-shift measure. For an interval shift, the rollup needs
+the referenced measure and the time dimension. For a time shift on a calendar
+cube, like the one above, it needs the time-shift measure itself. See [matching
+time-shift measures][ref-matching-time-shift] for the details.
 
 ### `case`
 
@@ -1532,10 +1524,11 @@ planner.
 `format` controls how measure values are displayed to data consumers.
 
 You can use a named format or a custom [d3-format][link-d3-format]
-specifier string. Named formats accept an optional `_N` suffix (0–6)
-to set the maximum decimal precision; insignificant trailing zeros are trimmed,
-so `N` is an upper bound rather than a fixed number of digits. Without a suffix,
-named formats default to a maximum of 2 decimal places.
+specifier string. Named formats other than `id` accept an optional `_N` suffix
+(0–6) to set the maximum decimal precision; insignificant trailing zeros are
+trimmed, so `N` is an upper bound rather than a fixed number of digits. Without a
+suffix, they default to a maximum of 2 decimal places. `id` takes no suffix and
+always shows integers without decimals or grouping.
 
 | Format | Description | Example | Output |
 |--------|-------------|---------|--------|
@@ -1544,6 +1537,7 @@ named formats default to a maximum of 2 decimal places.
 | `currency` / `currency_N` | Currency with grouping | `currency_0` | $1,235 |
 | `abbr` / `abbr_N` | SI prefix (K, M, G, …) | `abbr` | 1.2K |
 | `accounting` / `accounting_N` | Negative values in parentheses | `accounting_2` | (1,234.57) |
+| `id` | Integer, no decimals or grouping | `id` | 1235 |
 
 A custom specifier gives full control, e.g., `$,.2f`, `.0%` or `.2s`.
 
@@ -1743,10 +1737,8 @@ cube(`orders`, {
 
 <Info>
 
-The `currency` parameter can only be used with numeric measure types
-(`sum`, `avg`, `min`, `max`, `number`, `count`, `count_distinct`,
-`count_distinct_approx`). Using it with `string`, `boolean`, or `time`
-measures will result in a validation error.
+The `currency` parameter can't be used with `string`, `boolean` or `time`
+measures: that fails validation.
 
 </Info>
 
