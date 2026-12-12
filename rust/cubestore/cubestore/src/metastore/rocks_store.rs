@@ -978,17 +978,17 @@ impl RocksStoreRWLoop {
                     return;
                 };
                 loop_stats.task_started();
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(fun)) {
-                    Err(panic_payload) => {
-                        let restore_error = CubeError::from_panic_payload(panic_payload);
+                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(fun)) {
+                        Err(panic_payload) => {
+                            let restore_error = CubeError::from_panic_payload(panic_payload);
                         log::error!("Panic during read write loop execution: {}", restore_error);
-                    }
-                    Ok(res) => {
-                        if let Err(e) = res {
-                            log::error!("Error during read write loop execution: {}", e);
+                        }
+                        Ok(res) => {
+                            if let Err(e) = res {
+                                log::error!("Error during read write loop execution: {}", e);
+                            }
                         }
                     }
-                }
                 loop_stats.task_finished();
             })
             .expect(&format!(
@@ -1885,6 +1885,75 @@ mod tests {
             );
         }
 
+        let _ = fs::remove_dir_all(store_path.clone());
+        let _ = fs::remove_dir_all(remote_store_path.clone());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_local_checkpoint_pruning() -> Result<(), CubeError> {
+        // Force aggressive pruning: keep only the single most recent checkpoint, with no
+        // grace-period lifetime, so each new checkpoint evicts the previous local dir.
+        let config = Config::test("test_local_checkpoint_pruning").update_config(|mut c| {
+            c.minimum_metastore_snapshots_count = 1;
+            c.metastore_snapshots_lifetime = 0;
+            c
+        });
+        let store_path = env::current_dir()
+            .unwrap()
+            .join("test_local_checkpoint_pruning-local");
+        let remote_store_path = env::current_dir()
+            .unwrap()
+            .join("test_local_checkpoint_pruning-remote");
+        let _ = fs::remove_dir_all(store_path.clone());
+        let _ = fs::remove_dir_all(remote_store_path.clone());
+        let remote_fs = LocalDirRemoteFs::new(Some(remote_store_path.clone()), store_path.clone());
+
+        let details = Arc::new(RocksMetaStoreDetails {});
+
+        let rocks_store = RocksStore::new(
+            store_path.join("metastore").as_path(),
+            BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj()),
+            config.config_obj(),
+            details.clone(),
+        )?;
+
+        let local_checkpoint_dirs = || -> Vec<String> {
+            fs::read_dir(&store_path)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|name| name.starts_with("metastore-"))
+                .collect()
+        };
+
+        write_test_data(&rocks_store, "test".to_string()).await;
+        rocks_store.upload_check_point().await.unwrap();
+        assert_eq!(
+            local_checkpoint_dirs().len(),
+            1,
+            "first checkpoint should create exactly one local dir"
+        );
+
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        write_test_data(&rocks_store, "test2".to_string()).await;
+        rocks_store.upload_check_point().await.unwrap();
+
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        write_test_data(&rocks_store, "test3".to_string()).await;
+        rocks_store.upload_check_point().await.unwrap();
+
+        let remaining = local_checkpoint_dirs();
+        assert_eq!(
+            remaining.len(),
+            1,
+            "stale local checkpoint dirs should have been pruned, found: {:?}",
+            remaining
+        );
+
+        drop(rocks_store);
         let _ = fs::remove_dir_all(store_path.clone());
         let _ = fs::remove_dir_all(remote_store_path.clone());
 
