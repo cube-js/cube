@@ -4,9 +4,7 @@ description: Organize workbooks, dashboards, and explorations into a hierarchica
 ---
 
 As your team creates workbooks, dashboards, and explorations, folders help you
-keep content organized and easy to find. Folders provide a hierarchical
-structure that mirrors how your team thinks about its data — by team,
-project, domain, or any other grouping that makes sense.
+keep content organized and easy to find.
 
 ## Creating folders
 
@@ -35,8 +33,7 @@ dialog shows a note. You can still create or rename the folder.
 
 ## Nesting folders
 
-Folders support up to **10 levels** of nesting, allowing you to build
-detailed hierarchies. For example:
+Folders support up to **10 levels** of nesting. For example:
 
 ```text
 Workspace (root)
@@ -45,9 +42,6 @@ Workspace (root)
         └── Q1 2025
             └── Email Performance
 ```
-
-Each level provides further categorization while keeping content accessible
-through the folder tree.
 
 A folder's page shows its path in the title row, for example **Workspace /
 Marketing / Campaigns**. Click **Workspace** or any folder in the path to open
@@ -117,12 +111,11 @@ workspace.
 
 ## Searching your workspace
 
-Use the search box in the Workspace page toolbar to quickly find a workbook,
+Use the search box in the Workspace page toolbar to find a workbook,
 dashboard, or exploration by name, no matter how deeply it's nested. Results
 are grouped by content type and show each item's folder location, so you can
-jump straight to it without browsing the folder tree. Selecting a result
-navigates you directly to that item. [Certified][ref-certification] workbooks
-come first in the results.
+jump straight to it without browsing the folder tree.
+[Certified][ref-certification] workbooks come first in the results.
 
 A folder you can't access shows as **…** in a result's location, for example
 **Finance / … / Board pack**.
@@ -250,24 +243,23 @@ deleted permanently. A dashboard's row stands for its workbook, so the workbook
 moves to the Trash with it. Cube asks first only when something would be deleted
 permanently, and the confirmation says which items go where.
 
-Full access to a folder gives you Full access to everything inside it. If your
-[role][ref-roles] doesn't let you delete something inside the folder, deletion
-is blocked entirely and nothing is deleted.
+Full access to a folder gives you Full access to everything inside it.
+Deleting the workbooks inside also takes a [role][ref-roles] that can create
+and edit workbooks. If yours can't, as with the Viewer role, deleting a folder
+that holds workbooks is blocked entirely and nothing is deleted.
 
 Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
 Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
-to delete a folder is narrower in what it destroys than deleting it here: it only
-removes the folder itself — contents move to the workspace root instead of going
-to the Trash (workbooks) or being deleted permanently (explorations) — and it
-refuses a folder that still has subfolders, rather than deleting the whole
-subtree.
+to delete a folder removes only the folder itself. Its contents move to the
+workspace root, instead of going to the Trash or being deleted permanently. A
+folder that still has subfolders can't be deleted this way.
 
 <Warning>
 
-These paths are **wider** in who can do it. They only check that you have
-**Full access** (**manage** access, for the REST API) to the folder itself —
-they never check what you can delete inside it. Full access to a folder alone
-is enough to scatter its contents to the workspace root.
+These paths only check that you have **Full access** (**manage** access, for
+the REST API) to the folder itself. They don't check whether your role can
+delete what's inside it. Full access to a folder alone is enough to scatter
+its contents to the workspace root.
 
 </Warning>
 

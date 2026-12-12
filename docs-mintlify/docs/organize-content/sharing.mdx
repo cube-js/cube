@@ -21,8 +21,6 @@ You can share the following content types:
 
 ## Access levels
 
-Sharing permissions are organized into three levels:
-
 | Level | Description |
 | --- | --- |
 | **Can view** | View the content and its data |
@@ -188,8 +186,7 @@ Sharing several items at once sends no notifications or emails.
 
 Sharing a [folder][ref-folders] gives access to everything inside it: its
 workbooks, dashboards, explorations, and subfolders, including content added
-later. A user can get access to one item from several places at once, and the
-highest level applies.
+later.
 
 ```text
 Marketing                    ← shared with the Marketing group: Full access
@@ -238,9 +235,12 @@ Marketing                    ← shared with the Marketing group: Full access
 Users can see a folder if any of the following apply:
 
 - They have access to the folder, set on it or on any folder above it
-- They have access to a subfolder or to content anywhere inside the
-  folder, so they can navigate down to it. Inside, they see only what they
-  have access to.
+- A subfolder, or content anywhere inside the folder, is shared with them,
+  so they can navigate down to it
+
+Inside a folder, users see only what they have access to. Content a user owns
+doesn't make the folders above it visible (see
+[Opening an item's folder][ref-folders-path]).
 
 ### Duplicates
 
@@ -382,11 +382,10 @@ available in the [Google Sheets][ref-google-sheets] and
 explorations directly from the add-in and pull the results into their
 spreadsheets.
 
-This lets analysts share governed, pre-built queries with spreadsheet
-users who can refresh the data on demand without needing to use the Cube
-interface.
+Spreadsheet users can then refresh the results without opening Cube.
 
 [ref-folders]: /docs/organize-content/folders
+[ref-folders-path]: /docs/organize-content/folders#opening-an-items-folder
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
