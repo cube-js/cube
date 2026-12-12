@@ -48,61 +48,27 @@ cubes:
     return compilers;
   };
 
-  const viewMembers = (compilers: any, viewName: string) => {
-    const { config } = compilers.metaTransformer.cubes.find((c: any) => c.config.name === viewName)!;
-    return [...config.dimensions, ...config.measures].map((m: any) => m.name);
-  };
-
   describe('in a view', () => {
+    const viewMembersOf = async (cubeInclude: string) => {
+      const compilers = await compile(`${schema}
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+${cubeInclude}
+`);
+      const { config } = compilers.metaTransformer.cubes.find((c: any) => c.config.name === 'orders_view')!;
+      return [...config.dimensions, ...config.measures].map((m: any) => m.name).sort();
+    };
+
     it('drops the link dimensions of an excluded dimension', async () => {
-      const compilers = await compile(`${schema}
-views:
-  - name: orders_view
-    cubes:
-      - join_path: orders
+      expect(await viewMembersOf(`
         includes: "*"
         excludes:
           - status
-`);
-
-      const members = viewMembers(compilers, 'orders_view');
-      expect(members).not.toContain('orders_view.status');
-      expect(members).not.toContain('orders_view.status___link_search_url');
-      expect(members).not.toContain('orders_view.status___link_docs_url');
-      expect(members).toContain('orders_view.city');
-      expect(members).toContain('orders_view.city___link_map_url');
-    });
-
-    it('drops the link dimensions of an excluded dimension with a prefix', async () => {
-      const compilers = await compile(`${schema}
-views:
-  - name: orders_view
-    cubes:
-      - join_path: orders
-        prefix: true
-        includes: "*"
-        excludes:
-          - status
-`);
-
-      const members = viewMembers(compilers, 'orders_view');
-      expect(members).not.toContain('orders_view.orders_status___link_search_url');
-      expect(members).toContain('orders_view.orders_city___link_map_url');
-    });
-
-    it('drops the link dimensions and the format measure when excluding several members', async () => {
-      const compilers = await compile(`${schema}
-views:
-  - name: orders_view
-    cubes:
-      - join_path: orders
-        includes: "*"
-        excludes:
-          - status
-          - amount
-`);
-
-      expect(viewMembers(compilers, 'orders_view').sort()).toEqual([
+`)).toEqual([
+        'orders_view.amount',
+        'orders_view.amount___format',
         'orders_view.city',
         'orders_view.city___link_map_url',
         'orders_view.count',
@@ -110,20 +76,49 @@ views:
       ]);
     });
 
-    it('keeps the link dimensions of a dimension that is not excluded', async () => {
-      const compilers = await compile(`${schema}
-views:
-  - name: orders_view
-    cubes:
-      - join_path: orders
+    it('drops the link dimensions of an excluded dimension with a prefix', async () => {
+      const members = await viewMembersOf(`
+        prefix: true
         includes: "*"
         excludes:
-          - count
+          - status
 `);
+      expect(members).not.toContain('orders_view.orders_status___link_search_url');
+      expect(members).toContain('orders_view.orders_city___link_map_url');
+    });
 
-      const members = viewMembers(compilers, 'orders_view');
-      expect(members).toContain('orders_view.status___link_search_url');
-      expect(members).toContain('orders_view.status___link_docs_url');
+    it('drops the link dimensions and the format measure when excluding several members', async () => {
+      expect(await viewMembersOf(`
+        includes: "*"
+        excludes:
+          - status
+          - amount
+`)).toEqual([
+        'orders_view.city',
+        'orders_view.city___link_map_url',
+        'orders_view.count',
+        'orders_view.id',
+      ]);
+    });
+
+    it('drops the link dimensions of a dimension both included and excluded', async () => {
+      expect(await viewMembersOf(`
+        includes:
+          - status
+          - count
+        excludes:
+          - status
+`)).toEqual(['orders_view.count']);
+    });
+
+    it('keeps a link dimension listed in the includes', async () => {
+      expect(await viewMembersOf(`
+        includes:
+          - status___link_docs_url
+          - count
+        excludes:
+          - status
+`)).toEqual(['orders_view.count', 'orders_view.status___link_docs_url']);
     });
   });
 
@@ -185,7 +180,31 @@ ${policy}
       ]);
     });
 
-    it('keeps the includes as listed', async () => {
+    it('masks the link dimensions and the format measure of a masked member', async () => {
+      const compilers = await compile(withPolicy(`
+      - group: "*"
+        member_level:
+          includes:
+            - count
+        member_masking:
+          includes:
+            - status
+            - amount
+`));
+
+      for (const name of ['orders', 'orders_view']) {
+        const [policy] = compilers.cubeEvaluator.cubeFromPath(name).accessPolicy!;
+        expect(policy.memberMasking!.includesMembers!.slice().sort()).toEqual([
+          `${name}.amount`,
+          `${name}.amount___format`,
+          `${name}.status`,
+          `${name}.status___link_docs_url`,
+          `${name}.status___link_search_url`,
+        ]);
+      }
+    });
+
+    it('keeps the member level includes as listed', async () => {
       const compilers = await compile(withPolicy(`
       - group: "*"
         member_level:

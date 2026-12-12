@@ -44,7 +44,20 @@ cubes:
             - amount
         member_masking:
           includes: "*"
+      - group: masked_listed
+        member_level:
+          includes:
+            - count
+        member_masking:
+          includes:
+            - status
+            - amount
 `;
+
+const syntheticMembers = [
+  ['orders.status___link_search_url', 'dimensions'],
+  ['orders.amount___format', 'measures'],
+];
 
 describe('CompilerApi access to the synthetic members of an excluded member', () => {
   const repository: SchemaFileRepository = {
@@ -77,10 +90,7 @@ describe('CompilerApi access to the synthetic members of an excluded member', ()
     expect(visible).toEqual(['orders.city', 'orders.count']);
   });
 
-  test.each([
-    ['orders.status___link_search_url', 'dimensions'],
-    ['orders.amount___format', 'measures'],
-  ])('denies %s together with its member', async (member, type) => {
+  test.each(syntheticMembers)('denies %s together with its member', async (member, type) => {
     const { denied } = await applyRls('denied', { [type]: [member] });
     expect(denied).toBe(true);
   });
@@ -90,12 +100,12 @@ describe('CompilerApi access to the synthetic members of an excluded member', ()
     expect(denied).toBe(false);
   });
 
-  test.each([
-    ['orders.status___link_search_url', 'dimensions'],
-    ['orders.amount___format', 'measures'],
-  ])('masks %s together with its member', async (member, type) => {
-    const { query, denied } = await applyRls('masked', { [type]: [member] });
-    expect(denied).toBe(false);
-    expect(query.maskedMembers).toContainEqual({ member, filter: undefined });
-  });
+  test.each(['masked', 'masked_listed'].flatMap((group) => syntheticMembers.map((member) => [group, ...member])))(
+    'group %s masks %s together with its member',
+    async (group, member, type) => {
+      const { query, denied } = await applyRls(group, { [type]: [member] });
+      expect(denied).toBe(false);
+      expect(query.maskedMembers).toContainEqual({ member, filter: undefined });
+    }
+  );
 });

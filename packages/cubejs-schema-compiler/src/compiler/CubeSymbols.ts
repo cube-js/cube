@@ -916,19 +916,17 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   /**
    * Excludes the synthetic members of each excluded member: the link dimensions of a dimension
-   * and the format measure of a measure.
+   * and the format measure of a measure. One listed in `includes` stays included.
    */
-  protected withSyntheticExcludes(it: any) {
-    const excludes: string[] = it.excludes || [];
-    if (!excludes.length) {
-      return it;
-    }
-
-    const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
-    const cubeObj = this.symbols[this.resolveJoinPathTarget(fullPath.split('.'))]?.cubeObj() || {};
+  protected withSyntheticExcludes<T extends { includes?: unknown, excludes?: unknown }>(it: T, cubeObj: any): T {
+    const excludes = (it.excludes || []) as string[];
+    const included = Array.isArray(it.includes)
+      ? it.includes.map((include: string | ViewCubeIncludeMember) => (typeof include === 'object' ? include.name : include))
+      : [];
+    const listed = new Set(excludes.concat(included));
     const syntheticExcludes = excludes
       .flatMap((name) => syntheticMemberNames(cubeObj, name))
-      .filter((name) => !excludes.includes(name));
+      .filter((name) => !listed.has(name));
 
     return syntheticExcludes.length
       ? { ...it, excludes: excludes.concat(syntheticExcludes) }
@@ -940,14 +938,12 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
    * under the alias of the measure, if any. An include overriding the format with a static one
    * drops the dynamic format.
    */
-  protected withSyntheticFormatIncludes(it: any) {
+  protected withSyntheticFormatIncludes(it: any, cubeObj: any) {
     if (it.includes === '*') {
       return it;
     }
 
-    const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
-    const cubeRef = this.resolveJoinPathTarget(fullPath.split('.'));
-    const measuresObj = this.symbols[cubeRef]?.cubeObj()?.measures || {};
+    const measuresObj = cubeObj.measures || {};
 
     const includes = it.includes as (string | ViewCubeIncludeMember)[];
     const includedNames = new Set(includes.map((include) => (typeof include === 'object' ? include.name : include)));
@@ -1084,12 +1080,27 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     const viewAllMembers: ViewResolvedMember[] = [];
 
+    // The cube each include reads, resolved once for the synthetic members of both member types
+    let includedCubeObjs: any[] | undefined;
+
     for (const type of types) {
       let cubeIncludes: ViewResolvedMember[] = [];
 
+      const hasSyntheticMembers = type === 'dimensions' || type === 'measures';
+      if (hasSyntheticMembers) {
+        includedCubeObjs ??= includedCubes.map((it) => {
+          const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
+          return this.symbols[this.resolveJoinPathTarget(fullPath.split('.'))]?.cubeObj() || {};
+        });
+      }
+      // Before the auto-includes, so an excluded member's synthetic members aren't kept as listed
+      const cubesWithExcludes = hasSyntheticMembers
+        ? includedCubes.map((it, index) => this.withSyntheticExcludes(it, includedCubeObjs![index]))
+        : includedCubes;
+
       // If the hierarchy is included all members from it should be included as well
       // Extend `includes` with members from hierarchies that should be auto-included
-      const cubes = type === 'dimensions' ? includedCubes.map((it) => {
+      const cubes = type === 'dimensions' ? cubesWithExcludes.map((it) => {
         const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true });
         const split = fullPath.split('.');
         const cubeRef = this.resolveJoinPathTarget(split);
@@ -1116,13 +1127,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
         for (const include of (it.includes as (string | ViewCubeIncludeMember)[])) {
           const memberName = typeof include === 'object' ? include.name : include;
-          if (membersObj[memberName] && (membersObj[memberName] as any).links) {
-            for (const key of Object.keys(membersObj)) {
-              if (key.startsWith(`${memberName}___link_`) && key.endsWith('_url')) {
-                if (!(it.includes as (string | ViewCubeIncludeMember)[]).find((inc) => ((typeof inc === 'object' ? inc.name : inc)) === key)) {
-                  syntheticLinkMembers.push(key);
-                }
-              }
+          for (const link of (membersObj[memberName] as any)?.links || []) {
+            const key = syntheticLinkDimensionName(memberName, linkName(link));
+            if (membersObj[key] && !(it.includes as (string | ViewCubeIncludeMember)[]).find((inc) => ((typeof inc === 'object' ? inc.name : inc)) === key)) {
+              syntheticLinkMembers.push(key);
             }
           }
         }
@@ -1131,13 +1139,12 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...it,
           includes: (it.includes as (string | ViewCubeIncludeMember)[]).concat(currentCubeAutoIncludeMembers).concat(syntheticLinkMembers),
         };
-      }) : includedCubes;
+      }) : cubesWithExcludes;
 
-      const cubesWithFormats = type === 'measures' ? cubes.map((it) => this.withSyntheticFormatIncludes(it)) : cubes;
-      const cubesWithSynthetic = type === 'measures' || type === 'dimensions'
-        ? cubesWithFormats.map((it) => this.withSyntheticExcludes(it))
-        : cubesWithFormats;
-      cubeIncludes = this.membersFromCubes(cube, cubesWithSynthetic, type, errorReporter, splitViews, memberSets, remaps) || [];
+      const cubesWithFormats = type === 'measures'
+        ? cubes.map((it, index) => this.withSyntheticFormatIncludes(it, includedCubeObjs![index]))
+        : cubes;
+      cubeIncludes = this.membersFromCubes(cube, cubesWithFormats, type, errorReporter, splitViews, memberSets, remaps) || [];
       viewAllMembers.push(...cubeIncludes);
 
       if (type === 'hierarchies') {
