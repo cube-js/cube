@@ -11,6 +11,15 @@ import {
   isQueryContextPredicate,
 } from './QueryContext';
 import { camelizeCube } from './utils';
+import {
+  DrillQueryModel,
+  ResolvedDrillQuery,
+  mapDrillQuery,
+  mergeDrillQueries,
+  resolveCubeName,
+  resolveDrillQuery,
+  resolveViewName,
+} from './DrillQueries';
 
 import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
@@ -1223,13 +1232,18 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
           memberSets.resolvedMembers.add(name);
 
-          const override = (include.title || include.description || include.format || include.meta || include.currency)
+          if (include.drillQueries && type !== 'measures') {
+            errorReporter.error(`Drill queries can be defined only on measures, but '${name}' isn't one`);
+          }
+
+          const override = (include.title || include.description || include.format || include.meta || include.currency || include.drillQueries)
             ? {
               title: include.title,
               description: include.description,
               format: include.format,
               meta: include.meta,
               currency: include.currency,
+              drillQueries: include.drillQueries,
             }
             : undefined;
 
@@ -1428,8 +1442,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     let cubeName = this.resolveJoinPathTarget(joinPath.split('.'));
 
     for (const step of steps) {
-      const joins = this.symbols[cubeName]?.cubeObj()?.joins;
-      const join = Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === step) : undefined;
+      const join = this.findJoin(cubeName, step);
       if (!join) {
         return `'${cubeName}' has no join '${step}' in '${target}'`;
       }
@@ -1513,6 +1526,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         processedDrillMembers = () => filteredDrillMembers;
       }
 
+      const inheritedDrillQueries = type === 'measures' && targetCube.isView
+        ? this.inheritDrillQueries(sourceCubeName, resolvedMember, path.slice(0, -1), targetCube.name, viewAllMembers)
+        : [];
+
       // eslint-disable-next-line no-new-func
       const sql = new Function(path[0], `return \`\${${memberRef.member}}\`;`);
       let memberDefinition;
@@ -1538,6 +1555,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...(resolvedMember.orderBy && { orderBy: resolvedMember.orderBy }),
           ...(processedDrillMembers && { drillMembers: processedDrillMembers }),
           ...(resolvedMember.drillMembersGrouped && { drillMembersGrouped: resolvedMember.drillMembersGrouped }),
+          ...(inheritedDrillQueries.length ? { inheritedDrillQueries } : {}),
+          ...(memberRef.override?.drillQueries ? { drillQueries: memberRef.override.drillQueries } : {}),
           ...(resolvedMember.mask !== undefined ? { mask: resolvedMember.mask } : {}),
           ...(resolvedMember.synthetic ? { synthetic: true } : {}),
           ...(memberRef.dimensionRemap && { dimensionRemap: memberRef.dimensionRemap }),
@@ -1579,6 +1598,111 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       }
       return [memberRef.name || path[path.length - 1], memberDefinition];
     });
+  }
+
+  /**
+   * Maps each member to the view member included through exactly the same join path;
+   * invalid source drill queries are reported on the source.
+   */
+  protected inheritDrillQueries(
+    sourceCubeName: string,
+    resolvedMember: any,
+    includePath: string[],
+    viewName: string,
+    viewAllMembers: ViewResolvedMember[]
+  ): ResolvedDrillQuery[] {
+    const definitions: unknown[] = Array.isArray(resolvedMember.drillQueries) ? resolvedMember.drillQueries : [];
+    if (!definitions.length && !resolvedMember.inheritedDrillQueries?.length) {
+      return [];
+    }
+
+    const model = this.drillQueryModel();
+    const sourceIsView = !!model.isView(sourceCubeName);
+    const viewMemberNames = new Map(viewAllMembers.map(v => [v.member, v.name]));
+
+    const own = definitions.flatMap(definition => {
+      try {
+        return [resolveDrillQuery(
+          model,
+          definition,
+          (name, allowSets) => (sourceIsView
+            ? resolveViewName(model, sourceCubeName, name, allowSets)
+            : resolveCubeName(model, sourceCubeName, name, allowSets))
+        )];
+      } catch {
+        return [];
+      }
+    });
+    const offered = sourceIsView ? mergeDrillQueries(resolvedMember.inheritedDrillQueries || [], own) : own;
+
+    return offered.flatMap(query => {
+      const inherited = mapDrillQuery(query, target => {
+        if (sourceIsView && target.owner !== sourceCubeName) {
+          return undefined;
+        }
+        const key = sourceIsView ? target.member : target.key;
+        const viewMemberName = viewMemberNames.get([...includePath, key].join('.'));
+        return viewMemberName === undefined ? undefined : `${viewName}.${viewMemberName}`;
+      });
+      return inherited ? [inherited] : [];
+    });
+  }
+
+  /**
+   * The model as drill queries see it, read off the cube symbols.
+   */
+  public drillQueryModel(): DrillQueryModel {
+    const cubeObj = (name: string): any => this.symbols[name]?.cubeObj?.();
+    const own = (obj: any, key: string) => (obj && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined);
+
+    return {
+      isView: (name) => {
+        const cube = cubeObj(name);
+        return cube ? !!cube.isView : undefined;
+      },
+      member: (cubeName, memberName) => {
+        const cube = cubeObj(cubeName);
+
+        for (const kind of ['dimensions', 'measures', 'segments'] as const) {
+          const member = own(cube?.[kind], memberName);
+          if (member) {
+            return { kind, type: member.type };
+          }
+        }
+        return undefined;
+      },
+      memberSets: (name) => {
+        // A cube that `extends` another inherits its member sets, its own winning on a name
+        const chain: Array<{ name: string; members: unknown }[]> = [];
+
+        for (let obj = cubeObj(name); obj && obj !== Object.prototype; obj = Object.getPrototypeOf(obj)) {
+          if (Object.prototype.hasOwnProperty.call(obj, 'memberSets') && Array.isArray(obj.memberSets)) {
+            chain.unshift(obj.memberSets);
+          }
+        }
+        // Merge by name across levels only, so that a duplicate within one level stays visible
+        return chain.reduce<Array<{ name: string; members: unknown }>>((merged, level) => {
+          const names = new Set(level.map(set => set.name));
+          return [...merged.filter(set => !names.has(set.name)), ...level];
+        }, []);
+      },
+      ancestors: (name) => {
+        const names: string[] = [];
+
+        for (let obj = cubeObj(name); obj && obj !== Object.prototype; obj = Object.getPrototypeOf(obj)) {
+          const levelName = own(obj, 'name');
+          if (typeof levelName === 'string' && levelName !== name && !names.includes(levelName)) {
+            names.push(levelName);
+          }
+        }
+        return names;
+      },
+      joinTarget: (cubeName, joinName) => {
+        const join = this.findJoin(cubeName, joinName);
+        return join ? { cube: join.name, aliased: !!join.alias } : undefined;
+      },
+      funcArguments: (fn) => this.funcArguments(fn),
+    };
   }
 
   /**
@@ -1898,6 +2022,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   protected filterGroupFunctionDep() {
     return (...filterParamArgs: unknown[]) => '';
+  }
+
+  /**
+   * The join of `cubeName` that a join path step names: by its alias, or by the cube name when it has none.
+   */
+  protected findJoin(cubeName: string, step: string): JoinDefinition | undefined {
+    const joins = this.symbols[cubeName]?.cubeObj?.()?.joins;
+    return Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === step) : undefined;
   }
 
   /**

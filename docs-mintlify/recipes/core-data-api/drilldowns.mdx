@@ -1,22 +1,18 @@
 ---
 title: Drilldowns
-description: Configure measure drill members in the data model and invoke `ResultSet.drillDown()` to fetch detail rows behind an aggregate.
+description: Configure measure drill members and named drill queries in the data model and invoke `ResultSet.drillDown()` to fetch detail rows behind an aggregate.
 ---
 
-Drilldowns are a powerful feature to facilitate data exploration. It allows
-building an interface to let users dive deeper into visualizations and data
-tables. See [`ResultSet.drillDown()`][ref-cube-client-ref-resultset-drilldown]
+Drilldowns let your users open the rows behind an aggregate in a chart or
+table. See [`ResultSet.drillDown()`][ref-cube-client-ref-resultset-drilldown]
 on how to use this feature on the client side.
 
-A drilldown is defined on the [measure][ref-schema-ref-measures] level in your
-data model. It’s defined as a list of dimensions and measures called **drill
-members**. Once defined, these drill members will always be used to show
-underlying data when drilling into that measure. See the [`drill_members`
+You define a drilldown on a [measure][ref-schema-ref-measures] as a list of
+dimensions and measures, its **drill members**. Cube uses them by default to
+show the rows behind that measure. See the [`drill_members`
 reference][ref-drill-members] for details.
 
-Let’s consider the following example of our imaginary e-commerce store. We have
-the `orders` cube, which describes orders in our store. It’s connected to
-`users` and `products`.
+In this example, the `orders` cube joins `users` and `products`.
 
 <CodeGroup>
 
@@ -37,8 +33,7 @@ cubes:
     measures:
       - name: count
         type: count
-        # Here we define all possible properties we might want
-        # to "drill down" on from our front-end
+        # Members to show when you drill down into this measure
         drill_members:
           - id
           - status
@@ -76,8 +71,7 @@ cube(`orders`, {
   measures: {
     count: {
       type: `count`,
-      // Here we define all possible properties we might want
-      // to "drill down" on from our front-end
+      // Members to show when you drill down into this measure
       drill_members: [id, status, products.name, users.city]
     }
   },
@@ -103,7 +97,43 @@ cube(`orders`, {
 You can follow [this tutorial][blog-drilldown-api] to learn more about building
 a UI for drilldowns.
 
+## Offer several drilldowns on one measure
+
+`drill_members` is the default drilldown. To offer several drilldowns on one
+measure, each with its own members, sort, limit and filters, define [drill
+queries][ref-drill-queries]:
+
+```yaml
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: count
+        type: count
+        drill_members: [id, status, products.name, users.city]
+        drill_queries:
+          - name: latest_orders
+            title: Latest orders
+            members: [id, status, products.name]
+            order: { id: desc }
+            limit: 50
+
+          - name: by_city
+            members: [users.city, count]
+            order: { count: desc }
+            limit: 10
+```
+
+Pass the name of a drill query to `drillDown()` to get its query, filtered the
+same way as the default drilldown:
+
+```javascript
+resultSet.drillDown({ xValues, yValues }, pivotConfig, { drillQuery: "by_city" })
+```
+
 [ref-cube-client-ref-resultset-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [blog-drilldown-api]: https://cube.dev/blog/introducing-a-drill-down-table-api-in-cubejs/
 [ref-schema-ref-measures]: /reference/data-modeling/measures
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-drill-members]: /reference/data-modeling/measures#drill_members

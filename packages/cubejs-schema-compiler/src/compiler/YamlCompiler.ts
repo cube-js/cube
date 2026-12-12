@@ -250,6 +250,17 @@ export class YamlCompiler {
       return t.booleanLiteral(obj);
     } else if (typeof obj === 'number') {
       return t.numericLiteral(obj);
+    } else if (obj === null && propertyPath.some(p => p === 'drill_queries' || p === 'drillQueries')) {
+      // A drill query filter value, which matches unset values as in a query
+      return t.nullLiteral();
+    } else if (obj instanceof Date && propertyPath.some(p => p === 'drill_queries' || p === 'drillQueries')) {
+      // The YAML parser loads an unquoted date as a UTC Date, which no longer tells a date from a
+      // timestamp or keeps its offset, so it can't be passed on as written
+      errorsReport.error(
+        `Quote the date ${obj.toISOString()} in drill query filter values, e.g. '2024-01-01', ` +
+        'so that it is passed on as written'
+      );
+      return t.stringLiteral(obj.toISOString());
     } else if (obj === null && propertyPath.includes('meta')) {
       return t.nullLiteral();
     }

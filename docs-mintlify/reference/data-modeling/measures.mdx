@@ -1653,11 +1653,169 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `drill_queries`
+
+Using the `drill_queries` parameter, you can define several named
+[drilldowns][ref-drilldowns] on a measure. Each drill query has its own members,
+sort, limit and filters. `drill_members` is the default drilldown.
+
+| Key | Required | Description |
+| --- | --- | --- |
+| `name` | Yes | Unique name of the drill query within the measure. |
+| `title`, `description` | No | `title` defaults to the humanized `name`. |
+| `icon` | No | A [Tabler][link-tabler-icons] icon name in kebab case, e.g., `users`. |
+| `members` | Yes | Dimensions, measures and [member sets][ref-member-sets] to show. |
+| `order` | No | Sort, as in the [query format][ref-order-query]: `{ member: asc \| desc }`. Each member must be in `members`. |
+| `limit` | No | Maximum number of rows, a positive integer. |
+| `filters` | No | Extra filters, in the [query format][ref-filters-query]. In YAML, quote dates in `values`, e.g., `'2024-01-01'`. |
+
+In a cube's drill query, `members` can name a member or member set of the cube,
+and `order` and `filters` can name a member. Each can also go through a join
+path from the cube, e.g., `users.city` or `line_items.products.name`. A cube
+drill query can't name a view.
+
+A join path without an alias, such as `line_items.products.name`, names the
+member of the cube it reaches, `products.name`. The query joins that cube as any
+query does, not necessarily through `line_items`.
+
+A join path can go through a [join alias][ref-join-alias]. If `orders` joins
+`users` as `customer` and as `manager`, `customer.city` and `manager.city` are
+different members. [`/v1/meta`][ref-meta] names each by its
+path in the query format, e.g., `orders.customer.city`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    member_sets:
+      - name: order_details
+        members: [id, created_at, status]
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+        drill_queries:
+          - name: recent_orders
+            title: Recent orders
+            icon: clock
+            members: [order_details]
+            order: { created_at: desc }
+            limit: 50
+
+          - name: completed_only
+            members: [order_details, total_amount]
+            filters:
+              - member: status
+                operator: equals
+                values: [completed]
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  member_sets: [
+    { name: `order_details`, members: [id, created_at, status] }
+  ],
+
+  measures: {
+    total_amount: {
+      sql: `amount`,
+      type: `sum`,
+      drill_queries: [
+        {
+          name: `recent_orders`,
+          title: `Recent orders`,
+          icon: `clock`,
+          members: [order_details],
+          order: { created_at: `desc` },
+          limit: 50
+        },
+        {
+          name: `completed_only`,
+          members: [order_details, total_amount],
+          filters: [{ member: status, operator: `equals`, values: [`completed`] }]
+        }
+      ]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A view offers the drill queries of the measures it includes. Each member maps
+to the view member included through the same join path. Members the view
+doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+inherited drill query in these cases:
+
+- a member in its `filters` is missing;
+- a member in its `order` is missing, and the drill query has a `limit`;
+- none of its members remain.
+
+When a view includes a measure from another view, it inherits the drill queries
+the measure has in that view. Members those drill queries name as
+`<other view or cube>.<member>` are dropped, and the rules above decide whether
+the drill query is still offered.
+
+A view can also define drill queries on an included measure, in its entry
+under `includes`, and on the view's own measures. One with the name of an
+inherited drill query replaces it. In a view, a member name can be:
+
+- a member or member set of the view;
+- `<view or cube>.<member or member set>`;
+- an alias path, such as `orders.customer.city`.
+
+Member sets are accepted in `members` only.
+
+A view can't name a cube member set whose members go through a join without an
+alias. For example, it can't name `orders.with_customer`, whose members are
+`[order_details, users.city]`. Name those members instead:
+`[orders.order_details, users.city]`. The members of a view drill query must be
+joinable with the measure.
+
+```yaml
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - created_at
+          - name: total_amount
+            drill_queries:
+              - name: top_cities
+                members: [users_city, total_amount]
+                order: { total_amount: desc }
+                limit: 10
+
+      - join_path: orders.users
+        prefix: true
+        includes: [city]
+```
+
+A drill query runs under the access policies of every view and cube it names.
+[`/v1/meta`][ref-meta] lists the drill queries of each measure in
+`drillQueries`, with qualified member names. It leaves out a drill query that
+names a member the user can't access. A member reached through a join alias is
+checked as the joined cube's member.
+
+As with `drill_members`, a drill query can name members that are not `public`,
+e.g., of a cube that is exposed only through views. Call
+[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
+build its query.
+
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-schema-ref-types-formats-measures-formats]: /reference/data-modeling/measures#format
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
+[ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
@@ -1681,3 +1839,7 @@ cube(`orders`, {
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-member-sets]: /reference/data-modeling/cube#member_sets
+[ref-order-query]: /reference/core-data-apis/rest-api/query-format#query-properties
+[link-tabler-icons]: https://tabler.io/icons
+[ref-join-alias]: /reference/data-modeling/joins#alias
