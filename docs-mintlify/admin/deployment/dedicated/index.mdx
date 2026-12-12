@@ -1,79 +1,125 @@
 ---
-title: Dedicated Infrastructure
-description: Run Cube on dedicated single-tenant infrastructure (managed by Cube) or on your own AWS, Azure, or GCP account (BYOC), with private connectivity to your data sources and APIs.
+title: Single-tenant infrastructure and BYOC
+description: Run Cube in a single-tenant region or in your own cloud account (BYOC), connect it to your network privately, and find your region identifier in Admin → Regions.
 ---
 
-Cube offers two flavors of single-tenant deployment: **Dedicated Infrastructure**
-managed by Cube in our cloud accounts, and **Bring Your Own Cloud (BYOC)** managed
-by Cube inside your own cloud account. Both options give you isolated compute,
-the ability to route traffic over private networks, and integrations with
-services in your VPC or VNet.
+Cube can run your deployments in a region that serves only your organization:
+in a cloud account that Cube operates (single-tenant infrastructure), or in your
+own AWS, Azure or GCP account (BYOC). Either way, you can connect Cube to your
+network privately, so that traffic to your data sources and to Cube's APIs stays
+off the public internet.
+
+## Single-tenant infrastructure
+
+<Note>
+
+Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
+[Contact us](https://cube.dev/contact) to set it up.
+
+</Note>
+
+Cube provisions and operates a region for your account on AWS, Azure or GCP.
+The VPC or VNet, compute, storage and the Cube data plane in that region are
+not shared with any other customer. Each region has an identifier, such as
+`aws-us-east-1-t-12345-prod` (see [Cube Region][ref-cube-region]). You can
+find it in [Admin → Regions](#find-your-region-identifier-and-set-its-domains).
+
+To keep pre-aggregated data at rest in a bucket that you own, use
+[Bring-Your-Own Pre-aggregation Storage][ref-pre-agg-storage].
+
+## BYOC (Bring Your Own Cloud)
+
+<Note>
+
+Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
+[Contact us](https://cube.dev/contact) to set it up.
+
+</Note>
+
+With BYOC, every Cube component that works with your data runs inside your own
+AWS account, Azure subscription or GCP project. You grant Cube access to it,
+and Cube provisions and operates these components remotely from its control
+plane. The BYOC page for [AWS][ref-aws-byoc], [Azure][ref-azure-byoc] or
+[GCP][ref-gcp-byoc] lists the access to grant.
+
+## Backend and frontend connectivity {#backend-and-frontend-connectivity}
+
+Cube exchanges traffic with your network in two directions, and you set up each
+one separately:
+
+| Direction | What it carries | How to set it up |
+| --- | --- | --- |
+| **Backend:** Cube to your services | Queries to your databases and warehouses, including Snowflake or Databricks, and calls to other services, such as an internal OIDC issuer or a BI tool's API for [Semantic Layer Sync][ref-sls] | [AWS PrivateLink][ref-aws-private-link], [Azure Private Link][ref-azure-private-link], [GCP Private Service Connect][ref-gcp-psc] |
+| **Frontend:** your network to Cube | Requests to Cube's APIs from your applications, BI tools, embedded analytics and the Cube UI in your users' browsers | [Private API connectivity on AWS][ref-aws-private-api]. On Azure and GCP, [contact us](https://cube.dev/contact) |
+
+Most setups use both, so that Cube reaches your data and your clients reach
+Cube over private networks. Once frontend connectivity works, Cube can turn off
+the public API endpoints of your region on request.
+
+## Find your region identifier and set its domains
 
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing) with the
-[Dedicated Infrastructure][ref-dedicated-infra] add-on.
+[Single-tenant infrastructure][ref-dedicated-infra] add-on or BYOC.
 
 </Note>
 
-## Single-tenant Cube cluster
+Go to **Admin → Regions** to see the single-tenant and BYOC regions of your
+account. You need a region's identifier to set up private connectivity and to
+contact support. On a region's page, you also set the domains for private API
+access.
 
-With Dedicated Infrastructure, Cube provisions and operates a **single-tenant**
-cluster for you in a Cube-managed account on AWS, GCP, or Azure. *Single-tenant*
-means the cluster — VPC/VNet, compute, storage, and the Cube data plane that
-runs your deployments — is dedicated entirely to your organization and not
-shared with any other customer. The cluster lives in a Cube
-[Region][cube-region], can be PrivateLink/PSC-connected to your own networks,
-and can optionally expose Cube's APIs to your network so that no Cube traffic
-ever crosses the public internet.
+Only users with the Admin role see this page. If **Regions** is missing under
+**Admin** in an account that has a single-tenant or BYOC region, contact the
+[Cube support team][ref-support].
 
-## Bring Your Own Cloud (BYOC)
+{/* TODO: screenshot — Admin → Regions list with the Name and Provider columns and the search box */}
 
-On the Enterprise plan, Cube is also available as **Bring Your Own Cloud**: all
-components that interact with your private data are deployed inside your own
-AWS, Azure, or GCP account and managed remotely by the Cube Control Plane via
-the Cube Operator. This keeps all data plane resources within your boundary
-while preserving the managed-service experience.
-[Contact us](https://cube.dev/contact) for details.
+The **Name** column shows each region's identifier, after its display name if
+the region has one. **Provider** shows the cloud provider that hosts the
+region. Click a region to open its page. In its **General** section, **Name**
+is the region identifier and **Provider** is the cloud provider. Both are
+read-only.
 
-## Backend and frontend connectivity
+{/* TODO: screenshot — region page, General section with the read-only Name and Provider fields */}
 
-There are two distinct directions in which Cube exchanges traffic with your
-network, and each has its own connectivity story:
+In the **Path-based routing** section, set **Domain override** and
+**SQL domain override** to the private hostnames on which your clients reach
+the region's APIs. Cube puts these hostnames in the links of the Cube UI, in
+Semantic Layer Sync configs and in API connection details, for every deployment
+in the region. So set them only once the hostnames resolve and are reachable
+from your users' networks. See
+[Private API connectivity on AWS][ref-aws-private-api] for how to choose them.
 
-- **Backend connectivity** — traffic that flows **from Cube into your network**.
-  Cube uses these connections to query the things it needs to function:
-  databases and warehouses, auth providers (e.g. an internal OIDC issuer),
-  upstream BI APIs that Semantic Layer Sync targets, and any other service the
-  Cube data plane has to reach. PrivateLink, Private Link, and Private Service
-  Connect on the provider pages below all configure backend connectivity.
-- **Frontend connectivity** — traffic that flows **from your network into
-  Cube**. Anything that needs to query Cube falls in this bucket: the Cube UI
-  running in employee browsers, application servers, BI tools, embedded
-  analytics clients, and Semantic Layer Sync-generated configs. Frontend
-  connectivity is currently documented for AWS in
-  [Private API Connectivity on AWS][aws-private-api-connectivity], and
-  equivalent patterns are available on Azure and GCP on request.
-
-Most enterprise deployments end up using both: a backend
-PrivateLink/PSC into the customer's data network, plus a frontend
-private API endpoint so the Cube UI and BI tools talk to Cube over the same
-private fabric.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/private-api-connectivity-aws/region-domain-override-light.png" alt="Path-based routing card of a region in the Admin panel, with the Domain override and SQL domain override fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/private-api-connectivity-aws/region-domain-override-dark.png" alt="Path-based routing card of a region in the Admin panel, with the Domain override and SQL domain override fields" />
+</Frame>
 
 ## Choose a provider
 
 <CardGroup cols={3}>
   <Card title="Amazon Web Services" icon="brand-aws" href="/admin/deployment/dedicated/aws">
-    Dedicated Infrastructure, BYOC, and private connectivity on AWS.
+    PrivateLink in both directions, and BYOC.
   </Card>
-  <Card title="Google Cloud Platform" icon="google" href="/admin/deployment/dedicated/gcp">
-    Dedicated Infrastructure and BYOC on GCP.
+  <Card title="Microsoft Azure" icon="brand-azure" href="/admin/deployment/dedicated/azure">
+    Private Link to your data sources, and BYOC.
   </Card>
-  <Card title="Microsoft Azure" icon="microsoft" href="/admin/deployment/dedicated/azure">
-    Dedicated Infrastructure, BYOC, and private connectivity on Azure.
+  <Card title="Google Cloud Platform" icon="brand-google" href="/admin/deployment/dedicated/gcp">
+    Private Service Connect to your data sources, and BYOC.
   </Card>
 </CardGroup>
 
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
-[aws-private-api-connectivity]: /admin/deployment/dedicated/aws/private-api-connectivity
-[cube-region]: /admin/deployment/infrastructure#understanding-cube-cloud-region
+[ref-cube-region]: /admin/deployment/infrastructure#understanding-cube-cloud-region
+[ref-pre-agg-storage]: /admin/deployment/dedicated/pre-aggregation-storage
+[ref-sls]: /docs/integrations/semantic-layer-sync
+[ref-aws-private-link]: /admin/deployment/dedicated/aws/private-link
+[ref-azure-private-link]: /admin/deployment/dedicated/azure/private-link
+[ref-gcp-psc]: /admin/deployment/dedicated/gcp/private-service-connect
+[ref-aws-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
+[ref-support]: /admin/account-billing/support
+[ref-aws-byoc]: /admin/deployment/dedicated/aws/byoc
+[ref-azure-byoc]: /admin/deployment/dedicated/azure/byoc
+[ref-gcp-byoc]: /admin/deployment/dedicated/gcp/byoc
