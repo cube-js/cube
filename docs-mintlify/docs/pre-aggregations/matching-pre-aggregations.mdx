@@ -167,7 +167,8 @@ The time dimension and its granularity act together as one dimension.
   that start within it. So a `day` rollup answers 10:00 on January 1 to 10:00
   on January 31 with the whole days from January 2 to January 31. Turn it off
   when results must match the range exactly. Then the range must be aligned
-  with a granularity the rollup serves, e.g., `hour` for that range.
+  with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
+  31 needs an `hour` rollup.
 - **Date range in a filter.** An [`inDateRange` filter][ref-in-date-range] on
   the time dimension isn't covered by `allow_non_strict_date_range_match`. It
   matches when its range is aligned with the rollup's granularity, or when the
@@ -449,13 +450,14 @@ time-shift measure meets all of these conditions:
 - The measure it references is additive and has no `rolling_window`. It can be
   another time-shift measure that meets these conditions.
 
-Otherwise, the rollup serves the time-shift measure only at its own dimensions
-and granularity. Cube aggregates the stored values the way the referenced
-measure aggregates, e.g., with `max` when it references a `max` measure.
+Cube then aggregates the stored values the way the referenced measure
+aggregates, e.g., with `max` when it references a `max` measure. Otherwise, the
+rollup serves the time-shift measure only at its own dimensions and granularity.
 
-Cube reads the stored values only when the query groups or filters by each
-time dimension of the rollup that the time shift applies to: the one in its
-`time_dimension`, or all of them for a time shift without it.
+Cube reads the stored values of the time-shift measure only when the query
+groups or filters by each rollup time dimension the time shift applies to. A
+time shift with its own `time_dimension` applies to that one, and a time shift
+without one applies to every time dimension of the rollup.
 
 ## Troubleshooting
 
@@ -484,11 +486,15 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   shows how to make them additive.
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
-- **A date range in a filter.** An unaligned `inDateRange` filter misses the
-  rollup (see [Matching time dimensions](#matching-time-dimensions)).
-- **A time zone with no built copy.** If your API instances don't build
-  pre-aggregations, such a query fails with *No pre-aggregation partitions were
-  built yet*. Add the time zone to
+- **A date range in a filter.** An `inDateRange` filter with an unaligned
+  range misses a rollup that doesn't list the time dimension in `dimensions`.
+  In the REST (JSON) API, pass the range in `timeDimensions` instead (see
+  [Matching time dimensions](#matching-time-dimensions)).
+- **A time zone with no built copy.** In production, API instances don't build
+  pre-aggregations by default
+  ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
+  such a query fails with *No pre-aggregation partitions were built yet*. Add
+  the time zone to
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
@@ -496,8 +502,8 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 ## Limitations
 
 - The refresh worker builds a rollup only when the rollup can serve its own
-  measures at its own granularity. It skips any other rollup with no error,
-  measures that it could serve included, so the rollup never gets partitions.
+  measures at its own granularity. It skips any other rollup without an error,
+  so the rollup never gets partitions, not even for the measures it could serve.
   This happens to a rollup with a rolling-window measure whose window or
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
   month-to-date measure. Store such a rollup at `day`.
@@ -515,6 +521,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-env-pre-aggregations-builder]: /reference/configuration/environment-variables#cubejs_pre_aggregations_builder
 [ref-ungrouped-queries]: /reference/core-data-apis/queries#ungrouped-query
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-switch]: /reference/data-modeling/dimensions#type
