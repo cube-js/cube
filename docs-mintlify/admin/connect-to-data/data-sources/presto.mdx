@@ -148,12 +148,18 @@ context](/docs/data-modeling/access-control/context), for example to tag each
 query with its tenant. Cube calls `driver_factory` once per data source for each
 [orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
 So also return the tenant from `context_to_orchestrator_id`. Its reference
-asks you to set `pre_aggregations_schema` per tenant too:
+asks you to set `pre_aggregations_schema` per tenant too. Cube resolves that
+schema once per app ID, so return the tenant from
+[`context_to_app_id`][ref-app-id] as well:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_orchestrator_id')
 def context_to_orchestrator_id(ctx: dict) -> str:
@@ -175,6 +181,9 @@ def driver_factory(ctx: dict) -> dict:
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`,
+
   contextToOrchestratorId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant_id}`,
 
@@ -281,6 +290,7 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-app-id]: /reference/configuration/config#context_to_app_id
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-query-history]: /admin/monitoring/query-history
