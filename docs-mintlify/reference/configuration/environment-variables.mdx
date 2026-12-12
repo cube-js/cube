@@ -2561,8 +2561,8 @@ this value.
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
 instead of all at once. Other jobs wait for such tables no longer than twice
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout), which is 1200 seconds
-by default. This ordering never
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout), so 1,200 seconds with
+its default of `600`. This ordering never
 delays jobs of streaming tables.
 
 | Possible Values | Default in Development | Default in Production |

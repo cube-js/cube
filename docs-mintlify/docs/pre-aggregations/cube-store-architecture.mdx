@@ -155,8 +155,9 @@ is on, its default, Cube Store doesn't split a new table's partitions while its
 imports run. When they finish, it splits each partition into its final partitions in
 one compaction, with no 16-partition cap. If a partition has more than
 `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks, Cube Store first merges the
-smallest ones. One build takes at most `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
-rows, and the rest are moved into the new partitions afterwards.
+smallest ones. That compaction reads at most
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows; the remaining chunks are moved into
+the new partitions afterwards.
 
 ```text
 Before compaction:                    After a split at compaction:
@@ -206,6 +207,13 @@ A compaction pass works like this:
 5. **Swap.** It uploads the files, then swaps them in with one metastore
    transaction, so a query sees either the old files or the new ones, never a
    mix. Cube Store deletes the old files a few minutes later.
+
+A new table under the deferred build (see
+[Partition splits](#partition-splits)) follows different rules. Its first
+compaction starts for every partition with chunks as soon as the table's last
+import finishes, whatever their count, rows or age. It reads up to
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, with no limit on file size.
 
 ```mermaid actions={false}
 flowchart TB
