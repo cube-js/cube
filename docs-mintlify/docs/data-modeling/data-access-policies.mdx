@@ -75,7 +75,7 @@ and `query_rewrite` filters for row-level security.
 
 ### The permission space
 
-It helps to think of access control as a **two-dimensional permission space** —
+Think of access control as a **two-dimensional permission space** —
 a grid of **members** (the columns a user may query: dimensions and measures)
 and **rows** (the records a user may see):
 
@@ -349,7 +349,9 @@ policy for the same users with no `row_level` and
 `member_level: { includes: [] }`. Its `member_masking` lists every member the
 first policy lists in `member_level` or `member_masking`. Don't use
 `member_masking: { includes: "*" }` there: it also returns the members the first
-policy denies, in masked form.
+policy denies, in masked form. The second policy also masks the measures the
+first policy lists only in `member_level`, so they too can show only their mask
+value when the query doesn't group by the filter's members.
 
 #### Masking across multiple policies
 
@@ -366,12 +368,9 @@ Otherwise, a member listed under `member_masking` is masked in one of two ways:
 - **Conditionally unmasked.** A matching policy gives the member full access
   and has a `row_level` filter. For a dimension, rows that match the filter
   show the real value, and rows outside it show the masked value. The generated
-  SQL is roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. A
-  measure can show only its mask value when the query doesn't group by the
-  filter's members. See
-  [Conditional masking on measures](#conditional-masking-on-measures). Rows
-  outside the filter are returned only when other matching policies grant
-  every queried member on them, such as a masking policy with no `row_level`.
+  SQL is roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. For
+  measures, see
+  [Conditional masking on measures](#conditional-masking-on-measures).
 
 <Info>
 
