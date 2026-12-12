@@ -74,7 +74,8 @@ To turn grouping off, select the active mode again.
 The two sides fold separately, each against its own total, because a node that's
 small as a target may be large as a source. The grouped node is called
 **Other**. Type another name in the box under the mode. When both sides fold,
-the two grouped nodes are called **Other (source)** and **Other (target)**.
+`(source)` and `(target)` are added to the name, such as **Other (source)** and
+**Other (target)**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/node-grouping-light.png" alt="Sankey chart with an Other node, beside the Fields tab with Node grouping set to Minimal share at 20%" />
@@ -130,9 +131,10 @@ A sankey has no legend, because the **Name** labels already name each node.
 ## Tooltips
 
 Hovering a ribbon shows the columns checked in **Tooltip fields** on the
-**Fields** tab. By default, every column of the query is checked except the
-source, the target and the value, which the diagram already draws. Check them to
-repeat them in the tooltip. Hovering a node shows its name and value. See
+**Fields** tab, or its source, target and value when none are checked. By
+default, every column of the query is checked except the source, the target and
+the value, which the diagram already draws. Check them to repeat them in the
+tooltip. Hovering a node shows its name and value. See
 [Tooltips][ref-tooltips].
 
 ## Drill down
