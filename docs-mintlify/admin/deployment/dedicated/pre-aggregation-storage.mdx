@@ -1,64 +1,187 @@
 ---
-title: Bring-Your-Own Pre-aggregation Storage
+title: Customer-Supplied Pre-aggregation Storage
 sidebarTitle: Pre-aggregation Storage
-description: Supply your own object storage bucket as the backend for Cube Store pre-aggregated data so that all data at rest stays within your infrastructure.
+description: Keep a deployment's pre-aggregations in your own Amazon S3, Google Cloud Storage or Azure Blob Storage bucket, so pre-aggregated data at rest stays in your cloud account.
 ---
-
-On the Enterprise plan, Dedicated Infrastructure customers can supply their
-own object storage bucket to be used as the underlying storage for Cube Store
-pre-aggregated data. This lets you keep all data at rest fully within your
-own infrastructure while still leveraging the managed compute and operations
-of Dedicated Infrastructure.
 
 <Note>
 
-Available on the [Enterprise plan](https://cube.dev/pricing) with Dedicated
-Infrastructure. [Contact us](https://cube.dev/contact) to enable this option
-for your tenant.
+Available on the [Enterprise plan](https://cube.dev/pricing) with the
+[Single-tenant infrastructure][ref-single-tenant] add-on.
+[Contact Cube](https://cube.dev/contact) to turn it on for your account.
 
 </Note>
 
-## AWS — S3
+With customer-supplied pre-aggregation storage (CSPS), Cube Store keeps a
+deployment's pre-aggregations in an Amazon S3 bucket, a Google Cloud Storage
+bucket or an Azure Blob Storage container that you own. Use it when
+pre-aggregated data at rest has to stay in your cloud account, for example to
+meet a compliance requirement. Cube still runs Cube Store and the rest of the
+deployment (see [Single-tenant infrastructure with CSPS][ref-csps-infra]).
 
-To activate this option on AWS:
+Cube Store accesses your bucket with short-lived [OIDC][ref-oidc] tokens, so
+you give Cube no access keys and have none to rotate. You turn CSPS on for each
+deployment separately. Several deployments can use the same bucket: Cube Store
+keeps each deployment's pre-aggregations in its own folder there.
 
-1. Create an S3 bucket in the same region as your Cube Region.
-2. Generate a new AWS Access Key with full access to that bucket.
-3. Request activation from your Customer Success Manager and share the
-   following:
-   - **AWS access key ID**
-   - **AWS secret access key**
-   - **S3 Bucket ARN**
+## Prerequisites
 
-## GCP — Cloud Storage
+- Cube has turned on CSPS for your account, which adds the **Pre-aggregation
+  storage** page to deployment settings.
+- OIDC is enabled for your account, with a token config for the bucket's
+  cloud: **AWS**, **GCP** or **Azure** (see
+  [Enabling OIDC][ref-oidc-enable]). Until OIDC is enabled, the
+  **Pre-aggregation storage** page shows a notice instead of the settings. If
+  your security policy doesn't allow OIDC, [contact Cube](https://cube.dev/contact)
+  about storage with static credentials, which Cube sets up for every
+  deployment in your Cube region rather than per deployment.
+- You can edit the deployment: you have the Admin or Developer
+  [role][ref-roles], or a [custom role][ref-custom-roles] with **Edit
+  deployment** or **Manage deployments (account-wide)**.
 
-To activate this option on GCP:
+## Set up CSPS for a deployment
 
-1. Create a Cloud Storage bucket in the same region as your Cube Region.
-2. Create a service account with full access to that bucket and generate a
-   JSON service-account key.
-3. Request activation from your Customer Success Manager and share the
-   following:
-   - **GCS Bucket Name**
-   - **Service-account JSON key** (transferred securely)
+<Steps>
+  <Step title="Create the bucket">
+    Create an S3 bucket, a Cloud Storage bucket, or an Azure storage account
+    with a container. Put it in the deployment's
+    [Cube region][ref-cube-region], where Cube Store runs. On AWS, the region
+    also has to be one that **S3 region** offers (see [Limitations](#limitations)).
+  </Step>
+  <Step title="Let Cube Store access the bucket">
+    Cube Store requests its own OIDC token, which names the deployment and the
+    `cube_store` component. In your cloud, trust Cube Store's token and give it
+    read, write, list and delete access to the bucket. The OIDC guide for your
+    cloud has the exact policy or commands, and the subject claim format that
+    the trust needs:
 
-## Azure — Blob Storage
+    | Cloud | What you set up | Guide |
+    | --- | --- | --- |
+    | AWS | An IAM role that Cube Store assumes | [AWS guide][ref-oidc-aws] |
+    | GCP | A Workload Identity provider, plus either a service account that Cube Store impersonates or bucket access granted to Cube Store directly | [GCP guide][ref-oidc-gcp] |
+    | Azure | An app registration with **Storage Blob Data Contributor** on the container, and a federated credential on it for each deployment | [Azure guide][ref-oidc-azure] |
 
-To activate this option on Azure:
+    If your cloud doesn't trust Cube's OIDC issuer yet, start with the guide's
+    first step, which sets up that trust. CSPS doesn't need the deployment
+    identity environment variables that the guides also describe.
+  </Step>
+  <Step title="Enter the bucket in the deployment settings">
+    In the deployment, go to **Settings → Pre-aggregation storage**. Turn on
+    **Enable CSPS**, pick the **Storage provider**, and fill in its fields:
 
-1. Create a Storage Account and Blob container in the same region as your
-   Cube Region.
-2. Create a SAS token (or service principal) with full read/write/delete
-   access to the container.
-3. Request activation from your Customer Success Manager and share the
-   following:
-   - **Storage Account name**
-   - **Container name**
-   - **Access credentials** (SAS token or service-principal details)
+    | Storage provider | Field | Value |
+    | --- | --- | --- |
+    | **Amazon S3** | **S3 bucket** | The bucket name. |
+    | | **S3 region** | The bucket's region. |
+    | | **IAM role ARN** | The role that Cube Store assumes, such as `arn:aws:iam::<aws-account-id>:role/<role-name>`. |
+    | **Google Cloud Storage** | **GCS bucket** | The bucket name. |
+    | | **Service account email (optional)** | The service account that Cube Store impersonates. Leave it empty if you gave Cube Store access to the bucket directly. |
+    | | **Workload Identity provider** | The provider's resource name: `projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
+    | **Azure Blob Storage** | **Storage account** | The storage account name. |
+    | | **Container** | The container name. |
+    | | **Client ID** | The application (client) ID of the app registration. |
+    | | **Tenant ID** | The Microsoft Entra ID directory (tenant) ID. |
 
-## Supported Regions
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/pre-aggregation-storage-light.png" alt="Customer-supplied storage card with Enable CSPS on, Amazon S3 selected, and the S3 bucket, S3 region and IAM role ARN fields" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/pre-aggregation-storage-dark.png" alt="Customer-supplied storage card with Enable CSPS on, Amazon S3 selected, and the S3 bucket, S3 region and IAM role ARN fields" />
+    </Frame>
+  </Step>
+  <Step title="Test the connection">
+    Click **Test connection**. Cube Store exchanges its OIDC token for
+    credentials in your cloud, then writes, lists and deletes a test file in
+    the bucket. The test uses the values in the form, so you can run it
+    before you save them.
 
-Bring-Your-Own Pre-aggregation Storage is available wherever Dedicated
-Infrastructure is supported on the corresponding cloud — see the per-provider
-[Supported Regions](#supported-regions) sections in the connectivity docs for
-the exact list. Government and China regions are not supported.
+    The result lists each step and says where the test ran. A failed step
+    shows the kind of failure (network, authentication, permissions or
+    configuration) and the error from your cloud. The OIDC guide for your
+    cloud lists common errors and their fixes.
+
+    {/* TODO: screenshot — Test connection result with the passed and failed steps and where the test ran */}
+  </Step>
+  <Step title="Apply the settings">
+    Click **Apply**. Within a couple of minutes, Cube restarts the
+    deployment's Cube Store processes to use your bucket. A pre-aggregation
+    build that runs during the restart may not finish, so start it again on
+    the [Pre-aggregations][ref-preaggs-page] page.
+
+    Cube doesn't copy existing pre-aggregations to your bucket: Cube Store
+    builds them there on their next refresh. The
+    [Audit Log][ref-audit-log] records each change to these settings as
+    `Updated deployment CSPS config`.
+  </Step>
+</Steps>
+
+## Stop using your bucket
+
+In the deployment, go to **Settings → Pre-aggregation storage**, turn off
+**Enable CSPS** and click **Apply**. Cube restarts the deployment's Cube Store
+processes in the same way as when you turned CSPS on.
+
+## Set up CSPS with the API
+
+To script the setup, send a `cspsConfig` object to the
+[Update a deployment][ref-api-update-deployment] endpoint. It takes the same
+permissions as the settings page. The API has no connection test, so check the
+bucket with **Test connection** in one deployment's settings first: a wrong
+value breaks pre-aggregations once Cube Store restarts. Set `enabled` to `true` and
+`storageProvider` to `aws`, `gcp` or `azure`, and send the fields of that
+provider:
+
+| `storageProvider` | Fields |
+| --- | --- |
+| `aws` | `s3Bucket`, `s3Region`, `awsRoleArn` |
+| `gcp` | `gcsBucket`, `gcpWorkloadIdentityProvider`, and optionally `gcpServiceAccountEmail` |
+| `azure` | `azureStorageAccount`, `azureContainer`, `azureClientId`, `azureTenantId` |
+
+```bash
+curl --request PUT \
+  --url 'https://<tenant>.cubecloud.dev/api/v1/deployments/<deployment-id>' \
+  --header 'Authorization: Bearer <api-key>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "cspsConfig": {
+      "enabled": true,
+      "storageProvider": "aws",
+      "s3Bucket": "my-csps-bucket",
+      "s3Region": "us-east-1",
+      "awsRoleArn": "arn:aws:iam::<aws-account-id>:role/<role-name>"
+    }
+  }'
+```
+
+## Troubleshooting
+
+### Test connection fails from Cube's control plane
+
+When the result says the test ran from Cube's control plane, it reached your
+bucket over the public internet rather than from the Cube Store region. A
+storage firewall or private endpoint that admits only the Cube Store region
+blocks that test even when your settings are right. Check the settings against
+the OIDC guide for your cloud. If they match, the settings can still work from
+the Cube Store region: ask the [Cube support team][ref-support] to confirm
+before you click **Apply**.
+
+## Limitations
+
+- **S3 region** lists only these AWS regions, so on AWS the bucket has to be in
+  one of them: `us-east-1`, `us-east-2`, `us-west-1`, `us-west-2`,
+  `eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`,
+  `ap-southeast-1`, `ap-southeast-2`, `ap-northeast-1`, `ap-northeast-2`,
+  `ap-south-1`, `ca-central-1` and `sa-east-1`.
+
+[ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
+[ref-csps-infra]: /admin/deployment/infrastructure#dedicated-infrastructure-with-csps
+[ref-cube-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
+[ref-oidc]: /admin/deployment/oidc
+[ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-oidc-aws]: /admin/deployment/oidc/aws#cube-store-csps-bucket
+[ref-oidc-gcp]: /admin/deployment/oidc/gcp#cube-store-csps-bucket
+[ref-oidc-azure]: /admin/deployment/oidc/azure#azure-blob-storage-csps-bucket
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-preaggs-page]: /admin/monitoring/pre-aggregations
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-support]: /admin/account-billing/support
+[ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
