@@ -307,9 +307,10 @@ services:
 
 ## Extend the Docker image
 
-If you need to use dependencies (i.e., Python or npm packages) with native
-extensions inside [configuration files][ref-config-files] or [dynamic data
-models][ref-dynamic-data-models], build a custom Docker image.
+Cube Core doesn't install the packages listed in `requirements.txt`. To use
+Python packages, or npm packages with native extensions, inside [configuration
+files][ref-config-files] or [dynamic data models][ref-dynamic-data-models],
+build a custom Docker image.
 
 You can do this by creating a `Dockerfile` and a corresponding
 `.dockerignore` file:
