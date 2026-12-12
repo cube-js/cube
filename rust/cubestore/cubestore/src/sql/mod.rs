@@ -5147,14 +5147,14 @@ LIMIT 10000"#,
                         .await?;
                 }
 
-                let cluster_send = Regex::new(r"ClusterSend, partitions: \[(.*)\]").unwrap();
-                let id = Regex::new(r"\d+").unwrap();
+                fn partition_count(plan: &Arc<dyn ExecutionPlan>) -> usize {
+                    match plan.as_any().downcast_ref::<crate::queryplanner::query_executor::ClusterSendExec>() {
+                        Some(cs) => cs.partitions.iter().map(|(_, (ps, _))| ps.len()).sum(),
+                        None => plan.children().into_iter().map(partition_count).sum(),
+                    }
+                }
                 let plan_partitions = async |query: &str| -> Result<usize, CubeError> {
-                    let plan = pp_phys_plan(service.plan_query(query).await?.router.as_ref());
-                    let list = &cluster_send
-                        .captures(&plan)
-                        .unwrap_or_else(|| panic!("no ClusterSend in plan:\n{}", plan))[1];
-                    Ok(id.find_iter(list).count())
+                    Ok(partition_count(&service.plan_query(query).await?.router))
                 };
 
                 // Wait until compaction has moved every row into the active partitions.

@@ -433,8 +433,8 @@ impl Builder<'_> {
             ScalarValue::TimestampNanosecond(Some(v), _) => *v,
             _ => return None,
         };
-        // Stored values are whole microseconds, so the truncation in `TimestampValue::new`
-        // keeps both inclusive bounds exact.
+        // `TimestampValue::new` truncates to whole microseconds, toward zero. Stored values are
+        // whole microseconds, so that never excludes a matching value from an inclusive bound.
         Some(TableValue::Timestamp(TimestampValue::new(nanos)))
     }
 
@@ -450,7 +450,7 @@ impl Builder<'_> {
             ScalarValue::Int64(Some(v)) if v.unsigned_abs() <= MAX_EXACT_INT => *v as f64,
             _ => return None,
         };
-        // Partition bounds compare floats by total order, where NaN has no place in a range.
+        // Comparisons with NaN differ between IEEE and total order, so don't prune on it.
         if f.is_nan() {
             return None;
         }
@@ -605,7 +605,7 @@ impl Builder<'_> {
         }
     }
 
-    /// The operator for the same comparison with its operands swapped.
+    /// Unlike negation, swapping the operands keeps `=` and `!=` as they are.
     fn swap_operands(op: Operator) -> Operator {
         match op {
             Operator::Eq => Operator::Eq,
