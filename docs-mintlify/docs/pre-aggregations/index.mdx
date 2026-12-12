@@ -239,11 +239,12 @@ You can check whether a query hit a pre-aggregation, the in-memory cache or the
 data source, and use that to find slow queries that a pre-aggregation could speed
 up.
 
-In Cube, open the **Query History** page. There you can filter queries by whether
-they hit the cache, pre-aggregations or the data source, and the bolt icon next to
-each query shows its [cache type](#cache-type). Cube Core doesn't have Query
-History: use Playground and the API response below.
+In Cube, open the **Query History** page. There the bolt icon next to each query
+shows its [cache type](#cache-type), and **Top queries** ranks queries by the
+total time they take. Cube Core doesn't have Query History: use Playground and
+the API response below.
 
+{/* TODO: screenshot — Query History list without the Cache filter, with a No cache bolt icon */}
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
@@ -300,8 +301,8 @@ Each query that Cube serves has one of these cache types:
 - **No cache.** The query ran against your data source. Add a pre-aggregation that
   serves it, or check why an existing one [doesn't match][ref-matching].
 
-Query History shows the cache type as a colored bolt icon. Hover over the icon to
-see what each color means:
+Query History shows the cache type as a colored bolt icon. **No cache** is a
+crossed-out bolt. Hover over the icon to see what each color means:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-light.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
