@@ -140,10 +140,10 @@ two places:
   another one (see [multiple data sources][ref-config-multi-data-src]).
 
 Select your data source in the list of data source types, then fill in its
-form. Each data source page above lists the settings its connection takes;
-fields marked *optional* can stay empty. Cube tests the connection before it
-saves the form. If the test fails, Cube shows the error that the database
-returned, so you can fix the fields and try again.
+form. Each data source page above lists the settings its connection takes.
+Cube tests the connection before it saves the form. If the test fails, Cube
+shows the error that the database returned, so you can fix the fields and try
+again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
@@ -161,12 +161,12 @@ the environment variables from its page there.
 </Frame>
 
 If your database accepts connections only from allowed IP addresses, add your
-deployment's egress IP addresses to its allowlist. In **Settings → Data
-sources**, you can copy them from **Allow queries from these IPs**. On the
-wizard step, you can copy them from **Cube IPs** next to the connection form
-once you've selected your data source. On [BYOC][ref-byoc], connections leave
-through your own cloud network, so allowlist the egress addresses you
-configured there.
+deployment's [egress IP addresses][ref-egress-ips] to its allowlist. In
+**Settings → Data sources**, you can copy them from **Allow queries from these
+IPs**. On the wizard step, you can copy them from **Cube IPs** next to the
+connection form once you've selected your data source. On [BYOC][ref-byoc],
+connections leave through your own cloud network, so allowlist the egress
+addresses you configured there.
 
 {/* TODO: screenshot — Settings → Data sources with the list of data sources, the Add data source button and Allow queries from these IPs expanded */}
 
@@ -218,9 +218,9 @@ The CrateDB and Dremio drivers are community-supported.
 ## Driver support
 
 The Cube team or the database vendor supports most drivers. Some are
-community-supported: their pages, or the list above, say so. The drivers
-that ship with Cube Core are in the `cubejs-*-driver` folders of the
-[Cube repository][link-github-packages].
+community-supported. The drivers that ship with Cube Core are in the
+`cubejs-*-driver` folders of the [Cube repository][link-github-packages], and
+each driver's README says who supports it.
 
 ## Third-party drivers
 
@@ -234,12 +234,13 @@ database vendor maintains them:
 To use one, add its npm package to your project's
 [`package.json`][ref-dependencies] and set [`CUBEJS_DB_TYPE`][ref-env-db-type]
 to the part of the package name before `-cubejs-driver`, for example
-`CUBEJS_DB_TYPE=opendistro` for `opendistro-cubejs-driver`.
+`CUBEJS_DB_TYPE=opendistro` for `opendistro-cubejs-driver`. Then set the
+connection variables that the package's README lists.
 
 Cube installs the package when it builds the deployment. Its connection form
-offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE` on
-**Settings → Environment variables**. In Cube Core, run `npm install` in the
-Cube container.
+offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE` and the
+connection variables on **Settings → Environment variables**. In Cube Core,
+run `npm install` in the Cube container.
 
 A third-party driver works only if it brings its own SQL dialect. The community
 packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
@@ -259,6 +260,7 @@ You can also write a new driver or improve an
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#byoc
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
