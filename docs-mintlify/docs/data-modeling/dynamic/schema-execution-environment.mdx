@@ -151,9 +151,10 @@ cube(`users`, {
 ```
 
 In a `cube()` call with a computed name, such as `cube(item.name, ...)` or
-`` cube(`${prefix}_orders`, ...) ``, Cube resolves only `CUBE`: write
-`${CUBE.count}`, not `${count}` or a `count` parameter. See
-[reference members in generated definitions][ref-generated-refs].
+`` cube(`${prefix}_orders`, ...) ``, Cube doesn't resolve the cube's own
+member names: write `${CUBE.count}`, not `${count}` or a `count` parameter.
+`CUBE`, other cubes and context variables such as `FILTER_PARAMS` still
+resolve. See [reference members in generated definitions][ref-generated-refs].
 
 [nodejs-vm]: https://nodejs.org/api/vm.html
 [ref-tenant-isolation]: /embedding/multitenancy#tenant-isolation

@@ -235,7 +235,8 @@ Every value you set must be a data source that Cube is configured with, in
 ## Limitations
 
 - In a `cube()` call with a computed name, such as `cube(item.name, ...)` or
-  `` cube(`${prefix}_orders`, ...) ``, Cube doesn't resolve member names:
+  `` cube(`${prefix}_orders`, ...) ``, Cube doesn't resolve the cube's own
+  member names:
   `` sql: `${count}` `` and `sql: (count) => ...` both fail with
   `count is not defined`. Use `${CUBE.count}` instead.
 
