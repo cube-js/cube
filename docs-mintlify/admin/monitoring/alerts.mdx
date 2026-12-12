@@ -30,25 +30,10 @@ under **Account**. On the Enterprise plan, users who aren't administrators but
 sidebar, then **Alerts**.
 
 Click **Create alert** to add an alert. To change or remove one, use the edit
-and delete icons on its row.
+and delete icons on its row. To remove several alerts at once, select their
+rows, click **Delete**, and confirm.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/alerts/alerts-list-light.png"
-    alt="Alerts page with the Create alert button and the list of alerts with their event type, deployments, recipients, and the edit and delete icons"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/alerts/alerts-list-dark.png"
-    alt="Alerts page with the Create alert button and the list of alerts with their event type, deployments, recipients, and the edit and delete icons"
-  />
-</Frame>
-
-To remove several alerts at once, select their rows, click **Delete**, and
-confirm.
-
-{/* TODO: screenshot — Alerts list with several rows selected and the Delete action */}
+{/* TODO: screenshot — Alerts list in the current Admin panel, with the Account group in the sidebar and several rows selected for Delete */}
 
 ## Choose the event type {#event-types}
 
@@ -119,8 +104,9 @@ Users of the account who have never signed in don't get alerts, even under
 
 ## When alerts are sent and resolved
 
-Cube checks for API outages and database response timeouts every 5 minutes, so
-their emails arrive within about 5 minutes. For a pre-aggregation build
+Every 5 minutes, Cube looks for health checks that failed and queries that
+timed out since its last look. So you hear about an API outage or a database
+response timeout within about 5 minutes. For a pre-aggregation build
 failure, Cube waits about 10 minutes more: if a retry builds the
 pre-aggregation in that time, you get no email. A **Build completed** email
 doesn't wait for that check: it's sent as soon as the build finishes.
@@ -135,7 +121,8 @@ Recipients who are users of the account get each alert, and its resolution,
 in their [inbox](/docs/inbox) as well as by email. To stop the emails and keep
 the inbox notifications, turn off **Alerts** under [Preferences →
 Notifications](/docs/preferences#notifications), or click **Unsubscribe from
-Alerts emails** at the bottom of an alert email. Email addresses that don't
+Alerts emails** at the bottom of an alert email. The same switch also turns
+off [budget](/admin/account-billing/budgets) emails. Email addresses that don't
 belong to a user of the account always get the email. To stop it, remove the
 address from the alert.
 
@@ -145,9 +132,12 @@ On the Enterprise plan, give a teammate the built-in
 [Developer role][ref-roles] to let them manage alerts. To grant less, create a
 [custom role][ref-custom-roles] over the [API][ref-custom-roles-api] and add
 the actions they need to its `Global` policy. The role builder doesn't offer
-these actions. Every action below also needs `AlertsRead`, which opens
-**Alerts**. If the custom role is the teammate's only role, also give it a [Base
-Role](/admin/users-and-permissions/custom-roles#base-role) and `SignIn`.
+these actions. `AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also
+need `AlertsRead`, which opens **Alerts**. If the custom role is the teammate's
+only role, also add a [Base Role
+action](/admin/users-and-permissions/custom-roles#base-role-actions-global)
+(`AIBIView`, `AIBIExplore` or `AIBIDevelop`) and `SignIn` to the `Global`
+policy.
 
 | Action | Lets the user |
 | --- | --- |
