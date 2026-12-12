@@ -11,8 +11,8 @@ you can use to:
   them, to find out why a query is slow ([Diagnostics](#diagnostics));
 - look into the cache and queue that Cube keeps in Cube Store, and remove what
   is stuck there ([Cache and queue](#cache-and-queue));
-- check, compact and reset the stores behind them when a cluster is in a bad
-  state ([Store maintenance and recovery](#store-maintenance-and-recovery)).
+- check, compact and reset the metastore and the cache store when a cluster is
+  in a bad state ([Store maintenance and recovery](#store-maintenance-and-recovery)).
 
 ## Connecting
 
@@ -22,8 +22,9 @@ Connect to the Cube Store router with a MySQL client:
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-The router listens on port `3306`, or the port set with `CUBESTORE_PORT`. Add
-`-P 13306` for the Cube Store that Cube starts for you during development.
+The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
+`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
+`-P 13306` to reach the Cube Store that Cube Core starts in development mode.
 Cube Store doesn't check the user name or the password, so keep its port
 reachable only from your Cube deployment, as in
 [Running in production][ref-cube-store-auth].
@@ -32,7 +33,8 @@ In Cube, pick **Cube Store** as the data source of a
 [Source SQL tab][ref-source-sql-tabs] or of [source SQL in
 Explore][ref-explore-source-sql] instead. They run only `SELECT` and
 `EXPLAIN` statements, so use them for [Diagnostics](#diagnostics). The other
-commands on this page, `DUMP` included, are rejected there.
+commands on this page, `DUMP` included, are rejected there. To run one of them
+on a Cube deployment, contact the [Cube support team][ref-support].
 
 ## Diagnostics
 
@@ -247,13 +249,13 @@ Cube keeps a cache and a queue in Cube Store's cache store, and runs them with
 the commands below: the cache holds results and refresh keys, and the queue
 holds the queries and pre-aggregation builds waiting to run. [Cube Store cache
 and queue][ref-cache-and-queue] explains how they work. Use the commands to see
-what is cached or queued, and to remove an entry that is stuck. Cube adds,
-claims and acknowledges items itself.
+what is cached or queued, and to remove an entry that is stuck.
 
-Every key has a path of the form `prefix:key`. Its prefix is everything before
-the last `:`, so `sql:orders:1` is under `sql:orders`, not `sql`. Commands that
-take a prefix match it exactly. To see the prefixes in use, query
-[`system.cache` or `system.queue`](#system-tables).
+Cache entries and queue items are addressed by a path such as `sql:orders:1`.
+Its prefix is everything before the last `:`, so `sql:orders`, not `sql`. A
+path with no `:` has no prefix. Commands that take a prefix match it exactly.
+To see the prefixes in use, query [`system.cache` or
+`system.queue`](#system-tables).
 
 <Note>
 
@@ -338,7 +340,7 @@ Use the first group to look into the queue and to remove stuck items:
 
 | Command | Does |
 | --- | --- |
-| `QUEUE LIST` | Lists the items under a prefix, with their queue ids and status. `WITH_PAYLOAD` adds the payload |
+| `QUEUE LIST` | Lists the items under a prefix, with their queue ids and status. `id` is the path without the prefix, so add the prefix back to pass it to another command. `WITH_PAYLOAD` adds the payload |
 | `QUEUE PENDING`, `QUEUE ACTIVE` | The same, for pending or active items only |
 | `QUEUE STALLED` | Lists the active items with no heartbeat for longer than `heartbeat_timeout` milliseconds |
 | `QUEUE ORPHANED` | Lists the pending items added more than `orphaned_timeout` milliseconds ago. An item added with its own `ORPHANED` timeout uses that one instead |
@@ -375,8 +377,7 @@ QUEUE CANCEL 'queries:7d01be';
 +-----------+-------+
 ```
 
-Cube sends the second group to run the queue. You don't need these commands to
-inspect or fix the queue:
+Cube sends the second group to run the queue:
 
 | Command | Does |
 | --- | --- |
@@ -385,8 +386,8 @@ inspect or fix the queue:
 | `QUEUE RETRIEVE` | Claims a pending item, making it active, if fewer than `CONCURRENCY` items under its prefix are active (default 1). With `EXTENDED`, it also returns the pending count and active items when it claims nothing |
 | `QUEUE HEARTBEAT` | Marks an active item as still running |
 | `QUEUE MERGE_EXTRA` | Merges a JSON object into an item's extra data |
-| `QUEUE ACK` | Removes an item and stores its result |
-| `QUEUE RESULT` | Returns an item's result and removes it |
+| `QUEUE ACK` | Removes an item and stores its result. With `NULL`, it stores nothing |
+| `QUEUE RESULT` | Returns an item's result. Looked up by path, the result is then removed. Looked up by queue id or by a matching `EXTERNAL_ID`, it stays until it expires |
 | `QUEUE RESULT_BLOCKING` | Waits up to `timeout` milliseconds for the result of the item with this queue id |
 
 In `QUEUE GET`, `CANCEL`, `HEARTBEAT`, `MERGE_EXTRA`, `ACK` and `RESULT`, `key`
@@ -470,7 +471,7 @@ SYS PANIC WORKER;
 | Command | Does |
 | --- | --- |
 | `KILL ALL JOBS` | Deletes every job in [`system.jobs`](#system-tables), for example to clear a cluster stuck on a build. Cube Store then reschedules any repartitioning that partitions still need |
-| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Run it for a split partition (`active` is `false` in `system.partitions`) that still has active chunks in `system.chunks` and no repartition job in `system.jobs`. On an active partition, the jobs fail |
+| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On an active partition, the jobs fail |
 | `DROP CACHE`, `DROP QUERY CACHE` | Both clear the in-memory cache of query results, `system.query_cache` |
 | `PANIC WORKER` | Makes a worker panic, to test how the cluster handles a failure |
 
@@ -493,4 +494,5 @@ stays closed. Restart the node to open it again.
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
+[ref-support]: /admin/account-billing/support
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
