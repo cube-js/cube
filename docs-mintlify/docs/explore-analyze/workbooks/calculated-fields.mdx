@@ -25,8 +25,10 @@ results and the data pane, or write the expression yourself.
 
 Describe the calculation in your own words, such as "average order value by
 month", to the [workbook agent][ref-workbook-agent] or in
-[Analytics Chat][ref-analytics-chat]. The agent writes the expression into the
-report's Semantic SQL, and the field appears under **Query fields**.
+[Analytics Chat][ref-analytics-chat]. The workbook agent writes the expression
+into the report's Semantic SQL, and the field appears under **Query fields**.
+In Analytics Chat, the calculation is part of the answer's query. Ask the agent
+to save the result as a report to keep it as a query field.
 
 ### Writing your own expression
 
@@ -111,6 +113,8 @@ Calculated fields, durations included, offer neither **Create bins…** nor
 
 #### Bins
 
+Bins split a number dimension into ranges.
+
 <iframe
   width="100%"
   height="400"
@@ -121,9 +125,8 @@ Calculated fields, durations included, offer neither **Create bins…** nor
   allowFullScreen
 />
 
-Bins split a number dimension into ranges. A histogram at the top of the
-panel shows how the values are spread, with a pin at each boundary. Choose how
-to define the bins:
+A histogram at the top of the panel shows how the values are spread, with a
+pin at each boundary. Choose how to define the bins:
 
 - **Boundaries:** type the values to split at under **Split values at these
   boundaries**, separated by commas, spaces or semicolons. Cube adds an
@@ -484,10 +487,11 @@ uses it.
 
 ## Using calculated fields on dashboards
 
-A workbook dimension can be the target of a dashboard [filter][ref-filter] and
-an alternative on a dimension [field switcher][ref-field-switcher]. Both
-pickers list it under **Workbook fields**, unless the data model defines a
-member with the same name.
+A workbook dimension can be the target of a dashboard [filter][ref-filter].
+Unless its type is Time, it can also be an alternative on a dimension
+[field switcher][ref-field-switcher]. Both pickers list it under **Workbook
+fields**, unless the data model defines a member with the same name. Either
+control applies only to charts on the field's semantic view.
 
 A published dashboard keeps the field's definition from the moment you publish
 it. Publish again to show your edits to viewers.
