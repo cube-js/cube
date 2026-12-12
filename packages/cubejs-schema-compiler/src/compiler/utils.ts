@@ -83,6 +83,7 @@ export function camelizeCube(cube: any): unknown {
   camelizeObjectPart(cube.measures, false);
   camelizeObjectPart(cube.dimensions, false);
   camelizeObjectPart(cube.preAggregations, false);
+  camelizeObjectPart(cube.refreshGroups, false);
   camelizeObjectPart(cube.cubes, false);
   camelizeObjectPart(cube.accessPolicy, false);
   camelizeObjectPart(cube.folders, false);

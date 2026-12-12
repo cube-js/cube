@@ -325,6 +325,10 @@ export class OrchestratorApi {
     );
   }
 
+  public getRefreshGroupPartitionStatuses(partitions: Parameters<QueryOrchestrator['getRefreshGroupPartitionStatuses']>[0]) {
+    return this.orchestrator.getRefreshGroupPartitionStatuses(partitions);
+  }
+
   public getPreAggregationPreview(context: RequestContext, preAggregation: PreAggregationDescription) {
     return this.orchestrator.getPreAggregationPreview(context.requestId, preAggregation);
   }

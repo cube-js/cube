@@ -4,7 +4,7 @@
  * Stateless compiler for a member's user-written `sql` function.
  *
  * It invokes the function with recording proxies (the `{CUBE}`,
- * `FILTER_PARAMS`, `FILTER_GROUP`, `SECURITY_CONTEXT`, `SQL_UTILS` arguments the
+ * `FILTER_PARAMS`, `FILTER_GROUP`, `SECURITY_CONTEXT`, `SQL_UTILS`, `WATERMARKS` arguments the
  * data model expects) and returns the produced SQL template together with the
  * dependencies the function touched, as plain data:
  *
@@ -13,7 +13,7 @@
  *     symbolPaths: string[][],                       // {arg:N}
  *     filterParams: [{ cube_name, name, time_shift_name, column }],   // {fp:N}
  *     filterGroups: [{ filterParams: [...] }],       // {fg:N}
- *     securityContextValues: string[]                // {sv:N}
+ *     securityContextValues: string[]                // {sv:N}, WATERMARKS too
  *   }
  *
  * Member references are returned as recorded paths — the caller resolves them
@@ -31,6 +31,7 @@
 
 import { QUERY_CONTEXT_ONLY_IN_CASE } from '../compiler/QueryContext';
 import { UserError } from '../compiler/UserError';
+import { watermarksProxy } from '../compiler/WatermarksProxy';
 
 const ARG_PREFIX = 'arg';
 const FILTER_PARAM_PREFIX = 'fp';
@@ -472,7 +473,13 @@ function securityContextProxy(value: unknown, state: RecordingState): object {
 
 // ---- entry point -----------------------------------------------------------
 
-function buildArg(argName: string, state: RecordingState, securityContext: unknown, sqlUtils: unknown): unknown {
+function buildArg(
+  argName: string,
+  state: RecordingState,
+  securityContext: unknown,
+  sqlUtils: unknown,
+  watermark?: (group: string) => string,
+): unknown {
   if (argName === 'FILTER_PARAMS') {
     return filterParamsProxy(state);
   }
@@ -487,6 +494,13 @@ function buildArg(argName: string, state: RecordingState, securityContext: unkno
   }
   if (argName === 'QUERY_CONTEXT') {
     throw new UserError(QUERY_CONTEXT_ONLY_IN_CASE);
+  }
+  if (argName === 'WATERMARKS') {
+    if (!watermark) {
+      throw new UserError('WATERMARKS is only available in the SQL of cubes and their pre-aggregations');
+    }
+    // A security value renders as a query param, which the orchestrator replaces
+    return watermarksProxy(group => recordSecurityValue(watermark(group), state));
   }
   return memberReferenceProxy([argName], state);
 }
@@ -506,17 +520,19 @@ function parseTemplateResult(result: unknown): string | string[] {
  * @param argNames its argument names (CUBE, FILTER_PARAMS, ...)
  * @param securityContext the request security context object
  * @param sqlUtils the SQL_UTILS object passed through to the template
+ * @param watermark the param `WATERMARKS.<group>` stands for, called only when the function takes it
  */
 export function compileMemberSql(
   sqlFn: AnyFunction,
   argNames: string[],
   securityContext?: unknown,
   sqlUtils?: unknown,
+  watermark?: (group: string) => string,
 ): CompiledMemberSql {
   const root = emptyRecording();
   const state = { target: root };
 
-  const args = argNames.map(name => buildArg(name, state, securityContext, sqlUtils));
+  const args = argNames.map(name => buildArg(name, state, securityContext, sqlUtils, watermark));
   const template = parseTemplateResult(sqlFn(...args));
 
   return { template, ...root };

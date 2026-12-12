@@ -371,7 +371,23 @@ export class PreAggregations {
   protected preAggregationDescriptionsForRecursive(cube: string, foundPreAggregation: PreAggregationForDescription): FullPreAggregationDescription[] {
     const query = this.queryForSqlEvaluation(cube, foundPreAggregation);
     const descriptions = query !== this.query ? query.preAggregations.preAggregationsDescription() : [];
-    return descriptions.concat(this.preAggregationDescriptionFor(cube, foundPreAggregation, query));
+    return descriptions.concat(this.withWatermarksBuiltFrom(this.preAggregationDescriptionFor(cube, foundPreAggregation, query), descriptions));
+  }
+
+  /**
+   * A table built from the tables of `dependencies` holds their data, so it's rebuilt for a new
+   * watermark one of them is built with: its own SQL reads their tables, not WATERMARKS.
+   */
+  protected withWatermarksBuiltFrom(
+    description: FullPreAggregationDescription,
+    dependencies: FullPreAggregationDescription[],
+  ): FullPreAggregationDescription {
+    const builtWithWatermarks = this.query.watermarkQueries(
+      ...dependencies.flatMap(d => [d.loadSql, d.sql].map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined))
+    );
+    const missing = Object.values(builtWithWatermarks || {})
+      .filter(watermarkQuery => !description.invalidateKeyQueries.some((q: unknown) => R.equals(q, watermarkQuery)));
+    return missing.length ? { ...description, invalidateKeyQueries: description.invalidateKeyQueries.concat(missing) } : description;
   }
 
   protected queryForSqlEvaluation(cube: string, foundPreAggregation: PreAggregationForDescription): BaseQuery {
@@ -517,9 +533,17 @@ export class PreAggregations {
     const tableName = this.preAggregationTableName(cube, preAggregationName, preAggregation);
     // originalSql refresh keys are cube-level, render them in the dialect its SQL is evaluated in
     const invalidateKeyQuery = preAggregation.type === 'originalSql' ? queryForSqlEvaluation : this.query;
+    // Resolved into `cube.group` paths by CubeEvaluator
+    const refreshGroupIds = ([] as string[]).concat(preAggregation.refreshGroup || []);
     const invalidateKeyQueries = invalidateKeyQuery.preAggregationInvalidateKeyQueries(cube, preAggregation, preAggregationName, queryForSqlEvaluation);
     // Atm this is only defined in KsqlQuery but without it partitions are recreated on every refresh
-    const partitionInvalidateKeyQueries = queryForSqlEvaluation.partitionInvalidateKeyQueries?.(cube, preAggregation);
+    const partitionInvalidateKeyQueries = queryForSqlEvaluation.partitionInvalidateKeyQueries?.(cube, preAggregation) as unknown[][] | undefined;
+    if (partitionInvalidateKeyQueries && refreshGroupIds.length) {
+      // Its partitions are real time, so they are never refreshed together with the group's
+      throw new UserError(
+        `Streaming pre-aggregation '${cube}.${preAggregationName}' can't be in refresh group '${refreshGroupIds[0]}'`
+      );
+    }
 
     let uniqueKeyColumns: string[] | null = null;
     if (preAggregation.type === 'rollup') {
@@ -531,7 +555,7 @@ export class PreAggregations {
 
     const aggregationsColumns = this.aggregationsColumns(preAggregation, queryForSqlEvaluation);
 
-    return {
+    const description: FullPreAggregationDescription = {
       preAggregationId: `${cube}.${preAggregationName}`,
       timezone: this.query.options?.timezone,
       timestampFormat: queryForSqlEvaluation.timestampFormat(),
@@ -596,6 +620,29 @@ export class PreAggregations {
       unionWithSourceData: rollup?.unionWithSourceData,
       rollupLambdaId: rollup?.rollupLambdaId,
       lastRollupLambda: rollup?.lastRollupLambda,
+      refreshGroups: refreshGroupIds.length ? refreshGroupIds.map(id => ({
+        id,
+        invalidateKeyQueries: this.query.refreshGroupInvalidateKeyQueries(id),
+      })) : undefined,
+    };
+    // The queries of the groups whose WATERMARKS the pre-aggregation reads, run before it is
+    const watermarks = this.query.watermarkQueries(
+      ...[description.loadSql, description.sql, ...description.invalidateKeyQueries, ...(description.preAggregationStartEndQueries || [])]
+        .map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined)
+    );
+    if (!watermarks) {
+      return description;
+    }
+    // A watermark is a param: one the table's data is built with versions the table, so a new one
+    // rebuilds it. One only a refresh key reads rebuilds it when that key's value changes.
+    const builtWithWatermarks = this.query.watermarkQueries(
+      (description.loadSql as unknown[])?.[1] as unknown[] | undefined,
+      (description.sql as unknown[])?.[1] as unknown[] | undefined,
+    );
+    return {
+      ...description,
+      invalidateKeyQueries: invalidateKeyQueries.concat(Object.values(builtWithWatermarks || {})),
+      watermarks,
     };
   }
 

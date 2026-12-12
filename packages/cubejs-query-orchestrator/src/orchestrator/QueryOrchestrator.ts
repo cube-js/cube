@@ -17,7 +17,9 @@ import {
   PreAggregationDescription,
   PreAggregationsOptions,
   VersionEntry,
-  getLastUpdatedAtTimestamp
+  getLastUpdatedAtTimestamp,
+  RefreshGroupPartition,
+  RefreshGroupPartitionStatus,
 } from './PreAggregations';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryStream } from './QueryStream';
@@ -258,10 +260,8 @@ export class QueryOrchestrator {
     } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
 
     if (values) {
-      queryBody = {
-        ...queryBody,
-        values
-      };
+      // On the caller's body too: its stale-if-slow fallback reads the result cache under these values
+      queryBody.values = values;
     }
 
     const usedPreAggregations: Record<string, unknown> = R.mapObjIndexed(
@@ -448,6 +448,10 @@ export class QueryOrchestrator {
           return obj;
         }, {})
     };
+  }
+
+  public getRefreshGroupPartitionStatuses(partitions: RefreshGroupPartition[]): Promise<RefreshGroupPartitionStatus[]> {
+    return this.preAggregations.refreshGroupPartitionStatuses(partitions);
   }
 
   public async getPreAggregationPreview(requestId: string, preAggregation: PreAggregationDescription) {

@@ -10,6 +10,7 @@ import {
   CacheMode,
   LoggerFn,
   extractRequestUUID,
+  WatermarkScope,
 } from '@cubejs-backend/shared';
 import { CubeStoreCacheDriver, CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import {
@@ -28,6 +29,7 @@ import { LocalCacheDriver } from './LocalCacheDriver';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { LambdaQuery, LoadPreAggregationResult, PreAggregationDescription } from './PreAggregations';
 import type { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import type { WatermarkQueries } from './Watermarks';
 import {
   getCacheHash,
   evaluateLocalRefreshKey,
@@ -137,6 +139,10 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
+  watermarks?: WatermarkQueries;
+  /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */
+  watermarkScope?: WatermarkScope;
   forceBuildPreAggregations?: boolean;
   orphanedTimeout?: number;
   metadata?: unknown;
@@ -564,6 +570,14 @@ export class QueryCache {
 
   public refreshKeyCacheKey(sqlQuery: QueryWithParams, dataSource: string): string {
     return this.queryCacheKey(QueryCache.refreshKeyIdentity(sqlQuery, dataSource));
+  }
+
+  /**
+   * The refresh key's result the cache driver holds, without running its query.
+   */
+  public async cachedRefreshKeyResult(sqlQuery: QueryWithParams, dataSource: string): Promise<unknown | undefined> {
+    const entry = await this.cacheDriver.get<{ result: unknown }>(this.refreshKeyCacheKey(sqlQuery, dataSource));
+    return entry ? entry.result : undefined;
   }
 
   public hasMemoryCacheEntry(redisKey: string): boolean {

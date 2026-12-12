@@ -12,3 +12,4 @@ export * from './QueryOrchestrator';
 export * from './QueryQueue';
 export * from './TimeoutError';
 export * from './DriverFactory';
+export * from './Watermarks';

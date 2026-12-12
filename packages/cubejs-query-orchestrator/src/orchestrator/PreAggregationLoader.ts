@@ -181,6 +181,7 @@ export class PreAggregationLoader {
       return {
         ...result,
         refreshKeyValues,
+        ...(this.isJob && this.preAggregation.refreshGroups?.length ? { refreshGroupKeyValues: await this.getRefreshGroupKeyValues() } : {}),
         queryKey: this.isJob
           // We need to return a queryKey value for the jobed build query
           // (initialized by the /cubejs-system/v1/pre-aggregations/jobs
@@ -446,18 +447,33 @@ export class PreAggregationLoader {
       last_updated_at: new Date().getTime(),
       naming_version: 2,
     };
-    const builtStructure = versionEntries.versionEntries.some(entry => (
+    const sameStructure = versionEntries.versionEntries.filter(entry => (
       entry.table_name === this.preAggregation.tableName &&
       entry.structure_version === structureVersion &&
       this.targetTableName(entry) !== builtTableName
     ));
+    let latestBuilt: VersionEntry | undefined;
+    if (this.preAggregation.refreshGroups?.length) {
+      // Newest first; a build record means the table is being built or its build failed
+      for (const entry of sameStructure) {
+        if (!await this.preAggregations.getPreAggregationBuildStatus(this.targetTableName(entry))) {
+          latestBuilt = entry;
+          break;
+        }
+      }
+    }
 
     return {
       targetTableName: this.targetTableName(targetVersionEntry),
       refreshKeyValues: [],
       lastUpdatedAt: targetVersionEntry.last_updated_at,
       buildRangeEnd: this.preAggregation.buildRangeEnd,
-      versionStatus: builtStructure ? 'outdated' : 'missing_partition',
+      versionStatus: sameStructure.length ? 'outdated' : 'missing_partition',
+      latestBuilt: latestBuilt && {
+        targetTableName: this.targetTableName(latestBuilt),
+        lastUpdatedAt: latestBuilt.last_updated_at,
+        buildRangeEnd: latestBuilt.build_range_end,
+      },
     };
   }
 
@@ -494,6 +510,18 @@ export class PreAggregationLoader {
         (sqlQuery) => this.loadCache.keyQueryResult(sqlQuery, this.waitForRenew, this.priority(QueuePriority.Interactive))
       )
     );
+  }
+
+  /**
+   * Its refresh groups' refresh keys by group, from the same load cache as its own: the values the
+   * table's own refresh keys are checked with, read from each group's watermark as of then.
+   */
+  protected async getRefreshGroupKeyValues(): Promise<Record<string, unknown[]>> {
+    return Object.fromEntries(await Promise.all((this.preAggregation.refreshGroups || []).map(
+      async ({ id, invalidateKeyQueries }) => [id, await Promise.all(invalidateKeyQueries.map(
+        (sqlQuery) => this.loadCache.keyQueryResult(sqlQuery, this.waitForRenew, this.priority(QueuePriority.Interactive))
+      ))]
+    )));
   }
 
   protected getPartitionInvalidationKeyValues() {
@@ -537,6 +565,8 @@ export class PreAggregationLoader {
         newVersionEntry,
         requestId: this.requestId,
         invalidationKeys,
+        // Read when the version was: the same queries in the same load cache
+        refreshGroupKeyValues: this.preAggregation.refreshGroups?.length ? await this.getRefreshGroupKeyValues() : undefined,
         forceBuild: this.forceBuild,
         isJob: this.isJob,
         metadata: this.metadata,
@@ -584,7 +614,12 @@ export class PreAggregationLoader {
       : tableName;
   }
 
-  public refresh(newVersionEntry: VersionEntry, invalidationKeys: InvalidationKeys, client: RefreshClient) {
+  public refresh(
+    newVersionEntry: VersionEntry,
+    invalidationKeys: InvalidationKeys,
+    client: RefreshClient,
+    refreshGroupKeyValues?: Record<string, unknown[]>,
+  ) {
     const targetTableName = this.targetTableName(newVersionEntry);
     this.updateLastTouch(targetTableName);
 
@@ -614,6 +649,12 @@ export class PreAggregationLoader {
         });
 
         try {
+          // Written by the build itself: queued callers share one build, each with its own table name.
+          // A failed write fails the build, so the cleanup below runs for it too.
+          for (const [groupId, values] of Object.entries(refreshGroupKeyValues || {})) {
+            await this.preAggregations.setRefreshGroupTableKeyValues(targetTableName, groupId, values);
+          }
+
           return await refreshStrategy.bind(this)(
             client,
             newVersionEntry,
@@ -1241,7 +1282,7 @@ export class PreAggregationLoader {
 
       const refreshEndReached = this.preAggregations.dropPreAggregationsWithoutTouch &&
         await this.preAggregations.getRefreshEndReached();
-      const toSave = (
+      const toSave = new Set((
         refreshEndReached
           ? (await this.preAggregations.tablesUsed())
             .concat(await this.preAggregations.tablesTouched())
@@ -1250,10 +1291,13 @@ export class PreAggregationLoader {
             .concat(structureVersionsToSave.map(v => this.targetTableName(v)))
             .concat(versionEntriesToSave.map(v => this.targetTableName(v)))
             .concat([justCreatedTable])
-      ).map(inClientSchema);
+      )
+        // Queries read them until the refresh group moves on, newer versions or not
+        .concat(await this.preAggregations.refreshGroupSnapshotTables())
+        .map(inClientSchema));
       const toDrop = actualTables
         .map(t => `${schema}.${t.table_name || t.TABLE_NAME}`)
-        .filter(t => toSave.indexOf(t) === -1);
+        .filter(t => !toSave.has(t));
 
       await Promise.all(toDrop.map(table => saveCancelFn(client.dropTable(table, queryOptions))));
       this.logger('Dropping orphaned tables completed', {

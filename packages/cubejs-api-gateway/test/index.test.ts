@@ -21,6 +21,7 @@ import {
 } from './mocks';
 import { ApiScopesTuple } from '../src/types/auth';
 import { PreAggJob } from '../src/types/request';
+import type { RefreshGroupDescription } from '@cubejs-backend/query-orchestrator';
 
 // The redaction pass lives in the native module; only its plumbing is under test here.
 // A Proxy rather than a spread: the module's exports are non-enumerable getters.
@@ -1780,6 +1781,69 @@ describe('API Gateway', () => {
         partitionsSpy.mockRestore();
       }
     });
+    test('pre-aggregations/partitions reports what the refresh groups of a partition serve', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [
+            {
+              tableName: 'dev_pre_aggregations.usage_usages20210430',
+              refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+              timezone: 'UTC',
+            },
+            { tableName: 'dev_pre_aggregations.usage_usages20210501' },
+          ],
+        })));
+
+      try {
+        const { app, token } = await appPrepareFactory(['']);
+
+        const res = await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.refreshGroupSnapshots'] } })
+          .expect(200);
+
+        expect(res.body.preAggregationPartitions[0].partitions).toEqual([
+          {
+            refreshGroupSnapshots: {
+              servedTable: 'dev_pre_aggregations.usage_usages20210430_served',
+              refreshGroups: [{ id: 'usage.etl' }],
+            },
+          },
+          {},
+        ]);
+      } finally {
+        partitionsSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions reads no refresh group snapshots unless they are expanded', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [{
+            tableName: 'dev_pre_aggregations.usage_usages20210430',
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+            timezone: 'UTC',
+          }],
+        })));
+      const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
+
+      try {
+        const { app, token } = await appPrepareFactory(['']);
+
+        await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.meta'] } })
+          .expect(200);
+
+        expect(statusesSpy).not.toHaveBeenCalled();
+      } finally {
+        partitionsSpy.mockRestore();
+        statusesSpy.mockRestore();
+      }
+    });
   });
 
   describe('/v1/pre-aggregations/jobs', () => {
@@ -2021,6 +2085,148 @@ describe('API Gateway', () => {
           job.key,
           'job-token',
         );
+      });
+
+      // A deployment can build a refresh group through jobs alone, with no refresh worker
+      describe('refresh groups of finished jobs', () => {
+        const groupedCompiler = {
+          ...compiler,
+          preAggregations: async () => ([
+            { id: 'orders_dep.main', cube: 'orders_dep', dataSource: 'dep_ds', preAggregation: { external: false } },
+            {
+              id: 'orders_test.main',
+              cube: 'orders_test',
+              dataSource: 'model_ds',
+              preAggregation: { external: true, refreshGroup: 'orders_test.etl' },
+            },
+          ]),
+        };
+
+        // The status of each job by token: a job whose cached status is final isn't checked again
+        const statuses = async (jobs: Record<string, PreAggJob>, checked: Record<string, string>) => {
+          const apiGateway = Object.create(ApiGateway.prototype);
+          const refreshScheduler = {
+            getCachedBuildJobs: async (_ctx, tokens: string[]) => tokens.map(token => ({ job: jobs[token], token })),
+            updateRefreshGroupSnapshotsAfterJobs: jest.fn(async () => undefined),
+          };
+          apiGateway.refreshScheduler = () => refreshScheduler;
+          apiGateway.getAdapterApi = async () => ({
+            getPreAggregationQueueStates: async () => [],
+            isPartitionExist: async (_request, _external, _dataSource, _schema, _target, _key, token: string) => [
+              true,
+              checked[token],
+            ],
+            getRefreshGroupPartitionStatuses: async (partitions: unknown[]) => partitions.map(() => ({ servedTable: null, refreshGroups: [] })),
+          });
+          apiGateway.getCompilerApi = async () => groupedCompiler;
+
+          const response = await (apiGateway as any).preAggregationsJobsGET(
+            {},
+            { requestId: 'request-id' },
+            Object.keys(jobs),
+          );
+          // The update runs after the response
+          await new Promise(resolve => setImmediate(resolve));
+          return { response, update: refreshScheduler.updateRefreshGroupSnapshotsAfterJobs };
+        };
+
+        test('are recorded after the response, which doesn\'t wait for them', async () => {
+          const apiGateway = Object.create(ApiGateway.prototype);
+          let finishUpdate: () => void = () => undefined;
+          apiGateway.refreshScheduler = () => ({
+            getCachedBuildJobs: async () => [{ job: jobFor({ status: 'posted' }), token: 'building' }],
+            updateRefreshGroupSnapshotsAfterJobs: () => new Promise<void>(resolve => {
+              finishUpdate = resolve;
+            }),
+          });
+          apiGateway.getAdapterApi = async () => ({
+            getPreAggregationQueueStates: async () => [],
+            isPartitionExist: async () => [true, 'done'],
+            getRefreshGroupPartitionStatuses: async (partitions: unknown[]) => partitions.map(() => ({ servedTable: null, refreshGroups: [] })),
+          });
+          apiGateway.getCompilerApi = async () => groupedCompiler;
+
+          const [item] = await (apiGateway as any).preAggregationsJobsGET({}, { requestId: 'request-id' }, ['building']);
+          expect(item.status).toEqual('done');
+          finishUpdate();
+        });
+
+        test('are recorded for the jobs a request finds done', async () => {
+          const { update } = await statuses({
+            built: jobFor({ status: 'done' }),
+            building: jobFor({ status: 'posted', timezone: 'America/Los_Angeles' }),
+            other: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { building: 'done', other: 'done' });
+
+          // A job read back as done had its groups recorded by the request that found it so
+          expect(update).toHaveBeenCalledTimes(1);
+          expect(update).toHaveBeenCalledWith(expect.anything(), ['America/Los_Angeles'], ['orders_test.etl']);
+        });
+
+        test('are recorded while other jobs of the request still build', async () => {
+          // A client may poll only the tokens it still waits on, so a later request may not ask for this one
+          const { update } = await statuses({
+            built: jobFor({ status: 'posted' }),
+            building: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { built: 'done', building: 'processing' });
+
+          expect(update).toHaveBeenCalledWith(expect.anything(), ['UTC'], ['orders_test.etl']);
+        });
+
+        test('aren\'t recorded for a job that failed', async () => {
+          const { update } = await statuses({ failed: jobFor({ status: 'posted' }) }, { failed: 'failure: error' });
+
+          expect(update).not.toHaveBeenCalled();
+        });
+
+        test('report the table their snapshots serve for the job\'s partition', async () => {
+          const refreshGroups: RefreshGroupDescription[] = [{ id: 'orders_test.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads', []]] }];
+          const snapshots = {
+            servedTable: 'orders_test_main_20200101',
+            refreshGroups: [{ id: 'orders_test.etl', snapshot: { watermark: '1', updatedAt: 1, table: 'orders_test_main_20200101' } }],
+          };
+          const getRefreshGroupPartitionStatuses = jest.fn(async () => [snapshots]);
+          const apiGateway = Object.create(ApiGateway.prototype);
+          apiGateway.refreshScheduler = () => ({
+            getCachedBuildJobs: async () => [
+              { job: jobFor({ status: 'done', refreshGroups, refreshGroupsSchema: 'source_pre_aggregations' }), token: 'grouped' },
+              { job: jobFor({ status: 'done', preagg: 'orders_dep.main' }), token: 'ungrouped' },
+            ],
+            updateRefreshGroupSnapshotsAfterJobs: async () => undefined,
+          });
+          apiGateway.getAdapterApi = async () => ({ getPreAggregationQueueStates: async () => [], getRefreshGroupPartitionStatuses });
+          apiGateway.getCompilerApi = async () => ({ ...groupedCompiler, preAggregationsSchema: 'stb_pre_aggregations' });
+
+          const [grouped, ungrouped] = await (apiGateway as any).preAggregationsJobsGET({}, { requestId: 'request-id' }, ['grouped', 'ungrouped']);
+          expect(grouped.refreshGroupSnapshots).toEqual(snapshots);
+          expect(ungrouped.refreshGroupSnapshots).toBeUndefined();
+          expect(getRefreshGroupPartitionStatuses).toHaveBeenCalledWith([{
+            refreshGroups,
+            partitionTableName: 'orders_test_main',
+            structureVersion: 'structure-version',
+            timezone: 'UTC',
+            // The schema the description keys the snapshot by, not the compiler's
+            preAggregationsSchema: 'source_pre_aggregations',
+          }]);
+        });
+
+        test('are not recorded when no job has just finished', async () => {
+          const running = await statuses({
+            building: jobFor({ status: 'posted' }),
+          }, { building: 'missing_partition' });
+          expect(running.update).not.toHaveBeenCalled();
+
+          const polledAgain = await statuses({
+            built: jobFor({ status: 'done' }),
+            failed: jobFor({ status: 'failure: error' }),
+          }, {});
+          expect(polledAgain.update).not.toHaveBeenCalled();
+
+          const ungrouped = await statuses({
+            other: jobFor({ status: 'posted', preagg: 'orders_dep.main' }),
+          }, { other: 'done' });
+          expect(ungrouped.update).not.toHaveBeenCalled();
+        });
       });
     });
 

@@ -5,11 +5,14 @@ import {
   TO_PARTITION_RANGE,
   timeSeries,
   QueryDateRange,
+  watermarkParam,
+  getEnv,
 } from '@cubejs-backend/shared';
 import crypto from 'crypto';
+import { LRUCache } from 'lru-cache';
 import type { DownloadTableData, TableStructure } from '@cubejs-backend/base-driver';
 
-import { PreAggregationLoadCache, PreAggregationLoader, PreAggregationPartitionRangeLoader, PreAggregations, QueryCache, QueryCacheOptions, LocalCacheDriver, version, type DriverFactory, type LambdaQuery, type LoadPreAggregationResult, type PreAggregationDescription, type PreAggregationsOptions, type PreAggregationTableToTempTable, type QueryBody, type QueryWithParams, type PreAggsPartitionRangeLoaderOpts, type PreAggregationLoaderOptions, type RefreshClient } from '../../src';
+import { PreAggregationLoadCache, PreAggregationLoader, PreAggregationPartitionRangeLoader, PreAggregations, QueryCache, QueryCacheOptions, LocalCacheDriver, version, type DriverFactory, type LambdaQuery, type LoadPreAggregationResult, type RefreshGroupSnapshot, type RefreshGroupKeyDescription, type VersionEntriesObj, getStructureVersion, type PreAggregationDescription, type PreAggregationsOptions, type PreAggregationTableToTempTable, type QueryBody, type QueryWithParams, type PreAggsPartitionRangeLoaderOpts, type PreAggregationLoaderOptions, type RefreshClient, type WatermarkQueries, type WatermarkValues, watermarkValueFromResult } from '../../src';
 import { evaluateLocalRefreshKey } from '../../src/orchestrator/utils';
 import { asDriver, partialMock, unusedDriverFactory } from './mocks';
 
@@ -985,6 +988,67 @@ describe('PreAggregations', () => {
     test('fail if rollup doesn\'t already exist', async () => {
       await expect(preAggregations!.loadAllPreAggregationsIfNeeded(basicQuery))
         .rejects.toThrowError(/No pre-aggregation partitions were built yet/);
+    });
+
+    test('reads the watermark the refresh worker cached instead of running its query', async () => {
+      const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', []];
+      // The refresh worker runs the watermark query and caches its result
+      const worker = new PreAggregations('TEST', mockDriverFactory!, () => undefined, queryCache!, {
+        queueOptions: async () => ({ executionTimeout: 1, concurrency: 2 }),
+      });
+      const workerResult = await new PreAggregationLoadCache(mockDriverFactory!, queryCache!, worker, { dataSource: 'default' })
+        .keyQueryResult(watermarkQuery, true, 0);
+      expect(mockDriver!.executedQueries).toEqual([watermarkQuery[0]]);
+      mockDriver!.executedQueries = [];
+
+      const { values } = await preAggregations!.loadAllPreAggregationsIfNeeded({
+        values: ['a', watermarkParam('orders.etl')],
+        watermarks: { 'orders.etl': watermarkQuery },
+        requestId: 'watermark',
+      });
+
+      expect(values).toEqual(['a', watermarkValueFromResult(workerResult)]);
+      expect(mockDriver!.executedQueries).toEqual([]);
+    });
+
+    test('finds a cached build range that reads WATERMARKS only with the cached watermark', async () => {
+      const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', []];
+      const description = mockPreAggregation({
+        preAggregationStartEndQueries: [
+          ['SELECT MIN(ts) FROM orders FOR TIMESTAMP AS OF $1', [watermarkParam('orders.etl')], {}],
+          ['SELECT MAX(ts) FROM orders FOR TIMESTAMP AS OF $1', [watermarkParam('orders.etl')], {}],
+        ],
+        watermarks: { 'orders.etl': watermarkQuery },
+      }) as PreAggregationDescription;
+      const checkCached = async () => (await preAggregations!.checkPartitionsBuildRangeCache({
+        preAggregations: [description],
+      }))[0].isCached;
+
+      // No cached watermark: the range can't be known to be cached
+      expect(await checkCached()).toBe(false);
+
+      const worker = new PreAggregations('TEST', mockDriverFactory!, () => undefined, queryCache!, {
+        queueOptions: async () => ({ executionTimeout: 1, concurrency: 2 }),
+      });
+      const workerLoadCache = new PreAggregationLoadCache(mockDriverFactory!, queryCache!, worker, { dataSource: 'default' });
+      const watermarkValues = { 'orders.etl': watermarkValueFromResult(await workerLoadCache.keyQueryResult(watermarkQuery, true, 0)) };
+      // The watermark alone isn't enough while the range queries aren't cached
+      expect(await checkCached()).toBe(false);
+
+      // The refresh worker caches the range queries with the watermark it ran with
+      const loader = new TestPartitionRangeLoader(
+        mockDriverFactory!,
+        () => undefined,
+        queryCache!,
+        worker,
+        description,
+        [],
+        workerLoadCache,
+        { watermarkValues, maxPartitions: 100, maxSourceRowLimit: 100 },
+      );
+      await Promise.all(description.preAggregationStartEndQueries.map(q => loader.loadRangeQuery(q)));
+
+      expect(await checkCached()).toBe(true);
     });
   });
 
@@ -2169,6 +2233,667 @@ describe('PreAggregations', () => {
         expect(oldResult).not.toBeNull(); // Should not hang
         expect(oldResult).toBe(expected);
       }
+    });
+  });
+
+  describe('loadFromRefreshGroupSnapshot', () => {
+    const groupOf = (preAggregation: PreAggregationDescription) => PreAggregations.refreshGroupKeyDescriptions(preAggregation)[0];
+
+    class TestPreAggregations extends PreAggregations {
+      public static partitionRange(preAggregation: PreAggregationDescription, partitionTableName: string): QueryDateRange | undefined {
+        return super.partitionRange(preAggregation, partitionTableName);
+      }
+
+      public async setRefreshGroupSnapshot(preAggregation: RefreshGroupKeyDescription, groupVersion: string, snapshot: RefreshGroupSnapshot): Promise<void> {
+        return super.setRefreshGroupSnapshot(preAggregation, groupVersion, snapshot);
+      }
+
+      // As the refresh worker does: the snapshot of the group's version, and the version
+      public async writeRefreshGroupSnapshot(preAggregation: PreAggregationDescription, snapshot: RefreshGroupSnapshot, index = 0): Promise<void> {
+        const group = PreAggregations.refreshGroupKeyDescriptions(preAggregation)[index];
+        const groupVersion = PreAggregations.refreshGroupVersion(group.refreshGroup, [{ preAggregation, partitions: [preAggregation] }]);
+        await this.setRefreshGroupSnapshot(group, groupVersion, snapshot);
+        await this.queryCache.getCacheDriver().set(this.refreshGroupVersionKey(group), groupVersion, 600);
+      }
+
+      public isBuildDependency(list: PreAggregationDescription[], index: number): boolean {
+        return super.isBuildDependency(list, index);
+      }
+
+      public async loadFromRefreshGroupSnapshot(
+        preAggregation: PreAggregationDescription,
+        loadCache: PreAggregationLoadCache,
+      ): Promise<LoadPreAggregationResult | null> {
+        return super.loadFromRefreshGroupSnapshot(preAggregation, loadCache);
+      }
+
+      public async resolveWatermarks(
+        queries: WatermarkQueries | undefined,
+        loadCache: PreAggregationLoadCache,
+        queryBody: QueryBody,
+        known: WatermarkValues,
+      ): Promise<WatermarkValues> {
+        return super.resolveWatermarks(queries, loadCache, queryBody, known);
+      }
+    }
+
+    class TestLoadCache extends PreAggregationLoadCache {
+      public existingTables: string[] = [];
+
+      public async getVersionEntries(): Promise<VersionEntriesObj> {
+        return {
+          // Each table's build covers its month up to the 28th, and later months were built later
+          versionEntries: this.existingTables.map(t => ({
+            table_name: t,
+            content_version: 'c',
+            structure_version: 's',
+            last_updated_at: 1,
+            build_range_end: t.replace(/.*(\d{4})(\d{2})01$/, '$1-$2-28T23:59:59.999'),
+          })),
+          byStructure: {},
+          byContent: {},
+          byTableName: {},
+        };
+      }
+    }
+
+    const months = ['2024-01', '2024-02', '2024-03'];
+    const description = (overrides: Partial<PreAggregationDescription> = {}) => partialMock<PreAggregationDescription>({
+      preAggregationsSchema: 'stb_pre_aggregations',
+      tableName: 'stb_pre_aggregations.orders_daily',
+      loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 1', []],
+      partitionGranularity: 'month',
+      timestampPrecision: 3,
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [] }],
+      ...overrides,
+    });
+    const partition = (month: string) => `stb_pre_aggregations.orders_daily${month.replace('-', '')}01`;
+    const target = (month: string) => `${partition(month)}_c_s_1`;
+
+    let preAggregations: TestPreAggregations;
+    let loadCache: TestLoadCache;
+
+    beforeEach(async () => {
+      preAggregations = new TestPreAggregations('TEST', mockDriverFactory!, () => undefined, queryCache!, {});
+      loadCache = new TestLoadCache(mockDriverFactory!, queryCache!, preAggregations, { dataSource: 'default' });
+      loadCache.existingTables = months.map(partition);
+      await preAggregations.writeRefreshGroupSnapshot(description(), {
+        refreshKeyValues: [[{ refresh_key: 1 }]],
+        updatedAt: 1,
+        checkedAt: 1,
+        preAggregations: {
+          'stb_pre_aggregations.orders_daily': {
+            structureVersion: getStructureVersion(description()),
+            tables: months.map(target),
+          },
+        },
+      });
+    });
+
+    test('serves a union of the partitions a date range overlaps', async () => {
+      const result = await preAggregations.loadFromRefreshGroupSnapshot(
+        description({ matchedTimeDimensionDateRange: ['2024-01-15T00:00:00.000', '2024-02-10T00:00:00.000'] }),
+        loadCache,
+      );
+      expect(result).toMatchObject({
+        targetTableName: `(SELECT * FROM ${target('2024-01')} UNION ALL SELECT * FROM ${target('2024-02')})`,
+        isMultiTableUnion: true,
+        buildRangeEnd: '2024-02-28T23:59:59.999',
+      });
+    });
+
+    describe('of a pre-aggregation in two groups', () => {
+      const inTwoGroups = () => description({
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [] }, { id: 'orders.sales', invalidateKeyQueries: [] }],
+      });
+      const writeSales = (tables: string[]) => preAggregations.writeRefreshGroupSnapshot(inTwoGroups(), {
+        refreshKeyValues: [[{ refresh_key: 5 }]],
+        updatedAt: 1,
+        checkedAt: 1,
+        preAggregations: {
+          'stb_pre_aggregations.orders_daily': { structureVersion: getStructureVersion(inTwoGroups()), tables },
+        },
+      }, 1);
+
+      beforeEach(async () => {
+        // The first group's snapshot, of the group's own version
+        await preAggregations.writeRefreshGroupSnapshot(inTwoGroups(), {
+          refreshKeyValues: [[{ refresh_key: 1 }]],
+          updatedAt: 1,
+          checkedAt: 1,
+          preAggregations: {
+            'stb_pre_aggregations.orders_daily': { structureVersion: getStructureVersion(inTwoGroups()), tables: months.map(target) },
+          },
+        });
+      });
+
+      test('serves the tables both groups name', async () => {
+        await writeSales([...months].reverse().map(target));
+        expect(await preAggregations.loadFromRefreshGroupSnapshot(inTwoGroups(), loadCache)).toMatchObject({
+          targetTableName: `(${months.map(m => `SELECT * FROM ${target(m)}`).join(' UNION ALL ')})`,
+        });
+      });
+
+      test('loads as usual while the groups name different tables', async () => {
+        await writeSales(['stb_pre_aggregations.orders_daily20240101_c_s_2', ...months.slice(1).map(target)]);
+        expect(await preAggregations.loadFromRefreshGroupSnapshot(inTwoGroups(), loadCache)).toBeNull();
+      });
+
+      test('loads as usual until each group has a snapshot', async () => {
+        expect(await preAggregations.loadFromRefreshGroupSnapshot(inTwoGroups(), loadCache)).toBeNull();
+      });
+
+      describe('refreshGroupPartitionStatuses', () => {
+        const status = async (structureVersion = 's') => (await preAggregations.refreshGroupPartitionStatuses([{
+          refreshGroups: inTwoGroups().refreshGroups!,
+          partitionTableName: partition('2024-02'),
+          structureVersion,
+          timezone: 'UTC',
+          preAggregationsSchema: 'stb_pre_aggregations',
+        }]))[0];
+
+        test('names the table both groups serve, and each group\'s watermark', async () => {
+          await writeSales(months.map(target));
+          expect(await status()).toEqual({
+            servedTable: target('2024-02'),
+            refreshGroups: [
+              { id: 'orders.etl', snapshot: { watermark: '1', updatedAt: 1, table: target('2024-02') } },
+              { id: 'orders.sales', snapshot: { watermark: '5', updatedAt: 1, table: target('2024-02') } },
+            ],
+          });
+        });
+
+        test('serves none while the groups name different tables', async () => {
+          await writeSales(['stb_pre_aggregations.orders_daily20240101_c_s_2', ...months.slice(1).map(target)]);
+          expect((await status()).servedTable).toBeNull();
+        });
+
+        test('serves none until each group has a snapshot', async () => {
+          expect(await status()).toEqual({
+            servedTable: null,
+            refreshGroups: [
+              { id: 'orders.etl', snapshot: { watermark: '1', updatedAt: 1, table: target('2024-02') } },
+              { id: 'orders.sales' },
+            ],
+          });
+        });
+
+        test('serves none once the structure changed', async () => {
+          await writeSales(months.map(target));
+          expect((await status('s2')).servedTable).toBeNull();
+        });
+      });
+    });
+
+    test('keeps a snapshot per watermark query, as security contexts can render it apart', async () => {
+      const ofTenant = (tenant: string, overrides: Partial<PreAggregationDescription> = {}) => description({
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads WHERE tenant = ?', [tenant]]] }],
+        ...overrides,
+      });
+      for (const [tenant, month] of [['a', '2024-01'], ['b', '2024-02']]) {
+        await preAggregations.writeRefreshGroupSnapshot(ofTenant(tenant), {
+          refreshKeyValues: [[{ loaded_at: tenant }]],
+          updatedAt: 2,
+          checkedAt: 2,
+          preAggregations: {
+            'stb_pre_aggregations.orders_daily': { structureVersion: getStructureVersion(ofTenant(tenant)), tables: [target(month)] },
+          },
+        });
+      }
+
+      // Tenant a's query isn't served the tables tenant b's refresh recorded last
+      const range = { matchedTimeDimensionDateRange: ['2024-01-01T00:00:00.000', '2024-02-28T23:59:59.999'] as [string, string] };
+      expect((await preAggregations.loadFromRefreshGroupSnapshot(ofTenant('a', range), loadCache))?.targetTableName).toEqual(target('2024-01'));
+      expect((await preAggregations.loadFromRefreshGroupSnapshot(ofTenant('b', range), loadCache))?.targetTableName).toEqual(target('2024-02'));
+    });
+
+    test('keeps a snapshot per time zone, as partition bounds shift with it', async () => {
+      const inNewYork = description({ timezone: 'America/New_York' });
+      await preAggregations.writeRefreshGroupSnapshot(inNewYork, {
+        refreshKeyValues: [[{ refresh_key: 2 }]],
+        updatedAt: 2,
+        checkedAt: 2,
+        preAggregations: {
+          'stb_pre_aggregations.orders_daily': { structureVersion: getStructureVersion(inNewYork), tables: [target('2024-03')] },
+        },
+      });
+
+      const range = { matchedTimeDimensionDateRange: ['2024-01-15T00:00:00.000', '2024-01-20T00:00:00.000'] as [string, string] };
+      expect((await preAggregations.loadFromRefreshGroupSnapshot(description(range), loadCache))?.targetTableName).toEqual(target('2024-01'));
+      expect((await preAggregations.loadFromRefreshGroupSnapshot(description({ ...range, timezone: 'America/New_York' }), loadCache))?.targetTableName)
+        .not.toEqual(target('2024-01'));
+    });
+
+    test('resolves the tables of each usage by its own date range', async () => {
+      const result = await preAggregations.loadFromRefreshGroupSnapshot(
+        description({
+          matchedTimeDimensionDateRange: ['2024-01-01T00:00:00.000', '2024-03-28T23:59:59.999'],
+          usageMapping: {
+            a: { dateRange: ['2024-03-01T00:00:00.000', '2024-03-05T00:00:00.000'] },
+            b: {},
+          },
+        }),
+        loadCache,
+      );
+      expect(result?.usageTargetTableNames).toEqual({
+        a: target('2024-03'),
+        b: `(${months.map(m => `SELECT * FROM ${target(m)}`).join(' UNION ALL ')})`,
+      });
+    });
+
+    test('leaves out a snapshot table that no longer exists', async () => {
+      loadCache.existingTables = loadCache.existingTables.slice(1);
+      const result = await preAggregations.loadFromRefreshGroupSnapshot(
+        description({ matchedTimeDimensionDateRange: ['2024-01-01T00:00:00.000', '2024-02-10T00:00:00.000'] }),
+        loadCache,
+      );
+      expect(result?.targetTableName).toEqual(target('2024-02'));
+    });
+
+    test('takes the range of a partition from the date its table name ends with', () => {
+      const range = (partitionGranularity: string | undefined, suffix: string) => TestPreAggregations.partitionRange(
+        description({ partitionGranularity }),
+        `stb_pre_aggregations.orders_daily${suffix}`,
+      );
+      expect(range('month', '20240201')).toEqual(['2024-02-01T00:00:00.000', '2024-02-29T23:59:59.999']);
+      expect(range('week', '20240115')).toEqual(['2024-01-15T00:00:00.000', '2024-01-21T23:59:59.999']);
+      expect(range('hour', '2024011512')).toEqual(['2024-01-15T12:00:00.000', '2024-01-15T12:59:59.999']);
+      expect(range('minute', '202401151230')).toEqual(['2024-01-15T12:30:00.000', '2024-01-15T12:30:59.999']);
+      expect(range(undefined, '')).toBeUndefined();
+    });
+
+    test('falls back to the usual loading without any snapshot table', async () => {
+      loadCache.existingTables = [];
+      expect(await preAggregations.loadFromRefreshGroupSnapshot(description(), loadCache)).toBeNull();
+    });
+
+    test('serves a query from the snapshot, but not a build that reads the pre-aggregation', async () => {
+      const originalSql = description({
+        tableName: 'stb_pre_aggregations.orders_source',
+        partitionGranularity: undefined,
+        type: 'originalSql',
+      });
+      const rollup = partialMock<PreAggregationDescription>({
+        preAggregationsSchema: 'stb_pre_aggregations',
+        tableName: 'stb_pre_aggregations.orders_rollup',
+        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_rollup AS SELECT count(*) FROM stb_pre_aggregations.orders_source', []],
+      });
+      const loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot').mockResolvedValue(null);
+      const load = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations').mockResolvedValue({
+        targetTableName: 'loaded', refreshKeyValues: [], lastUpdatedAt: 1, buildRangeEnd: '',
+      });
+
+      try {
+        await preAggregations.loadAllPreAggregationsIfNeeded({ preAggregations: [originalSql], requestId: 'read' });
+        expect(loadFromSnapshot).toHaveBeenCalledTimes(1);
+
+        loadFromSnapshot.mockClear();
+        await preAggregations.loadAllPreAggregationsIfNeeded({ preAggregations: [originalSql, rollup], requestId: 'build' });
+        expect(loadFromSnapshot).not.toHaveBeenCalled();
+        expect(load).toHaveBeenCalledTimes(3);
+      } finally {
+        loadFromSnapshot.mockRestore();
+        load.mockRestore();
+      }
+    });
+
+    test('builds a pre-aggregation with the current watermark while another one of the group is served from the snapshot', async () => {
+      const watermarks = { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] as QueryWithParams };
+      const served = description({ watermarks });
+      const built = description({
+        tableName: 'stb_pre_aggregations.orders_total',
+        partitionGranularity: undefined,
+        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_total AS SELECT ?', [watermarkParam('orders.etl')]],
+        watermarks,
+      });
+      const resolve = jest.spyOn(preAggregations, 'resolveWatermarks')
+        .mockImplementation(async (_queries, _loadCache, _queryBody, known) => ({ 'orders.etl': 'new', ...known }));
+      const loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot').mockImplementation(async p => (
+        p.tableName === served.tableName
+          ? { targetTableName: target(months[0]), refreshKeyValues: [], lastUpdatedAt: 1, buildRangeEnd: '' }
+          : null
+      ));
+      const loadedSql: QueryWithParams[] = [];
+      const load = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations').mockImplementation(function loadPreAggregations(this: { preAggregation: PreAggregationDescription }) {
+        loadedSql.push(this.preAggregation.loadSql);
+        return Promise.resolve({ targetTableName: 'loaded', refreshKeyValues: [], lastUpdatedAt: 1, buildRangeEnd: '' });
+      });
+
+      try {
+        const { values } = await preAggregations.loadAllPreAggregationsIfNeeded({
+          preAggregations: [served, built],
+          values: [watermarkParam('orders.etl')],
+          watermarks,
+          requestId: 'mixed',
+        });
+        // The served watermark never reaches a description that builds: its version comes from the current one
+        expect(loadedSql).toEqual([['CREATE TABLE stb_pre_aggregations.orders_total AS SELECT ?', ['new']]]);
+        // The query reads the watermark of the tables the snapshot serves it
+        expect(values).toEqual(['1']);
+      } finally {
+        resolve.mockRestore();
+        loadFromSnapshot.mockRestore();
+        load.mockRestore();
+      }
+    });
+
+    test('loads a rollup a query reaches through a rollup_lambda as usual', async () => {
+      // The lambda unions the rollup with live source data, so it can't be served at the group's state
+      const loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot');
+      const load = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations').mockResolvedValue({
+        targetTableName: 'loaded', refreshKeyValues: [], lastUpdatedAt: 1, buildRangeEnd: '',
+      });
+
+      try {
+        const { preAggregationsTablesToTempTables } = await preAggregations.loadAllPreAggregationsIfNeeded({
+          preAggregations: [description({ rollupLambdaId: 'orders.lambda' })],
+          requestId: 'lambda',
+        });
+        expect(loadFromSnapshot).not.toHaveBeenCalled();
+        expect(preAggregationsTablesToTempTables[0][1].targetTableName).toEqual('loaded');
+      } finally {
+        loadFromSnapshot.mockRestore();
+        load.mockRestore();
+      }
+    });
+
+    test('keeps the group key record of each table it serves', async () => {
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+          targetTableName: `${p.tableName}_c_s_1`,
+          refreshKeyValues: [[{ refresh_key: 2 }]],
+          refreshGroupKeyValues: { 'orders.etl': [[{ refresh_key: 2 }]] },
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        }]),
+        values: null,
+      }));
+
+      try {
+        const snapshot = await preAggregations.updateRefreshGroupSnapshot(
+          daily.refreshGroups![0],
+          [{ preAggregation: daily, partitions: [daily] }],
+          'check',
+        );
+        expect(loadAll).toHaveBeenCalledTimes(1);
+        expect(loadAll.mock.calls[0][0].preAggregations).toEqual([daily]);
+        expect(snapshot?.preAggregations['stb_pre_aggregations.orders_daily'].tables)
+          .toEqual(['stb_pre_aggregations.orders_daily_c_s_1']);
+        // A table the group serves keeps the record of its group key values
+        expect(await preAggregations.getRefreshGroupTableKeyValues('stb_pre_aggregations.orders_daily_c_s_1', 'orders.etl'))
+          .toEqual([[{ refresh_key: 2 }]]);
+      } finally {
+        loadAll.mockRestore();
+      }
+    });
+
+    test('matches a group key value the driver returns as a date with the one recorded for another table', async () => {
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
+      const total = description({
+        tableName: 'stb_pre_aggregations.orders_total',
+        partitionGranularity: undefined,
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+      });
+      const groupKey = new Date('2024-01-01T00:00:00.000Z');
+      // As its build records it, with the in-memory cache driver keeping what it is given
+      await preAggregations.setRefreshGroupTableKeyValues('stb_pre_aggregations.orders_total_c_s_1', 'orders.etl', [[{ refresh_key: groupKey }]]);
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, p.tableName === daily.tableName ? {
+          targetTableName: `${p.tableName}_c_s_1`,
+          refreshKeyValues: [[{ refresh_key: groupKey }]],
+          refreshGroupKeyValues: { 'orders.etl': [[{ refresh_key: groupKey }]] },
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        } : {
+          targetTableName: `${p.tableName}_c_s_2`,
+          refreshKeyValues: [[{ refresh_key: groupKey }]],
+          lastUpdatedAt: 2,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'outdated',
+          latestBuilt: { targetTableName: `${p.tableName}_c_s_1`, lastUpdatedAt: 1, buildRangeEnd: '2024-01-28T23:59:59.999' },
+        }]),
+        values: null,
+      }));
+
+      try {
+        const snapshot = await preAggregations.updateRefreshGroupSnapshot(
+          daily.refreshGroups![0],
+          [{ preAggregation: daily, partitions: [daily] }, { preAggregation: total, partitions: [total] }],
+          'dates',
+        );
+        expect(snapshot?.refreshKeyValues).toEqual([[{ refresh_key: groupKey.toISOString() }]]);
+        expect(snapshot?.preAggregations['stb_pre_aggregations.orders_total'].tables)
+          .toEqual(['stb_pre_aggregations.orders_total_c_s_1']);
+      } finally {
+        loadAll.mockRestore();
+      }
+    });
+
+    test('a query no snapshot table serves reads the watermark its group last finished a refresh with', async () => {
+      const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', []];
+      // A group with no snapshot yet
+      const daily = description({ refreshGroups: [{ id: 'orders.load', invalidateKeyQueries: [watermarkQuery] }] });
+      const finished = [{ max: '2024-02-01T00:00:00.000Z' }];
+      const query = () => preAggregations.loadAllPreAggregationsIfNeeded({
+        values: [watermarkParam('orders.load')],
+        watermarks: { 'orders.load': watermarkQuery },
+        watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
+        requestId: 'cube-sql',
+      });
+
+      // Until the group finishes a refresh, the query reads its current watermark
+      const current = await query();
+      expect(mockDriver!.executedQueries).toEqual([watermarkQuery[0]]);
+      mockDriver!.executedQueries = [];
+
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+          targetTableName: `${p.tableName}_c_s_1`,
+          refreshKeyValues: [finished],
+          refreshGroupKeyValues: { 'orders.load': [finished] },
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        }]),
+        values: null,
+      }));
+
+      try {
+        await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }], 'finished');
+      } finally {
+        loadAll.mockRestore();
+      }
+
+      // Read without the snapshot, which names every table of the group
+      const gets = jest.spyOn(queryCache!.getCacheDriver(), 'get');
+      let values: unknown[];
+
+      try {
+        ({ values } = await query());
+        const groupVersion = PreAggregations.refreshGroupVersion(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }]);
+        expect(gets).not.toHaveBeenCalledWith(preAggregations.refreshGroupSnapshotKey(groupOf(daily), groupVersion));
+      } finally {
+        gets.mockRestore();
+      }
+      expect(values).toEqual([watermarkValueFromResult(finished)]);
+      expect(values).not.toEqual(current.values);
+      expect(mockDriver!.executedQueries).toEqual([]);
+
+      // Once the worker moves the group to a new version, that version has finished no refresh yet
+      await queryCache!.getCacheDriver().set(preAggregations.refreshGroupVersionKey(groupOf(daily)), 'changed', 600);
+      expect((await query()).values).toEqual(current.values);
+    });
+
+    test('writes an unchanged snapshot again only once half of its lifetime has passed', async () => {
+      const daily = description({ refreshGroups: [{ id: 'orders.idle', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []]] }] });
+      const loaded = [{ max: '2024-02-01T00:00:00.000Z' }];
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+          targetTableName: `${p.tableName}_c_s_1`,
+          refreshKeyValues: [loaded],
+          refreshGroupKeyValues: { 'orders.idle': [loaded] },
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        }]),
+        values: null,
+      }));
+      const members = [{ preAggregation: daily, partitions: [daily] }];
+      const snapshotKey = preAggregations.refreshGroupSnapshotKey(groupOf(daily), PreAggregations.refreshGroupVersion(daily.refreshGroups![0], members));
+      const sets = jest.spyOn(queryCache!.getCacheDriver(), 'set');
+      const now = jest.spyOn(Date.prototype, 'getTime');
+      const snapshotWrites = () => sets.mock.calls.filter(([key]) => key === snapshotKey).length;
+
+      try {
+        const first = await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], members, 'idle');
+        expect(snapshotWrites()).toBe(1);
+
+        // A pass that changes nothing keeps it as written
+        expect(await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], members, 'idle')).toEqual(first);
+        expect(snapshotWrites()).toBe(1);
+
+        // Half of its lifetime later, a pass renews it
+        now.mockReturnValue(first!.updatedAt + getEnv('touchPreAggregationTimeout') * 1000 / 2);
+        await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], members, 'idle');
+        expect(snapshotWrites()).toBe(2);
+      } finally {
+        now.mockRestore();
+        sets.mockRestore();
+        loadAll.mockRestore();
+      }
+    });
+
+    test('keeps the tables of each snapshot, read again only once they change', async () => {
+      const cacheDriver = queryCache!.getCacheDriver();
+      expect(await preAggregations.refreshGroupSnapshotTables()).toEqual(months.map(target));
+      const gets = jest.spyOn(cacheDriver, 'get');
+
+      try {
+        expect(await preAggregations.refreshGroupSnapshotTables()).toEqual(months.map(target));
+        expect(gets).not.toHaveBeenCalled();
+      } finally {
+        gets.mockRestore();
+      }
+
+      // Of the snapshot's version, so the update replaces it
+      const daily = description();
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+          targetTableName: `${p.tableName}_c_s_2`,
+          refreshKeyValues: [[{ refresh_key: 2 }]],
+          lastUpdatedAt: 2,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        }]),
+        values: null,
+      }));
+
+      const sets = jest.spyOn(cacheDriver, 'set');
+
+      try {
+        await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }], 'tables');
+        // The replaced snapshot's tables are kept only as long as a query that read it can use them
+        expect(sets).toHaveBeenCalledWith(expect.any(String), months.map(target), getEnv('dbQueryTimeout'));
+      } finally {
+        loadAll.mockRestore();
+        sets.mockRestore();
+      }
+      expect(await preAggregations.refreshGroupSnapshotTables())
+        .toEqual(expect.arrayContaining([...months.map(target), 'stb_pre_aggregations.orders_daily_c_s_2']));
+    });
+
+    test('reads a snapshot\'s tables again when they expired as they were listed', async () => {
+      const gets = jest.spyOn(queryCache!.getCacheDriver(), 'get').mockResolvedValueOnce(null);
+      const tablesCache = jest.spyOn(LRUCache.prototype, 'get').mockReturnValue(undefined);
+
+      try {
+        expect(await preAggregations.refreshGroupSnapshotTables()).toEqual([]);
+      } finally {
+        tablesCache.mockRestore();
+        gets.mockRestore();
+      }
+      expect(await preAggregations.refreshGroupSnapshotTables()).toEqual(months.map(target));
+    });
+
+    // Another worker writes a snapshot while this update checks the partitions
+    const updateWithSnapshotWrittenMeanwhile = async (written: RefreshGroupSnapshot) => {
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
+      const groupVersion = PreAggregations.refreshGroupVersion(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }]);
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => {
+        await preAggregations.setRefreshGroupSnapshot(groupOf(daily), groupVersion, written);
+        return {
+          preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+            targetTableName: `${p.tableName}_c_s_1`,
+            refreshKeyValues: [[{ refresh_key: 2 }]],
+            lastUpdatedAt: 1,
+            buildRangeEnd: '2024-01-28T23:59:59.999',
+            versionStatus: 'done',
+          }]),
+          values: null,
+        };
+      });
+
+      try {
+        return {
+          result: await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }], 'stale'),
+          stored: await preAggregations.getRefreshGroupSnapshot(groupOf(daily)),
+        };
+      } finally {
+        loadAll.mockRestore();
+      }
+    };
+
+    test('keeps a snapshot another worker wrote from checks that started later', async () => {
+      const newer: RefreshGroupSnapshot = {
+        refreshKeyValues: [[{ refresh_key: 3 }]], updatedAt: 0, checkedAt: new Date().getTime() + 1000, preAggregations: {},
+      };
+      const { result, stored } = await updateWithSnapshotWrittenMeanwhile(newer);
+      expect(result).toEqual(newer);
+      expect(stored).toEqual(newer);
+    });
+
+    test('replaces a snapshot another worker wrote last from checks that started earlier', async () => {
+      // Written after this update started, from checks that started before it
+      const older: RefreshGroupSnapshot = {
+        refreshKeyValues: [[{ refresh_key: 1 }]], updatedAt: new Date().getTime() + 1000, checkedAt: 0, preAggregations: {},
+      };
+      const { result, stored } = await updateWithSnapshotWrittenMeanwhile(older);
+      expect(result).not.toEqual(older);
+      expect(Object.keys(result!.preAggregations)).toHaveLength(1);
+      expect(stored).toEqual(result);
+    });
+
+    test('versions a group by its pre-aggregations\' structure versions and its watermark query', () => {
+      const groupVersion = (...list: PreAggregationDescription[]) => PreAggregations.refreshGroupVersion(
+        list[0].refreshGroups![0],
+        list.map(preAggregation => ({ preAggregation, partitions: [preAggregation] }))
+      );
+      const daily = description();
+      const totals = description({ tableName: 'stb_pre_aggregations.orders_totals', partitionGranularity: undefined });
+      expect(groupVersion(daily, totals)).toEqual(groupVersion(totals, daily));
+      expect(groupVersion(daily, totals)).not.toEqual(groupVersion(daily));
+      expect(groupVersion(daily)).not.toEqual(groupVersion(description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 2', []] })));
+      expect(groupVersion(daily)).not.toEqual(groupVersion(description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] })));
+    });
+
+    test('tells a pre-aggregation a later one is built from', () => {
+      const withLoadSql = (tableName: string, sql = '') => partialMock<PreAggregationDescription>({ tableName, loadSql: [sql, []] });
+      const list = [
+        withLoadSql('s.orders'),
+        withLoadSql('s.orders_by_day'),
+        withLoadSql('s.rollup', 'SELECT * FROM s.orders_by_day'),
+      ];
+      expect([0, 1, 2].map(i => preAggregations.isBuildDependency(list, i))).toEqual([false, true, false]);
+    });
+
+    test('falls back to the usual loading after a structure change', async () => {
+      expect(await preAggregations.loadFromRefreshGroupSnapshot(
+        description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 2', []] }),
+        loadCache,
+      )).toBeNull();
     });
   });
 });

@@ -114,6 +114,8 @@ pub struct SpanId {
     last_refresh_time: RWLockAsync<Option<DateTime<Utc>>>,
     external: RWLockAsync<Option<bool>>,
     used_pre_aggregations: RWLockAsync<serde_json::Map<String, serde_json::Value>>,
+    watermarks: RWLockAsync<serde_json::Map<String, serde_json::Value>>,
+    watermark_scope: RWLockAsync<Option<serde_json::Value>>,
 }
 
 impl SpanId {
@@ -127,6 +129,8 @@ impl SpanId {
             last_refresh_time: tokio::sync::RwLock::new(None),
             external: tokio::sync::RwLock::new(None),
             used_pre_aggregations: tokio::sync::RwLock::new(serde_json::Map::new()),
+            watermarks: tokio::sync::RwLock::new(serde_json::Map::new()),
+            watermark_scope: tokio::sync::RwLock::new(None),
         }
     }
 
@@ -208,6 +212,45 @@ impl SpanId {
     /// back to another source instead of reporting an empty object.
     pub async fn used_pre_aggregations(&self) -> Option<serde_json::Value> {
         let read = self.used_pre_aggregations.read().await;
+        if read.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Object(read.clone()))
+        }
+    }
+
+    /// A span's SQL generations share one `scope`, so the first one is kept.
+    ///
+    /// Anything but a JSON object is ignored - the value is passed through from the API
+    /// gateway, and only an object can be merged.
+    pub async fn merge_watermarks(
+        &self,
+        watermarks: serde_json::Value,
+        scope: Option<serde_json::Value>,
+    ) {
+        if let serde_json::Value::Object(entries) = watermarks {
+            if entries.is_empty() {
+                return;
+            }
+            let mut write = self.watermarks.write().await;
+            for (group_id, query) in entries {
+                write.insert(group_id, query);
+            }
+            let mut scope_write = self.watermark_scope.write().await;
+            if scope_write.is_none() {
+                *scope_write = scope.filter(|s| s.is_object());
+            }
+        }
+    }
+
+    /// The scope of the watermarks `watermarks` returns.
+    pub async fn watermark_scope(&self) -> Option<serde_json::Value> {
+        self.watermark_scope.read().await.clone()
+    }
+
+    /// `None` when no SQL generated for this span reads a refresh group's watermark.
+    pub async fn watermarks(&self) -> Option<serde_json::Value> {
+        let read = self.watermarks.read().await;
         if read.is_empty() {
             None
         } else {
@@ -1384,5 +1427,40 @@ mod tests {
                 .and_then(|v| v.as_object().map(|o| o.len())),
             Some(2)
         );
+    }
+
+    #[tokio::test]
+    async fn span_id_watermarks_merge_across_sql_generations() {
+        let span_id = SpanId::new("test".to_string(), serde_json::json!({}));
+        assert_eq!(span_id.watermarks().await, None);
+
+        // The outer query and a subquery are generated apart, and each reads its own group
+        let scope =
+            serde_json::json!({ "timezone": "UTC", "preAggregationsSchema": "pre_aggregations" });
+        span_id
+            .merge_watermarks(serde_json::Value::Null, None)
+            .await;
+        span_id
+            .merge_watermarks(
+                serde_json::json!({ "orders.etl": ["SELECT max(loaded_at) FROM loads", []] }),
+                Some(scope.clone()),
+            )
+            .await;
+        span_id
+            .merge_watermarks(
+                serde_json::json!({ "users.sync": ["SELECT max(synced_at) FROM syncs", []] }),
+                Some(scope.clone()),
+            )
+            .await;
+
+        assert_eq!(
+            span_id.watermarks().await,
+            Some(serde_json::json!({
+                "orders.etl": ["SELECT max(loaded_at) FROM loads", []],
+                "users.sync": ["SELECT max(synced_at) FROM syncs", []]
+            }))
+        );
+        // ...with the scope the load reads their snapshots' record under
+        assert_eq!(span_id.watermark_scope().await, Some(scope));
     }
 }

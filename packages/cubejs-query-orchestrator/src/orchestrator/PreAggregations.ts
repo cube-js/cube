@@ -1,13 +1,13 @@
 import R from 'ramda';
 import crypto from 'crypto';
-import { getEnv, LoggerFn } from '@cubejs-backend/shared';
+import { getEnv, LoggerFn, WatermarkScope } from '@cubejs-backend/shared';
 
-import { BaseDriver, CreateTableIndex, InlineTable, TableColumn, } from '@cubejs-backend/base-driver';
+import { BaseDriver, CreateTableIndex, InlineTable, QueuePriority, TableColumn, } from '@cubejs-backend/base-driver';
 import type { QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import { LRUCache } from 'lru-cache';
 
-import { DataSourceQueueOptions, PreAggTableToTempTable, Query, QueryBody, QueryCache, QueryWithParams } from './QueryCache';
+import { DataSourceQueueOptions, PreAggTableToTempTable, Query, QueryBody, QueryCache, QueryWithParams, REFRESH_KEY_CACHE_TTL_SECONDS } from './QueryCache';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryQueue } from './QueryQueue';
 import type { QueryQueueOptions } from './QueryQueue';
@@ -15,6 +15,14 @@ import { CacheAndQueryDriverType } from './QueryOrchestrator';
 import { PreAggregationPartitionRangeLoader } from './PreAggregationPartitionRangeLoader';
 import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import {
+  hasWatermarkParams,
+  replaceWatermarkParams,
+  replaceWatermarksInQuery,
+  resolveWatermarks,
+  watermarkValueFromResult,
+} from './Watermarks';
+import type { WatermarkQueries, WatermarkValues } from './Watermarks';
 
 /// Name of the inline table containing the lambda rows.
 export const LAMBDA_TABLE_PREFIX = 'lambda';
@@ -202,6 +210,13 @@ export type LoadPreAggregationResult = {
    * of the same structure (`outdated`), or nothing built (`missing_partition`).
    */
   versionStatus?: PreAggregationVersionStatus;
+  /**
+   * Set by a build job of a pre-aggregation in refresh groups: by group, the values of the group's
+   * refresh keys its refresh keys were checked with
+   */
+  refreshGroupKeyValues?: Record<string, unknown[]>;
+  /** Set by a dry-run build job that isn't `done`: the newest table built for the same structure */
+  latestBuilt?: Pick<LoadPreAggregationResult, 'targetTableName' | 'lastUpdatedAt' | 'buildRangeEnd'>;
   lambdaTable?: InlineTable;
   queryKey?: PreAggregationQueryKey;
   rollupLambdaId?: string;
@@ -223,6 +238,105 @@ export type LambdaQuery = {
   cacheKeyQueries: QueryWithParams[],
   /** Bounds the source query on both ends; undefined when it's unbounded. */
   sourceDateRange?: QueryDateRange,
+};
+
+/**
+ * A refresh group, as each pre-aggregation of the group describes it.
+ */
+export type RefreshGroupDescription = {
+  /** `cube.group` */
+  id: string;
+  /**
+   * The group's refresh keys: its watermark query. Among the pre-aggregation's own
+   * `invalidateKeyQueries` only when its SQL reads the watermark.
+   */
+  invalidateKeyQueries: QueryWithParams[];
+};
+
+/**
+ * The tables a refresh group serves: the ones its pre-aggregations had when a refresh of all of
+ * them last completed. Stored in the cache driver as the tables cache is.
+ */
+export type RefreshGroupSnapshot = {
+  /** Values of the group's refresh key the tables were refreshed for */
+  refreshKeyValues: unknown[];
+  updatedAt: number;
+  /** When the checks it is based on started */
+  checkedAt: number;
+  /** By the table name of each pre-aggregation, without partition suffix or version */
+  preAggregations: Record<string, {
+    /** Structure version of the pre-aggregation's description, before partitioning */
+    structureVersion: string;
+    /**
+     * The table each partition is served from. Its version entry gives the rest, and its name
+     * the partition's range.
+     */
+    tables: string[];
+  }>;
+};
+
+const refreshGroupSnapshotTableNames = (snapshot: RefreshGroupSnapshot): string[] => Object.values(snapshot.preAggregations)
+  .flatMap(({ tables }) => tables);
+
+const partitionRangeCache = new LRUCache<string, QueryDateRange>({ max: 100000 });
+
+// A table's name ends with its content version, structure version and build time
+const tableStructureVersion = (targetTableName: string): string => {
+  const items = targetTableName.split('_');
+  return items[items.length - 2];
+};
+
+/** The partition a table is built for: its name without content, structure version and build time */
+const partitionTableNameOf = (targetTableName: string): string => targetTableName.split('_').slice(0, -3).join('_');
+
+const RefreshGroupKeyValues = {
+  /**
+   * The form Cube Store gives values back in, whatever the cache driver: values a driver returns
+   * as objects, such as dates, then compare equal to the ones recorded for another table.
+   */
+  normalize: (values: unknown[]): unknown[] => JSON.parse(JSON.stringify(values)),
+};
+
+/** What names the version of a refresh group that queries read */
+export type RefreshGroupKeyDescription = Pick<PreAggregationDescription, 'timezone' | 'preAggregationsSchema' | 'sourcePreAggregationsSchema'> & {
+  refreshGroup: RefreshGroupDescription;
+};
+
+/** A partition, by its table name without version, in the refresh groups of its pre-aggregation */
+export type RefreshGroupPartition = WatermarkScope & {
+  refreshGroups: RefreshGroupDescription[];
+  partitionTableName: string;
+  /** Structure version of the partition's tables now: a table of another one isn't served */
+  structureVersion: string;
+};
+
+/** Which table of a partition its refresh groups' snapshots name, and which one queries read */
+export type RefreshGroupPartitionStatus = {
+  /** `null` while queries read the partition as usual, from its newest table */
+  servedTable: string | null;
+  refreshGroups: {
+    id: string;
+    /** Unset until the group has a snapshot */
+    snapshot?: {
+      /** The watermark of the snapshot's tables */
+      watermark: string | null;
+      updatedAt: number;
+      /** The partition's table in the snapshot, if any */
+      table: string | null;
+    };
+  }[];
+};
+
+/**
+ * A pre-aggregation of a refresh group, as the refresh scheduler expands it.
+ */
+export type RefreshGroupMember = {
+  preAggregation: PreAggregationDescription;
+  /**
+   * Its partitions, without the pre-aggregations they are built from: a table's version comes
+   * from its own SQL and refresh keys, not from the tables it's built from
+   */
+  partitions: PreAggregationDescription[];
 };
 
 export type PreAggregationDescription = {
@@ -267,7 +381,37 @@ export type PreAggregationDescription = {
   aggregationsColumns?: string[];
   createTableIndexes?: CreateTableIndex[];
   outputColumnTypes?: TableColumn[] | null;
+  /** The refresh groups it's in: queries read it from their snapshots only when they all agree */
+  refreshGroups?: RefreshGroupDescription[];
+  /** The watermark query of each refresh group whose WATERMARKS the SQL reads */
+  watermarks?: WatermarkQueries;
 };
+
+/**
+ * The description with each `WATERMARKS` param replaced. The structure version stays the one of
+ * the SQL as written, so a new watermark changes a table's content version, not its structure.
+ */
+export function replaceWatermarksInDescription(
+  preAggregation: PreAggregationDescription,
+  values: WatermarkValues,
+): PreAggregationDescription {
+  const replace = <T extends QueryWithParams | undefined>(query: T) => replaceWatermarksInQuery(query, values);
+  return {
+    ...preAggregation,
+    // Only when the SQL changes: an unclipped partition reuses its SQL tuple otherwise
+    ...(hasWatermarkParams(preAggregation.loadSql?.[1]) ?
+      { structureVersionLoadSql: preAggregation.structureVersionLoadSql || preAggregation.loadSql } :
+      {}),
+    loadSql: replace(preAggregation.loadSql),
+    sql: replace(preAggregation.sql),
+    previewSql: replace(preAggregation.previewSql),
+    invalidateKeyQueries: preAggregation.invalidateKeyQueries?.map(replace),
+    partitionInvalidateKeyQueries: preAggregation.partitionInvalidateKeyQueries?.map(replace),
+    preAggregationStartEndQueries: preAggregation.preAggregationStartEndQueries &&
+      [replace(preAggregation.preAggregationStartEndQueries[0]), replace(preAggregation.preAggregationStartEndQueries[1])],
+    indexesSql: preAggregation.indexesSql?.map(index => ({ ...index, sql: replace(index.sql) })),
+  };
+}
 
 export const tablesToVersionEntries = (schema: string, tables: TableCacheEntry[]): VersionEntry[] => R.sortBy(
   table => -table.last_updated_at,
@@ -351,13 +495,19 @@ export class PreAggregations {
 
   private readonly touchCache: LRUCache<string, true>;
 
+  // The values last written for a table, so each is written once per touch period
+  protected readonly refreshGroupTableKeyTouchCache: LRUCache<string, string>;
+
+  // The tables of snapshots, by the key that names them for good
+  protected readonly refreshGroupTablesCache: LRUCache<string, string[]>;
+
   protected refreshActiveMarkedAt: number = 0;
 
   public constructor(
     private readonly redisPrefix: string,
     private readonly driverFactory: DriverFactoryByDataSource,
     private readonly logger: LoggerFn,
-    private readonly queryCache: QueryCache,
+    protected readonly queryCache: QueryCache,
     options: PreAggregationsOptions,
   ) {
     this.options = options;
@@ -394,6 +544,13 @@ export class PreAggregations {
       allowStale: false,
       updateAgeOnGet: false
     });
+    this.refreshGroupTableKeyTouchCache = new LRUCache({
+      max: getEnv('touchPreAggregationCacheMaxCount'),
+      ttl: getEnv('touchPreAggregationCacheMaxAge') * 1000,
+      allowStale: false,
+      updateAgeOnGet: false
+    });
+    this.refreshGroupTablesCache = new LRUCache({ max: 1024 });
   }
 
   protected tablesUsedRedisKey(tableName: string): string {
@@ -419,6 +576,502 @@ export class PreAggregations {
   // Encoded, as Cube Store lists keys by the part before their last `:`
   protected refreshActiveKey(orchestratorId: string) {
     return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_ACTIVE', encodeURIComponent(orchestratorId));
+  }
+
+  public static refreshGroupKeyDescriptions(preAggregation: PreAggregationDescription): RefreshGroupKeyDescription[] {
+    const { timezone, preAggregationsSchema, sourcePreAggregationsSchema } = preAggregation;
+    return (preAggregation.refreshGroups || []).map(refreshGroup => ({
+      refreshGroup, timezone, preAggregationsSchema, sourcePreAggregationsSchema,
+    }));
+  }
+
+  /**
+   * Holds the version of the group the refresh worker last checked, by group, time zone, schema
+   * and watermark query. Queries read the snapshot of it. Security contexts that share all of these
+   * share it too, so ones whose members' SQL differs replace each other's (a documented limitation).
+   */
+  public refreshGroupVersionKey(preAggregation: RefreshGroupKeyDescription): string {
+    return this.queryCache.getKey(
+      'SQL_PRE_AGGREGATIONS_REFRESH_GROUP_VERSION',
+      PreAggregations.refreshGroupKeyPart(preAggregation, version(preAggregation.refreshGroup.invalidateKeyQueries))
+    );
+  }
+
+  /**
+   * The structure versions of its pre-aggregations and its watermark query. A security context
+   * the SQL renders differently in has a version, and a snapshot, of its own.
+   */
+  public static refreshGroupVersion(group: RefreshGroupDescription, members: RefreshGroupMember[]): string {
+    const structures = members
+      .map(({ preAggregation }) => [preAggregation.tableName, getStructureVersion(preAggregation)])
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+    return version([structures, group.invalidateKeyQueries]);
+  }
+
+  /**
+   * Snapshots are kept by group, time zone, schema and version: a change to the group starts it
+   * anew. Partition bounds shift with the time zone without changing the group's version.
+   */
+  public refreshGroupSnapshotKey(preAggregation: RefreshGroupKeyDescription, groupVersion: string): string {
+    return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_GROUP', PreAggregations.refreshGroupKeyPart(preAggregation, groupVersion));
+  }
+
+  // The watermark of a snapshot, kept apart so a query that reads only the value skips the tables
+  protected refreshGroupWatermarkKey(preAggregation: RefreshGroupKeyDescription, groupVersion: string): string {
+    return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_GROUP_WATERMARK', PreAggregations.refreshGroupKeyPart(preAggregation, groupVersion));
+  }
+
+  protected static refreshGroupKeyPart(preAggregation: RefreshGroupKeyDescription, groupVersion: string): string {
+    const { refreshGroup, timezone, preAggregationsSchema, sourcePreAggregationsSchema } = preAggregation;
+    return encodeURIComponent(`${refreshGroup.id}_${timezone || 'UTC'}_${sourcePreAggregationsSchema || preAggregationsSchema}_${groupVersion}`);
+  }
+
+  public async getRefreshGroupVersion(preAggregation: RefreshGroupKeyDescription): Promise<string | null> {
+    return await this.queryCache.getCacheDriver().get<string>(this.refreshGroupVersionKey(preAggregation)) || null;
+  }
+
+  /**
+   * The watermark each group last finished a refresh with, every table of its snapshot built for
+   * it, read from the snapshot a query in `scope` would read. None for a group that hasn't
+   * finished one yet.
+   */
+  public async refreshGroupWatermarks(queries: WatermarkQueries, scope: WatermarkScope): Promise<WatermarkValues> {
+    const entries = await Promise.all(Object.entries(queries).map(async ([groupId, query]) => {
+      // A group's invalidate key queries are its watermark query
+      const group: RefreshGroupKeyDescription = {
+        refreshGroup: { id: groupId, invalidateKeyQueries: [query] },
+        timezone: scope.timezone,
+        preAggregationsSchema: scope.preAggregationsSchema,
+      };
+      const groupVersion = await this.getRefreshGroupVersion(group);
+      return [
+        groupId,
+        groupVersion && await this.queryCache.getCacheDriver().get<unknown[]>(this.refreshGroupWatermarkKey(group, groupVersion)),
+      ] as const;
+    }));
+    return Object.fromEntries(entries
+      .filter(([, refreshKeyValues]) => refreshKeyValues)
+      .map(([groupId, refreshKeyValues]) => [groupId, watermarkValueFromResult(refreshKeyValues![0])]));
+  }
+
+  // The snapshot of the version the refresh worker last checked the group with
+  public async getRefreshGroupSnapshot(preAggregation: RefreshGroupKeyDescription): Promise<RefreshGroupSnapshot | null> {
+    const groupVersion = await this.getRefreshGroupVersion(preAggregation);
+    return groupVersion && this.getRefreshGroupSnapshotAt(this.refreshGroupSnapshotKey(preAggregation, groupVersion));
+  }
+
+  protected async getRefreshGroupSnapshotAt(key: string): Promise<RefreshGroupSnapshot | null> {
+    return await this.queryCache.getCacheDriver().get(key) || null;
+  }
+
+  /**
+   * Lives as long as a table that isn't touched: the refresh scheduler writes it again once half
+   * of that has passed, and once it stops, the tables the snapshot names are no longer kept.
+   */
+  protected async setRefreshGroupSnapshot(
+    preAggregation: RefreshGroupKeyDescription,
+    groupVersion: string,
+    snapshot: RefreshGroupSnapshot,
+  ): Promise<void> {
+    const cacheDriver = this.queryCache.getCacheDriver();
+    const key = this.refreshGroupSnapshotKey(preAggregation, groupVersion);
+    const tables = refreshGroupSnapshotTableNames(snapshot);
+    // First and a minute longer, so a drop that can find the snapshot finds its tables
+    await cacheDriver.set(this.refreshGroupTablesKey(key, tables), tables, this.touchTablePersistTime + 60);
+    await cacheDriver.set(key, snapshot, this.touchTablePersistTime);
+    await cacheDriver.set(this.refreshGroupWatermarkKey(preAggregation, groupVersion), snapshot.refreshKeyValues, this.touchTablePersistTime);
+  }
+
+  /**
+   * Named by the snapshot and its tables, so the list a key holds never changes, and dropping
+   * orphaned tables reads a snapshot's tables again only once they change.
+   */
+  protected refreshGroupTablesKey(snapshotKey: string, tables: string[]): string {
+    const hash = crypto.createHash('md5').update(JSON.stringify([snapshotKey, tables])).digest('hex');
+    return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_GROUP_TABLES', hash);
+  }
+
+  protected refreshGroupTableKey(targetTableName: string, groupId: string): string {
+    return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_TABLE_REFRESH_GROUP_KEY', encodeURIComponent(`${groupId}_${targetTableName}`));
+  }
+
+  /**
+   * The values of a group's refresh keys a table was last found current with: its own refresh
+   * keys, as checked with them, call for it. A table's version can't tell them, as only a table
+   * built with the watermark is versioned by it.
+   */
+  public async setRefreshGroupTableKeyValues(targetTableName: string, groupId: string, refreshKeyValues: unknown[]): Promise<void> {
+    await this.queryCache.getCacheDriver().set(
+      this.refreshGroupTableKey(targetTableName, groupId),
+      RefreshGroupKeyValues.normalize(refreshKeyValues),
+      this.touchTablePersistTime
+    );
+  }
+
+  /**
+   * Keeps the record of a table the group serves, or may switch to, as long as the table lasts:
+   * written at build, it would otherwise expire while the table is still in use. A table found
+   * current with newer values gets those.
+   */
+  protected async touchRefreshGroupTableKeyValues(targetTableName: string, groupId: string, refreshKeyValues: unknown[]): Promise<void> {
+    const touchKey = JSON.stringify([groupId, targetTableName]);
+    const serialized = JSON.stringify(refreshKeyValues);
+    if (this.refreshGroupTableKeyTouchCache.get(touchKey) === serialized) {
+      return;
+    }
+    this.refreshGroupTableKeyTouchCache.set(touchKey, serialized);
+
+    try {
+      await this.setRefreshGroupTableKeyValues(targetTableName, groupId, refreshKeyValues);
+    } catch (e: unknown) {
+      this.refreshGroupTableKeyTouchCache.delete(touchKey);
+
+      throw e;
+    }
+  }
+
+  public async getRefreshGroupTableKeyValues(targetTableName: string, groupId: string): Promise<unknown[] | null> {
+    return await this.queryCache.getCacheDriver().get(this.refreshGroupTableKey(targetTableName, groupId)) || null;
+  }
+
+  /**
+   * Tables of every refresh group snapshot. Dropping orphaned tables keeps them, as queries read
+   * them for as long as the snapshot lasts, even after newer versions are built.
+   */
+  public async refreshGroupSnapshotTables(): Promise<string[]> {
+    const cacheDriver = this.queryCache.getCacheDriver();
+    const keys: string[] = await cacheDriver.keysStartingWith(this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_GROUP_TABLES', ''));
+    const lists = await Promise.all(keys.map(async key => {
+      const cached = this.refreshGroupTablesCache.get(key);
+      if (cached) {
+        return cached;
+      }
+      // A key that expired since it was listed is written again under the same name
+      const tables = await cacheDriver.get<string[]>(key);
+      if (tables) {
+        this.refreshGroupTablesCache.set(key, tables);
+      }
+      return tables || [];
+    }));
+    return lists.flat();
+  }
+
+  /**
+   * A partition whose own refresh keys still call for its table is current with the group's
+   * watermark as of the check, so a new watermark that changes no table moves the snapshot at once.
+   * A pre-aggregation in several groups has its tables checked against each of them apart.
+   */
+  public async updateRefreshGroupSnapshot(
+    group: RefreshGroupDescription,
+    members: RefreshGroupMember[],
+    requestId: string,
+    // Bounds the partitions checked at once
+    limit: <T>(check: () => Promise<T>) => Promise<T> = check => check(),
+  ): Promise<RefreshGroupSnapshot | null> {
+    const { timezone, preAggregationsSchema, sourcePreAggregationsSchema } = members[0].preAggregation;
+    const first: RefreshGroupKeyDescription = { refreshGroup: group, timezone, preAggregationsSchema, sourcePreAggregationsSchema };
+    const groupVersion = PreAggregations.refreshGroupVersion(group, members);
+    const key = this.refreshGroupSnapshotKey(first, groupVersion);
+
+    // Checks take a while: a snapshot written meanwhile from checks that started later is kept
+    const checkedAt = new Date().getTime();
+    // The group's watermark as of now, which every check then reads: a pass that builds nothing
+    // with it doesn't renew it
+    await Promise.all(R.uniq(members.map(({ preAggregation }) => preAggregation.dataSource || 'default')).flatMap(
+      dataSource => group.invalidateKeyQueries.map(sqlQuery => this.queryCache.cacheRefreshKeyResult(
+        sqlQuery,
+        REFRESH_KEY_CACHE_TTL_SECONDS,
+        { waitForRenew: true, priority: QueuePriority.Background, requestId, dataSource },
+      ))
+    ));
+    const loadCacheByDataSource: Record<string, PreAggregationLoadCache> = {};
+    const resolved = await Promise.all(members.map(async ({ preAggregation, partitions }) => ({
+      preAggregation,
+      partitions: await Promise.all(partitions.map(target => limit(async () => {
+        const { preAggregationsTablesToTempTables } = await this.loadAllPreAggregationsIfNeeded({
+          preAggregations: [target],
+          preAggregationsLoadCacheByDataSource: loadCacheByDataSource,
+          requestId,
+          isJob: true,
+          dryRun: true,
+        });
+        const [[, result]] = preAggregationsTablesToTempTables;
+        if (result.versionStatus === 'done') {
+          const groupKeyValues = RefreshGroupKeyValues.normalize(result.refreshGroupKeyValues?.[group.id] || []);
+          await this.touchRefreshGroupTableKeyValues(result.targetTableName, group.id, groupKeyValues);
+          return { tableName: target.tableName, built: { groupKeyValues, table: result.targetTableName } };
+        }
+        // Its own refresh keys have changed since the newest table was last current
+        const builtGroupKeyValues = result.latestBuilt &&
+          await this.getRefreshGroupTableKeyValues(result.latestBuilt.targetTableName, group.id);
+        if (builtGroupKeyValues) {
+          await this.touchRefreshGroupTableKeyValues(result.latestBuilt!.targetTableName, group.id, builtGroupKeyValues);
+        }
+        return {
+          tableName: target.tableName,
+          built: builtGroupKeyValues ? { groupKeyValues: builtGroupKeyValues, table: result.latestBuilt!.targetTableName } : null,
+        };
+      }))),
+    })));
+
+    let result: RefreshGroupSnapshot | null = null;
+    // One worker at a time reads and writes a group's snapshot. A worker that finds it locked
+    // leaves it to the one holding the lock.
+    await this.queryCache.withLock(key, 60, async () => {
+      const existing = await this.getRefreshGroupSnapshotAt(key);
+      if (existing && existing.checkedAt > checkedAt) {
+        result = existing;
+        return;
+      }
+
+      const all = resolved.flatMap(member => member.partitions);
+      // Every partition's newest table built for the same value, even one the group's refresh keys
+      // have moved on from: a group rebuilt slower than its key changes still moves forward
+      const complete = all.length > 0 && all.every(p => p.built && R.equals(p.built.groupKeyValues, all[0].built?.groupKeyValues));
+      const refreshKeyValues = complete ? all[0].built!.groupKeyValues : existing?.refreshKeyValues;
+
+      let snapshot: RefreshGroupSnapshot | null = existing;
+      if (refreshKeyValues) {
+        snapshot = {
+          refreshKeyValues,
+          updatedAt: new Date().getTime(),
+          checkedAt,
+          // The version holds every structure, so a previous entry is of the same one
+          preAggregations: Object.fromEntries(resolved.map(({ preAggregation, partitions }) => {
+            // Indexed once: a member can have thousands of partitions
+            const previousByPartition = new Map<string, string>();
+            for (const table of existing?.preAggregations[preAggregation.tableName]?.tables ?? []) {
+              const partition = partitionTableNameOf(table);
+              if (!previousByPartition.has(partition)) {
+                previousByPartition.set(partition, table);
+              }
+            }
+            const tables = partitions.map(({ tableName, built }) => (
+              built && R.equals(built.groupKeyValues, refreshKeyValues)
+                ? built.table
+                : previousByPartition.get(tableName)
+            ));
+            return [preAggregation.tableName, {
+              structureVersion: getStructureVersion(preAggregation),
+              tables: tables.filter(Boolean) as string[],
+            }];
+          })),
+        };
+      }
+
+      // An unchanged snapshot is written again only to renew it, once half of its lifetime has passed
+      const keepExisting = !!existing && !!snapshot && snapshot !== existing &&
+        R.equals([existing.refreshKeyValues, existing.preAggregations], [snapshot.refreshKeyValues, snapshot.preAggregations]) &&
+        checkedAt - existing.updatedAt < this.touchTablePersistTime * 1000 / 2;
+      if (keepExisting) {
+        snapshot = existing;
+      } else if (snapshot) {
+        await this.setRefreshGroupSnapshot(first, groupVersion, snapshot);
+        // The replaced snapshot's tables are kept only as long as a query that read it can use them
+        const previousTables = existing && refreshGroupSnapshotTableNames(existing);
+        const previousTablesKey = previousTables && this.refreshGroupTablesKey(key, previousTables);
+        if (previousTablesKey && previousTablesKey !== this.refreshGroupTablesKey(key, refreshGroupSnapshotTableNames(snapshot))) {
+          await this.queryCache.getCacheDriver().set(previousTablesKey, previousTables, this.usedTablePersistTime);
+        }
+      }
+
+      result = snapshot;
+    });
+    // After the snapshot, so a query that reads the new version finds it once there is one
+    await this.queryCache.getCacheDriver().set(this.refreshGroupVersionKey(first), groupVersion, this.touchTablePersistTime);
+
+    return result;
+  }
+
+  /**
+   * What the refresh groups of each partition serve, as queries would read it: every group's
+   * snapshot names the same tables of the pre-aggregation, built for its current structure.
+   */
+  public async refreshGroupPartitionStatuses(partitions: RefreshGroupPartition[]): Promise<RefreshGroupPartitionStatus[]> {
+    type IndexedSnapshot = {
+      snapshot: RefreshGroupSnapshot;
+      // By partition: the pre-aggregation whose entry has its table, that entry's tables and the table
+      byPartition: Map<string, { preAggregation: string, tables: string, table: string }>;
+    };
+    // Each snapshot is read and indexed once, as a jobs poll can ask for thousands of its partitions
+    const snapshots = new Map<string, Promise<IndexedSnapshot | null>>();
+    const snapshotOf = (group: RefreshGroupKeyDescription) => {
+      const key = this.refreshGroupVersionKey(group);
+      if (!snapshots.has(key)) {
+        snapshots.set(key, this.getRefreshGroupSnapshot(group).then(snapshot => {
+          if (!snapshot) {
+            return null;
+          }
+          const byPartition = new Map<string, { preAggregation: string, tables: string, table: string }>();
+          Object.entries(snapshot.preAggregations).forEach(([preAggregation, { tables }]) => {
+            const sorted = JSON.stringify([...tables].sort());
+            tables.forEach(table => {
+              const partition = partitionTableNameOf(table);
+              if (!byPartition.has(partition)) {
+                byPartition.set(partition, { preAggregation, tables: sorted, table });
+              }
+            });
+          });
+          return { snapshot, byPartition };
+        }));
+      }
+      return snapshots.get(key)!;
+    };
+
+    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }) => {
+      const groups = await Promise.all(refreshGroups.map(async refreshGroup => {
+        const { id } = refreshGroup;
+        const indexed = await snapshotOf({ refreshGroup, timezone, preAggregationsSchema });
+        const entry = indexed?.byPartition.get(partitionTableName);
+        return { id, snapshot: indexed?.snapshot || null, entry, table: entry?.table || null };
+      }));
+
+      const [first] = groups;
+      const served = !!first?.table && tableStructureVersion(first.table) === structureVersion &&
+        groups.every(({ entry }) => entry && entry.preAggregation === first.entry!.preAggregation && entry.tables === first.entry!.tables);
+
+      return {
+        servedTable: served ? first.table : null,
+        refreshGroups: groups.map(({ id, snapshot, table }) => ({
+          id,
+          ...(snapshot ? {
+            snapshot: { watermark: watermarkValueFromResult(snapshot.refreshKeyValues[0]), updatedAt: snapshot.updatedAt, table },
+          } : {}),
+        })),
+      };
+    }));
+  }
+
+  /**
+   * The watermarks a query or build renders WATERMARKS with, beyond the `known` ones. An instance
+   * that leaves refreshes to a refresh worker reads the values that worker cached, and runs a
+   * watermark query itself only when none is cached yet.
+   */
+  protected async resolveWatermarks(
+    queries: WatermarkQueries | undefined,
+    loadCache: PreAggregationLoadCache,
+    queryBody: QueryBody,
+    known: WatermarkValues,
+  ): Promise<WatermarkValues> {
+    let values = known;
+    if (this.externalRefresh && !queryBody.isJob) {
+      const missing = Object.fromEntries(Object.entries(queries || {}).filter(([groupId]) => !(groupId in values)));
+      values = { ...values, ...await PreAggregations.cachedWatermarkValues(missing, query => loadCache.cachedKeyQueryResult(query)) };
+    }
+    return resolveWatermarks(queries, loadCache, queryBody.cacheMode === 'must-revalidate', QueuePriority.Interactive, values);
+  }
+
+  /**
+   * The range of a partition, from the date its table name ends with: `20240101`, `2024010112`
+   * or `202401011230`. None for a pre-aggregation without partitions.
+   */
+  protected static partitionRange(preAggregation: PreAggregationDescription, partitionTableName: string): QueryDateRange | undefined {
+    const { partitionGranularity, timestampPrecision } = preAggregation;
+    const suffix = partitionTableName.substring(preAggregation.tableName.length);
+    const match = partitionGranularity && suffix.match(/^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?$/);
+    if (!match) {
+      return undefined;
+    }
+    // Every query reads the ranges of the partitions it may union
+    const key = `${partitionGranularity}_${timestampPrecision}_${suffix}`;
+    let range = partitionRangeCache.get(key);
+    if (!range) {
+      const [, year, month, day, hour = '00', minute = '00'] = match;
+      const start = `${year}-${month}-${day}T${hour}:${minute}:00.000`;
+      [range] = PreAggregationPartitionRangeLoader.timeSeries(partitionGranularity, [start, start], timestampPrecision);
+      partitionRangeCache.set(key, range);
+    }
+    return range;
+  }
+
+  /**
+   * `null` when the snapshots can't serve the pre-aggregation, so it loads as usual: one of its
+   * groups has none for it, or its groups name different tables. A partition the snapshots lack,
+   * or whose table is gone, holds no data.
+   */
+  protected async loadFromRefreshGroupSnapshot(
+    preAggregation: PreAggregationDescription,
+    loadCache: PreAggregationLoadCache,
+  ): Promise<LoadPreAggregationResult | null> {
+    const snapshots = await Promise.all(
+      PreAggregations.refreshGroupKeyDescriptions(preAggregation).map(group => loadCache.getRefreshGroupSnapshot(group))
+    );
+    const structureVersion = getStructureVersion(preAggregation);
+    const entries = snapshots.map(snapshot => snapshot?.preAggregations[preAggregation.tableName]);
+    const [entry] = entries;
+    if (!entry || entries.some(e => !e || e.structureVersion !== structureVersion)) {
+      return null;
+    }
+    const tables = [...entry.tables].sort();
+    if (entries.some(e => !R.equals([...e!.tables].sort(), tables))) {
+      return null;
+    }
+
+    const { versionEntries } = await loadCache.getVersionEntries(preAggregation);
+    const versionEntryByTable = new Map(versionEntries.map(e => [PreAggregations.targetTableName(e), e]));
+    const partitions = entry.tables.flatMap(targetTableName => {
+      const versionEntry = versionEntryByTable.get(targetTableName);
+      return versionEntry ? [{ targetTableName, versionEntry }] : [];
+    });
+    if (!partitions.length) {
+      return null;
+    }
+
+    type Partition = typeof partitions[number];
+    const partitionsFor = (dateRange?: QueryDateRange) => (
+      preAggregation.partitionGranularity && dateRange
+        ? partitions.filter(({ versionEntry }) => {
+          const range = PreAggregations.partitionRange(preAggregation, versionEntry.table_name);
+          return !range || (range[0] <= dateRange[1] && range[1] >= dateRange[0]);
+        })
+        : partitions
+    );
+    const targetTableNameFor = (selected: Partition[]) => {
+      if (!selected.length) {
+        // A table of the same structure, so the query still runs
+        return `(SELECT * FROM ${partitions[partitions.length - 1].targetTableName} WHERE 1 = 0)`;
+      }
+      if (selected.length === 1) {
+        return selected[0].targetTableName;
+      }
+      return `(${selected.map(p => `SELECT * FROM ${p.targetTableName}`).join(' UNION ALL ')})`;
+    };
+
+    const selected = partitionsFor(preAggregation.matchedTimeDimensionDateRange);
+    const usageTargetTableNames = preAggregation.usageMapping && Object.fromEntries(
+      Object.entries(preAggregation.usageMapping).map(([suffix, usage]) => [
+        suffix,
+        targetTableNameFor(usage.dateRange ? partitionsFor(usage.dateRange) : selected),
+      ])
+    );
+
+    return {
+      targetTableName: targetTableNameFor(selected),
+      refreshKeyValues: [],
+      lastUpdatedAt: getLastUpdatedAtTimestamp(selected.map(p => p.versionEntry.last_updated_at)),
+      buildRangeEnd: selected.length ? selected[selected.length - 1].versionEntry.build_range_end : undefined,
+      isMultiTableUnion: selected.length !== 1,
+      usageTargetTableNames,
+    };
+  }
+
+  /**
+   * Whether a later pre-aggregation of the list is built from this one, as a rollup is from
+   * an `original_sql` it uses. A false match only keeps the pre-aggregation off the snapshot.
+   */
+  protected isBuildDependency(preAggregations: PreAggregationDescription[], index: number): boolean {
+    const { tableName } = preAggregations[index];
+    return preAggregations.slice(index + 1).some(({ loadSql }) => {
+      const sql = loadSql?.[0] || '';
+
+      for (let at = sql.indexOf(tableName); at !== -1; at = sql.indexOf(tableName, at + 1)) {
+        // Not a table whose name only starts with this one
+        if (!/\w/.test(sql.charAt(at + tableName.length))) {
+          return true;
+        }
+      }
+      return false;
+    });
   }
 
   protected preAggBuildStatusRedisKey(tableName: string): string {
@@ -726,17 +1379,46 @@ export class PreAggregations {
     };
 
     let queryParamsReplacement: string[] | null = null;
+    const waitForRenew = queryBody.cacheMode === 'must-revalidate';
+    // Watermarks of the groups whose snapshot served the query: its own WATERMARKS reads them too
+    const servedWatermarks: WatermarkValues = {};
 
     const preAggregationsTablesToTempTablesPromise =
-      preAggregations.map((p: PreAggregationDescription, i) => (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
+      preAggregations.map((p: PreAggregationDescription, i) => async (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
+        const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
+
+        // Builds, and pre-aggregations a later one is built from, never read snapshot tables.
+        // A function, so that only grouped pre-aggregations scan the later ones' SQL.
+        const readsForBuild = () => queryBody.scheduledRefresh || queryBody.isJob || queryBody.forceBuildPreAggregations ||
+          this.isBuildDependency(preAggregations, i);
+        const servedFromRefreshGroup = p.refreshGroups?.length && !p.expandedPartition && !p.rollupLambdaId && !readsForBuild();
+
+        const snapshotResult = servedFromRefreshGroup && await this.loadFromRefreshGroupSnapshot(p, loadCache);
+        if (snapshotResult) {
+          for (const group of PreAggregations.refreshGroupKeyDescriptions(p)) {
+            const snapshot = await loadCache.getRefreshGroupSnapshot(group);
+            if (snapshot) {
+              servedWatermarks[group.refreshGroup.id] = watermarkValueFromResult(snapshot.refreshKeyValues[0]);
+            }
+          }
+        }
+
+        // A build reads the watermark its group key, the same query in the same load cache, versions it with,
+        // so only a pre-aggregation the snapshot serves, which builds nothing, reads the served watermarks
+        const loaded = p.watermarks
+          ? replaceWatermarksInDescription(
+            p,
+            await this.resolveWatermarks(p.watermarks, loadCache, queryBody, snapshotResult ? servedWatermarks : {}),
+          )
+          : p;
         const loader = new PreAggregationPartitionRangeLoader(
           () => this.driverFactory(p.dataSource || 'default', true),
           this.logger,
           this.queryCache,
           this,
-          p,
+          loaded,
           preAggregationsTablesToTempTables,
-          getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema),
+          loadCache,
           {
             maxPartitions: this.options.maxPartitions,
             maxSourceRowLimit: this.options.maxSourceRowLimit,
@@ -744,7 +1426,7 @@ export class PreAggregations {
             dryRun: queryBody.dryRun,
             // Dependencies (rollupJoin, rollupLambda) come first, the job's target last
             buildsJobTarget: i === preAggregations.length - 1,
-            waitForRenew: queryBody.cacheMode === 'must-revalidate',
+            waitForRenew,
             // TODO workaround to avoid continuous waiting on building pre-aggregation dependencies
             forceBuild: i === preAggregations.length - 1 ? queryBody.forceBuildPreAggregations : false,
             requestId: queryBody.requestId,
@@ -756,7 +1438,7 @@ export class PreAggregations {
         );
 
         const preAggregationPromise = async () => {
-          const loadResult = await loader.loadPreAggregations();
+          const loadResult = snapshotResult || await loader.loadPreAggregations();
           const usedPreAggregation = {
             ...loadResult,
             preAggregationId: p.preAggregationId,
@@ -793,10 +1475,53 @@ export class PreAggregations {
         });
       }).reduce((promise, fn) => promise.then(fn), Promise.resolve<PreAggregationTableToTempTable[]>([]));
 
-    return preAggregationsTablesToTempTablesPromise.then(preAggregationsTablesToTempTables => ({
+    const preAggregationsTablesToTempTables = await preAggregationsTablesToTempTablesPromise;
+
+    const values = queryParamsReplacement || queryBody.values;
+    if (queryBody.watermarks || hasWatermarkParams(values)) {
+      // A group whose snapshot served no table of the query reads the watermark it last finished a
+      // refresh with, and its current one only until it has finished one. Builds read the current one.
+      const forBuild = queryBody.scheduledRefresh || queryBody.isJob || queryBody.forceBuildPreAggregations;
+      const finished = forBuild || !queryBody.watermarkScope ? {} : await this.refreshGroupWatermarks(
+        Object.fromEntries(Object.entries(queryBody.watermarks || {}).filter(([groupId]) => !(groupId in servedWatermarks))),
+        queryBody.watermarkScope,
+      );
+      const watermarkValues = await this.resolveWatermarks(
+        queryBody.watermarks,
+        getLoadCacheByDataSource(queryBody.dataSource, preAggregations[0]?.preAggregationsSchema || ''),
+        queryBody,
+        { ...finished, ...servedWatermarks },
+      );
+      queryParamsReplacement = replaceWatermarkParams(values, watermarkValues) || null;
+    }
+
+    return {
       preAggregationsTablesToTempTables,
-      values: queryParamsReplacement
-    }));
+      values: queryParamsReplacement,
+    };
+  }
+
+  /**
+   * The watermarks the refresh worker cached, without running their queries: `undefined` when one
+   * isn't cached yet.
+   */
+  protected async cachedWatermarks(queries: WatermarkQueries, dataSource: string): Promise<WatermarkValues | undefined> {
+    const values = await PreAggregations.cachedWatermarkValues(queries, query => this.queryCache.cachedRefreshKeyResult(query, dataSource));
+    return Object.keys(queries).every(groupId => groupId in values) ? values : undefined;
+  }
+
+  /**
+   * The watermarks of `queries` whose results `cached` holds, without running a query. A query
+   * and a build range check must read a cached watermark the same way to agree on its value.
+   */
+  protected static async cachedWatermarkValues(
+    queries: WatermarkQueries,
+    cached: (query: QueryWithParams) => Promise<unknown | undefined>,
+  ): Promise<WatermarkValues> {
+    const results = await Promise.all(Object.entries(queries).map(async ([groupId, query]) => [groupId, await cached(query)] as const));
+    return Object.fromEntries(results
+      .filter(([, result]) => result !== undefined)
+      .map(([groupId, result]) => [groupId, watermarkValueFromResult(result)]));
   }
 
   /**
@@ -808,16 +1533,21 @@ export class PreAggregations {
     return Promise.all(
       preAggregations.map(async (preAggregation) => {
         const { preAggregationStartEndQueries } = preAggregation;
+        // A range query that reads WATERMARKS is cached with the watermark it ran with
+        const watermarkValues = preAggregation.partitionGranularity && preAggregation.watermarks
+          ? await this.cachedWatermarks(preAggregation.watermarks, preAggregation.dataSource || 'default')
+          : {};
         const isCached = preAggregation.partitionGranularity
-          ? (
+          ? !!watermarkValues && (
             await Promise.all(
-              preAggregationStartEndQueries.map(([query, values]) => (
-                this.queryCache.resultFromCacheIfExists({
+              preAggregationStartEndQueries.map(rangeQuery => {
+                const [query, values] = replaceWatermarksInQuery(rangeQuery, watermarkValues);
+                return this.queryCache.resultFromCacheIfExists({
                   query,
                   values,
                   invalidate: QueryCache.buildRangeInvalidateKey(preAggregation),
-                })
-              ))
+                });
+              })
             )
           ).every((res) => res?.data)
           : true;
@@ -851,7 +1581,8 @@ export class PreAggregations {
       return loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`];
     };
 
-    const expandedPreAggregations: PreAggregationDescription[][] = await Promise.all(preAggregations.map(p => {
+    const expandedPreAggregations: PreAggregationDescription[][] = await Promise.all(preAggregations.map(async p => {
+      const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
       const loader = new PreAggregationPartitionRangeLoader(
         () => this.driverFactory(p.dataSource || 'default', true),
         this.logger,
@@ -859,7 +1590,7 @@ export class PreAggregations {
         this,
         p,
         [],
-        getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema),
+        loadCache,
         {
           maxPartitions: this.options.maxPartitions,
           maxSourceRowLimit: this.options.maxSourceRowLimit,
@@ -867,6 +1598,7 @@ export class PreAggregations {
           requestId: queryBody.requestId,
           externalRefresh: this.externalRefresh,
           compilerCacheFn: queryBody.compilerCacheFn,
+          watermarkValues: p.watermarks && await this.resolveWatermarks(p.watermarks, loadCache, queryBody, {}),
         },
       );
 
@@ -897,10 +1629,11 @@ export class PreAggregations {
             newVersionEntry: VersionEntry,
             requestId: string,
             invalidationKeys: InvalidationKeys,
+            refreshGroupKeyValues?: Record<string, unknown[]>,
             buildRangeEnd?: string,
           }) => {
             const {
-              preAggregation, preAggregationsTablesToTempTables, newVersionEntry, requestId, invalidationKeys, buildRangeEnd
+              preAggregation, preAggregationsTablesToTempTables, newVersionEntry, requestId, invalidationKeys, refreshGroupKeyValues, buildRangeEnd
             } = q;
             const loader = new PreAggregationLoader(
               () => this.driverFactory(dataSource, true),
@@ -920,7 +1653,7 @@ export class PreAggregations {
               ),
               { requestId, externalRefresh: this.externalRefresh, buildRangeEnd }
             );
-            return loader.refresh(newVersionEntry, invalidationKeys, client);
+            return loader.refresh(newVersionEntry, invalidationKeys, client, refreshGroupKeyValues);
           },
           {
             concurrency: 1,
