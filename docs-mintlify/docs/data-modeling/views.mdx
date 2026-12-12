@@ -326,10 +326,11 @@ view(`internal_diagnostics`, {
 </CodeGroup>
 
 To show a view only to some users, compute `public` from their [security
-context][ref-compile-context] with `COMPILE_CONTEXT`. Here only users whose
-security context has `is_finance: true` see the `arr` view. This works when
-[`context_to_app_id`][ref-context-to-app-id] gives finance users a data model of
-their own:
+context][ref-compile-context] with `COMPILE_CONTEXT`. Here users whose security
+context has `is_finance: false` don't see the `arr` view. Set `is_finance` for
+every user: when the key is missing, `public` is unset and the view is visible.
+This works when [`context_to_app_id`][ref-context-to-app-id] gives finance users
+a data model of their own:
 
 <CodeGroup>
 

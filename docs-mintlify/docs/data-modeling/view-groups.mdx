@@ -77,8 +77,8 @@ such as `model/views/view_groups.yml`, puts the whole catalog in one place (see
 ## Nest view groups {#nesting}
 
 A group can contain other groups, for example a team's views inside its
-department's group. Add a nested group to the parent's `includes`, with its own
-`name`, `title`, `description` and `includes`:
+department's group. Add a nested group to the parent's `includes`. It needs a
+`name` and `includes`, and takes an optional `title` and `description`:
 
 <CodeGroup>
 
@@ -112,8 +112,6 @@ view_group(`sales`, {
 ```
 
 </CodeGroup>
-
-A nested group must have `includes`.
 
 ## Browse views by group
 

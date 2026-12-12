@@ -154,6 +154,8 @@ COMPILE_CONTEXT][ref-compile-context].
 Without `context_to_app_id`, the data model fails to compile. If it returns the
 same ID for users who should see different views, they share one data model, and
 all of them get the visibility of the user whose request compiled it first.
+An expression that evaluates to `null` or `undefined`, such as a key missing from
+the security context, leaves `public` unset, so the view is visible.
 
 <CodeGroup>
 
