@@ -45,11 +45,8 @@ The `fx_rates` table holds the latest rate from each currency to USD:
 | GBP      | 1.262       |
 | USD      | 1.000       |
 
-In the model below, `orders_rollup` sums the amounts by currency and day once a
-day, and `fx_rates_rollup` holds one rate per currency, rebuilt every hour. The
-`orders_with_fx_rates` pre-aggregation joins them on `currency`, and the
-`amount_usd` measure converts each currency's total with its rate, then adds the
-results up:
+The model below gives each table its own rollup and joins them with
+`orders_with_fx_rates`:
 
 <CodeGroup>
 

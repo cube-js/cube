@@ -228,10 +228,10 @@ from, like `orders_rollup` in the example below. Every batch reads the rollup of
 each joined cube (the cube a join points to, like `users`) whole. A batch takes
 5 partitions by default, set by `CUBESTORE_MAX_JOINED_PARTITIONS`, and keeps
 one of them for the rollup the join starts from. So the joined rollups can have
-at most 4 active partitions between them. These are the physical partitions
-Cube Store splits a table into as it grows. Each
+at most 4 active partitions between them. The limit counts the physical
+partitions Cube Store splits a table into as it grows. Each
 [`partition_granularity`][self-partitiongranularity] partition is a separate
-table with at least one of them. A query over the limit fails with
+table, so it adds at least one physical partition to the count. A query over the limit fails with
 `Max number of joined partitions per batch limit is hit`. To stay under it,
 keep the joined rollups small, without `partition_granularity`. See [how Cube
 Store distributes a join][ref-cube-store-join-batches].
