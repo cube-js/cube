@@ -140,10 +140,10 @@ two places:
   another one (see [multiple data sources][ref-config-multi-data-src]).
 
 Select your data source in the list of data source types, then fill in its
-form. Each data source page above lists the fields of its form; fields marked
-*optional* can stay empty. Cube tests the connection before it saves the form.
-If the test fails, Cube shows the error that the database returned, so you can
-fix the fields and try again.
+form. Each data source page above lists the settings its connection takes;
+fields marked *optional* can stay empty. Cube tests the connection before it
+saves the form. If the test fails, Cube shows the error that the database
+returned, so you can fix the fields and try again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
@@ -155,18 +155,25 @@ deployment's **Settings → Environment variables** page. To connect a data
 source that isn't in the list of types, such as Apache Pinot or Vertica, add
 the environment variables from its page there.
 
-If your database accepts connections only from allowed IP addresses, add
-Cube's addresses to its allowlist. In **Settings → Data sources**, you can
-copy them from **Allow queries from these IPs**. On the wizard step, you can
-copy them from the box next to the connection form once you've selected your
-data source.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+If your database accepts connections only from allowed IP addresses, add your
+deployment's egress IP addresses to its allowlist. In **Settings → Data
+sources**, you can copy them from **Allow queries from these IPs**. On the
+wizard step, you can copy them from **Cube IPs** next to the connection form
+once you've selected your data source. On [BYOC][ref-byoc], connections leave
+through your own cloud network, so allowlist the egress addresses you
+configured there.
 
 {/* TODO: screenshot — Settings → Data sources with the list of data sources, the Add data source button and Allow queries from these IPs expanded */}
 
 Some data sources are available only on some plans: ksqlDB, SingleStore,
 Microsoft Fabric, Dremio, Elasticsearch and OpenSearch. If your plan doesn't
-include one, its tile in the list is dimmed and can't be selected. Hover the
-button on the tile to see which plan includes it.
+include one, its tile in the list is dimmed, shows a lock icon and can't be
+selected. Hover the lock icon to see which plan includes it.
 
 ## Set up a connection in Cube Core
 
@@ -185,7 +192,8 @@ CUBEJS_DB_PASS=**********
 
 ## Drivers without a page
 
-Cube ships drivers for a few data sources that have no page in these docs:
+Cube ships drivers for a few data sources that have no page in these docs.
+The CrateDB and Dremio drivers are community-supported.
 
 - **CrateDB.** In Cube, select **CrateDB** in the connection form and fill in
   **Hostname**, **Port**, **Database**, **Username** and **Password**; check
@@ -199,8 +207,10 @@ Cube ships drivers for a few data sources that have no page in these docs:
   - `CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_NAME`;
   - `CUBEJS_DB_SSL=true` to connect over HTTPS.
 
-  To connect with an access token instead, set `CUBEJS_DB_URL` and
-  `CUBEJS_DB_DREMIO_AUTH_TOKEN`.
+  To connect with a personal access token, set
+  `CUBEJS_DB_DREMIO_AUTH_TOKEN`. For Dremio Cloud, also set `CUBEJS_DB_URL`
+  to `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`; it replaces
+  `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
 - **Elasticsearch and OpenSearch.** Available in Cube only: select
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
   **URL**, **Username** and **Password**.
@@ -208,8 +218,9 @@ Cube ships drivers for a few data sources that have no page in these docs:
 ## Driver support
 
 The Cube team or the database vendor supports most drivers. Some are
-community-supported: their pages say so. The drivers that ship with Cube Core
-are in the `cubejs-*-driver` folders of the [Cube repository][link-github-packages].
+community-supported: their pages, or the list above, say so. The drivers
+that ship with Cube Core are in the `cubejs-*-driver` folders of the
+[Cube repository][link-github-packages].
 
 ## Third-party drivers
 
@@ -217,16 +228,18 @@ Members of the Cube community wrote and published drivers for these data
 sources. These drivers don't ship with Cube, and neither Cube nor the
 database vendor maintains them:
 
-- [ArangoDB](https://www.npmjs.com/package/arangodb-cubejs-driver)
-- [CosmosDB](https://www.npmjs.com/package/cosmosdb-cubejs-driver)
 - [Dremio ODBC](https://www.npmjs.com/package/dremio-odbc-cubejs-driver)
 - [OpenDistro Elastic](https://www.npmjs.com/package/opendistro-cubejs-driver)
-- [SAP HANA](https://www.npmjs.com/package/cubejs-hana-driver)
 
-To use one in Cube Core, install its npm package in your Cube project. Then
-return an instance of its driver class from
-[`driver_factory`][ref-driver-factory] in your `cube.js` configuration file.
-The connection form in Cube offers only the drivers that ship with Cube.
+To use one in Cube Core, install its npm package in your Cube project and set
+[`CUBEJS_DB_TYPE`][ref-env-db-type] to the part of the package name before
+`-cubejs-driver`, for example `CUBEJS_DB_TYPE=opendistro` for
+`opendistro-cubejs-driver`. The connection form in Cube offers only the drivers
+that ship with Cube.
+
+A third-party driver works only if it brings its own SQL dialect. The community
+packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
+them fail.
 
 ## Request or contribute a driver {#currently-unsupported-data-sources}
 
@@ -241,7 +254,7 @@ You can also write a new driver or improve an
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
-[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-byoc]: /admin/deployment/infrastructure#byoc
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
 [link-github-packages]: https://github.com/cube-js/cube/tree/master/packages
