@@ -92,7 +92,7 @@ single partition:
 For each partition, you can see when its last successful build started, how long
 it took, and the partition's size. Partitions of one pre-aggregation usually
 build in similar time and come out a similar size. When one takes much longer
-than the others, open it to check its builds and SQL:
+than the others, [open it](#inspect-a-partition) to check its builds and SQL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-light.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
@@ -117,9 +117,6 @@ shows the latest build:
 In staging and development environments, partitions aren't listed until you
 click **Fetch partitions**, because listing them sends queries to your data
 source. In production, the refresh worker keeps the list up to date.
-
-To see a partition's builds, SQL and data, click its name (see [Inspect a
-partition](#inspect-a-partition)).
 
 ### Definition
 
@@ -267,9 +264,10 @@ The details also show:
 - **Build steps:** each step of the build with its time, to find which step was
   slow or failed.
 
-To get an email when a build fails, set up a **Pre-aggregation build failures**
-[alert][ref-alerts]. To keep build history in your own monitoring tools, use
-[pre-aggregation builds export][ref-pre-aggregation-builds-export].
+To get an email when pre-aggregation builds start failing, set up a
+**Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
+your own monitoring tools, use [pre-aggregation builds
+export][ref-pre-aggregation-builds-export].
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
