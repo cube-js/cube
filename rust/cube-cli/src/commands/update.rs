@@ -15,9 +15,7 @@ pub struct Args {
 }
 
 pub async fn command(args: Args, _ctx: &Ctx) -> Result<()> {
-    let http = reqwest::Client::builder()
-        .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
-        .build()?;
+    let http = crate::util::http_client_builder().build()?;
 
     let release = update::latest_release(&http, update::RELEASES_TO_SCAN).await?;
     let latest = release.version();

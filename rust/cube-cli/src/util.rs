@@ -599,6 +599,16 @@ pub fn read_generated_files(payload: &Value, what: &str) -> Result<Vec<(String, 
         .collect()
 }
 
+/// Builder every HTTP client starts from. reqwest ships without a rustls provider here and
+/// panics on `build()` if none is set, so aws-lc-rs is installed first.
+pub fn http_client_builder() -> reqwest::ClientBuilder {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Losing the race to another installer is fine: a provider is set either way.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+    reqwest::Client::builder().user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

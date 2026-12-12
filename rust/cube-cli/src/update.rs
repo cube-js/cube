@@ -170,10 +170,7 @@ pub fn spawn_check() -> tokio::task::JoinHandle<UpdateCheck> {
         if std::env::var_os("CUBE_NO_UPDATE_CHECK").is_some() {
             return UpdateCheck::Disabled;
         }
-        let Ok(http) = reqwest::Client::builder()
-            .user_agent(concat!("cube-cli/", env!("CUBE_CLI_VERSION")))
-            .build()
-        else {
+        let Ok(http) = crate::util::http_client_builder().build() else {
             return UpdateCheck::Unknown;
         };
         let Ok(release) = latest_release(&http, BACKGROUND_RELEASES_TO_SCAN).await else {

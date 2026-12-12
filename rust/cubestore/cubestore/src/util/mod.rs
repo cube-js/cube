@@ -192,6 +192,24 @@ pub fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::Re
     Ok(())
 }
 
+/// Makes aws-lc-rs the process-wide rustls provider, once. No TLS client here bundles a provider
+/// and each panics on first use without one, so everything that creates a TLS client calls this
+/// first: `http_client_builder`, the remote file systems and the telemetry WebSocket. That keeps
+/// library users and tests, which never run `cubestored`'s `main`, working too.
+pub fn install_default_crypto_provider() {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        // An error means someone else installed a provider first, which is just as good.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
+
+/// The only way to start a reqwest client here: it guarantees the crypto provider is set.
+pub fn http_client_builder() -> reqwest::ClientBuilder {
+    install_default_crypto_provider();
+    reqwest::Client::builder()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
