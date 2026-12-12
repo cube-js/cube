@@ -1,0 +1,3 @@
+cubes:
+  - name: products
+    sql_table: products
