@@ -1,28 +1,20 @@
 ---
-title: "Overview"
+title: "Authentication and SSO"
 sidebarTitle: "Overview"
-description: "Configure how your team accesses Cube Cloud using passwords, social logins, or SAML-based single sign-on."
+description: "Choose how your team signs in to Cube: email and password, Google, GitHub, or single sign-on through a SAML identity provider."
 ---
 
-As an account administrator, you can manage how your team and users access Cube Cloud.
+As an admin, you choose how your team signs in to Cube. Users can sign in with
+an email and password, a Google account, or a GitHub account. With
+[SAML](#saml) single sign-on, they sign in through your identity provider, such
+as Okta, Google Workspace, or Microsoft Entra ID.
 
-You can authenticate using email and password, a GitHub account, or a Google account.
-Cube Cloud also provides single sign-on (SSO) via identity providers supporting
-[SAML](#saml), e.g., Okta, Google Workspace, Azure AD, etc.
+## Choose how users sign in
 
-<Note>
-
-[SAML](#saml) is available on [Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
-## Configuration
-
-To manage authentication settings, navigate to **Admin → Settings**
-of your Cube Cloud account, and find the **Authentication & SSO** section.
-
-Use the **Password authentication**, **Google SSO**, and **GitHub SSO**
-toggles to enable or disable these authentication options.
+Go to **Admin → Settings** and find the **Authentication & SSO** section. Turn
+**Password authentication**, **Google SSO**, and **GitHub SSO** on or off to
+allow or block each sign-in method. A change applies as soon as you flip the
+toggle.
 
 <Frame>
   <img
@@ -37,53 +29,85 @@ toggles to enable or disable these authentication options.
   />
 </Frame>
 
-### SAML
+At least one of password authentication, Google SSO, GitHub SSO, and SAML
+must stay on, so that users can still sign in.
 
-Use the **Enable SAML** toggle in the **SAML** section to enable or disable the
-authentication via an identity provider supporting the [SAML protocol][wiki-saml].
-Once it's enabled, the SAML settings appear directly below the toggle.
+## Set up SAML single sign-on {#saml}
 
-Check the following guides to get tool-specific instructions on configuration:
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+With SAML, users sign in to Cube through your identity provider, and you
+manage their access there. In the **SAML** section below **Authentication &
+SSO**, turn on **Enable SAML**, then follow the guide for your identity
+provider. Click **Apply** to save changes to the other SAML settings.
 
 <CardGroup cols={2}>
   <Card title="Google Workspace" img="https://static.cube.dev/icons/google-cloud.svg" href="/admin/sso/google-workspace">
   </Card>
   <Card title="Microsoft Entra ID" img="https://static.cube.dev/icons/azure.svg" href="/admin/sso/microsoft-entra-id">
   </Card>
-  <Card title="Okta" img="https://static.cube.dev/icons/okta.svg" href="/admin/sso/okta">
+  <Card title="Okta" img="https://static.cube.dev/icons/okta.svg" href="/admin/sso/okta/saml">
   </Card>
 </CardGroup>
 
-#### Match SAML service provider identifiers
+To create and deactivate Cube users from Okta or Microsoft Entra ID, also set
+up SCIM provisioning: see the [Okta][ref-okta-scim] and [Microsoft Entra
+ID][ref-entra-scim] guides.
 
-Cube shows two service provider values in the SAML settings:
+### Match SAML service provider identifiers
+
+Your identity provider needs two values from the **SAML** section:
 
 | Cube setting | Identity provider setting |
 | --- | --- |
 | **Single sign-on URL** | ACS URL or Reply URL |
 | **Audience (SP entity ID)** | Audience, Entity ID, or SP Entity ID |
 
-The **Audience (SP entity ID)** value validates the audience in SAML responses.
-It must exactly match the value configured in your identity provider. Leaving
-the field blank disables audience validation and is supported only for
-compatibility with existing configurations.
+Cube checks the audience of each SAML response against **Audience (SP entity
+ID)**. It must exactly match the value configured in your identity provider.
 
-Some identity providers, including Amazon Federate, use one service provider
-identifier for both the AuthnRequest issuer and the response audience. For
-these providers, set **Audience (SP entity ID)** in Cube to the **Single
-sign-on URL**, then use that same value as the identity provider's Entity ID
-or Audience.
+For a new integration, set **Audience (SP entity ID)** to the **Single sign-on
+URL**, and use that value as your identity provider's Entity ID or Audience.
+Cube sends sign-in requests from this URL, and some identity providers expect
+one identifier for both.
 
-<Note>
+<Warning>
 
-Existing working SAML integrations do not need to change their Audience. When
-you change an existing configuration, keep another authentication method
-enabled until you have tested SAML sign-in in a separate browser session.
+When you change a working SAML configuration, keep another sign-in method on
+until you have tested SAML sign-in in a separate browser session.
 
-</Note>
+</Warning>
 
-[wiki-saml]: https://en.wikipedia.org/wiki/SAML_2.0
-[ref-apis]: /reference
-[ref-dap]: /docs/data-modeling/data-access-policies
-[ref-security-context]: /docs/data-modeling/access-control/context
-[ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
+### Advanced settings
+
+Expand **Advanced settings** in the **SAML** section to choose the role of new
+users, match the attribute names your identity provider sends, and see why a
+sign-in fails.
+
+{/* TODO: screenshot — Attribute mapping in the Advanced settings of the SAML section, with the Email attribute, Display name attribute, and Groups attribute fields, and the SAML debug mode toggle */}
+
+| Setting | What it does |
+| --- | --- |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. |
+| **Map roles by group** | Gives users in the identity provider groups you list a role other than the default. SAML sign-in applies it only to users it creates. SCIM also applies it when it adds an existing user to a listed group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
+| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. On a user's first SAML sign-in, Cube links them to the Cube account with this email. If there is none, Cube creates one when **Auto-provision new users** is on. |
+| **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
+| **Groups attribute** | The SAML attribute that lists the user's groups, which **Map roles by group** reads. Defaults to `groups`. |
+| **SAML debug mode** | Shows why SAML sign-in failed on the error page. See [Troubleshooting](#troubleshooting). |
+
+## Troubleshooting
+
+### SAML sign-in fails without a reason
+
+Turn on **SAML debug mode** in **Advanced settings** and sign in again: the
+error page then shows why sign-in failed, such as an audience that doesn't
+match. Turn it off once SAML sign-in works.
+
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-okta-map-roles]: /admin/sso/okta/saml#map-roles-by-group
+[ref-entra-map-roles]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
