@@ -1,203 +1,280 @@
 ---
 title: Calculating filtered aggregates
-description: Model cross-cube filters so measures aggregate facts in one entity while respecting dimensions and time bounds from related cubes.
+description: Aggregate facts in one cube with a condition on a dimension of a joined cube, such as each retailer's sales since its own goal start date.
 ---
 
 ## Use case
 
-Sometimes, there's a need to calculate an aggregation over facts in a joined cube that
-is filtered by a dimension from another cube. For example, you might want to calculate
-the total sales for a retailer. Each retailer has multiple stores, and each store does
-its own sales.
+A measure can aggregate only the facts that meet a condition on another
+entity. For example, each retailer has stores, and each store records sales.
+Each retailer has a sales goal and a goal start date. Sales count toward the
+goal only from the retailer's own start date. You want the total sales of each
+retailer, its sales toward the goal, and the share of the goal it has achieved.
 
-If you set sales goals at the retailer level and are only interested in
-the sales that happened after a certain date, you would need to calculate the total sales
-in a way that only includes sales that happened after that date.
+The condition compares a column of `sales` with a column of `retailers`, two
+joins away. A [filtered measure][ref-filtered-measures] on `sales` can
+reference that column, because Cube adds the joins it needs.
 
 ## Data modeling
 
-We can model this scenario by creating a cube for each entity: `retailer`, `store`,
-and `sales`. The `retailer` cube has a one-to-many relationship with the `store` cube,
-and the `store` cube has a one-to-many relationship with the `sales` cube:
+The `retailers` table has each retailer's goal and the date its goal starts:
 
-```yml
+| id | name       | sales_goal | goal_start |
+|---:|------------|-----------:|------------|
+|  1 | Retailer 1 |         10 | 2025-02-01 |
+|  2 | Retailer 2 |         20 | 2025-03-01 |
+
+The `stores` table links each store to its retailer:
+
+| id | name    | retailer_id |
+|---:|---------|------------:|
+| 11 | Store 1 |           1 |
+| 12 | Store 2 |           1 |
+| 21 | Store 3 |           2 |
+
+The `sales` table has a row for each sale:
+
+| id | store_id | order_date | amount |
+|---:|---------:|------------|-------:|
+|  1 |       11 | 2025-01-15 |      4 |
+|  2 |       12 | 2025-02-10 |      5 |
+|  3 |       11 | 2025-03-05 |      3 |
+|  4 |       21 | 2025-02-20 |      8 |
+|  5 |       21 | 2025-03-12 |      6 |
+|  6 |       21 | 2025-03-25 |      9 |
+
+Define a cube for each table, and [join][ref-joins] `retailers` to `stores` and
+`stores` to `sales`, so every retailer stays in the result, even one with no
+sales. In `sales`, define `total_sales_for_goal` with a filter that
+compares `order_date` with `retailers.goal_start`. In `retailers`, define
+`sales_goal_achieved`, which divides that measure by the goal:
+
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
-  - name: retailer
-    sql: |
-      SELECT 101 AS id, 'Retailer 1' AS name, 10 AS sales_goal, '2025-02-01Z'::TIMESTAMP AS goal_start UNION ALL
-      SELECT 102 AS id, 'Retailer 2' AS name, 10 AS sales_goal, '2025-02-01Z'::TIMESTAMP AS goal_start UNION ALL
-      SELECT 103 AS id, 'Retailer 3' AS name, 10 AS sales_goal, '2025-02-01Z'::TIMESTAMP AS goal_start
+  - name: retailers
+    sql_table: retailers
 
     joins:
-      - name: store
-        sql: '{CUBE.id} = {store.retailer_id}'
+      - name: stores
+        sql: "{CUBE}.id = {stores}.retailer_id"
         relationship: one_to_many
 
     dimensions:
       - name: id
-        sql: "{CUBE}.id"
+        sql: id
         type: number
         primary_key: true
-      
+
       - name: name
-        sql: "{CUBE}.name"
+        sql: name
         type: string
-      
+
       - name: goal_start
-        sql: "{CUBE}.goal_start"
+        sql: goal_start
         type: time
 
-      - name: sales
-        sql: "{store.total_sales}"
-        type: number
-        sub_query: true
-
-      - name: sales_for_goal
-        sql: "{store.total_sales_for_goal}"
-        type: number
-        sub_query: true
-    
     measures:
       - name: sales_goal
-        sql: "{CUBE}.sales_goal"
+        sql: sales_goal
         type: sum
 
       - name: sales_goal_achieved
+        sql: "1.0 * {sales.total_sales_for_goal} / NULLIF({sales_goal}, 0)"
         type: number
-        sql: "({CUBE.sales_for_goal} / NULLIF({CUBE.sales_goal}, 0))"
+        format: percent
 
-  - name: store
-    sql: |
-      SELECT 201 AS id, 'Store 1' AS name, 101 AS retailer_id UNION ALL
-      SELECT 202 AS id, 'Store 2' AS name, 101 AS retailer_id UNION ALL
-      SELECT 203 AS id, 'Store 3' AS name, 101 AS retailer_id UNION ALL
-      SELECT 204 AS id, 'Store 4' AS name, 102 AS retailer_id UNION ALL
-      SELECT 205 AS id, 'Store 5' AS name, 102 AS retailer_id UNION ALL
-      SELECT 206 AS id, 'Store 6' AS name, 102 AS retailer_id UNION ALL
-      SELECT 207 AS id, 'Store 7' AS name, 103 AS retailer_id UNION ALL
-      SELECT 208 AS id, 'Store 8' AS name, 103 AS retailer_id UNION ALL
-      SELECT 209 AS id, 'Store 9' AS name, 103 AS retailer_id
+  - name: stores
+    sql_table: stores
 
     joins:
       - name: sales
-        sql: '{CUBE.id} = {sales.store_id}'
+        sql: "{CUBE}.id = {sales}.store_id"
         relationship: one_to_many
 
     dimensions:
       - name: id
-        sql: "{CUBE}.id"
+        sql: id
         type: number
         primary_key: true
-      
+
       - name: name
-        sql: "{CUBE}.name"
+        sql: name
         type: string
-      
-      - name: retailer_id
-        sql: "{CUBE}.retailer_id"
-        type: number
-
-      - name: goal_start
-        sql: "{retailer.goal_start}"
-        type: time
-
-      - name: sales
-        sql: "{sales.total_sales}"
-        type: number
-        sub_query: true
-
-      - name: sales_for_goal
-        sql: "{sales.total_sales_for_goal}"
-        type: number
-        sub_query: true
-
-    measures:
-      - name: total_sales
-        sql: "{CUBE.sales}"
-        type: sum
-
-      - name: total_sales_for_goal
-        sql: "{CUBE.sales_for_goal}"
-        type: sum
 
   - name: sales
-    sql: |
-      SELECT 301 AS id, 201 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 302 AS id, 202 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 303 AS id, 203 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 304 AS id, 204 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 305 AS id, 205 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 306 AS id, 206 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 307 AS id, 207 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 5 AS sales UNION ALL
-      SELECT 308 AS id, 208 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 5 AS sales UNION ALL
-      SELECT 309 AS id, 209 AS store_id, '2025-01-01Z'::TIMESTAMP AS order_date, 5 AS sales UNION ALL
-      SELECT 310 AS id, 201 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 311 AS id, 202 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 312 AS id, 203 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 1 AS sales UNION ALL
-      SELECT 313 AS id, 204 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 314 AS id, 205 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 315 AS id, 206 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 3 AS sales UNION ALL
-      SELECT 316 AS id, 207 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 5 AS sales UNION ALL
-      SELECT 317 AS id, 208 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 5 AS sales UNION ALL
-      SELECT 318 AS id, 209 AS store_id, '2025-02-01Z'::TIMESTAMP AS order_date, 5 AS sales
+    sql_table: sales
 
     dimensions:
       - name: id
-        sql: "{CUBE}.id"
+        sql: id
         type: number
-        primary_key: true 
+        primary_key: true
 
-      - name: store_id
-        sql: "{CUBE}.store_id"
-        type: number
-      
       - name: order_date
-        sql: "{CUBE}.order_date"
+        sql: order_date
         type: time
 
-      - name: goal_start
-        sql: "{store.goal_start}"
-        type: time
-      
-      - name: sales
-        sql: "{CUBE}.sales"
-        type: number
-      
     measures:
       - name: total_sales
-        sql: "{CUBE.sales}"
+        sql: amount
         type: sum
 
       - name: total_sales_for_goal
-        sql: "{CUBE.sales}"
+        sql: amount
         type: sum
         filters:
-          - sql: "{CUBE.order_date} >= {CUBE.goal_start}"
+          - sql: "{order_date} >= {retailers.goal_start}"
 ```
 
-The total sales for a store and total sales for a retailer are calculated via [subquery
-dimensions][ref-subquery-dimension]. If you look at the join path (`retailer.store.sales`),
-you would see the _upstream flow_ of data: the aggregation over sales is passed from the
-`sales` cube to the `store` cube and then to the `retailer` cube.
+```javascript title="JavaScript"
+cube(`retailers`, {
+  sql_table: `retailers`,
 
-At the same time, the `goal_start` date is passed from the `retailer` cube to the `store`
-cube and then to the `sales` cube, creating the _downstream flow_ of data. This way, the
-`total_sales_for_goal` measure in the `sales` cube can be filtered by the `goal_start` date.
+  joins: {
+    stores: {
+      sql: `${CUBE}.id = ${stores}.retailer_id`,
+      relationship: `one_to_many`
+    }
+  },
 
-This pattern of passing measures (aggregates) _upstream_ by the join path and passing
-dimensions _downstream_ is an effective way to solve many data modeling tasks, including
-calculating filtered aggregates.
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
 
+    name: {
+      sql: `name`,
+      type: `string`
+    },
+
+    goal_start: {
+      sql: `goal_start`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    sales_goal: {
+      sql: `sales_goal`,
+      type: `sum`
+    },
+
+    sales_goal_achieved: {
+      sql: `1.0 * ${sales.total_sales_for_goal} / NULLIF(${sales_goal}, 0)`,
+      type: `number`,
+      format: `percent`
+    }
+  }
+})
+
+cube(`stores`, {
+  sql_table: `stores`,
+
+  joins: {
+    sales: {
+      sql: `${CUBE}.id = ${sales}.store_id`,
+      relationship: `one_to_many`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`
+    }
+  }
+})
+
+cube(`sales`, {
+  sql_table: `sales`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    order_date: {
+      sql: `order_date`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    total_sales: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    total_sales_for_goal: {
+      sql: `amount`,
+      type: `sum`,
+      filters: [
+        { sql: `${order_date} >= ${retailers.goal_start}` }
+      ]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+`total_sales_for_goal` adds up only the sales on or after the goal start date
+of the sale's retailer. Its filter references `retailers.goal_start`, so any
+query with this measure joins `retailers`, `stores` and `sales`, even a query
+by `stores.name` alone.
+
+`sales_goal_achieved` is a [calculated measure][ref-calculated-measures] that
+references a measure of another cube. Cube sums each retailer's goal once,
+even though the join repeats a retailer for each of its sales.
+[`format: percent`][ref-format] shows the ratio as a percentage in tools that
+read the measure's format.
+
+## Query
+
+Query the sales and the goal of each retailer with the
+[REST (JSON) API][ref-rest-query]:
+
+```json
+{
+  "dimensions": ["retailers.name"],
+  "measures": [
+    "sales.total_sales",
+    "sales.total_sales_for_goal",
+    "retailers.sales_goal",
+    "retailers.sales_goal_achieved"
+  ]
+}
+```
 
 ## Result
 
-Querying the `retailer` cube will return the total sales for each retailer and the total
-sales for each retailer after the `goal_start` date. The `sales_goal_achieved` measure
-will show the ratio of the sales goal that has been achieved:
+| retailers.name | sales.total_sales | sales.total_sales_for_goal | retailers.sales_goal | retailers.sales_goal_achieved |
+|----------------|------------------:|---------------------------:|---------------------:|------------------------------:|
+| Retailer 1     |                12 |                          8 |                   10 |                           0.8 |
+| Retailer 2     |                23 |                         15 |                   20 |                          0.75 |
 
-<Frame>
-  <img src="https://static.cube.dev/docs/recipes/data-modeling/filtered-aggregates/80b74f38.png" />
-</Frame>
+{/* TODO: screenshot — Playground results of the query above: sales, sales toward the goal, goal and goal achieved for Retailer 1 and Retailer 2 */}
 
+Retailer 1's goal starts on February 1, so its January sale of 4 doesn't
+count. 8 of its 12 in sales count toward the goal: 80% of its goal of 10.
+Retailer 2's goal starts on March 1, so its February sale of 8 doesn't count.
+15 of its 23 in sales count toward the goal: 75% of its goal of 20. The API
+returns `sales_goal_achieved` as a number, 0.8 and 0.75.
 
-[ref-subquery-dimension]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
+[ref-calculated-measures]: /docs/data-modeling/measures#referencing-measures-from-other-cubes
+[ref-joins]: /docs/data-modeling/joins#direction-of-joins
+[ref-format]: /reference/data-modeling/measures#format
+[ref-rest-query]: /reference/core-data-apis/rest-api/query-format
