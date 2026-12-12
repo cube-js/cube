@@ -1,10 +1,7 @@
 ---
 title: SingleStore
-description: "SingleStore is a distributed SQL database that offers high-throughput transactions (inserts and upserts) and low-latency analytics."
+description: Connect Cube to a SingleStore workspace, find its host name and database in the SingleStore portal, and choose how Cube builds pre-aggregations from it.
 ---
-
-[SingleStore][link-singlestore] is a distributed SQL database that offers
-high-throughput transactions (inserts and upserts) and low-latency analytics.
 
 <Note>
 
@@ -13,90 +10,128 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
+[SingleStore][link-singlestore] is a distributed SQL database for transactions
+and real-time analytics. Connect it to Cube to build a data model on its tables
+and query them through Cube's APIs. SingleStore is available in Cube, not in
+Cube Core.
+
+## Prerequisites
+
+- A SingleStore workspace, its host name, and the name of the database to
+  connect to (see [Find the connection details](#find-the-connection-details)).
+- The user name and password of a SingleStore user that can read the tables you
+  want to model.
+
 ## Setup
 
-When creating a new deployment in Cube Cloud, at the **Set up a database
-connection** step, choose **SingleStore**.
+### Connection form
+
+In Cube, you connect SingleStore with the **SingleStore** form. The form is the
+same in the deployment wizard's **Set up a database connection** step and in
+**Settings → Data sources**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-light.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: hostname, port, database, username, password and SSL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: hostname, port, database, username, password and SSL" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-light.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: Hostname, Port, Database, Username, Password and SSL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/singlestore-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the SingleStore form: Hostname, Port, Database, Username, Password and SSL" />
 </Frame>
 
-Then, provide credetials: host name, database name, user name (`admin` by
-default), and password.
+Fill in these fields. All of them except **SSL** are required.
 
-### Host name
+- **Hostname:** the host name of the workspace, such as
+  `svc-<UUID>-dml.<REGION>.svc.singlestore.com`, without a scheme or a port.
+- **Port:** the port of the workspace. The form fills in `3306`.
+- **Database:** the name of the database.
+- **Username** and **Password:** the credentials of the SingleStore user. The
+  workspace's default user is `admin`.
+- **SSL:** select it to encrypt the connection (see [SSL](#ssl)).
 
-To obtain the host name, navigate to the necessary group and workspace
-in the side bar, then click **Connect** and choose **CLI client**:
+If your workspace accepts connections only from known IP addresses, add Cube's
+IP addresses to its allowlist. In **Settings → Data sources**, they are under
+**Allow queries from these IPs**.
+
+To set a variable that the form doesn't have, such as the SSL certificate
+variables, add it on the deployment's **Environment variables** page.
+
+### Find the connection details
+
+You can find the host name and the database in the SingleStore portal. Select
+the workspace's group in the sidebar: the group overview lists the databases on
+the right. To find the host name, click **Connect** next to the workspace and
+choose **CLI client**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" alt="SingleStore group overview with the workspace's Connect menu" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" alt="SingleStore group overview with the workspace's Connect menu and its databases on the right" />
 </Frame>
 
-On the **Connect to Workspace** page, you can find the host name
-(`svc-<UUID>-dml.<REGION>.svc.singlestore.com`):
+The host name is in the command on the **Connect to Workspace** page:
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/e15ff010.png" alt="SingleStore Connect to Workspace panel on the CLI Client tab, with the MySQL command that includes the host name" />
 </Frame>
 
-### Database name
+You set the password of the `admin` user when you created the workspace. To
+reset it, open the **Access** tab of the workspace.
 
-To obtain the database name, navigate to the necessary group and workspace
-in the side bar. You'll see databases on the right:
+## Environment variables
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/singlestore/240d483f.png" alt="SingleStore group overview with the workspace on the left and its databases on the right" />
-</Frame>
+The connection form sets these variables. You can also set them on the
+deployment's **Environment variables** page, with `CUBEJS_DB_TYPE` set to
+`singlestore`.
 
-### Password
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the workspace | A valid host name | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the workspace. Default: `3306`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The name of the database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name to connect with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password to connect with | A valid password | ✅ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection with SSL. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA. Until it's `true`, Cube doesn't verify the server certificate. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA bundle to verify the server certificate with, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-You have set the password when creating the workspace. If you'd like to reset
-the password, navigate to the **Access** tab within your workspace.
+## Pre-aggregation build strategies
 
-## Pre-Aggregation Feature Support
+SingleStore supports one way to [build pre-aggregations][ref-caching-using-preaggs-build-strats]:
 
-### count_distinct_approx
-
-Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using SingleStore as a source
-database.
-
-## Pre-Aggregation Build Strategies
-
-<Info>
-
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Simple        |             ✅             |     ✅      |
-| Batching      |             -              |      -      |
-| Export Bucket |             -              |      -      |
-
-By default, SingleStore uses a [simple][self-preaggs-simple] strategy
-to build pre-aggregations.
-
-### Simple
-
-No extra configuration is required to configure simple pre-aggregation builds
-for SingleStore.
+| Strategy | Works with a read-only user? | Default? |
+| --- | :---: | :---: |
+| Batching | ✅ | ✅ |
+| Export bucket | — | — |
 
 ### Batching
 
-SingleStore does not support batching.
+Cube builds pre-aggregations from SingleStore with batching. It needs no
+configuration.
 
-### Export Bucket
+### Export bucket
 
-SingleStore does not support export buckets.
+SingleStore doesn't support export buckets.
+
+## SSL
+
+To encrypt the connection between Cube and SingleStore, select **SSL** in the
+connection form, or set `CUBEJS_DB_SSL` to `true`. To also verify the server
+certificate, set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. To verify it
+against your own CA or to authenticate with a client certificate, set the
+certificate variables as described in [Using SSL connections to a data
+source][ref-recipe-enable-ssl].
+
+## Limitations
+
+- Measures of type
+  [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+  don't work with SingleStore: a query that uses one fails with `Approximate
+  distinct count is not supported by this DB`. Use `count_distinct` instead.
+- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
+  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
+  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
 
 [link-singlestore]: https://www.singlestore.com
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-simple]: #simple
