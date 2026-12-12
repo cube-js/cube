@@ -2567,9 +2567,9 @@ this value. Set the same value on the router and every worker.
 
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
-instead of all at once. A job of such a table can go ahead of a job queued before it
-only when it was queued less than twice
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after that job: 1,200
+instead of all at once. A job of such a table goes ahead of an older job only if it
+was queued less than twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after the older job: 1,200
 seconds with the default of `600`. This ordering never
 delays jobs of streaming tables. Set it on the router.
 

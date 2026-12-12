@@ -1632,12 +1632,13 @@ impl SchedulerImpl {
         {
             return Ok(());
         }
-        if ready {
-            // A build under the row cap can leave chunks behind once the table is ready. Their
-            // chunk events fired while compaction was still deferred, so check them again here.
-            self.schedule_compaction_if_needed(&partition).await?;
-        } else {
+        let first_build_pending = !ready && partition.get_row().main_table_row_count() == 0;
+        if first_build_pending {
             self.schedule_partition_to_compact(&partition).await?;
+        } else {
+            // Past the first build, chunks follow the regular thresholds: a build over the row
+            // cap leaves chunks behind whose events fired while compaction was still deferred.
+            self.schedule_compaction_if_needed(&partition).await?;
         }
         Ok(())
     }
