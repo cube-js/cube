@@ -1,37 +1,48 @@
 ---
 title: Accelerating non-additive measures
-description: Modeling techniques so averages, distinct counts, and similar non-additive measures still benefit from pre-aggregation acceleration.
+description: Make averages and distinct counts additive, so one rollup pre-aggregation serves queries at any level of detail.
 ---
 
 ## Use case
 
-We want to run queries against
-[pre-aggregations](/docs/pre-aggregations#pre-aggregations) only to ensure our
-application's superior performance. Usually, accelerating a query is as simple
-as including its measures and dimensions to the pre-aggregation
-[definition](/reference/data-modeling/pre-aggregations#measures).
+A [rollup pre-aggregation][ref-rollup] stores measures already aggregated by
+its dimensions. Cube can roll those values up further to answer a query with
+fewer dimensions, but only for [additive measures][ref-measure-types]: `sum`,
+`count`, `min`, `max`, and `count_distinct_approx`. You can't add up averages
+or distinct counts of several groups to get the average or distinct count of
+the whole.
 
-[Non-additive](/docs/pre-aggregations/matching-pre-aggregations#matching-algorithm)
-measures (e.g., average values or distinct counts) are a special case.
-Pre-aggregations with such measures are less likely to be
-[selected](/docs/pre-aggregations/matching-pre-aggregations#matching-algorithm)
-to accelerate a query. However, there are a few ways to work around that.
+So a query with a non-additive measure, such as `avg` or `count_distinct`,
+matches a pre-aggregation only when it groups by exactly the pre-aggregation's
+dimensions. This recipe shows how to make such measures additive, so one pre-aggregation serves
+queries at any level of detail, and how to cover a measure that has no additive
+form.
 
 ## Data modeling
 
-Let's explore the `users` cube that contains various measures describing users'
-age:
+The `users` cube has three non-additive measures of age, and a pre-aggregation
+by `gender` that includes them:
 
-- count of unique age values (`distinct_ages`)
-- average age (`avg_age`)
-- 90th [percentile][ref-percentile-recipe] of age (`p90_age`)
+- `distinct_ages`, the number of distinct ages;
+- `avg_age`, the average age;
+- `p90_age`, the 90th [percentile][ref-percentile-recipe] of age.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
-    # ...
+    sql_table: users
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: gender
+        sql: gender
+        type: string
 
     measures:
       - name: distinct_ages
@@ -45,10 +56,34 @@ cubes:
       - name: p90_age
         sql: PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)
         type: number
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - distinct_ages
+          - avg_age
+          - p90_age
+        dimensions:
+          - gender
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
+  sql_table: `users`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    gender: {
+      sql: `gender`,
+      type: `string`
+    }
+  },
+
   measures: {
     distinct_ages: {
       sql: `age`,
@@ -64,35 +99,8 @@ cube(`users`, {
       sql: `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)`,
       type: `number`
     }
-  }
-})
-```
+  },
 
-</CodeGroup>
-
-All of these measures are non-additive. Practically speaking, it means that the
-pre-aggregation below would only accelerate a query that fully matches its
-definition:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - distinct_ages
-          - avg_age
-          - p90_age
-        dimensions:
-          - gender
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  // ...
   pre_aggregations: {
     main: {
       measures: [distinct_ages, avg_age, p90_age],
@@ -104,7 +112,10 @@ cube(`users`, {
 
 </CodeGroup>
 
-This query will match the pre-aggregation above and, thus, will be accelerated:
+## Query
+
+This query groups by `gender`, exactly like the `main` pre-aggregation, so it
+[matches][ref-matching] `main`:
 
 ```json
 {
@@ -113,9 +124,8 @@ This query will match the pre-aggregation above and, thus, will be accelerated:
 }
 ```
 
-Meanwhile, the query below won't match the same pre-aggregation because it
-contains non-additive measures and omits the `gender` dimension. It won't be
-accelerated:
+This query asks for the same measures across all users. It doesn't group by
+`gender`, so it doesn't match `main` and runs against the data source:
 
 ```json
 {
@@ -123,29 +133,24 @@ accelerated:
 }
 ```
 
-Let's explore some possible workarounds.
+## Covering non-additive measures
 
-### Replacing with approximate additive measures
+Replace each non-additive measure with an additive one where the use case
+allows it. Use a separate pre-aggregation for each query shape only for the
+measures you can't replace.
 
-Often, non-additive `count_distinct` measures can be changed to have the
-[`count_distinct_approx` type](/reference/data-modeling/measures#type)
-which will make them additive and orders of magnitude more performant. This
-`count_distinct_approx` measures can be used in pre-aggregations. However, there
-are two drawbacks:
+### Count distinct values approximately
 
-- This type is approximate, so the measures might yield slightly different
-  results compared to their `count_distinct` counterparts. Please consult with
-  your database's documentation to learn more.
-- The `count_distinct_approx` is not supported with all databases. Currently,
-  Cube supports it for Athena, BigQuery, and Snowflake.
-
-For example, the `distinct_ages` measure can be rewritten as follows:
+Change a `count_distinct` measure to the `count_distinct_approx` type. Cube
+stores a HyperLogLog sketch of the values in the pre-aggregation and merges the
+sketches when it rolls them up. The result is an estimate, not an exact count.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
+    # ...
 
     measures:
       - name: distinct_ages
@@ -155,6 +160,8 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`users`, {
+  // ...
+
   measures: {
     distinct_ages: {
       sql: `age`,
@@ -166,63 +173,72 @@ cube(`users`, {
 
 </CodeGroup>
 
-### Decomposing into a formula with additive measures
+Building such a pre-aggregation requires a data source that can build
+HyperLogLog sketches: Amazon Athena, Google BigQuery, Databricks, Presto,
+Snowflake, Trino, or Postgres with the [`postgresql-hll`][link-postgres-hll]
+extension.
 
-Non-additive `avg` measures can be rewritten as [calculated measures][ref-calculated-measures]
-that reference additive measures only. Then, this additive measures can be used
-in pre-aggregations. Please note, however, that you shouldn't include `avg_age`
-measure in your pre-aggregation as it renders it non-additive.
+### Calculate an average from a sum and a count
 
-For example, the `avg_age` measure can be rewritten as follows:
+Replace an `avg` measure with a [calculated measure][ref-calculated-measures]
+that divides a `sum` by a `count`. Both are additive, so the pre-aggregation
+includes them instead of the average:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
+    # ...
 
     measures:
-      - name: avg_age
-        sql: "{age_sum} / {count}"
-        type: number
-
       - name: age_sum
         sql: age
         type: sum
 
-      - name: count
+      - name: age_count
+        sql: age
         type: count
+
+      - name: avg_age
+        sql: "1.0 * {age_sum} / NULLIF({age_count}, 0)"
+        type: number
 
     pre_aggregations:
       - name: main
         measures:
+          - distinct_ages
           - age_sum
-          - count
+          - age_count
+          - p90_age
         dimensions:
           - gender
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
-  measures: {
-    avg_age: {
-      sql: `${age_sum} / ${count}`,
-      type: `number`
-    },
+  // ...
 
+  measures: {
     age_sum: {
       sql: `age`,
       type: `sum`
     },
 
-    count: {
+    age_count: {
+      sql: `age`,
       type: `count`
+    },
+
+    avg_age: {
+      sql: `1.0 * ${age_sum} / NULLIF(${age_count}, 0)`,
+      type: `number`
     }
   },
 
   pre_aggregations: {
     main: {
-      measures: [age_sum, count],
+      measures: [distinct_ages, age_sum, age_count, p90_age],
       dimensions: [gender]
     }
   }
@@ -231,21 +247,78 @@ cube(`users`, {
 
 </CodeGroup>
 
-### Providing multiple pre-aggregations
+`age_count` counts non-null ages, like SQL `AVG` does. `1.0 *` keeps the
+division from rounding to an integer, and `NULLIF` returns `NULL` for a group
+with no ages instead of failing on division by zero.
 
-If the two workarounds described above don't apply to your use case, feel free
-to create additional pre-aggregations with definitions that fully match your
-queries with non-additive measures. You will get a performance boost at the
-expense of a slightly increased overall pre-aggregation build time and space
-consumed.
+### Add a pre-aggregation for each query shape
 
-## Source code
+A percentile, such as `p90_age`, has no additive form. `main` keeps serving it
+in queries by `gender`. For each other set of dimensions that your queries group
+by, add a pre-aggregation with every measure those queries ask for together.
+This one serves queries across all users:
 
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/non-additivity)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    pre_aggregations:
+      # ...
+
+      - name: totals
+        measures:
+          - distinct_ages
+          - age_sum
+          - age_count
+          - p90_age
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  pre_aggregations: {
+    // ...
+
+    totals: {
+      measures: [distinct_ages, age_sum, age_count, p90_age]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+`totals` holds `age_sum` and `age_count` too, because one pre-aggregation
+serves a whole query: a query for `p90_age` and `avg_age` together needs all of
+them. Each pre-aggregation takes its own build time and storage.
+
+## Result
+
+The query across all users that missed `main` before now matches a
+pre-aggregation:
+
+- Without `p90_age`, it matches `main`. Cube rolls up the per-gender rows
+  into one: it merges the HyperLogLog sketches for `distinct_ages`, and computes
+  `avg_age` from the stored sums and counts:
+
+  ```sql
+  1.0 * sum("users__age_sum") / NULLIF(sum("users__age_count"), 0) "users__avg_age"
+  ```
+
+- With `p90_age`, it matches `totals`.
+
+You can check which pre-aggregation served a query in [Query
+History][ref-query-history].
 
 
+[ref-rollup]: /reference/data-modeling/pre-aggregations#rollup
+[ref-measure-types]: /reference/data-modeling/measures#type
+[ref-matching]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
 [ref-percentile-recipe]: /recipes/data-modeling/percentiles
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
+[link-postgres-hll]: https://github.com/citusdata/postgresql-hll

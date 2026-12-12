@@ -1,54 +1,50 @@
 ---
 title: Disabling pre-aggregations
-description: "We want to disable pre-aggregations unless some condition is fulfilled, e.g., unless the deployment is running in a production environment."
+description: Turn a cube's pre-aggregations off with an environment variable, e.g., in every deployment except production.
 ---
 
 ## Use case
 
-We want to disable [pre-aggregations][ref-pre-aggs] unless some condition is
-fulfilled, e.g., unless the deployment is running in a production environment.
+You may want [pre-aggregations][ref-pre-aggs] only in some deployments, e.g.,
+in production but not in the deployments you test changes in, where building
+them takes time and storage for no benefit. This recipe defines a cube's
+pre-aggregations only when the `PRE_AGGREGATIONS_ENABLED` environment variable
+isn't set to `false`.
 
 ## Data modeling
 
-You can add an environment variable and use it in data model files to enable or
-disable pre-aggregations.
-
 ### YAML files
 
-In [YAML data model files][ref-env-vars-recipe-yaml], you can use Jinja with the
-built-in `env_var` function:
+In a [YAML data model file][ref-env-vars-yaml], read the variable with the
+`env_var` Jinja function, and wrap `pre_aggregations` in an `if` block:
 
-```yamltitle="model/orders.yml"
+```yaml title="model/orders.yml"
 cubes:
   - name: orders
     sql_table: orders
- 
+
     measures:
       - name: count
         type: count
-    
+
     {% if env_var('PRE_AGGREGATIONS_ENABLED', 'true') | lower != 'false' %}
     pre_aggregations:
-      - name: count
+      - name: main
         measures:
           - count
     {% endif %}
 ```
 
-`env_var` always returns a string, and any non-empty string is truthy in Jinja.
-A bare `{% if env_var('PRE_AGGREGATIONS_ENABLED') %}` keeps pre-aggregations
-enabled even when the variable is set to `false`, so compare the value
-explicitly, as above. Pre-aggregations stay enabled unless the variable is set
-to `false`.
-
-Jinja also processes YAML comments. Do not put `{%`, `{{`, `%}`, or `}}` inside
-a `#` comment in a file that uses Jinja.
+`env_var` returns the value as a string, and any non-empty string is true in
+Jinja, including `'false'`. So compare the value with `'false'`, as above,
+rather than testing it on its own. The second argument of `env_var` is the
+value to use when the variable isn't set.
 
 ### JavaScript files
 
-In [JavaScript data model files][ref-env-vars-recipe-js], you can use JavaScript
-with an auxiliary file that exports your environment variable. Consider the
-following file structure:
+A [JavaScript data model file][ref-env-vars-js] can't read `process.env`.
+Read the variable in a file outside the `model` directory, and import it into
+the data model file:
 
 ```tree
 .
@@ -57,13 +53,14 @@ following file structure:
     └── orders.js
 ```
 
-```javascripttitle="env.js"
+```javascript title="env.js"
 module.exports = {
-  pre_aggregations_enabled: process.env.PRE_AGGREGATIONS_ENABLED !== 'false'
+  pre_aggregations_enabled:
+    String(process.env.PRE_AGGREGATIONS_ENABLED).toLowerCase() !== 'false'
 }
 ```
 
-```javascripttitle="model/orders.js"
+```javascript title="model/orders.js"
 import { pre_aggregations_enabled } from '../env'
 
 cube(`orders`, {
@@ -74,7 +71,7 @@ cube(`orders`, {
       type: `count`
     }
   },
-  
+
   pre_aggregations: pre_aggregations_enabled
     ? {
       main: {
@@ -87,12 +84,41 @@ cube(`orders`, {
 })
 ```
 
-Note that you will have to adjust the pre-aggregation definition to account for
-the [context symbol transpilation][ref-context-symbols-transpilation]. This is
-the reason why `measures` are defined as such above.
+Inside the conditional expression, Cube doesn't [resolve member
+names][ref-context-symbols-transpilation] such as `count` for you. That's why
+`measures` is a function that returns the member's path. With
+`measures: [count]` instead, the data model fails to compile with
+`count is not defined`.
+
+## Result
+
+Set `PRE_AGGREGATIONS_ENABLED` to `false` in the [environment
+variables][ref-deployment-env-vars] of each deployment that shouldn't use
+pre-aggregations. There, the `orders` cube has no
+pre-aggregations, so Cube doesn't build them, and queries to the cube run
+against the data source. Where the variable is unset or has another value, the
+`main` pre-aggregation works as usual.
+
+## Troubleshooting
+
+### Commenting out the `if` block has no effect
+
+Cube renders a YAML file that uses Jinja before it reads the YAML, so Jinja
+runs `{% %}` and `{{ }}` tags inside `#` comments too. A commented-out
+`{% if ... %}` line still opens the `if` block, and the condition still
+applies. To turn the condition off, delete the `{% if ... %}` and
+`{% endif %}` lines.
+
+### `syntax error: unexpected end of input, expected end of block`
+
+A comment that contains an `{% if ... %}` tag opens an `if` block that no
+`{% endif %}` closes, so the data model fails to compile. Deleting only the
+`{% endif %}` line has the same result. Keep `{%`, `{{`, `%}`, and `}}` out of
+comments in a YAML file that uses Jinja.
 
 
 [ref-pre-aggs]: /docs/pre-aggregations#pre-aggregations
-[ref-env-vars-recipe-yaml]: /recipes/configuration/environment-variables#yaml-files
-[ref-env-vars-recipe-js]: /recipes/configuration/environment-variables#javascript-files
+[ref-env-vars-yaml]: /recipes/configuration/environment-variables#yaml-files
+[ref-env-vars-js]: /recipes/configuration/environment-variables#javascript-files
 [ref-context-symbols-transpilation]: /docs/data-modeling/dynamic/schema-execution-environment#context-symbols-transpile
+[ref-deployment-env-vars]: /admin/deployment#environment-variables
