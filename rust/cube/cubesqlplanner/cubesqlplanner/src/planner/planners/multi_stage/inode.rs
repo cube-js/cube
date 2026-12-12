@@ -138,7 +138,8 @@ impl<'a> InodeStagePlanner<'a> {
         let directive_filter = multi_stage_filter_directive(&member);
 
         // new_state is the leaf grain on which children are computed.
-        // For JOIN-model Aggregate inodes modifiers apply in this order:
+        // Modifiers apply in this order; step 2 runs only where
+        // `applies_partition` below says so:
         //   1. filter directive — pick `state` (Relative/None) or
         //      `root_state` (Fixed) as the base and apply exclude /
         //      keep_only / include against it.
@@ -208,19 +209,24 @@ impl<'a> InodeStagePlanner<'a> {
         let new_state = {
             let mut new_state = filtered_state;
 
-            if !use_window_path
-                && matches!(
-                    multi_stage_member.inode_type(),
-                    MultiStageInodeMemberType::Aggregate
-                )
-            {
-                let grain = multi_stage_member.grain();
+            let grain = multi_stage_member.grain();
+            let applies_partition = match multi_stage_member.inode_type() {
+                MultiStageInodeMemberType::Aggregate => !use_window_path,
+                // A calculation reads its inputs at the query grain unless its
+                // own grain narrows them.
+                MultiStageInodeMemberType::Calculate => {
+                    grain.exclude.as_ref().is_some_and(|v| !v.is_empty())
+                        || grain.keep_only.is_some()
+                }
+                MultiStageInodeMemberType::Rank | MultiStageInodeMemberType::Dimension => false,
+            };
+            if applies_partition {
                 let dims = grain.partition(new_state.dimensions());
                 let time_dims = grain.partition(new_state.time_dimensions());
                 new_state.set_dimensions(dims);
                 new_state.set_time_dimensions(time_dims);
-                // This stage aggregates its inputs with plain aggregate functions,
-                // which need values computed at the input grain, not raw rows.
+                // Aggregating the inputs, or spreading them over the query's rows,
+                // needs one row per partition, not raw rows.
                 new_state.set_ungrouped(false);
             }
             if !dimensions_to_add.is_empty() {
