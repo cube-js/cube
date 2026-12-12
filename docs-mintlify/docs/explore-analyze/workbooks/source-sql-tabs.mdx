@@ -67,9 +67,11 @@ tab**. The SQL opens in a new Source SQL tab. To use **Open in new tab**, you
 need edit access to the workbook.
 
 Before you run the new tab, pick the data source the query ran on in the
-**Source schemas** pane. The legend under **Generated SQL** names it (see
-[Where each part runs][ref-where-each-part-runs]). The new tab starts on the
-data source listed first in the pane.
+**Source schemas** pane. The new tab doesn't carry it over and starts on the
+data source listed first. The legend under **Generated SQL** names the data
+source (see [Where each part runs][ref-where-each-part-runs]). If the legend
+shows **Unknown data source** or there is no legend, pick the data source of
+the cubes in the query.
 
 {/* TODO: screenshot — Generated SQL tab of a semantic query's SQL panel with the Open in new tab button */}
 
@@ -157,8 +159,11 @@ operations in SQL** in the deployment's **Settings → Configuration**.
 
 With **Enable DDL operations in SQL** on, everyone with **Access SQL Runner**,
 and the agent working for them, can change and drop tables in your data
-sources, as far as the data source credentials allow. They can also drop the
-tables of built pre-aggregations in Cube Store.
+sources, as far as the data source credentials allow. In Cube Store, they can
+drop the tables of built pre-aggregations and run the
+[cache and queue][ref-cubestore-cache-queue] and
+[store maintenance and recovery][ref-cubestore-maintenance] commands, such as
+`SYS METASTORE TRUNCATE`, which can't be undone.
 
 </Warning>
 
@@ -181,9 +186,9 @@ chat**.
 
 Queries in a Source SQL tab run with the
 [security context][ref-security-context] picked in the header, and the
-**Source schemas** pane lists what that context can see. Use it to debug a
-setup where [`driver_factory`][ref-driver-factory] connects each tenant to its
-own database: with a tenant's context, you browse and query that tenant's
+**Source schemas** pane lists what that context can see. Use a tenant's
+security context to debug a setup where [`driver_factory`][ref-driver-factory]
+connects each tenant to its own database: you browse and query that tenant's
 database. See [Multiple data sources with the same data
 model][ref-recipe-multi-src-same-model] for such a setup. Picking a security
 context needs the **Edit deployment** permission, which the built-in Admin and
@@ -230,9 +235,10 @@ access to source SQL** in its place. To share a chart with them, build it on a
 
 ## Limitations
 
-- **Open in new tab** doesn't carry over where the generated SQL ran, so the
-  new tab starts on the data source listed first. If parts of the query ran in
-  [different places][ref-where-each-part-runs], run each part in its own tab.
+- Generated SQL whose parts ran in [different places][ref-where-each-part-runs]
+  doesn't run as a whole in one tab. Run each part that ran in a data source or
+  in Cube Store in its own tab. The parts Cube post-processes can't run in a
+  Source SQL tab.
 - In results, a JSON or other structured value is cut to its first 100
   characters. To see all of it, cast it to text in the query, such as
   `payload::text` in Postgres.
@@ -246,6 +252,8 @@ access to source SQL** in its place. To share a chart with them, build it on a
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-pre-aggregations]: /docs/pre-aggregations
 [ref-cubestore-explain]: /reference/cubestore/sql-commands#explain
+[ref-cubestore-cache-queue]: /reference/cubestore/sql-commands#cache-and-queue
+[ref-cubestore-maintenance]: /reference/cubestore/sql-commands#store-maintenance-and-recovery
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
 [ref-driver-factory]: /reference/configuration/config#driver_factory
