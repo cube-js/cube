@@ -68,8 +68,10 @@ On a touch screen, tap the (i) icon next to a member.
 
 By default, the workbook runs the query each time you change it: add a member,
 change a filter or a sort. To stop that on a slow or expensive query, click the
-pause button next to **Run** (**Disable auto-run**). Then your edits mark the
-results **Outdated**, and the query runs only when you click **Run**. To undo
+auto-run button, the pause icon next to **Run** (**Disable auto-run**). Click
+it again to turn auto-run back on (**Enable auto-run**). While auto-run is off,
+your edits mark the results **Outdated**, and the query runs only when you
+click **Run**. To undo
 the edits you haven't run, click **Revert to last run**, the arrow next to the
 **Outdated** tag. The auto-run setting applies to the current tab.
 
@@ -100,12 +102,13 @@ results are outdated or the last run failed.
   allowFullScreen
 />
 
-A data model author can start a view's tabs with auto-run off, with the
-[`meta.auto_run`][ref-auto-run] parameter. Use it for views that are expensive
-to query. An admin can turn auto-run off for every tab in the deployment, under
-[Auto-run queries][ref-configuration-auto-run] in **Model configuration**. The
-view's setting and your toggle on a tab take precedence over the deployment's
-default.
+A data model author can set whether a view's tabs start with auto-run on or
+off, with the [`meta.auto_run`][ref-auto-run] parameter. Turning it off suits
+views that are expensive to query. An admin can turn auto-run off for every
+tab in the deployment, under [Auto-run queries][ref-configuration-auto-run] in
+**Model configuration**. The view's setting and the auto-run button on a tab
+take precedence over the deployment's default. If auto-run is off for either
+reason, turn it on for a tab with the auto-run button.
 
 ## Filtering
 
@@ -183,11 +186,10 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
 - **between** includes both bounds. A range from `start of …` or `now` to the
   start of a period, such as **Last month**, stops just before that period; see
   [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
-  that leaves out its end, such as one a dashboard drill-down opens Explore
-  with, or one carried from a dashboard, is named by the days it includes, for
-  example **Jan 1 – Jan 2**, with a time where an end falls inside a day, for
-  example **Jan 1, 12:00 PM – 1:00 PM**. The value's editor shows the stored
-  bounds.
+  that excludes its end, such as one carried from a dashboard, is named by the
+  days it includes, such as **Jan 1 – Jan 2**. If an end falls inside a day, the
+  name includes the time, such as **Jan 1, 12:00 PM – 1:00 PM**. The value's
+  editor shows the stored bounds.
 - **is null**, **is not null**, **is empty** and **is not empty** take no
   value. Empty means the empty string, which is not null.
 - The period operators take any date in the period: **in the year** with
@@ -552,8 +554,10 @@ return these columns too.
 
 - **Column menu:** open it with **⋮** on a column header or a right-click. Next
   to sorting, filtering, pivoting and the options above, **Remove column**
-  removes the member from the query, and **Calculations** adds a [calculated
-  field][ref-calculated-fields] based on a measure.
+  removes the column's member from the query, or, on a comparison column, only
+  that column (see [Period-over-period
+  comparison](#period-over-period-comparison)), and **Calculations** adds a
+  [calculated field][ref-calculated-fields] based on a measure.
 - **Reorder columns:** drag a column header. Dimensions stay before measures.
 - **Resize a column:** drag the edge of its header. The width is saved with the
   report.
@@ -771,8 +775,7 @@ A Semantic SQL query that the data pane can't show, such as one with a CTE, a
 union, a subquery or several semantic views, is an advanced query. The data
 pane shows an **Advanced query** banner, and the controls that would change the
 query, such as clicking members, filtering and sorting, are disabled. You edit
-the query in the SQL panel, or ask the agent to change it. The rest of the
-workbook works as usual.
+the query in the SQL panel, or ask the agent to change it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
@@ -785,9 +788,9 @@ queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries).
 
 ## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
-Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The dialog opens on **CSV** every time. The button is disabled until the report has rows to write.
+Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The button is disabled until the report has rows to write.
 
-With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows. The preview updates as soon as you change a choice, and the file matches it.
+With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows, as the file will have them.
 
 <iframe
   width="100%"
@@ -814,9 +817,9 @@ The file holds only the rows of the [first block](#paging-past-the-row-limit), s
 
 With **PNG** or **PDF** picked, the file is a picture of the report when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table from its first row, whatever page you're on. It holds the rows of the [first block](#paging-past-the-row-limit) under the column titles and in the value formats the report shows, in your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
 
-On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout** row. **Snapshot** (the default) is the table as styled on your screen, from its first row. **Print version** prints every row of the first block on A4 pages, with the column headers repeated on each page. It's PDF only: while **PNG** is picked, it reads **Print version (PDF only)** and can't be picked. Other charts have no **Layout** row.
+On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout** row. **Snapshot** (the default) is the table as styled on your screen, from its first row. **Print version** prints every row of the first block on A4 pages, with the column headers repeated on each page. It's PDF only. Other charts have no **Layout** row.
 
-Cube renders PNG and PDF files on the server, so a progress notice (`Preparing PNG…`) stays up until the file arrives. If the report's rows reload while the dialog is open, its **Download** is disabled until rows arrive, and your picks stay. A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. A print version larger than the export limit asks you to lower the report's row limit.
+Cube renders PNG and PDF files on the server. A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. If the print version's PDF file would exceed the size limit, a notice asks you to lower the report's [row limit](#limiting) and try again.
 
 The **Download** button shows only to users who may [download data][ref-data-download-controls], for every format.
 
@@ -889,6 +892,8 @@ session's claims and the context you asked for.
 The query card shows the context, such as **Security context: tenant_id = 45**.
 **Load all** loads the rows under the same context. **Explore** isn't offered
 on such a card, because Explore doesn't carry the context over.
+
+{/* TODO: screenshot — chat query card with the Security context: tenant_id = 45 label and Load all */}
 
 The agent can set any claim, such as `tenant_id`, as well as Cube groups and
 user attributes, under the same access rules as the dialog. If it can't use the
