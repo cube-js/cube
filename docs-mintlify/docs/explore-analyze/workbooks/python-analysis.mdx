@@ -86,8 +86,8 @@ that Cube has saved on the exploration, so **Python** is disabled until then.
 To turn the report back into a SQL report, click **Remove** in the Python panel.
 The report then runs its SQL query again.
 
-Adding, editing, running and removing a script take permission to edit the
-workbook report or exploration (see [Sharing](/docs/organize-content/sharing)).
+Adding, editing and removing a script, and clicking **Run**, take permission to
+edit the workbook report or exploration (see [Sharing](/docs/organize-content/sharing)).
 Everyone else sees the script read-only, next to the saved result.
 
 ## Write the script
@@ -176,7 +176,7 @@ changed since the last run, the toolbar shows an **Outdated** tag.
 Click **SQL** in the toolbar to see the input SQL. It's the query whose result
 the script reads, not what the chart shows, and its **Semantic SQL** and
 **Generated SQL** tabs are both views of it. In a workbook, edit the query and
-click **Save**. Saving runs nothing and marks the result **Outdated**.
+click **Save**. Saving runs nothing.
 
 {/* TODO: screenshot — the SQL panel of a Python report in a workbook, with an edited input query and the Save button */}
 
@@ -185,8 +185,7 @@ click **Save**. Saving runs nothing and marks the result **Outdated**.
 On a workbook report, the input SQL can use the workbook's [SQL
 parameters](/docs/explore-analyze/workbooks/sql-parameters) (`:name`
 placeholders). **Run** fills each one with the value set on the report, or with
-the parameter's default. Changing the value of a parameter that the input SQL
-uses marks the result **Outdated**.
+the parameter's default.
 
 ### See what the script printed
 
@@ -214,14 +213,17 @@ run, not the result saved with the report.
   SQL it was [published](/docs/explore-analyze/dashboards#publishing-and-versions)
   with. The dashboard builder runs the report's current script.
 
-Cube reuses the output of earlier runs over the same rows, so opening a
-dashboard again usually doesn't wait for the script.
+Cube reuses the output of an earlier run of the same script over the same rows,
+so opening a dashboard again usually doesn't wait for the script.
 
 {/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
 
 When Cube can't apply the dashboard's filters to a Python report's input SQL,
 the widget shows the result saved with the report instead, and a crossed-out
-filter icon marks that the filters aren't applied.
+filter icon marks that the filters aren't applied. Click the icon to fix the
+chart's controls mapping, as [Incompatible
+controls](/docs/explore-analyze/dashboards/widgets/controls#incompatible-controls)
+shows.
 
 **Explore** on a Python chart opens the report's saved result, without the
 dashboard's filters. If you can edit the workbook, you can click **Run** there.
