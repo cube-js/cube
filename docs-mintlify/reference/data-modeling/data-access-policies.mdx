@@ -439,6 +439,10 @@ cube(`orders`, {
 The optional `row_level` parameter, when present, configures [row-level
 access][ref-dap-rls] for a policy by specifying `filters` that should apply to result set rows.
 
+Instead of `filters`, you can set `allow_all: true` to grant all rows, the same
+as leaving `row_level` out. `row_level` must set exactly one of `filters` or
+`allow_all`, or the data model fails to compile.
+
 In the following example, users in the `manager` group are allowed to access only
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
 All other users are disallowed from accessing any rows at all.

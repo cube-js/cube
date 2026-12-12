@@ -154,8 +154,8 @@ Take `yValues` from the clicked series in
 [`resultSet.seriesNames()`][ref-series-names], not the measure name: when the
 query groups by a time dimension with a granularity, the series also carries
 the query's dimensions. If you pass a [`pivotConfig`][ref-pivot-config] to lay
-out the chart, pass the same one to `seriesNames()` and to `drillDown()` as its
-second argument. `drillDown()` returns `null` when the measure has no drill
+out the chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
+`drillDown()` as its second argument. `drillDown()` returns `null` when the measure has no drill
 members.
 
 ### Offer several drilldowns on one measure

@@ -340,9 +340,8 @@ value — even if another matching policy lists that member under `member_maskin
 Masking only takes effect when **no** matching policy grants unconditional full
 access. There are two sub-cases:
 
-- **Masked only.** The member is exposed solely through `member_masking` (or any
-  full-access policy is itself row-restricted). The member is masked for **all**
-  rows.
+- **Masked only.** The member is exposed solely through `member_masking`. The
+  member is masked for **all** rows.
 - **Conditionally unmasked.** Another policy grants full access _and_ defines a
   `row_level` filter — full access is conditional on that filter. Masking then
   becomes **conditional on the row filter**: rows matching the filter show the
