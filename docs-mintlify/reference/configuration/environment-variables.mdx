@@ -2460,10 +2460,11 @@ merged. Larger values use more memory per build; values below `2` are raised to
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
-The maximum number of rows that the first split of a table's partitions after its
-imports, or one chunk merge, rewrites with
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). Rows beyond it
-are moved into the built partitions afterwards and compacted the regular way. Lower it
+With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
+maximum number of rows one compaction rewrites while a table builds: a merge of a
+partition's chunks, or the partition's first split after its imports. Rows past it in
+that split are moved into the new partitions afterwards and compacted the regular
+way. Lower it
 if these jobs run longer than
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Set it on every
 worker. See
@@ -2556,7 +2557,7 @@ The port for Cube Store to listen to HTTP connections on. Ignored when
 The maximum time, in seconds, that a single job, such as an import, compaction or
 repartition, can run before Cube Store cancels it. Streaming imports have no limit. `CREATE TABLE` fails with
 `Timeout during create table finalization` if the new table isn't ready within twice
-this value.
+this value. Set the same value on the router and every worker.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2566,9 +2567,9 @@ this value.
 
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
-instead of all at once. A job of such a table goes ahead of another job only if it
-was queued less than twice
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after it: 1,200
+instead of all at once. A job of such a table can go ahead of a job queued before it
+only when it was queued less than twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after that job: 1,200
 seconds with the default of `600`. This ordering never
 delays jobs of streaming tables. Set it on the router.
 
