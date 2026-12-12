@@ -75,7 +75,8 @@ Cube builds a copy of each pre-aggregation for each time zone in
 use pre-aggregations [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
 
 While **Enable user time zones** is off, every query from Cube's interface and agent runs
-in the deployment's default time zone. The **Time zone** control in a dashboard's options
+in the deployment's default time zone, unless an API caller passes a zone (see
+[Time zones in APIs](#time-zones-in-apis)). The **Time zone** control in a dashboard's options
 is grayed out, and the **Preferences** page has no time zone picker.
 
 ## Let users pick their own time zone {#personal-time-zone}
@@ -124,8 +125,7 @@ While personal time zones aren't allowed, **Viewer time zone** is grayed out.
 
 On a published dashboard set to **Viewer time zone**, pick a zone from the dropdown next
 to its title to see the dashboard in that zone. The change is only for you, isn't saved,
-and ends when you leave the dashboard. Pick the first row to go back to the dashboard's
-own time zone.
+and ends when you leave the dashboard. Pick the first row, your own time zone, to go back.
 
 <Frame>
   <img

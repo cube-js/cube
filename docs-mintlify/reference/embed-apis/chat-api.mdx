@@ -1074,8 +1074,10 @@ still applies.
 never exceeds it. To fetch more, raise the `LIMIT` before running the query; the
 deployment's [row limit][ref-row-limit] still applies. Period comparison columns are not part of
 `sqlQuery`, so the SQL API returns the rows without them. With API key
-authentication, if you set `sessionSettings.timezone`, pass the same value as
-`timezone` to `/v1/cubesql`.
+authentication, set `sessionSettings.timezone` and pass the same value as `timezone`
+to `/v1/cubesql`. Without it, the agent's queries run in the account-wide time zone
+while user time zones are on, and `/v1/cubesql` runs in the deployment's default time
+zone, so the two results bucket time differently.
 
 Find `DEPLOYMENT_URL` under the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`.
