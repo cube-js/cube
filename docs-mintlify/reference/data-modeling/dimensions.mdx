@@ -821,7 +821,7 @@ separator, so keys such as `(1, 12)` and `(11, 2)` count as one row.
 
 ### `propagate_filters_to_sub_query`
 
-When this statement is set to `true`, the filters applied to the query will be
+When set to `true`, the filters applied to the query will be
 passed to the [subquery][self-subquery].
 
 <CodeGroup>
@@ -1128,7 +1128,17 @@ the duration of the time interval and has the following format:
 exception is a granularity that overrides a default granularity with `sql`, described
 [below](#calendar-cubes).
 
-Optionally, a custom granularity might use the `offset` parameter to specify how
+Without `origin`, `interval` must be a single quantity and unit, one of these:
+
+- any number of years;
+- months that divide 12, or quarters that divide 4, e.g., `3 months`;
+- `1 week` or `1 day`;
+- hours that divide 24, or minutes or seconds that divide 60, e.g., `15 minutes`.
+
+Any other interval, such as `5 days` or `1 year 6 months`, needs `origin`, and `offset`
+doesn't work with it.
+
+Optionally, a custom granularity can use the `offset` parameter to specify how
 the time interval is shifted forward or backward in time. It has the same
 format as `interval`, however, you can also provide negative quantities, e.g.,
 `-1 day` or `1 month -10 days`.
@@ -1138,7 +1148,7 @@ When `origin` is provided, time intervals will be shifted in a way that one of
 them will match the provided origin. It accepts an ISO 8601-compliant [date time
 string][link-date-time-string], e.g., `2024-01-02` or `2024-01-02T12:00:00.000Z`.
 
-Optionally, a custom granularity might have the `title` parameter with a
+Optionally, a custom granularity can have the `title` parameter with a
 human-friendly description.
 
 <CodeGroup>
@@ -1206,14 +1216,14 @@ cube(`orders`, {
 
 #### Calendar cubes
 
-The `granularities` parameter can also override the _default granularities_ by mapping
-them to pre-calculated columns with the `sql` parameter. This is most useful in
-[calendar cubes][ref-calendar-cubes], for modeling custom calendars such as fiscal
-calendars.
+The `granularities` parameter can also override the default granularities by mapping
+them to pre-calculated columns with the `sql` parameter. This works in any cube and
+is most useful in [calendar cubes][ref-calendar-cubes], for modeling custom calendars
+such as fiscal calendars.
 
-A granularity defined with `sql` must be named after a default granularity:
-`second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`. Names are
-matched case-insensitively. Use `sql` to change what an existing unit of time means,
+A granularity defined with `sql` must be named after a default granularity, in
+lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
+Use `sql` to change what an existing unit of time means,
 not to introduce a new one. A granularity under a name of your own, such as
 `fiscal_week`, must be defined with `interval` instead. See [overriding
 granularities][ref-calendar-cubes-granularities] for when to use each style.
@@ -1295,26 +1305,37 @@ cube(`fiscal_calendar`, {
 
 </CodeGroup>
 
-<Info>
-
-**A pre-aggregation over an overridden granularity must declare that granularity.**
-A rollup at another granularity will not serve those queries correctly.
-
-</Info>
+A pre-aggregation serves an overridden granularity only if it declares that
+granularity. A rollup at another granularity doesn't match those queries.
 
 ### `time_shift`
 
-The `time_shift` parameter allows overriding the time shift behavior for time dimensions
-within [calendar cubes][ref-calendar-cubes]. Such time shifts can be referenced in
-[time-shift measures][ref-time-shift] of other cubes, enabling the use of custom calendars.
-
-The `time_shift` parameter can only be set on _time dimensions_ within _calendar cubes_,
-i.e., cubes where the [`calendar` parameter][ref-cube-calendar] is set to `true`. 
+The `time_shift` parameter maps each date of a time dimension in a [calendar
+cube][ref-calendar-cubes] to another date, so that [time-shift measures][ref-time-shift]
+of the cubes joined to it shift by the calendar instead of by an interval. It takes
+effect only in cubes where the [`calendar` parameter][ref-cube-calendar] is set to
+`true`.
 
 The `time_shift` parameter accepts an array of time shift definitions. Each definition
-can include `time_dimension`, `type`, `interval`, and `name` parameters, similarly to the
-[`time_shift` parameter][ref-measure-time-shift] of time-shift measures. Additionally,
-you can use the `sql` parameter to define a custom time mapping using a SQL expression.
+uses the `type`, `interval`, and `name` parameters of the
+[`time_shift` parameter][ref-measure-time-shift] of time-shift measures, and the `sql`
+parameter, a SQL expression that returns the mapped date. Each definition has one of
+these combinations:
+
+- `type`, `interval`, and `sql`: a measure with the same `type` and `interval` reads
+  the mapped date from `sql`.
+- `name` and `sql`: a measure that references the `name` reads the mapped date from
+  `sql`.
+- `name`, `type`, and `interval`: a measure that references the `name` shifts by the
+  interval. So does a measure with the same `type` and `interval`, unless an entry
+  with `sql` for them comes first.
+
+The cube's primary key, `date_key` in the example below, must hold the same dates
+as `calendar_date`: for a time shift, Cube replaces the primary key with the mapped
+date in the join.
+
+See [time shifts in calendar cubes][ref-calendar-cubes-time-shifts] for how Cube
+matches them.
 
 <CodeGroup>
 
@@ -1447,3 +1468,4 @@ cube(`fiscal_calendar`, {
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-links-limitations]: /docs/data-modeling/dimensions#limitations
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
+[ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts

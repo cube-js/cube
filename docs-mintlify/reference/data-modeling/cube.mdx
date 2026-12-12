@@ -599,10 +599,11 @@ cube(`orders`, {
 The `calendar` parameter is used to mark [calendar cubes][ref-calendar-cubes].
 It's set to `false` by default.
 
-When set to `true`, Cube treats this cube as a calendar cube and lets you
-[override time-shifts][ref-calendar-cubes-time-shifts] and [granularities][ref-calendar-cubes-granularities]
-on its [time dimensions][ref-time-dimensions]. This can be useful for [time-shift
-calculations][ref-time-shift] with a custom calendar.
+When set to `true`, the [time shifts][ref-calendar-cubes-time-shifts] defined on
+the cube's [time dimensions][ref-time-dimensions] take effect, so that [time-shift
+measures][ref-time-shift] follow a custom calendar. A calendar cube usually also
+[overrides granularities][ref-calendar-cubes-granularities], which works in any
+cube.
 
 ### `pre_aggregations`
 

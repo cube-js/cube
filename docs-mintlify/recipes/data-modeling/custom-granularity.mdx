@@ -20,11 +20,10 @@ accounting and financial reporting.
 Consider the following data model. `interval` and `offset` parameters are used to
 configure each custom granularity in `granularities`.
 
-`interval` is the only way to define a granularity under a name of your own, and it
-places the granularity in the `day` → `week` → `month` → `quarter` → `year` hierarchy,
-so Cube derives it arithmetically and rolls it up with the units around it. In exchange,
-the period has to be a fixed length. A period that varies in length, such as a month of
-a 4-5-4 retail calendar, is read from a pre-calculated column instead — see [overriding
+`interval` is the only way to define a granularity under a name of your own. It builds
+periods of a regular interval, moved with `offset` or `origin`. A period that follows no
+regular interval, such as a month of a 4-5-4 retail calendar, is read from a
+pre-calculated column instead — see [overriding
 granularities][ref-calendar-cubes] and the [custom calendar
 recipe][ref-recipe-custom-calendar].
 
