@@ -37,13 +37,11 @@ pre-aggregations are stored there.
 Even when pre-aggregations match all your queries, a new or malformed query can
 still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
 rejects every query that no pre-aggregation matches, with the
-`No pre-aggregation table has been built for this query yet` error. On an instance
-that doesn't build pre-aggregations, such as an API instance in production, a query
-whose pre-aggregation isn't built yet fails with `No pre-aggregation partitions were
-built yet for the pre-aggregation serving this query`. In development mode, Cube
-builds the pre-aggregation first and then serves the query. A [refresh
-worker][ref-deploy-refresh-wrkr] keeps building and refreshing pre-aggregations in
-the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
+`No pre-aggregation table has been built for this query yet` error. When a matching
+pre-aggregation isn't built yet, an instance that builds pre-aggregations, such as one
+in development mode, builds it first and then serves the query. In production, a
+[refresh worker][ref-deploy-refresh-wrkr] keeps building and refreshing
+pre-aggregations in the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
 builds pre-aggregations in production, and every query fails.
 
 Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
@@ -179,9 +177,16 @@ cube(`orders`, {
 
 </CodeGroup>
 
-An incremental refresh key with `every` doesn't query your data source either: only
-rebuilding the partitions inside the update window does. In Cube, you can see each
-partition, when it was built, and its size on the
+An incremental refresh key with `every` doesn't query your data source to decide
+when to refresh either. At each refresh, Cube rebuilds the partitions inside the
+update window. To find the time range to split into partitions, it also runs `MIN`
+and `MAX` over the time dimension on your data source, which can scan the whole
+column of a large table. To avoid that scan, set [`build_range_start` and
+`build_range_end`][ref-build-range] to queries that don't read the table, such as
+`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT NOW()`. Cube doesn't build
+partitions or serve data outside that range.
+
+In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
 
 <Frame>
@@ -192,6 +197,7 @@ partition, when it was built, and its size on the
 
 [ref-config-data-sources]: /admin/connect-to-data/data-sources
 [ref-pre-aggs]: /docs/pre-aggregations
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-query-history]: /admin/monitoring/query-history#filtering
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode

@@ -8,8 +8,7 @@ description: Keep secrets and per-environment values out of your code by reading
 You want to keep secrets, such as API tokens, and values that differ between
 environments, such as a database schema, out of your source code. Store them in
 environment variables and reference them from the [data model][ref-data-model-syntax]
-and the [configuration file][ref-config-files]. You can then change a value without
-changing the code.
+and the [configuration file][ref-config-files].
 
 ## Set an environment variable
 
@@ -22,7 +21,8 @@ deployment, under **General variables**:
 </Frame>
 
 To set variables from a script, use the Cube CLI or the Platform API. Both add or
-update the variables you pass and keep the others:
+update the variables you pass and keep the others. `DEPLOYMENT_ID` is the ID that
+`cube deployments list` prints, and the API request needs an [API key][ref-api-keys]:
 
 <Tabs>
 <Tab title="CLI">
@@ -205,6 +205,7 @@ module.exports = {
 
 [ref-data-model-syntax]: /docs/data-modeling/concepts/syntax
 [ref-config-files]: /admin#cube-py-and-cube-js-files
+[ref-api-keys]: /admin/account-billing/api-keys
 [ref-cli]: /reference/cli
 [ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-docker-compose-config]: /admin/deployment/core#configuration

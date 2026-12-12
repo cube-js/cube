@@ -16,7 +16,7 @@ Which of the SSL environment variables a data source supports depends on its dri
 | PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
 | Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
 | Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
-| Materialize | Only `CUBEJS_DB_SSL`. SSL is on unless you set it to `false`, and `true` also verifies the certificate. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
+| Materialize | Only `CUBEJS_DB_SSL`. SSL is on and verifies the certificate unless you set it to `false`. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 
 Other data sources don't read these variables. Check the page of your [data
 source][ref-config-db] for how it encrypts its connection.
@@ -59,8 +59,9 @@ CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
 CUBEJS_DB_SSL_CA=/path/to/ca.pem
 ```
 
-Without the right CA, the connection fails with `unable to verify the first
-certificate`.
+Without the right CA, the connection fails with a certificate error, such as
+`unable to verify the first certificate` or `self-signed certificate in certificate
+chain`.
 
 ## Authenticate with a client certificate
 
