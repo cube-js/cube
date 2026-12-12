@@ -20,9 +20,11 @@ Define the group and its `watermark` query in a cube's
 [`refresh_groups`](/reference/data-modeling/cube#refresh_groups), put the cube in
 it with [`refresh_group`](/reference/data-modeling/cube#refresh_group), and read
 the load the group is at in the cube's `sql` with
-[`WATERMARKS`](/reference/data-modeling/context-variables#watermarks). In this
-example, the `orders` cube reads an Iceberg table on Trino as of the last finished load,
-and its `orders_by_day` pre-aggregation joins the `nightly_load` group with it:
+[`WATERMARKS`](/reference/data-modeling/context-variables#watermarks). Another
+cube joins the group as `cube_name.group_name`. In this example, the `orders` and
+`returns` cubes read Iceberg tables on Trino as of the last finished load, and
+their pre-aggregations join the `nightly_load` group with them, so both rollups
+move to a new load together:
 
 <CodeGroup>
 
@@ -49,6 +51,21 @@ cubes:
         measures:
           - CUBE.count
         time_dimension: CUBE.created_at
+        granularity: day
+
+  - name: returns
+    sql: >
+      SELECT * FROM lake.returns
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+    # The group the orders cube defines
+    refresh_group: orders.nightly_load
+    # ...
+
+    pre_aggregations:
+      - name: returns_by_day
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.returned_at
         granularity: day
 ```
 
@@ -77,6 +94,24 @@ cube(`orders`, {
     orders_by_day: {
       measures: [CUBE.count],
       time_dimension: CUBE.created_at,
+      granularity: `day`
+    }
+  }
+})
+
+cube(`returns`, {
+  sql: `
+    SELECT * FROM lake.returns
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+  `,
+  // The group the orders cube defines
+  refresh_group: `orders.nightly_load`,
+  // ...
+
+  pre_aggregations: {
+    returns_by_day: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.returned_at,
       granularity: `day`
     }
   }
