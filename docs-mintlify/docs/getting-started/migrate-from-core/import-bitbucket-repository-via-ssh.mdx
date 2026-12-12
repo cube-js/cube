@@ -1,21 +1,19 @@
 ---
 title: Import a Bitbucket repository
-description: Onboard an existing Cube project by linking a Bitbucket repository over SSH in Cube Cloud and completing database connectivity.
+description: Create a deployment from a Bitbucket repository that holds an existing Cube project, connected over SSH, and connect it to your database.
 ---
 
-This guide walks you through setting up Cube Cloud, importing a
-[Bitbucket][bitbucket] repository with an existing Cube project via SSH, and
-connecting to your database.
+Use this guide to create a deployment from a [Bitbucket][bitbucket] repository
+that already holds a Cube project. Cube connects to the repository over SSH and
+deploys each push to its production branch.
 
 ## Step 1: Create an account
 
-Navigate to [cubecloud.dev](https://cubecloud.dev/), and create a new Cube Cloud
-account.
+Navigate to [cubecloud.dev](https://cubecloud.dev/), and create an account.
 
 ## Step 2: Create a new Deployment
 
-Click **Create deployment**. This is the first step in the deployment
-creation. Give it a name and select the cloud provider and region of your
+Click **Create deployment**. Give it a name and select the cloud provider and region of your
 choice.
 
 <Frame>
@@ -25,89 +23,72 @@ choice.
 
 <Note>
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
+Microsoft Azure is available on the [Enterprise plan](https://cube.dev/pricing).
 [Contact us](https://cube.dev/contact) for details.
 
 </Note>
 
 ## Step 3: Import Git repository
 
-Next up, the second step in creating a Cube App from scratch in Cube Cloud is to
-click **Import Git repository via SSH / HTTP**.
+Click **Import Git repository via SSH / HTTP**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-Now go to your Bitbucket repository and on the **Clone** dialog, switch
-to **SSH** and copy the URL:
+In your Bitbucket repository, open the **Clone** dialog, switch to **SSH** and
+copy the URL. If it starts with `git@bitbucket.org:`, change the host to
+`ssh.bitbucket.org`, so that the URL starts with `git@ssh.bitbucket.org:`:
+Bitbucket Cloud accepts SSH connections only on that host.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Getting the repository's SSH URL from Bitbucket"
-    src="https://static.cube.dev/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh/55ac9d84.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-Back in Cube Cloud, paste the URL and click **Generate SSH key**:
+In Cube, paste the URL and click **Generate SSH key**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
 </Frame>
 
-Now copy the SSH key and go back to Bitbucket and into the repository's
-settings. Click **Access keys** from the navigation, then click  **Add
-key** button. Give the key a label (`Cube Cloud`, for example) and paste the
-SSH key in the relevant field:
+Cube needs read and write access to the repository, and a repository
+**Access key** in Bitbucket is read-only. Add the key to a Bitbucket account
+that can write to the repository, such as a service account: select the
+**Settings** cog, then **Personal Bitbucket settings → SSH keys**, and click
+**Add key**. Give the key a label (`Cube`, for example), paste it and save it.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Add Cube Cloud deploy key to Bitbucket"
-    src="https://static.cube.dev/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh/6c9367c1.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-Click **Add SSH key** to save, then go back to Cube Cloud and
-click **Connect**. After a connection is successfully established, you
-should see the next screen:
+Back in Cube, click **Connect**. Cube connects to the repository and shows
+its webhook URL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-dark.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
 </Frame>
 
-Copy the **Cube Git webhook URL**, go to your Bitbucket
-repository's settings, and click **Webhooks** from the navigation.
-Click **Add webhook**, then add a title (`Cube Cloud`, for example).
-Paste the URL into the correct field, ensure the **Repository > Push**
-trigger is checked and click **Save**.
+Copy the **Cube Git webhook URL**, go to your Bitbucket
+repository's settings, and click **Webhooks** from the navigation.
+Click **Add webhook**, then add a title (`Cube`, for example).
+Paste the URL into the **URL** field, ensure the **Repository > Push**
+trigger is checked and click **Save**.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="Add Cube Cloud webhook to Bitbucket"
+    alt="Add webhook form in Bitbucket with the Cube Git webhook URL and the Repository > Push trigger"
     src="https://static.cube.dev/docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh/b59ddcf6.png"
     style={{ border: "none" }}
     width="100%"
   />
 </div>
 
-Back in Cube Cloud, click **Connect** to test the webhook.
+Back in Cube, click **Connect** to go on to the database connection.
 
 ## Step 4: Connect your Database
 
-Enter your credentials to connect to your database. Check the [connecting to
-databases][link-connecting-to-databases] guide for more details.
+Select your data source and enter its credentials. See [data
+sources][link-connecting-to-databases] for the settings of each one.
 
 <Info>
 
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube Cloud:
+To try Cube without your own database, select PostgreSQL and use the sample
+database:
 
 <br />
 
@@ -126,16 +107,14 @@ can try out Cube Cloud:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
 </Frame>
 
-In the UI it'll look exactly like the image below.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
 </Frame>
 
-If you run into issues here, make sure to allow the Cube Cloud IPs to access
-your database. This means you need to enable these IPs in your firewall. If you
-are using AWS, this would mean adding a security group with allowed IPs.
+If your database accepts connections only from known addresses, add Cube's IPs
+to its allowlist. This step lists them, and so does **Allow queries from these
+IPs** on **Settings → Data sources**.
 
 ## Step 5: Check the deployment
 
@@ -150,10 +129,10 @@ and the activity log:
 
 You're ready for the last step, running queries in the Playground.
 
-## Step 6: Try out Cube Cloud
+## Step 6: Try out Cube {#step-6-try-out-cube-cloud}
 
 Now you can navigate to Playground to try out your queries or connect your
-application to the Cube Cloud API.
+application to Cube's APIs.
 
 [bitbucket]: https://bitbucket.org/
 [link-connecting-to-databases]: /admin/connect-to-data/data-sources

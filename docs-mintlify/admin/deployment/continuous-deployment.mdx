@@ -1,26 +1,13 @@
 ---
 title: Continuous deployment
-description: This guide covers features and tools you can use to deploy your Cube project to Cube Cloud.
+description: Choose what deploys changes to production, connect a Git repository, and manage the branch, webhook and keys Cube deploys from.
 ---
 
-Each Cube deployment is configured to use one of the following deploy modes:
-
-- **Deploy with Git** — Cube Cloud builds and deploys your project from a Git
-  repository. Use this mode when you want commits to the production branch
-  (or merges performed from the Cube Cloud UI) to automatically trigger a
-  production build.
-- **Deploy with CLI** — you push your project to Cube Cloud from your local
-  machine or CI/CD pipeline by running the `cube deploy` command of the
-  [Cube CLI][ref-cli]. The production deployment is **not** updated by GitHub
-  pushes or UI merges; it changes when somebody explicitly runs `cube deploy`.
-
-You can change the deploy mode at any time on the **Build & deploy** tab of
-the **Settings** screen.
-
-Independently of the deploy mode, you can [connect a GitHub
-repository](#deploy-with-github) to the deployment. Non-production branches
-already added to Cube sync when pushed to GitHub. Production deployment follows
-the deploy mode: it auto-deploys in Git mode and stays manual in CLI mode.
+Cube builds your deployment from its data model and configuration files and
+deploys the result to the [production environment][ref-environments-prod].
+Continuous deployment decides what starts that build: a push to a Git
+repository, or a `cube deploy` run from your machine or CI/CD pipeline. You set
+it up on the **Build & deploy** page of the deployment's **Settings**.
 
 ```mermaid actions={false}
 flowchart TB
@@ -44,51 +31,62 @@ flowchart TB
   B -.-> S
 ```
 
-## Deploy with Git
+## Choose a deploy mode {#deploy-with-git}
 
-Continuous deployment works by connecting a Git repository to a Cube Cloud
-deployment and keeping the two in sync.
+Select a deploy mode in the **Deploy with** card and click **Apply**:
 
-First, go to the **Build & deploy** tab on the **Settings** screen and
-select **Deploy with Git** under **Deploy with**. From the same screen you
-can pick the production branch, connect a Git repository, and copy the
-commands that set up Cube Cloud as a Git remote:
+- **Deploy with Git:** Cube builds production from a branch of a Git
+  repository. Each push to that branch, and each merge into it from
+  [development mode][ref-dev-mode], starts a build. Use it when your Git
+  repository is the source of truth for the data model.
+- **Deploy with CLI:** production changes only when someone runs `cube deploy`.
+  Use it when a CI/CD pipeline or a release step should decide when production
+  changes. See [Deploy with CLI](#deploy-with-cli).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-light.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-dark.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
 </Frame>
 
-Click **Generate Git credentials** to obtain Git credentials. The instructions
-to set up Cube Cloud as a Git remote are also available on the same screen:
+To switch the mode from a script, set `deployMode` to `git` or `cli`.
+`DEPLOYMENT_ID` is the ID that `cube deployments list` prints, and the API
+request needs an [API key][ref-api-keys]:
+
+<Tabs>
+<Tab title="CLI">
 
 ```bash
-git config credential.helper store
-git remote add cubecloud <YOUR-CUBE-CLOUD-GIT-URL>
-git push cubecloud master
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
 ```
 
-<Tip>
+</Tab>
+<Tab title="API">
 
-If your data model already lives in GitHub, **connect that repository directly**
-[below](#deploy-with-github). Push to GitHub; Cube sets up a webhook to receive
-updates, so you do not need a second push to the `cubecloud` remote. For GitLab
-or Bitbucket, [connect via SSH][ref-import-ssh] and **add the webhook to your
-provider manually** as part of setup.
+```bash
+curl -X PUT "https://your-tenant.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"deployMode": "cli"}'
+```
 
-Use the Cube Git remote when you want to push directly to Cube without connecting
-an external repository. Once an external repository is connected, direct pushes
-to the Cube Git remote's production branch are rejected; push to the connected
-repository instead.
+See [Update a deployment][ref-api-update-deployment] in the API reference.
 
-</Tip>
+</Tab>
+</Tabs>
 
-## Deploy with GitHub
+## Connect a GitHub repository {#deploy-with-github}
 
-You can connect a GitHub repository to your deployment by clicking the
-**Connect to GitHub** button on the **Build & deploy** tab of the
-**Settings** screen and selecting your repository. This works with both the
-**Deploy with Git** and **Deploy with CLI** deploy modes.
+<Warning>
+
+Connecting an existing repository replaces the data model in Cube with the one
+in the repository, so push any changes you want to keep to the repository
+first.
+
+</Warning>
+
+Click **Connect to GitHub** in the **Git repository** card, select the
+**Organization** and the repository, and click **Connect**. **Default branch**
+becomes the production branch, and **Project directory** is the folder of the
+Cube project inside the repository.
 
 <Frame>
   <img
@@ -103,175 +101,328 @@ You can connect a GitHub repository to your deployment by clicking the
   />
 </Frame>
 
-<Warning>
+To connect from a script, find the installation ID of the [Cube Cloud GitHub
+App](#github-app-permissions) with `cube github installations`. Cube connects
+the repository's default branch unless you set `deployBranchName`, and
+`deployProjectRoot` sets the project directory:
 
-If your organization uses SAML SSO for GitHub authentication, make sure to start an active SAML 
-session prior to connecting to your GitHub account from Cube.
+<Tabs>
+<Tab title="CLI">
 
-</Warning>
+```bash
+cube github connect DEPLOYMENT_ID REPO --installation INSTALLATION_ID \
+  -d '{"deployBranchName": "main", "deployProjectRoot": "analytics"}'
+```
 
-What happens after connecting depends on the deploy mode:
+</Tab>
+<Tab title="API">
 
-- In **Deploy with Git** mode, pushes to the configured production branch
-  trigger a build when the Cube project changes.
-- In **Deploy with CLI** mode, production deployment remains manual. See
-  [Connecting GitHub on a CLI deployment](#connecting-github-on-a-cli-deployment).
+```bash
+curl -X POST "https://your-tenant.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/github/connect" \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"installationId": INSTALLATION_ID, "name": "REPO", "deployBranchName": "main", "deployProjectRoot": "analytics"}'
+```
 
-If GitHub branch protection or a ruleset requires pull requests on the production
-branch, development mode doesn't publish to it directly. Open a pull request in
-GitHub instead. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+See [Connect a deployment to a GitHub repository][ref-api-github-connect] in
+the API reference.
+
+</Tab>
+</Tabs>
+
+If your organization uses SAML SSO for GitHub, start an active SAML session
+before you connect your GitHub account from Cube.
+
+Cube clones the repository and sets up a webhook on it. In **Deploy with Git**
+mode, it then starts a production build; a successful connection doesn't mean
+that build has finished.
+
+If GitHub branch protection or a ruleset requires pull requests on the
+production branch and the Cube Cloud GitHub App can't bypass it, development
+mode can't publish to it directly. Open a pull request in GitHub instead. See
+[Commit, merge or publish
+changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
 
 ### GitHub App permissions
 
 Install the **Cube Cloud GitHub App** on the account that owns the repository:
 your personal account for a personal repository, or the organization for an
-organization repository. Authorizing your GitHub login alone does not give the
+organization repository. Authorizing your GitHub login alone doesn't give the
 app access to an organization's repositories. If the account is missing in
 **Connect to GitHub**, choose **Add organization** in the **Organization**
 drop-down to open GitHub's app installation dialog.
 
-Grant the installation access to the repository you want to connect, either
-through **Only select repositories** or **All repositories**. GitHub displays the
-full requested permission set during installation. The integration uses access
-to repository contents to read and push commits, pull requests to propose model
-changes, repository administration to create repositories, and webhooks to
-receive push, pull-request, and branch-delete events.
+Grant the installation access to the repository, through either **Only select
+repositories** or **All repositories**. Cube uses repository contents to read and push commits,
+pull requests to propose model changes, repository administration to create
+repositories, and webhooks to receive push, pull request and branch delete
+events.
 
-Complete installation and any required organization-owner approval **before**
-connecting or creating a repository. Your own GitHub access and the app's access
-are separate: for a missing organization repository, check both with an owner.
-If your organization restricts repository creation by apps, have an owner review
-that policy or create the repository in GitHub and grant the app access to it.
+Complete the installation, and any owner approval it needs, before you connect
+or create a repository. For a missing organization repository, check both your
+own GitHub access and the app's with an owner. If your organization restricts
+repository creation by apps, have an owner review that policy, or create the
+repository in GitHub and grant the app access to it.
 
 ### Creating a new repository
 
-In **Connect to GitHub**, choose **Create new one** under **Repository** to create
-a repository under the selected GitHub account. This flow pushes the deployment's
-existing Git content to GitHub; creating a repository does not itself generate a
-data model.
+In **Connect to GitHub**, choose **Create new one** to create a repository under
+the selected GitHub account. Cube pushes the deployment's current data model to
+it; creating a repository doesn't generate a data model.
 
 <Warning>
 
-For an organization repository, Cube creates it using the app installation and
-does not add you as a collaborator. The organization owns the repository. If you
-cannot find or access it, ask an organization owner to grant you or your team
-access.
+Cube creates an organization repository through the app installation and
+doesn't add you as a collaborator. If you can't find or open it, ask an
+organization owner to grant you or your team access.
 
 </Warning>
 
 ### Project directory
 
-When connecting an **existing** repository, the selected branch must contain
-committed files in `model/` or legacy `schema/` under the Cube project directory.
-For example, for `analytics/model/cubes/orders.yml`, set the project directory to
-`analytics`, not `analytics/model`. Leave it empty for a project at the repository
-root.
+When you connect an existing repository, the selected branch must contain
+committed files in `model/` or `schema/` under the project directory. For
+`analytics/model/cubes/orders.yml`, set the project directory to `analytics`,
+not `analytics/model`. Leave it empty for a project at the repository root.
 
-If you see **"Data model folder not found at this location."** or **"Data model
-folder not found at root location."**, check the selected branch and project
-directory. An empty repository cannot pass this validation. Commit and push your
-model first, or create a project from scratch in Cube and connect a new repository
-after generating the model.
+If you see **Data model folder not found at this location.** or **Data model
+folder not found at root location.**, check the branch and the project
+directory. An empty repository can't pass this check: commit and push your data
+model first, or create the project in Cube and connect a new repository
+afterwards.
 
-## Keeping your repository in sync
+## Connect another Git repository {#connect-another-git-repository}
 
-GitHub push webhooks synchronize branches already added to Cube. Git
-synchronization and environment activation are separate: see
+For GitLab, Bitbucket or any other Git host, connect over **SSH** with a key
+that Cube generates, or over **HTTP** with a username and a personal access
+token. Either needs read and write access to the repository.
+
+<Warning>
+
+Connecting replaces the data model in Cube with the one in the repository, so
+push any changes you want to keep to the repository first.
+
+</Warning>
+
+Click **Connect to other GIT repo** in the **Git repository** card and enter
+the repository's URL. For SSH, click **Generate SSH key** and add the key to
+the Git host with write access before you click **Connect**. For HTTP, enter
+the username and the token. The import guides show where to add the key on
+[GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
+[other hosts][ref-import-ssh-step].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, the Git repo URL and the Connect button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git connection form with the generated SSH key, the Git repo URL and the Connect button" />
+</Frame>
+
+Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
+webhook](#set-up-the-webhook).
+
+If your Git host accepts connections only from known IP addresses, allowlist the
+addresses in the **Cube IPs** card on the same page. Cube reaches your
+repository from these [control plane egress IP
+addresses](/admin/deployment/infrastructure#egress-ip-addresses).
+
+{/* TODO: screenshot — Build & deploy page with the Cube IPs card and its Cube IP allowlist */}
+
+## Push to the Cube Git remote {#push-to-the-cube-git-remote}
+
+A deployment in **Deploy with Git** mode without a connected repository deploys
+from a Git repository that Cube hosts. Push to it from your own clone. The
+**Deploy manually with Git** card shows the commands with the remote's URL:
+
+```bash
+git config credential.helper store
+git remote add cubecloud <YOUR-CUBE-GIT-URL>
+git push cubecloud master
+```
+
+To authenticate the push, click **Generate Git credentials** in the same card
+and use the **Git user** and **Git password** it shows. Click **Regenerate Git
+credentials** to get a new password.
+
+{/* TODO: screenshot — Deploy manually with Git card with the commands, Git user and Generate Git credentials */}
+
+After you connect an external repository, Cube rejects pushes to the
+production branch of this remote. Push to the connected repository instead.
+
+## Manage the connected repository {#manage-the-connected-repository}
+
+The **Git repository** card shows the repository Cube deploys from, with these
+actions:
+
+- **Disconnect this repo** stops syncing with the repository. You can't undo it;
+  to use the repository again, connect it again.
+- **Change repository** asks you to disconnect first, then connect the other
+  repository. See [Change the connected
+  repository](#change-the-connected-repository).
+- **Update access token**, for a repository connected over HTTP, replaces an
+  expired or revoked personal access token. Cube keeps its copy of the
+  repository and the branches, so nothing is reconnected or redeployed.
+
+If Cube can't reach the repository, the card shows an error instead. Either the
+repository is empty, the key or token isn't valid, or the account used to
+connect has no access to the repository. Fix the access on the Git host, or use
+the links in the error: **re-authorize** for GitHub, **update the access token**
+for HTTP, and **disconnect** for any repository.
+
+{/* TODO: screenshot — Git repository and Git branch for the production environment cards for a repository connected over SSH, with Disconnect this repo, Change repository, the Git URL, the Cube Git webhook URL and the SSH key */}
+
+### Production branch settings {#production-branch-settings}
+
+To stop developers from changing the production branch from Cube, turn off
+**Allow merging to this branch** and keep **Allow direct commits to this
+branch** off. To require pull requests, also protect the branch in your Git
+host.
+
+Change these in the **Git branch for the production environment** card and
+click **Apply**. In **Deploy with Git** mode, a new **Branch** or **Project
+directory** starts a production build.
+
+| Setting | What it does |
+| --- | --- |
+| **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each change to it. |
+| **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
+| **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
+| **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host, then remove the old one. |
+| **Allow direct commits to this branch** | Off by default, so developers can't commit to the production branch in development mode. They commit on other branches and merge or publish them into it. |
+| **Allow merging to this branch** | On by default. Turn it off to stop developers from merging or publishing into the production branch from Cube, so changes land through your Git host's pull request review. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
+
+### Set up the webhook {#set-up-the-webhook}
+
+The Git host calls a webhook on each push, so Cube can sync the branch and, in
+**Deploy with Git** mode, build production.
+
+- **GitHub:** Cube creates the webhook when you connect and removes it when you
+  disconnect. If the webhook secret may have leaked, click **Rotate webhook
+  secret** in the **Git branch for the production environment** card. Cube
+  generates a new secret, updates it on GitHub and invalidates the old one.
+- **SSH or HTTP:** copy the **Cube Git webhook URL** from that card and add it to
+  the repository's webhooks for push events. If no URL is shown, click
+  **Generate URL**. **Regenerate URL** replaces the URL, and the old one stops
+  working, so update it on the Git host. See the [webhook
+  format][ref-import-ssh-webhooks] for hosts other than GitLab, Bitbucket and
+  GitHub.
+
+Only users who can manage the deployment or edit the data model see the webhook
+URL.
+
+Under the webhook, you can see how many recent webhook requests succeeded,
+failed or were skipped. Click **Most recent webhook requests** to open each
+request's response code, outcome and payload.
+
+{/* TODO: screenshot — Webhook history dialog with a list of requests and the outcome, HTTP response code and request payload of one */}
+
+### Change the connected repository {#change-the-connected-repository}
+
+You can't edit a connected repository's URL. To move to another repository, or
+to a new URL for the same one, disconnect it and connect again. For example,
+Bitbucket Cloud accepts SSH connections only on `ssh.bitbucket.org`, so a
+deployment connected with a `git@bitbucket.org:` URL can't fetch until you
+reconnect it with the `git@ssh.bitbucket.org:` URL.
+
+<Steps>
+  <Step title="Push the changes you want to keep">
+    Cube clones the repository again, so changes only in Cube don't carry
+    over.
+  </Step>
+  <Step title="Disconnect the repository">
+    Click **Change repository** in the **Git repository** card and confirm with
+    **Disconnect this repository**.
+  </Step>
+  <Step title="Connect the repository again">
+    Click **Connect to GitHub** or **Connect to other GIT repo** and enter the
+    new repository or URL. Enter the production branch in **Default branch**.
+    For SSH or HTTP, you can leave it empty to use the repository's default
+    branch. Check the
+    **Project directory**: on a deployment in **Deploy with CLI** mode,
+    disconnecting clears it.
+  </Step>
+  <Step title="Replace the webhook">
+    For SSH or HTTP, the new connection has a new **Cube Git webhook URL**.
+    Replace the old URL in the repository's webhooks with it. For GitHub, Cube
+    sets up the webhook again.
+  </Step>
+</Steps>
+
+What reconnecting keeps and what it resets:
+
+- **Kept:** the deploy mode and environment variables. Deployment settings
+  outside the **Build & deploy** page don't change.
+- **SSH key:** Cube keeps the deployment's key and shows it again when you
+  connect. If it's still on the repository, you don't need to add it again.
+- **HTTP credentials:** enter the username and personal access token again.
+- **Branches:** Cube keeps only the production branch. Add the others again
+  from the branch switcher.
+- **Build:** in **Deploy with Git** mode, Cube starts a production build after
+  you connect.
+
+## Sync branches with the repository {#keeping-your-repository-in-sync}
+
+Cube syncs each branch already added to it when the Git host's webhook reports
+a push. Users who can edit the data model can add another branch of the
+repository by selecting it in the branch switcher; no new push is needed.
+Select the intended branch before you compare the IDE or **Cubes & Views** in
+Explore with the repository. In development mode, use [pull from
+remote][ref-dev-mode-pull] to bring changes pushed to the repository into your
+personal working copy. Syncing a branch doesn't activate its environment: see
 [deployment environments][ref-environments] for when staging and development
 environments are available and how suspension works.
 
-When connecting an existing repository, Cube clones it before completing the
-connection. A successful connection does not mean the initial production build
-has finished.
+If a pushed change doesn't appear:
 
-Users with permission to edit the model can select an existing GitHub branch in
-the branch switcher to add it to Cube; no new push is required. Select the
-intended branch before comparing the IDE or **Cubes & Views** in Explore with
-GitHub. If you are already in development mode, use
-[pull from remote][ref-dev-mode-pull] to update your personal working copy with
-changes pushed to GitHub.
-
-If a pushed change does not appear:
-
-- Check the repository, branch, and project directory in **Settings → Build &
-  deploy** and confirm the deploy mode.
-- In GitHub's repository **Settings → Webhooks**, check that the Cube webhook is
-  active and inspect the push delivery and response. Fix any access or delivery
-  error before redelivering a failed event.
+- Check the repository, branch and project directory on the **Build & deploy**
+  page, and the deploy mode.
+- Open **Most recent webhook requests** and check the outcome of the push. If
+  the push isn't there, check the webhook on the Git host (on GitHub, the
+  repository's **Settings → Webhooks**), fix any access or delivery error, and
+  redeliver the event.
 - Check the build status, then open the intended environment. If the change is
   still missing, [contact support][ref-support] with the deployment, branch,
-  commit SHA, and webhook delivery result.
+  commit SHA and webhook delivery result.
 
-For generic SSH integrations, rapid pushes can receive `429` responses. See
-[webhook response codes][ref-import-ssh-webhooks].
+For repositories connected over SSH or HTTP, rapid pushes can get `429`
+responses. See [webhook response codes][ref-import-ssh-webhooks].
 
 ## Deploy with CLI
 
-When a deployment is configured to deploy with CLI, production builds are
-**only** triggered when you (or your CI/CD pipeline) push the project to
-Cube Cloud with the [Cube CLI][ref-cli]. Run the following command from your
-project directory:
+In **Deploy with CLI** mode, production builds start only when you or your
+CI/CD pipeline upload the project with the [Cube CLI][ref-cli]. Run this from
+your project directory:
 
 ```bash
 cube deploy <DEPLOYMENT_ID> --directory .
 ```
 
-Run `cube deployments list` to find the deployment ID. In CI, authenticate
-with an [API key][ref-api-keys]: set the `CUBE_API_URL` and `CUBE_API_KEY`
-environment variables, or run `cube login --api-key <API_KEY> --url <URL>`.
-See [authentication][ref-cli-auth] for details.
+Run `cube deployments list` to find the deployment ID. In CI, authenticate with
+an [API key][ref-api-keys]: set the `CUBE_API_URL` and `CUBE_API_KEY`
+environment variables, or run `cube login --api-key <API_KEY> --url <URL>`. See
+[authentication][ref-cli-auth] for details.
 
-<Note>
+### Connect a repository to a CLI deployment {#connecting-github-on-a-cli-deployment}
 
-Cube Cloud still maintains an internal Git repository for the deployment so
-that features such as [development mode][ref-dev-mode] and branching can work.
-CLI production builds use the uploaded project, independently of the Git
-content used for development and branching. GitHub commits and UI merges are
-not automatically included in that upload.
-
-</Note>
-
-### Connecting GitHub on a CLI deployment
-
-You can still [connect a GitHub repository](#deploy-with-github) to a CLI
-deployment. When you do:
-
-- Pushes to **non-production branches already added to Cube** are picked up by
-  the GitHub webhook and automatically synced.
-- Pushes to the **production branch** are intentionally **not**
-  auto-deployed in CLI mode. Production deployment only changes when
-  somebody runs `cube deploy` against the deployment.
-
-This gives you GitHub-driven previews for feature work while keeping the
-production deploy gated on an explicit CLI invocation (for example, from your
-CI/CD pipeline after a release is approved).
+You can [connect a GitHub repository](#deploy-with-github) or [another Git
+repository](#connect-another-git-repository) to a CLI deployment. Pushes to
+branches already added to Cube, other than the production branch, sync
+automatically. Pushes to the production branch don't deploy: production changes
+only when someone runs `cube deploy`, for example from your CI/CD pipeline
+after a release is approved.
 
 ### Development mode with CLI deployments
 
-[Development mode][ref-dev-mode] is fully available on CLI deployments:
-developers can enter dev mode, switch branches, save changes, commit them,
-and even merge branches into the production branch from the Cube Cloud UI.
+[Development mode][ref-dev-mode] works on CLI deployments: developers can enter
+it, switch branches, save, commit, and merge branches into the production branch
+from Cube. None of this builds or redeploys production:
 
-However, in CLI mode, **none of these actions trigger a production build or
-redeploy**. Specifically:
+- Saving or committing in development mode updates only the developer's
+  [development environment][ref-environments-dev] and the branch in Cube.
+- Merging into the production branch updates that branch in Cube, but doesn't
+  rebuild the [production environment][ref-environments-prod].
+- The next `cube deploy` builds from your local project. To ship changes made in
+  Cube, pull them into that project first.
 
-- Saving or committing changes in dev mode only updates the per-developer
-  [development environment][ref-environments-dev] and the corresponding
-  branch in the internal repository. Production is not affected.
-- Merging a branch into the production branch from the Cube Cloud UI updates
-  the production branch in the internal repository but **does not** rebuild
-  or redeploy the [production environment][ref-environments-prod].
-- The next `cube deploy` builds from your local project. Include any
-  changes made through the UI in that local project if you want them in
-  production.
-
-In other words, a CLI-mode deployment will not change production just because
-somebody turned on **Dev mode** and merged a work-in-progress
-branch — production only changes when somebody (or some pipeline) explicitly
-runs `cube deploy` against the deployment.
-
-If you want changes made in the Cube Cloud UI to flow to production
-automatically, switch the deployment to [Deploy with Git](#deploy-with-git).
+To make changes made in Cube reach production automatically, switch to
+**Deploy with Git** instead.
 
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
@@ -280,7 +431,11 @@ automatically, switch the deployment to [Deploy with Git](#deploy-with-git).
 [ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#authentication
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-import-ssh]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
+[ref-import-ssh-step]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#step-3-import-git-repository
+[ref-import-gitlab-step]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh#step-3-import-git-repository
+[ref-import-bitbucket-step]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh#step-3-import-git-repository
+[ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
+[ref-api-github-connect]: /api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build
 [ref-import-ssh-webhooks]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-support]: /admin/account-billing/support
 [ref-dev-mode-pull]: /docs/data-modeling/dev-mode#updating-the-branch
