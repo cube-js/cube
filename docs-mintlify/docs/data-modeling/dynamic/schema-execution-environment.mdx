@@ -42,7 +42,8 @@ for details.
   is `model/cubes/helpers.js`. See [export and import][ref-export-import].
 - **Files outside the data model folder.** A path that starts with `../` leaves
   the data model folder, so from any model file, `../helpers` is `helpers.js`
-  next to `cube.js`. Cube loads these files as regular Node.js modules, so they
+  in the folder that holds the data model folder, which is next to `cube.js` by
+  default. Cube loads these files as regular Node.js modules, so they
   use `module.exports` or `exports`, not `export`. Use them to read
   environment variables or call APIs. To load JSON, put the file there too and
   load it with `require("../data.json")`.
@@ -97,9 +98,10 @@ made from `asyncModule()`. See [caching with `memo`][ref-memo].
 
 ## Reference the cube and its members {#context-symbols-transpile}
 
-In a cube definition, Cube turns a property that references the cube or its
-members into a function whose parameters are those references. This lets you
-write `${CUBE}` and member names in template literals:
+In a cube definition, Cube turns `sql` and the other properties that can
+reference members into functions whose parameters are the cube and the members
+they reference. This lets you write `${CUBE}` and member names in template
+literals:
 
 ```javascript
 cube(`users`, {
@@ -148,10 +150,9 @@ cube(`users`, {
 })
 ```
 
-This works in generated cubes too. A function written inside a `cube()` call
-with a computed name, such as `cube(item.name, ...)` or
-`` cube(`${prefix}_orders`, ...) ``, can't take parameters named after members.
-Take `CUBE` as its only parameter and write `${CUBE.count}` instead: see
+In a `cube()` call with a computed name, such as `cube(item.name, ...)` or
+`` cube(`${prefix}_orders`, ...) ``, Cube resolves only `CUBE`: write
+`${CUBE.count}`, not `${count}` or a `count` parameter. See
 [reference members in generated definitions][ref-generated-refs].
 
 [nodejs-vm]: https://nodejs.org/api/vm.html

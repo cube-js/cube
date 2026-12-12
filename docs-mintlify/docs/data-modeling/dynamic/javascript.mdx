@@ -227,16 +227,17 @@ cube(item.name, {
 })
 ```
 
-Every value you set must be a data source that Cube is configured with, either
-in `CUBEJS_DATASOURCES` or by [`driver_factory`][ref-driver-factory].
+Every value you set must be a data source that Cube is configured with, in
+`CUBEJS_DATASOURCES` or by [`driver_factory`][ref-driver-factory]. If
+`CUBEJS_DATASOURCES` is set, it must also list the data sources that
+`driver_factory` serves.
 
 ## Limitations
 
 - In a `cube()` call with a computed name, such as `cube(item.name, ...)` or
-  `` cube(`${prefix}_orders`, ...) ``, a function written inside the call can't
-  take parameters named after members: `sql: (count) => ...` fails with
-  `count is not defined`. Take `CUBE` as the parameter and use `${CUBE.count}`
-  instead.
+  `` cube(`${prefix}_orders`, ...) ``, Cube doesn't resolve member names:
+  `` sql: `${count}` `` and `sql: (count) => ...` both fail with
+  `count is not defined`. Use `${CUBE.count}` instead.
 
 [ref-jinja]: /docs/data-modeling/dynamic/jinja
 [ref-env-globals]: /docs/data-modeling/dynamic/schema-execution-environment#nodejs-globals-processenv-consolelog-and-others
