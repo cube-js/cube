@@ -584,6 +584,20 @@ describe('compare date range', () => {
       ]);
     });
 
+    test('with `measures` before `compareDateRange` on `y`', () => {
+      const pivotConfig = {
+        x: ['Orders.ts.day'],
+        y: ['measures', 'compareDateRange'],
+      };
+      const measuresLast = {
+        x: ['Orders.ts.day'],
+        y: ['compareDateRange', 'measures'],
+      };
+
+      expect(resultSet1.tableColumns(pivotConfig)).toEqual(resultSet1.tableColumns(measuresLast));
+      expect(resultSet1.tablePivot(pivotConfig)).toEqual(resultSet1.tablePivot(measuresLast));
+    });
+
     test('with two dimensions', () => {
       const pivotConfig = {
         x: ['Orders.ts.day'],

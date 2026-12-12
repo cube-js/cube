@@ -593,6 +593,36 @@ describe('resultSet tablePivot and tableColumns', () => {
     });
 
     describe('`measures` before other members on an axis', () => {
+      test('a dimension missing from the config is added before `measures`', () => {
+        const pivotConfig = {
+          x: ['Users.gender', 'measures'],
+          y: [],
+        };
+
+        expect(resultSet.normalizePivotConfig(pivotConfig)).toMatchObject({
+          x: ['Users.gender', 'Users.country', 'measures'],
+          y: [],
+        });
+
+        const rows = resultSet.tablePivot(pivotConfig);
+
+        expect(rows).toHaveLength(8);
+        expect(rows.slice(0, 2)).toEqual([
+          {
+            'Users.gender': 'male',
+            'Users.country': 'Germany',
+            measures: 'Orders.count',
+            value: 10,
+          },
+          {
+            'Users.gender': 'male',
+            'Users.country': 'Germany',
+            measures: 'Orders.amount',
+            value: 11,
+          },
+        ]);
+      });
+
       test('normalizePivotConfig moves `measures` to the end of its axis', () => {
         expect(resultSet.normalizePivotConfig({
           x: ['measures', 'Users.gender'],
