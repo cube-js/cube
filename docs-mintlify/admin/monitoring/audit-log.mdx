@@ -17,8 +17,19 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 ## Turn on Audit Log {#configuration}
 
 Audit Log records events only while it's turned on for your account. To turn it
-on, an admin sets `auditLogEnabled` to `true` with the [Update tenant
-settings][ref-api-tenant-settings] endpoint:
+on, an admin sets the `auditLogEnabled` tenant setting to `true`:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube tenant update --data '{"auditLogEnabled": true}'
+```
+
+See the [Cube CLI reference][ref-cli] for installing and signing in.
+
+</Tab>
+<Tab title="API">
 
 ```bash
 curl -X PUT https://your-tenant.cubecloud.dev/api/v1/tenant/settings \
@@ -28,7 +39,19 @@ curl -X PUT https://your-tenant.cubecloud.dev/api/v1/tenant/settings \
 ```
 
 Replace `<api-key>` with an admin's [API key][ref-api-keys] and
-`your-tenant.cubecloud.dev` with your account's host.
+`your-tenant.cubecloud.dev` with your account's host. See [Update tenant
+settings][ref-api-tenant-settings] in the API reference.
+
+</Tab>
+</Tabs>
+
+<Note>
+
+The **Enable Audit Log** switch under **Team & Security** has been removed.
+Turn Audit Log on through the tenant settings, as shown above.
+
+</Note>
+
 You can also ask the [Cube support team][ref-support] to turn it on. Set
 `auditLogEnabled` to `false` to stop recording.
 
@@ -186,6 +209,7 @@ types as comments in the UI, too. Their event-specific attributes include
 belongs to.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
+[ref-cli]: /reference/cli
 [ref-api-export]: /api-reference/audit-log/export-the-audit-log
 [ref-support]: /admin/account-billing/support
 [ref-api-keys]: /admin/account-billing/api-keys
