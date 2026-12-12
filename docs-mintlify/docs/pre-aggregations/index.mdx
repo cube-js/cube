@@ -1,56 +1,50 @@
 ---
-description: Understand Cube's two-level caching with in-memory query results and configurable pre-aggregations.
 title: Overview
+description: How Cube serves queries from pre-aggregations and the in-memory cache, how refresh keys keep results fresh, and how to see which cache served a query.
 ---
 
- Caching Overview
+Cube answers queries from two caches before it goes to your data source:
+**pre-aggregations**, summary tables that Cube builds ahead of time, and the
+**in-memory cache** of recent query results. Use this page to understand how
+the two work together, decide how fresh results must be, and find out which cache
+served a query. To add your first pre-aggregation, start with [Getting started
+with pre-aggregations][ref-getting-started].
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Request vs Cube caching layers"
-    src="https://static.cube.dev/docs/pre-aggregations/index/532e9ffd.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+When a query arrives, Cube returns its cached result if the result is still up
+to date. Otherwise, Cube runs the query against a pre-aggregation that can serve
+it, or against your data source if none can:
 
-Cube provides a two-level caching system. The first level is **in-memory** cache
-and is active by default.
-
-Cube's [in-memory cache](#in-memory-cache) acts as a buffer for your database
-when there's a burst of requests hitting the same data from multiple concurrent
-users. [Pre-aggregations](#pre-aggregations) are designed to provide the
-right balance between time to insight and querying performance.
-
-To reset the **in-memory** cache in [development mode][ref-development-mode], just
-restart the server.
-
-The second level of caching is called **pre-aggregations**, and requires
-explicit configuration to activate.
-
-We do not recommend changing the default **in-memory** caching configuration
-unless it is necessary. To speed up query performance, consider using
-**pre-aggregations**.
+```mermaid actions={false}
+flowchart TB
+  accTitle: How Cube serves a query
+  accDescr: When a query arrives, Cube returns the cached result if the in-memory cache holds an up-to-date one. Otherwise, Cube runs the query against a pre-aggregation if one can serve it, or against the data source if none can, caches the result and returns it.
+  A(["<b>A query arrives</b>"]):::start
+  Q1{{"Is an up-to-date result<br/>in the in-memory cache?"}}:::ask
+  Q2{{"Can a pre-aggregation<br/>serve the query?"}}:::ask
+  R1["<b>Return the cached result</b>"]:::out
+  R2["<b>Run the query against<br/>the pre-aggregation,<br/>cache the result, return it</b>"]:::out
+  R3["<b>Run the query against<br/>the data source,<br/>cache the result, return it</b>"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=yes>Yes</b>| R1
+  Q1 -.->|<b class=no>No</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R2
+  Q2 -.->|<b class=no>No</b>| R3
+```
 
 ## Pre-aggregations
 
-Pre-aggregations is a layer of the aggregated data built and refreshed by Cube.
-It can dramatically improve the query performance and provide a higher
-concurrency.
+A pre-aggregation is a table of data rolled up by the members and the time
+granularity you choose. You define it in a cube, and Cube builds it from your data
+source. Cube stores a rollup pre-aggregation in [Cube Store][ref-cube-store],
+while an `original_sql` one stays in your data source. One pre-aggregation can
+serve many queries, such as the same measures at a coarser granularity that its
+own adds up to. Such a query reads a few rows from the pre-aggregation instead
+of scanning the source table. [Matching queries with
+pre-aggregations][ref-matching] has the rules.
 
-<Info>
-
-To start building pre-aggregations, depending on your data source, Cube may
-require write access to the [pre-aggregations schema][ref-config-preagg-schema]
-in the source database. In this case, Cube first builds pre-aggregations as
-tables in the source database and then exports them into the pre-aggregations
-storage. Please refer to the documentation for your specific driver to learn
-more about read-only support and pre-aggregation build strategies.
-
-</Info>
-
-Pre-aggregations are defined in the data model. You can learn more about
-defining pre-aggregations in [data modeling reference][ref-schema-ref-preaggs].
+For example, this pre-aggregation holds the total amount of orders per month. It
+serves queries for the total amount by month, quarter or year, but not by day:
+those go to the data source.
 
 <CodeGroup>
 
@@ -107,50 +101,58 @@ cube(`orders`, {
 
 </CodeGroup>
 
+The other pages in this section cover pre-aggregations in depth:
+
+- [Getting started with pre-aggregations][ref-getting-started]: add your first
+  pre-aggregations and check that queries use them.
+- [Using pre-aggregations][ref-using]: choose a refresh strategy, partition large
+  pre-aggregations, add indexes and pick a build strategy.
+- [Matching queries with pre-aggregations][ref-matching]: find out why a query
+  does or doesn't use a pre-aggregation.
+- [Refreshing pre-aggregations][ref-refreshing]: run the refresh worker that
+  builds them.
+- [Lambda pre-aggregations][ref-lambda]: combine a pre-aggregation with the
+  latest data from the data source or a stream.
+- [Cube Store architecture][ref-cube-store]: how Cube Store stores
+  pre-aggregations and runs queries against them.
+
+All options are in the [pre-aggregations reference][ref-preaggs-reference].
+
 ## In-memory cache
 
-Cube caches the results of executed queries using in-memory cache. The cache key
-is a generated SQL statement with any existing query-dependent pre-aggregations.
+Cube caches the result of every query it runs, whether it ran against a
+pre-aggregation or the data source. When many users open the same dashboard, only
+the first request runs the query, and the rest get the cached result. The cache
+needs no setup.
 
-Upon receiving an incoming request, Cube first checks the cache using this key.
-If nothing is found in the cache, the query is executed in the database and the
-result set is returned as well as updating the cache.
+Despite its name, the cache is usually kept in Cube Store, so all Cube instances
+of a deployment share it. That's the default in the Cube Core Docker image and in
+Dedicated deployments in Cube. [`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-driver]
+sets where it's kept.
 
-If an existing value is present in the cache and the `refresh_key` value for the
-query hasn't changed, the cached value will be returned. Otherwise, an SQL query
-will be executed against either the pre-aggregations storage or the source
-database to populate the cache with the results and return them.
+How long Cube reuses a cached result depends on what the query ran against:
 
-```mermaid actions={false}
-flowchart TB
-  accTitle: In-memory cache flowchart
-  accDescr: When a query arrives, Cube returns the cached result if it is in the in-memory cache and its refresh_key value hasn't changed. Otherwise, it runs the query against pre-aggregations or the data source, caches the result and returns it.
-  A(["<b>A query arrives</b>"]):::start
-  Q1{{"Is the result of this query<br/>in the in-memory cache?"}}:::ask
-  Q2{{"Has the <code>refresh_key</code><br/>value changed?"}}:::ask
-  R1["<b>Run the query against pre-aggregations or<br/>the data source, cache the result, return it</b>"]:::out
-  R2["<b>Return the cached result</b>"]:::out
-  A -.-> Q1
-  Q1 -.->|<b class=no>No</b>| R1
-  Q1 -.->|<b class=yes>Yes</b>| Q2
-  Q2 -.->|<b class=yes>Yes</b>| R1
-  Q2 -.->|<b class=no>No</b>| R2
-```
+- **A query to the data source** is cached until the [refresh key](#refresh-keys)
+  of a cube in the query changes. By default, that happens every 2 minutes on
+  Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino,
+  and every 10 seconds on other data sources.
+- **A query that a pre-aggregation serves** is cached until Cube rebuilds the
+  pre-aggregation. By default, Cube rebuilds a rollup pre-aggregation every hour,
+  so its results can be up to about an hour behind your data source. An
+  `original_sql` pre-aggregation follows the cube's refresh key instead. A Shared
+  deployment in Cube doesn't rebuild a pre-aggregation when its refresh key
+  changes, so its results stay as of its last build.
 
-### Refresh Keys
+### Refresh keys
 
-Cube takes great care to prevent unnecessary queries from hitting your database.
-The first stage caching system caches query results, but Cube needs a way to
-know if the data powering that query result has changed. If the underlying data
-isn't any different, the cached result is valid and can be returned skipping an
-expensive query, but if there is a difference, the query needs to be re-run and
-its result cached.
+A cube's `refresh_key` tells Cube when its data may have changed, so you can make
+results fresher or cache them longer than the defaults. When the refresh key's
+value differs from the one it had when a result was cached, Cube runs the query
+again. A query that uses several cubes is run again when the refresh key of any of
+them changes.
 
-To aid with this, Cube defines a `refresh_key` for each cube. [Refresh
-keys][ref-schema-ref-cube-refresh-key] are evaluated by Cube to assess if the
-data needs to be refreshed.
-
-The following `refresh_key` tells Cube to refresh data every 5 minutes:
+With this `refresh_key`, the results of queries to `orders` are at most about 5
+minutes old:
 
 <CodeGroup>
 
@@ -165,6 +167,8 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
+  // ...
+
   refresh_key: {
     every: `5 minute`
   }
@@ -173,9 +177,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-With the following `refresh_key`, Cube will only refresh the data if the value
-of `MAX(created_at)` changes. By default, Cube will check this `refresh_key`
-every 10 seconds:
+With this `refresh_key`, Cube runs the query again only when new orders arrive.
+Cube runs the SQL query every 10 seconds, or every 2 minutes on the data sources
+listed above, and compares its result with the cached value:
 
 <CodeGroup>
 
@@ -200,133 +204,130 @@ cube(`orders`, {
 
 </CodeGroup>
 
-By default, Cube will check and invalidate the cache in the background when in
-[development mode][ref-development-mode]. In production environments, we
-recommend [running a Refresh Worker as a separate
-instance][ref-production-checklist-refresh].
+`MAX(created_at)` fits a table where rows are only added. When rows also get
+updated, use `MAX(updated_at)`. For data that a pipeline loads, query the table
+where the pipeline records its runs. All forms of `refresh_key` are in the [cube
+reference][ref-cube-refresh-key].
 
-We recommend enabling background cache invalidation in a separate Cube worker
-for production deployments. Please consult the [Production
-Checklist][ref-production-checklist] for more information.
+A cube's `refresh_key` also decides when Cube rebuilds the cube's
+pre-aggregations, unless a pre-aggregation sets its own. See [Refresh
+strategy][ref-refresh-strategy].
 
-If background refresh is disabled, Cube will refresh the cache during query
-execution. Since this could lead to delays in responding to end-users, we
-recommend always enabling background refresh.
+The refresh worker checks refresh keys in the background, so queries don't wait
+for refresh key queries. In Cube, Dedicated and Multi-cluster deployments run a
+refresh worker for you. In Cube Core, run one in production: it also builds
+pre-aggregations (see [Refreshing pre-aggregations][ref-refreshing]).
 
-### Default Refresh Keys
+### Getting fresh results {#disabling-the-cache}
 
-The default values for `refresh_key` are:
+You can't turn the in-memory cache off for a deployment, but you can skip it for
+one query. Send the query with the `no-cache` cache mode: the `cache` parameter of
+the [REST (JSON) API][ref-rest-cache-control] or the `cube_cache` variable of the
+[SQL API][ref-sql-cache-control]. Cube runs the query again and caches the new
+result for the next requests.
 
-- `every: 2 minute` for Athena, BigQuery, Databricks, Firebolt, Presto, and Snowflake.
-- `every: 10 second` for all other databases.
+`no-cache` skips only the in-memory cache. A query that a pre-aggregation serves
+still reads the pre-aggregation, which holds the data as of its last build.
 
-You can use a custom SQL query to check if a refresh is required by changing the
-[`refresh_key`][ref-schema-ref-cube-refresh-key] property in a cube. Often, a
-`MAX(updated_at_timestamp)` for OLTP data is a viable option, or examining a
-metadata table for whatever system is managing the data to see when it last ran.
+When every query needs fresher results, set `refresh_key` with a short `every`,
+such as `1 minute`. For real-time data, use a [lambda pre-aggregation with
+streaming data][ref-streaming-preaggs].
 
-### Disabling the cache
+## Inspecting queries
 
-There's no straightforward way to disable caching in Cube. The reason is that
-Cube not only stores cached values but also uses the cache as a point of
-synchronization and coordination between nodes in a cluster. For the sake of
-design simplicity, Cube doesn't distinguish client invocations, and all calls to
-the data load API are idempotent. This provides excellent reliability and
-scalability but has some drawbacks. One of those load data calls can't be traced
-to specific clients, and as a consequence, there's no guaranteed way for a
-client to initiate a new data loading query or know if the current invocation
-wasn't initiated earlier by another client. Only Refresh Key freshness
-guarantees are provided in this case.
+You can check whether a query hit a pre-aggregation, the in-memory cache or the
+data source, and use that to find slow queries that a pre-aggregation could speed
+up.
 
-The `refresh_key` parameter can be used to control cache validity.
-For closer-to-real-time use cases, [`refresh_key.every`][ref-schema-ref-cube-refresh-key]
-can be set to a low value, such as `1 minute`, which is the lowest recommended option.
-
-For truly real-time use cases, consider using [streaming pre-aggregations][ref-streaming-preaggs].
-
-## Inspecting Queries
-
-To inspect whether the query hits in-memory cache, pre-aggregation, or the
-underlying data source, you can use the Playground or [Cube
-Cloud][link-cube-cloud].
-
-[Developer Playground][ref-dev-playground] can be used to inspect a single
-query. To do that, click the "cache" button after executing the query. It will
-show you the information about the `refresh_key` for the query and whether the
-query uses any pre-aggregations. To inspect multiple queries or list existing
-pre-aggregations, you can use [Cube Cloud][link-cube-cloud].
-
-To inspect queries in Cube, navigate to the **Query History** page. You can
-filter queries by multiple parameters on this page, including whether they hit
-the cache, pre-aggregations, or raw data.
+In Cube, open the **Query History** page. There you can filter queries by whether
+they hit the cache, pre-aggregations or the data source, and the bolt icon next to
+each query shows its [cache type](#cache-type). Cube Core doesn't have Query
+History: use Playground and the API response below.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
 </Frame>
 
-Additionally, you can click on the query to see its details, such as time spent
-in the database, the database queue's size at the point of query execution,
-generated SQL, query timeline, and more. It will also show you the optimal
-pre-aggregations that could be used for this query.
+Click a query to see its details: the generated SQL, the pre-aggregation that
+served it, and where the time went. See [Query History][ref-query-history] for
+each tab.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-light.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-dark.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
 </Frame>
 
-To see existing pre-aggregations, navigate to the "Pre-Aggregations" page in the
-Cube Cloud. The table shows all the pre-aggregations, the last refresh
-timestamp, and the time spent to build the pre-aggregation. You can also inspect
-every pre-aggregation's details: the list of queries it serves and all its
-versions.
+To see every pre-aggregation of a deployment in Cube, when each was last built and
+which queries it serves, open the [Pre-Aggregations][ref-preaggs-page] page.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+</Frame>
+
+In [Playground][ref-playground], run a query and look next to **Run query**. In
+Cube, a bolt icon shows the query's cache type next to its duration, and the
+button after them opens the query in Query History. In Cube Core, a label says
+whether the query was accelerated with a pre-aggregation.
+
+{/* TODO: screenshot — Playground toolbar with the cache type bolt icon, the query duration and the button that opens the query in Query History */}
+
+In an API response, `usedPreAggregations` names the pre-aggregations that served
+the query and is absent when none did. `external` is `true` when the data came
+from Cube Store. The response doesn't say whether the in-memory cache served it,
+but `lastRefreshTime` shows how fresh the data is: the oldest of the time the
+result was cached and the times its pre-aggregations were built. See the
+[`/v1/load` reference][ref-rest-load].
 
 ### Cache type
 
-Any query that is fulfilled by Cube will use one of the following cache types:
+Each query that Cube serves has one of these cache types:
 
-- **[Pre-aggregations](#pre-aggregations) in Cube Store.** This cache type 
-indicates that the query utilized existing pre-aggregations in Cube Store, 
-so it did not need to go to the database for processing.
-- **Pre-aggregations in Cube Store with a suboptimal query plan.** This cache
-type indicates that the query ultilized pre-aggregations in Cube Store,
-but that it's possible to get a performance boost by [using indexes][ref-indexes].
-- **Pre-aggregations in the data source.** This cache type indicates that
-the query utilized pre-aggregations from in the upstream data source. 
-These queries could gain a performance boost by using Cube Store as [pre-aggregation
-storage][ref-storage].
-- **[In-memory cache.](#in-memory-cache)** This cache type indicates that the 
-results were retrieved from Cube's in-memory cache. All query results 
-are stored in Cube's in-memory cache, and if the same query is 
-run within a certain time frame, the results will be retrieved from in-memory 
-cache instead of being processed on the database or in Cube Store. This is the 
-fastest query retrieval method, but it requires that the exact same query was 
-run very recently.
-- **No cache.** This cache type indicates that the query was processed in the upstream 
-data source and was not accelerated using pre-aggregations. These queries could have 
-a significant performance boost if pre-aggregations and Cube Store were utilized.
+- **Pre-aggregations in Cube Store.** A [pre-aggregation](#pre-aggregations) in
+  Cube Store served the query, so it didn't reach the data source.
+- **Pre-aggregations in Cube Store, suboptimal.** A pre-aggregation in Cube Store
+  served the query, but couldn't use the pre-aggregation's sort order for the
+  columns the query filters or groups by. Add an [index][ref-indexes] sorted by
+  those columns.
+- **Pre-aggregations in the data source.** A pre-aggregation stored in your data
+  source, such as an `original_sql` one, served the query. To make such queries
+  faster, add a rollup pre-aggregation, which Cube [stores in Cube
+  Store][ref-storage].
+- **[In-memory cache](#in-memory-cache).** The same query ran recently, and Cube
+  returned its cached result. This is the fastest, but only an identical query
+  with unchanged refresh keys gets it.
+- **No cache.** The query ran against your data source. Add a pre-aggregation that
+  serves it, or check why an existing one [doesn't match][ref-matching].
 
-In [Query History][ref-query-history] and throughout Cube Cloud, colored bolt
-icons are used to indicate the cache type. Also, [Performance
-Insights][ref-perf-insights] provide an overview of API requests by specific
-cache types.
+Query History shows the cache type as a colored bolt icon. Hover over the icon to
+see what each color means:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-light.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-dark.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
 </Frame>
 
+To see the share of requests by cache type over time, use the [Performance
+Insights][ref-perf-insights] charts.
 
-[link-cube-cloud]: https://cube.dev/cloud
-[ref-config-preagg-schema]: /reference/configuration/config#preaggregationsschema
-[ref-dev-playground]: /docs/explore-analyze/playground
-[ref-development-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
-[ref-production-checklist]: /cube-core/deployment#production-checklist
-[ref-production-checklist-refresh]: /cube-core/deployment#set-up-refresh-worker
-[ref-schema-ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
-[ref-schema-ref-preaggs]: /reference/data-modeling/pre-aggregations
-[ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
-[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
-[ref-perf-insights]: /admin/monitoring/performance#cache-type
+[ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-env-cache-driver]: /reference/configuration/environment-variables#cubejs_cache_and_queue_driver
+[ref-getting-started]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-indexes]: /docs/pre-aggregations/using-pre-aggregations#using-indexes
+[ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-matching]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-perf-insights]: /admin/monitoring/performance#cache-type
+[ref-playground]: /docs/explore-analyze/playground#viewing-results
+[ref-preaggs-page]: /admin/monitoring/pre-aggregations
+[ref-preaggs-reference]: /reference/data-modeling/pre-aggregations
+[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
+[ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
+[ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-rest-cache-control]: /reference/core-data-apis/rest-api#cache-control
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-sql-cache-control]: /reference/core-data-apis/sql-api#cache-control
 [ref-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
+[ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
+[ref-using]: /docs/pre-aggregations/using-pre-aggregations
