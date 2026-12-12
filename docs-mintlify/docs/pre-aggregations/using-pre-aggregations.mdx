@@ -43,7 +43,9 @@ In Cube Core, set
 
 Cube then rejects every query that no built pre-aggregation serves, with the
 `No pre-aggregation table has been built for this query yet` error.
-Pre-aggregations keep refreshing in the background.
+A [refresh worker][ref-deploy-refresh-wrkr] keeps building and refreshing
+pre-aggregations in the background. In Cube Core, [run one][ref-prod-list-refresh]:
+without it, nothing builds pre-aggregations in production, and every query fails.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations in Cube
 Store, so in the rollup-only mode they fail unless a pre-aggregation stored in the data
@@ -1292,6 +1294,7 @@ or a decimal type, depending on the nature of your data.
 [ref-schema-ref-preaggs-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-schema-ref-preaggs-refresh-key-every]: /reference/data-modeling/pre-aggregations#every
 [ref-schema-ref-preaggs-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
+[ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
 [ref-prod-list-refresh]: /cube-core/deployment#set-up-refresh-worker
 [ref-original-sql]: /reference/data-modeling/pre-aggregations#original_sql
 [self-batching]: #batching

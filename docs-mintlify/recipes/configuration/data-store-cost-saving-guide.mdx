@@ -38,10 +38,12 @@ pre-aggregations are stored there.
 Even when pre-aggregations match all your queries, a new or malformed query can
 still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
 rejects every query that no built pre-aggregation serves, with the
-`No pre-aggregation table has been built for this query yet` error. Pre-aggregations
-keep refreshing in the background. The data source still runs pre-aggregation
-builds, queries served by pre-aggregations stored in it, and refresh keys with
-`sql`.
+`No pre-aggregation table has been built for this query yet` error. A [refresh
+worker][ref-deploy-refresh-wrkr] keeps building and refreshing pre-aggregations in
+the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
+builds pre-aggregations in production, and every query fails. The data source still
+runs pre-aggregation builds, queries served by pre-aggregations stored in it, and
+refresh keys with `sql`.
 
 Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
 stored in the data source serves them: a streamed query can't read pre-aggregations
@@ -192,6 +194,8 @@ partition, when it was built, and its size on the
 [ref-query-history]: /admin/monitoring/query-history#filtering
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
+[ref-prod-refresh-wrkr]: /cube-core/deployment#set-up-refresh-worker
 [ref-env-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
 [ref-pre-agg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-orchestration-api]: /reference/orchestration-api

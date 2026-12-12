@@ -72,10 +72,8 @@ cubes:
         type: count
 ```
 
-With `TABLE_SCHEMA=analytics`, Cube queries `analytics.orders`; with the variable
-unset, it queries `public.orders`. Without a default, `env_var('TABLE_SCHEMA')` stops
-the data model from compiling while the variable is unset, with the
-`unknown env variable TABLE_SCHEMA` error. The `safe` filter inserts the value
+Without a default, `env_var('TABLE_SCHEMA')` stops the data model from compiling
+while the variable is unset, with the `unknown env variable TABLE_SCHEMA` error. The `safe` filter inserts the value
 without the quotes that Jinja [adds by default][ref-jinja-escaping].
 
 ### Python in `globals.py`

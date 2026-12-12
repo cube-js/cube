@@ -16,8 +16,8 @@ Which variables a data source supports depends on its driver:
 | --- | --- |
 | PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
 | Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid, a URL that starts with `https://` does the same |
-| Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, an invalid value in one of them still fails the connection (see [Limitations](#limitations)) |
-| Materialize | Only `CUBEJS_DB_SSL`. SSL is on unless you set it to `false`, and `true` also verifies the certificate. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, an invalid value in one of them still fails the connection (see [Limitations](#limitations)) |
+| Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
+| Materialize | Only `CUBEJS_DB_SSL`. SSL is on unless you set it to `false`, and `true` also verifies the certificate. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 
 Other data sources don't read these variables. Check the page of your [data
 source][ref-config-db] for how it encrypts its connection.
@@ -139,6 +139,11 @@ Cube passes these values to the TLS options of Node.js; check
   [table](#use-case), Apache Pinot, and Materialize. Leave these variables unset.
   To use an encrypted RSA private key, decrypt it with the `openssl rsa` command
   above, which asks for the passphrase.
+- For Apache Pinot and Materialize, when `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, a `CUBEJS_DB_SSL_CA`,
+  `CUBEJS_DB_SSL_CERT`, or `CUBEJS_DB_SSL_KEY` value that isn't a PEM certificate or
+  key, or a path to one, fails the connection, even though neither data source uses
+  it.
 - For Materialize and Vertica, the `CUBEJS_DS_<NAME>_DB_SSL*` variables of an
   additional data source have no effect: both read only the `CUBEJS_DB_SSL*`
   variables of the default data source.
