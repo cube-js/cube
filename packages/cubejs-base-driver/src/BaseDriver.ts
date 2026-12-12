@@ -242,7 +242,7 @@ export abstract class BaseDriver implements DriverInterface {
         (agg, { name, envKey, canBeFile, validate }) => {
           const value = process.env[envKey];
           if (value) {
-            // Options without a validator (ciphers, passphrase, servername) are plain strings
+            // An option without a validator takes any string as is
             if (!validate || validate(value)) {
               return {
                 ...agg,

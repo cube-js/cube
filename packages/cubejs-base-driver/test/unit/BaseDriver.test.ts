@@ -143,15 +143,16 @@ class SslOptionsDriver extends BaseDriverImplementedMock {
 describe('BaseDriver.getSslOptions', () => {
   const sslEnvKeys = [
     'CUBEJS_DATASOURCES',
-    'CUBEJS_DB_SSL',
-    'CUBEJS_DB_SSL_CA',
-    'CUBEJS_DB_SSL_CIPHERS',
-    'CUBEJS_DB_SSL_PASSPHRASE',
-    'CUBEJS_DB_SSL_SERVERNAME',
-    'CUBEJS_DS_ANALYTICS_DB_SSL',
-    'CUBEJS_DS_ANALYTICS_DB_SSL_CIPHERS',
-    'CUBEJS_DS_ANALYTICS_DB_SSL_PASSPHRASE',
-    'CUBEJS_DS_ANALYTICS_DB_SSL_SERVERNAME',
+    ...['', 'DS_ANALYTICS_'].flatMap((prefix) => [
+      'DB_SSL',
+      'DB_SSL_REJECT_UNAUTHORIZED',
+      'DB_SSL_CA',
+      'DB_SSL_CERT',
+      'DB_SSL_KEY',
+      'DB_SSL_CIPHERS',
+      'DB_SSL_PASSPHRASE',
+      'DB_SSL_SERVERNAME',
+    ].map((name) => `CUBEJS_${prefix}${name}`)),
   ];
 
   const savedEnv: Record<string, string | undefined> = {};
