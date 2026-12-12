@@ -1,56 +1,78 @@
 ---
 title: Custom visualizations
-description: Edit raw Vega-Lite specs to build visualizations beyond what the chart builder supports.
+description: Edit a chart's Vega-Lite spec as JSON to draw what the chart settings can't, such as layers with their own transforms or annotations.
 ---
 
-All standard Cube chart types are built on [Vega-Lite v5](https://vega.github.io/vega-lite/). The visual builder covers the most common patterns, but for anything beyond that — multiple layers with transforms, complex dual-axis rules, custom aggregations, or annotations — you can edit the raw spec directly.
+Bar, line, area, scatter, pie, heatmap, boxplot and funnel charts are drawn from
+a [Vega-Lite v5](https://vega.github.io/vega-lite/) spec, which the chart
+settings write for you. To draw what the chart settings can't, such as a layer
+with its own transform, a custom aggregation or an annotation, edit the spec as
+JSON in the spec editor.
 
-For fully freeform layouts using HTML and CSS, see [HTML charts](/docs/explore-analyze/charts/chart-types/html).
+To lay out a chart in your own HTML and CSS instead, use an
+[HTML chart](/docs/explore-analyze/charts/chart-types/html).
 
-## When the spec editor appears
+## Edit a chart's spec
 
-The chart panel falls back to the spec editor when the current Vega-Lite spec has features the visual builder cannot represent, such as:
-
-- `transform` clauses that no chart type manages, for example a `joinaggregate` inside a layer
-- More than two non-text layers
-- Certain dual-axis + rule mark combinations
-
-In these cases, the visual builder is replaced by an **Advanced chart spec** notice. Click **Edit Vega spec** to edit the spec as JSON, or **Reset chart** to go back to a chart the visual builder can edit.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-light.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-dark.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
-</Frame>
-
-## Opening the spec editor manually
-
-Click **Edit Vega Spec** at the bottom of the Style tab (visible on Vega-based charts) to inspect and modify the generated spec, even when the visual builder is active. It opens the **Edit Vega Lite spec** dialog. Click **Save changes** to apply your edits.
+On a bar, line, area, scatter, pie, heatmap, boxplot or funnel chart, open the
+chart settings with **Design**, go to the **Style** tab and click
+**Edit Vega Spec** at the bottom. Edit the spec in the **Edit Vega Lite spec**
+dialog, then click **Save changes**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/custom/edit-vega-spec-light.png" alt="Edit Vega Lite spec dialog with the chart spec as JSON and the Save changes button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/edit-vega-spec-dark.png" alt="Edit Vega Lite spec dialog with the chart spec as JSON and the Save changes button" />
 </Frame>
 
-## Spec structure
-
-Cube generates standard Vega-Lite v5 specs. The key fields:
+The spec reads the query result from the data source named `table`, with a
+field for each result column, such as `status` or `count`. For example, this
+spec draws the order count by status as bars, with a dashed line at the
+average count:
 
 ```json
 {
   "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
-  "mark": { "type": "bar" },
-  "encoding": {
-    "x": { "field": "order_items.status", "type": "nominal" },
-    "y": { "field": "order_items.count", "type": "quantitative" },
-    "color": { "field": "order_items.status", "type": "nominal" }
-  }
+  "data": { "name": "table" },
+  "layer": [
+    {
+      "mark": "bar",
+      "encoding": {
+        "x": { "field": "status", "type": "nominal" },
+        "y": { "field": "count", "type": "quantitative" }
+      }
+    },
+    {
+      "transform": [
+        { "joinaggregate": [{ "op": "mean", "field": "count", "as": "average" }] }
+      ],
+      "mark": { "type": "rule", "strokeDash": [4, 4] },
+      "encoding": {
+        "y": { "field": "average", "type": "quantitative" }
+      }
+    }
+  ]
 }
 ```
 
-Any valid Vega-Lite v5 spec is supported. Refer to the [Vega-Lite documentation](https://vega.github.io/vega-lite/docs/) for the full spec reference.
+The spec can use anything Vega-Lite v5 supports. See the
+[Vega-Lite documentation](https://vega.github.io/vega-lite/docs/) for the full
+reference.
 
-## AI-generated specs
+## Charts that only the spec editor can edit
 
-The AI agent can generate a full Vega-Lite spec from a natural language description. After running a query, prompt the agent — for example: _"Show this as a heatmap of order count by status and month"_ — and the agent will write the complete spec.
+When a spec uses features that the chart settings can't represent, the chart
+settings show the **Advanced chart spec** notice instead of their controls. That
+happens, for example, with a transform inside a layer, such as the
+`joinaggregate` in the average line above, or with more than two layers that
+draw data. Specs like this come from your own edits or from the
+[workbook agent](/docs/explore-analyze/workbooks/workbook-agent).
 
-AI-generated specs produce valid Vega-Lite v5 JSON and can be further refined in the spec editor.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-light.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/advanced-chart-spec-dark.png" alt="Bar chart with a custom spec beside the Advanced chart spec notice with the Edit Vega spec and Reset chart buttons" />
+</Frame>
+
+The chart still draws. Click **Edit Vega spec** to keep editing it as JSON, or
+ask the workbook agent to change it. The controls come back once the spec no
+longer uses those features. To start over instead, click **Reset chart**: it
+clears the spec, so you choose the chart type and set up the chart again.
