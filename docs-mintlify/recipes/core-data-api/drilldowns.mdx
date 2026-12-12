@@ -152,10 +152,13 @@ const drillDownQuery = resultSet.drillDown({
 const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
-`yValues` names the clicked measure. If you pass a
-[`pivotConfig`][ref-pivot-config] to lay out the chart, pass the same one to
-`drillDown()` as its second argument. `drillDown()` returns `null` when the
-measure has no drill members.
+`yValues` identifies the clicked series: one value per member of the chart's
+`y` axis, in the same order, with the measure name in place of `measures`.
+With the default layout, that is just the measure name.
+[`resultSet.seriesNames()`][ref-series-names] returns `yValues` for each
+series. If you pass a [`pivotConfig`][ref-pivot-config] to lay out the chart,
+pass the same one to `drillDown()` as its second argument. `drillDown()`
+returns `null` when the measure has no drill members.
 
 ### Offer several drilldowns on one measure
 
@@ -292,4 +295,5 @@ the drill query's `order` and `limit`, and the same filters and date range.
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-series-names]: /reference/javascript-sdk/reference/cubejs-client-core#seriesnames
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query

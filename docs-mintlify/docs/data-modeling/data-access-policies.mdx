@@ -757,7 +757,7 @@ module.exports = {
 
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -801,6 +801,7 @@ cube(`orders`, {
 
 [ref-mls-public]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member-masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask

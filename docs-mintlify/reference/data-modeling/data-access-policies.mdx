@@ -541,7 +541,7 @@ learn more about policy evaluation.
 
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -591,6 +591,7 @@ cube(`orders`, {
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking
