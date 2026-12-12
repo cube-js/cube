@@ -1,6 +1,6 @@
 ---
 title: Python analysis
-description: Attach a Python script to a workbook report or exploration to run forecasting, regression, cohort, and other analysis that SQL can't express.
+description: Run a Python script over a workbook report's or an exploration's query result to forecast, find anomalies or fit a model, and keep the result as a chart you can rerun, share and put on a dashboard.
 ---
 
 <Warning>
@@ -11,10 +11,12 @@ team](/admin/account-billing/support) to activate this feature for your account.
 
 </Warning>
 
-A workbook report or exploration can carry an attached **Python script** that
-transforms its SQL result. Its chart then renders the script's **output** instead
-of the raw SQL rows. This turns an analysis that would otherwise scroll away in a
-chat transcript into a saved, re-runnable, shareable analysis.
+Python analysis runs a Python script over the result of a report's SQL query,
+its input SQL, and the report's chart shows what the script returns. Use it for
+analysis that SQL can't express: forecasting, regression, cohort analysis,
+statistical tests, clustering and anomaly detection. The script and its result
+are saved with the workbook report or exploration, so you can rerun the
+analysis, share it and put it on a dashboard.
 
 <iframe
   width="100%"
@@ -26,50 +28,43 @@ chat transcript into a saved, re-runnable, shareable analysis.
   allowFullScreen
 />
 
-Use it for work SQL can't express — forecasting, regression, cohort analysis,
-statistical tests, clustering, and anomaly detection.
+## Add Python to a report
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-light.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-dark.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
-</Frame>
+Ask the agent to write the analysis for you, or write the script yourself in a
+workbook report or an exploration.
 
-## Adding Python to a workbook report or exploration
+### Ask the agent
 
-### From Analytics Chat
-
-Ask for the analysis in natural language — "forecast next quarter's revenue",
-"find anomalies in signups" — and the agent runs Python for you, rendering the
-result inline in the [chat thread](/docs/explore-analyze/analytics-chat). This
-result is ephemeral by default.
+In [Analytics Chat](/docs/explore-analyze/analytics-chat) or the
+[Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent), ask for the
+analysis, such as "forecast next quarter's revenue" or "find anomalies in
+signups". The agent writes a script, runs it, and shows the result in the chat
+with its chart, its rows, the Python code and the input SQL.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/chat-python-analysis-light.png" alt="Analytics Chat thread with a request to forecast monthly orders, and the Ran Python analysis (not saved to the report) result with the Results, Chart, Python and SQL tabs and a chart of actual and forecast orders" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/chat-python-analysis-dark.png" alt="Analytics Chat thread with a request to forecast monthly orders, and the Ran Python analysis (not saved to the report) result with the Results, Chart, Python and SQL tabs and a chart of actual and forecast orders" />
 </Frame>
 
-Ask to **save it** — to a workbook, or as a standalone
-[exploration](/docs/explore-analyze/explore#saving-explorations) — and Cube persists
-both the code and the run result. Opening the saved copy renders that output without
-re-running; saving re-executes the analysis.
+The result in the chat isn't saved. To keep it, ask the agent to save it: to a
+workbook as a new report, onto an existing report, or as a standalone
+[exploration](/docs/explore-analyze/explore#saving-explorations). The agent runs
+the analysis again and saves the script with the result of that run.
 
-<Info>
+The agent uses Python only when the answer needs a statistics or
+machine-learning library. A Python run queries the data again and starts a
+sandbox, which takes much longer than a query. So the agent answers
+aggregations, top N lists, ratios, running totals, period-over-period
+comparisons and time series with SQL. If you expected Python and got a SQL
+query, that's usually the faster answer to the same question.
 
-The agent reaches for Python **only** when the answer genuinely needs a statistics
-or machine-learning library. Ordinary aggregations, top-N, ratios, running totals,
-period-over-period comparisons, and time series all stay in SQL, because a Python
-run costs a re-query plus a sandbox start. If you expected Python and got a plain
-SQL query, that is usually correct behavior.
+### Add a script in a workbook or Explore
 
-</Info>
-
-### From the toolbar
-
-Workbooks and [Explore](/docs/explore-analyze/explore) share the same flow.
-
-Click **Python** in the toolbar to open the Python panel, then **Add script** to
-attach one. Cube seeds a starter script and opens it on the **Script** tab.
-Opening the panel does not attach anything by itself — only **Add script** does.
+In a workbook report or an [exploration](/docs/explore-analyze/explore), click
+**Python** in the toolbar to open the Python panel, then click **Add script**.
+Cube attaches a starter script, which reads the query result and returns it
+unchanged, and opens it on the **Script** tab. In a narrow window, **Python** is
+in the **More actions** menu.
 
 <Frame>
   <img
@@ -84,34 +79,69 @@ Opening the panel does not attach anything by itself — only **Add script** doe
   />
 </Frame>
 
-**Remove**, in the panel header, detaches the script, after which the analysis is
-SQL-backed again.
+Adding a script clears the report's result. From then on, the report shows the
+output of the script's last run, and a new script has none until you click
+**Run**.
 
-Attaching Python clears any existing SQL result: a Python-backed analysis renders
-its last Python run, and a freshly attached script has none until you press **Run**.
+Save an exploration before you add Python to it: **Run** executes the script
+that Cube has saved on the exploration, so **Python** is disabled until then.
 
-Attaching Python in Explore is only available on a **saved** exploration. On an
-unsaved one the **Python** button is disabled with the tooltip *"Save the
-exploration to add Python"* — **Run** executes server-persisted code, so the
-analysis needs a saved exploration to live on.
+To turn the report back into a SQL report, click **Remove** in the Python panel.
+The report then runs its SQL query again.
 
-## Writing the script
+Adding, editing, running and removing a script take permission to edit the
+workbook report or exploration (see [Sharing](/docs/organize-content/sharing)).
+Everyone else sees the script read-only, next to the saved result.
 
-The script runs in a sandbox against a fixed contract:
+## Write the script
 
-- Input data arrives as `data.csv` in the working directory.
-- Write results to `output.json` as a **flat JSON array of row objects**, for
-  example `[{"month": "2026-01", "value": 1.5}, ...]`.
+The script runs in a sandbox, with this contract:
 
-A top-level dict or object is rejected — flatten any nested structure into one
-array of uniform rows.
+- The result of the input SQL is in `data.csv` in the working directory. Its
+  first row has the query's column names.
+- The script writes its result to `output.json` as a flat JSON array of row
+  objects, such as `[{"month": "2026-01", "value": 1.5}]`. The report's chart
+  and results table show these rows.
 
-## Python environment
+A top-level JSON object is rejected, so flatten nested results into one array of
+rows with the same keys. In the Python panel, the **Script** tab holds the
+script, and the chart below it shows the output of its last run:
 
-Every run gets a fresh, isolated sandbox running **Python 3.11**. It is created for
-the run and destroyed when the run finishes — nothing carries over between runs.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-light.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-dark.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
+</Frame>
 
-These packages are pre-installed, along with their dependencies:
+For example, this script flags the months whose order count is unusually high or
+low. Its input SQL returns a `month` and an `orders` column:
+
+```python
+import json
+
+import pandas as pd
+
+# The input SQL's result
+df = pd.read_csv("data.csv")
+
+# Flag the months more than 2 standard deviations from the mean
+df["z_score"] = (df["orders"] - df["orders"].mean()) / df["orders"].std()
+df["is_anomaly"] = df["z_score"].abs() > 2
+
+# The rows the chart shows
+with open("output.json", "w") as f:
+    json.dump(df.to_dict(orient="records"), f)
+```
+
+Cube reuses the output of an earlier run when the script and its input rows are
+the same. So make the output depend on `data.csv` alone: a script that reads the
+current time, or draws random numbers without a fixed seed, can show the output
+of an earlier run.
+
+### Python environment
+
+Each run gets a new, isolated sandbox with Python 3.11. Nothing carries over
+between runs, and the sandbox is deleted when the run ends. These packages are
+installed, with their dependencies:
 
 | Package | Use |
 | --- | --- |
@@ -120,52 +150,16 @@ These packages are pre-installed, along with their dependencies:
 | `scikit-learn` | Regression, classification, clustering, anomaly detection |
 | `statsmodels` | ARIMA, exponential smoothing, econometric models |
 | `prophet` | Time series forecasting with seasonality and holidays |
-| `matplotlib`, `seaborn`, `plotly` | Plotting |
 
-Figures are not a supported output. The chart is built from `output.json`, and
-anything a script writes to disk is discarded with the sandbox — so the plotting
-libraries are importable, but a saved figure has nowhere to go.
+## Run the script {#running-and-refreshing}
 
-<Info>
+Click **Run** to run the saved script over the result of the input SQL and save
+the new result with the report. Only **Run** changes the saved result: editing
+the script, opening the report and opening a dashboard leave it as it is.
+**Reset** puts the starter script back.
 
-Installing your own packages is not supported yet. Because the sandbox is recreated
-for every run, anything a script installs is discarded when the run ends. Support for
-adding packages to the environment is coming.
-
-</Info>
-
-## Running and refreshing
-
-The panel's **Script** tab is editable in place, with line numbers. **Reset**
-restores the starter template.
-
-- **Edits do not run anything.** They save with the analysis, and the rendered result
-  keeps showing the previous run.
-- When the code or its input SQL has changed since the last run, the result is
-  marked **Outdated**, with the tooltip *"The Python code or its input SQL changed
-  after the last run. Run to refresh the saved result."*
-- **Run** executes the stored script in the sandbox and persists the refreshed
-  result.
-- On a workbook report, the input SQL can use the workbook's [SQL
-  parameters](/docs/explore-analyze/workbooks/sql-parameters) (`:name` placeholders). **Run** fills each one with the value set on the report,
-  or with the parameter's default if the report doesn't set one, and passes the
-  filled SQL to the sandbox. Changing the value of a parameter that the input SQL
-  uses counts as a change to the input SQL, so it marks the result **Outdated**.
-  If a value can't be filled, for example because the parameter isn't declared in
-  the workbook, the run fails with the same error the report shows and nothing is
-  saved.
-- The **Output** tab shows what the last run printed — the script's stdout and
-  stderr, so `print()` is how you inspect intermediate values. Both are captured up
-  to the cap in [Limits](#limits), so a chatty script gets truncated.
-- The **input SQL panel is read-only** on a Python-backed analysis: that SQL is the
-  sandbox's input, not what gets charted. It still offers the **Semantic SQL** and
-  **Generated SQL** tabs, both derived from that input query.
-- **A failed run keeps the previous chart.** The error surfaces alongside the last
-  successful result, which stays rendered.
-
-**Run is the only way the saved result changes.** Opening the workbook report or
-exploration, reloading the page, or viewing a dashboard never re-runs anything on
-its own.
+When the script or its input SQL has changed since the last run, the toolbar
+shows an **Outdated** tag. Click **Run** to refresh the result.
 
 <Frame>
   <img
@@ -180,52 +174,140 @@ its own.
   />
 </Frame>
 
-## On dashboards
+### Change the input SQL
 
-Python-backed workbook reports render their **saved output** on dashboards.
-Nothing re-runs on dashboard load, so a dashboard full of Python reports costs
-no compute to open — each widget shows whatever the last **Run** produced.
+Click **SQL** in the toolbar to see the input SQL. It's the query whose result
+the script reads, not what the chart shows, and its **Semantic SQL** and
+**Generated SQL** tabs are both views of it. In a workbook, edit the query and
+click **Save**. Saving runs nothing and marks the result **Outdated**.
 
-A python widget can be opened in [Explore](/docs/explore-analyze/explore) from a
-dashboard and run from there.
+{/* TODO: screenshot — the SQL panel of a Python report in a workbook, with an edited input query and the Save button */}
+
+### Use SQL parameters
+
+On a workbook report, the input SQL can use the workbook's [SQL
+parameters](/docs/explore-analyze/workbooks/sql-parameters) (`:name`
+placeholders). **Run** fills each one with the value set on the report, or with
+the parameter's default. Changing the value of a parameter that the input SQL
+uses marks the result **Outdated**.
+
+### See what the script printed
+
+The **Output** tab in the Python panel shows the last run's stdout and stderr,
+so use `print()` to inspect intermediate values.
+
+{/* TODO: screenshot — the Python panel on the Output tab, with lines a script printed */}
+
+## Python reports on dashboards
+
+Add a Python report to a dashboard like any other report. A widget with a
+Python report runs the script whenever it loads: on the published dashboard, on
+embedded dashboards and in the dashboard builder. It shows the output of that
+run, not the result saved with the report.
+
+- **Dashboard controls filter the input.** Filters, time granularity switchers
+  and other [controls](/docs/explore-analyze/dashboards/widgets/controls) that
+  apply to the report change its input SQL, and the script runs over the
+  filtered rows. This keeps derived results right: a forecast for one region
+  isn't the all-regions forecast filtered to that region.
+- **Each viewer's own data.** The script runs under the viewer's security
+  context (see [Who the analysis runs as](#who-the-analysis-runs-as)), and its
+  output isn't saved. A viewer's filters never change the result saved with the
+  report.
+- **The published version.** A published dashboard runs the script and input
+  SQL it was [published](/docs/explore-analyze/dashboards#publishing-and-versions)
+  with. The dashboard builder runs the report's current script.
+
+The widget shows a loading state while the script runs, and the error if the
+run fails. Cube reuses the output of earlier runs over the same rows, so opening
+a dashboard again usually doesn't wait for the script.
+
+{/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
+
+When Cube can't apply the dashboard's filters to a Python report's input SQL,
+the widget shows the result saved with the report instead, and a crossed-out
+filter icon marks that the filters aren't applied.
+
+**Explore** on a Python chart opens the report's saved result, without the
+dashboard's filters. If you can edit the workbook, you can click **Run** there.
+It runs the report's current script, which may differ from the published one,
+and saves the result to the report.
 
 ## Who the analysis runs as
 
+The script gets its data from the input SQL, and Cube runs that SQL under a
+security context, so [row-level security](/docs/data-modeling/access-control/row-level-security)
+decides which rows the script sees. Whose security context it is depends on
+where the script runs:
+
+| Where the script runs | Security context | The result |
+| --- | --- | --- |
+| **Run** in a workbook report or an exploration | The person who clicks **Run** | Saved with the report |
+| The agent saves an analysis from chat | The chat user | Saved with the report |
+| A dashboard widget | Each viewer | Shown to that viewer only |
+
 <Warning>
 
-Python runs with the **security context of the person who pressed Run** — or of the
-chat user who saved the analysis. The result is then persisted with the workbook
-report or exploration, and **anyone who can view that item can see the result**.
+A saved result keeps the rows of whoever ran it, and anyone who can view the
+workbook report or exploration sees that result, including people whose own
+access returns fewer rows. Row-level security applies when the script runs, not
+when someone views the result.
 
-Row-level security is applied at **run time**, not at view time. A user with broad
-access can Run, and the stored output is then readable by people whose own access
-is narrower.
+Dashboard viewers see the saved result too when they open the chart in
+**Explore**, and when the dashboard can't apply its filters to the report. So
+do [apps](/docs/explore-analyze/apps) that read the report.
 
 </Warning>
 
-Take this into account when deciding who can run Python analyses or publish Python
-reports, the same way you would for any other shared saved result.
+So have someone whose access matches the people you share the report with click
+**Run**.
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| SQL query timeout | In chat, the agent's [query timeout](/admin/ai#query-timeout), or 120s when the agent has none; 120s outside chat, such as when you press **Run** |
-| Python execution timeout | 120s |
-| Maximum output rows persisted | 10,000 |
-| Maximum output size | 2 MB |
-| stdout/stderr captured | 16 KB |
+| Input SQL timeout | 120 seconds. In chat, the agent's [query timeout](/admin/ai#query-timeout) when one is set |
+| Script run time | 120 seconds |
+| Output rows | 10,000 |
+| Output size | 2 MB |
+| Printed output | 16 KB each for stdout and stderr |
 
-Exceeding the output caps means the analysis still returns in chat but **cannot be
-saved to a workbook report or exploration**. Aggregate or summarize inside the
-script so the output stays within the caps — analysis results such as forecasts,
-cohorts, and test statistics are small by nature.
+A result over these limits can't be saved. **Run** fails and keeps the previous
+result, and in chat the agent shows the result without saving it. Aggregate in
+the script to stay under the limits: forecasts, cohorts and test statistics are
+small.
 
-## Learn more
+## Troubleshooting
 
-- [Analytics Chat](/docs/explore-analyze/analytics-chat) — the standalone
-  conversational analytics experience
-- [Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent) — the authoring
-  assistant inside a workbook
-- [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) — query
-  connected data sources directly
+### A run fails
+
+The report keeps the previous result and shows the error next to its chart.
+Open the **Output** tab to read what the script printed, including its
+traceback. These errors come from the run rather than from the script's own
+code:
+
+- `output.json` holds a JSON object, or the script didn't write it. Write a flat
+  array of rows, as [Write the script](#write-the-script) shows.
+- The output is over a limit in [Limits](#limits). Aggregate in the script.
+- The input SQL or the script ran out of time. See [Limits](#limits).
+- A SQL parameter in the input SQL can't be filled, for example because the
+  workbook doesn't declare it. The run fails with the same error the report
+  shows, and nothing is saved. Declare the parameter in the workbook.
+
+### The report changed while the Python analysis was running
+
+The script or the input SQL changed during the run, so Cube didn't save the
+result: it would describe a script that's no longer on the report. Click **Run**
+again.
+
+## Limitations
+
+- The Python environment has only the packages in [Python
+  environment](#python-environment), and you can't add others.
+- A script can't return a figure. `matplotlib`, `seaborn` and `plotly` are
+  installed, but the chart is built from `output.json`, and files the script
+  writes are deleted with the sandbox. Return the rows, and choose a chart type
+  for the report.
+- In Explore, the input SQL of a Python report is read-only.
+- In embedded [Creator Mode](/embedding/iframe/creator-mode), a workbook report
+  has no **Run** button, so you can't refresh its saved result there.
