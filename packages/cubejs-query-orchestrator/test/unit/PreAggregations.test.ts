@@ -1050,6 +1050,32 @@ describe('PreAggregations', () => {
 
       expect(await checkCached()).toBe(true);
     });
+
+    test('finds a cached build range that reads no WATERMARKS without a cached watermark', async () => {
+      const description = mockPreAggregation({
+        // Only the SQL reads the watermark, as for a rollup over a cube whose `sql` reads it
+        loadSql: ['CREATE TABLE stb_pre_aggregations.orders AS SELECT * FROM orders FOR TIMESTAMP AS OF $1', [watermarkParam('orders.etl')]],
+        preAggregationStartEndQueries: [
+          ['SELECT MIN(ts) FROM orders', [], {}],
+          ['SELECT MAX(ts) FROM orders', [], {}],
+        ],
+        watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] },
+      }) as PreAggregationDescription;
+      const loader = new TestPartitionRangeLoader(
+        mockDriverFactory!,
+        () => undefined,
+        queryCache!,
+        preAggregations!,
+        description,
+        [],
+        new PreAggregationLoadCache(mockDriverFactory!, queryCache!, preAggregations!, { dataSource: 'default' }),
+        { maxPartitions: 100, maxSourceRowLimit: 100 },
+      );
+      await Promise.all(description.preAggregationStartEndQueries.map(q => loader.loadRangeQuery(q)));
+
+      // The watermark was never cached, and the range doesn't need it
+      expect((await preAggregations!.checkPartitionsBuildRangeCache({ preAggregations: [description] }))[0].isCached).toBe(true);
+    });
   });
 
   describe('loadAllPreAggregationsIfNeeded with external rollup and externalRefresh true', () => {

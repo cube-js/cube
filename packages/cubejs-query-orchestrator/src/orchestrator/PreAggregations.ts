@@ -1,6 +1,6 @@
 import R from 'ramda';
 import crypto from 'crypto';
-import { getEnv, LoggerFn, WatermarkScope } from '@cubejs-backend/shared';
+import { getEnv, LoggerFn, watermarkParamGroup, WatermarkScope } from '@cubejs-backend/shared';
 
 import { BaseDriver, CreateTableIndex, InlineTable, QueuePriority, TableColumn, } from '@cubejs-backend/base-driver';
 import type { QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
@@ -586,9 +586,8 @@ export class PreAggregations {
   }
 
   /**
-   * Holds the version of the group the refresh worker last checked, by group, time zone, schema
-   * and watermark query. Queries read the snapshot of it. Security contexts that share all of these
-   * share it too, so ones whose members' SQL differs replace each other's (a documented limitation).
+   * Version of the group queries read its snapshot by; security contexts that render the same
+   * watermark query, time zone and schema share it.
    */
   public refreshGroupVersionKey(preAggregation: RefreshGroupKeyDescription): string {
     return this.queryCache.getKey(
@@ -1536,9 +1535,15 @@ export class PreAggregations {
     return Promise.all(
       preAggregations.map(async (preAggregation) => {
         const { preAggregationStartEndQueries } = preAggregation;
-        // A range query that reads WATERMARKS is cached with the watermark it ran with
-        const watermarkValues = preAggregation.partitionGranularity && preAggregation.watermarks
-          ? await this.cachedWatermarks(preAggregation.watermarks, preAggregation.dataSource || 'default')
+        // A range query that reads WATERMARKS is cached with the watermark it ran with. Only the
+        // groups the range queries read count: the others may have no cached watermark.
+        const rangeGroups = new Set((preAggregationStartEndQueries || [])
+          .flatMap(([, params]) => (params || []).map(param => watermarkParamGroup(param))));
+        const rangeWatermarks: WatermarkQueries = Object.fromEntries(
+          Object.entries(preAggregation.watermarks || {}).filter(([groupId]) => rangeGroups.has(groupId))
+        );
+        const watermarkValues = preAggregation.partitionGranularity && Object.keys(rangeWatermarks).length
+          ? await this.cachedWatermarks(rangeWatermarks, preAggregation.dataSource || 'default')
           : {};
         const isCached = preAggregation.partitionGranularity
           ? !!watermarkValues && (
