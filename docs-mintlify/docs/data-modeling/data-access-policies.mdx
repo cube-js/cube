@@ -338,9 +338,11 @@ dimension in your query.
 </Warning>
 
 If a masking policy also has a `row_level` filter, it returns only the rows
-that filter matches. The members it lists in both `member_level` and
-`member_masking` are then masked conditionally on that filter, as described in
-[Masking across multiple policies](#masking-across-multiple-policies).
+that filter matches. On those rows, the dimensions it lists in both
+`member_level` and `member_masking` show real values. A measure it lists in both
+can show only its mask value when the query doesn't group by the filter's
+members. See
+[Conditional masking on measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
 policy for the same users with no `row_level` and
@@ -365,8 +367,8 @@ Otherwise, a member listed under `member_masking` is masked in one of two ways:
   and has a `row_level` filter. For a dimension, rows that match the filter
   show the real value, and rows outside it show the masked value. The generated
   SQL is roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. A
-  measure can show the mask value on every row when the query doesn't group by
-  the filter's members. See
+  measure can show only its mask value when the query doesn't group by the
+  filter's members. See
   [Conditional masking on measures](#conditional-masking-on-measures). Rows
   outside the filter are returned only when other matching policies grant
   every queried member on them, such as a masking policy with no `row_level`.
