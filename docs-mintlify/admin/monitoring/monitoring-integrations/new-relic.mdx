@@ -1,26 +1,28 @@
 ---
 title: Integration with New Relic
 sidebarTitle: New Relic
-description: Forward Cube Cloud logs and metrics to New Relic with Vector sinks targeting the logs and metrics APIs.
+description: Export the logs and metrics of a Cube deployment to New Relic.
 ---
 
-[New Relic](https://newrelic.com) is an all-in-one observability platform.
-This guide demonstrates how to set up Cube Cloud to export logs and metrics
-to New Relic.
+[New Relic](https://newrelic.com) is an observability platform. Export the logs
+and metrics of your Cube deployment there to search logs, chart load and
+latency, and alert on errors next to the rest of your stack.
 
-## Configuration
+## Prerequisites
 
-First, enable [monitoring integrations][ref-monitoring-integrations] in Cube
-Cloud.
+- [Monitoring integrations][ref-monitoring-integrations-vector] turned on for
+  the deployment.
+- Your New Relic account ID and a license key.
 
-### Exporting logs
+## Export logs {#exporting-logs}
 
-To export logs to New Relic, configure the
-[`new_relic`](https://vector.dev/docs/reference/configuration/sinks/new_relic/)
-sink in your [`vector.toml` configuration file][ref-monitoring-integrations-conf].
-Use the `logs` API endpoint.
+Put the account ID and the license key in environment variables of the
+deployment, under **Settings → Environment variables**. Their names must start
+with `CUBE_CLOUD_MONITORING_`.
 
-Example configuration:
+Then add a [`new_relic`][vector-new-relic] sink with `api = "logs"` to your
+[`vector.toml` file][ref-monitoring-integrations-conf]. Set `region` to the
+region of your New Relic account:
 
 ```toml
 [sinks.new_relic_logs]
@@ -38,17 +40,12 @@ account_id = "$CUBE_CLOUD_MONITORING_NEW_RELIC_ACCOUNT_ID"
 license_key = "$CUBE_CLOUD_MONITORING_NEW_RELIC_LICENSE_KEY"
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to New Relic and watch the logs coming.
+Commit `vector.toml` to the production branch. Once the build succeeds, logs
+start to arrive in New Relic.
 
-### Exporting metrics
+## Export metrics {#exporting-metrics}
 
-To export metrics to New Relic, configure the
-[`new_relic`](https://vector.dev/docs/reference/configuration/sinks/new_relic/)
-sink in your [`vector.toml` configuration file][ref-monitoring-integrations-conf].
-Use the `metrics` API endpoint.
-
-Example configuration:
+Add another `new_relic` sink, with `api = "metrics"` and the `metrics` input:
 
 ```toml
 [sinks.new_relic_metrics]
@@ -63,9 +60,11 @@ account_id = "$CUBE_CLOUD_MONITORING_NEW_RELIC_ACCOUNT_ID"
 license_key = "$CUBE_CLOUD_MONITORING_NEW_RELIC_LICENSE_KEY"
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to New Relic and watch the metrics coming.
+Commit `vector.toml` to the production branch. Once the build succeeds, the
+[Cube metrics][ref-metrics] start to arrive in New Relic.
 
 
-[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[vector-new-relic]: https://vector.dev/docs/reference/configuration/sinks/new_relic/
+[ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#configuration
+[ref-metrics]: /admin/monitoring/monitoring-integrations#inputs-for-metrics

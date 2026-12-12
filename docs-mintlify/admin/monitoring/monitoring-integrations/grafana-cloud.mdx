@@ -1,21 +1,24 @@
 ---
 title: Integration with Grafana Cloud
 sidebarTitle: Grafana Cloud
-description: "Grafana Cloud is a popular fully managed observability service. This guide demonstrates how to set up Cube Cloud to export logs to Grafana Cloud."
+description: Export the logs and metrics of a Cube deployment to Grafana Cloud and chart them on a dashboard.
 ---
 
-[Grafana Cloud][grafana] is a popular fully managed observability service. This
-guide demonstrates how to set up Cube Cloud to export logs to Grafana Cloud.
+[Grafana Cloud][grafana] is a managed observability service. Export the logs of
+your Cube deployment to its Loki service and the metrics to its Prometheus
+service, then search the logs and chart CPU, memory and requests on your
+dashboards.
 
-## Configuration
+## Prerequisites
 
-First, enable [monitoring integrations][ref-monitoring-integrations] in Cube
-Cloud.
+- [Monitoring integrations][ref-monitoring-integrations-vector] turned on for
+  the deployment.
+- A Grafana Cloud account.
 
-### Exporting logs
+## Export logs {#exporting-logs}
 
-To export logs to Grafana Cloud, go to your account and get credentials for
-Loki, the logging service in Grafana Cloud:
+In your Grafana Cloud account, open the details of the Loki service and copy its
+URL, user, and password:
 
 <Frame>
   <img
@@ -24,10 +27,14 @@ Loki, the logging service in Grafana Cloud:
   />
 </Frame>
 
-Then, configure the [`loki`][vector-loki] sink in your [`vector.toml`
-configuration file][ref-monitoring-integrations-conf].
+Put the user and password in environment variables of the deployment, under
+**Settings → Environment variables**. Their names must start with
+`CUBE_CLOUD_MONITORING_`.
 
-Example configuration:
+Then add a [`loki`][vector-loki] sink to your [`vector.toml`
+file][ref-monitoring-integrations-conf], with the Loki URL as the `endpoint`.
+This one sends Cube Store logs at every level and labels each record, so you can
+find Cube logs in Grafana:
 
 ```toml
 [sinks.loki]
@@ -51,8 +58,9 @@ codec = "json"
 [sinks.loki.cubestore]
 levels = [
   "trace",
-  "info",
   "debug",
+  "info",
+  "warn",
   "error"
 ]
 
@@ -61,8 +69,8 @@ app = "cube-cloud"
 env = "production"
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to **Logs** in Grafana Cloud and watch the logs coming.
+Commit `vector.toml` to the production branch. Once the build succeeds, query the
+logs by their labels under **Explore** in Grafana Cloud:
 
 <Frame>
   <img
@@ -71,10 +79,10 @@ navigate to **Logs** in Grafana Cloud and watch the logs coming.
   />
 </Frame>
 
-### Exporting metrics
+## Export metrics {#exporting-metrics}
 
-To export metrics to Grafana Cloud, go to your account and get credentials for
-Prometheus, the metrics service in Grafana Cloud:
+In your Grafana Cloud account, open the details of the Prometheus service and copy
+its remote write endpoint, username, and an API key:
 
 <Frame>
   <img
@@ -83,10 +91,8 @@ Prometheus, the metrics service in Grafana Cloud:
   />
 </Frame>
 
-Then, configure the [`prometheus_remote_write`][vector-prometheus-rw] sink in
-your [`vector.toml` configuration file][ref-monitoring-integrations-conf].
-
-Example configuration:
+Put the username and the API key in environment variables of the deployment, then
+add a [`prometheus_remote_write`][vector-prometheus-rw] sink:
 
 ```toml
 [sinks.prometheus]
@@ -98,13 +104,13 @@ endpoint = "https://prometheus-prod-24-prod-eu-west-2.grafana.net/api/prom/push"
 
 [sinks.prometheus.auth]
 strategy = "basic"
-user = "1033221"
-password = "eyJrIjoiYTg1OTQ2OGY4Yzg3MTQxODc5OTA4NDUxMGM4NTA2ZDQ3ZjliYWZjOCIsIm4iOiJwcnciLCJpZCI6ODc1NzE5fQ=="
+user = "$CUBE_CLOUD_MONITORING_GRAFANA_CLOUD_PROMETHEUS_USER"
+password = "$CUBE_CLOUD_MONITORING_GRAFANA_CLOUD_PROMETHEUS_API_KEY"
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to **Explore** in Grafana Cloud, select metrics from the drop
-down:
+Commit `vector.toml` to the production branch. Once the build succeeds, open
+**Explore** in Grafana Cloud and pick a [Cube metric][ref-metrics], such as
+`cube_cpu_usage_ratio`, from the list:
 
 <Frame>
   <img
@@ -113,7 +119,7 @@ down:
   />
 </Frame>
 
-Then, you can create visualizations and add them to a dashboard:
+Add the charts you need to a dashboard, for example, CPU and memory usage per pod:
 
 <Frame>
   <img
@@ -126,5 +132,6 @@ Then, you can create visualizations and add them to a dashboard:
 [vector-loki]: https://vector.dev/docs/reference/configuration/sinks/loki/
 [vector-prometheus-rw]:
   https://vector.dev/docs/reference/configuration/sinks/prometheus_remote_write/
-[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#configuration
+[ref-metrics]: /admin/monitoring/monitoring-integrations#inputs-for-metrics

@@ -1,25 +1,28 @@
 ---
 title: Integration with Amazon S3
 sidebarTitle: Amazon S3
-description: Amazon S3 is a popular object storage system. This guide demonstrates how to set up Cube Cloud to export logs to Amazon S3.
+description: Archive the logs of a Cube deployment to an Amazon S3 bucket.
 ---
 
-[Amazon S3](https://aws.amazon.com/s3/) is a popular object storage system.
-This guide demonstrates how to set up Cube Cloud to export logs to Amazon S3.
+[Amazon S3](https://aws.amazon.com/s3/) is the object storage service of AWS.
+Export the logs of your Cube deployment to an S3 bucket to keep them for as long
+as you need, or to query them with your own tools.
 
-## Configuration
+## Prerequisites
 
-First, enable [monitoring integrations][ref-monitoring-integrations] in Cube
-Cloud.
+- [Monitoring integrations][ref-monitoring-integrations-vector] turned on for
+  the deployment.
+- An S3 bucket for Cube logs.
 
-### Exporting logs
+## Export logs {#exporting-logs}
 
-To export logs to Amazon S3, start by creating an S3 bucket for Cube Cloud logs.
+Put the access key ID and the secret access key of an IAM user that can write to
+the bucket in environment variables of the deployment, under **Settings →
+Environment variables**. Their names must start with `CUBE_CLOUD_MONITORING_`.
 
-Then, configure the [`aws_s3`](https://vector.dev/docs/reference/configuration/sinks/aws_s3/)
-sink in your [`vector.toml` configuration file][ref-monitoring-integrations-conf].
-
-Example configuration:
+Then add an [`aws_s3`](https://vector.dev/docs/reference/configuration/sinks/aws_s3/)
+sink to your [`vector.toml` file][ref-monitoring-integrations-conf]. Set
+`region` to the region of the bucket:
 
 ```toml
 [sinks.aws_s3]
@@ -45,34 +48,27 @@ codec = "json"
 enabled = false
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to your S3 bucket and watch the logs coming.
-
-<Note>
+Commit `vector.toml` to the production branch. Once the build succeeds, log files
+start to arrive in the bucket.
 
 The `aws_s3` sink can also authenticate with the deployment's OIDC identity
-instead of an access key pair — the credentials apply to the whole Vector agent.
-See [Keyless authentication][ref-keyless-auth].
-
-</Note>
+instead of an access key pair. See [Keyless authentication][ref-keyless-auth].
 
 ## Troubleshooting
 
 ### Bucket region mismatch
 
-You might see the following error message in Vector logs:
+Vector logs the following error when the `region` of the sink differs from the
+region of the bucket:
 
 ```text
 The bucket you are attempting to access must be addressed using the specified
 endpoint. Please send all future requests to this endpoint.
 ```
 
-This often happens if the bucket on Amazon S3 is in a region that is different
-from the one you’ve specified in the configuration for Vector.
+Set `region` to the region of the bucket and commit `vector.toml` again.
 
 
-
-
-[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#configuration
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication

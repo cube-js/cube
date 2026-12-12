@@ -1,35 +1,38 @@
 ---
 title: Integration with Google Cloud Storage
 sidebarTitle: Google Cloud Storage
-description: Google Cloud Storage is a popular object storage system. This guide demonstrates how to set up Cube to export logs to Google Cloud Storage.
+description: Archive the logs and Query History of a Cube deployment to a Google Cloud Storage bucket.
 ---
 
-[Google Cloud Storage](https://cloud.google.com/storage) is a popular object
-storage system. This guide demonstrates how to set up Cube to export logs to
-Google Cloud Storage.
+[Google Cloud Storage](https://cloud.google.com/storage) is the object storage
+service of Google Cloud. Export the logs and Query History of your Cube deployment
+to a bucket to keep them for as long as you need, or to query them with your own
+tools.
 
-## Configuration
+## Prerequisites
 
-First, enable [monitoring integrations][ref-monitoring-integrations] in Cube.
+- [Monitoring integrations][ref-monitoring-integrations-vector] turned on for
+  the deployment.
+- A bucket for Cube logs.
+- A service account with a role that can write objects to the bucket, such as
+  **Storage Object Creator** (`roles/storage.objectCreator`), and a JSON key for
+  it.
 
-### Exporting logs
+## Export logs {#exporting-logs}
 
-To export logs to Google Cloud Storage, start by creating a bucket for Cube logs
-and a service account that can write to it.
+Encode the service account key in Base64 and put it in an environment variable
+of the deployment, under **Settings → Environment variables**. The name must
+start with `CUBE_CLOUD_MONITORING_`, because Vector can read only those
+variables:
 
-Then, put the service account key in an environment variable under **Settings →
-Environment variables**, base64-encoded. The name must start with
-`CUBE_CLOUD_MONITORING_` — only variables with that prefix are available to the
-Vector agent:
-
-```bash
+```dotenv
 CUBE_CLOUD_MONITORING_GCS_CREDENTIALS=eyJ0eXBlIjogInNlcnZpY2VfYWNjb3VudCIsIC4uLn0=
 ```
 
-Finally, configure the [`gcp_cloud_storage`](https://vector.dev/docs/reference/configuration/sinks/gcp_cloud_storage/)
-sink in your [`vector.toml` configuration file][ref-monitoring-integrations-conf].
-
-Example configuration:
+Then add a [`gcp_cloud_storage`](https://vector.dev/docs/reference/configuration/sinks/gcp_cloud_storage/)
+sink to your [`vector.toml` file][ref-monitoring-integrations-conf]. Name it with
+lowercase letters, numbers, and dashes only, or it gets no credentials file (see
+[Limitations][ref-limitations]):
 
 ```toml
 [sinks.gcp-cloud-storage]
@@ -51,64 +54,54 @@ codec = "json"
 enabled = false
 ```
 
-Commit the configuration for Vector, it should take effect in a minute. Then,
-navigate to your bucket and watch the logs coming.
+Commit `vector.toml` to the production branch. Once the build succeeds, log files
+start to arrive in the bucket.
 
 ### Authentication
 
-Authenticate with the `credentials_base64` option, referencing the environment
-variable that holds the base64-encoded service account key, as in the example above.
-This is the only supported way to give the sink its credentials. See [credentials
-files][ref-monitoring-integrations-creds] for how Cube turns the key into a
-credentials file and how to name the sink.
+`credentials_base64` is the only way to give the sink its credentials. See
+[Credentials files][ref-monitoring-integrations-creds] for how Cube turns the
+key into a credentials file.
 
 ### Healthcheck
 
-The example above sets `healthcheck.enabled = false`. Vector's
-`gcp_cloud_storage` healthcheck sends a `HEAD` request to the bucket root, which
-requires the `storage.objects.list` permission — write access alone, such as
-`roles/storage.objectCreator`, does not grant it. Without this, the sink fails to
-start with a forbidden-healthcheck error even though it could write objects
-successfully.
+The example turns off the sink's healthcheck. Vector's `gcp_cloud_storage`
+healthcheck sends a `HEAD` request to the bucket, which needs the
+`storage.objects.list` permission. Write access alone, such as
+`roles/storage.objectCreator`, doesn't grant it, so with the healthcheck on, the
+sink fails to start with a forbidden-healthcheck error even though it could
+write objects.
 
-With the healthcheck disabled, the sink always starts and reports healthy, so check
-the bucket itself to confirm that data is arriving.
+## Export Query History {#exporting-query-history}
 
-### Exporting Query History
-
-Add the `query-history` input to the sink to bring [Query History
-export][ref-query-history-export] data to the same bucket.
-
-<Warning>
-
-Query History export additionally requires the **Monitoring Integrations Tier** of
-your deployment to be set to **Medium (Up to 50 GB/mo)**. On a lower tier it fails
-silently — the sink reports healthy and the bucket stays empty, with no error
-logged anywhere.
-
-</Warning>
+To bring [Query History export][ref-query-history-export] data to the same
+bucket, add the `query-history` input to the sink. Query History export also
+needs the **Medium (Up to 50 GB/mo)** **Monitoring Integrations Tier**; on a lower
+tier, the bucket stays empty and no error is logged.
 
 ## Troubleshooting
 
 ### Nothing arrives in the bucket
 
-With the healthcheck disabled, as in the example above, the sink starts and
-reports healthy even when it can't authenticate, so check the following:
+With the healthcheck off, as in the example above, the sink starts and reports
+healthy even when it can't authenticate. Check the following:
 
 - The environment variable referenced by `credentials_base64` exists in the
   deployment and holds a Base64-encoded JSON key. If the value doesn't decode to
   JSON, Cube mounts no credentials file and the sink writes nothing.
+- `vector.toml` is committed to the production branch, and the build after it
+  succeeded.
 - The name of the sink contains only lowercase letters, numbers, and dashes.
-- The service account has a role that allows writing objects to the bucket, e.g.
-  **Storage Object Creator** (`roles/storage.objectCreator`).
-- For Query History data, the **Monitoring Integrations Tier** is set as described
-  in [Exporting Query History](#exporting-query-history).
+- The service account has a role that can write objects to the bucket.
+- For Query History, the tier is set as described in [Export Query
+  History](#exporting-query-history).
 
-Permission errors for the service account show up in Google Cloud audit logs,
-not in Cube, if Data Access audit logging is enabled for Cloud Storage. It is off
-by default.
+Permission errors of the service account show up in the Google Cloud audit logs,
+not in Cube, if Data Access audit logging is on for Cloud Storage. It is off by
+default.
 
-[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#configuration
 [ref-monitoring-integrations-creds]: /admin/monitoring/monitoring-integrations#credentials-files
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
+[ref-limitations]: /admin/monitoring/monitoring-integrations#limitations
