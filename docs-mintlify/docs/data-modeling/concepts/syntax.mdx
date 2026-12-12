@@ -1,24 +1,27 @@
 ---
 title: Syntax
-description: Specifies the model directory layout, file naming, and when to use YAML versus JavaScript for Cube data model files.
+description: How to lay out data model files, name cubes and members, and write SQL expressions and references in YAML or JavaScript.
 ---
 
-Entities within the data model (e.g., cubes, views, etc.) should be placed under
-the `model` [folder][self-folder-structure], follow [naming
-conventions][self-naming], and be defined using a supported
-[syntax][self-syntax].
+A data model is a set of YAML or JavaScript files that define cubes, views and
+view groups. This page explains where Cube looks for these files, which names it
+accepts, and how to write the SQL inside them: SQL expressions, and references to
+columns, to members of the same cube or other cubes, and to other cubes' SQL.
 
 ## Folder structure
 
-Data model files should be placed inside the `model` folder. You can use the
-[`schema_path` configuration option][ref-config-model-path] to override the
-folder name or the [`repository_factory` configuration
-option][ref-config-repository-factory] to dynamically define the folder name and
-data model file contents.
+Cube reads data model files from the `model` folder and all of its subfolders.
+It loads `.yml` and `.js` files, along with the `.jinja` and `.py` files that
+[dynamic data models][ref-dynamic-data-models] use. A file can have any name: it
+doesn't have to match the cube or view inside it.
 
-It's recommended to place each cube or view in a separate file, in `model/cubes`
-and `model/views` folders, respectively. [View groups][ref-view-groups] can be
-defined alongside views or in their own files. Example:
+To read files from another folder, set the [`schema_path`][ref-config-model-path]
+option. To load different files for each tenant, or files that aren't on disk,
+use the [`repository_factory`][ref-config-repository-factory] option.
+
+Put each cube and each view in its own file, under `model/cubes` and
+`model/views`. [View groups][ref-view-groups] can go in a file with views or in
+their own file:
 
 ```tree
 model
@@ -33,82 +36,92 @@ model
 
 ## Model syntax
 
-Cube supports two ways to define data model files: with [YAML][wiki-yaml] or
-JavaScript syntax. YAML data model files should have the `.yml` extension,
-whereas JavaScript data model files should end with `.js`. You can mix YAML and
-JavaScript files within a single data model.
+You can write each data model file in [YAML][wiki-yaml] or JavaScript, and mix
+both in one data model: a cube in a YAML file can join or reference a cube in a
+JavaScript file. A YAML file holds `cubes`, `views` and `view_groups` lists. A
+JavaScript file calls `cube()`, `view()` and `view_group()`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: |
+    sql: >
       SELECT *
-      FROM orders, line_items
-      WHERE orders.id = line_items.order_id
+      FROM orders
+      WHERE deleted_at IS NULL
 
+    measures:
+      - name: count
+        type: count
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql: `
     SELECT *
-    FROM orders, line_items
-    WHERE orders.id = line_items.order_id
-  `
+    FROM orders
+    WHERE deleted_at IS NULL
+  `,
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
 })
 ```
 
 </CodeGroup>
 
-You can define the data model statically or build [dynamic data
-models][ref-dynamic-data-models] programmatically. YAML data models use
-[Jinja and Python][ref-dynamic-data-models-jinja] whereas JavaScript data
-models use [JavaScript][ref-dynamic-data-models-js].
+Use YAML by default: it's simpler to read. Both syntaxes can build a data
+model [dynamically][ref-dynamic-data-models]: YAML files with [Jinja and
+Python][ref-dynamic-data-models-jinja], and JavaScript files with
+[JavaScript][ref-dynamic-data-models-js]. The two syntaxes write references
+differently (see [References](#references)).
 
-It is recommended to default to YAML syntax because of its
-simplicity and readability. However, JavaScript might provide more flexibility
-for dynamic data modeling.
-
-<Note>
-
-See [Cube style guide][ref-style-guide] for more recommendations on syntax and structure.
-
-</Note>
+For more conventions on syntax and file layout, see the [style
+guide][ref-style-guide].
 
 ## Naming
 
-Common rules apply to names of entities within the data model. All names must:
+Names of cubes, views, measures, dimensions, segments, hierarchies and
+pre-aggregations must:
 
-- Start with a letter.
-- Consist of letters, numbers, and underscore (`_`) symbols only.
-- Not be a [reserved keyword in Python][link-python-reserved-words], e.g., `from`, `return`, or `yield`.
-- When using the DAX API, not clash with the names of columns in date hierarchies.
-- Be unique within their scope. Cube and view names must be unique across the data
-  model; members (measures, dimensions, segments, pre-aggregations, hierarchies) must
-  be unique within their cube; and folder names must be unique within their view. Cube
-  will report an error for duplicates.
+- Consist of Latin letters, digits and underscores (`_`), and not start with a
+  digit. Cube rejects names such as `order-status` or `1st_order`.
+- Be unique in their scope. Cube and view names are unique across the data
+  model, so a cube and a view can't share a name. Measures, dimensions, segments,
+  hierarchies and pre-aggregations of a cube share one scope, so a dimension and
+  a measure can't share a name either.
 
-It is also recommended that names use [snake case][wiki-snake-case].
+Cube reports a name that breaks these rules as a compile error. Names are
+case-sensitive: `status` and `Status` are two different members.
 
-Good examples of names:
+Also avoid names that clash with the columns of the DAX API's [date
+hierarchies][ref-dax-date-hierarchies]. By default, the DAX API adds `_year`,
+`_quarter`, `_month` and `_day` columns for each time dimension, so a
+`date_year` dimension next to a `date` time dimension clashes with one of them.
 
-- `orders`, `stripe_invoices`, or `base_payments` (cubes)
-- `opportunities`, `cloud_accounts`, or `arr` (views)
-- `count`, `avg_price`, or `total_amount_shipped` (measures)
-- `name`, `is_shipped`, or `created_at` (dimensions)
-- `main`, `orders_by_status`, or `lambda_invoices` (pre-aggregations)
+Names of view groups and of folders in a view can contain spaces and other
+characters. View group names are unique across the data model, and folder names
+within their view.
+
+Use [snake case][wiki-snake-case] for the names of cubes, views and their
+members, for example:
+
+- `orders`, `stripe_invoices` or `base_payments` for cubes;
+- `opportunities`, `cloud_accounts` or `arr` for views;
+- `count`, `avg_price` or `total_amount_shipped` for measures;
+- `name`, `is_shipped` or `created_at` for dimensions;
+- `main`, `orders_by_status` or `lambda_invoices` for pre-aggregations.
 
 ## SQL expressions
 
-When defining cubes, you would often provide SQL snippets in `sql` and
-`sql_table` parameters.
-
-Provided SQL expressions should match your database SQL dialect, e.g.,
-to aggregate a list of strings, you would probably pick the [`LISTAGG`
-function][link-snowflake-listagg] in Snowflake and the [`STRING_AGG`
-function][link-bigquery-stringagg] in BigQuery.
+A cube's `sql_table` or `sql`, and the `sql` of its members, hold SQL in the
+dialect of your data source. For example, to aggregate a list of strings, use
+the [`LISTAGG` function][link-snowflake-listagg] in Snowflake and the
+[`STRING_AGG` function][link-bigquery-stringagg] in BigQuery:
 
 <CodeGroup>
 
@@ -119,12 +132,12 @@ cubes:
 
     measures:
       - name: statuses
-        sql: "STRING_AGG(status)"
+        sql: "STRING_AGG({CUBE}.status)"
         type: string
 
     dimensions:
       - name: status
-        sql: "UPPER(status)"
+        sql: "UPPER({CUBE}.status)"
         type: string
 ```
 
@@ -134,14 +147,14 @@ cube(`orders`, {
 
   measures: {
     statuses: {
-      sql: `STRING_AGG(status)`,
+      sql: `STRING_AGG(${CUBE}.status)`,
       type: `string`
     }
   },
 
   dimensions: {
     status: {
-      sql: `UPPER(status)`,
+      sql: `UPPER(${CUBE}.status)`,
       type: `string`
     }
   }
@@ -150,54 +163,41 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Note>
+You can also call [user-defined functions][link-sql-udf] that you created in
+your data source.
 
-Currently, Cube does not wrap your SQL snippets in parentheses during SQL
-generation. In case of non-trivial snippets, this may lead to unexpected results.
-Please [track this issue](https://github.com/cube-js/cube/issues/6373).
+Cube puts this SQL into generated queries as written, with three changes: it
+replaces the [references](#references), qualifies a bare column name with the
+cube's alias (see [Columns](#columns)), and adds parentheses where they're
+needed.
 
-</Note>
-
-### User-defined functions
-
-If you have created a [user-defined function][link-sql-udf] (UDF) in your data
-source, you can use it in the `sql` parameter as well.
+When a member's `sql` is a compound expression, such as `{price} + {tax}`, Cube
+wraps it in parentheses wherever operator precedence would otherwise change its
+meaning: inside another member's arithmetic or logic, and in filters. For
+example, if `price_with_tax` is `{price} + {tax}`, then
+`{price_with_tax} * {quantity}` generates `(price + tax) * quantity`. In a
+function argument, such as `ABS({price_with_tax})`, or in a `CAST`, Cube leaves
+it unwrapped.
 
 ### Case sensitivity and reserved keywords
 
-Quote a table or column name in your SQL snippets when your database would
-otherwise misread it:
+Quote a table or column name in your SQL when your database would otherwise
+misread it:
 
 - **Case-sensitive identifiers:** many databases fold unquoted names to lower
-  case (Postgres) or upper case (Snowflake), so a name stored in a different
-  case must be quoted to keep it.
+  case (Postgres) or upper case (Snowflake), so a name stored in another case
+  must be quoted.
 - **Reserved keywords:** a column named like a SQL keyword, such as `order` or
   `group`, fails to parse unquoted. Some, like `user` in Postgres, parse but
-  silently return something else (the current user).
+  return something else (the current user).
 - **Special characters:** names with spaces, dashes or other punctuation.
 
 Use your database's quoting syntax: double quotes in most databases (Postgres,
 Snowflake, Redshift, Oracle), backticks in MySQL, BigQuery and Databricks, and
-square brackets in SQL Server. For example, here's how you can reference a
-Postgres table that contains uppercase letters in its name:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: 'public."Orders"'
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `public."Orders"`
-})
-```
-
-</CodeGroup>
-
-And here's a dimension over a column named `order`, a reserved keyword:
+square brackets in SQL Server. For example, here's a cube on a Postgres table
+with an uppercase letter in its name, with a dimension on a column named
+`order`, a reserved keyword. In YAML, wrap such a value in single quotes, so
+that the double quotes stay part of the SQL:
 
 <CodeGroup>
 
@@ -208,7 +208,7 @@ cubes:
 
     dimensions:
       - name: order_number
-        sql: '"order"'
+        sql: '{CUBE}."order"'
         type: number
 ```
 
@@ -218,7 +218,7 @@ cube(`orders`, {
 
   dimensions: {
     order_number: {
-      sql: `"order"`,
+      sql: `${CUBE}."order"`,
       type: `number`
     }
   }
@@ -229,15 +229,26 @@ cube(`orders`, {
 
 ## References
 
-To write versatile data models, it is important to be able to reference
-members of cubes and views, such as measures or dimensions, as well as
-table columns. Cube supports the following syntax for references.
+References let a SQL expression use columns, members of the same cube or other
+cubes, and other cubes' SQL. Cube replaces each reference with SQL when it
+generates a query, and joins the cubes that the references need:
 
-### `column`
+| To reference | YAML | JavaScript |
+| --- | --- | --- |
+| A column of the current cube | `{CUBE}.status` | `${CUBE}.status` |
+| A member of the current cube | `{status}` or `{CUBE.status}` | `${status}` or `${CUBE.status}` |
+| A member of another cube | `{users.name}` | `${users.name}` |
+| A time dimension at a granularity | `{created_at.month}` | `${created_at.month}` |
+| A member of a cube on a join path | `{b.d.id}` | `${b.d.id}` |
+| The SQL of another cube | `{users.sql()}` | `${users.sql()}` |
 
-Most commonly, you would use bare column names in the `sql` parameter of
-measures or dimensions. In the following example, `name` references
-the respective column of the `users` table.
+### Columns
+
+When a member's `sql` is just a column name, such as `name`, Cube qualifies it
+with the cube's alias: `"users".name`. A column inside an expression, such as
+`UPPER(name)`, stays as written. So when a query joins another cube that has a
+`name` column too, the database can't tell which table it comes from. Qualify
+columns in expressions with `{CUBE}`:
 
 <CodeGroup>
 
@@ -250,6 +261,10 @@ cubes:
       - name: name
         sql: name
         type: string
+
+      - name: name_upper
+        sql: "UPPER({CUBE}.name)"
+        type: string
 ```
 
 ```javascript title="JavaScript"
@@ -260,6 +275,11 @@ cube(`users`, {
     name: {
       sql: `name`,
       type: `string`
+    },
+
+    name_upper: {
+      sql: `UPPER(${CUBE}.name)`,
+      type: `string`
     }
   }
 })
@@ -267,16 +287,11 @@ cube(`users`, {
 
 </CodeGroup>
 
-This syntax works great for simple use cases. However, if your cubes have
-joins and joined cubes have columns with the same name, the generated SQL
-query might become ambiguous. See below how to work around that.
+### Members of the same cube
 
-### `{member}`
-
-When defining measures and dimensions, you can also reference other members
-of the same cube by wrapping their names in curly braces. In the following
-example, the `full_name` dimension references `name` and `surname` dimensions
-of the same cube.
+To build a member on other members of the same cube, put their names in curly
+braces. Cube replaces each reference with that member's SQL. Here, `full_name`
+references the `name` and `surname` dimensions:
 
 <CodeGroup>
 
@@ -291,7 +306,7 @@ cubes:
         type: string
 
       - name: surname
-        sql: "UPPER(surname)"
+        sql: "UPPER({CUBE}.surname)"
         type: string
 
       - name: full_name
@@ -310,7 +325,7 @@ cube(`users`, {
     },
 
     surname: {
-      sql: `UPPER(surname)`,
+      sql: `UPPER(${CUBE}.surname)`,
       type: `string`
     },
 
@@ -324,29 +339,133 @@ cube(`users`, {
 
 </CodeGroup>
 
-<Note>
+### `{CUBE}` variable {#cube-variable}
 
-You can safely reference a member whose `sql` is a compound expression, such as
-arithmetic (`{price} + {tax}`) or boolean logic (`{is_paid} OR {is_pending}`). When you
-reference such a member inside an arithmetic or logical expression, Cube wraps it in
-parentheses automatically, so operator precedence is preserved. For example, if
-`price_with_tax` is defined as `{price} + {tax}`, then referencing it as
-`{price_with_tax} * {quantity}` generates `(price + tax) * quantity`. Cube only adds these
-parentheses where they are needed — a reference that already sits in a safe position, such as
-a function argument (`ABS({price_with_tax})`) or a `CAST(...)`, is left unwrapped.
+`CUBE` is a variable that refers to the current cube, so you don't have to
+repeat its name. Write it in uppercase:
 
-</Note>
+- `{CUBE}.status` is the `status` column of the cube's table or query.
+- `{CUBE.status}` is the cube's `status` member.
 
-This syntax works great for simple use cases. However, there are cases
-(like [subquery][ref-subquery]) when you'd like to reference members of
-other cubes. See below how to do that.
+Don't confuse the two: `{CUBE.name}` in the `sql` of the `name` dimension makes
+the member reference itself (see
+[Troubleshooting](#member-references-members-more-than-160-levels-deep)).
+A cube that [extends][ref-extending-cubes] another one inherits its references
+to `CUBE`, and they point to the child cube.
 
-### `{time_dimension.granularity}`
+Other [context variables][ref-context-variables] include `FILTER_PARAMS`, which passes a query's filters into a cube's SQL, and
+`COMPILE_CONTEXT`, which helps build dynamic data models.
 
-When referencing a [time dimension][ref-time-dimension], you can specificy a
-granularity to refer to a time value with that specific granularity. It can be
-one of the [default granularities][ref-default-granularities] (e.g., `year` or
-`week`) or a [custom granularity][ref-custom-granularities]:
+### Members of other cubes
+
+To reference a member of another cube, prefix it with the cube's name:
+`{contacts.name}`. Cube then joins that cube into every query that uses the
+member, along the [joins][ref-joins] you defined. In this example, `users.name`
+falls back to the name of the user's contact:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    sql_table: users
+
+    joins:
+      - name: contacts
+        sql: "{CUBE}.contact_id = {contacts.id}"
+        relationship: one_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: name
+        sql: "COALESCE({CUBE}.name, {contacts.name})"
+        type: string
+
+  - name: contacts
+    sql_table: contacts
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: name
+        sql: name
+        type: string
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  sql_table: `users`,
+
+  joins: {
+    contacts: {
+      sql: `${CUBE}.contact_id = ${contacts.id}`,
+      relationship: `one_to_one`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    name: {
+      sql: `COALESCE(${CUBE}.name, ${contacts.name})`,
+      type: `string`
+    }
+  }
+})
+
+cube(`contacts`, {
+  sql_table: `contacts`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A query for `users.name` alone joins `contacts`:
+
+```sql
+SELECT COALESCE("users".name, "contacts".name) "users__name"
+FROM users AS "users"
+LEFT JOIN contacts AS "contacts" ON "users".contact_id = "contacts".id
+GROUP BY 1
+ORDER BY 1 ASC
+```
+
+A member's `sql` can reference another cube only through its members:
+`{contacts.name}` works, while `{contacts}.name` fails to compile with
+`references foreign cubes`. A join's `sql` is the exception: it can reference a
+column of the joined cube, such as `{contacts}.id`.
+
+### Time dimensions at a granularity
+
+To get the value of a [time dimension][ref-time-dimension] truncated to a
+granularity, such as the year a user signed up, add the granularity to the
+reference: `{created_at.year}`. It can be a [default
+granularity][ref-default-granularities], such as `year` or `week`, or a [custom
+granularity][ref-custom-granularities]:
 
 <CodeGroup>
 
@@ -406,119 +525,23 @@ cube(`users`, {
 
 </CodeGroup>
 
-### `{cube}.column`, `{cube.member}`
+### Join paths
 
-You can qualify column and member names with the name of a cube to remove
-the ambiguity when cubes are joined and reference members of other cubes.
+When a cube can be reached along more than one chain of joins, name the chain
+in the reference: `{b.d.id}` is the `id` of `d`, joined through `b`. You can use
+[join paths][ref-join-paths] in the `sql` of [measures][ref-calculated-members]
+and dimensions, in [views][ref-views] and in [pre-aggregations][ref-preaggs].
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-    sql_table: users
-
-    joins:
-      - name: contacts
-        sql: "{users}.contact_id = {contacts.id}"
-        relationship: one_to_one
-
-    dimensions:
-      - name: id
-        sql: "{users}.id"
-        type: number
-        primary_key: true
-
-      - name: name
-        sql: "COALESCE({users.name}, {contacts.name})"
-        type: string
-
-  - name: contacts
-    sql_table: contacts
-
-    dimensions:
-      - name: id
-        sql: "{contacts}.id"
-        type: number
-        primary_key: true
-
-      - name: name
-        sql: "{contacts}.name"
-        type: string
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  sql_table: `users`,
-
-  joins: {
-    contacts: {
-      sql: `${users}.contact_id = ${contacts.id}`,
-      relationship: `one_to_one`
-    }
-  },
-
-  dimensions: {
-    id: {
-      sql: `${users}.id`,
-      type: `number`,
-      primary_key: true
-    },
-
-    name: {
-      sql: `COALESCE(${users}.name, ${contacts.name})`,
-      type: `string`
-    }
-  }
-})
-
-cube(`contacts`, {
-  sql_table: `contacts`,
-
-  dimensions: {
-    id: {
-      sql: `${contacts}.id`,
-      type: `number`,
-      primary_key: true
-    },
-
-    name: {
-      sql: `${contacts}.name`,
-      type: `string`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-In production, using fully-qualified names is generally encouraged since it
-removes the ambiguity and keeps data model code maintainable as it grows.
-However, always referring to the current cube by its name leads to code
-repetition and violates the DRY principle. See below how to solve that.
-
-### `{cube1.cube2.member}`
-
-You can also qualify member names with more than one cube name, separated by a dot, to
-provide a [join path][ref-join-paths] and remove the ambiguity of join resolution. Join
-paths can be used in [calculated members][ref-calculated-members], [views][ref-views],
-and [pre-aggregation][ref-preaggs] definitions.
-
-In the following example, four cubes are joined together, forming a [_diamond
-subgraph_][ref-diamond-subgraphs] in the join tree: `a` joins to `b` and `c`, and both
-`b` and `c` join to `d`. As you can see, join paths in the `d_via_b` and `d_via_c`
-dimensions of `a` are then used to specify which intermediate cube to use when resolving
-the dimension from `d`.
+In this example, the joins form a [diamond subgraph][ref-diamond-subgraphs]:
+`a` joins `b` and `c`, and both `b` and `c` join `d`. The `d_via_b` and
+`d_via_c` dimensions of `a` pick which of them to go through:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: a
-    sql: |
-      SELECT 1 AS id UNION ALL
-      SELECT 2 AS id UNION ALL
-      SELECT 3 AS id
+    sql_table: a
 
     dimensions:
       - name: id
@@ -536,18 +559,15 @@ cubes:
 
     joins:
       - name: b
-        sql: "{a.id} = {b.id}"
-        relationship: one_to_one
+        sql: "{CUBE}.b_id = {b.id}"
+        relationship: many_to_one
 
       - name: c
-        sql: "{a.id} = {c.id}"
-        relationship: one_to_one
+        sql: "{CUBE}.c_id = {c.id}"
+        relationship: many_to_one
 
   - name: b
-    sql: |
-      SELECT 1 AS id UNION ALL
-      SELECT 2 AS id UNION ALL
-      SELECT 3 AS id
+    sql_table: b
 
     dimensions:
       - name: id
@@ -557,14 +577,11 @@ cubes:
 
     joins:
       - name: d
-        sql: "{b.id} = {d.id}"
-        relationship: one_to_one
+        sql: "{CUBE}.d_id = {d.id}"
+        relationship: many_to_one
 
   - name: c
-    sql: |
-      SELECT 1 AS id UNION ALL
-      SELECT 2 AS id UNION ALL
-      SELECT 3 AS id
+    sql_table: c
 
     dimensions:
       - name: id
@@ -574,14 +591,11 @@ cubes:
 
     joins:
       - name: d
-        sql: "{c.id} = {d.id}"
-        relationship: one_to_one
+        sql: "{CUBE}.d_id = {d.id}"
+        relationship: many_to_one
 
   - name: d
-    sql: |
-      SELECT 1 AS id UNION ALL
-      SELECT 2 AS id UNION ALL
-      SELECT 3 AS id
+    sql_table: d
 
     dimensions:
       - name: id
@@ -592,11 +606,7 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`a`, {
-  sql: `
-    SELECT 1 AS id UNION ALL
-    SELECT 2 AS id UNION ALL
-    SELECT 3 AS id
-  `,
+  sql_table: `a`,
 
   dimensions: {
     id: {
@@ -618,23 +628,19 @@ cube(`a`, {
 
   joins: {
     b: {
-      sql: `${a.id} = ${b.id}`,
-      relationship: `one_to_one`
+      sql: `${CUBE}.b_id = ${b.id}`,
+      relationship: `many_to_one`
     },
 
     c: {
-      sql: `${a.id} = ${c.id}`,
-      relationship: `one_to_one`
+      sql: `${CUBE}.c_id = ${c.id}`,
+      relationship: `many_to_one`
     }
   }
 })
 
 cube(`b`, {
-  sql: `
-    SELECT 1 AS id UNION ALL
-    SELECT 2 AS id UNION ALL
-    SELECT 3 AS id
-  `,
+  sql_table: `b`,
 
   dimensions: {
     id: {
@@ -646,18 +652,14 @@ cube(`b`, {
 
   joins: {
     d: {
-      sql: `${b.id} = ${d.id}`,
-      relationship: `one_to_one`
+      sql: `${CUBE}.d_id = ${d.id}`,
+      relationship: `many_to_one`
     }
   }
 })
 
 cube(`c`, {
-  sql: `
-    SELECT 1 AS id UNION ALL
-    SELECT 2 AS id UNION ALL
-    SELECT 3 AS id
-  `,
+  sql_table: `c`,
 
   dimensions: {
     id: {
@@ -669,18 +671,14 @@ cube(`c`, {
 
   joins: {
     d: {
-      sql: `${c.id} = ${d.id}`,
-      relationship: `one_to_one`
+      sql: `${CUBE}.d_id = ${d.id}`,
+      relationship: `many_to_one`
     }
   }
 })
 
 cube(`d`, {
-  sql: `
-    SELECT 1 AS id UNION ALL
-    SELECT 2 AS id UNION ALL
-    SELECT 3 AS id
-  `,
+  sql_table: `d`,
 
   dimensions: {
     id: {
@@ -694,120 +692,16 @@ cube(`d`, {
 
 </CodeGroup>
 
-### `{CUBE}` variable
+A query for `a.d_via_b` joins `a`, `b` and `d`, and one for `a.d_via_c` joins
+`a`, `c` and `d`.
 
-You can use a handy `{CUBE}` [context variable][ref-context-variables]
-(mind the uppercase) to reference the current cube so you don't have to
-repeat the its name over and over. It works both for column and member
-references.
+### `{cube.sql()}` function {#cubesql-function}
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-    sql_table: users
-
-    joins:
-      - name: contacts
-        sql: "{CUBE}.contact_id = {contacts.id}"
-        relationship: one_to_one
-
-    dimensions:
-      - name: id
-        sql: "{CUBE}.id"
-        type: number
-        primary_key: true
-
-      - name: name
-        sql: "COALESCE({CUBE.name}, {contacts.name})"
-        type: string
-
-  - name: contacts
-    sql_table: contacts
-
-    dimensions:
-      - name: id
-        sql: "{CUBE}.id"
-        type: number
-        primary_key: true
-
-      - name: name
-        sql: "{CUBE}.name"
-        type: string
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  sql_table: `users`,
-
-  joins: {
-    contacts: {
-      sql: `${CUBE}.contact_id = ${contacts.id}`,
-      relationship: `one_to_one`
-    }
-  },
-
-  dimensions: {
-    id: {
-      sql: `${CUBE}.id`,
-      type: `number`,
-      primary_key: true
-    },
-
-    name: {
-      sql: `COALESCE(${CUBE}.name, ${contacts.name})`,
-      type: `string`
-    }
-  }
-})
-
-cube(`contacts`, {
-  sql_table: `contacts`,
-
-  dimensions: {
-    id: {
-      sql: `${CUBE}.id`,
-      type: `number`,
-      primary_key: true
-    },
-
-    name: {
-      sql: `${CUBE}.name`,
-      type: `string`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Check the `{users.name}` dimension. Referencing another cube in the
-dimension definition instructs Cube to make an implicit join to that cube.
-For example, using the data model above, we can make the following query:
-
-```json
-{
-  "dimensions": ["users.name"]
-}
-```
-
-The resulting generated SQL query would look like this:
-
-```sql
-SELECT COALESCE("users".name, "contacts".name) "users__name"
-FROM users "users"
-LEFT JOIN contacts "contacts"
-  ON "users".contact_id = "contacts".id
-```
-
-### `{cube.sql()}` function
-
-When defining a cube, you can reference the `sql` parameter of another cube,
-effectively reusing the SQL query it's defined on. This is particularly useful
-when defining [polymorphic cubes][ref-polymorphism] or using [data blending][ref-data-blending].
-
-Consider the following data model:
+To build a cube on another cube's data, reference that cube's SQL with
+`{cube.sql()}`. You can use it to define [polymorphic
+cubes][ref-polymorphism] or to [blend data][ref-data-blending] from several
+cubes. The reference becomes the other cube's table name, or its SQL query in
+parentheses, so give it an alias: most databases require one for a subquery.
 
 <CodeGroup>
 
@@ -817,15 +711,15 @@ cubes:
     sql_table: organisms
 
   - name: animals
-    sql: |
+    sql: >
       SELECT *
-      FROM {organisms.sql()}
+      FROM {organisms.sql()} AS organisms
       WHERE kingdom = 'animals'
 
   - name: dogs
-    sql: |
+    sql: >
       SELECT *
-      FROM {animals.sql()}
+      FROM {animals.sql()} AS animals
       WHERE species = 'dogs'
 
     measures:
@@ -841,7 +735,7 @@ cube(`organisms`, {
 cube(`animals`, {
   sql: `
     SELECT *
-    FROM ${organisms.sql()}
+    FROM ${organisms.sql()} AS organisms
     WHERE kingdom = 'animals'
   `
 })
@@ -849,7 +743,7 @@ cube(`animals`, {
 cube(`dogs`, {
   sql: `
     SELECT *
-    FROM ${animals.sql()}
+    FROM ${animals.sql()} AS animals
     WHERE species = 'dogs'
   `,
 
@@ -863,7 +757,7 @@ cube(`dogs`, {
 
 </CodeGroup>
 
-If you query for `dogs.count`, Cube will generate the following SQL:
+A query for `dogs.count` generates:
 
 ```sql
 SELECT count(*) "dogs__count"
@@ -871,63 +765,20 @@ FROM (
   SELECT *
   FROM (
     SELECT *
-    FROM organisms
+    FROM organisms AS organisms
     WHERE kingdom = 'animals'
-  )
+  ) AS animals
   WHERE species = 'dogs'
 ) AS "dogs"
 ```
 
 ### Curly braces and escaping
 
-As you can see in the examples above, within [SQL expressions][self-sql-expressions],
-curly braces are used to reference cubes and members.
-
-In YAML data models, use `{reference}`:
-
-```yaml
-cubes:
-  - name: orders
-    sql: |
-      SELECT id, created_at
-      FROM {other_cube.sql()}
-
-    dimensions:
-      - name: status
-        sql: status
-        type: string
-
-      - name: status_x2
-        sql: "{status} || ' ' || {status}"
-        type: string
-```
-
-In JavaScript data models, use `${reference}` in [JavaScript template
-literals][link-js-template-literals] (mind the dollar sign):
-
-```javascript
-cube(`orders`, {
-  sql: `
-    SELECT id, created_at
-    FROM ${other_cube.sql()}
-  `,
-
-  dimensions: {
-    status: {
-      sql: `status`,
-      type: `string`
-    },
-
-    status_x2: {
-      sql: `${status} || ' ' || ${status}`,
-      type: `string`
-    }
-  }
-})
-```
-
-If you need to use literal, non-referential curly braces in YAML, e.g.,
-to define a JSON object, you can escape them with a backslash:
+In YAML, every pair of curly braces in a string is read as a reference, in
+`description` and `title` too. To write literal curly braces, such as in a JSON
+value, escape each with a backslash: `\{` and `\}`. This works in plain,
+single-quoted and block (`|` or `>`) values. In a double-quoted value, escape
+the backslash too: `"\\{"`.
 
 ```yaml
 cubes:
@@ -945,14 +796,15 @@ cubes:
       )
 ```
 
+In JavaScript, a reference is `${...}` inside a [template
+literal][link-js-template-literals], the string in backticks, so plain curly
+braces need no escaping. To write a literal `${`, escape it as `\${`.
+
 ### Non-SQL references
 
-Outside [SQL expressions][self-sql-expressions], `column` is not recognized
-as a column name; it is rather recognized as a member name. It means that,
-outside `sql` and `sql_table` parameters, you can skip the curly braces and
-reference members by their names directly: `member`, `cube_name.member`, or
-`CUBE.member`.
-
+Parameters that list members, such as a pre-aggregation's `dimensions` and
+`measures`, take member names, not SQL. Write these references without curly
+braces: `status`, `orders.status`, or `CUBE.status`.
 
 <CodeGroup>
 
@@ -1006,49 +858,52 @@ cube(`orders`, {
 
 </CodeGroup>
 
-## Context variables
-
-In addition to the `CUBE` variable, you can also use a few more [context
-variables][ref-context-variables] within your data model. They are
-generally useful for two purposes: optimizing generated SQL queries and
-defining dynamic data models.
-
 ## Troubleshooting
+
+### `Member references members more than 160 levels deep`
+
+A query fails with `Member '<cube>.<member>' references members more than 160
+levels deep` when a member references itself, directly or through other
+members. Most often, it's a dimension that references its own name with
+`{CUBE.name}` when it means the `name` column. Use `{CUBE}.name` for the column
+(see [`{CUBE}` variable](#cube-variable)).
+
+If the chain of references doesn't loop back, it's longer than the limit:
+shorten it, or raise the limit with
+[`CUBEJS_MAX_MEMBER_RESOLUTION_DEPTH`][ref-env-max-member-resolution-depth].
+A value much higher than the default can exhaust the Node.js call stack.
 
 ### `Can't parse timestamp`
 
-Sometimes, you might come across the following error message: `Can't parse timestamp:
-2023-11-07T14:33:23.16.000`.
+Cube Store returns this error, such as `Can't parse timestamp:
+2023-11-07T14:33:23.16.000`, when it builds a pre-aggregation and a value of a
+[time dimension][ref-time-dimension] isn't a valid timestamp. Make the time
+dimension's SQL expression return a `TIMESTAMP`. If the column holds strings,
+convert them as shown in [Working around string time
+dimensions][ref-recipe-string-time-dimensions].
 
-It indicates that the data source was unable to recognize the value of a [time
-dimension][ref-time-dimension] as a timestamp. Please check that the [SQL
-expression](#sql-expressions) of this time dimension evaluates to a `TIMESTAMP` type.
+## Limitations
 
-<Note>
+- In a YAML model, a reference to a member named like a [Python
+  keyword][link-python-reserved-words], such as `{from}` or `CUBE.from`, fails
+  to compile. Rename the member, or define the cubes that reference it in
+  JavaScript.
 
-Check [this recipe][ref-recipe-string-time-dimensions] to see how you can work around
-string values in time dimensions.
-
-</Note>
-
-
-[self-folder-structure]: #folder-structure
-[self-naming]: #naming
-[self-syntax]: #code-syntax
-[self-sql-expressions]: #sql-expressions
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-dynamic-data-models-jinja]: /docs/data-modeling/dynamic/jinja
 [ref-dynamic-data-models-js]: /docs/data-modeling/dynamic/javascript
 [ref-context-variables]: /reference/data-modeling/context-variables
-[ref-config-model-path]: /reference/configuration/config#schemapath
-[ref-config-repository-factory]: /reference/configuration/config#repositoryfactory
-[ref-subquery]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-config-model-path]: /reference/configuration/config#schema_path
+[ref-config-repository-factory]: /reference/configuration/config#repository_factory
+[ref-dax-date-hierarchies]: /reference/core-data-apis/dax-api#date-hierarchies
+[ref-extending-cubes]: /docs/data-modeling/extending-cubes
+[ref-joins]: /docs/data-modeling/joins
+[ref-env-max-member-resolution-depth]: /reference/configuration/environment-variables#cubejs_max_member_resolution_depth
 [wiki-snake-case]: https://en.wikipedia.org/wiki/Snake_case
 [wiki-yaml]: https://en.wikipedia.org/wiki/YAML
 [link-snowflake-listagg]: https://docs.snowflake.com/en/sql-reference/functions/listagg
 [link-bigquery-stringagg]: https://cloud.google.com/bigquery/docs/reference/standard-sql/functions-and-operators#string_agg
 [link-sql-udf]: https://en.wikipedia.org/wiki/User-defined_function#Databases
-[ref-time-dimension]: /reference/data-modeling/dimensions#type
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-style-guide]: /recipes/data-modeling/style-guide
@@ -1061,6 +916,6 @@ string values in time dimensions.
 [ref-view-groups]: /reference/data-modeling/view-group
 [ref-views]: /docs/data-modeling/views
 [ref-preaggs]: /reference/data-modeling/pre-aggregations
-[ref-join-paths]: /docs/data-modeling/joins#join-paths
+[ref-join-paths]: /docs/data-modeling/joins#join-paths-in-calculated-members
 [ref-calculated-members]: /docs/data-modeling/measures#calculated-measures
 [ref-diamond-subgraphs]: /docs/data-modeling/joins#diamond-subgraphs

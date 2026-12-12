@@ -3,18 +3,20 @@ title: Context variables
 description: Context variables like CUBE, FILTER_PARAMS, SQL_UTILS, and COMPILE_CONTEXT are available within cube definitions for dynamic SQL and model generation.
 ---
 
-- [`CUBE`](#cube) for [referencing members][ref-syntax-references] of the same cube.
+Context variables are objects you can use in the SQL of a data model and in
+dynamic data models:
+
+- [`CUBE`](#cube) for [referencing columns and members][ref-syntax-references] of the same cube.
 - [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) for optimizing generated SQL queries.
 - [`SQL_UTILS`](#sql_utils) for time zone conversion.
 - [`COMPILE_CONTEXT`](#compile_context) for creation of [dynamic data models][ref-dynamic-data-models].
 
 ## `CUBE`
 
-You can use the `CUBE` context variable to reference columns or members of
-the current cube so you don't have to repeat the its name over and over.
-
-It helps [reference members][ref-syntax-references] while keeping the data
-model code DRY and easy to maintain.
+You can use the `CUBE` context variable to [reference][ref-syntax-references]
+columns or members of the current cube so you don't have to repeat its name over
+and over. `{CUBE}.status` is the `status` column of the cube's table or query, and
+`{CUBE.status}` is the cube's `status` member.
 
 <CodeGroup>
 
@@ -35,7 +37,7 @@ cubes:
         primary_key: true
 
       - name: name
-        sql: "COALESCE({CUBE.name}, {contacts.name})"
+        sql: "COALESCE({CUBE}.name, {contacts.name})"
         type: string
 
   - name: contacts
@@ -50,15 +52,6 @@ cubes:
       - name: name
         sql: "{CUBE}.name"
         type: string
-
-
-
-
-
-
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -939,7 +932,7 @@ cube(`orders`, {
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-ref-cubes]: /reference/data-modeling/cube
-[ref-syntax-references]: /docs/data-modeling/concepts/syntax#references
+[ref-syntax-references]: /docs/data-modeling/concepts/syntax#cube-variable
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic/jinja
 [ref-query-filter]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-dynamic-jinja]: /docs/data-modeling/dynamic/jinja
