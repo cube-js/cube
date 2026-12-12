@@ -34,8 +34,9 @@ The cache is a key-value store. Each entry has:
 
 When the cache grows past `CUBESTORE_CACHE_MAX_SIZE`, 4 GiB by default, or
 `CUBESTORE_CACHE_MAX_KEYS`, 100,000 entries by default, Cube Store evicts
-entries by `CUBESTORE_CACHE_POLICY`. The size limit counts the size of the
-entries themselves, not the memory or disk the router uses:
+entries. The size limit counts the size of the entries themselves, not the
+memory or disk the router uses. `CUBESTORE_CACHE_POLICY` decides which
+entries stay:
 
 | Policy | Keeps |
 | --- | --- |
@@ -260,8 +261,9 @@ cancels the query in the data source.
 ## Queue size limit
 
 [`CUBESTORE_QUEUE_MAX_SIZE`](/reference/configuration/environment-variables#cubestore_queue_max_size)
-caps how many pending items one queue can hold. Once a queue is at the
-limit, adding a new item fails until pending items are processed:
+caps how many pending items one queue can hold. It's `0` by default, which
+means no limit. Once a queue is at the limit, adding a new item fails until
+pending items are processed:
 
 ```text
 Query can't be completed because the queue is full: it already holds <N> pending queries (CUBESTORE_QUEUE_MAX_SIZE). Consider lowering the request rate or adding pre-aggregations.
@@ -270,8 +272,8 @@ Query can't be completed because the queue is full: it already holds <N> pending
 Adding a key that is already queued still succeeds. With
 [`CUBEJS_QUEUE_FAST_TRACK`](/reference/configuration/environment-variables#cubejs_queue_fast_track)
 enabled, an item that starts running as it is added doesn't count toward the
-limit. The default, `0`, means no limit. Each refused item increments the
-`cs.queue.add.refused` metric, tagged with the queue's prefix.
+limit. Each refused item increments the `cs.queue.add.refused` metric,
+tagged with the queue's prefix.
 
 Set a limit when bursts of queries that miss pre-aggregations pile up in a
 queue and the router's memory grows with them: each pending item stores its
