@@ -1,81 +1,50 @@
 ---
 title: Views
-description: Views are curated datasets that sit on top of cubes and create a user-friendly facade of your data model for downstream consumers, AI agents, and embedded analytics.
+description: Build views to give people, BI tools and the AI agent a focused set of measures and dimensions from your cubes, with fixed join paths and clear names.
 ---
 
-Views sit on top of the data graph of [cubes][ref-cubes] and create a facade
-of your whole data model with which data consumers can interact. They bring
-together relevant measures, dimensions, and join paths into a logical
-structure that matches how business users think about their data.
+A view is a dataset built on top of your [cubes][ref-cubes]. It picks measures,
+dimensions, segments and hierarchies from cubes, joins those cubes along the
+paths you choose, and exposes the members under the names you choose. You can
+use views to give each audience a dataset that matches how it thinks about the
+business, while cubes keep the tables, joins and calculations.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/cdfe8858.png" />
+  <img
+    src="https://static.cube.dev/docs/shared/cdfe8858.png"
+    alt="Diagram of cubes orders, line_items, users, workspaces and companies joined to each other, with the customers and orders views each drawing members from several of them"
+  />
 </Frame>
 
-<Note>
+The [view reference][ref-view-reference] describes each parameter.
 
-See the [view reference][ref-view-reference] for the full list of
-parameters and configuration options.
+## Why query views instead of cubes {#why-views-matter}
 
-</Note>
+Cubes model your warehouse: one cube per table or entity, with the joins
+between them. Views are what data consumers query:
 
-## Why views matter
+- **Workbooks, Explore and the AI agent work with views.** The data pane in
+  [workbooks][ref-workbooks] and [Explore][ref-explore] lists views, not cubes,
+  and the [AI agent][ref-ai-context] answers questions from views only. An
+  analyst picks `product` and `users_city` from an `orders` view without
+  knowing which joined cubes they come from.
+- **A view fixes the join path.** When two cubes are reachable through more than
+  one path, a query to the cubes follows the path Cube picks, which may not be
+  the one you mean. A view names the path for each cube it includes, so its
+  queries always follow it. For example, an `orders` cube can reach
+  `countries` through `users` or through `stores`: an
+  `orders_by_customer_country` view joins through `users`, and an
+  `orders_by_store_country` view through `stores`.
+- **A view controls what each audience sees.** You choose which members a view
+  includes, hide a view with [`public`](#control-visibility), and scope it with
+  [access policies][ref-access-policies]. This also lets you give each tier of
+  an [embedded analytics][ref-embedding] product its own views over the same
+  cubes.
 
-Views are the primary interface between your data model and your users.
-While cubes model the raw relationships and logic in your warehouse, views
-reshape that model into business-friendly datasets for easier exploration.
+## Build a view {#how-views-work}
 
-<AccordionGroup>
-  <Accordion title="Self-service analytics">
-    Views shield end-users from complex database schemas, table
-    relationships, and raw SQL. Business users can pick fields from
-    a curated dataset in [Explore][ref-explore] or
-    [Workbooks][ref-workbooks] without needing to understand the joins
-    or cube structure underneath.
-
-    For example, an analyst could pick `product`, `total_amount`, and
-    `users_city` from an `orders` view without thinking about the underlying
-    join path from `base_orders` through `line_items` to `products`.
-  </Accordion>
-
-  <Accordion title="AI reliability">
-    [AI agents][ref-ai-context] query your data model through views.
-    By curating which members are included and providing descriptive
-    metadata via `description` and `meta.ai_context`, you control the
-    context AI uses to generate accurate queries. Well-designed views
-    with clear naming and descriptions lead to significantly better
-    AI results.
-  </Accordion>
-
-  <Accordion title="Governance and access control">
-    Views give you fine-grained control over what users can see.
-    Each view can be scoped with [access policies][ref-access-policies]
-    to enforce row-level and member-level security. You can also set
-    `public: false` to hide internal views or use
-    [COMPILE_CONTEXT][ref-compile-context] for dynamic visibility
-    based on the security context.
-  </Accordion>
-
-  <Accordion title="Join path clarity">
-    In complex data models, the same pair of cubes might be reachable
-    through multiple join paths. Views eliminate this ambiguity by
-    specifying the exact `join_path` for each included cube, ensuring
-    queries always follow the intended path.
-  </Accordion>
-
-  <Accordion title="Embedded analytics">
-    Views are a natural fit for [embedded analytics][ref-embedding].
-    Different customer tiers can get access to different views,
-    allowing you to tailor the analytics experience to your
-    monetization strategy without duplicating cubes.
-  </Accordion>
-</AccordionGroup>
-
-## How views work
-
-Views do **not** define their own members. Instead, they reference cubes by
-specific join paths and selectively include measures, dimensions, hierarchies,
-and segments from those cubes.
+A view lists the cubes it draws from under `cubes`. For each cube, `join_path`
+says how to reach it, and `includes` says which of its members to expose:
 
 <CodeGroup>
 
@@ -138,145 +107,104 @@ view(`orders`, {
 
 </CodeGroup>
 
-In this example, the `orders` view pulls in members from three cubes
-along their join paths. End-users see a flat list of fields — `status`,
-`created_date`, `product`, `users_city`, etc. — without being exposed to
-the underlying cube structure.
+- **`join_path`** starts at the cube the view is built around, `base_orders`,
+  and follows joins with dots: `base_orders.line_items.products` reaches
+  `products` through `line_items`.
+- **`includes`** lists members by name, or takes `"*"` for all members of the
+  cube. With `"*"`, **`excludes`** leaves members out.
+- **`alias`** renames a member: the products' `name` becomes `orders.product`.
+- **`prefix: true`** prefixes the members with the cube name, so the users'
+  `city` becomes `orders.users_city`. Use it when two cubes have members with
+  the same name.
+
+Data consumers query the members under the view's name: `orders.status`,
+`orders.product`, `orders.users_city` and so on. A query joins only the cubes
+that its members need: a query for `orders.count` by `orders.status` reads only
+the table of `base_orders`, however many cubes the view includes.
+
+A cube can appear in several views, with different members in each. A view can
+also [extend][ref-extending-views] another view to reuse its members.
 
 ### Views and data sources
 
 A view can include cubes from different [data sources][ref-data-sources]. Each
-view member takes the data source of its cube. A query to the view works when its
-members, and every cube on the join path to them, use one data source. A query
-that reads more than one data source needs a [`rollup_join`][ref-rollup-join]
-pre-aggregation that covers its members. See [Querying across data
-sources][ref-cross-data-source] for the query shapes that work.
+view member takes the data source of its cube. A query to the view works when
+its members, and every cube on the join path to them, use one data source. A
+query that reads more than one data source needs a
+[`rollup_join`][ref-rollup-join] pre-aggregation that covers its members. See
+[Querying across data sources][ref-cross-data-source] for the query shapes that
+work.
 
-## Designing effective views
+## Design views {#designing-effective-views}
 
 ### Build for your audience
 
-Design views around how your business users think about data, not around
-how your database is structured. Group related fields into views that align
-with departments or use cases — for example, `sales_overview`,
-`customer_360`, or `product_analytics`.
+Design views around how business users think about data, not around how your
+database is structured. Make one view per department or use case, such as
+`sales_overview`, `customer_360` or `product_analytics`, and include only the
+members that its users need. A focused view is easier to scan in the data pane,
+and it gives the AI agent less to choose from when it picks members for a
+question.
 
-<Tip>
+### Describe the view {#curate-with-metadata}
 
-A single cube can be included in multiple views. For example, a `users`
-cube might appear in both a `customer_360` view and a `sales_overview`
-view, with different fields exposed in each.
+Tell people and the AI agent what a view is for:
 
-</Tip>
+- [`title`][ref-view-title] sets the name shown in the data pane, and
+  [`description`][ref-view-description] the text shown under it.
+- [`meta.ai_context`][ref-ai-context] gives the AI agent instructions that
+  people don't see, such as which questions the view answers.
 
-### Favor focused views
-
-Smaller, focused views are easier to navigate and lead to better AI
-results. Rather than one massive view with hundreds of fields, create
-several purpose-built views:
-
-- Views are easier for business users to understand when they're
-  scoped to a specific domain
-- AI agents perform better with focused context
-- Simpler views translate to simpler SQL queries with fewer joins
-
-### Curate with metadata
-
-Help your users understand what a view is for and how to use it:
-
-- Set a clear [`description`][ref-view-description] to explain the
-  view's purpose
-- Use [`title`][ref-view-title] for user-friendly display names
-- Add [`meta.ai_context`][ref-ai-context] to guide AI agents
-- Organize fields into [`folders`][ref-view-folders] for logical
-  grouping
+{/* TODO: screenshot — data pane view list with each view's title and the description under it */}
 
 <CodeGroup>
 
 ```yaml title="YAML"
 views:
   - name: sales_overview
+    title: Sales overview
     description: >
-      Revenue and order metrics for the sales team.
-      Includes order status, product details, and customer segments.
+      Revenue and order metrics for the sales team, with order status and
+      customer location.
     meta:
       ai_context: >
-        Use this view for questions about sales performance,
-        revenue trends, and order analysis. The total_revenue
-        measure includes only completed orders.
+        Use this view for questions about sales performance, revenue trends,
+        and order analysis.
 
     cubes:
-      - join_path: orders
+      - join_path: base_orders
         includes:
           - status
-          - total_revenue
+          - total_amount
           - count
           - created_date
 
-      - join_path: orders.customers
+      - join_path: base_orders.users
         prefix: true
         includes:
-          - segment
-          - region
-
-    folders:
-      - name: Order Metrics
-        includes:
-          - total_revenue
-          - count
-          - status
-
-      - name: Customer Info
-        includes:
-          - customers_segment
-          - customers_region
+          - city
+          - country
 ```
 
 ```javascript title="JavaScript"
 view(`sales_overview`, {
-  description: `Revenue and order metrics for the sales team.
-    Includes order status, product details, and customer segments.`,
+  title: `Sales overview`,
+  description: `Revenue and order metrics for the sales team, with order
+    status and customer location.`,
   meta: {
     ai_context: `Use this view for questions about sales performance,
-      revenue trends, and order analysis. The total_revenue
-      measure includes only completed orders.`
+      revenue trends, and order analysis.`
   },
 
   cubes: [
     {
-      join_path: orders,
-      includes: [
-        `status`,
-        `total_revenue`,
-        `count`,
-        `created_date`
-      ]
+      join_path: base_orders,
+      includes: [`status`, `total_amount`, `count`, `created_date`]
     },
     {
-      join_path: orders.customers,
+      join_path: base_orders.users,
       prefix: true,
-      includes: [
-        `segment`,
-        `region`
-      ]
-    }
-  ],
-
-  folders: [
-    {
-      name: `Order Metrics`,
-      includes: [
-        `total_revenue`,
-        `count`,
-        `status`
-      ]
-    },
-    {
-      name: `Customer Info`,
-      includes: [
-        `customers_segment`,
-        `customers_region`
-      ]
+      includes: [`city`, `country`]
     }
   ]
 })
@@ -284,43 +212,65 @@ view(`sales_overview`, {
 
 </CodeGroup>
 
+To give a member a different title, description or format in one view, set
+`title`, `description` or `format` next to its `name` in `includes`, as with
+`alias` above.
+
 ### Keep shared logic in cubes
 
-Views are a curation layer. All business logic — SQL definitions, measure
-calculations, join relationships — should live in cubes. Views should only
-control which members are exposed, how they're named, and how they're
-organized. This keeps your model [DRY][wiki-dry] and makes maintenance
-straightforward.
+Put SQL, calculations and joins in cubes, and use views only to choose, name
+and organize members. Then every view that includes a measure computes it the
+same way, and you change it in one place. The exception is a metric whose parts
+live in different cubes: you can define it on the view.
 
 ### Define a metric on a view when it spans cubes
 
-The exception is a metric whose parts live in different cubes. A view can define
-its own [measures][ref-view-measures] and [dimensions][ref-view-dimensions] as
-long as their `sql` only combines members the view already includes — a member
-that reads a column instead is rejected at compile time:
+A view can have its own [measures][ref-view-measures] and
+[dimensions][ref-view-dimensions], as long as their `sql` combines only members
+that the view includes. Reference an included member as `{CUBE.member}` using
+its name in the view, with any `alias` or prefix applied: `{CUBE.users_city}`,
+not `{CUBE.city}`. A view measure or dimension
+whose `sql` reads a column of a table fails compilation.
+
+Here the view divides the orders' `total_amount` by the line items' `count`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 views:
   - name: orders_overview
-    # cubes: … includes orders.total_amount and line_items.count
+
+    cubes:
+      - join_path: base_orders
+        includes:
+          - total_amount
+
+      - join_path: base_orders.line_items
+        includes:
+          - count
 
     measures:
       - name: average_line_value
         type: number
-        multi_stage: true
         sql: "{CUBE.total_amount} / NULLIF({CUBE.count}, 0)"
 ```
 
 ```javascript title="JavaScript"
 view(`orders_overview`, {
-  // cubes: … includes orders.total_amount and line_items.count
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [`total_amount`]
+    },
+    {
+      join_path: base_orders.line_items,
+      includes: [`count`]
+    }
+  ],
 
   measures: {
     average_line_value: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.total_amount} / NULLIF(${CUBE.count}, 0)`
     }
   }
@@ -329,26 +279,25 @@ view(`orders_overview`, {
 
 </CodeGroup>
 
-[`multi_stage`][ref-multi-stage] matters whenever the parts come from different
-cubes: it aggregates each of them before combining, instead of evaluating the
-expression inside one joined scan where a `one_to_many` join between them would
-inflate the numerator. If the cubes don't join to each other at all, see
-[multi-fact views][ref-multi-fact-views]. The full example, with the `cubes`
-block, is on the [view reference][ref-view-measures].
+Cube aggregates `total_amount` and `count` on their own first, and then divides
+the results, so the measure needs no [`multi_stage`][ref-multi-stage]. This also
+holds for cubes that don't join to each other at all; see [multi-fact
+views][ref-multi-fact-views].
 
-A cube can also own such a metric, by referencing the other cube's member
-directly — that keeps it defined once for every view that includes it, at the
-cost of one cube naming another. The [average order value
-recipe][ref-recipe-aov] compares the two placements.
-
-To reuse a view measure in other views, make them [extend][ref-extending-views]
-the view that defines it. See [Reusing a view measure across
+A cube can own such a metric instead, by referencing the other cube's member.
+Then it's defined once for every view that includes it, but one cube depends on
+another. If the two cubes don't join to each other, mark that cube measure
+`multi_stage`, as in [combining facts in one measure][ref-multi-fact-combine].
+To reuse a view measure in other views, make them extend the view that
+defines it, as in [Reusing a view measure across
 views][ref-recipe-reuse-view-measures].
 
-### Control visibility
+## Control who sees a view {#control-visibility}
 
-Not every view should be publicly accessible. Use [`public`][ref-view-public]
-to hide views that are meant for internal use or are still in development:
+Set [`public: false`][ref-view-public] to hide a view, such as one that is
+still in development. The AI agent doesn't see a hidden view, and the
+[`/v1/meta`][ref-meta-endpoint] response leaves it out unless
+[`CUBEJS_DEV_MODE`][ref-dev-mode] is on or the request comes from Playground:
 
 <CodeGroup>
 
@@ -377,7 +326,11 @@ view(`internal_diagnostics`, {
 
 </CodeGroup>
 
-For dynamic visibility based on user roles, use `COMPILE_CONTEXT`:
+To show a view only to some users, compute `public` from their [security
+context][ref-compile-context] with `COMPILE_CONTEXT`. Here only users whose
+security context has `is_finance: true` see the `arr` view. This works when
+[`context_to_app_id`][ref-context-to-app-id] gives finance users a data model of
+their own:
 
 <CodeGroup>
 
@@ -410,68 +363,97 @@ view(`arr`, {
 
 </CodeGroup>
 
-## Organizing members with folders
+A view defines what it exposes, so an included member doesn't keep
+`public: false` from its cube: a member hidden on the cube is visible through
+the view. Leave such members out of `includes`, or list them in `excludes`.
+This also works for whole cubes: to have the APIs and BI tools list only views,
+set [`public: false`][ref-cube-public] on your cubes, and views still expose the
+members they include.
 
-When a view includes many fields, [folders][ref-view-folders] help organize
-them into logical groups. Cube supports both flat and nested folder
-structures:
+To control which rows and members each user can query, use [access
+policies][ref-access-policies].
+
+## Organize members with folders {#organizing-members-with-folders}
+
+When a view has many members, [folders][ref-view-folders] group them, for
+example into order details, metrics and customer attributes. A folder can hold
+other folders. The data pane in workbooks and Explore shows a view's members in
+its folders, and groups them by cube when the view has no folders.
+
+{/* TODO: screenshot — data pane with the orders view's members in the Order details, Metrics and Customer › Location folders */}
+
+Here, the `orders` view puts its members into three folders, with a nested
+**Location** folder:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 views:
-  - name: customers
+  - name: orders
 
     cubes:
-      - join_path: users
-        includes: "*"
-
-      - join_path: users.orders
-        prefix: true
+      - join_path: base_orders
         includes:
           - status
-          - price
+          - created_date
+          - total_amount
           - count
 
-    folders:
-      - name: Personal Details
+      - join_path: base_orders.users
+        prefix: true
         includes:
-          - name
-          - gender
-          - created_at
+          - city
+          - country
 
-      - name: Order Analytics
+    folders:
+      - name: Order details
         includes:
-          - orders_status
-          - orders_price
-          - orders_count
+          - status
+          - created_date
+
+      - name: Metrics
+        includes:
+          - total_amount
+          - count
+
+      - name: Customer
+        includes:
+          - name: Location
+            includes:
+              - users_country
+              - users_city
 ```
 
 ```javascript title="JavaScript"
-view(`customers`, {
+view(`orders`, {
   cubes: [
     {
-      join_path: `users`,
-      includes: `*`
+      join_path: base_orders,
+      includes: [`status`, `created_date`, `total_amount`, `count`]
     },
     {
-      join_path: `users.orders`,
+      join_path: base_orders.users,
       prefix: true,
-      includes: [`status`, `price`, `count`]
+      includes: [`city`, `country`]
     }
   ],
 
   folders: [
     {
-      name: `Personal Details`,
-      includes: [`name`, `gender`, `created_at`]
+      name: `Order details`,
+      includes: [`status`, `created_date`]
     },
     {
-      name: `Order Analytics`,
+      name: `Metrics`,
+      includes: [`total_amount`, `count`]
+    },
+    {
+      name: `Customer`,
       includes: [
-        `orders_status`,
-        `orders_price`,
-        `orders_count`
+        {
+          name: `Location`,
+          includes: [`users_country`, `users_city`]
+        }
       ]
     }
   ]
@@ -480,32 +462,18 @@ view(`customers`, {
 
 </CodeGroup>
 
-Folders are displayed in supported [visualization tools][ref-viz-tools].
-Check [APIs & Integrations][ref-apis-support] for details on folder
-support. For tools that don't support nested folders, the structure is
-automatically flattened.
+Some tools, such as [Cube for Excel][ref-excel] and [Cube for
+Sheets][ref-sheets], read only flat folders. By default, such a tool gets the
+members of a nested folder in its top-level folder: here, **Customer** holds
+`users_country` and `users_city`. To keep nested folders as separate flat
+folders with path-like names, set
+[`CUBEJS_NESTED_FOLDERS_DELIMITER`][ref-env-nested-folders].
 
-## Grouping views with view groups
+## Group views with view groups {#grouping-views-with-view-groups}
 
-When a data model contains many views, [view groups][ref-view-groups] help
-organize them into named collections by domain or purpose — for example,
-`sales`, `finance`, or `people`. They're exposed through the
-[`/v1/meta`][ref-meta-endpoint] API so downstream tools, AI agents, and
-embedded analytics can present a navigable catalog.
-
-See [View groups][ref-view-groups] for the full guide and the
-[view group reference][ref-view-group-ref] for the complete list of
-parameters.
-
-## Next steps
-
-- See the [view reference][ref-view-reference] for the full list of
-  parameters
-- Learn about [view groups][ref-view-groups] to organize views into
-  named collections
-- Learn about [access policies][ref-access-policies] to govern view access
-- Explore [AI context][ref-ai-context] to improve AI query accuracy
-- Use the [Semantic Model IDE][ref-ide] to develop views interactively
+When a data model has many views, [view groups][ref-view-groups] sort them into
+named collections by domain or purpose, such as `sales`, `finance` or `people`.
+The data pane in workbooks and Explore shows view groups as folders of views.
 
 [ref-cubes]: /docs/data-modeling/cubes
 [ref-view-reference]: /reference/data-modeling/view
@@ -514,25 +482,26 @@ parameters.
 [ref-view-public]: /reference/data-modeling/view#public
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-view-dimensions]: /reference/data-modeling/view#dimensions
+[ref-view-folders]: /reference/data-modeling/view#folders
 [ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
-[ref-recipe-aov]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
-[ref-view-folders]: /reference/data-modeling/view#folders
+[ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
+[ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-access-policies]: /reference/data-modeling/data-access-policies
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-compile-context]: /docs/data-modeling/access-control/context
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-embedding]: /embedding
-[ref-ide]: /docs/data-modeling/data-model-ide
-[ref-viz-tools]: /admin/connect-to-data/visualization-tools
-[ref-apis-support]: /reference#data-modeling
+[ref-excel]: /docs/integrations/microsoft-excel
+[ref-sheets]: /docs/integrations/google-sheets
 [ref-view-groups]: /docs/data-modeling/view-groups
-[ref-view-group-ref]: /reference/data-modeling/view-group
-[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference
-[wiki-dry]: https://en.wikipedia.org/wiki/Don%27t_repeat_yourself
+[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
 [ref-cross-data-source]: /recipes/data-modeling/cross-data-source-queries
+[ref-cube-public]: /reference/data-modeling/cube#public
+[ref-context-to-app-id]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-env-nested-folders]: /reference/configuration/environment-variables#cubejs_nested_folders_delimiter
