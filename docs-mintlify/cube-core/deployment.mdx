@@ -326,8 +326,8 @@ Add this to the `Dockerfile`:
 FROM cubejs/cube:latest
 
 COPY . .
-RUN apt update && apt install -y pip
-RUN pip install -r requirements.txt
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip install --break-system-packages -r requirements.txt
 RUN npm install
 ```
 
@@ -550,7 +550,7 @@ data source usage.
 [link-cubejs-docker]: https://hub.docker.com/r/cubejs/cube
 [link-docker-app]: https://www.docker.com/products/docker-app
 [link-nginx]: https://www.nginx.com/
-[ref-config-files]: /admin/connect-to-data#cubepy-and-cubejs-files
+[ref-config-files]: /admin#cubepy-and-cubejs-files
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-config-queryrewrite]: /reference/configuration/config#queryrewrite
 [ref-config-sched-ref-ctx]: /reference/configuration/config#scheduledrefreshcontexts

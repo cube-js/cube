@@ -171,9 +171,9 @@ A macro that can return more than one line also needs the `indent` filter: see
 
 ## Preview the rendered YAML {#previewing-yaml}
 
-To check what a template renders into in Cube, open the file in the [data
-model editor][ref-data-model-editor] and click **... → Jinja preview** next to it
-in the sidebar.
+To check what a template renders into in Cube, open the file in the [Semantic
+Model IDE][ref-data-model-editor] and click **... → Jinja preview** next to it in
+the sidebar.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dynamic/jinja/jinja-preview-light.png" alt="Jinja preview dialog showing the YAML a Jinja loop renders into: one measure per order status" />
@@ -268,6 +268,25 @@ safe, so `sql | safe | indent(10)` loses the mark and the SQL arrives quoted, as
 A missing `indent` surfaces as a YAML parse error far from the macro that
 caused it. `safe` before `indent` leaves the SQL quoted in the generated query.
 [Preview the rendered YAML](#previewing-yaml) to find either one.
+
+## Read environment variables
+
+Templates can read environment variables with `env_var()`. The second argument
+is the default. Without one, a variable that isn't set is an error:
+
+```yaml
+cubes:
+  - name: orders
+    sql_table: {{ env_var('ORDERS_SCHEMA', 'public') | safe }}.orders
+```
+
+## Use the security context
+
+To generate a different data model for each tenant, map each tenant to its own
+app ID with [`context_to_app_id`][ref-context-to-app-id]. Templates can then read
+the security context from `COMPILE_CONTEXT`, for example
+`{{ COMPILE_CONTEXT.securityContext.tenant_id }}`. See [using
+`COMPILE_CONTEXT`][ref-compile-context].
 
 ## Call Python from templates {#python}
 
@@ -383,25 +402,6 @@ def load_data():
 
 # MyApiClient as defined in the example above
 ```
-
-### Read environment variables
-
-Templates can read environment variables with `env_var()`. The second argument
-is the default. Without one, a variable that isn't set is an error:
-
-```yaml
-cubes:
-  - name: orders
-    sql_table: {{ env_var('ORDERS_SCHEMA', 'public') | safe }}.orders
-```
-
-### Use the security context
-
-To generate a different data model for each tenant, map each tenant to its own
-app ID with [`context_to_app_id`][ref-context-to-app-id]. Templates can then read
-the security context from `COMPILE_CONTEXT`, for example
-`{{ COMPILE_CONTEXT.securityContext.tenant_id }}`. See [using
-`COMPILE_CONTEXT`][ref-compile-context].
 
 ### Import your own Python modules {#imports}
 

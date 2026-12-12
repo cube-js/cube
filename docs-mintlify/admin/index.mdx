@@ -171,9 +171,8 @@ specify dependencies for your Python and JavaScript code, respectively.
 
 ### Cube Core
 
-If you have specified Python packages in the `requirements.txt` file,
-make sure to install them by running `pip install -r requirements.txt`
-inside the Docker container.
+Cube Core doesn't install the Python packages listed in `requirements.txt`.
+To use them, install them in a [custom Docker image][ref-custom-docker-image].
 
 If you have specified npm packages in the `package.json` file, make sure
 to install them by running `npm install` inside the Docker container.
@@ -182,8 +181,8 @@ the `node_modules` folder under `/cube/conf` in the Docker container;
 however, if your dependencies contain native extensions, they might not work
 when provided this way.
 
-To automate the installation of dependencies, build and use a [custom
-Docker image][ref-custom-docker-image].
+A [custom Docker image][ref-custom-docker-image] can install npm packages
+too.
 
 ### Cube Cloud
 
@@ -214,7 +213,7 @@ mode does the following:
 [link-env-vars]: /reference/configuration/environment-variables
 [link-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
-[ref-custom-docker-image]: /admin/deployment/core#extend-the-docker-image
+[ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [link-docker-env-vars]: https://docs.docker.com/compose/environment-variables/set-environment-variables/
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L13

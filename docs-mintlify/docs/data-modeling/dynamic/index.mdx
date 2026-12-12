@@ -37,8 +37,8 @@ How you write dynamic code depends on the language of the data model files:
 
 Cube turns the data model files from [`schema_path`][ref-schema-path] or
 [`repository_factory`][ref-repository-factory] into cubes and views, compiles
-them with the [`COMPILE_CONTEXT`][ref-compile-context] of the request, and keeps
-the result in memory:
+them with the [`COMPILE_CONTEXT`][ref-compile-context] of the request that
+triggered the compilation, and keeps the result in memory for that app ID:
 
 ```mermaid actions={false}
 flowchart LR
