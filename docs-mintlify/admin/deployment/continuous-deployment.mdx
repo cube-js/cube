@@ -83,6 +83,9 @@ first.
 
 </Warning>
 
+If your organization uses SAML SSO for GitHub, start an active SAML session
+before you connect your GitHub account from Cube.
+
 Click **Connect to GitHub** in the **Git repository** card, select the
 **Organization** and the repository, and click **Connect**. **Default branch**
 becomes the production branch, and **Project directory** is the folder of the
@@ -102,8 +105,10 @@ Cube project inside the repository.
 </Frame>
 
 To connect from a script, find the installation ID of the [Cube Cloud GitHub
-App](#github-app-permissions) with `cube github installations`. Cube connects
-the repository's default branch unless you set `deployBranchName`, and
+App](#github-app-permissions) with `cube github installations` or the [list
+installations][ref-api-github-installations] endpoint. `REPO` is the
+repository's name without the owner, such as `cube-project`. Cube connects the
+repository's default branch unless you set `deployBranchName`, and
 `deployProjectRoot` sets the project directory:
 
 <Tabs>
@@ -128,9 +133,6 @@ the API reference.
 
 </Tab>
 </Tabs>
-
-If your organization uses SAML SSO for GitHub, start an active SAML session
-before you connect your GitHub account from Cube.
 
 Cube clones the repository and sets up a webhook on it. In **Deploy with Git**
 mode, it then starts a production build; a successful connection doesn't mean
@@ -290,8 +292,8 @@ directory** starts a production build.
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
 | **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host, then remove the old one. |
-| **Allow direct commits to this branch** | Off by default, so developers can't commit to the production branch in development mode. They commit on other branches and merge or publish them into it. |
-| **Allow merging to this branch** | On by default. Turn it off to stop developers from merging or publishing into the production branch from Cube, so changes land through your Git host's pull request review. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
+| **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it only by merging or publishing, which **Allow merging to this branch** controls. |
+| **Allow merging to this branch** | On by default. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
 
 ### Set up the webhook {#set-up-the-webhook}
 
@@ -302,8 +304,9 @@ The Git host calls a webhook on each push, so Cube can sync the branch and, in
   disconnect. If the webhook secret may have leaked, click **Rotate webhook
   secret** in the **Git branch for the production environment** card. Cube
   generates a new secret, updates it on GitHub and invalidates the old one.
-- **SSH or HTTP:** copy the **Cube Git webhook URL** from that card and add it to
-  the repository's webhooks for push events. If no URL is shown, click
+- **SSH or HTTP:** copy the **Cube Git webhook URL** from the **Git branch for
+  the production environment** card and add it to the repository's webhooks
+  for push events. If no URL is shown, click
   **Generate URL**. **Regenerate URL** replaces the URL, and the old one stops
   working, so update it on the Git host. Cube recognizes the push webhooks of
   GitHub, GitLab, Bitbucket and Azure DevOps. For other hosts, see the [webhook
@@ -312,8 +315,9 @@ The Git host calls a webhook on each push, so Cube can sync the branch and, in
 Only users who can manage the deployment or edit the data model see the webhook
 URL.
 
-Under the webhook, you can see how many recent webhook requests succeeded,
-failed or were skipped. Click **Most recent webhook requests** to open each
+In the **Git branch for the production environment** card, below the webhook
+settings, you can see how many recent webhook requests succeeded, failed or were
+skipped. Click **Most recent webhook requests** to open each
 request's response code, outcome and payload.
 
 {/* TODO: screenshot — Webhook history dialog with a list of requests and the outcome, HTTP response code and request payload of one */}
@@ -358,7 +362,7 @@ What reconnecting keeps and what it resets:
   connect. If it's still on the repository, you don't need to add it again.
 - **HTTP credentials:** enter the username and personal access token again.
 - **Branches:** Cube keeps only the production branch. Add the others again
-  from the branch switcher.
+  from the [branch switcher][ref-ide-branches].
 - **Build:** in **Deploy with Git** mode, Cube starts a production build after
   you connect.
 
@@ -366,7 +370,8 @@ What reconnecting keeps and what it resets:
 
 Cube syncs each branch already added to it when the Git host's webhook reports
 a push. Users who can edit the data model can add another branch of the
-repository by selecting it in the branch switcher; no new push is needed.
+repository by selecting it in the [branch switcher][ref-ide-branches] in the top bar of
+the IDE; no new push is needed.
 Select the intended branch before you compare the IDE or **Cubes & Views** in
 Explore with the repository. In development mode, use [pull from
 remote][ref-dev-mode-pull] to bring changes pushed to the repository into your
@@ -440,6 +445,8 @@ To make changes made in Cube reach production automatically, switch to
 [ref-import-gitlab-step]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh#step-3-import-git-repository
 [ref-import-bitbucket-step]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh#step-3-import-git-repository
 [ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
+[ref-api-github-installations]: /api-reference/github/list-the-users-github-app-installations-orgsaccounts
+[ref-ide-branches]: /docs/data-modeling/data-model-ide#git-integration
 [ref-api-github-connect]: /api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build
 [ref-import-ssh-webhooks]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-support]: /admin/account-billing/support
