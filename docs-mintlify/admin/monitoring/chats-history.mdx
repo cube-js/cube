@@ -93,26 +93,11 @@ by `dashboardPublicId`. You can repeat the parameter up to 100 times.
 To send every chat turn to your own monitoring tools as it happens, use [chat
 history export][ref-chat-history-export].
 
-## Delete chats
-
-To fulfill a data deletion request, an admin can delete chats with the API,
-without preview access:
-
-- `DELETE /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}`
-  deletes one chat of any user.
-- `DELETE /api/v1/deployments/{deploymentId}/chat-history` deletes every chat
-  of every user in the deployment. For a deployment with many chats, it can
-  take a while. If it fails part way, call it again.
-
-Deletion is permanent. With a chat go its transcript, feedback on its answers,
-and memories the agent learned from it. Messages the agent already sent, such
-as to Slack, stay where they are. Deleting a deployment doesn't delete its
-chats, and these endpoints still work after the deployment is deleted.
-
 ## Limitations
 
-- Chats started before Cube recorded context usage or dashboards don't show
-  **Context window** or **Dashboard**.
+- Chats with no recorded context usage, such as older chats, don't show
+  **Context window**.
+- Older chats don't show **Dashboard**.
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles#actions
 [ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export

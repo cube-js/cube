@@ -32,6 +32,9 @@ In the sidebar, click **Admin**, then **Usage Analytics**.
 
 ## Pre-built dashboards
 
+Usage Analytics comes with the seven dashboards in the table below. Each one
+covers one area of your usage.
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -148,7 +151,8 @@ To query the same usage and billing data from a script, a BI tool or the
 [REST (JSON) API](/reference/core-data-apis/rest-api), get a short-lived Cube
 API token with the [Issue a Cube API token for Usage Analytics][ref-api-token]
 endpoint. You need the [API key](/admin/account-billing/api-keys) of an account
-administrator.
+administrator. If Usage Analytics isn't available on your account, for example
+on a plan below Premium, the endpoint returns `404`.
 
 ```bash
 curl -X POST https://your-account.cubecloud.dev/api/v1/usage-analytics/token \
@@ -177,8 +181,7 @@ session or scheduled refresh instead of caching it.
 Usage Analytics data arrives with a delay, so it isn't real-time. To inspect
 individual queries as they run, use [Query History](/admin/monitoring/query-history).
 
-Your end users can't access Usage Analytics, and its views don't appear in your
-data model.
+Usage Analytics views don't appear in your data model.
 
 ## Limitations
 

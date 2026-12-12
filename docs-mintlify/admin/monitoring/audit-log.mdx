@@ -27,10 +27,10 @@ curl -X PUT https://YOUR_CUBE_HOST/api/v1/tenant/settings \
   -d '{"auditLogEnabled": true}'
 ```
 
-Use an admin's [API key][ref-api-keys], and your account's host, such as
-`your-account.cubecloud.dev`, as `YOUR_CUBE_HOST`. You can also ask the [Cube
-support team][ref-support] to turn it on. Set `auditLogEnabled` to `false` to
-stop recording.
+Replace `YOUR_API_KEY` with an admin's [API key][ref-api-keys] and
+`YOUR_CUBE_HOST` with your account's host, such as `your-account.cubecloud.dev`.
+You can also ask the [Cube support team][ref-support] to turn it on. Set
+`auditLogEnabled` to `false` to stop recording.
 
 While Audit Log is on, it consumes CCUs every hour at the rate of your
 account's [Audit Log tier][ref-tiers]. If you turn it off, it's still billed until the end of the
@@ -146,8 +146,6 @@ optional filters.
 
 ## Event types
 
-Audit Log collects the following types of events.
-
 | Category | Event type |
 | --- | --- |
 | Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Applied bulk user action`<br/>`Added support staff` |
@@ -167,9 +165,18 @@ Audit Log collects the following types of events.
 | [Budgets](/admin/account-billing/budgets) | `Created budget`<br/>`Deleted budget`<br/>`Updated budget` |
 | [Dashboard comments](/docs/explore-analyze/dashboards/comments) | `Posted a dashboard comment`<br/>`Edited a dashboard comment`<br/>`Deleted a dashboard comment`<br/>`Moved a dashboard comment between threads`<br/>`Resolved or re-opened a dashboard comment thread` |
 
-Changes made through the [Platform API][ref-platform-api] with an API key or an
-OAuth access token are recorded under the same event types as changes made in
-the UI.
+Changes to the following, made through the [Platform API][ref-platform-api]
+with an API key or an OAuth access token, are recorded under the same event
+types as changes made in the UI:
+
+- Users, custom roles, and account settings
+- OIDC token configs and OAuth integrations
+- Deployments and their environment variables
+- Git branches and dev mode
+- Data model commits, pulls, and file uploads
+- GitHub connections
+
+Changes to other resources made through the Platform API aren't recorded.
 
 Comments that embed users post, edit, delete, and resolve through the
 [Dashboard Comments API][ref-embed-comments] are recorded under the same event
