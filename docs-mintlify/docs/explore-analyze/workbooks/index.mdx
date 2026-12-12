@@ -19,12 +19,11 @@ switch between its tabs and its dashboard.
 
 {/* TODO: screenshot — workbook header with the folder path and name, the Workbook actions arrow, the favorite star, the Workbook / Builder switch, Revert, View, and the Share button with Copy link */}
 
-- **Folder path and name.** The workbook's name follows its
-  [folder path][ref-folder-path]. Double-click the name to
-  [rename](#workbook-names) the workbook.
+- **Folder path and name.** The workbook's [name](#workbook-names) follows its
+  [folder path][ref-folder-path].
 - **Workbook actions.** The down arrow after the name opens the
-  [workbook menu][ref-workbook-menu], where you rename, duplicate, unpublish or
-  move the workbook to the Trash.
+  [workbook menu][ref-workbook-menu], where you rename or duplicate the
+  workbook, unpublish its dashboard, or move the workbook to the Trash.
 - **Markers.** **Certified** or **Deprecated** shows the workbook's
   [certification][ref-certification], and **Read only** shows that you
   [can only view it](#read-only-workbooks).
@@ -38,8 +37,9 @@ switch between its tabs and its dashboard.
 - **Share and Copy link.** **Share** opens the [Share dialog][ref-sharing],
   where you choose who can open the workbook. To send someone a link, click
   **Copy link**, the link icon next to **Share**. The link opens the workbook,
-  or its builder if you copied it there, for anyone with access to the
-  workbook. Both buttons are shown only with **Full access**, and they're
+  or its builder if you copied it there. A recipient with **Can view** access
+  lands on the published dashboard instead, when the workbook has one (see
+  [Read-only workbooks](#read-only-workbooks)). Both buttons are shown only with **Full access**, and they're
   disabled while the workbook is empty.
 - **Security context.** The padlock lets developers and admins
   [run queries under a security context][ref-security-context].
@@ -87,10 +87,10 @@ side. The tab bar runs along the bottom of the workbook.
 
 {/* TODO: screenshot — tab bar with the tab list button, the Add tab button, a semantic query tab, a Source SQL tab with its database icon, and the tab menu's down arrow */}
 
-- **Add a tab:** click **+** at the start of the tab bar. The new tab opens on the
-  [new tab page](#new-tab-page).
+- **Add a tab:** click **+** near the start of the tab bar. The new tab opens on
+  the [new tab page](#new-tab-page).
 - **Switch tabs:** click a tab, or pick one from the list of all tabs that the
-  button at the start of the tab bar opens. Use the list when the tabs don't fit.
+  **⋮** button before **+** opens. Use the list when the tabs don't fit.
 - **Reorder tabs:** drag a tab to a new place.
 - **Rename, duplicate, copy or delete a tab:** open the tab's menu with the down
   arrow on the tab, or right-click the tab.
@@ -137,8 +137,8 @@ instead.
 
 ## New tab page
 
-When you open [Explore](/docs/explore-analyze/explore) or add a new tab in a
-workbook, Cube shows the **new tab page**, a launchpad for starting a query. From
+When you start a new exploration in [Explore](/docs/explore-analyze/explore) or
+add a new tab in a workbook, Cube shows the **new tab page**, a launchpad for starting a query. From
 here you can search your data model, browse starting points by type, or start from
 a pasted query or the agent.
 
@@ -257,9 +257,10 @@ and paste it as a new tab in the same way.
 ## Read-only workbooks
 
 When a workbook is shared with you with **Can view** access (see
-[Sharing][ref-sharing]), you can look at it but not change it. To keep changes,
-[duplicate the workbook](#duplicating-workbooks) if your role allows it, or
-[request access](/docs/organize-content/sharing#requesting-access) to edit it.
+[Sharing][ref-sharing]), you can look at it but not change it. To make changes that are saved,
+[duplicate the workbook](#duplicating-workbooks) and edit the copy, if your role
+allows it, or [request access](/docs/organize-content/sharing#requesting-access)
+to edit this one.
 If the workbook
 has a published dashboard, opening the workbook takes you to the published
 dashboard. Otherwise, the workbook opens with **Read only** in its header,
@@ -321,11 +322,13 @@ settings**. Without added controls, the dialog doesn't offer it.
 With the option checked, each control you added becomes a control of the copy's
 own, in its draft and its published dashboard, with the title, operator and
 multiple selection you gave it. A time granularity switcher keeps the
-granularities it offered, and a field switcher the options it offered; one added
-from a link or by the Dashboard Agent with no list of its own offers Day, Week,
-Month, Quarter and Year, or only its own field. The controls go in the row below
-the Dynamic controls widget, after the controls already there, each a quarter of
-the dashboard's width, and the widgets below move down. On a phone, they stack one
+granularities it offered, and a field switcher the options it offered. A
+switcher added from a link or by the Dashboard Agent has no list of its own. On
+the copy, such a time granularity switcher offers Day, Week, Month, Quarter and
+Year, and such a field switcher offers only its own field. The controls go in
+the row below the Dynamic controls widget, after the controls already there, each
+a quarter of the dashboard's width. A new row starts when one is full, and the
+widgets below move down. On a phone, they stack one
 per line below the widget. The copy keeps its Dynamic controls widget, which no
 longer offers a control of a placed type on the same fields. The original
 dashboard doesn't change.

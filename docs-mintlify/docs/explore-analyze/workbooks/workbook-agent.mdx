@@ -28,8 +28,7 @@ chat too.
 
 ### What goes with your message
 
-The agent always sees the workbook's tabs and its dashboard draft. On the
-**Workbook** view, the open tab goes with each message, as a chip above the chat
+On the **Workbook** view, the open tab goes with each message, as a chip above the chat
 input, so "this report" means that tab. Click the chip to leave the tab out of
 your message, and click it again to include it. When the open tab is empty, the
 agent puts the query it builds into that tab instead of adding a new one.
@@ -39,7 +38,9 @@ app's preview go with your message as chips. Remove a chip to leave its element
 out.
 
 Queries the agent runs use the [security context][ref-security-context] you set
-in the workbook's header.
+in the workbook's header. You can also ask the agent to run a single query under
+another context; see
+[Asking the agent for a security context][ref-agent-security-context].
 
 ## What the agent can do
 
@@ -63,8 +64,7 @@ The agent can:
   analysis is in preview.
 - **Work with source SQL:** on a [Source SQL tab][ref-source-sql-tabs], it can
   browse the data source's schemas, tables and columns, and write and run SQL
-  against it. Running SQL needs the **Access SQL Runner**
-  [permission][ref-custom-roles].
+  against it, when your role can also edit the data model.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/workbook-agent/agent-adds-report-light.png" alt="Workbook with the chat sidebar where the agent answers a request for a report of orders by status for the cities in the current report, next to the stacked bar chart of the report it added" />
@@ -97,8 +97,6 @@ tab offers only **Undo**.
 - The agent's search of existing reports covers only reports on published
   dashboards. To reuse a report from an unpublished workbook, copy its tab into
   this workbook (see [Copying and pasting tabs][ref-copying-tabs]).
-- On a Source SQL tab, the agent browses the data source and runs SQL only when
-  your role can also edit the data model, even if it has **Access SQL Runner**.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
@@ -114,5 +112,5 @@ tab offers only **Undo**.
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-agent-security-context]: /docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context
 [ref-certified-queries]: /admin/ai/certified-queries
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
