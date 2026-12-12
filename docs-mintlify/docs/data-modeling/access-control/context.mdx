@@ -4,9 +4,9 @@ description: Use the verified claims from a request's JWT to filter queries, com
 ---
 
 Your authentication server issues JWTs to your client application, which sends
-them with each request. Cube verifies each JWT with your `CUBEJS_API_SECRET`, or
-with a [JSON Web Key Set (JWKS)][link-auth0-jwks] when you configure one, and
-decodes its claims into the security context to evaluate access control rules.
+them with each request. Cube verifies each JWT, with the secrets or keys that
+[JWT authentication][ref-jwt] describes, and decodes its claims into the
+security context to evaluate access control rules.
 
 For access control or authorization, Cube allows you to define granular access
 control rules for every cube in your data model. Cube uses both the request and
@@ -21,8 +21,9 @@ JWTs can also be used to pass additional information about the user, known as a
 current user that the Cube server can use to ensure that users only have access
 to the data that they are authorized to access.
 
-Cube passes it as `securityContext` to the configuration options that receive
-the request context, such as [`query_rewrite`][ref-config-queryrewrite],
+Cube passes the security context as `securityContext` to the configuration
+options that receive the request context, such as
+[`query_rewrite`][ref-config-queryrewrite],
 [`context_to_app_id`][ref-config-ctx-to-app-id],
 [`extend_context`][ref-extend-context] and
 [`driver_factory`][ref-config-driver-factory]. The data model reads it as
@@ -143,14 +144,15 @@ module.exports = {
 
 </CodeGroup>
 
-To test this, we can generate an API token as follows:
+To test this, generate an API token signed with a secret your deployment
+accepts, such as `CUBEJS_API_SECRET` (see [JWT authentication][ref-jwt]):
 
 <CodeGroup>
 ```python title="Python"
 # Install the PyJWT with pip install PyJWT
 import jwt
 
-# Use your deployment's CUBEJS_API_SECRET
+# Use a secret your deployment accepts, such as CUBEJS_API_SECRET
 CUBE_API_SECRET = 'secret'
 
 # Create the token
@@ -165,7 +167,7 @@ print(token)
 
 ```javascript title="JavaScript"
 const jwt = require("jsonwebtoken")
-// Use your deployment's CUBEJS_API_SECRET
+// Use a secret your deployment accepts, such as CUBEJS_API_SECRET
 const CUBE_API_SECRET = "secret"
 
 const cubeToken = jwt.sign({ user_id: 42 }, CUBE_API_SECRET, {
@@ -176,7 +178,7 @@ console.log(cubeToken)
 </CodeGroup>
 
 Set `CUBE_TOKEN` to the printed token (`export CUBE_TOKEN=<token>`) and pass it
-in the `Authorization` header:
+in the `Authorization` header of a [`/v1/load`][ref-rest-load] request:
 
 ```bash
 curl \
@@ -561,8 +563,8 @@ view(`total_revenue_per_customer`, {
 </CodeGroup>
 
 
-[link-auth0-jwks]:
-  https://auth0.com/docs/tokens/json-web-tokens/json-web-key-sets
+[ref-jwt]: /embedding/authentication/jwt
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [link-multitenancy]: /embedding/multitenancy
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
 [ref-config-ctx-to-app-id]: /reference/configuration/config#context_to_app_id

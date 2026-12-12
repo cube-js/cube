@@ -170,18 +170,12 @@ module.exports = {
 </CodeGroup>
 
 In multitenant deployments, you can use the [security
-context](/docs/data-modeling/access-control/context) to pass headers per user, for
-example to forward a user token from the API request down to Presto. Cube calls
-`driver_factory` once per orchestrator ID and keeps the driver it returns, so also
-define
-[`context_to_orchestrator_id`](/reference/configuration/config#context_to_orchestrator_id)
-to return a value per token, such as a hash of it. Otherwise, a request reuses
-the headers of an earlier one, including an expired token:
+context](/docs/data-modeling/access-control/context) to pass per-tenant headers,
+for example to forward a user token from the API request down to Presto:
 
 <CodeGroup>
 
 ```python title="Python"
-import hashlib
 from cube import config
 
 @config('driver_factory')
@@ -194,16 +188,9 @@ def driver_factory(ctx: dict) -> dict:
       'X-Custom-User-Token': security_context['token']
     }
   }
-
-@config('context_to_orchestrator_id')
-def context_to_orchestrator_id(ctx: dict) -> str:
-  token = ctx['securityContext']['token']
-  return f"CUBE_TOKEN_{hashlib.sha256(token.encode()).hexdigest()}"
 ```
 
 ```javascript title="JavaScript"
-const { createHash } = require("crypto");
-
 module.exports = {
   driverFactory: ({ securityContext }) => ({
     type: "prestodb",
@@ -211,9 +198,7 @@ module.exports = {
       "X-Presto-Client-Tags": `user=${securityContext.user_id}`,
       "X-Custom-User-Token": securityContext.token
     }
-  }),
-  contextToOrchestratorId: ({ securityContext }) =>
-    `CUBE_TOKEN_${createHash("sha256").update(securityContext.token).digest("hex")}`
+  })
 };
 ```
 
