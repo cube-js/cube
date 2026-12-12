@@ -909,6 +909,22 @@ cube(`events`, {
 
 </CodeGroup>
 
+### `One or more Primary key is required` {#primary-key-is-required-for-cube}
+
+The error `One or more Primary key is required for 'customers' cube` means that
+a query joins rows back to the cube named in quotes by its [primary
+key][ref-primary-key], and the cube has none. A cube without a primary key
+compiles when none of its measures is a `count`, `sum`, `avg` or `number`, so
+the error shows up only when you query it. Cube joins rows back by key when:
+
+- A join repeats the rows of the cube, and the query reads one of its `max`,
+  `min`, `string`, `time`, `boolean` or `number_agg` measures. Cube computes
+  the measure over the cube's own rows, then joins the result back by key.
+- The query uses a [subquery dimension][ref-subquery-dimensions] of the cube.
+
+Define a primary key dimension, as
+[above](#primary-key-is-required-when-join-is-defined).
+
 ### Several joins to the same cube {#only-one-join-per-pair-of-cubes-is-supported}
 
 The error `Cube 'orders' declares 2 joins to 'users'` means that a cube joins
@@ -928,10 +944,6 @@ with an `alias` can't be redeclared this way.
   `join_path` of a view. To join the cube once per path, give the joins to it
   an [`alias`][ref-join-alias], and reference its members through the alias
   (see [querying members through an alias][ref-join-alias-query]).
-- A cube without a primary key compiles when none of its measures is a
-  `count`, `sum`, `avg` or `number`. If a join repeats the rows of such a cube,
-  its `max` and `min` measures cover all of its rows, not only the rows the join
-  matches. Define a primary key on every cube that takes part in joins.
 
 [ref-joins]: /reference/data-modeling/joins
 [ref-join-alias]: /reference/data-modeling/joins#alias
@@ -940,6 +952,7 @@ with an `alias` can't be redeclared this way.
 [ref-view-join-path]: /reference/data-modeling/view#join_path
 [ref-syntax-join-paths]: /docs/data-modeling/concepts/syntax#cube1cube2member
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-subquery-dimensions]: /docs/data-modeling/dimensions#subquery-dimensions
 [ref-extends]: /reference/data-modeling/cube#extends
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-sql-api-joins]: /reference/core-data-apis/sql-api/joins
