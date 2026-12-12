@@ -60,11 +60,13 @@ Two consequences worth internalising:
 ## Session settings
 
 Pass `settings` to the [Generate Session API][ref-generate-session]. Every key
-inherits the layer below it when you omit it — the account setting where one
-exists, otherwise the built-in default. The switches are **tri-state**: `true` /
-`false` pins the behavior for every embed opened with that session. Two keys
-(`locale`, `timezone`) carry a value instead, and an unusable one falls through
-to the layer below rather than failing the session.
+inherits the layer below it when you omit it: the account setting for `locale`
+and the AI keys that have one, the next step in
+[How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved)
+for `timezone`, and the built-in default for the rest. The switches are
+**tri-state**: `true` / `false` pins the behavior for every embed opened with that
+session. Two keys (`locale`, `timezone`) carry a value instead, and an unusable
+one is ignored as if you had omitted it, rather than failing the session.
 
 ```javascript
 body: JSON.stringify({
@@ -122,8 +124,9 @@ question, so the session is the only place to answer it. All default to shown.
 <Note>
 The [Chat API](/reference/embed-apis/chat-api) has no `settings` object. Its
 `sessionSettings` object accepts `allowChatWorkspaceAuthoring` and `timezone`,
-which mean the same as here. A Chat API session for an `externalId` user is
-never in Creator Mode, so its agent does not author workspace content.
+which mean the same as here, except that `sessionSettings.timezone` applies
+whether user time zones are on or off. A Chat API session for an `externalId`
+user is never in Creator Mode, so its agent does not author workspace content.
 </Note>
 
 ## URL parameters

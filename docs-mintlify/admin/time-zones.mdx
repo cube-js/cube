@@ -211,8 +211,12 @@ Cube takes [IANA time zone names][link-tzdb], such as `America/New_York` or `Asi
 It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQL API,
 the SQL API's
 [`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql) endpoint and `runQuery` return an error for a bare offset or
-an unknown name. An embed URL, an embed message, a session's `settings.timezone` and the
-Chat API ignore such a value and use the zone they'd use without it. `SET TIME ZONE`
-accepts any value, but the next query that loads data then returns an error.
+an unknown name. An embed's `?timezone=` URL parameter, a
+[`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message,
+the `settings.timezone` of a
+[Generate Session](/reference/embed-apis/generate-session#session-settings) request and
+the Chat API's `sessionSettings.timezone` ignore such a value and use the zone they'd use
+without it. `SET TIME ZONE` takes a bare offset or an unknown name without an error, but
+the next query that loads data then returns one.
 
 [link-tzdb]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
