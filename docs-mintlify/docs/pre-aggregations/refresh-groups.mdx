@@ -85,6 +85,13 @@ cube(`orders`, {
 
 </CodeGroup>
 
+The `COALESCE` gives the `watermark` a value before the first load: without it,
+the query returns `NULL`, and most databases can't read a table as of `NULL`.
+With `CURRENT_TIMESTAMP` as the fallback, queries read the latest data until the
+first load. Until then, the `watermark` returns a new value each time it runs,
+as often as its `every` sets. Each time, every pre-aggregation that reads
+`WATERMARKS` rebuilds all of its partitions.
+
 ## When partitions are rebuilt
 
 A pre-aggregation of the group is refreshed when its own refresh key changes.
@@ -102,9 +109,7 @@ partitions:
   from an `original_sql` pre-aggregation whose SQL reads `WATERMARKS`.
 - A partition whose refresh key reads `WATERMARKS` and returns a new value.
 
-Any other partition is current for the new value without a rebuild. See
-[`refresh_groups`](/reference/data-modeling/cube#refresh_groups) for the cost of
-a `watermark` that falls back to `CURRENT_TIMESTAMP` before the first load.
+Any other partition is current for the new value without a rebuild.
 
 A pre-aggregation outside the group whose SQL reads its `WATERMARKS`, such as a
 rollup of another cube that joins a grouped cube, is rebuilt the same way, but

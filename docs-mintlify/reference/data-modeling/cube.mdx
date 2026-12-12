@@ -630,13 +630,9 @@ source.
 Each group has a `name` and a `watermark`. The `name` is an identifier unique
 within the cube, and can't be `then`, `toJSON`, `toString`, `valueOf` or
 `_objectWithResolvedProperties`. The watermark's `sql` returns how far the source data has got, such as the time of the last finished load. Give it a
-default with `COALESCE`, as in the example below, for when there's no load yet:
-without one it returns `NULL`, and most databases can't read a table as of
-`NULL`. With `CURRENT_TIMESTAMP` as the default, queries read the latest data
-until the first load. Until then, this default returns a new value each time the
-query runs. So until the first load, every pre-aggregation that reads the group's
-watermark rebuilds all of its partitions each time the `watermark` query runs, as
-often as its `every` sets.
+default with `COALESCE`, as in the example below, for when there's no load yet
+(see [Set up a refresh group](/docs/pre-aggregations/refresh-groups#set-up-a-refresh-group)
+for what the default costs).
 
 `every` sets how often the `watermark` query runs: a number and a unit of
 `second`, `minute`, `hour`, `day` or `week`, such as `1 hour`. By default it
