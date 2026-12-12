@@ -1,18 +1,16 @@
 ---
 title: Import a Git repository
-description: This guide walks you through setting up Cube Cloud, importing a generic Git repository with an existing Cube project via SSH, and connecting to your database.
+description: Create a deployment from a Git repository that holds an existing Cube project, connected over SSH, and connect it to your database.
 ---
 
 ## Step 1: Create an account
 
-Navigate to [cubecloud.dev](https://cubecloud.dev/), and create a new Cube Cloud
-account.
+Navigate to [cubecloud.dev](https://cubecloud.dev/), and create an account.
 
-## Step 2: Create a new Deployment
+## Step 2: Create a deployment
 
-Click **Create deployment** button. This is the first step in the
-deployment creation. Give it a name and select the cloud provider and region of
-your choice.
+Click **Create deployment**. Give it a name and select the cloud provider and
+region of your choice.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
@@ -21,41 +19,40 @@ your choice.
 
 <Note>
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
+Microsoft Azure is available on the [Enterprise plan](https://cube.dev/pricing).
 [Contact us](https://cube.dev/contact) for details.
 
 </Note>
 
 ## Step 3: Import Git repository
 
-Next up, the second step in creating a Cube App from scratch in Cube Cloud is to
-click **Import Git repository via SSH / HTTP** button.
+Click **Import Git repository via SSH / HTTP**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-Enter the SSH URL of your Git repository, and click **Generate SSH key**:
+Enter the SSH URL of your Git repository, and click **Generate SSH key**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
 </Frame>
 
-Copy the SSH key and add it to your hosted Git repository. Back in Cube Cloud,
-click **Connect**. After a connection is successfully established, you
-should see the next screen:
+Copy the SSH key and add it to your Git host with write access to the
+repository, such as a deploy key with write permission or the SSH keys of an
+account that can push to it: Cube needs read and write access. Back in Cube,
+click **Connect**. Cube connects to the repository and shows its webhook URL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-dark.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
 </Frame>
 
-Copy the **Cube Git webhook URL** and add it your hosted Git
-repository's webhooks. Ensure that the Git repository can push events which
-should trigger a build on Cube Cloud. Back in Cube Cloud,
-click **Connect** to test the webhook.
+Copy the **Cube Git webhook URL** and add it to the repository's webhooks for
+push events. Back in Cube, click **Connect** to go on to the database
+connection.
 
 ### Webhook format
 
@@ -92,15 +89,15 @@ Response status codes:
 | `403`  | The `token` query parameter is missing or invalid                                          |
 | `429`  | Rate limited — there is a short per-branch cooldown between webhook calls; retry in ~30 s  |
 
-## Step 4: Connect your Database
+## Step 4: Connect your database
 
-Enter your credentials to connect to your database. Check the [connecting to
-databases][link-connecting-to-databases] guide for more details.
+Select your data source and enter its credentials. See [data
+sources][link-connecting-to-databases] for the settings of each one.
 
 <Info>
 
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube Cloud:
+To try Cube without your own database, select PostgreSQL and use the sample
+database:
 
 <br />
 
@@ -119,16 +116,14 @@ can try out Cube Cloud:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
 </Frame>
 
-In the UI it'll look exactly like the image below.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
 </Frame>
 
-If you run into issues here, make sure to allow the Cube Cloud IPs to access
-your database. This means you need to enable these IPs in your firewall. If you
-are using AWS, this would mean adding a security group with allowed IPs.
+If your database accepts connections only from known addresses, add Cube's IPs
+to its allowlist. This step lists them, and so does **Allow queries from these
+IPs** on **Settings → Data sources**.
 
 ## Step 5: Check the deployment
 
@@ -141,11 +136,9 @@ and the activity log:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-You're ready for the last step, running queries in the Playground.
+## Step 6: Try out Cube {#step-6-try-out-cube-cloud}
 
-## Step 6: Try out Cube Cloud
-
-Now you can navigate to Playground to try out your queries or connect your
-application to the Cube Cloud API.
+Run your queries in [Playground](/docs/explore-analyze/playground), or connect
+your application to Cube's APIs.
 
 [link-connecting-to-databases]: /admin/connect-to-data/data-sources

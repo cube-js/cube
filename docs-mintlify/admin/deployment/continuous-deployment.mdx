@@ -36,9 +36,9 @@ flowchart TB
 Select a deploy mode in the **Deploy with** card and click **Apply**:
 
 - **Deploy with Git:** Cube builds production from a branch of a Git
-  repository. Each push to that branch, and each merge into it from
-  [development mode][ref-dev-mode], starts a build. Use it when your Git
-  repository is the source of truth for the data model.
+  repository. Each push to that branch that changes the Cube project, and
+  each merge into it from [development mode][ref-dev-mode], starts a build.
+  Use it when your Git repository is the source of truth for the data model.
 - **Deploy with CLI:** production changes only when someone runs `cube deploy`.
   Use it when a CI/CD pipeline or a release step should decide when production
   changes. See [Deploy with CLI](#deploy-with-cli).
@@ -288,7 +288,7 @@ directory** starts a production build.
 
 | Setting | What it does |
 | --- | --- |
-| **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each change to it. |
+| **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each push that changes the Cube project. |
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
 | **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host, then remove the old one. |
