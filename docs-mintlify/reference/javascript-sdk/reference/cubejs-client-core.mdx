@@ -1,1303 +1,807 @@
 ---
 title: "`@cubejs-client/core`"
-description: Vanilla JavaScript client for Cube.
+description: Reference for the JavaScript client that queries Cube from a browser or Node.js and shapes results for charts and tables.
 ---
+
+`@cubejs-client/core` sends queries to the [REST (JSON) API][ref-rest-api] and
+the [SQL API][ref-sql-api] of a Cube deployment. You can use it to load data,
+pivot the result into rows for a table or series for a chart, and build
+drill-down queries. The React, Vue and Angular packages build on it.
+
+To install it and make your first query, see [JavaScript SDK][ref-sdk].
 
 ## `cube`
 
->  **cube**(**apiToken**: string |  () => *Promise‹string›*, **options**: [CubeApiOptions](#cubeapioptions)): *[CubeApi](#cubeapi)*
-
-Creates an instance of the `CubeApi`. The API entry point.
-
-```js
-import cube from '@cubejs-client/core';
-const cubeApi = cube(
-  'CUBE-API-TOKEN',
-  { apiUrl: 'http://localhost:4000/cubejs-api/v1' }
-);
+```typescript
+cube(apiToken: string | (() => Promise<string>), options: CubeApiOptions): CubeApi
 ```
 
-You can also pass an async function or a promise that will resolve to the API token
+Creates a [`CubeApi`](#cubeapi) instance, the client you make every request
+with. `apiToken` is the [API token][ref-security] that authorizes requests:
 
-```js
-import cube from '@cubejs-client/core';
-const cubeApi = cube(
-  async () => await Auth.getJwtToken(),
-  { apiUrl: 'http://localhost:4000/cubejs-api/v1' }
-);
-```
-
-If you need to set up cancellation for all requests made by this API instance:
-
-```js
-import cube from '@cubejs-client/core';
-
-// Create a controller for managing request cancellation
-const controller = new AbortController();
-const { signal } = controller;
-
-const cubeApi = cube(
-  'CUBE-API-TOKEN',
-  {
-    apiUrl: 'http://localhost:4000/cubejs-api/v1',
-    signal: signal
-  }
-);
-
-// Later when you need to cancel all pending requests:
-// controller.abort();
-```
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-apiToken | string &#124;  () => *Promise‹string›* | [API token][ref-security] is used to authorize requests and determine SQL database you're accessing. In [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) (local use only — it bypasses authentication), Cube will print the API token to the console on startup. In case of async function `authorization` is updated for `options.transport` on each request. |
-options | [CubeApiOptions](#cubeapioptions) | - |
-
->  **cube**(**options**: [CubeApiOptions](#cubeapioptions)): *[CubeApi](#cubeapi)*
-
-## `defaultHeuristics`
-
->  **defaultHeuristics**(**newQuery**: [Query](#query-2), **oldQuery**: [Query](#query-2), **options**: [TDefaultHeuristicsOptions](#tdefaultheuristicsoptions)): *any*
-
-## `defaultOrder`
-
->  **defaultOrder**(**query**: [Query](#query-2)): *object*
-
-## `movePivotItem`
-
->  **movePivotItem**(**pivotConfig**: [PivotConfig](#pivotconfig), **sourceIndex**: number, **destinationIndex**: number, **sourceAxis**: TSourceAxis, **destinationAxis**: TSourceAxis): *[PivotConfig](#pivotconfig)*
-
-## Format API
-
-A set of helpers for formatting member values on the client, consistently with how
-Cube formats them. They are imported from the `@cubejs-client/core/format` subpath:
-
-```js
-import { formatValue, getFormat, formatDateByGranularity } from '@cubejs-client/core/format';
-```
-
-### `formatValue`
-
->  **formatValue**(**value**: any, **options**: FormatValueOptions): *string*
-
-Formats a single value according to a member's `type` and `format`. `options` extends the
-member's metadata (`type`, `format`, `currency`, `granularity`) with an optional `locale`
-(e.g. `'en-US'`, `'de-DE'`) and an `emptyPlaceholder` for empty values. Numeric formats use
-[d3-format](https://d3js.org/d3-format) specifiers, and the precision of named formats (e.g.
-`currency_2`) is treated as an upper bound — insignificant trailing zeros are trimmed.
-
-```js
-import { formatValue } from '@cubejs-client/core/format';
-
-formatValue(1234.5, { type: 'number', format: 'currency_2', currency: 'EUR', locale: 'de-DE' });
-```
-
-### `getFormat`
-
->  **getFormat**(**member**: FormatValueMember, **options?**: GetFormatOptions): *GetFormatResult*
-
-Returns a reusable formatter for a member. `options` accepts an optional `locale`. The result
-has two properties: `formatString` (the resolved format specifier, or `null` for non-numeric
-formats) and `formatFunc`, a function that formats a value. Use it when formatting many values
-for the same member.
-
-### `formatDateByGranularity`
-
->  **formatDateByGranularity**(**value**: Date | string | number, **granularity?**: string): *string*
-
-Formats a date value for a given time dimension `granularity` (e.g. `'day'`, `'month'`,
-`'year'`).
-
-## `CubeApi`
-
-Main class for accessing Cube API
-
-### `cubeSql`
-
->  **cubeSql**(**sqlQuery**: string, **options?**: [CubeSqlOptions](#cubesqloptions)): *Promise‹[CubeSqlResult](#cubesqlresult)›*
-
->  **cubeSql**(**sqlQuery**: string, **options?**: [CubeSqlOptions](#cubesqloptions), **callback?**: [LoadMethodCallback](#loadmethodcallback)‹[CubeSqlResult](#cubesqlresult)›): *void*
-
-Run a SQL query via the [`/v1/cubesql`][ref-cubesql-endpoint] endpoint of the
-[SQL API][ref-sql-api] and get the results.
-
-```js
-const result = await cubeApi.cubeSql(
-  'SELECT status, MEASURE(count) FROM orders GROUP BY 1',
-  { timezone: 'America/Los_Angeles' }
-);
-```
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-sqlQuery | string | The SQL query to run |
-options? | [CubeSqlOptions](#cubesqloptions) | - |
-callback? | [LoadMethodCallback](#loadmethodcallback)‹[CubeSqlResult](#cubesqlresult)› | - |
-
-### `cubeSqlStream`
-
->  **cubeSqlStream**(**sqlQuery**: string, **options?**: [CubeSqlOptions](#cubesqloptions)): *AsyncGenerator‹CubeSqlStreamChunk›*
-
-Same as [`cubeSql`](#cubesql), but yields the results as they stream in. Each
-chunk is either `{ type: 'schema', schema, lastRefreshTime?, external?, usedPreAggregations? }`,
-`{ type: 'data', data }` (one row), or `{ type: 'error', error }`.
-
-```js
-for await (const chunk of cubeApi.cubeSqlStream(
-  'SELECT status, MEASURE(count) FROM orders GROUP BY 1',
-  { timezone: 'America/Los_Angeles' }
-)) {
-  if (chunk.type === 'data') {
-    console.log(chunk.data);
-  }
-}
-```
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-sqlQuery | string | The SQL query to run |
-options? | [CubeSqlOptions](#cubesqloptions) | - |
-
-### `cubeSqlParams`
-
->  **cubeSqlParams**(**sqlQuery**: string, **options?**: [LoadMethodOptions](#loadmethodoptions)): *Promise‹`{ name: string, type: string }[]`›*
-
-List the `:name` parameters of a SQL query via the
-[`/v1/cubesql/params`][ref-cubesql-params-endpoint] endpoint, in the order they first
-appear, each with its expected `type`: `number`, `string`, `time`, `boolean`, or
-`unknown`. The query is planned, not run.
-
-```js
-const params = await cubeApi.cubeSqlParams(
-  'SELECT MEASURE(count) FROM orders WHERE status = :status'
-);
-// [{ name: 'status', type: 'string' }]
-```
-
-### `dryRun`
-
-> **dryRun**(**query**: [Query](#query-2) | [Query](#query-2)[], **options?**: [LoadMethodOptions](#loadmethodoptions)): *Promise‹[TDryRunResponse](#tdryrunresponse)›*
-
-> **dryRun**(**query**: [Query](#query-2) | [Query](#query-2)[], **options**: [LoadMethodOptions](#loadmethodoptions), **callback?**: [LoadMethodCallback](#loadmethodcallback)‹[TDryRunResponse](#tdryrunresponse)›): *void*
-
-Get query related meta without query execution
-
-### `load`
-
->  **load**(**query**: [Query](#query-2) | [Query](#query-2)[], **options?**: [LoadMethodOptions](#loadmethodoptions)): *Promise‹[ResultSet](#resultset)›*
-
->  **load**(**query**: [Query](#query-2) | [Query](#query-2)[], **options?**: [LoadMethodOptions](#loadmethodoptions), **callback?**: [LoadMethodCallback](#loadmethodcallback)‹[ResultSet](#resultset)›): *void*
-
-Fetch data for the passed `query`.
-
-```js
-import cube from '@cubejs-client/core';
-import Chart from 'chart.js';
-import chartjsConfig from './toChartjsData';
-
-const cubeApi = cube('CUBE_TOKEN');
-
-const resultSet = await cubeApi.load({
- measures: ['Stories.count'],
- timeDimensions: [{
-   dimension: 'Stories.time',
-   dateRange: ['2015-01-01', '2015-12-31'],
-   granularity: 'month'
-  }]
-});
-
-const context = document.getElementById('myChart');
-new Chart(context, chartjsConfig(resultSet));
-```
-
-You can also use AbortController to cancel a request:
-
-```js
-import cube from '@cubejs-client/core';
-
-const cubeApi = cube('CUBE_TOKEN');
-
-// Create an AbortController instance
-const controller = new AbortController();
-const { signal } = controller;
-
-try {
-  // Pass the signal to the load method
-  const resultSetPromise = cubeApi.load(
-    {
-      measures: ['Orders.count'],
-      dimensions: ['Orders.status']
-    },
-    { signal }
-  );
-
-  // To cancel the request at any time:
-  // controller.abort();
-
-  const resultSet = await resultSetPromise;
-  // Process the result
-} catch (error) {
-  if (error.name === 'AbortError') {
-    console.log('Request was cancelled');
-  } else {
-    console.error('Error loading data:', error);
-  }
-}
-```
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-query | [Query](#query-2) &#124; [Query](#query-2)[] | [Query object][ref-query-format]  |
-options? | [LoadMethodOptions](#loadmethodoptions) | - |
-callback? | [LoadMethodCallback](#loadmethodcallback)‹[ResultSet](#resultset)› | - |
-
-### `meta`
-
->  **meta**(**options?**: [MetaMethodOptions](#metamethodoptions)): *Promise‹[Meta](#meta-2)›*
-
->  **meta**(**options?**: [MetaMethodOptions](#metamethodoptions), **callback?**: [LoadMethodCallback](#loadmethodcallback)‹[Meta](#meta-2)›): *void*
-
-Get meta description of cubes available for querying.
-
-Pass `onlyViews: true` to request views only. On large data models this keeps cubes
-out of the response payload:
-
-```js
-const meta = await cubeApi.meta({ onlyViews: true });
-```
-
-<Info>
-
-Cube versions predating this option behave differently per transport: over HTTP they
-ignore it and return the full data model, while over
-[`WebSocketTransport`](/reference/javascript-sdk/reference/cubejs-client-ws-transport)
-they reject the message with a `400`, because `meta` params are validated strictly.
-
-</Info>
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-options? | [MetaMethodOptions](#metamethodoptions) | - |
-callback? | [LoadMethodCallback](#loadmethodcallback)‹[Meta](#meta-2)› | - |
-
-### `sql`
-
->  **sql**(**query**: [Query](#query-2) | [Query](#query-2)[], **options?**: [LoadMethodOptions](#loadmethodoptions)): *Promise‹[SqlQuery](#sqlquery)›*
-
->  **sql**(**query**: [Query](#query-2) | [Query](#query-2)[], **options?**: [LoadMethodOptions](#loadmethodoptions), **callback?**: [LoadMethodCallback](#loadmethodcallback)‹[SqlQuery](#sqlquery)›): *void*
-
-Get generated SQL string for the given `query`.
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-query | [Query](#query-2) &#124; [Query](#query-2)[] | [Query object][ref-query-format]  |
-options? | [LoadMethodOptions](#loadmethodoptions) | - |
-callback? | [LoadMethodCallback](#loadmethodcallback)‹[SqlQuery](#sqlquery)› | - |
-
-### `subscribe`
-
->  **subscribe**(**query**: [Query](#query-2) | [Query](#query-2)[], **options**: [LoadMethodOptions](#loadmethodoptions) | null, **callback**: [LoadMethodCallback](#loadmethodcallback)‹[ResultSet](#resultset)›): *void*
-
-Allows you to fetch data and receive updates over time. See [Real-Time Data Fetch](/recipes/core-data-api/real-time-data-fetch)
-
-```js
-cubeApi.subscribe(
-  {
-    measures: ['Logs.count'],
-    timeDimensions: [
-      {
-        dimension: 'Logs.time',
-        granularity: 'hour',
-        dateRange: 'last 1440 minutes',
-      },
-    ],
-  },
-  options,
-  (error, resultSet) => {
-    if (!error) {
-      // handle the update
-    }
-  }
-);
-```
-
-## `HttpTransport`
-
-Default transport implementation.
-
-### constructor
-
->  **new HttpTransport**(**options**: [TransportOptions](#transportoptions)): *[HttpTransport](#httptransport)*
-
-### `request`
-
->  **request**(**method**: string, **params**: any): () => *Promise‹any›*
-
-*Implementation of ITransport*
-
-## `Meta`
-
-Contains information about available cubes and it's members.
-
-### `defaultTimeDimensionNameFor`
-
->  **defaultTimeDimensionNameFor**(**memberName**: string): *string*
-
-### `filterOperatorsForMember`
-
->  **filterOperatorsForMember**(**memberName**: string, **memberType**: [MemberType](#membertype) | [MemberType](#membertype)[]): *any*
-
-### `membersForQuery`
-
->  **membersForQuery**(**query**: [Query](#query-2) | null, **memberType**: [MemberType](#membertype)): *[TCubeMeasure](#tcubemeasure)[] | [TCubeDimension](#tcubedimension)[] | [TCubeMember](#tcubemember)[]*
-
-Get all members of a specific type for a given query.
-If empty query is provided no filtering is done based on query context and all available members are retrieved.
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-query | [Query](#query-2) &#124; null | context query to provide filtering of members available to add to this query  |
-memberType | [MemberType](#membertype) | - |
-
-### `resolveMember`
-
->  **resolveMember**‹**T**›(**memberName**: string, **memberType**: T | T[]): *object | [TCubeMemberByType](#tcubememberbytype)‹T›*
-
-Get meta information for a cube member
-Member meta information contains:
 ```javascript
-{
-  name,
-  title,
-  shortTitle,
-  type,
-  description,
-  format
-}
-```
+import cube from '@cubejs-client/core'
 
-**Type parameters:**
-
-- **T**: *[MemberType](#membertype)*
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-memberName | string | Fully qualified member name in a form `Cube.memberName` |
-memberType | T &#124; T[] | - |
-
-## `ProgressResult`
-
-### `stage`
-
->  **stage**(): *string*
-
-### `timeElapsed`
-
->  **timeElapsed**(): *string*
-
-## `ResultSet`
-
-Provides a convenient interface for data manipulation.
-
-### `annotation`
-
->  **annotation**(): *[QueryAnnotations](#queryannotations)*
-
-### `chartPivot`
-
->  **chartPivot**(**pivotConfig?**: [PivotConfig](#pivotconfig)): *[ChartPivotRow](#chartpivotrow)[]*
-
-Returns normalized query result data in the following format.
-
-You can find the examples of using the `pivotConfig` [here](#pivotconfig)
-```js
-// For the query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-12-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.chartPivot() will return
-[
-  { "x":"2015-01-01T00:00:00", "Stories.count": 27120, "xValues": ["2015-01-01T00:00:00"] },
-  { "x":"2015-02-01T00:00:00", "Stories.count": 25861, "xValues": ["2015-02-01T00:00:00"]  },
-  { "x":"2015-03-01T00:00:00", "Stories.count": 29661, "xValues": ["2015-03-01T00:00:00"]  },
-  //...
-]
-
-```
-When using `chartPivot()` or `seriesNames()`, you can pass `aliasSeries` in the [pivotConfig](#pivotconfig)
-to give each series a unique prefix. This is useful for `blending queries` which use the same measure multiple times.
-
-```js
-// For the queries
-{
-  measures: ['Stories.count'],
-  timeDimensions: [
-    {
-      dimension: 'Stories.time',
-      dateRange: ['2015-01-01', '2015-12-31'],
-      granularity: 'month',
-    },
-  ],
-},
-{
-  measures: ['Stories.count'],
-  timeDimensions: [
-    {
-      dimension: 'Stories.time',
-      dateRange: ['2015-01-01', '2015-12-31'],
-      granularity: 'month',
-    },
-  ],
-  filters: [
-    {
-      member: 'Stores.read',
-      operator: 'equals',
-      values: ['true'],
-    },
-  ],
-},
-
-// ResultSet.chartPivot({ aliasSeries: ['one', 'two'] }) will return
-[
-  {
-    x: '2015-01-01T00:00:00',
-    'one,Stories.count': 27120,
-    'two,Stories.count': 8933,
-    xValues: ['2015-01-01T00:00:00'],
-  },
-  {
-    x: '2015-02-01T00:00:00',
-    'one,Stories.count': 25861,
-    'two,Stories.count': 8344,
-    xValues: ['2015-02-01T00:00:00'],
-  },
-  {
-    x: '2015-03-01T00:00:00',
-    'one,Stories.count': 29661,
-    'two,Stories.count': 9023,
-    xValues: ['2015-03-01T00:00:00'],
-  },
-  //...
-];
-```
-
-### `decompose`
-
->  **decompose**(): *Object*
-
-Can be used when you need access to the methods that can't be used with some query types (eg `compareDateRangeQuery` or `blendingQuery`)
-```js
-resultSet.decompose().forEach((currentResultSet) => {
-  console.log(currentResultSet.rawData());
-});
-```
-
-### `drillDown`
-
->  **drillDown**(**drillDownLocator**: [DrillDownLocator](#drilldownlocator), **pivotConfig?**: [PivotConfig](#pivotconfig), **options?**: `{ drillQuery?: string }`): *[Query](#query-2) | null*
-
-Returns a measure drill down query.
-
-For a measure on the `Orders` cube with `drillMembers`:
-
-```js
-measures: {
-  count: {
-    type: `count`,
-    drillMembers: [Orders.status, Users.city, count],
-  },
-  // ...
-}
-```
-
-Use the `drillDown` method to see the rows that contribute to that measure:
-
-```js
-resultSet.drillDown(
-  {
-    xValues,
-    yValues,
-  },
-  // you should pass the `pivotConfig` if you have used it for axes manipulation
-  pivotConfig
-)
-```
-
-It returns a query with the drill members as dimensions and measures, plus the
-filters described below:
-
-```js
-{
-  measures: ['Orders.count'],
-  dimensions: ['Orders.status', 'Users.city'],
-  filters: [
-    // dimension and measure filters
-  ],
-  timeDimensions: [
-    //...
-  ]
-}
-```
-
-To add `order` or `limit`, spread the query and set them:
-
-```js
-// An example for React
-const drillDownResponse = useCubeQuery(
-   {
-     ...drillDownQuery,
-     limit: 30,
-     order: {
-       'Orders.ts': 'desc'
-     }
-   },
-   {
-     skip: !drillDownQuery
-   }
- );
-```
-
-Pass `{ drillQuery: '<name>' }` to build the query of one of the measure's
-[drill queries](/reference/data-modeling/measures#drill_queries) instead. The query
-has the drill query's members, `order`, `limit` and filters. `drillDown()` adds
-the same filters as for the default drilldown: the measure filter, the original
-query's filters, segments and time dimension, and the clicked cell's values. An
-unknown name throws an error. When you spread the query as above, your `order`
-and `limit` replace the drill query's own.
-
-### `pivot`
-
->  **pivot**(**pivotConfig?**: [PivotConfig](#pivotconfig)): *[PivotRow](#pivotrow)[]*
-
-Base method for pivoting [ResultSet](#resultset) data.
-Most of the times shouldn't be used directly and [`chartPivot`](#chartpivot)
-or [`tablePivot`](#tablepivot) should be used instead.
-
-You can find the examples of using the `pivotConfig` [here](#pivotconfig)
-```js
-// For query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-03-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.pivot({ x: ['Stories.time'], y: ['measures'] }) will return
-[
-  {
-    xValues: ["2015-01-01T00:00:00"],
-    yValuesArray: [
-      [['Stories.count'], 27120]
-    ]
-  },
-  {
-    xValues: ["2015-02-01T00:00:00"],
-    yValuesArray: [
-      [['Stories.count'], 25861]
-    ]
-  },
-  {
-    xValues: ["2015-03-01T00:00:00"],
-    yValuesArray: [
-      [['Stories.count'], 29661]
-    ]
-  }
-]
-```
-
-### `query`
-
->  **query**(): *[Query](#query-2)*
-
-### `rawData`
-
->  **rawData**(): *T[]*
-
-### `serialize`
-
->  **serialize**(): *Object*
-
-Can be used to stash the `ResultSet` in a storage and restored later with [deserialize](#deserialize)
-
-### `series`
-
->  **series**‹**SeriesItem**›(**pivotConfig?**: [PivotConfig](#pivotconfig)): *[Series](#series-2)‹SeriesItem›[]*
-
-Returns an array of series with key, title and series data.
-```js
-// For the query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-12-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.series() will return
-[
-  {
-    key: 'Stories.count',
-    title: 'Stories Count',
-    series: [
-      { x: '2015-01-01T00:00:00', value: 27120 },
-      { x: '2015-02-01T00:00:00', value: 25861 },
-      { x: '2015-03-01T00:00:00', value: 29661 },
-      //...
-    ],
-  },
-]
-```
-
-**Type parameters:**
-
-- **SeriesItem**
-
-### `seriesNames`
-
->  **seriesNames**(**pivotConfig?**: [PivotConfig](#pivotconfig)): *[SeriesNamesColumn](#seriesnamescolumn)[]*
-
-Returns an array of series objects, containing `key` and `title` parameters.
-```js
-// For query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-12-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.seriesNames() will return
-[
-  {
-    key: 'Stories.count',
-    title: 'Stories Count',
-    yValues: ['Stories.count'],
-  },
-]
-```
-
-### `tableColumns`
-
->  **tableColumns**(**pivotConfig?**: [PivotConfig](#pivotconfig)): *[TableColumn](#tablecolumn)[]*
-
-Returns an array of column definitions for `tablePivot`.
-
-For example:
-```js
-// For the query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-12-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.tableColumns() will return
-[
-  {
-    key: 'Stories.time',
-    dataIndex: 'Stories.time',
-    title: 'Stories Time',
-    shortTitle: 'Time',
-    type: 'time',
-    format: undefined,
-  },
-  {
-    key: 'Stories.count',
-    dataIndex: 'Stories.count',
-    title: 'Stories Count',
-    shortTitle: 'Count',
-    type: 'count',
-    format: undefined,
-  },
-  //...
-]
-```
-
-In case we want to pivot the table axes
-```js
-// Let's take this query as an example
-{
-  measures: ['Orders.count'],
-  dimensions: ['Users.country', 'Users.gender']
-}
-
-// and put the dimensions on `y` axis
-resultSet.tableColumns({
-  x: [],
-  y: ['Users.country', 'Users.gender', 'measures']
+const cubeApi = cube(CUBE_API_TOKEN, {
+  apiUrl: 'https://example.cubecloud.dev/cubejs-api/v1'
 })
 ```
 
-then `tableColumns` will group the table head and return
-```js
+When your token can expire, pass an async function that returns a fresh one
+instead of a string. The client calls it before each request, except
+[`cubeSqlStream`](#cubesqlstream), and uses the token it returns:
+
+```javascript
+const cubeApi = cube(async () => await getFreshToken(), {
+  apiUrl: 'https://example.cubecloud.dev/cubejs-api/v1'
+})
+```
+
+## `CubeApiOptions`
+
+Options of [`cube`](#cube). They apply to every request the instance makes.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `apiUrl` | `string` | URL of the REST (JSON) API, ending in `/cubejs-api/v1`. Required. With a `transport`, the client doesn't use it: the transport takes its own URL. |
+| `headers` | `Record<string, string>` | Headers to add to every request, such as a tenant ID your [`check_auth`][ref-check-auth] reads. |
+| `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
+| `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
+| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). With a `signal`, `fetchTimeout` has no effect. |
+| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect on a request with a `signal`: combine both with `AbortSignal.any([signal, AbortSignal.timeout(ms)])` instead. |
+| `networkErrorRetries` | `number` | How many times a request that fails with a network error is retried before the client gives up. `0` by default. |
+| `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
+| `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
+| `parseDateMeasures` | `boolean` | Return the values of measures of the `time` type as `Date` objects in [`chartPivot`](#chartpivot) and [`series`](#series). Without it, these methods parse a date such as `2024-04-02T11:20:00.000` as the number `2024`. `false` by default. |
+| `transport` | [`ITransport`](#custom-transports) | Transport for all requests, such as [`WebSocketTransport`][ref-ws-transport]. Requests go over HTTP by default. |
+
+## `CubeApi`
+
+The client that [`cube`](#cube) returns.
+
+Each method that takes `options`, except [`cubeSqlStream`](#cubesqlstream), also
+takes a callback after it: `(error, result) => void`. With a callback, the method
+returns an object with an `unsubscribe()` method instead of a promise.
+[`subscribe`](#subscribe) works this way only.
+
+### `load`
+
+```typescript
+load(query: Query | Query[], options?: LoadMethodOptions, callback?, responseFormat?: 'default' | 'compact' | 'columnar'): Promise<ResultSet>
+```
+
+Runs a [query][ref-query-format] and resolves with its [`ResultSet`](#resultset):
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ['orders.count'],
+  timeDimensions: [{
+    dimension: 'orders.created_at',
+    granularity: 'month',
+    dateRange: ['2024-01-01', '2024-04-30']
+  }]
+})
+```
+
+Pass an array of queries to run a [data blending][ref-data-blending] query, and
+a time dimension with `compareDateRange` to run a
+[compare date range query][ref-compare-date-range]. Use
+[`decompose`](#decompose) to get the result of each query from such a result set.
+
+To make the response of a large result smaller, pass `compact` or `columnar` as
+`responseFormat`, with `undefined` as the callback. Cube then sends each row as
+an array, or each column as one. The `ResultSet` is the same, but this doesn't
+work with `castNumerics` (see [Limitations](#limitations)).
+
+When the query fails, the promise rejects with a [`RequestError`](#requesterror).
+
+### `subscribe`
+
+```typescript
+subscribe(query: Query | Query[], options: LoadMethodOptions | null, callback: (error, resultSet) => void, responseFormat?): { unsubscribe(): Promise<void> }
+```
+
+Runs a query and calls `callback` with each new result, so a chart can show
+[real-time data][ref-real-time]. Over HTTP, the client runs the query again every
+`pollInterval` seconds. Over [`WebSocketTransport`][ref-ws-transport], Cube sends a
+new result when the data changes. `responseFormat` works as in [`load`](#load).
+
+```javascript
+const subscription = cubeApi.subscribe(
+  { measures: ['orders.count'] },
+  null,
+  (error, resultSet) => {
+    if (!error) {
+      console.log(resultSet.tablePivot())
+    }
+  }
+)
+
+// Stop receiving updates
+await subscription.unsubscribe()
+```
+
+### `meta`
+
+```typescript
+meta(options?: LoadMethodOptions & { onlyViews?: boolean }): Promise<Meta>
+```
+
+Resolves with the [`Meta`](#meta-2) of the data model: the cubes and views the
+token can query, and their members. Use it to build a member picker. Pass
+`onlyViews: true` to leave cubes out of the result, which keeps it small on a
+large data model.
+
+### `dryRun`
+
+```typescript
+dryRun(query: Query | Query[], options?: LoadMethodOptions): Promise<DryRunResponse>
+```
+
+Validates a query and resolves with how Cube reads it, without running it. The
+result has `queryType` (`regularQuery`, `compareDateRangeQuery` or
+`blendingQuery`), `normalizedQueries`, `pivotQuery`, `queryOrder` and
+`transformedQueries`.
+
+### `sql`
+
+```typescript
+sql(query: Query | Query[], options?: LoadMethodOptions): Promise<SqlQuery | SqlQuery[]>
+```
+
+Resolves with the SQL that Cube generates for a query, without running it, as a
+[`SqlQuery`](#sqlquery). Use it to debug a query or a pre-aggregation match. For
+a data blending or a compare date range query, it resolves with a `SqlQuery` per
+query.
+
+### `cubeSql`
+
+```typescript
+cubeSql(sqlQuery: string, options?: CubeSqlOptions): Promise<CubeSqlResult>
+```
+
+Runs a query in the [SQL API][ref-sql-api] dialect through the
+[`/v1/cubesql`][ref-cubesql-endpoint] endpoint and resolves with all its rows:
+
+```javascript
+const result = await cubeApi.cubeSql(
+  'SELECT status, MEASURE(count) AS orders FROM orders GROUP BY 1 ORDER BY 2 DESC',
+  { timezone: 'America/Los_Angeles' }
+)
+```
+
+```javascript
 {
-  key: 'Germany',
-  type: 'string',
-  title: 'Users Country Germany',
-  shortTitle: 'Germany',
-  meta: undefined,
-  format: undefined,
-  children: [
-    {
-      key: 'male',
-      type: 'string',
-      title: 'Users Gender male',
-      shortTitle: 'male',
-      meta: undefined,
-      format: undefined,
-      children: [
-        {
-          // ...
-          dataIndex: 'Germany.male.Orders.count',
-          shortTitle: 'Count',
-        },
-      ],
-    },
-    {
-      // ...
-      shortTitle: 'female',
-      children: [
-        {
-          // ...
-          dataIndex: 'Germany.female.Orders.count',
-          shortTitle: 'Count',
-        },
-      ],
-    },
+  schema: [
+    { name: 'status', column_type: 'String' },
+    { name: 'orders', column_type: 'Int64' }
   ],
-},
-// ...
+  data: [['completed', '4'], ['shipped', '2'], ['processing', '1']],
+  lastRefreshTime: '2026-12-12T02:36:05.335Z'
+}
+```
+
+Numbers come as strings. The result can also have `external: true` and
+`usedPreAggregations`, keyed by pre-aggregation table name, when Cube served it
+from pre-aggregations.
+
+`options` takes [`LoadMethodOptions`](#loadmethodoptions), except `castNumerics`,
+which has no effect here, and these:
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `timezone` | `string` | [Time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tzdb] such as `America/Los_Angeles`. The deployment's default time zone by default. |
+| `params` | `{ name, value, type }[]` | Values of the `:name` parameters in the query, such as `[{ name: 'status', value: 'shipped', type: 'string' }]`. `type` is `number`, `string`, `time`, `boolean` or `expr`. See [`/v1/cubesql`][ref-cubesql-endpoint] for how Cube binds each type. |
+| `timeout` | `number` | Time in milliseconds after which the request is cancelled. `fetchTimeout` of [`CubeApiOptions`](#cubeapioptions) by default. It has no effect on a request with a `signal`. |
+
+When the query fails, the promise rejects with an error that carries the SQL
+API's message.
+
+### `cubeSqlStream`
+
+```typescript
+cubeSqlStream(sqlQuery: string, options?: CubeSqlOptions): AsyncGenerator<CubeSqlStreamChunk>
+```
+
+Runs a query like [`cubeSql`](#cubesql), and yields the result in chunks as it
+arrives. Use it to show the first rows of a large result before the rest arrive.
+
+```javascript
+for await (const chunk of cubeApi.cubeSqlStream(
+  'SELECT status, MEASURE(count) AS orders FROM orders GROUP BY 1'
+)) {
+  if (chunk.type === 'data') {
+    console.log(chunk.data) // [['completed', '4'], ['shipped', '2'], ...]
+  }
+}
+```
+
+The first chunk is `{ type: 'schema', schema }`, with the same metadata as a
+`cubeSql` result. Each next chunk is `{ type: 'data', data }`, where `data` is an
+array of rows. When Cube can't run the query, you get `{ type: 'error', error }`.
+
+`cubeSqlStream` needs a transport with `requestStream`, such as the default HTTP
+transport: with `WebSocketTransport`, it throws an error. It also throws when
+Cube responds with an HTTP error, such as `HTTP 403: Forbidden`, and when you
+abort its `signal`, so wrap the loop in `try`. It takes no callback, and it
+ignores `baseRequestId`.
+
+### `cubeSqlParams`
+
+```typescript
+cubeSqlParams(sqlQuery: string, options?: LoadMethodOptions): Promise<{ name: string, type: string }[]>
+```
+
+Lists the `:name` parameters of a SQL API query through the
+[`/v1/cubesql/params`][ref-cubesql-params-endpoint] endpoint, without running it.
+Use it to build inputs for the parameters of a query. Each parameter comes once,
+in the order it first appears, with the type the query expects: `number`,
+`string`, `time`, `boolean`, or `unknown`.
+
+```javascript
+await cubeApi.cubeSqlParams(
+  'SELECT MEASURE(count) FROM orders WHERE status = :status AND created_at > :since'
+)
+// [{ name: 'status', type: 'string' }, { name: 'since', type: 'time' }]
+```
+
+## `LoadMethodOptions`
+
+Options of a single request, the last argument of most [`CubeApi`](#cubeapi)
+methods.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so the values come as strings by default. |
+| `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. With a `signal`, the request has no `fetchTimeout`. |
+| `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to show progress on a slow query. |
+| `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
+| `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: Cube gets `<baseRequestId>-span-1`, then `-span-2` for each retry or poll. Use a random, unique value. A random UUID by default. |
+
+This example cancels a request that the user no longer waits for:
+
+```javascript
+const controller = new AbortController()
+
+const promise = cubeApi.load(
+  { measures: ['orders.count'] },
+  { signal: controller.signal }
+)
+
+controller.abort()
+```
+
+## `CacheMode`
+
+How Cube uses its cache for a query, set with the `cache` option of
+[`LoadMethodOptions`](#loadmethodoptions): `stale-if-slow` (the default),
+`stale-while-revalidate`, `must-revalidate` or `no-cache`. See
+[cache control][ref-cache-control] for what each one does.
+
+## `ResultSet`
+
+The result of [`load`](#load). Its methods return the data in the shape a table
+or a chart needs.
+
+In [`chartPivot`](#chartpivot) and [`series`](#series), measure values are
+numbers. In [`tablePivot`](#tablepivot) and [`rawData`](#rawdata), they're strings,
+unless you set `castNumerics`.
+
+The examples below use the result of this query:
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ['orders.count'],
+  timeDimensions: [{
+    dimension: 'orders.created_at',
+    granularity: 'month',
+    dateRange: ['2024-01-01', '2024-04-30']
+  }]
+})
 ```
 
 ### `tablePivot`
 
->  **tablePivot**(**pivotConfig?**: [PivotConfig](#pivotconfig)): *Array‹object›*
-
-Returns normalized query result data prepared for visualization in the table format.
-
-You can find the examples of using the `pivotConfig` [here](#pivotconfig)
-
-For example:
-```js
-// For the query
-{
-  measures: ['Stories.count'],
-  timeDimensions: [{
-    dimension: 'Stories.time',
-    dateRange: ['2015-01-01', '2015-12-31'],
-    granularity: 'month'
-  }]
-}
-
-// ResultSet.tablePivot() will return
-[
-  { "Stories.time": "2015-01-01T00:00:00", "Stories.count": 27120 },
-  { "Stories.time": "2015-02-01T00:00:00", "Stories.count": 25861 },
-  { "Stories.time": "2015-03-01T00:00:00", "Stories.count": 29661 },
-  //...
-]
+```typescript
+tablePivot(pivotConfig?: PivotConfig): Record<string, string | number | boolean>[]
 ```
 
-### `deserialize`
+Returns the rows of a table, one object per row, keyed by column. Pass a
+[`PivotConfig`](#pivotconfig) to turn dimension values into columns.
 
-> `static` **deserialize**‹**TData**›(**data**: Object, **options?**: Object): *[ResultSet](#resultset)‹TData›*
-
-```js
-import { ResultSet } from '@cubejs-client/core';
-
-const resultSet = await cubeApi.load(query);
-// You can store the result somewhere
-const tmp = resultSet.serialize();
-
-// and restore it later
-const resultSet = ResultSet.deserialize(tmp);
+```javascript
+resultSet.tablePivot()
+// [
+//   { 'orders.created_at.month': '2024-01-01T00:00:00.000', 'orders.count': '2' },
+//   { 'orders.created_at.month': '2024-02-01T00:00:00.000', 'orders.count': '2' },
+//   ...
+// ]
 ```
 
-**Type parameters:**
+### `tableColumns`
 
-- **TData**
-
-**Parameters:**
-
-Name | Type | Description |
------- | ------ | ------ |
-data | Object | the result of [serialize](#serialize)  |
-options? | Object | - |
-
-### `getNormalizedPivotConfig`
-
-> `static` **getNormalizedPivotConfig**(**query**: [PivotQuery](#pivotquery), **pivotConfig?**: Partial‹[PivotConfig](#pivotconfig)›): *[PivotConfig](#pivotconfig)*
-
-## `SqlQuery`
-
-### `rawQuery`
-
->  **rawQuery**(): *[SqlData](#sqldata)*
-
-### `sql`
-
->  **sql**(): *string*
-
-## `ITransport`
-
-### `request`
-
->  **request**(**method**: string, **params**: any): () => *Promise‹void›*
-
-## Types
-
-### `Annotation`
-
-Name | Type |
------- | ------ |
-format? | "currency" &#124; "percent" &#124; "number" |
-shortTitle | string |
-title | string |
-type | string |
-
-### `CacheMode`
-
-> **CacheMode**: *"stale-if-slow" | "stale-while-revalidate" | "must-revalidate" | "no-cache"*
-
-Cache mode options for query execution. See [cache control][ref-cache-control] for details on available strategies.
-
-### `BinaryFilter`
-
-Name | Type |
------- | ------ |
-and? | [BinaryFilter](#binaryfilter)[] |
-dimension? | string |
-member? | string |
-operator | [BinaryOperator](#binaryoperator) |
-or? | [BinaryFilter](#binaryfilter)[] |
-values | string[] |
-
-### `BinaryOperator`
-
-> **BinaryOperator**: *"equals" | "notEquals" | "contains" | "notContains" | "gt" | "gte" | "lt" | "lte" | "inDateRange" | "notInDateRange" | "beforeDate" | "afterDate"*
-
-### `ChartPivotRow`
-
-Name | Type |
------- | ------ |
-x | string |
-xValues | string[] |
-
-### `Column`
-
-Name | Type |
------- | ------ |
-key | string |
-series | [] |
-title | string |
-
-### `CubeApiOptions`
-
-Name | Type | Description |
------- | ------ | ------ |
-apiUrl | string | URL of your Cube API. By default, in the development environment it is `http://localhost:4000/cubejs-api/v1` |
-credentials? | "omit" &#124; "same-origin" &#124; "include" | - |
-headers? | Record‹string, string› | - |
-parseDateMeasures? | boolean | - |
-pollInterval? | number | - |
-transport? | [ITransport](#itransport) | Transport implementation to use. [HttpTransport](#httptransport) will be used by default. |
-signal? | AbortSignal | AbortSignal to cancel requests |
-
-### `CubeSqlOptions`
-
-Extends [`LoadMethodOptions`](#loadmethodoptions) with the options accepted by
-[`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream).
-
-Name | Type | Optional? | Description |
------- | ------ | ------ | --- |
-`timeout` | `number` | ✅ Yes | Query timeout in milliseconds. |
-`timezone` | `string` | ✅ Yes | The [time zone][ref-time-zone] for this query in the [TZ Database Name][link-tzdb] format, e.g., `America/Los_Angeles` — same as `query.timezone` in the REST (JSON) API's [`/v1/load`][ref-query-format]. When omitted, the query runs in the deployment's default time zone. |
-`params` | `{ name: string, value: string \| number \| boolean \| null, type: 'number' \| 'string' \| 'time' \| 'boolean' \| 'expr' }[]` | ✅ Yes | Values of the `:name` parameters in the query, e.g. `[{ name: 'status', value: 'shipped', type: 'string' }]`. See [`/v1/cubesql`][ref-cubesql-endpoint] for how each `type` is bound. |
-
-### `CubeSqlResult`
-
-Name | Type | Description |
------- | ------ | ------ |
-schema | `{ name: string, column_type: string, format?: string }[]` | - |
-data | `(string \| number \| boolean \| null)[][]` | - |
-lastRefreshTime? | string | - |
-external? | boolean | Whether the result was served from the external (pre-aggregation) store. Only reported when true. |
-usedPreAggregations? | `Record<string, { preAggregationId?: string, lastUpdatedAt?: number, type: string }>` | Pre-aggregations this result was served from, keyed by pre-aggregation table name. Absent when the query hit none, and on deployments older than the field. Entries also carry `targetTableName` in dev mode and for the Playground. |
-
-### `DateRange`
-
-> **DateRange**: *string | [string, string]*
-
-### `DrillDownLocator`
-
-Name | Type |
------- | ------ |
-xValues | string[] |
-yValues? | string[] |
-
-### `Filter`
-
-> **Filter**: *[BinaryFilter](#binaryfilter) | [UnaryFilter](#unaryfilter)*
-
-### `LoadMethodCallback`
-
-> **LoadMethodCallback**: *function*
-
-### `LoadMethodOptions`
-
-Name | Type | Optional? | Description |
------- | ------ | ------ | --- |
-`cache` | [`CacheMode`](#cachemode) | ✅ Yes | Server-side cache policy for query execution. Does not control client-side caching. See [cache control][ref-cache-control] for details on available strategies. |
-`castNumerics` | `boolean` | ✅ Yes | Pass `true` if you'd like all members with the `number` type to be automatically converted to JavaScript `Number` type. Note that this is a potentially unsafe operation since numbers more than [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] or less than `Number.MIN_SAFE_INTEGER` can't be represented as JavaScript `Number` |
-`mutexKey` | `string` | ✅ Yes | Key to store the current request's MUTEX inside the `mutexObj`. MUTEX object is used to reject orphaned queries results when new queries are sent. For example: if two queries are sent with the same `mutexKey` only the last one will return results. |
-`mutexObj` | `Object` | ✅ Yes | Object to store MUTEX |
-`progressCallback` |  | ✅ Yes |  |
-`subscribe` | `boolean` | ✅ Yes | Pass `true` to use continuous fetch behavior. |
-`signal` | `AbortSignal` | ✅ Yes | AbortSignal to cancel the request. This allows you to manually abort requests using AbortController. |
-`baseRequestId` | `string` | ✅ Yes | Base request ID ([`spanId`](/reference/core-data-apis/rest-api#request-span-annotation)) to be used for the request. If not provided a random request ID will be generated. |
-
-### `MetaMethodOptions`
-
-Extends [`LoadMethodOptions`](#loadmethodoptions) with the options accepted by [`meta`](#meta).
-
-Name | Type | Optional? | Description |
------- | ------ | ------ | --- |
-`onlyViews` | `boolean` | ✅ Yes | Pass `true` to request views only — the response's `cubes` array then contains only entries whose `type` is `view`. Over HTTP, Cube versions predating this flag ignore it and return the full data model, so don't assume the response is filtered. |
-
-### `LoadResponse`
-
-Name | Type |
------- | ------ |
-pivotQuery | [PivotQuery](#pivotquery) |
-queryType | [QueryType](#querytype) |
-results | [LoadResponseResult](#loadresponseresult)‹T›[] |
-
-### `LoadResponseResult`
-
-Name | Type |
------- | ------ |
-annotation | [QueryAnnotations](#queryannotations) |
-data | T[] |
-lastRefreshTime | string |
-query | [Query](#query-2) |
-
-### `MemberType`
-
-> **MemberType**: *"measures" | "dimensions" | "segments"*
-
-### `PivotConfig`
-
-Configuration object that contains information about pivot axes and other options.
-
-Let's apply `pivotConfig` and see how it affects the axes
-```js
-// Example query
-{
-  measures: ['Orders.count'],
-  dimensions: ['Users.country', 'Users.gender']
-}
+```typescript
+tableColumns(pivotConfig?: PivotConfig): TableColumn[]
 ```
-If we put the `Users.gender` dimension on **y** axis
-```js
-resultSet.tablePivot({
-  x: ['Users.country'],
-  y: ['Users.gender', 'measures']
+
+Returns the columns of [`tablePivot`](#tablepivot) with the same `pivotConfig`, in
+order. Use them for the header of your table. Each column has `key`, `dataIndex`
+(its key in a row), `title`, `shortTitle` and `type`, plus `format`, `currency`,
+`granularity` and `meta` when the member has them.
+
+```javascript
+resultSet.tableColumns()
+// [
+//   { key: 'orders.created_at.month', dataIndex: 'orders.created_at.month',
+//     title: 'Orders Created at', shortTitle: 'Created at', type: 'time', granularity: 'month' },
+//   { key: 'orders.count', dataIndex: 'orders.count',
+//     title: 'Orders Count', shortTitle: 'Count', type: 'number' }
+// ]
+```
+
+When `pivotConfig` puts dimensions on the `y` axis, the columns are nested: a
+column per dimension value, with `children`. See [`PivotConfig`](#pivotconfig).
+
+### `chartPivot`
+
+```typescript
+chartPivot(pivotConfig?: PivotConfig): ChartPivotRow[]
+```
+
+Returns a row per point on the x axis of a chart. Each row has `x`, the label of
+the point, `xValues`, the dimension values behind it, and a value per series.
+
+```javascript
+resultSet.chartPivot()
+// [
+//   { x: '2024-01-01T00:00:00.000', xValues: ['2024-01-01T00:00:00.000'], 'orders.count': 2 },
+//   { x: '2024-02-01T00:00:00.000', xValues: ['2024-02-01T00:00:00.000'], 'orders.count': 2 },
+//   ...
+// ]
+```
+
+In a data blending query, a measure that more than one query has gets the index
+of its series as a prefix, such as `0,orders.count` and `2,orders.count`. Set
+`aliasSeries` in [`PivotConfig`](#pivotconfig) to use your own prefixes.
+
+### `series`
+
+```typescript
+series(pivotConfig?: PivotConfig): Series[]
+```
+
+Returns a series per measure, or per combination of a measure and the dimension
+values on the `y` axis. Use it with charting libraries that take a list of
+series.
+
+```javascript
+resultSet.series()
+// [
+//   {
+//     key: 'orders.count',
+//     title: 'Orders Count',
+//     shortTitle: 'Count',
+//     series: [
+//       { x: '2024-01-01T00:00:00.000', value: 2 },
+//       { x: '2024-02-01T00:00:00.000', value: 2 },
+//       ...
+//     ]
+//   }
+// ]
+```
+
+### `seriesNames`
+
+```typescript
+seriesNames(pivotConfig?: PivotConfig): SeriesNamesColumn[]
+```
+
+Returns the `key`, `title`, `shortTitle` and `yValues` of each series of
+[`series`](#series), without the data. Use it for a chart legend.
+
+### `pivot`
+
+```typescript
+pivot(pivotConfig?: PivotConfig): PivotRow[]
+```
+
+Returns the pivoted data that [`chartPivot`](#chartpivot) and
+[`tablePivot`](#tablepivot) are built from: a row per `xValues`, with a
+`yValuesArray` of `[yValues, value]` pairs. Use it when neither shape fits your
+visualization.
+
+```javascript
+resultSet.pivot()
+// [
+//   { xValues: ['2024-01-01T00:00:00.000'], yValuesArray: [[['orders.count'], '2']] },
+//   ...
+// ]
+```
+
+### `drillDown`
+
+```typescript
+drillDown(locator: { xValues: string[], yValues?: string[] }, pivotConfig?: PivotConfig, options?: { drillQuery?: string }): Query | null
+```
+
+Returns a query for the rows behind one value, so you can show them when someone
+clicks a point on a chart or a cell in a table. Pass the `xValues` (and the
+`yValues`) of that point, and the `pivotConfig` you used to display it.
+
+The query has the measure's [`drill_members`][ref-drill-members] as dimensions,
+and filters for the measure, the original query's filters and segments, and the
+clicked values. A clicked time value becomes the `dateRange` of its time
+dimension, such as the whole of February for a `month`. The query is `null`
+when the measure has no drill members.
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ['orders.count'],
+  dimensions: ['orders.status']
+})
+
+const [point] = resultSet.chartPivot()
+const query = resultSet.drillDown({ xValues: point.xValues })
+// {
+//   measures: [],
+//   dimensions: ['orders.id', 'orders.status', 'orders.category'],
+//   filters: [
+//     { member: 'orders.count', operator: 'measureFilter' },
+//     { member: 'orders.status', operator: 'equals', values: ['completed'] }
+//   ],
+//   timeDimensions: [],
+//   segments: [],
+//   timezone: 'UTC'
+// }
+
+const rows = await cubeApi.load({ ...query, limit: 30 })
+```
+
+To build the query of one of the measure's [drill queries][ref-drill-queries],
+pass its name: `{ drillQuery: '<name>' }`. The query then has the drill query's
+members, `order`, `limit` and filters, plus the same filters as above. When the
+measure has no drill query with that name, `drillDown` throws an error.
+
+`drillDown` throws an error on a data blending or a compare date range query.
+
+### `decompose`
+
+```typescript
+decompose(): ResultSet[]
+```
+
+Returns a result set per query of a data blending or a compare date range query.
+Use it to call [`rawData`](#rawdata), [`annotation`](#annotation) and
+[`query`](#query), which throw an error on such result sets.
+
+```javascript
+resultSet.decompose().forEach((currentResultSet) => {
+  console.log(currentResultSet.rawData())
 })
 ```
 
-The resulting table will look the following way
+### `rawData`
 
-| Users Country | male, Orders.count | female, Orders.count |
-| ------------- | ------------------ | -------------------- |
-| Australia     | 3                  | 27                   |
-| Germany       | 10                 | 12                   |
-| US            | 5                  | 7                    |
+Returns the rows as the API sent them. A row has a key per member, and the
+time dimension both with and without its granularity, such as
+`orders.created_at.month` and `orders.created_at`.
 
-Now let's put the `Users.country` dimension on **y** axis instead
-```js
-resultSet.tablePivot({
-  x: ['Users.gender'],
-  y: ['Users.country', 'measures'],
-});
+### `annotation`
+
+Returns the title, short title, type and format of each member in the result,
+grouped into `measures`, `dimensions`, `segments` and `timeDimensions`.
+
+### `query`
+
+Returns the query as Cube ran it, with defaults filled in, such as `limit`,
+`timezone`, and a time dimension's full `dateRange`.
+
+### `totalRows`
+
+Returns the number of rows the query has without its `limit`, when you run a
+[total query][ref-total-query] with `total: true`. Use it to paginate a table.
+
+### `serialize` and `deserialize`
+
+`serialize()` returns a plain object you can store, such as in local storage.
+`ResultSet.deserialize()` restores a `ResultSet` from it.
+
+```javascript
+import { ResultSet } from '@cubejs-client/core'
+
+const stored = JSON.stringify(resultSet.serialize())
+
+const restored = ResultSet.deserialize(JSON.parse(stored))
 ```
 
-in this case the `Users.country` values will be laid out on **y** or **columns** axis
+### `getNormalizedPivotConfig`
 
-| Users Gender | Australia, Orders.count | Germany, Orders.count | US, Orders.count |
-| ------------ | ----------------------- | --------------------- | ---------------- |
-| male         | 3                       | 10                    | 5                |
-| female       | 27                      | 12                    | 7                |
-
-It's also possible to put the `measures` on **x** axis. But in either case it should always be the last item of the array.
-```js
-resultSet.tablePivot({
-  x: ['Users.gender', 'measures'],
-  y: ['Users.country'],
-});
+```typescript
+ResultSet.getNormalizedPivotConfig(query?: PivotQuery, pivotConfig?: PivotConfig): PivotConfig
 ```
 
-| Users Gender | measures     | Australia | Germany | US  |
-| ------------ | ------------ | --------- | ------- | --- |
-| male         | Orders.count | 3         | 10      | 5   |
-| female       | Orders.count | 27        | 12      | 7   |
+Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y`,
+`fillMissingDates`, and `joinDateRange`, which the client sets itself. Use it to
+show the current axes in a pivot editor. Pass the query the client pivots:
+`resultSet.pivotQuery()`, or the `pivotQuery` of a [`dryRun`](#dryrun) result.
+For a query of `orders.count` by `orders.status`:
+
+```javascript
+const pivotConfig = ResultSet.getNormalizedPivotConfig(resultSet.pivotQuery())
+// { x: ['orders.status'], y: ['measures'], fillMissingDates: true, joinDateRange: false }
+```
+
+## `PivotConfig`
+
+Sets which members go on each axis of [`tablePivot`](#tablepivot),
+[`chartPivot`](#chartpivot) and the other `ResultSet` methods. Use it to turn the
+values of a dimension into columns of a table or series of a chart.
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
+| `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
+| `fillMissingDates` | `boolean` | Add the dates with no data to a time dimension with a granularity, so a chart has no gaps. `true` by default. It overrides the query's `order`. |
+| `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. |
+| `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query. |
+
+To place the measures, add `measures` to either axis, as its last item. Elsewhere
+on an axis, it mislabels the columns of [`tablePivot`](#tablepivot) and
+[`tableColumns`](#tablecolumns).
+
+By default, `x` has the time dimension and `y` has the other dimensions and
+`measures`. Without a time dimension, `x` has the dimensions and `y` has
+`measures`.
+
+For example, take this query:
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ['orders.count'],
+  dimensions: ['orders.status', 'orders.category']
+})
+```
+
+Put `orders.category` on the `y` axis to get a column per category:
+
+```javascript
+resultSet.tablePivot({
+  x: ['orders.status'],
+  y: ['orders.category', 'measures']
+})
+```
+
+| `orders.status` | `Books,orders.count` | `Toys,orders.count` | `Electronics,orders.count` |
+| --- | --- | --- | --- |
+| completed | 2 | 1 | 1 |
+| processing | 0 | 0 | 1 |
+| shipped | 0 | 1 | 1 |
+
+With the same `pivotConfig`, [`tableColumns`](#tablecolumns) returns a column per
+category, such as `{ key: 'Books', title: 'Orders Category Books', children: [...] }`,
+with `orders.count` as its child.
+
+## `Meta`
+
+The data model as [`meta`](#meta) returns it.
+
+| Member | Description |
+| --- | --- |
+| `cubes` | All cubes and views, each with its `name`, `title`, `type` (`cube` or `view`), `measures`, `dimensions`, `segments`, `folders` and `hierarchies`. |
+| `cubesMap` | The measures, dimensions and segments of each cube, keyed by cube name and member name. |
+| `resolveMember(name, type)` | Returns a member by its full name, such as `orders.total_amount`, with its `title`, `shortTitle`, `type`, `format` and other properties. `type` is `measures`, `dimensions` or `segments`, or an array of them. When there's no such member, returns an object with `title` and `error`. |
+| `membersForQuery(query, type)` | Returns all members of one type, across cubes, sorted by title. It ignores `query`: pass `null`. |
+| `membersGroupedByCube()` | Returns the `measures`, `dimensions`, `segments` and `timeDimensions`, each grouped by cube. Use it for a member picker. |
+| `defaultTimeDimensionNameFor(name)` | Returns the first time dimension of the member's cube. |
+| `filterOperatorsForMember(name, type)` | Returns the filter operators for a member's type, each with a `name` and a `title`, such as `{ name: 'afterDate', title: 'after date' }`. |
+
+## `SqlQuery`
+
+The SQL of a query, as [`sql`](#sql) returns it. `sql()` returns the SQL string.
+`rawQuery()` returns it with its parameters, the data source and the
+pre-aggregations it uses.
 
-Name | Type | Description |
------- | ------ | ------ |
-aliasSeries? | string[] | Give each series a prefix alias. Should have one entry for each query:measure. See [chartPivot](#chartpivot) |
-fillMissingDates? | boolean &#124; null | **`true` by default.** If set to `true`, missing dates on the time dimensions will be filled with `fillWithValue` or `0` by default for all measures. Note: setting this option to `true` will override any `order` applied to the query. |
-fillWithValue? | string &#124; null | Value to autofill all the missing date's measure. |
-x? | string[] | Dimensions to put on **x** or **rows** axis. |
-y? | string[] | Dimensions to put on **y** or **columns** axis. |
+## `RequestError`
+
+The error a request rejects with when Cube returns an error. `message` is the
+error from Cube, `status` the HTTP status, and `response` the response body.
+
+A request that you abort, or that fails with a network error, also rejects with
+a `RequestError`. Its `message` is then `aborted` or `network Error`, and its
+`status` is `undefined`.
+
+```javascript
+import { RequestError } from '@cubejs-client/core'
+
+try {
+  await cubeApi.load({ measures: ['orders.unknown'] })
+} catch (error) {
+  if (error instanceof RequestError) {
+    console.log(error.status, error.message)
+    // 400 'unknown' not found for path 'orders.unknown'
+  }
+}
+```
 
-### `PivotQuery`
+## `ProgressResult`
 
-> **PivotQuery**: *[Query](#query-2) & object*
+The progress of a running query, passed to `progressCallback` in
+[`LoadMethodOptions`](#loadmethodoptions). `stage()` returns what Cube is doing,
+such as `Executing query`, and `timeElapsed()` the milliseconds since the query
+started.
 
-### `PivotRow`
+## Format API
 
-Name | Type |
------- | ------ |
-xValues | Array‹string &#124; number› |
-yValuesArray | Array‹[string[], number]› |
+Functions that format values the way Cube does, such as `$1,234.5` for a measure
+with the `currency` [format][ref-format]. Import them from the
+`@cubejs-client/core/format` subpath:
 
-### `ProgressResponse`
+```javascript
+import { formatValue, getFormat, formatDateByGranularity } from '@cubejs-client/core/format'
+```
 
-Name | Type |
------- | ------ |
-stage | string |
-timeElapsed | number |
+### `formatValue`
 
-### `Query`
+```typescript
+formatValue(value: any, options: FormatValueOptions): string
+```
+
+Formats a value of a member. `options` takes the member's `type`, `format`,
+`currency` and `granularity` from [`annotation`](#annotation) or
+[`Meta`](#meta-2), plus these:
+
+- `locale`, such as `en-US` or `de-DE`. The runtime's locale by default.
+- `emptyPlaceholder`, returned for `null` and `undefined`. `∅` by default.
+
+The precision of a named format, such as `currency_2`, is the maximum number of
+decimal places: trailing zeros are dropped.
 
-Name | Type |
------- | ------ |
-dimensions? | string[] |
-filters? | [Filter](#filter)[] |
-limit? | number |
-measures? | string[] |
-offset? | number |
-order? | [TQueryOrderObject](#tqueryorderobject) &#124; [TQueryOrderArray](#tqueryorderarray) |
-segments? | string[] |
-timeDimensions? | [TimeDimension](#timedimension)[] |
-timezone? | string |
-ungrouped? | boolean |
+```javascript
+formatValue(1234.5, { type: 'number', format: 'currency', currency: 'EUR', locale: 'de-DE' })
+// '1.234,5€'
 
-### `QueryAnnotations`
+formatValue(0.1234, { type: 'number', format: 'percent', locale: 'en-US' })
+// '12.34%'
+```
 
-Name | Type |
------- | ------ |
-dimensions | Record‹string, [Annotation](#annotation-2)› |
-measures | Record‹string, [Annotation](#annotation-2)› |
-timeDimensions | Record‹string, [Annotation](#annotation-2)› |
-
-### `QueryOrder`
-
-> **QueryOrder**: *"asc" | "desc"*
-
-### `QueryType`
-
-> **QueryType**: *"regularQuery" | "compareDateRangeQuery" | "blendingQuery"*
-
-### `Series`
-
-Name | Type |
------- | ------ |
-key | string |
-series | T[] |
-title | string |
-
-### `SeriesNamesColumn`
-
-Name | Type |
------- | ------ |
-key | string |
-title | string |
-yValues | string[] |
-
-### `SqlApiResponse`
-
-Name | Type |
------- | ------ |
-sql | [SqlData](#sqldata) |
-
-### `SqlData`
-
-Name | Type |
------- | ------ |
-aliasNameToMember | Record‹string, string› |
-cacheKeyQueries | object |
-dataSource | boolean |
-external | boolean |
-sql | [SqlQueryTuple](#sqlquerytuple) |
-
-### `SqlQueryTuple`
-
-> **SqlQueryTuple**: *[string, boolean | string | number]*
-
-### `TCubeDimension`
-
-> **TCubeDimension**: *[TCubeMember](#tcubemember) & object*
-
-### `TCubeMeasure`
-
-> **TCubeMeasure**: *[TCubeMember](#tcubemember) & object*
-
-### `TCubeMember`
-
-Name | Type |
------- | ------ |
-name | string |
-shortTitle | string |
-title | string |
-isVisible? | boolean |
-meta? | any |
-type | [TCubeMemberType](#tcubemembertype) |
-
-### `TCubeMemberByType`
-
-> **TCubeMemberByType**: *T extends "measures" ? TCubeMeasure : T extends "dimensions" ? TCubeDimension : T extends "segments" ? TCubeSegment : never*
-
-### `TCubeMemberType`
-
-> **TCubeMemberType**: *"time" | "number" | "string" | "boolean"*
-
-### `TCubeSegment`
-
-> **TCubeSegment**: *Pick‹[TCubeMember](#tcubemember), "name" | "shortTitle" | "title"›*
-
-### `TDefaultHeuristicsOptions`
-
-Name | Type |
------- | ------ |
-meta | [Meta](#meta-2) |
-sessionGranularity? | [TimeDimensionGranularity](#timedimensiongranularity) |
-
-### `TDryRunResponse`
-
-Name | Type |
------- | ------ |
-normalizedQueries | [Query](#query-2)[] |
-pivotQuery | [PivotQuery](#pivotquery) |
-queryOrder | Array‹object› |
-queryType | [QueryType](#querytype) |
-
-### `TFlatFilter`
-
-Name | Type |
------- | ------ |
-dimension? | string |
-member? | string |
-operator | [BinaryOperator](#binaryoperator) |
-values | string[] |
-
-### `TQueryOrderArray`
-
-> **TQueryOrderArray**: *Array‹[string, [QueryOrder](#queryorder)]›*
-
-### `TQueryOrderObject`
-
-### `TableColumn`
-
-Name | Type |
------- | ------ |
-children? | [TableColumn](#tablecolumn)[] |
-dataIndex | string |
-format? | DimensionFormat &#124; MeasureFormat |
-key | string |
-meta | any |
-shortTitle | string |
-title | string |
-type | string |
-
-### `TimeDimension`
-
-> **TimeDimension**: *[TimeDimensionComparison](#timedimensioncomparison) | [TimeDimensionRanged](#timedimensionranged)*
-
-### `TimeDimensionBase`
-
-Name | Type |
------- | ------ |
-dimension | string |
-granularity? | [TimeDimensionGranularity](#timedimensiongranularity) |
-
-### `TimeDimensionComparison`
-
-> **TimeDimensionComparison**: *[TimeDimensionBase](#timedimensionbase) & object*
-
-### `TimeDimensionGranularity`
-
-> **TimeDimensionGranularity**: *"second" | "minute" | "hour" | "day" | "week" | "month" | "year"*
-
-### `TimeDimensionRanged`
-
-> **TimeDimensionRanged**: *[TimeDimensionBase](#timedimensionbase) & object*
-
-### `TransportOptions`
-
-Name | Type | Description |
------- | ------ | ------ |
-apiUrl | string | path to `/cubejs-api/v1` |
-authorization | string | [jwt auth token][ref-security] |
-credentials? | "omit" &#124; "same-origin" &#124; "include" | - |
-headers? | Record‹string, string› | custom headers |
-signal? | AbortSignal | AbortSignal to cancel requests |
-
-### `UnaryFilter`
-
-Name | Type |
------- | ------ |
-and? | [UnaryFilter](#unaryfilter)[] |
-dimension? | string |
-member? | string |
-operator | [UnaryOperator](#unaryoperator) |
-or? | [UnaryFilter](#unaryfilter)[] |
-values? | never |
-
-### `UnaryOperator`
-
-> **UnaryOperator**: *"set" | "notSet"*
-
+### `getFormat`
+
+```typescript
+getFormat(member: FormatValueMember, options?: { locale?: string }): { formatString: string | null, formatFunc: (value: any) => string }
+```
+
+Returns a formatter for a member. Use it to format many values of one member,
+such as a column of a table. `formatString` is the [d3-format][link-d3-format]
+specifier of a number, such as `$,.2~f`, or the
+[d3-time-format][link-d3-time-format] specifier of a time, such as `%Y %b` for a
+`month` granularity. It's `null` for strings, booleans and links.
+
+```javascript
+const { formatString, formatFunc } = getFormat(
+  { type: 'number', format: 'currency', currency: 'USD' },
+  { locale: 'en-US' }
+)
+
+formatString // '$,.2~f'
+formatFunc(653.49) // '$653.49'
+```
+
+### `formatDateByGranularity`
+
+```typescript
+formatDateByGranularity(value: Date | string | number, granularity?: string): string
+```
+
+Formats a date for a time dimension granularity. For `2024-03-11T16:45:00.000`,
+it returns `2024 Mar` for `month`, `2024-Q1` for `quarter`, `2024-03-11 W11` for
+`week` and `2024-03-11` for `day`.
+
+## Query helpers
+
+Functions for building a query editor:
+
+| Function | Description |
+| --- | --- |
+| `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
+| `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
+| `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
+| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it adds the cube's time dimension by `sessionGranularity`, `day` by default, and returns `line`. |
+| `movePivotItem(pivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis)` | Returns a `pivotConfig` with a member moved within or between the `x` and `y` axes. Use it for drag and drop in a pivot editor. |
+| `GRANULARITIES` | The time dimension granularities, each with a `name` and a `title`, for a granularity picker. The first one has no `name` and stands for no grouping. |
+
+## Custom transports
+
+A transport sends the requests of a [`CubeApi`](#cubeapi). Pass another
+transport in the `transport` option of [`cube`](#cube), such as
+[`WebSocketTransport`][ref-ws-transport] to get [`subscribe`](#subscribe)
+updates pushed by Cube:
+
+```javascript
+import cube from '@cubejs-client/core'
+import WebSocketTransport from '@cubejs-client/ws-transport'
+
+const cubeApi = cube(async () => CUBE_API_TOKEN, {
+  apiUrl: 'wss://example.cubecloud.dev/',
+  transport: new WebSocketTransport({ apiUrl: 'wss://example.cubecloud.dev/' })
+})
+```
+
+The client sets the token on the transport before each request, when the token
+is a function. With a string token, pass it to the transport as `authorization`.
+
+To extend the default transport, import `HttpTransport`. Its constructor takes
+`apiUrl`, `authorization`, `headers`, `credentials`, `method`, `fetchTimeout` and
+`signal`, which work as the [`CubeApiOptions`](#cubeapioptions) of the same names.
+
+To write your own, implement the `ITransport` interface:
+
+- `authorization`, a property the client sets to the token.
+- `request(method, params)`, which returns an object with a `subscribe(callback)`
+  method. `subscribe` sends the request and returns what
+  `callback(response, resubscribe)` returns. `response` is a `fetch()` `Response`,
+  or an object with its `status` and `text()`. For a request that never reached
+  Cube, it's `{ error: 'network Error' }`, which the client retries up to
+  `networkErrorRetries` times. `resubscribe` sends the request again; the client
+  calls it to poll or retry.
+- Optionally, an `unsubscribe()` method on that object. Add it only to a transport
+  where Cube pushes results, such as WebSocket: with it, the client waits on
+  `resubscribe` for the next result of [`subscribe`](#subscribe) instead of
+  polling every `pollInterval` seconds. The client calls `unsubscribe()` to stop
+  a subscription and after a request completes.
+- Optionally, `requestStream(method, params)`, for
+  [`cubeSqlStream`](#cubesqlstream).
+
+## Types
+
+### `Query` {#query-2}
+
+A query in the [query format][ref-query-format] of the REST (JSON) API, such as
+`{ measures: ['orders.count'], dimensions: ['orders.status'] }`.
+
+## Limitations
+
+- A request that gets an HTTP 502 response is retried every `pollInterval`
+  seconds without end, whatever `networkErrorRetries` is. To stop it, pass a
+  `signal` and abort it.
+- A request cancelled by `fetchTimeout`, or by the `timeout` of
+  [`cubeSql`](#cubesql), rejects with the message `network Error`, so you can't
+  tell a timeout from a network error.
+- With `method: 'POST'`, [`meta`](#meta) fails with a 404 error, because Cube
+  serves the data model only to `GET` requests.
+- The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
+  declares one row, while `data` holds an array of rows.
+- With `castNumerics`, a [`load`](#load) or [`subscribe`](#subscribe) with a
+  `compact` or `columnar` `responseFormat` throws
+  `result.data.map is not a function`. Use the default `responseFormat` with
+  `castNumerics`.
+- With a token function, [`cubeSqlStream`](#cubesqlstream) doesn't call it, and
+  sends the token of the last other request, or none. A stream sent first, or
+  after that token expired, throws `HTTP 403: Forbidden`. Make another request,
+  such as [`meta`](#meta), right before each stream.
 
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
-
+[link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
+[link-d3-format]: https://d3js.org/d3-format
+[link-d3-time-format]: https://d3js.org/d3-time-format
+[ref-sdk]: /reference/javascript-sdk
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-security]: /docs/data-modeling/access-control
+[ref-check-auth]: /reference/configuration/config#check_auth
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
-[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-request-id]: /reference/core-data-apis/rest-api#request-span-annotation
 [ref-cubesql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
 [ref-cubesql-params-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql/params
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
-[link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
+[ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+[ref-format]: /reference/data-modeling/measures#format
+[ref-total-query]: /reference/core-data-apis/queries#total-query
+[ref-default-order]: /reference/core-data-apis/queries#order
