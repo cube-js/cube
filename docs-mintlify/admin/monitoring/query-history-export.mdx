@@ -102,10 +102,11 @@ Vector can also write with the deployment's OIDC identity instead of the
 `CUBE_CLOUD_MONITORING_AWS_*` pair (see [Keyless
 authentication][ref-keyless-auth]). DuckDB still needs its own variables.
 
-To keep filter values out of the bucket, turn on **Redact filter values in Query
-History Export** under **Settings → Monitoring integrations**. Exported queries
-in `api_query` then carry no filter values or SQL literals, so personal data in
-filters doesn't leave Cube. The `security_context` field is exported as is.
+To keep filter values out of the exported queries, turn on **Redact filter
+values in Query History Export** under **Settings → Monitoring integrations**.
+Queries in `api_query` then carry no filter values or SQL literals.
+`security_context` and `error_message` are exported as is, and an error message
+from your data source can quote a filter value.
 
 ## Data modeling
 

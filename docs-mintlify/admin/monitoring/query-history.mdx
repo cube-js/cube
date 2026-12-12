@@ -151,10 +151,7 @@ token have no Cube user, so they show only under **Any**.
 ## Inspect an API request {#inspecting-api-queries}
 
 Click a request to open its page. The header shows the request's span ID and
-cache type. To find a production REST, WS, GraphQL or SQL request again from a
-script, pass its span ID to `--search` in the
-[CLI](#reading-query-history-programmatically), adding `--from` if the request
-is older than 24 hours. Tiles under the header sum up the request:
+cache type. Tiles under the header sum up the request:
 
 | Tile | Shows |
 | --- | --- |
@@ -322,8 +319,6 @@ that was running the same query.
 To read Query History from a script or an agent, use the [Cube
 CLI][ref-cli-query-history] or the [Platform API][ref-platform-api]. Both cover a
 deployment's production REST, WS, GraphQL and SQL requests that read data.
-Requests to development branches, DAX and MDX requests, and metadata calls are
-left out.
 
 Reading Query History this way uses no CCUs and doesn't count toward any usage.
 The only cost is the deployment's [Query History
@@ -347,6 +342,9 @@ cube query-history get <deployment-id> <request-id>
 keeps the first page's filters, so `list` refuses the other filter flags. `get`
 adds the SQL that the request generated, with its parameters. Add `--json` for
 raw JSON, which has the cursor in `pageInfo.endCursor`.
+
+`--search` also matches a span ID, so you can find a request you opened in Query
+History. Add `--from` if it is older than 24 hours.
 
 </Tab>
 <Tab title="API">
