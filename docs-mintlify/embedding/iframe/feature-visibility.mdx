@@ -89,7 +89,7 @@ session value there is an override of what the account already says;
 | `showDashboardChat` | The AI chat on embedded published dashboards — agent panel and launcher bubble. | Account setting, then shown |
 | `showWorkbookChat` | The [Creator Mode](/embedding/iframe/creator-mode) workbook's AI entry points: the chat side panel and its toggle, the launchpad's **Ask Cube Agent** button, and **Fix in chat** on a failed report. | Account setting, then shown |
 | `showAiWidgets` | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run keeps rendering, so switching this off never blanks a published dashboard — it only stops it being re-run. | Account setting, then enabled |
-| `allowChatWorkspaceAuthoring` | Whether AI Chat authenticated with this session may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces — for headless chat integrations that render answers in their own UI. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
+| `allowChatWorkspaceAuthoring` | Whether AI Chat authenticated with this session may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces. The [Chat API](/reference/embed-apis/chat-api) agent never authors workspace content, so a Chat API integration doesn't need this key. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
 
 ### Language and time zone
 
@@ -119,11 +119,10 @@ question, so the session is the only place to answer it. All default to shown.
 | `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
 
 <Note>
-The [Chat API](/reference/embed-apis/chat-api)'s own session exchange accepts
-`allowChatWorkspaceAuthoring` as a **top-level** field of the request body rather
-than inside a `settings` object. It means exactly the same thing. A Chat API
-session for an `externalId` user is never in Creator Mode, so its agent does
-not author workspace content.
+The [Chat API](/reference/embed-apis/chat-api) accepts
+`allowChatWorkspaceAuthoring` in its `sessionSettings` object, but the field has
+no effect there. The Chat API agent never creates or modifies workspace content,
+whoever the session user is and whatever their role allows.
 </Note>
 
 ## URL parameters
@@ -237,8 +236,9 @@ shape the product your users see; they are not a replacement for permissions.
   stops the session obtaining AI credentials at all. `allowChatWorkspaceAuthoring:
   false` changes the tools and instructions the agent is given. The agent of an
   `externalId` session outside Creator Mode (`creatorMode` omitted or `false`) gets
-  no authoring tools whatever this key says: it can query and chart, but it cannot
-  save workspace content.
+  no authoring tools whatever this key says, and neither does the [Chat
+  API](/reference/embed-apis/chat-api) agent for any user: they can query and
+  chart, but they cannot save workspace content.
 - **Two more reset state as well as hiding a control**, in the browser rather
   than on the server: `showMemberNames: false` and `showGroupByCube: false` pin
   the data pane so a user who had already switched cannot stay switched. That
@@ -280,12 +280,15 @@ titles rather than the model's raw identifiers:
 settings: { showWorkbookShare: false, showMemberNames: false }
 ```
 
-**A chat integration that renders answers in your own UI**, with no Cube
-workspace behind it:
+**An [embedded chat](/embedding/iframe/analytics-chat) that answers but never
+saves**, for users who have no Cube workspace to open the results in:
 
 ```javascript
 settings: { allowChatWorkspaceAuthoring: false }
 ```
+
+A [Chat API](/reference/embed-apis/chat-api) integration doesn't need this: its
+agent never saves workspace content.
 
 **Downloads for one placement only.** Grant export on the iframe that should
 have it, and leave it off the others:
