@@ -260,7 +260,10 @@ model in these ways:
 
 ## `CUBEJS_CONCURRENCY`
 
-The number of concurrent connections each query queue has to the database.
+How many queries, and pre-aggregation builds unless
+`CUBEJS_REFRESH_WORKER_CONCURRENCY` is set, run at once on each data source,
+across all Cube instances. See [How many queries run on a data source at
+once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
 | Possible Values | Default in Development                      | Default in Production                       |
 | --------------- | ------------------------------------------- | ------------------------------------------- |
@@ -269,13 +272,13 @@ The number of concurrent connections each query queue has to the database.
 It can be also set as `concurrency` in the [`orchestrator_options` configuration
 option](/reference/configuration/config#orchestrator_options).
 
-If you'd like to adjust the concurrency for the refresh worker, use
+To set the concurrency of pre-aggregation builds separately, use
 [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency).
 
 ## `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
-The number of pre-aggregation queries the refresh worker executes concurrently
-against the source database.
+How many pre-aggregation builds run at once on each data source, across all
+Cube instances.
 
 | Possible Values | Default in Development       | Default in Production        |
 | --------------- | ---------------------------- | ---------------------------- |

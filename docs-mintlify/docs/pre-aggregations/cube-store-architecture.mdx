@@ -429,9 +429,8 @@ It uses only values of integer, decimal, boolean and string columns, and
 ignores anything else, which is always safe: a filter it can't use only
 means more partitions are read. Time columns aren't among these types, so
 filters on time don't skip Cube Store partitions (see
-[Limitations](#limitations)). Key ranges compare column by column, so a
-filter on the second sort key column narrows the scan only when the first
-column is fixed with `=`.
+[Limitations](#limitations)). Key ranges compare column by column (see
+[Index selection](#index-selection)).
 
 All filters still apply when workers read the data, and workers skip Parquet
 row groups whose minimum and maximum can't match, time filters included. So
@@ -454,8 +453,6 @@ Cube Store moves as much work as it can to the workers:
   candidates instead, and the coordinator stops reading early.
 - **Limit.** A `LIMIT` goes down to the workers when the index's order
   matches the query's, so they stop reading early.
-- **Sorted aggregation.** When the index's sort order matches the grouping
-  columns, workers aggregate in one pass without a hash table.
 
 The router doesn't merge the results itself. For each query, it picks one
 of the workers that hold the query's partitions at random as the
