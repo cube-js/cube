@@ -91,11 +91,14 @@ cubes:
       expect(sqlOf(compilers, 'cube')).toContain('"cube".status "cube__status"');
     });
 
-    it('keeps the functions callable from a model', async () => {
+    it('keeps the functions callable, bindable and serializable from a model', async () => {
       const compilers = prepareJsCompiler(`
         const table = memo('table', () => 'orders_from_memo');
-        const defineCube = cube.bind(null);
-        defineCube('orders', {
+        // Reads of properties the functions have, and of the ones \`await\` and JSON.stringify probe
+        cube.bind(null);
+        JSON.stringify({ cube });
+        Promise.resolve(cube);
+        cube('orders', {
           sql_table: table,
           dimensions: {
             id: { sql: 'id', type: 'number', primary_key: true },
