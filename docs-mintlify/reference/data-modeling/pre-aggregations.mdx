@@ -3,7 +3,7 @@ title: Pre-aggregations
 description: Pre-aggregations are materialized summaries of data that accelerate query performance by pre-computing results.
 ---
 
-Pre-aggregations must have, at minimum, a [name](#name) and a [type](#type).
+Each pre-aggregation needs a [name](#name). Its [type](#type) defaults to `rollup`.
 Pre-aggregations must include all dimensions and measures you will query with.
 
 A pre-aggregation is typically placed in a cube that defines most of dimensions
@@ -101,9 +101,8 @@ Rollup definitions can contain members from a single cube as well as from
 multiple cubes. In case of multiple cubes being involved, the join query will be
 built according to the standard rules of cubes joining.
 
-Rollups are selected for querying based on properties found in queries made to
-the Cube REST (JSON) API. A thorough explanation can be found under [Getting Started
-with Pre-Aggregations][ref-caching-preaggs-target].
+Cube matches a query to a rollup by the members, filters and granularity it
+uses. See [how Cube matches queries with pre-aggregations][ref-caching-preaggs-target].
 
 <CodeGroup>
 
@@ -224,10 +223,18 @@ cadences][ref-recipe-mixed-refresh]. A rollup join takes one rollup for each
 cube on the join path, and each rollup holds the join keys of
 its cube, with an [index][self-indexes] that starts with them.
 
-The rollup of each joined cube (the cube a join points to, like `users` in the
-example below) is bounded by the number of physical Cube Store partitions it can
-have, which depends on your Cube Store compute tier. Note that these are Cube
-Store physical partitions — not Cube logical partitions.
+Cube Store runs the join in batches of partitions of the rollup the join starts
+from, like `orders_rollup` in the example below. Every batch reads the rollup of
+each joined cube (the cube a join points to, like `users`) whole. A batch takes
+5 partitions by default, set by `CUBESTORE_MAX_JOINED_PARTITIONS`, and keeps
+one of them for the rollup the join starts from. So the joined rollups can have
+at most 4 active partitions between them. These are the physical partitions
+Cube Store splits a table into as it grows. Each
+[`partition_granularity`][self-partitiongranularity] partition is a separate
+table with at least one of them. A query over the limit fails with
+`Max number of joined partitions per batch limit is hit`. To stay under it,
+keep the joined rollups small, without `partition_granularity`. See [how Cube
+Store distributes a join][ref-cube-store-join-batches].
 
 `rollup_join` is an ephemeral pre-aggregation that relies on referenced rollups
 when queries are executed. Set freshness controls on the referenced rollups.
@@ -993,11 +1000,10 @@ refreshed.
 
 #### `every`
 
-The `refresh_key` can define an `every` property which can be used to refresh
-pre-aggregations on a time interval. It defaults to `1 hour`. With
-[`sql`][self-refreshkey-sql], `every` sets how often the SQL runs instead, and
-defaults to 10 seconds, or 2 minutes on the databases listed under
-[`refresh_key`][self-refreshkey]. For example:
+Use `every` to refresh pre-aggregations on a time interval. Without
+[`sql`][self-refreshkey-sql], `every` is required. With `sql`, `every` sets how
+often the SQL runs, and defaults to 10 seconds, or 2 minutes on the databases
+listed under [`refresh_key`][self-refreshkey]. For example:
 
 <CodeGroup>
 
@@ -1234,9 +1240,6 @@ cube(`orders`, {
 
 </CodeGroup>
 
-This property is required when using [`incremental`][self-incremental]
-refreshes.
-
 ### `allow_non_strict_date_range_match`
 
 The `allow_non_strict_date_range_match` parameter is used to allow queries to match a
@@ -1397,8 +1400,8 @@ In [development mode](/reference/configuration/environment-variables#cubejs_dev_
 Cube runs the background refresh by default and will refresh all pre-aggregations
 which have `scheduled_refresh: true`.
 
-Please consult [Production Checklist][ref-production-checklist-refresh] for best
-practices on running background refresh in production environments.
+To run the background refresh in production, see [Set up Refresh
+Worker][ref-production-checklist-refresh].
 
 <CodeGroup>
 
@@ -1533,15 +1536,15 @@ cube(`orders`, {
 
 </CodeGroup>
 
-It can be used together with the pre-aggregation's `refresh_key` to define
-granular update settings. Set `refresh_key.update_window` to the interval in
-which your data can change and `build_range_start` to the earliest point of time
-when history should be available.
+It can be used together with an [incremental][self-incremental] `refresh_key`
+to define granular update settings. Set `refresh_key.update_window` to the
+interval in which your data can change and `build_range_start` to the earliest
+point of time when history should be available.
 
-In the following example, `refresh_key.update_window` is `1 week` and
-`build_range_start` is `SELECT CURRENT_DATE - INTERVAL '365 day'`, so the scheduled
-refresh will build historical partitions for 365 days in the past and will only
-refresh last week's data.
+In the following example, the incremental refresh key has an `update_window` of
+`1 week`, and `build_range_start` is `SELECT CURRENT_DATE - INTERVAL '365 day'`.
+The scheduled refresh builds partitions for the last 365 days, and then rebuilds
+only the partitions that hold the last week of data, once a day.
 
 <CodeGroup>
 
@@ -1562,6 +1565,8 @@ cubes:
         build_range_end:
           sql: SELECT NOW()
         refresh_key:
+          every: 1 day
+          incremental: true
           update_window: 1 week
 ```
 
@@ -1582,6 +1587,8 @@ cube(`orders`, {
         sql: `SELECT NOW()`
       },
       refresh_key: {
+        every: `1 day`,
+        incremental: true,
         update_window: `1 week`
       }
     }
@@ -1936,6 +1943,7 @@ cube(`orders`, {
 [ref-caching-preaggs-target]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
 [ref-cube-refreshkey]: /reference/data-modeling/cube#refresh_key
 [ref-production-checklist-refresh]: /cube-core/deployment#set-up-refresh-worker
+[ref-cube-store-join-batches]: /docs/pre-aggregations/cube-store-architecture#how-the-join-is-distributed
 [ref-recipe-funnels]: /recipes/data-modeling/funnels
 [ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join
 [ref-schema-ref-cube-datasource]: /reference/data-modeling/cube#data_source
