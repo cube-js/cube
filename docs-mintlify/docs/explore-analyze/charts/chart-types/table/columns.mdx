@@ -17,8 +17,9 @@ the **Headers**, **Values** and **Totals** sections (see
 - **Headers**, **Values** and **Totals** — choose the parts of the column that the card's
   colors, text format, alignment and wrapping apply to: its header, its value cells, its
   totals, or any mix of them. **Values** is selected by default. **Totals** shows only on a
-  measure, and works once [column totals](/docs/explore-analyze/charts/chart-types/table#totals)
-  are on.
+  measure, and works once **Columns** is on in the
+  [**Totals**](/docs/explore-analyze/charts/chart-types/table#totals) section, which adds the
+  totals row.
 - **Aa** — opens the **Foreground** (text) and **Background** colors; see
   [Paired colors](/docs/explore-analyze/charts/configuration/color-and-stacking#paired-colors).
 - **Bold**, **Italic** and **Underline**.
@@ -231,7 +232,8 @@ Turn a column's values into clickable links by declaring them in the data model,
 chart:
 
 - [`links`](/docs/data-modeling/dimensions#links) on the dimension. The link marked
-  `primary` renders on the value. All of the dimension's links stay in the
+  `primary` renders on the value, unless you pick another one on the column's card. All of
+  the dimension's links stay in the
   [cell menu](/docs/explore-analyze/charts/chart-types/table#cell-menu).
 - [`format: link`](/reference/data-modeling/dimensions#format) on the dimension, when the
   value is a URL. Use its object form to show a label instead of the URL.
@@ -345,9 +347,11 @@ the chart down.
 ### Images
 
 Show a column of image URLs, such as product photos or logos, as thumbnails. A dimension with
-[`format: imageUrl`](/reference/data-modeling/dimensions#format) shows thumbnails with no
-chart settings. Any other text column gets an **Image** button on its card once its values
-look like image URLs, so you can show them without changing the data model.
+[`format: imageUrl`](/reference/data-modeling/dimensions#format) shows thumbnails without any
+setup, and its card's **Image** button is already on. Any other text column gets an **Image**
+button on its card once its values look like image URLs, so you can show them without
+changing the data model. On either kind of column, the card sets the thumbnail's shape, fit
+and height:
 
 | Option | Description |
 |---|---|
