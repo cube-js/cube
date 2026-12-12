@@ -89,10 +89,9 @@ single partition:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
 </Frame>
 
-For each partition, you can see when its last successful build started, how long
-it took, and the partition's size. Partitions of one pre-aggregation usually
-build in similar time and come out a similar size. When one takes much longer
-than the others, [open it](#inspect-a-partition) to check its builds and SQL:
+Partitions of one pre-aggregation usually build in similar time and come out a
+similar size. When one takes much longer than the others, [open
+it](#inspect-a-partition) to check its builds and SQL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-light.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
@@ -169,7 +168,9 @@ Rebuild a pre-aggregation when its source data changed and you don't want to
 wait for the refresh key to pick up the change. On the pre-aggregation's
 [**Partitions**](#partitions) tab, click **Build all** to rebuild every
 partition. On a narrow screen, **Build all** is in the **More actions**
-menu of the page header.
+menu of the page header. In staging and development environments, click
+**Fetch partitions** first: **Build all** appears once the partitions are
+listed.
 
 To rebuild only some partitions, select their checkboxes. The button then
 becomes **Build N selected**:
@@ -232,9 +233,8 @@ triggered it:
 - **From UI by** and the user: someone started it with **Build all** or **Build
   N selected**.
 
-You can also see when the build was added to the queue, when it started, how long
-it took and the size of the partition. To cancel a queued or running build, click
-the cancel icon at the end of its row.
+To cancel a queued or running build, click the cancel icon at the end of its
+row.
 
 ### Read a build's details
 
