@@ -1,6 +1,6 @@
 ---
 title: Refreshes, deliveries and alerts
-description: Run, pause, or delete a published dashboard's existing refreshes, deliveries, and alerts, and see what they send.
+description: Run, pause, or delete a published dashboard's existing refreshes, deliveries, and alerts, and find existing scheduled tasks.
 ---
 
 <Note>
@@ -14,9 +14,14 @@ Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric c
 in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
 If **Scheduled** shows the **Scheduled has moved to Automations** banner,
 you can run, pause, or delete existing schedules.
-If your workspace still offers **Create schedule**, open the [sidebar](#accessing-scheduled-refreshes)
-and select it to set the cadence, dashboard controls, and notification options.
-Open an existing schedule’s **Edit** action to change those settings.
+If your workspace still offers **Create schedule**, open the
+[sidebar](#accessing-scheduled-refreshes) and select it. In the dialog, set
+the cadence and time zone, then use **Control values** to keep the dashboard
+defaults, set a value, or clear a control. For a notification, choose **Every
+time** or **Alert on condition** under **How**, then select recipients and
+an attachment format. Open a schedule’s **Edit** action to change these settings.
+
+{/* TODO: screenshot — Create schedule dialog in a workspace that still offers it */}
 
 | Kind | What it does |
 | --- | --- |
@@ -49,11 +54,10 @@ your permission on the workbook:
 
 A schedule runs hourly, daily, weekly, monthly, or on a custom cron
 expression. For an hourly schedule, the minute sets when it runs each hour.
-A schedule uses its saved [time zone](#timezone).
 
 ### Timezone
 
-The time zone is shown with the schedule on its card and in the deployment list.
+The time zone determines when the saved cadence runs, independent of your browser's time zone.
 
 ### Control values
 
@@ -85,13 +89,13 @@ removed or cross-filtering is off.
 
 ### Alert condition {#alert-condition}
 
-The schedule stores the chart, measure, and [rule][ref-alerts] used for each check.
+An alert evaluates its rule using the saved [control values](#control-values).
 
 ### Notification {#notifications}
 
 #### Send by: Email and Slack {#delivery-channel}
 
-A delivery uses its saved email or Slack channels.
+Use the channel shown on the schedule card to tell who can receive notifications.
 
 #### Recipients
 
@@ -105,7 +109,7 @@ group. Members can also [unsubscribe](#subscribing-to-notifications).
 
 #### Slack channels {#slack-notifications}
 
-Slack sends to the channels saved on the schedule.
+Notifications to a private Slack channel require the Cube app to be a member.
 
 #### Dashboard attachment
 
@@ -289,8 +293,9 @@ access. It can notify recipients by Inbox, email, or Slack. If a task has a
 starts to hold.
 
 Cube moves tasks that use the **Deployment default** agent, have no metric
-condition, and notify nobody or only their owner in Inbox. Look for those tasks
-by name in **Automations**. Other tasks stay under **Scheduled → Tasks** with
+condition, and notify nobody or only their owner in Inbox. If your workspace shows the
+**Scheduled has moved to Automations** banner, look for those tasks by name
+in **Automations**. Other tasks stay under **Scheduled → Tasks** with
 their settings. People a task is shared with can
 view it. **View all scheduled tasks** grants access to every task in the
 deployment and its run history. **Settings** shows the

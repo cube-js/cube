@@ -13,8 +13,9 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 in **Automations** to create a new alert. If your workspace still offers **Create alert** in a
-published chart’s menu, you can also use it to choose a measure, rule, and
-recipients.
+published chart’s menu, open it and choose the measure, rule, and recipients.
+
+{/* TODO: screenshot — Create alert dialog in a workspace that still offers it */}
 
 </Info>
 
@@ -173,7 +174,6 @@ card to "Last check: not run yet". The alert keeps its
 with changes to how [added controls][ref-added-controls] or cross-filters
 apply also resets whether the condition holds. The next check notifies if the
 condition holds.
-A check that can't run leaves the history as it was.
 
 A run whose alert does not fire is a plain refresh: no screenshot is generated,
 no [AI summary][ref-ai-summary] is written, and nothing is sent.
@@ -326,8 +326,11 @@ example:
 
 Use the schedule switch to pause an existing alert, or use **Delete** to
 remove it. If **Scheduled** shows the **Scheduled has moved to Automations**
-banner, a paused alert cannot be turned back on. To change the rule or its chart, pause the alert and create a
-replacement with [Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
+banner, a paused alert cannot be turned back on. If you can still edit the
+alert, changing its chart, measure, rule, or control values resets the
+condition and clears its remembered values. If editing is unavailable,
+pause the existing alert and create a
+[replacement in Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
 do not run. They run again when you restore it.

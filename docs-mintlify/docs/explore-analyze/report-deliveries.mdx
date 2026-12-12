@@ -23,13 +23,12 @@ on an existing delivery’s row to change those settings.
 
 </Info>
 
+{/* TODO: screenshot — Create delivery dialog in a workspace that still offers it */}
+
 A report delivery writes the results of a saved exploration to a destination. Cube
 runs it on a schedule, or whenever you start it from the Cube interface or the
 [Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
 the results itself.
-
-Deliveries write to Google Sheets; see
-[Google Sheets destination](#google-sheets-destination).
 
 ## Existing delivery settings {#create-a-delivery}
 
@@ -229,9 +228,6 @@ While a workbook is in the [Trash][ref-trash], the deliveries of its reports
 don't run. Scheduled runs pick up again when you restore the workbook.
 
 ## Retries and failures
-
-If the delivery still has an **Edit** action, use it for the destination or
-schedule changes below. Otherwise, create a replacement automation for those changes.
 
 Cube retries temporary errors, such as Google or data source rate limits, timeouts, and
 unavailable services, up to 5 times over roughly 7 minutes before the run fails. A run
