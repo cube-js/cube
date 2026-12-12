@@ -1,16 +1,14 @@
 ---
 title: Core Data APIs
 sidebarTitle: Overview
-description: "Query the Cube semantic layer using SQL, DAX, REST (JSON), or GraphQL protocols depending on your application needs."
+description: "Query the Cube semantic layer using SQL, MDX, REST (JSON), or GraphQL protocols depending on your application needs."
 ---
 
- Core Data APIs
-
-Core Data APIs enable you to query and retrieve data from your Cube semantic layer using various protocols and formats, including SQL, DAX, REST (JSON), and GraphQL.
+Core Data APIs enable you to query and retrieve data from your Cube semantic layer using various protocols and formats, including SQL, MDX, REST (JSON), and GraphQL.
 
 ## Choosing the Right API
 
-* To connect to Microsoft Excel, use [Cube for Excel][ref-cube-cloud-for-excel]
+* To connect to Microsoft Excel, use [Cube for Excel][ref-cube-cloud-for-excel]. To use the native PivotTable in Excel on Windows, use the [MDX API][ref-mdx-api]
 
 * To connect to Google Sheets, use [Cube for Sheets][ref-cube-cloud-for-sheets]
 
@@ -31,7 +29,7 @@ for an unofficial, community-maintained [client library for Python](https://gith
 
 ## Data modeling
 
-Support for data modeling features differ across APIs, integrations, and [visualization
+Support for data modeling features differs across APIs, integrations, and [visualization
 tools][ref-viz-tools]. Some of the features with partial support are listed below:
 
 | Feature | ✅ Supported in |
@@ -72,7 +70,7 @@ your identity provider can still connect.
 
 ## Authentication methods
 
-Support for authentication methods differ across APIs, integrations, and [visualization
+Support for authentication methods differs across APIs, integrations, and [visualization
 tools][ref-viz-tools]:
 
 | Method | ✅ Supported in |
@@ -98,8 +96,8 @@ tools][ref-viz-tools]:
 [ref-viz-tools]: /admin/connect-to-data/visualization-tools
 [ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-folders]: /reference/data-modeling/view#folders
-[ref-auth-user-pass]: /embedding/authentication/jwt
-[ref-auth-idp]: /embedding/authentication/jwt
+[ref-auth-user-pass]: /reference/core-data-apis/sql-api/security
+[ref-auth-idp]: /docs/integrations/microsoft-excel#authentication
 [ref-auth-jwt]: /embedding/authentication/jwt
 [ref-playground]: /docs/explore-analyze/playground
 [ref-custom-time-formats]: /reference/data-modeling/dimensions#format

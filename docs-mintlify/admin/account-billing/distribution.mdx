@@ -17,20 +17,13 @@ You can find its [source code][link-repo] on GitHub.
 _Cube Cloud_ is the managed platform for Cube Core, developed by Cube Dev as a
 [commercial product][link-pricing]. It includes everything from Cube Core and
 provides additional semantic layer features, [managed infrastructure][ref-infrastructure]
-and [workspace tools][ref-workspace].
+and development tools such as the [data model IDE][ref-workspace].
 
 _Cube_ can be used to refer to both products if the distinction is not important
 in a particular case.
 
-<Tip>
-
-All Cube Cloud-specific features are marked with similar green boxes throughout
-this documentation.
-
-</Tip>
-
-You are welcome to either [sign up for Cube Cloud][link-sign-up] and start using it
-for free. You can also [self-host][ref-deployment] a Cube Core deployment.
+You can [sign up for Cube Cloud][link-sign-up] for free, or [self-host][ref-deployment]
+Cube Core.
 
 ## Artifacts
 
@@ -43,7 +36,7 @@ images support both `linux/amd64` and `linux/arm64`. The latter is convenient fo
 Mac computers with [Apple silicon][link-apple-silicon] that you might use to run
 Cube locally.
 
-Notably, the following tags are used with Docker images:
+The following tags are used with Docker images:
 - `v1.1.0` and similar, one tag per each released version.
 - `latest`, always pointing to the latest release.
 - `dev`, always pointing to the bleeding-edge image built for the latest commit.
@@ -57,8 +50,8 @@ Cube is actively developed, and new versions are released frequently.
 
 Versions mostly follow [SemVer][link-semver] principles, with the only exception
 that breaking changes can happen both in _major_ and _minor_ versions. Before
-upgrading, it is recommended that you check the [release notes][link-releases]
-on GitHub and read [changelog entries][link-changelog] in the blog.
+upgrading, check the [release notes][link-releases] on GitHub and read
+[changelog entries][link-changelog] in the blog.
 
 <Warning>
 
@@ -83,8 +76,8 @@ Check the [long-term support announcement][link-lts-accouncement] in the blog.
 
 For 12 months after being marked as LTS, these releases receive fixes for defects
 that significantly impact stability and functionality as well as the security
-fixes for critical vulnerabilities. It is recommended to use the latest patch
-version within an LTS release.
+fixes for critical vulnerabilities. Use the latest patch version within an LTS
+release.
 
 List of LTS releases:
 
@@ -99,17 +92,19 @@ List of LTS releases:
 The documentation at [docs.cube.dev](https://docs.cube.dev) always reflects the
 latest released version.
 
-To obtain the documentation for a specific version:
-* Clone the [GitHub repository](https://github.com/cube-js/cube) at the desired tag.
-* Navigate to the `docs` folder and start a local documentation server.
-* Open [localhost:3000](http://localhost:3000) in your browser.
+To read the documentation for a specific version, clone the [GitHub
+repository](https://github.com/cube-js/cube) at that version's tag and start a
+local documentation server:
 
 ```sh
-git clone --depth 1 --branch v1.5.0 https://github.com/cube-js/cube.git
-cd cube/docs
+git clone --depth 1 --branch v1.8.39 https://github.com/cube-js/cube.git
+cd cube/docs-mintlify
 yarn && yarn dev
-open http://localhost:3000
+open http://localhost:3002
 ```
+
+Releases before v1.7.38 keep the documentation in the `docs` folder and serve it
+on port 3000.
 
 
 [link-repo]: https://github.com/cube-js/cube
@@ -127,5 +122,5 @@ open http://localhost:3000
 [link-github-deprecation]: https://github.com/cube-js/cube/blob/master/DEPRECATION.md
 [ref-infrastructure]: /admin/deployment/infrastructure
 [ref-workspace]: /docs/data-modeling/data-model-ide
-[ref-deployment]: /admin/deployment
+[ref-deployment]: /cube-core/deployment
 [ref-update-channels]: /admin/deployment#update-channels
