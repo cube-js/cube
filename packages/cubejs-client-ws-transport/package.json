@@ -14,7 +14,9 @@
   "scripts": {
     "build": "npm run tsc",
     "tsc": "tsc && rm -rf temp",
-    "watch": "tsc -w"
+    "watch": "tsc -w",
+    "test": "npm run unit",
+    "unit": "vitest run"
   },
   "dependencies": {
     "@babel/runtime": "^7.24.5",
@@ -34,7 +36,8 @@
     "@cubejs-backend/linter": "1.8.39",
     "@types/node": "^22",
     "@types/ws": "^7.4.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^4"
   },
   "publishConfig": {
     "access": "public"
