@@ -103,8 +103,10 @@ every region granted by every matching policy:
   the visible rows are the **union** of the row filters of the policies that
   grant that member (a policy with no row filter adds no restriction). A row is
   returned only when it is visible for **every** queried member.
-- **A member is masked** when no granting policy gives it full access without
-  a row filter, but some matching policy lists it under `member_masking`.
+- **A member is masked** when some matching policy lists it under
+  `member_masking` and no matching policy without a row filter gives it full
+  access. A policy gives full access to the members in its `member_level`, or
+  to every member when it has no `member_level`.
 - **Access is denied** (an empty result) only when a queried member is granted
   by **no** matching policy at all.
 
