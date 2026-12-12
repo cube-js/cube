@@ -29,8 +29,9 @@ that nobody uses anymore.
 
 ## Create an API key
 
-1. Open **API keys**: admins find it in **Admin**, and other users under
-   **Account** in the sidebar. Click **Create API key**.
+1. Open **API keys**: admins find it in **Admin**. Other users find it under
+   **Account** in the sidebar once an admin [lets every user create
+   keys](#personal-api-keys). Click **Create API key**.
 2. Enter a **Name** that says what uses the key, such as `ci-deploy`.
 3. To limit the key, pick **Specific deployments** under **Deployments** or
    **Specific endpoints** under **Endpoints** (see the next sections). Leave
@@ -53,8 +54,8 @@ that nobody uses anymore.
 Cube shows the key only this once. If you lose it, delete the key and create a
 new one.
 
-A key created by an admin has admin access, and a key stops working when its
-owner is deactivated.
+A key follows its owner's current access: when an admin stops being one, their
+keys lose admin access, and when a user is deactivated, their keys stop working.
 
 Admins can also create keys from the CLI or the API. Only there can you set a
 key to expire, with `ttlHours`; a key created in the app never expires.
@@ -143,9 +144,9 @@ deployment IDs, which `cube deployments list` shows.
 A key works with every endpoint by default (**All endpoints**). To limit it,
 pick **Specific endpoints** under **Endpoints**, then check the endpoints the
 key may call. For example, a SIEM tool that pulls the [audit
-log](/admin/monitoring/audit-log#exporting-events-via-api) needs only **Export
-the audit log**, and a key with **All deployments**, which exporting the audit
-log [requires](#deployment-scope).
+log](/admin/monitoring/audit-log#exporting-events-via-api) needs a key that can
+call only **Export the audit log**. Exporting the audit log also
+[requires](#deployment-scope) **All deployments**.
 
 Endpoints are grouped by API area, and you can search them by name, path or
 method. When you check every endpoint in a group, the key covers the whole
@@ -177,14 +178,15 @@ The **Endpoints** column of the table shortens group names, such as **AuditLog
 
 From the CLI or the API, set the scope with `allowedEndpoints`, a list of:
 
-- endpoint IDs: the group name, a dot, and the operation ID from the endpoint's
-  API reference entry, such as `AuditLogPublicController.exportAuditLog`. Unlike
-  checking a whole group in the app, this covers only that endpoint, not the ones
-  added to the group later.
+- endpoint IDs, a group name and an operation ID joined by a dot, such as
+  `AuditLogPublicController.exportAuditLog`. Unlike checking a whole group in
+  the app, this covers only that endpoint, not the ones added to the group
+  later.
 - whole groups, such as `AuditLogPublicController.*`.
 
-An empty list makes the key work with every endpoint. To see the IDs of a key
-you scoped in the app, run `cube api-keys get <id>`.
+An empty list makes the key work with every endpoint. To find the IDs, check the
+endpoints on a key in the app, then run `cube api-keys get <id>`: its
+`allowedEndpoints` lists them.
 
 ## Change a key's scope {#change-scope}
 
@@ -195,9 +197,8 @@ same **Deployments** and **Endpoints** controls as **Create API key**. Click
 
 ## Delete API keys
 
-Delete a key as soon as nothing uses it, when it may have leaked, or when you
-lost its secret. Requests made with a deleted key fail at once, and you can't
-undo the deletion.
+Delete a key as soon as nothing uses it, or when it may have leaked. Requests
+made with a deleted key fail at once, and you can't undo the deletion.
 
 - To delete one key, open the **⋮** menu at the end of its row, click
   **Delete**, and confirm.
@@ -264,10 +265,9 @@ They see and manage only their own keys, while an admin sees every key in the
 account, with its owner in the **User** column. Creating, listing and deleting
 keys from the CLI or the API stays admin-only.
 
-A key whose owner isn't an admin, including an admin's key after its owner
-stops being one, works only while the switch is on. Turning the switch off doesn't delete personal keys, but it stops them working:
-every request made with one is rejected with `403 Forbidden` until you turn it
-on again.
+Turning the switch off doesn't delete personal keys, but every request made
+with one, including an admin's key after its owner stops being one, is
+rejected with `403 Forbidden` until you turn it on again.
 
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), and
