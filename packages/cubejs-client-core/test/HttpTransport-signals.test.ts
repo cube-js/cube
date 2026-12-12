@@ -57,7 +57,7 @@ describe.each([
 
   beforeEach(() => {
     if (!hasAny) {
-      (AbortSignal as any).any = undefined;
+      Object.assign(AbortSignal, { any: undefined });
     }
   });
 
@@ -66,18 +66,16 @@ describe.each([
   });
 
   describe('request', () => {
-    test.each([
+    type Sources = { signal?: boolean; fetchTimeout?: number };
+    test.each<[string, Sources, Sources]>([
       ['the client fetchTimeout to a request with its own signal', { fetchTimeout: 20 }, { signal: true }],
       ['the client fetchTimeout when the client has a signal', { fetchTimeout: 20, signal: true }, {}],
       ['the request fetchTimeout to a request with its own signal', {}, { signal: true, fetchTimeout: 20 }],
-    ])('applies %s', async (_name, { signal: clientSignal, ...clientOptions }: any, { signal: ownSignal, ...params }: any) => {
-      const transport = new HttpTransport({
-        apiUrl,
-        ...clientOptions,
-        signal: clientSignal ? new AbortController().signal : undefined,
-      });
+    ])('applies %s', async (_name, client, own) => {
+      const signal = (sources: Sources) => (sources.signal ? new AbortController().signal : undefined);
+      const transport = new HttpTransport({ apiUrl, fetchTimeout: client.fetchTimeout, signal: signal(client) });
 
-      expect(await settled(load(transport, { ...params, signal: ownSignal ? new AbortController().signal : undefined }))).toBe('resolved');
+      expect(await settled(load(transport, { fetchTimeout: own.fetchTimeout, signal: signal(own) }))).toBe('resolved');
       expect(fetchSignal().reason?.name).toBe('TimeoutError');
     });
 
@@ -111,7 +109,7 @@ describe.each([
       client.abort('already gone');
       const transport = new HttpTransport({ apiUrl, signal: client.signal, fetchTimeout: 60_000 });
 
-      expect(await settled(load(transport, { signal: new AbortController().signal }), 50)).toBe('resolved');
+      expect(await settled(load(transport, { signal: new AbortController().signal }))).toBe('resolved');
       expect(fetchSignal().reason).toBe('already gone');
     });
 
@@ -135,7 +133,22 @@ describe.each([
       const transport = new HttpTransport({ apiUrl });
 
       expect(await settled(stream(transport, new AbortController().signal, 20))).toBe('rejected');
-      expect(fetchSignal().aborted).toBe(true);
+      expect(fetchSignal().reason?.name).toBe('AbortError');
+    });
+
+    test('clears the stream timeout on unsubscribe', async () => {
+      vi.useFakeTimers();
+      try {
+        const response = new HttpTransport({ apiUrl, fetchTimeout: 60_000 })
+          .requestStream('cubesql', { signal: new AbortController().signal, params: { query: 'SELECT 1' } });
+        expect(vi.getTimerCount()).toBe(1);
+
+        await response.unsubscribe?.();
+
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     test('cancels a stream with its own signal when the client signal aborts', async () => {

@@ -88,11 +88,14 @@ function anySignal(signals: (AbortSignal | undefined)[]): AbortSignal | undefine
     return controller.signal;
   }
 
-  const onAbort = (event: Event) => {
-    sources.forEach((signal) => signal.removeEventListener('abort', onAbort));
-    controller.abort((event.target as AbortSignal).reason);
-  };
-  sources.forEach((signal) => signal.addEventListener('abort', onAbort));
+  const listeners = sources.map((source) => {
+    const onAbort = () => {
+      listeners.forEach(([signal, listener]) => signal.removeEventListener('abort', listener));
+      controller.abort(source.reason);
+    };
+    source.addEventListener('abort', onAbort);
+    return [source, onAbort] as const;
+  });
 
   return controller.signal;
 }
