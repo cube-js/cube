@@ -168,6 +168,8 @@ export type BaseQueryOptions = {
   queryFactory?: Pick<QueryFactory, 'createQuery'>;
   useNativeSqlPlanner?: boolean;
   localRefreshKey?: boolean;
+  // Set on a subquery: its options come from a query that checked them
+  subQuery?: boolean;
   convertTzForRawTimeDimension?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
@@ -344,8 +346,8 @@ export class BaseQuery {
 
     this.orderHashToString = this.orderHashToString.bind(this);
     this.defaultOrder = this.defaultOrder.bind(this);
-    // A subquery shares its parent's param allocator, and its options come from the checked parent
-    if (!this.options.paramAllocator) {
+    // A subquery's options come from the checked parent
+    if (!this.options.paramAllocator && !this.options.subQuery) {
       BaseQuery.assertNoWatermarkParams([this.options.filters, this.options.timeDimensions, this.options.expressionParams, this.options.contextSymbols]);
     }
     this.paramAllocator = this.options.paramAllocator || this.newParamAllocator(this.options.expressionParams);
@@ -4754,6 +4756,7 @@ export class BaseQuery {
       queryFactory: this.options.queryFactory,
       useNativeSqlPlanner: this.options.useNativeSqlPlanner,
       localRefreshKey: this.options.localRefreshKey,
+      subQuery: true,
       ...options,
     };
   }

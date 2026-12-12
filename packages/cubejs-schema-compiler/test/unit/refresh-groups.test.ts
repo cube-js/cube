@@ -1,4 +1,5 @@
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
+import { QueryFactory } from '../../src/adapter/QueryFactory';
 import { prepareCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { ErrorReporter } from '../../src/compiler/ErrorReporter';
 
@@ -197,15 +198,18 @@ describe('Refresh groups', () => {
       }
     }
 
-    const counting = async (yaml: string) => {
+    // A query factory gives subqueries a param allocator of their own, as the API does
+    const counting = async (yaml: string, withQueryFactory = false) => {
       CountingQuery.renders = 0;
       const compilers = prepareYamlCompiler(yaml);
       await compilers.compiler.compile();
+      const queryFactory = withQueryFactory ? new QueryFactory({ default: CountingQuery }) : undefined;
       return (contextSymbols: Record<string, unknown> = {}, granularity = 'day') => compilers.createQuery(CountingQuery, {
         measures: ['orders.count'],
         timeDimensions: [{ dimension: 'orders.created_at', granularity }],
         timezone: 'UTC',
         contextSymbols,
+        queryFactory,
       }).preAggregations!.preAggregationsDescription()[0].refreshGroups[0].version;
     };
 
@@ -216,8 +220,8 @@ describe('Refresh groups', () => {
       expect(CountingQuery.renders).toEqual(1);
     });
 
-    it('is computed once for security contexts that differ only in values the SQL doesn\'t read', async () => {
-      const versionFor = await counting(ordersYaml('etl'));
+    it.each([false, true])('is computed once for security contexts that differ only in values the SQL doesn\'t read (query factory: %s)', async withQueryFactory => {
+      const versionFor = await counting(ordersYaml('etl'), withQueryFactory);
 
       const version = versionFor({ securityContext: { userId: 'a' } });
       expect(versionFor({ securityContext: { userId: 'b' } })).toEqual(version);
