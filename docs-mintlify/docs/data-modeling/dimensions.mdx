@@ -474,7 +474,7 @@ cubes:
         links:
           - name: search
             label: Search the web
-            url: "{search_url}"
+            url: "CONCAT('https://www.google.com/search?q=order+', {CUBE}.status)"
             icon: brand-google
             primary: true
 
@@ -484,11 +484,6 @@ cubes:
             params:
               - key: orders_view.status
                 value: "{status}"
-
-      - name: search_url
-        sql: "CONCAT('https://www.google.com/search?q=order+', {CUBE}.status)"
-        type: string
-        public: false
 ```
 
 ```javascript title="JavaScript"
@@ -503,7 +498,7 @@ cube(`orders`, {
         {
           name: `search`,
           label: `Search the web`,
-          url: `${search_url}`,
+          url: `CONCAT('https://www.google.com/search?q=order+', ${CUBE}.status)`,
           icon: `brand-google`,
           primary: true
         },
@@ -514,12 +509,6 @@ cube(`orders`, {
           params: [{ key: `orders_view.status`, value: `${status}` }]
         }
       ]
-    },
-
-    search_url: {
-      sql: `CONCAT('https://www.google.com/search?q=order+', ${CUBE}.status)`,
-      type: `string`,
-      public: false
     }
   }
 })
@@ -527,9 +516,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The `search` link reads its address from the hidden `search_url` dimension (see
-[Limitations](#limitations)). The [`links` reference][ref-links]
-lists every parameter of a link. How links work:
+The [`links` reference][ref-links] lists every parameter of a link. How links
+work:
 
 - **Each row gets its own address.** Cube compiles each link to a link dimension
   named `<dimension>___link_<name>_url`. A table adds it to its query without
@@ -642,18 +630,11 @@ view(`users_view`, {
 
 - Custom granularities work only on some data sources; see
   [`granularities`][ref-granularities] for the list.
-- In a YAML model, a link's `url` and each `params` value can only reference a
-  dimension, such as `{search_url}`. A SQL function, an operator or a column that
-  isn't a dimension fails to compile: `url: "CONCAT(...)"` fails with `CONCAT is
-  not defined`. Build the address in a separate dimension and reference it, as
-  `search_url` does above, or use the JavaScript form.
 - A primary key is hidden by default, but its link dimensions are public. Set
   `public: false` on the primary key to hide them too.
 - A view that excludes a dimension with links still includes its link
   dimensions, and their addresses can contain the excluded value. List them in
-  the view's `excludes` too. A view with `includes: "*"` also shows helper
-  dimensions such as `search_url`, though they're `public: false` on the cube, so
-  exclude those as well.
+  the view's `excludes` too.
 - Except on Databricks, Presto, Trino and Amazon Athena, Cube escapes only `%`,
   `&`, `=`, `+` and spaces in `params` values. A value that contains `#` arrives
   cut off at the `#`.

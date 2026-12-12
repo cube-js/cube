@@ -17,6 +17,9 @@ import { nonStringFields } from './CubeValidator';
 import { ErrorReporter } from './ErrorReporter';
 import { camelizeCube } from './utils';
 
+// A link's `url` and `params` values are SQL expressions like `sql`, not Python expressions
+const LINK_SQL_FIELD = /^dimensions\.[_a-zA-Z][_a-zA-Z0-9]*\.links\.\d+\.(url|params\.\d+\.value)$/;
+
 type EscapeStateStack = {
   inFormattedStr?: boolean;
   inStr?: boolean;
@@ -198,7 +201,7 @@ export class YamlCompiler {
           // as an undefined identifier.
           const isViewFilterMember = /^defaultFilters\.\d+\.member$/.test(fullPath);
           const isViewFilterUnless = /^defaultFilters\.\d+\.unless$/.test(fullPath);
-          if (typeof obj === 'string' && ['sql', 'sqlTable'].includes(propertyPath[propertyPath.length - 1])) {
+          if (typeof obj === 'string' && (['sql', 'sqlTable'].includes(propertyPath[propertyPath.length - 1]) || LINK_SQL_FIELD.test(fullPath))) {
             return this.parsePythonIntoArrowFunction(`f"${this.escapeDoubleQuotes(obj)}"`, cubeName, obj, errorsReport);
           } else if (typeof obj === 'string' && isViewFilterMember) {
             return this.parsePythonIntoArrowFunction(`f"${this.escapeDoubleQuotes(obj)}"`, cubeName, obj, errorsReport);

@@ -1,5 +1,5 @@
 import { PostgresQuery } from '../../src';
-import { prepareYamlCompiler } from './PrepareCompiler';
+import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 
 describe('Links', () => {
   const schemaWithLinks = `
@@ -422,6 +422,133 @@ cubes:
       // Should have REPLACE for both params (name and code)
       const replaceCount = (sql.match(/REPLACE/g) || []).length;
       expect(replaceCount).toBeGreaterThanOrEqual(10);
+    });
+  });
+
+  describe('SQL expressions in url and params', () => {
+    const linkSql = async (compilers: ReturnType<typeof prepareYamlCompiler>, dimension: string) => {
+      await compilers.compile();
+      const query = compilers.createQuery(PostgresQuery, { measures: [], dimensions: [dimension] });
+      return query.buildSqlAndParams()[0];
+    };
+
+    it('compiles a YAML url link to the same SQL as the JS model', async () => {
+      const yamlSql = await linkSql(prepareYamlCompiler(`
+cubes:
+  - name: users
+    sql_table: users
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: full_name
+        sql: full_name
+        type: string
+        links:
+          - name: search
+            label: Search
+            url: "CONCAT('https://www.google.com/search?q=', {CUBE}.full_name)"
+            params:
+              - key: from
+                value: "'mailto:' || {CUBE}.email"
+              - key: id
+                value: "CAST({id} AS TEXT)"
+
+      - name: email
+        sql: email
+        type: string
+`), 'users.full_name___link_search_url');
+
+      const jsSql = await linkSql(prepareJsCompiler(`
+cube('users', {
+  sql_table: 'users',
+  dimensions: {
+    id: { sql: 'id', type: 'number', primary_key: true },
+    full_name: {
+      sql: 'full_name',
+      type: 'string',
+      links: [{
+        name: 'search',
+        label: 'Search',
+        url: \`CONCAT('https://www.google.com/search?q=', \${CUBE}.full_name)\`,
+        params: [
+          { key: 'from', value: \`'mailto:' || \${CUBE}.email\` },
+          { key: 'id', value: \`CAST(\${id} AS TEXT)\` },
+        ],
+      }],
+    },
+    email: { sql: 'email', type: 'string' },
+  },
+});
+`), 'users.full_name___link_search_url');
+
+      expect(yamlSql).toContain(`CONCAT('https://www.google.com/search?q=', "users".full_name) || '?from=' ||`);
+      expect(yamlSql).toContain(`CAST('mailto:' || "users".email as TEXT)`);
+      expect(yamlSql).toContain(`CAST(CAST("users".id AS TEXT) as TEXT)`);
+      expect(yamlSql).toBe(jsSql);
+    });
+
+    it('compiles SQL expressions in YAML dashboard link params', async () => {
+      const sql = await linkSql(prepareYamlCompiler(`
+cubes:
+  - name: users
+    sql_table: users
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: country
+        sql: country
+        type: string
+        links:
+          - name: overview
+            label: Country overview
+            dashboard: country-overview
+            params:
+              - key: users_view.country
+                value: "UPPER({CUBE}.country)"
+`), 'users.country___link_overview_url');
+
+      expect(sql).toContain(`'/dashboard/country-overview' || '?users_view.country=' ||`);
+      expect(sql).toContain(`CAST(UPPER("users".country) as TEXT)`);
+    });
+
+    it('keeps member references in YAML url and params as before', async () => {
+      const sql = await linkSql(prepareYamlCompiler(`
+cubes:
+  - name: users
+    sql_table: users
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: full_name
+        sql: "{CUBE}.first_name || ' ' || {CUBE}.last_name"
+        type: string
+        links:
+          - name: profile
+            label: Profile
+            url: "{profile_url}"
+            params:
+              - key: name
+                value: "{full_name}"
+
+      - name: profile_url
+        sql: "CONCAT('https://example.com/users/', {CUBE}.id)"
+        type: string
+`), 'users.full_name___link_profile_url');
+
+      expect(sql).toContain(`CONCAT('https://example.com/users/', "users".id) || '?name=' ||`);
+      expect(sql).toContain(`CAST("users".first_name || ' ' || "users".last_name as TEXT)`);
     });
   });
 
