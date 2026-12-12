@@ -88,8 +88,9 @@ trades storage and build time for read speed:
   groups of 16,384 rows with the minimum and maximum of each column. In
   sorted data each row group covers a narrow slice of the sort key, so a
   filter on the leading columns rules most of them out.
-- **Sorted data merges cheaply.** Cube Store merges sorted streams for
-  aggregation, joins and compaction instead of building hash tables.
+- **Sorted data merges cheaply.** Cube Store joins and compacts data by
+  merging sorted streams. When the index's order matches the grouping
+  columns, it also aggregates in one pass without a hash table.
 
 So, define indexes that match how queries filter, and no more than the
 queries need: each regular index costs as much storage and build time as the
@@ -218,9 +219,6 @@ flowchart TB
   SP -.->|<b class=no>No</b> into one main file| SW
 ```
 
-If data arrives faster than one pass absorbs, the next pass picks up the
-rest, so a partition converges toward a few large, sorted files.
-
 ### Streaming data and unique keys
 
 [Streaming pre-aggregations](/docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations)
@@ -296,14 +294,18 @@ query on a streaming table, filter on its unique key columns.
 ## Storage limits {#storage-limits}
 
 Cube Store can cap how much data each worker holds, so that one worker's
-disk doesn't fill up. When a build adds data to a partition, or when it moves
-chunks into split partitions, it first checks how much is stored for all the
-partitions assigned to that partition's worker.
-If that is over the limit, the write fails, and so does the build:
+disk doesn't fill up. Before Cube Store writes a build's rows to a partition,
+it checks how much is stored for all the partitions assigned to that
+partition's worker. If that is over the limit, the write fails, and so does
+the build:
 
 ```text
 Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
 ```
+
+Cube Store runs the same check in the background, before it moves chunks
+into split partitions. When it fails there, the move fails, but no build
+does.
 
 Rows of streaming pre-aggregations skip the check: they go into in-memory
 chunks, and compaction writes those to files without checking. The files still
@@ -448,8 +450,8 @@ Cube Store moves as much work as it can to the workers:
   the top rows. So the coordinator holds every distinct group. For an
   approximate distinct count, or with
   [`CUBESTORE_TOPK_STRATEGY`](/reference/configuration/environment-variables#cubestore_topk_strategy)
-  set to `streaming`, workers send sorted candidates instead, and the
-  coordinator stops reading early.
+  set to `streaming` or `vectorized_streaming`, workers send sorted
+  candidates instead, and the coordinator stops reading early.
 - **Limit.** A `LIMIT` goes down to the workers when the index's order
   matches the query's, so they stop reading early.
 - **Sorted aggregation.** When the index's sort order matches the grouping

@@ -49,8 +49,9 @@ account. Entries are split into size classes by
 [`CUBESTORE_CACHE_EVICTION_SIZE_CLASSES`](/reference/configuration/environment-variables#cubestore_cache_eviction_size_classes)
 (`1KiB` by default). The class of the largest entries is evicted first, and
 the policy decides within a class. Small entries free almost no memory but
-hold state such as pre-aggregation touch marks, refresh keys and locks, so
-they are evicted only when no larger entries are left. With a `sampled-*`
+hold state such as records of when each pre-aggregation was last used,
+refresh keys and locks, so they are evicted only when no larger entries are
+left. With a `sampled-*`
 policy this order is best-effort. The key count limit doesn't use size
 classes.
 
