@@ -27,8 +27,9 @@ In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
 
 In Cube Core, set
 [`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only)
-to `true`, and [run a refresh worker][ref-prod-list-refresh]: without one,
-nothing builds pre-aggregations in production, and every query fails.
+to `true`, and [run a refresh worker][ref-prod-list-refresh]. In production,
+API instances don't build pre-aggregations, so without a refresh worker every
+query fails.
 
 In this mode, a query that no pre-aggregation matches fails with this error:
 
@@ -39,8 +40,8 @@ No pre-aggregation table has been built for this query yet. Please check your re
 A query whose matching pre-aggregation isn't built yet fails on an API instance
 with [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]
 until the [refresh worker][ref-refreshing] builds it. An instance that builds
-pre-aggregations itself builds a missing pre-aggregation while it answers the
-query. That is a refresh worker that also serves queries, an instance in
+pre-aggregations builds a missing one while it answers the query. Such an
+instance is a refresh worker that also serves queries, an instance in
 development mode, or an API instance with
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 set to `true`.
@@ -108,13 +109,19 @@ Firebolt, Hive, Pinot, Presto, Snowflake and Trino.
 
 A `rollup` pre-aggregation without a `refresh_key` follows the
 [`refresh_key`][ref-cube-refresh-key] settings of the cubes whose members it
-includes. If its own cube has no `refresh_key` and none of these cubes has a
-`sql` one, Cube rebuilds it every hour. Otherwise, Cube rebuilds it whenever the
-refresh key of any of these cubes changes, and a cube without a `refresh_key`
-counts with its [default refresh key][ref-cache-refresh-keys], which changes
-every 10 seconds or every 2 minutes. So set `refresh_key` on a rollup that
-includes members of other cubes. An `original_sql` pre-aggregation without one uses its
-cube's refresh key, or the cube's [default refresh key][ref-cache-refresh-keys].
+includes:
+
+- If its own cube has no `refresh_key`, and none of these cubes has a `sql`
+  one, Cube rebuilds it every hour.
+- Otherwise, Cube rebuilds it whenever the refresh key of any of these cubes
+  changes. A cube without a `refresh_key` uses its
+  [default refresh key][ref-cache-refresh-keys], which changes every 10
+  seconds, or every 2 minutes on Athena, BigQuery, Firebolt, Pinot, Presto,
+  Snowflake and Trino.
+
+So set `refresh_key` on a rollup that includes members of other cubes. An
+`original_sql` pre-aggregation without one uses its cube's refresh key, or the
+cube's [default refresh key][ref-cache-refresh-keys].
 With `incremental: true`, each partition has its own refresh key (see
 [Partitioning](#partitioning)).
 

@@ -150,10 +150,10 @@ compile error.
 
 ## Index the joined rollup for partition pruning {#indexing-the-joined-rollup-for-partition-pruning}
 
-Cube Store splits the left rollup into batches: the rollup of the cube where the
-join starts (`orders_rollup` above, since `orders` joins `users`), whatever the
-order of `rollups`. It joins each batch with all Cube Store partitions of the
-joined rollup (`users_rollup`).
+The left rollup is the rollup of the cube where the join starts
+(`orders_rollup` above, since `orders` joins `users`), whatever the order of
+`rollups`. Cube Store splits it into batches and joins each batch with all Cube
+Store partitions of the joined rollup (`users_rollup`).
 
 Each batch holds some Cube Store partitions of the left rollup and every Cube
 Store partition of the joined rollup. When you run Cube Store yourself, a batch
