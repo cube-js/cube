@@ -93,10 +93,10 @@ Cube sends the token in the `Authorization: Bearer <TOKEN>` header of every
 request. Leave `CUBEJS_DB_PASS` unset: with both set, the connection fails with
 `Both user/password and auth token are set`.
 
-In Cube, the connection form has no token field. Set `CUBEJS_DB_PRESTO_AUTH_TOKEN`
-and the connection variables, such as `CUBEJS_DB_HOST` and
-`CUBEJS_DB_PRESTO_CATALOG`, on the deployment's [**Environment
-variables**][ref-env-vars-page] page, and delete `CUBEJS_DB_PASS` there.
+In Cube, the connection form has no token field. On the deployment's
+[**Environment variables**][ref-env-vars-page] page, set
+`CUBEJS_DB_PRESTO_AUTH_TOKEN` and every variable marked required under
+[Environment variables](#environment-variables), and delete `CUBEJS_DB_PASS`.
 
 ## Query attribution
 
@@ -340,10 +340,12 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
   sets the port.
 - Cube sets the `X-Trino-User`, `X-Trino-Source`, `X-Trino-Catalog`,
   `X-Trino-Schema`, `X-Trino-Time-Zone`, `X-Trino-Trace-Token` and
-  `User-Agent` headers itself, `Authorization` when a password or token is
-  set, and `X-Trino-Session` when it streams results, such as during a
-  pre-aggregation build with the simple strategy. Its values replace the ones
-  you pass in `headers`, so Trino always sees `nodejs-client` as the source.
+  `User-Agent` headers itself, and its values replace the ones you pass in
+  `headers`. Cube also sets `Authorization` when a password or token is set. It
+  sets `X-Trino-Session` when it streams results, such as during a
+  pre-aggregation build with the simple strategy.
+- Trino sees `nodejs-client` as the source. To change it, return `source` from
+  `driver_factory`, not an `X-Trino-Source` header.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
