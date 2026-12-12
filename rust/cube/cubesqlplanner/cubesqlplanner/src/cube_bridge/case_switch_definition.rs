@@ -18,6 +18,6 @@ pub trait CaseSwitchDefinition {
     fn switch(&self) -> Result<Rc<dyn MemberSql>, CubeError>;
     #[nbridge(field, vec)]
     fn when(&self) -> Result<Vec<Rc<dyn CaseSwitchItem>>, CubeError>;
-    #[nbridge(field, rename = "else")]
-    fn else_sql(&self) -> Result<Rc<dyn CaseSwitchElseItem>, CubeError>;
+    #[nbridge(field, optional, rename = "else")]
+    fn else_sql(&self) -> Result<Option<Rc<dyn CaseSwitchElseItem>>, CubeError>;
 }

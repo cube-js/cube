@@ -11,7 +11,8 @@ use typed_builder::TypedBuilder;
 #[derive(TypedBuilder)]
 pub struct MockCaseDefinition {
     when: Vec<Rc<MockCaseItem>>,
-    else_label: Rc<MockCaseElseItem>,
+    #[builder(default)]
+    else_label: Option<Rc<MockCaseElseItem>>,
 }
 
 impl MockCaseDefinition {
@@ -31,8 +32,15 @@ impl CaseDefinition for MockCaseDefinition {
             .collect())
     }
 
-    fn else_label(&self) -> Result<Rc<dyn CaseElseItem>, CubeError> {
-        Ok(self.else_label.clone() as Rc<dyn CaseElseItem>)
+    fn else_label(&self) -> Result<Option<Rc<dyn CaseElseItem>>, CubeError> {
+        Ok(self
+            .else_label
+            .clone()
+            .map(|item| item as Rc<dyn CaseElseItem>))
+    }
+
+    fn has_else_label(&self) -> Result<bool, CubeError> {
+        Ok(self.else_label.is_some())
     }
 
     fn as_any(self: Rc<Self>) -> Rc<dyn Any> {
@@ -67,7 +75,7 @@ mod tests {
 
         assert_eq!(when_result.len(), 4);
 
-        let else_result = case_def.else_label().unwrap();
+        let else_result = case_def.else_label().unwrap().unwrap();
         assert!(matches!(
             else_result.label().unwrap(),
             StringOrSql::String(s) if s == "Unknown"
@@ -99,13 +107,13 @@ mod tests {
 
         let case_def = MockCaseDefinition::builder()
             .when(when_items)
-            .else_label(else_item)
+            .else_label(Some(else_item))
             .build();
 
         let when_result = case_def.when().unwrap();
         assert_eq!(when_result.len(), 2);
 
-        let else_result = case_def.else_label().unwrap();
+        let else_result = case_def.else_label().unwrap().unwrap();
         assert!(else_result.label().is_ok());
     }
 }

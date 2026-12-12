@@ -13,7 +13,6 @@ use crate::planner::state::State;
 use crate::planner::symbols::AggregationType;
 use crate::planner::Case;
 use crate::planner::CaseSwitchDefinition;
-use crate::planner::CaseSwitchItem;
 use crate::planner::InputId;
 use crate::planner::MeasureKind;
 use crate::planner::MeasureTimeShifts;
@@ -25,6 +24,7 @@ use crate::planner::MultiStageGrain;
 use crate::planner::QueryDateTimeHelper;
 use crate::planner::QueryProperties;
 use crate::planner::QueryTimeSeries;
+use crate::planner::{CaseSwitchElse, CaseSwitchItem};
 use cubenativeutils::CubeError;
 use indexmap::IndexMap;
 use itertools::Itertools;
@@ -531,11 +531,24 @@ impl<'a> InodeStagePlanner<'a> {
             }
         }
 
-        if let Some(else_sql) = &case.else_sql {
-            let else_values = case.get_else_values();
-            for dep in else_sql.get_dependencies() {
-                record(dep.clone(), else_values.clone());
+        match &case.else_branch {
+            Some(CaseSwitchElse::Sql(else_sql)) => {
+                let else_values = case.get_else_values();
+                for dep in else_sql.get_dependencies() {
+                    record(dep.clone(), else_values.clone());
+                }
             }
+            // A NULL `else` reads nothing, but its rows must still reach the
+            // outer CASE, so the `when` dependencies cover the else values too.
+            Some(CaseSwitchElse::Null) => {
+                let else_values = case.get_else_values();
+                for itm in &case.items {
+                    for dep in itm.sql.get_dependencies() {
+                        record(dep, else_values.clone());
+                    }
+                }
+            }
+            None => {}
         }
 
         for (_, (dep, values)) in deps {
