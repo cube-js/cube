@@ -936,3 +936,32 @@ async fn date_range_on_a_member_computed_from_the_stored_one() {
         }
     }
 }
+
+// `cohort_date.month` as a dimension is the same member as `cohort_date` at month;
+// CubeStore rejects a projection that names one column twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn granularity_dimension_next_to_the_same_time_dimension_on_cubestore() {
+    let query = indoc! {r#"
+        measures:
+          - activity.count
+          - activity.amount
+        dimensions:
+          - activity.app_name
+          - activity.cohort_date.month
+        time_dimensions:
+          - dimension: activity.cohort_date
+            granularity: month
+            dateRange:
+              - "2024-12-01"
+              - "2025-02-28"
+        order:
+          - id: activity.cohort_date
+          - id: activity.app_name
+    "#};
+    if let Some((rollup, source)) = rollup_vs_source(query, "month_then_day").await {
+        assert_eq!(rollup, source);
+    }
+    if let Some(result) = on_cubestore(query, "month_then_day").await {
+        insta::assert_snapshot!(result);
+    }
+}
