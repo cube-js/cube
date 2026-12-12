@@ -1,28 +1,39 @@
 ---
 title: Joins
-description: Joins define relationships between cubes, allowing Cube to automatically generate multi-table SQL queries when views combine data from multiple cubes.
+description: How joins between cubes work, so you can pick the relationship, direction and join path that give the rows and totals you expect.
 ---
 
-Joins define how cubes connect to each other. When a [view][ref-views]
-includes members from multiple cubes, Cube uses these relationships to
-automatically generate SQL `JOIN` clauses — so end-users can explore data
-across tables without writing SQL.
+Joins connect cubes, so that a query or a [view][ref-views] can combine members
+of several cubes: count orders by customer company, or sum order amounts by
+product. You define a join once, on a cube, and Cube writes the SQL `JOIN` for
+every query that needs it.
 
-<Note>
+When you define a join, you decide three things:
 
-See the [joins reference][ref-schema-ref-joins-relationship] for the full
-list of parameters and configuration options.
+- the **relationship**, which Cube uses to keep totals right;
+- the **cube that declares the join**, which sets the join direction and,
+  with it, which rows a query keeps;
+- the **join path**, when cubes connect in more than one way.
 
-</Note>
+The [joins reference][ref-joins] lists every parameter.
 
 ## Relationship types
 
-Cube supports three relationship types: `one_to_one`, `one_to_many`, and
-`many_to_one`. The relationship type determines which table becomes the left
-side of the `LEFT JOIN` in the generated SQL.
+The `relationship` of a join describes how rows of the cube that declares the
+join match rows of the joined cube:
 
-Consider two cubes, `orders` and `customers`. An order belongs to one
-customer, but a customer can have many orders:
+| Relationship | One row of the declaring cube matches | Example |
+| --- | --- | --- |
+| `many_to_one` | At most one row of the joined cube, which other rows can match too | `orders` → `customers` |
+| `one_to_many` | Any number of rows of the joined cube | `orders` → `line_items` |
+| `one_to_one` | At most one row of the joined cube, which no other row matches | `users` → `profiles` |
+
+The relationship doesn't change the join type: every join is a `LEFT JOIN`.
+From the relationship, Cube knows which side of the join has its rows repeated,
+so it can [keep those rows from being counted twice](#fan-and-chasm-traps).
+
+In this example, an order belongs to one customer, and a customer can have many
+orders, so `orders` declares a `many_to_one` join to `customers`:
 
 <CodeGroup>
 
@@ -97,44 +108,38 @@ cube(`customers`, {
 
 </CodeGroup>
 
-The `many_to_one` join on `orders` means: many orders belong to one customer.
-When a view includes members from both cubes, Cube generates SQL with `orders`
-on the left and `customers` on the right:
+The `sql` of a join is the `ON` condition. `{CUBE}` is the declaring cube, and
+`{customers.id}` is the `id` dimension of the joined cube. To use a column that
+isn't a member, reference the cube and then the column, as in
+`{customers}.region_id`.
+
+A query for `orders.count` by `orders.status` and `customers.company` gives
+this SQL:
 
 ```sql
 SELECT
-  "orders".status,
-  "customers".company,
-  COUNT("orders".id)
+  "orders".status "orders__status",
+  "customers".company "customers__company",
+  count("orders".id) "orders__count"
 FROM orders AS "orders"
-LEFT JOIN customers AS "customers"
-  ON "orders".customer_id = "customers".id
+LEFT JOIN customers AS "customers" ON "orders".customer_id = "customers".id
 GROUP BY 1, 2
+ORDER BY 3 DESC
 ```
-
-Because `orders` is on the left side of the `LEFT JOIN`, all orders are
-preserved — including guest checkouts with no matching customer.
-
-<Tip>
-
-As a rule of thumb, define joins on the **fact table** (e.g., `orders`)
-pointing toward the **dimension table** (e.g., `customers`) using
-`many_to_one`. This ensures the fact table is always the base of the query,
-preserving all its rows.
-
-</Tip>
 
 ### Many-to-many relationships
 
-A many-to-many relationship requires an associative (junction) table. For
-example, `posts` and `topics` are connected through a `post_topics` table:
+A many-to-many relationship goes through an associative table. For example, a
+post can have many topics, a topic can belong to many posts, and the
+`post_topics` table holds one row for each pair:
 
 <Frame caption="Many-to-Many Entity Diagram for posts, topics and post_topics">
   <img src="https://static.cube.dev/docs/data-modeling/joins/61343995.png" alt="Many-to-Many Entity Diagram for posts, topics and post_topics" />
 </Frame>
 
-Model this with an associative cube, chaining the joins so they flow in one
-direction (`posts → post_topics → topics`):
+Model the associative table as a cube, and chain the joins in one direction,
+`posts` → `post_topics` → `topics`. A view then reaches `topics` through
+`post_topics`:
 
 <CodeGroup>
 
@@ -146,7 +151,21 @@ cubes:
     joins:
       - name: post_topics
         relationship: one_to_many
-        sql: "{CUBE}.id = {post_topics.post_id}"
+        sql: "{CUBE}.id = {post_topics}.post_id"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: title
+        sql: title
+        type: string
+
+    measures:
+      - name: count
+        type: count
 
   - name: post_topics
     sql_table: post_topics
@@ -158,7 +177,7 @@ cubes:
 
     dimensions:
       - name: id
-        sql: "CONCAT({CUBE}.post_id, {CUBE}.topic_id)"
+        sql: "{CUBE}.post_id || '-' || {CUBE}.topic_id"
         type: string
         primary_key: true
 
@@ -168,12 +187,25 @@ cubes:
     dimensions:
       - name: id
         sql: id
-        type: string
+        type: number
         primary_key: true
 
       - name: name
         sql: name
         type: string
+
+views:
+  - name: posts_with_topics
+    cubes:
+      - join_path: posts
+        includes:
+          - title
+          - count
+
+      - join_path: posts.post_topics.topics
+        prefix: true
+        includes:
+          - name
 ```
 
 ```javascript title="JavaScript"
@@ -183,8 +215,17 @@ cube(`posts`, {
   joins: {
     post_topics: {
       relationship: `one_to_many`,
-      sql: `${CUBE}.id = ${post_topics.post_id}`
+      sql: `${CUBE}.id = ${post_topics}.post_id`
     }
+  },
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true },
+    title: { sql: `title`, type: `string` }
+  },
+
+  measures: {
+    count: { type: `count` }
   }
 })
 
@@ -200,7 +241,7 @@ cube(`post_topics`, {
 
   dimensions: {
     id: {
-      sql: `CONCAT(${CUBE}.post_id, ${CUBE}.topic_id)`,
+      sql: `${CUBE}.post_id || '-' || ${CUBE}.topic_id`,
       type: `string`,
       primary_key: true
     }
@@ -211,54 +252,59 @@ cube(`topics`, {
   sql_table: `topics`,
 
   dimensions: {
-    id: { sql: `id`, type: `string`, primary_key: true },
+    id: { sql: `id`, type: `number`, primary_key: true },
     name: { sql: `name`, type: `string` }
   }
+})
+
+view(`posts_with_topics`, {
+  cubes: [
+    {
+      join_path: posts,
+      includes: [`title`, `count`]
+    },
+    {
+      join_path: posts.post_topics.topics,
+      prefix: true,
+      includes: [`name`]
+    }
+  ]
 })
 ```
 
 </CodeGroup>
 
-A view can then expose this through the `join_path`:
-
-```yaml
-views:
-  - name: posts_with_topics
-    cubes:
-      - join_path: posts
-        includes:
-          - title
-          - count
-
-      - join_path: posts.post_topics.topics
-        prefix: true
-        includes:
-          - name
-```
+The `post_topics` table has no key column, so its primary key combines
+`post_id` and `topic_id`. The `||` operator concatenates strings in Postgres.
+In MySQL, where `||` is a logical `OR`, use `CONCAT` or your database's
+equivalent. A query for `count` by `topics_name` counts each post once in each
+of its topics: `post_topics` repeats the rows of `posts`, so Cube computes
+`COUNT(DISTINCT "posts".id)`.
 
 ## Direction of joins
 
-**All joins are directed.** They flow from the source cube (where the join
-is defined) to the target cube (the one referenced). Cube places the source
-cube on the left side of the `LEFT JOIN` and the target on the right.
+Declare each join on the cube whose rows you want to keep. That's usually the
+cube with the facts you aggregate, such as `orders`, with a `many_to_one` join
+to each cube that describes them, such as `customers`.
 
-This matters because the left table preserves all its rows, while the right
-table contributes matching rows or `NULL`. The direction you choose affects
-which records appear in the result set.
+**All joins are directed.** A join goes from the cube that declares it to the
+joined cube, and Cube follows it only in that direction. In the SQL, the
+declaring cube is on the left side of the `LEFT JOIN` and the joined cube is on
+the right. The left side keeps all its rows. The right side adds the rows that
+match, or `NULL` where none do. So the cube that declares a join decides which
+rows a query keeps:
 
-For example, if `orders` defines a `many_to_one` join to `customers`:
-- `orders` is the base → all orders are preserved, even guest checkouts
-- `customers` without orders won't appear
-
-If instead `customers` defined a `one_to_many` join to `orders`:
-- `customers` is the base → all customers are preserved, even those without orders
-- Guest checkout orders (with no matching customer) won't appear
+- If `orders` declares a `many_to_one` join to `customers`, all orders are
+  kept, including guest checkouts with no customer. Customers without orders
+  are left out.
+- If `customers` declares a `one_to_many` join to `orders`, all customers are
+  kept, including those without orders. Orders with no customer are left out.
 
 ### Using views to control direction
 
-Views let you control which join path is followed via the
-[`join_path`][ref-view-join-path] parameter. This is the recommended way to
-handle cases where you need different join directions for different use cases:
+Some analyses need all orders, and others need all customers. For them, define
+the join in both directions, and give each analysis a [view][ref-views] whose
+[`join_path`][ref-view-join-path] goes the way it needs:
 
 <CodeGroup>
 
@@ -269,16 +315,8 @@ cubes:
 
     joins:
       - name: customers
-        sql: "{CUBE}.customer_id = {customers.id}"
         relationship: many_to_one
-
-    measures:
-      - name: count
-        type: count
-
-      - name: total_revenue
-        sql: revenue
-        type: sum
+        sql: "{CUBE}.customer_id = {customers.id}"
 
     dimensions:
       - name: id
@@ -286,17 +324,230 @@ cubes:
         type: number
         primary_key: true
 
+    measures:
+      - name: count
+        type: count
+
+      - name: total_amount
+        sql: amount
+        type: sum
+
   - name: customers
     sql_table: customers
 
     joins:
       - name: orders
-        sql: "{CUBE}.id = {orders.customer_id}"
         relationship: one_to_many
+        sql: "{CUBE}.id = {orders}.customer_id"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: name
+        sql: name
+        type: string
+
+views:
+  - name: all_orders
+    description: All orders with customer details, including guest checkouts.
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+          - total_amount
+
+      - join_path: orders.customers
+        prefix: true
+        includes:
+          - name
+
+  - name: all_customers
+    description: All customers with their orders, including customers without orders.
+    cubes:
+      - join_path: customers
+        includes:
+          - name
+
+      - join_path: customers.orders
+        prefix: true
+        includes:
+          - count
+          - total_amount
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  joins: {
+    customers: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.customer_id = ${customers.id}`
+    }
+  },
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true }
+  },
+
+  measures: {
+    count: { type: `count` },
+    total_amount: { sql: `amount`, type: `sum` }
+  }
+})
+
+cube(`customers`, {
+  sql_table: `customers`,
+
+  joins: {
+    orders: {
+      relationship: `one_to_many`,
+      sql: `${CUBE}.id = ${orders}.customer_id`
+    }
+  },
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true },
+    name: { sql: `name`, type: `string` }
+  }
+})
+
+view(`all_orders`, {
+  description: `All orders with customer details, including guest checkouts.`,
+  cubes: [
+    {
+      join_path: orders,
+      includes: [`count`, `total_amount`]
+    },
+    {
+      join_path: orders.customers,
+      prefix: true,
+      includes: [`name`]
+    }
+  ]
+})
+
+view(`all_customers`, {
+  description: `All customers with their orders, including customers without orders.`,
+  cubes: [
+    {
+      join_path: customers,
+      includes: [`name`]
+    },
+    {
+      join_path: customers.orders,
+      prefix: true,
+      includes: [`count`, `total_amount`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+`all_orders` puts `orders` on the left side of the `LEFT JOIN`, and
+`all_customers` puts `customers` there. Once the join goes both ways, a query to
+the cubes themselves, rather than to a view, can start from either cube, and
+which one Cube picks isn't something to rely on (see [how Cube builds a join
+tree](#join-tree)). Query these cubes through the views.
+
+## How Cube builds a join tree {#join-tree}
+
+For each query, Cube builds a _join tree_: a root cube and the joins that reach
+every other cube the query uses. To build it, Cube:
+
+1. takes the cubes of the members and filters in the query;
+2. tries each of them as the root, and finds the shortest path from the root to
+   each other cube, following joins in their direction;
+3. keeps the tree with the fewest joins.
+
+When several trees tie for the fewest joins, which one Cube picks depends on
+the query and isn't guaranteed. Use a [join path](#join-paths) when the choice
+matters.
+
+Cube joins the cubes on the way, too. With joins `orders` → `customers` →
+`countries`, a query for `orders.count` by `countries.name` joins `customers`,
+even though no member of `customers` is in the query. A query to a view joins
+only the cubes its members need: `count` alone from `posts_with_topics` queries
+`posts` without joins.
+
+Only a cube of the query can be the root. If none of them reaches all the
+others, the query fails with [`Can't find join path`](#cant-find-join-path).
+
+### Diamond subgraphs
+
+A _diamond subgraph_ is two or more join paths between the same two cubes. In
+this example, an order has a customer and ships from a warehouse, and each of
+them is in a country. So `orders` reaches `countries` through `customers` and
+through `warehouses`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customers.id}"
+
+      - name: warehouses
+        relationship: many_to_one
+        sql: "{CUBE}.warehouse_id = {warehouses.id}"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: customer_country
+        sql: "{customers.countries.name}"
+        type: string
+
+      - name: warehouse_country
+        sql: "{warehouses.countries.name}"
+        type: string
 
     measures:
       - name: count
         type: count
+
+  - name: customers
+    sql_table: customers
+
+    joins:
+      - name: countries
+        relationship: many_to_one
+        sql: "{CUBE}.country_id = {countries.id}"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+  - name: warehouses
+    sql_table: warehouses
+
+    joins:
+      - name: countries
+        relationship: many_to_one
+        sql: "{CUBE}.country_id = {countries.id}"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+  - name: countries
+    sql_table: countries
 
     dimensions:
       - name: id
@@ -315,18 +566,32 @@ cube(`orders`, {
 
   joins: {
     customers: {
-      sql: `${CUBE}.customer_id = ${customers.id}`,
-      relationship: `many_to_one`
+      relationship: `many_to_one`,
+      sql: `${CUBE}.customer_id = ${customers.id}`
+    },
+
+    warehouses: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.warehouse_id = ${warehouses.id}`
+    }
+  },
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true },
+
+    customer_country: {
+      sql: `${customers.countries.name}`,
+      type: `string`
+    },
+
+    warehouse_country: {
+      sql: `${warehouses.countries.name}`,
+      type: `string`
     }
   },
 
   measures: {
-    count: { type: `count` },
-    total_revenue: { sql: `revenue`, type: `sum` }
-  },
-
-  dimensions: {
-    id: { sql: `id`, type: `number`, primary_key: true }
+    count: { type: `count` }
   }
 })
 
@@ -334,15 +599,34 @@ cube(`customers`, {
   sql_table: `customers`,
 
   joins: {
-    orders: {
-      sql: `${CUBE}.id = ${orders.customer_id}`,
-      relationship: `one_to_many`
+    countries: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.country_id = ${countries.id}`
     }
   },
 
-  measures: {
-    count: { type: `count` }
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true }
+  }
+})
+
+cube(`warehouses`, {
+  sql_table: `warehouses`,
+
+  joins: {
+    countries: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.country_id = ${countries.id}`
+    }
   },
+
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true }
+  }
+})
+
+cube(`countries`, {
+  sql_table: `countries`,
 
   dimensions: {
     id: { sql: `id`, type: `number`, primary_key: true },
@@ -353,116 +637,97 @@ cube(`customers`, {
 
 </CodeGroup>
 
-Now you can create two views for two different analytical needs:
+Both paths have two joins, so a query for `orders.count` by `countries.name`
+can go either way, and gives a different answer for each. The
+`customer_country` and `warehouse_country` dimensions use [join
+paths](#join-paths) to say which way to go. A query for `orders.count` by
+`orders.warehouse_country` joins through `warehouses`:
 
-<CodeGroup>
-
-```yaml title="YAML"
-views:
-  - name: revenue_per_customer
-    description: All orders with customer details. Includes guest checkouts.
-    cubes:
-      - join_path: orders
-        includes:
-          - count
-          - total_revenue
-
-      - join_path: orders.customers
-        includes:
-          - name
-
-  - name: customer_activity
-    description: All customers with their order activity. Includes customers without orders.
-    cubes:
-      - join_path: customers
-        includes:
-          - name
-          - count
-
-      - join_path: customers.orders
-        prefix: true
-        includes:
-          - count
-          - total_revenue
+```sql
+SELECT
+  "countries".name "orders__warehouse_country",
+  count("orders".id) "orders__count"
+FROM orders AS "orders"
+LEFT JOIN warehouses AS "warehouses" ON "orders".warehouse_id = "warehouses".id
+LEFT JOIN countries AS "countries" ON "warehouses".country_id = "countries".id
+GROUP BY 1
+ORDER BY 2 DESC
 ```
 
-```javascript title="JavaScript"
-view(`revenue_per_customer`, {
-  description: `All orders with customer details. Includes guest checkouts.`,
-  cubes: [
-    {
-      join_path: orders,
-      includes: [`count`, `total_revenue`]
-    },
-    {
-      join_path: orders.customers,
-      includes: [`name`]
-    }
-  ]
-})
+A query with both `customer_country` and `warehouse_country` gets one of them
+wrong, because it joins `countries` once. To read `countries` through both
+paths in one query, give the joins to it an [`alias`][ref-join-alias] (see
+[Limitations](#limitations)).
 
-view(`customer_activity`, {
-  description: `All customers with their order activity. Includes customers without orders.`,
-  cubes: [
-    {
-      join_path: customers,
-      includes: [`name`, `count`]
-    },
-    {
-      join_path: customers.orders,
-      prefix: true,
-      includes: [`count`, `total_revenue`]
-    }
-  ]
-})
-```
+## Join paths
 
-</CodeGroup>
+A _join path_ lists the cubes to go through, separated by dots:
+`orders.warehouses.countries`. Cube follows the path you give instead of
+[building the join tree itself](#join-tree). Use a join path wherever cubes
+connect in more than one way:
 
-The `revenue_per_customer` view follows the `orders → customers` path, so all
-orders are preserved. The `customer_activity` view follows
-`customers → orders`, so all customers are preserved.
+- **In a view,** as the [`join_path`][ref-view-join-path] of each included
+  cube. A view with `join_path: orders.warehouses.countries` reaches
+  `countries` through `warehouses`. It can't reach `countries` through another
+  path, too (see [Limitations](#limitations)).
+- **In a member,** as a reference that starts with the path, such as
+  `{warehouses.countries.name}` in the example above. See
+  [syntax][ref-syntax-join-paths].
+- **In a pre-aggregation,** as a member listed with its path, such as
+  `warehouses.countries.name` in a pre-aggregation of `orders`. Cube builds the
+  pre-aggregation through that path.
+- **In a query to cubes,** as [join hints](#join-hints), which list the same
+  path as pairs of cubes.
 
-## Diamond subgraphs
+To join the same cube more than once from one cube, such as `users` as the
+customer and as the manager of an order, give each join an
+[`alias`][ref-join-alias]. A join path then names the alias, as in
+`orders.manager`.
 
-A _diamond subgraph_ occurs when there's more than one join path between two
-cubes — for example, `users.schools.countries` and
-`users.employers.countries`. This can lead to ambiguous query generation.
+## Join hints
 
-Views resolve this ambiguity by specifying the exact `join_path` for each
-included cube. For example, if cube `a` joins to both `b` and `c`, and both
-`b` and `c` join to `d`, a view can specify which path to follow:
+Join hints set the join path in a query to cubes, rather than to views. Prefer
+views: they keep the path in the data model, where every query gets it.
 
-```yaml
-views:
-  - name: a_with_d_via_b
-    cubes:
-      - join_path: a
-        includes: "*"
+- In the [REST (JSON) API][ref-rest-query-format], `joinHints` lists the joins
+  to follow as pairs of cube names. With the example above, this query gets
+  the order count by warehouse country:
 
-      - join_path: a.b.d
-        prefix: true
-        includes:
-          - value
+  ```json
+  {
+    "measures": ["orders.count"],
+    "dimensions": ["countries.name"],
+    "joinHints": [["orders", "warehouses"], ["warehouses", "countries"]]
+  }
+  ```
 
-  - name: a_with_d_via_c
-    cubes:
-      - join_path: a
-        includes: "*"
+- In the [SQL API][ref-sql-api-joins], the cubes in a `CROSS JOIN`, or joined
+  on `__cubeJoinField`, act as join hints.
 
-      - join_path: a.c.d
-        prefix: true
-        includes:
-          - value
-```
+## Fan and chasm traps
 
-Each view follows a specific, unambiguous path through the data graph.
+Cube keeps a join from counting rows twice, as long as each join has the
+right `relationship` and every cube in it has a [primary key][ref-primary-key].
 
-## Join paths in calculated members
+A join can repeat rows. When `orders` declares a `one_to_many` join to
+`line_items`, each order appears once for each of its line items. Summing order
+amounts over those rows would count each amount several times. This is a _fan
+trap_. In `orders` → `customers`, a `many_to_one` join, each customer appears
+once for each of their orders in the same way. A _chasm trap_ is two
+`one_to_many` joins from one cube, such as `orders` → `line_items` and
+`orders` → `payments`, where each joined cube repeats the rows of the other.
 
-When referencing a member of another cube in a [calculated member][ref-calculated-members],
-you can use a join path to specify the exact route. This uses dot-separated
-cube names:
+From the relationships, Cube finds the cubes whose rows a query's join tree
+repeats, and computes their measures over each row once:
+
+- A `count` becomes a count of distinct primary keys, as
+  `COUNT(DISTINCT "orders".id)`.
+- A `count_distinct` isn't affected by repeated rows, so Cube computes it as
+  usual.
+- Other measures, such as `sum`, are computed over the distinct primary keys:
+  Cube selects the keys, joins the cube back on them, and aggregates.
+
+For example, with this join and measure added to `orders`:
 
 <CodeGroup>
 
@@ -471,29 +736,131 @@ cubes:
   - name: orders
     # ...
 
-    dimensions:
-      - name: customer_country
-        sql: "{customers.country}"
-        type: string
+    joins:
+      - name: line_items
+        relationship: one_to_many
+        sql: "{CUBE}.id = {line_items}.order_id"
 
-      - name: shipping_country
-        sql: "{shipping_addresses.country}"
-        type: string
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   // ...
 
-  dimensions: {
-    customer_country: {
-      sql: `${customers.country}`,
-      type: `string`
-    },
+  joins: {
+    line_items: {
+      relationship: `one_to_many`,
+      sql: `${CUBE}.id = ${line_items}.order_id`
+    }
+  },
 
-    shipping_country: {
-      sql: `${shipping_addresses.country}`,
-      type: `string`
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` }
+  }
+})
+```
+
+</CodeGroup>
+
+A query for `orders.total_amount` by `line_items.product` gives this SQL:
+
+```sql
+WITH cte_0 AS (
+  SELECT
+    "keys"."line_items__product" "line_items__product",
+    sum("orders_key_orders".amount) "orders__total_amount"
+  FROM (
+    SELECT DISTINCT
+      "orders_key_line_items".product "line_items__product",
+      "orders_key_orders".id "orders__id"
+    FROM orders AS "orders_key_orders"
+    LEFT JOIN line_items AS "orders_key_line_items"
+      ON "orders_key_orders".id = "orders_key_line_items".order_id
+  ) AS "keys"
+  LEFT JOIN orders AS "orders_key_orders"
+    ON "keys"."orders__id" = "orders_key_orders".id
+  GROUP BY 1
+)
+SELECT
+  "fk_aggregate"."line_items__product" "line_items__product",
+  "fk_aggregate"."orders__total_amount" "orders__total_amount"
+FROM cte_0 AS "fk_aggregate"
+ORDER BY 2 DESC
+```
+
+A `one_to_one` join repeats no rows, so Cube computes measures across it as
+usual.
+
+So declare the relationship your data has. If a `many_to_one` join matches
+several rows of the joined cube, Cube doesn't deduplicate the declaring cube,
+and its sums come out too high.
+
+When a query has measures from several cubes whose rows its join tree repeats,
+Cube computes each measure in its own subquery, with only the joins it needs,
+and joins the results on the query's dimensions. That's how a query for the
+`sum` measures `line_items.total_quantity` and `payments.total_paid` by
+`orders.status` avoids the chasm trap.
+
+## Troubleshooting
+
+### `Can't find join path`
+
+The error `Can't find join path to join 'cube_a', 'cube_b'` means that no cube
+of the query reaches all the others by following joins in their
+[direction](#direction-of-joins). Check that the joins exist and go the way
+the query needs.
+
+It often happens with an associative cube. If `companies_to_users` declares
+joins to `users` and to `companies`, a query for `users.count` by
+`companies.name` fails: neither `users` nor `companies` reaches the other, and
+`companies_to_users` isn't in the query. Chain the joins in one direction
+instead, as in [many-to-many relationships](#many-to-many-relationships):
+declare the join to `companies_to_users` on `users`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    joins:
+      - name: companies_to_users
+        relationship: one_to_many
+        sql: "{CUBE}.id = {companies_to_users}.user_id"
+
+  - name: companies_to_users
+    # ...
+
+    joins:
+      - name: companies
+        relationship: many_to_one
+        sql: "{CUBE}.company_id = {companies.id}"
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  joins: {
+    companies_to_users: {
+      relationship: `one_to_many`,
+      sql: `${CUBE}.id = ${companies_to_users}.user_id`
+    }
+  }
+})
+
+cube(`companies_to_users`, {
+  // ...
+
+  joins: {
+    companies: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.company_id = ${companies.id}`
     }
   }
 })
@@ -501,75 +868,78 @@ cube(`orders`, {
 
 </CodeGroup>
 
-## Troubleshooting
+### `Primary key is required when join is defined` {#primary-key-is-required-when-join-is-defined}
 
-### `Can't find join path`
+The error `orders cube: primary key for 'customers' is required when join is
+defined in order to make aggregates work properly` means that a cube on either
+side of a join has a `count`, `sum`, `avg` or `number` measure and no [primary
+key][ref-primary-key]. The error names that cube in quotes. Cube needs the key
+to [count each row once](#fan-and-chasm-traps).
 
-The error `Can't find join path to join 'cube_a', 'cube_b'` means the cubes
-included in a view or query can't be connected through the defined joins.
+Define a primary key dimension. If no single column is unique, combine several.
+The example concatenates them with Postgres's `||`. In MySQL, use `CONCAT`:
 
-Check that:
-- Joins are defined with the correct [direction](#direction-of-joins)
-- There is a continuous path from the source cube to the target cube
-- You're using the [`join_path`][ref-view-join-path] parameter in views to
-  specify the exact path
+<CodeGroup>
 
-### `Primary key is required when join is defined`
-
-Cube uses primary keys to avoid fanouts — when rows get duplicated during
-joins and aggregates are over-counted. Define a [primary key][ref-primary-key]
-dimension in every cube that participates in joins.
-
-If your data doesn't have a natural primary key, create a composite one:
-
-```yaml
+```yaml title="YAML"
 cubes:
   - name: events
     # ...
 
     dimensions:
-      - name: composite_key
-        sql: CONCAT(column_a, '-', column_b, '-', column_c)
+      - name: id
+        sql: "{CUBE}.user_id || '-' || {CUBE}.event_type || '-' || {CUBE}.created_at"
         type: string
         primary_key: true
 ```
 
-### `Only one join per pair of cubes is supported`
+```javascript title="JavaScript"
+cube(`events`, {
+  // ...
 
-A cube can define at most one join to any other cube. Two joins to the same
-cube would leave the join path ambiguous, so the data model fails to compile.
-
-To join the same table through two different keys, use
-[`extends`][ref-extends] to create a second cube over it and join that:
-
-```yaml
-cubes:
-  - name: users
-    sql_table: users
-
-  - name: managers
-    extends: users
-
-  - name: orders
-    sql_table: orders
-
-    joins:
-      - name: users
-        sql: "{CUBE}.user_id = {users}.id"
-        relationship: many_to_one
-
-      - name: managers
-        sql: "{CUBE}.manager_id = {managers}.id"
-        relationship: many_to_one
+  dimensions: {
+    id: {
+      sql: `${CUBE}.user_id || '-' || ${CUBE}.event_type || '-' || ${CUBE}.created_at`,
+      type: `string`,
+      primary_key: true
+    }
+  }
+})
 ```
 
-A cube that `extends` another may redefine a join it inherits; that replaces
-the inherited one rather than adding a second join.
+</CodeGroup>
 
-[ref-schema-ref-joins-relationship]: /reference/data-modeling/joins
+### Several joins to the same cube {#only-one-join-per-pair-of-cubes-is-supported}
+
+The error `Cube 'orders' declares 2 joins to 'users'` means that a cube joins
+another cube more than once without aliases. Give each join an
+[`alias`][ref-join-alias], or keep one join.
+
+A cube that [extends][ref-extends] another can redeclare a join it inherits:
+the new join replaces the inherited one rather than adding a second. A join
+with an `alias` can't be redeclared this way.
+
+## Limitations
+
+- A query joins each cube once. If it uses members that reach the same cube
+  through different paths, such as `customer_country` and `warehouse_country`
+  in the [diamond example](#diamond-subgraphs), all of them read the cube
+  through one path, and some values are wrong. This also applies to the
+  `join_path` of a view. To join the cube once per path, give the joins to it
+  an [`alias`][ref-join-alias], and reference its members through the alias
+  (see [querying members through an alias][ref-join-alias-query]).
+- A cube without a primary key compiles when none of its measures is a
+  `count`, `sum`, `avg` or `number`. If a join repeats the rows of such a cube,
+  its `max` and `min` measures cover all of its rows, not only the rows the join
+  matches. Define a primary key on every cube that takes part in joins.
+
+[ref-joins]: /reference/data-modeling/joins
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-join-alias-query]: /reference/data-modeling/joins#querying-members-through-an-alias
 [ref-views]: /docs/data-modeling/views
 [ref-view-join-path]: /reference/data-modeling/view#join_path
-[ref-calculated-members]: /docs/data-modeling/measures#calculated-measures
+[ref-syntax-join-paths]: /docs/data-modeling/concepts/syntax#cube1cube2member
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
-[ref-visual-model]: /docs/data-modeling/visual-modeler
 [ref-extends]: /reference/data-modeling/cube#extends
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-sql-api-joins]: /reference/core-data-apis/sql-api/joins
