@@ -48,7 +48,7 @@ Options of [`cube`](#cube).
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
 | `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
-| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect on a request with a `signal`: combine both with `AbortSignal.any([signal, AbortSignal.timeout(ms)])` instead. |
+| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect while a `signal` is set, either in these options or on the request: combine both with `AbortSignal.any([signal, AbortSignal.timeout(ms)])` instead. |
 | `networkErrorRetries` | `number` | How many times a request that fails with a network error is retried before the client gives up. `0` by default. |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
@@ -192,7 +192,7 @@ which has no effect here, and these:
 | --- | --- | --- |
 | `timezone` | `string` | [Time zone][ref-time-zone] of the query, as a [TZ Database Name][link-tzdb] such as `America/Los_Angeles`. The deployment's default time zone by default. |
 | `params` | `{ name, value, type }[]` | Values of the `:name` parameters in the query, such as `[{ name: 'status', value: 'shipped', type: 'string' }]`. `type` is `number`, `string`, `time`, `boolean` or `expr`. See [`/v1/cubesql`][ref-cubesql-endpoint] for how Cube binds each type. |
-| `timeout` | `number` | Time in milliseconds after which the request is cancelled. `fetchTimeout` of [`CubeApiOptions`](#cubeapioptions) by default. It has no effect on a request with a `signal`. |
+| `timeout` | `number` | Time in milliseconds after which the request is cancelled. `fetchTimeout` of [`CubeApiOptions`](#cubeapioptions) by default. It has no effect while a `signal` is set, either in `CubeApiOptions` or on the request. |
 
 When the query fails, the promise rejects with an error that carries the SQL
 API's message.
@@ -247,8 +247,8 @@ await cubeApi.cubeSqlParams(
 
 ## `LoadMethodOptions`
 
-Options of a single request, the last argument of most [`CubeApi`](#cubeapi)
-methods.
+Options of a single request, passed as the `options` argument of most
+[`CubeApi`](#cubeapi) methods.
 
 | Option | Type | Description |
 | --- | --- | --- |
@@ -544,7 +544,7 @@ values of a dimension into columns of a table or series of a chart.
 | --- | --- | --- |
 | `x` | `string[]` | Members on the `x` axis: the rows of a table, or the points of a chart. |
 | `y` | `string[]` | Members on the `y` axis: the columns of a table, or the series of a chart. |
-| `fillMissingDates` | `boolean` | Add the dates with no data to a time dimension with a granularity, so a chart has no gaps. `true` by default. It overrides the query's `order`. |
+| `fillMissingDates` | `boolean` | Add the dates with no data when the `x` axis holds only the query's time dimension with a granularity, so a chart has no gaps. `true` by default. When it adds dates, it overrides the query's `order`. |
 | `fillWithValue` | `string \| number` | Value of every empty cell: on the added dates, for dimension values with no data, and where a measure is `null`. `0` by default, so a `null` measure shows as `0`. |
 | `aliasSeries` | `string[]` | Prefixes of the series, one per series in order, such as `['all', 'completed']`. Use it to tell apart the same measure from different queries of a data blending query. |
 
@@ -701,7 +701,11 @@ it returns `2024 Mar` for `month`, `2024-Q1` for `quarter`, `2024-03-11 W11` for
 
 ## Query helpers
 
-Functions for building a query editor:
+Functions for building a query editor. Import them from `@cubejs-client/core`:
+
+```javascript
+import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, movePivotItem, GRANULARITIES } from '@cubejs-client/core'
+```
 
 | Function | Description |
 | --- | --- |
