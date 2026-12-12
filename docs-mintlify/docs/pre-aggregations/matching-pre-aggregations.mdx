@@ -43,10 +43,10 @@ one that aggregates a column: `{revenue} / {count}` has the leaf measures
 ```mermaid actions={false}
 flowchart TB
   accTitle: Pre-aggregation matching flowchart
-  accDescr: If the pre-aggregation doesn't store every member the query uses, it is not used. If the query groups by every dimension of the pre-aggregation at its granularity, it is used. Otherwise, it is used only if all leaf measures of the query are additive and no measure is multiplied by a one_to_many join, in the query or in the pre-aggregation.
+  accDescr: If the pre-aggregation doesn't store every member the query uses, it is not used. If the query groups by every dimension of the pre-aggregation at its granularity and applies every segment it stores, it is used. Otherwise, it is used only if all leaf measures of the query are additive and no measure is multiplied by a one_to_many join, in the query or in the pre-aggregation.
   A(["<b>A query arrives</b>"]):::start
   Q1{{"Does the pre-aggregation store<br/>every member the query uses?"}}:::ask
-  Q2{{"Does the query group by every<br/>dimension of the pre-aggregation,<br/>at its granularity?"}}:::ask
+  Q2{{"Does the query group by every<br/>dimension of the pre-aggregation,<br/>at its granularity, and apply<br/>every segment it stores?"}}:::ask
   Q3{{"Are all leaf measures<br/>of the query additive?"}}:::ask
   Q4{{"Is any measure multiplied<br/>by a one_to_many join?"}}:::ask
   Y["<b>Use the pre-aggregation</b>"]:::out
@@ -71,13 +71,18 @@ flowchart TB
   [`switch` dimension](#matching-switch-dimensions) doesn't have to be stored.
   A dimension whose `sql` references only other dimensions, such as
   `UPPER({status})`, is computed from the stored ones, but then Cube treats the
-  query as not grouping by every dimension (see the next question). A dimension that reads a column, such as
-  `{CUBE}.status`, must be stored itself.
+  query as not grouping by every dimension (see the next question). The same
+  goes for a segment whose `sql` references only stored dimensions. A
+  dimension that reads a column, such as `{CUBE}.status`, must be stored
+  itself.
 - **Does the query group by every dimension of the pre-aggregation, at its
-  granularity?** That includes the rollup's time dimension, at the rollup's
-  `granularity`. Then Cube reads the stored rows as they are, so any measure
-  works, including `count_distinct` and `avg`. A filter that sets a dimension to
-  a single value with `equals` counts as grouping by it.
+  granularity, and apply every segment it stores?** That includes the rollup's
+  time dimension, at the rollup's `granularity`. A rollup stores each of its
+  `segments` as a column, so a query that doesn't apply one of them makes Cube
+  aggregate across it. When the answer is yes, Cube reads the stored rows as
+  they are, so any measure works, including `count_distinct` and `avg`. A
+  filter that sets a dimension to a single value with `equals` counts as
+  grouping by it.
 - **Are all leaf measures of the query additive?** When the query doesn't
   group by every rollup dimension, Cube has to aggregate the stored values
   again, e.g., sum the days of a month. That gives
@@ -187,12 +192,13 @@ These rules decide whether a rollup's time dimension serves a query:
   raw values, not by a granularity, matches only a rollup that lists it in
   `dimensions`. A date range in `timeDimensions` without a `granularity` only
   filters, so the rules above apply to it.
-- **Time zone.** Period boundaries depend on the time zone, so Cube builds a
-  separate copy of a rollup for each time zone. The refresh worker builds
-  copies for the time zones in
+- **Time zone.** The time zone doesn't decide whether a rollup matches, but
+  period boundaries depend on it, so Cube builds a separate copy of a rollup
+  for each time zone. The refresh worker builds copies for the time zones in
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
-  by default. List every time zone your queries use there, so that each query
-  has a copy to read.
+  by default. A query in a time zone with no built copy still uses the rollup
+  and doesn't fall back to the data source (see [Common
+  pitfalls](#common-pitfalls)), so list every time zone your queries use there.
 
 ### Matching ungrouped queries
 
@@ -519,8 +525,8 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   so the rollup never gets partitions, not even for the measures it could serve.
   This happens to a rollup with a rolling-window measure whose window unit or
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
-  month-to-date measure. Store such a rollup at a granularity that divides it,
-  e.g., `day` for a month-to-date measure.
+  month-to-date measure. Store such a rollup at a granularity that divides the
+  window unit or `to_date` period, e.g., `day` for a month-to-date measure.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
@@ -528,7 +534,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
-[ref-measure-additivity]: /reference/data-modeling/measures#type
+[ref-measure-additivity]: /docs/data-modeling/measures#additivity
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
