@@ -39,7 +39,7 @@ PGPASSWORD=password \
 ```
 
 ```bash
-# Cube Cloud
+# Cube
 PGPASSWORD=password \
   psql -h awesome-ecom.sql.gcp-us-central1.cubecloudapp.dev \
   -p 5432 \
@@ -107,10 +107,9 @@ rewriting][link-egraphs] library) to analyze incoming SQL queries and find the b
 query plan out of a wide variety of possible plans to execute.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/index/70646e5a.png" />
+  <img src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/index/70646e5a.png" alt="A query to the SQL API becomes a query plan, e-graph term rewriting turns it into a rewritten plan, and that runs as a query with post-processing against Cube Store or the upstream data source, or as a query with pushdown against the upstream data source" />
 </Frame>
 
-Overall, query planning is a seamless process. 
 SQL API does its best to execute a query as a [regular query][ref-regular-queries]
 or a [query with post-processing][ref-queries-wpp]. If that is not possible,
 then the query would be executed as a [query with pushdown][ref-queries-wpd].
@@ -154,7 +153,7 @@ The following Docker Compose file will run Cube with the SQL API enabled on
 port 15432, accessible using `user` as the user name, `password` as the password,
 and any string as the database name:
 
-```yamltitle="docker-compose.yml"
+```yaml title="docker-compose.yml"
 services:
   cube:
     image: cubejs/cube:latest
@@ -183,26 +182,24 @@ an [example request](#transport).
 
 <DevModeWarningShort />
 
-### Cube Cloud
+### Cube {#cube-cloud}
 
 **SQL API is enabled by default.** To find your SQL API endpoint and credentials
-in Cube Cloud, go to the **Status** page, click **API credentials**,
+in Cube, go to the **Status** page, click **API credentials**,
 and choose the **SQL API** tab.
+
+{/* TODO: screenshot — API credentials dialog, SQL API tab */}
 
 By default, the SQL API is enabled on port 5432, the user name is `cube`, and
 a random  string is generated for the password. You can customize these with
 [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
-variables by navigating to **Settings → Configration**.
-
-### Query planning
-
-The SQL API executes queries as [regular queries][ref-regular-queries], [queries with
-post-processing][ref-queries-wpp], or [queries with pushdown][ref-queries-wpd].
+variables in **Settings → Environment variables**.
 
 ### Streaming
 
-By default, query results are loaded in a single batch. However, a more effective
-*streaming mode* can be used for large result sets. To enable it, set the
+By default, query results are loaded in a single batch. For large result sets,
+use *streaming mode*, which sends results in a series of batches. To turn it on,
+set the
 [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
 environment variable to `true`.
 
@@ -272,7 +269,7 @@ SET cube_cache = 'must-revalidate';
 
 ### `Can't find rewrite`
 
-[Query planning](#query-planning) is a resource-intensive task, and sometimes you can get the following
+[Query planning](#fundamentals) is a resource-intensive task, and sometimes you can get the following
 error: `Error during rewrite: Can't find rewrite due to 100002 AST node limit reached.`
 Use the following environment variables to allocate more resources for query planning:
 `CUBESQL_REWRITE_MAX_NODES`, `CUBESQL_REWRITE_MAX_ITERATIONS`, `CUBESQL_REWRITE_TIMEOUT`.

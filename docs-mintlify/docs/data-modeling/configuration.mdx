@@ -47,10 +47,12 @@ Environment variable: [`CUBEJS_DEFAULT_TIMEZONE`][ref-env-default-timezone].
 
 ## Default row limit
 
-The number of rows a [REST (JSON) API][ref-rest-api] or [GraphQL API][ref-graphql-api]
-query returns when it doesn't set a row limit. Lower it to keep accidental
-"select everything" queries small. Raise it if readers often get cut-off
-results from queries that don't set a limit.
+The most rows a [REST (JSON) API][ref-rest-api] or [GraphQL
+API][ref-graphql-api] query returns when it doesn't set a row limit. A
+workbook's [Source SQL tab][ref-source-sql-tabs] with an empty **Row limit**
+uses it too. Lower it to keep accidental "select everything" queries small.
+Raise it if readers often get cut-off results from queries that don't set a
+limit.
 
 The value is a positive whole number. The default is `10000`. If it's higher than
 the [maximum row limit](#maximum-row-limit), queries without a row limit use the
@@ -71,7 +73,8 @@ The largest row limit a query can ask for.
 The value is a positive whole number. The default is `50000`.
 
 A REST (JSON) API or GraphQL API query that asks for more rows fails with the
-error `The query limit has been exceeded.` In the SQL API, a larger `LIMIT` is
+error `The query limit has been exceeded.` In a Source SQL tab, a larger
+**Row limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is
 reduced to the maximum (or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`, if
 it's lower), unless the query runs in streaming mode.
 
@@ -92,7 +95,8 @@ Environment variable: [`CUBEJS_DB_QUERY_LIMIT`][ref-env-limit].
 
 How long Cube waits for a query to a data source. When the time runs out, Cube
 cancels the query and returns an error. The timeout also applies to the queries
-that build [pre-aggregations][ref-pre-aggregations]. Set it above your slowest
+that build [pre-aggregations][ref-pre-aggregations], within the limits under
+[Limitations](#limitations). Set it above your slowest
 legitimate query, so that runaway queries stop instead of holding your data
 source's resources.
 
@@ -131,6 +135,16 @@ environment][ref-environments-dev] of the branch you have open.
   read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. This
   section doesn't manage that variable, so set it for each named data source on
   the [Environment variables][ref-env-vars-page] page.
+- If pre-aggregations are built with [separate
+  credentials][ref-pre-aggregations-credentials], the query timeout doesn't
+  reach those builds. They read `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`, or
+  `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source,
+  which defaults to `10m`. Set it on the [Environment
+  variables][ref-env-vars-page] page.
+- A query that loads pre-aggregation data into Cube Store stops after 20
+  minutes, whatever the query timeout. If a build hits this limit, split the
+  pre-aggregation into [partitions][ref-partitions], or use an [export
+  bucket][ref-heavy-pre-aggregations].
 
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-env-vars-page]: /admin/deployment#environment-variables
@@ -143,8 +157,12 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-pagination]: /recipes/core-data-api/pagination
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-partitions]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-heavy-pre-aggregations]: /docs/pre-aggregations/running-in-production#heavy-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks/querying-data
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-environments-dev]: /admin/deployment/environments#development-environments

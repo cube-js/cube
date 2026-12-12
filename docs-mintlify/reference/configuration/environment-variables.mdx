@@ -384,7 +384,7 @@ CUBEJS_DATASOURCES=default,datasource1
 
 <Info>
 
-In Cube Cloud, this variable is **auto-maintained** when sources are managed
+In the Cube cloud platform, this variable is **auto-maintained** when sources are managed
 from [**Settings → Data Sources**][ref-config-multiple-ds-cloud]. Adding the
 first named source creates it with the data sources your data model uses,
 later saves keep every name it lists, and deleting a source removes its
@@ -1257,7 +1257,9 @@ The username used to connect to the database.
 ## `CUBEJS_DB_QUERY_DEFAULT_LIMIT`
 
 The default [row limit][ref-row-limit] for a REST (JSON) API or GraphQL API query
-that doesn't set one. The [SQL API][ref-sql-api] doesn't use it. Set via
+that doesn't set one, and for a
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#row-limit) with
+an empty **Row limit**. The [SQL API][ref-sql-api] doesn't use it. Set via
 **Default row limit** in [Model configuration](/docs/data-modeling/configuration#default-row-limit).
 
 | Possible Values           | Default in Development | Default in Production |
@@ -1270,6 +1272,8 @@ The maximum [row limit][ref-row-limit] in the result set. Set via **Maximum row
 limit** in [Model configuration](/docs/data-modeling/configuration#maximum-row-limit).
 
 A REST (JSON) API or GraphQL API query that asks for more rows fails. A
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#row-limit)
+row limit higher than this value is reduced to this value. A
 [SQL API][ref-sql-api] query that asks for more rows, or sets no `LIMIT`,
 returns up to this many rows unless it's [streamed][ref-sql-api-streaming].
 SQL API queries that are not streamed can be capped separately, at a lower
@@ -1532,7 +1536,7 @@ See also the [`logger` configuration option](/reference/configuration/config#log
 If `true`, filter values, SQL parameters, and string literals in [SQL API][ref-sql-api]
 statements are replaced with `redacted` before a log event is written, so personal data
 passed in queries does not end up in log storage. Only logs are affected: events sent to
-`CUBEJS_AGENT_ENDPOINT_URL`, which is how Cube Cloud receives them for Query History, keep
+`CUBEJS_AGENT_ENDPOINT_URL`, which is how the Cube cloud platform receives them for Query History, keep
 the original values. Member names, numeric
 literals, date ranges, and the query shape are kept, as is the security context. Error
 messages from a data source are logged as returned; a SQL API error that quotes the
@@ -1660,7 +1664,7 @@ option](/reference/configuration/config#pre_aggregations_schema).
 
 <Info>
 
-In Cube Cloud, all [environments][ref-environments] share the same pre-aggregations schema name by default.
+In the Cube cloud platform, all [environments][ref-environments] share the same pre-aggregations schema name by default.
 This allows reusing pre-aggregations across environments, saving both time and cost.
 
 </Info>
@@ -3096,7 +3100,7 @@ The port for a Cube deployment to listen to API connections on.
 [ref-config-multiple-ds-decorating-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-config-sched-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
-[ref-rest-scopes]: /reference/core-data-apis/rest-api#configuration-api-scopes
+[ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [snowflake-docs-account-id]:
   https://docs.snowflake.com/en/user-guide/admin-account-identifier.html
 [snowflake-docs-connection-options]:

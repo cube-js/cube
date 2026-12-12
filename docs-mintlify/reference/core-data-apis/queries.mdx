@@ -69,7 +69,7 @@ or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
 Also, you can use the [`SQL_UTILS` context variable][ref-sql-utils] to apply the
 time zone conversion to dimensions that are not used as time dimensions in a query.
 
-Additionally, note that time zones have impact on [pre-aggregation
+Time zones affect [pre-aggregation
 matching][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
@@ -158,9 +158,9 @@ The same query using the REST (JSON) API syntax looks as follows:
 
 ### Query with post-processing
 
-**Queries with post-processing are specific to the [SQL API][ref-sql-api].**
-Generally, they are structured in such a way that a [regular query](#regular-query) is
-part of a `FROM` clause or a common table expression (CTE):
+Only the [SQL API][ref-sql-api] runs queries with post-processing. In them, a
+[regular query](#regular-query) is part of a `FROM` clause or a common table
+expression (CTE):
 
 ```sql
 -- Regular query in FROM
@@ -267,15 +267,13 @@ WHERE
     AND `orders__created_at_day` <= to_timestamp('2021-01-01T23:59:59.999')
   )
 GROUP BY 1, 2, 3
-ORDER BY 4 DESC
 LIMIT 10;
 ```
 
 ### Query with pushdown
 
-**Queries with pushdown are specific to the [SQL API][ref-sql-api].**
-Unlike [queries with post-processing](#query-with-post-processing), they can
-have arbitrary structure and contain pretty much any SQL functions and operators.
+Only the [SQL API][ref-sql-api] runs queries with pushdown. Unlike [queries with post-processing](#query-with-post-processing), they can
+have arbitrary structure and contain most SQL functions and operators.
 
 Thus, queries with pushdown are not reducible to [regular
 queries](#regular-query) and post-processing on top of them. To execute a query
@@ -312,9 +310,9 @@ GROUP BY 1, 2;
 
 ### Compare date range query
 
-**Compare date range queries are special cases of regular queries.**
-Similarly to [regular queries](#regular-query), they include lists of
-dimensions and measures, filters, etc. and return a result set.
+A compare date range query is a special case of a [regular
+query](#regular-query): it includes lists of dimensions and measures, filters,
+etc., and returns a result set.
 
 However, unlike regular queries, they provide a convenient way to retrieve
 measure values for *more than one date range* for a time dimension.
@@ -356,9 +354,9 @@ For the SQL API, you can write an equivalent query using the `UNION ALL` stateme
 
 ### Total query
 
-**Total queries are special cases of regular queries.**
-Similarly to [regular queries](#regular-query), they include lists of
-dimensions and measures, filters, etc. and return a result set.
+A total query is a special case of a [regular query](#regular-query): it
+includes lists of dimensions and measures, filters, etc., and returns a result
+set.
 
 In addition to that, they provide a convenient way to retrieve the total number
 of rows in the result set as if no [row limit](#row-limit) or offset are set in
@@ -389,7 +387,7 @@ keys][ref-primary-key] of all cubes involved in a query to be added as
 dimensions. You can use the [`allow_ungrouped_without_primary_key` configuration
 option][ref-conf-allow-ungrouped] to override this.
 
-Additionally, note that ungrouped queries have additional requirements for
+Ungrouped queries have extra requirements for
 [pre-aggregation matching][ref-matching-preaggs-ungrouped].
 
 ## Troubleshooting
