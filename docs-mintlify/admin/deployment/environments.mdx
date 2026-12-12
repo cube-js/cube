@@ -1,22 +1,30 @@
 ---
 title: Deployment environments
 sidebarTitle: Deployment environments
-description: Outlines production, staging, and per-developer environments and how they differ inside one Cube deployment.
+description: Use a deployment's production, staging and development environments to serve your apps, test a branch through the APIs and edit the data model, and find each environment's API endpoints.
 ---
 
-Every Cube Cloud deployment provides a number of environments:
-- A single [production environment](#production-environment).
-- Multiple [staging environments](#staging-environments).
-- Per-user [development environments](#development-environments).
+Every deployment runs your data model in several environments at once:
+
+- The [production environment](#production-environment) runs the data model
+  you deploy and serves your apps and BI tools.
+- A [staging environment](#staging-environments) runs the data model from
+  another branch, so you can query a branch's changes, e.g., from CI or an
+  embedded app, before you merge them.
+- A [development environment](#development-environments) runs your own changes
+  while you edit the data model in [development mode][ref-dev-mode].
+
+All environments of a deployment use its data sources and
+[environment variables][ref-env-vars].
 
 ```mermaid actions={false}
 flowchart TB
   accTitle: Environments in a deployment
-  accDescr: A deployment has three kinds of environments. Production runs from the main branch on a Shared or Dedicated deployment, uses the version from the update channel and is always available. Staging has one environment per branch, is Shared, uses the latest version and, by default, is active while viewed. Development has one environment per user, is Shared, uses the latest version and is active in development mode. All three share the pre-aggregations schema in Cube Store.
+  accDescr: A deployment has three kinds of environments. Production runs the deployed data model. Staging has one environment per branch. Development has one environment per user in development mode. All three share the deployment's Cube Store and its pre-aggregations schema.
   D(["<b>Deployment</b>"]):::start
-  P["<b>Production</b><br/>main branch<br/>Shared or Dedicated<br/>version from update channel<br/>always available"]:::tile
-  S["<b>Staging</b><br/>one per branch<br/>Shared<br/>latest version<br/>active while viewed, by default"]:::tile
-  V["<b>Development</b><br/>one per user<br/>Shared<br/>latest version<br/>active in development mode"]:::tile
+  P["<b>Production</b><br/>deployed data model"]:::tile
+  S["<b>Staging</b><br/>one per branch"]:::tile
+  V["<b>Development</b><br/>one per user<br/>in development mode"]:::tile
   C["<b>Cube Store</b><br/>shared pre-aggregations schema"]:::tile
   D --> P
   D --> S
@@ -26,105 +34,114 @@ flowchart TB
   V --> C
 ```
 
+The environments differ in when they answer queries, what they cost and which
+Cube version they run:
+
+| | Production | Staging | Development |
+| --- | --- | --- | --- |
+| Available | Always, unless the deployment is [suspended][ref-suspend] | While someone has the branch selected, or always if you [enable it](#keep-a-staging-environment-available) | While its user is in development mode |
+| Runs on | The [deployment type][ref-deployment-types]: Shared, Dedicated or Multi-cluster | One Cube instance on shared compute | One Cube instance on shared compute |
+| Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
+| Cube version | The version set for the deployment, which you can pin | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
+| Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
+| [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
+
 ## Production environment
 
-This is the main environment. It runs the data model from the _main branch_.
+The production environment runs the data model you deploy: the deploy branch
+with **Deploy with Git**, or the project last uploaded with `cube deploy` with
+**Deploy with CLI**. You choose the deploy mode and the deploy branch under
+[**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
+and embedded content query it unless you point them at a branch.
 
-### Availability
-
-The production environment is _always available_ unless [suspended][ref-suspend].
-
-### Resources and costs
-
-Depending on the [deployment type][ref-deployment-types], the production environment
-either runs on a Shared deployment or on a Dedicated deployment with [multiple API
-instances][ref-api-instance-scalability], incurring [relevant
-costs][ref-pricing-deployment-tiers].
-
-### Cube version
-
-Production environments run a [Cube version][ref-version] from the selected
-[update channel][ref-version-channel].
+A Shared deployment [auto-suspends][ref-suspend] after 30 minutes without
+activity. A Dedicated one auto-suspends only if you turn on auto-suspension,
+after the threshold you set. Either resumes on the next request. You can also
+suspend a deployment yourself under **Settings → General**. To pin the Cube
+version, see [update channels][ref-update-channels].
 
 ## Staging environments
 
-Staging environments are activated automatically for specific source code branches
-when a branch is switched to in the Cube Cloud UI. Any [development mode][ref-dev-mode]
-changes must be committed to a branch to be available in this environment.
+Each shared branch of the repository, other than the deploy branch, gets its
+own staging environment; personal development-mode branches don't get one. A
+staging environment runs the data model committed to its branch: changes you
+make in development mode reach it once you commit them. Use it to query a
+branch's changes through the APIs before you merge them, e.g., from a CI test
+suite or an embedded app.
 
-### Availability
+By default, queries to a staging environment fail unless at least one user has
+its branch selected in Cube.
 
-By default, they are only active and accessible while viewed by at least one user.
-When no users are viewing the branch, the environment becomes inactive and inaccessible.
+### Keep a staging environment available {#keep-a-staging-environment-available}
 
-If you'd like to update this setting for a specific branch (e.g., for testing purposes),
-go to **Settings → Staging environments** and check the toggle next to it:
-
-- **Toggle off** (default). A staging environment is only active when viewed by users.
-When no users are viewing the branch, queries to this environment will fail.
-- **Toggle on**. A staging environment remains _always active_ and accessible,
-regardless of user activity.
+Enable a branch's staging environment to keep it queryable at any time, without
+anyone having the branch selected. Go to **Settings → Staging environments**, or
+click **View all branches** in the branch switcher, and turn on the switch next
+to the branch. Once it's on, copy the branch's REST (JSON) API endpoint from
+**Staging URL**. For the branch's other endpoints, see [API endpoints](#api-endpoints).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-light.png" alt="Staging environments page with two branches, the always-active toggle on for one of them, and its staging URL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-dark.png" alt="Staging environments page with two branches, the always-active toggle on for one of them, and its staging URL" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-light.png" alt="Staging environments page with two branches, the switch turned on for one of them, and its staging URL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-dark.png" alt="Staging environments page with two branches, the switch turned on for one of them, and its staging URL" />
 </Frame>
 
-The same toggle is available in the [CLI][ref-cli] and the [Control Plane
-API][ref-control-plane-api-staging], so it can be scripted, e.g. from CI:
+To script it, e.g., from CI, enable and disable branches with the CLI or the API,
+then [list the environments](#find-an-environments-endpoints) to get the
+branch's endpoints:
+
+<Tabs>
+<Tab title="CLI">
 
 ```bash
 cube data-model enable-branch DEPLOYMENT_ID BRANCH_NAME
 cube data-model disable-branch DEPLOYMENT_ID BRANCH_NAME
 ```
 
-A staging environment can also be the target of an [embed session][ref-generate-session]:
-pass its branch name as `branchName` and the embedded content queries that branch's data
-model. With the toggle on, the session is generated whether or not the environment has
-suspended for inactivity; with it off, it fails unless someone is viewing the branch at
-that moment.
+Replace `DEPLOYMENT_ID` with the ID in the deployment's URL, or one from
+`cube deployments list`. See [`enable-branch`][ref-cli-enable-branch] in the CLI
+reference.
 
-### Resources and costs
+</Tab>
+<Tab title="API">
 
-Staging environments run on Shared deployments, incurring [relevant
-costs][ref-pricing-deployment-tiers]. However, they automatically suspend after 10 minutes
-of inactivity, regardless of the [availability](#availability) setting, so you are only
-charged for the time when staging environments are being used.
+The API takes an [API key][ref-api-keys] in the `Authorization` header. Replace
+`YOUR_CUBE_CLOUD_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the ID in the deployment's URL.
 
-### Cube version
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"branchName": "BRANCH_NAME", "enabled": true}' \
+  "https://YOUR_CUBE_CLOUD_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
+```
 
-Staging environments always run the _most up-to-date_ Cube version.
+See [Enable or disable a branch's staging environment][ref-api-staging] in the
+API reference.
+
+</Tab>
+</Tabs>
+
+An enabled staging environment still suspends after 10 minutes without requests,
+and the next request resumes it, so the first query after a pause takes longer.
+
+To point embedded content at a branch, pass the branch name as `branchName`
+when you [generate an embed session][ref-generate-session]. Enable the branch's
+staging environment first. Otherwise, generating the session fails when nobody
+has the branch selected, and its queries fail once everyone switches away.
 
 ## Development environments
 
-A development environment is activated automatically when a user enters the [development
-mode][ref-dev-mode] on a specific branch of the source code. It updates automatically
-when a user saves changes to the data model.
-
-Only one development environment is allocated per user.
-
-### Availability
-
-A development environment is only active and accessible while viewed by a user in the
-development mode. Otherwise, queries to this environment will fail.
-
-### Resources and costs
-
-Development environments run on Shared deployments, incurring [relevant
-costs][ref-pricing-deployment-tiers]. However, they automatically suspend after 10 minutes
-of inactivity, so you are only charged for the time when development environments are
-being used.
-
-### Cube version
-
-Development environments always run the _most up-to-date_ Cube version.
+A development environment starts when you enter [development mode][ref-dev-mode]
+and runs the data model as you edit it: each change you save reloads it. Each
+user has one development environment per deployment, and it follows the branch
+you're working on.
 
 ## Pre-aggregations
 
 All environments of a deployment share the same Cube Store and the same
-[pre-aggregations schema][ref-preagg-schema]. There is no separate schema for
-staging or development environments, and the branch name is not part of a
-pre-aggregation table name.
+[pre-aggregations schema][ref-preagg-schema], and the branch name is not part
+of a pre-aggregation table name.
 
 Cube tells pre-aggregation tables apart by the definition that produced them,
 so tables built from different branches coexist in the shared schema:
@@ -139,8 +156,8 @@ so tables built from different branches coexist in the shared schema:
   built for the changed definition.
 - Once the branch is merged, the production environment can reuse tables that
   were already built from it instead of building them again.
-- Staging and development environments always run the most up-to-date Cube
-  version, while production follows its update channel. If the newer version
+- Staging and development environments run the newest version in the update
+  channel, while production can be pinned to an older one. If the newer version
   generates different SQL for a pre-aggregation, a branch builds its own tables
   even though the definition is unchanged.
 - Staging and development environments have no [scheduled
@@ -152,39 +169,206 @@ so tables built from different branches coexist in the shared schema:
 
 Building pre-aggregations from a staging or development environment also runs
 the regular cleanup of unused tables in the shared schema. It can remove older
-production tables that are no longer in use. The production environment rebuilds them on its next
-scheduled refresh; until then, queries served by those pre-aggregations can
-return incomplete results or fail. Avoid building large partitioned
-pre-aggregations from a branch. To test pre-aggregation builds safely, use a
-separate deployment on a different Git branch.
+production tables that are no longer in use. A Dedicated or Multi-cluster
+deployment rebuilds them on its next scheduled refresh, and a Shared deployment
+when a query next needs them. Until then, queries served by those
+pre-aggregations can return incomplete results or fail. Avoid building large
+partitioned pre-aggregations from a branch. To test pre-aggregation builds
+safely, use a separate deployment on a different Git branch.
 
 </Warning>
 
 ## API endpoints
 
-Each environment provides its own set of API endpoints.
+Each environment has its own REST (JSON) API, GraphQL API, DAX API and MDX API
+endpoints, and its own SQL API database name. The SQL API host, user and
+password are the same for all environments of a deployment. Only users who can
+[manage the deployment's secrets][ref-custom-roles] see the password; others ask
+an admin for it. The Chat API endpoint belongs to the deployment and doesn't
+change with the environment.
 
-You can access them on the [**Status** page][ref-overview] of your deployment by
-clicking **API credentials**, or by navigating to **Settings → API
-credentials**.
+### Find an environment's endpoints {#find-an-environments-endpoints}
+
+Click **API credentials** on the deployment's [**Status** page][ref-status], or
+go to **Settings → API credentials**. The page shows the endpoints of the
+environment you're in: production on the deploy branch, a branch's staging
+environment once you select the branch, and your development environment while
+you're in development mode.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
+To get the endpoints in a script, list the environments with the CLI or the API.
+The list holds the production environment, every enabled staging environment,
+and your own development environment while you're in development mode. Each has
+an `id` and, under `api_credentials`, its REST (JSON) API endpoint and the SQL
+API host, port and database.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube environments list DEPLOYMENT_ID --type staging --json
+```
+
+Without `--json`, the CLI prints only each environment's ID, type, branch and
+user. Omit `--type` to list all environments. See the [CLI reference][ref-cli].
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments?type=staging"
+```
+
+See [Get deployment environments][ref-api-environments] in the API reference.
+
+</Tab>
+</Tabs>
+
+### Query an environment from a script {#query-an-environment-from-a-script}
+
+To query an environment, e.g., a branch from CI, create a short-lived token for
+it with the environment's `id` from the [list](#find-an-environments-endpoints).
+The token lasts up to 3,600 seconds. If you're an admin or a [custom
+role][ref-custom-roles] lets you edit the deployment, the token carries the
+security context you pass. Otherwise, it's issued without one:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --security-context '{"user_id": 42}' --expires-in 3600
+cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
+```
+
+The first command prints the token. The second lists the tokens you created.
+Pass the token in the `Authorization` header of requests to the environment's
+REST (JSON) API endpoint from the list. See the [CLI reference][ref-cli].
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"security_context": {"user_id": 42}, "expires_in": 3600}' \
+  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
+```
+
+The token is in `data.token`. Pass it in the `Authorization` header of requests
+to the environment's REST (JSON) API endpoint from the list. See [Create
+deployment environment
+token][ref-api-create-token] and [Get deployment environment
+tokens][ref-api-list-tokens] in the API reference.
+
+</Tab>
+</Tabs>
+
+### What each tab shows
+
+<Note>
+
+The DAX API and MDX API are available on the [Enterprise plan](https://cube.dev/pricing)
+with the Performance M [deployment tier][ref-pricing-tiers], and the Chat API on
+[Premium and above plans](https://cube.dev/pricing). On other plans, you see an
+upgrade offer on their tabs instead.
+
+</Note>
+
+- **REST API** and **GraphQL API**: the **Endpoint**, and a `curl` command with
+  a token that you can run to test the API. If the deployment verifies tokens
+  with [JSON Web Key Sets][ref-jwks], the command has a `<JWT>` placeholder
+  instead: replace it with a token from your identity provider. See the
+  [REST (JSON) API][ref-rest-api] and the [GraphQL API][ref-graphql-api].
+- **SQL API**: what a BI tool needs to connect over the Postgres protocol:
+  **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
+  connection string** to test it from the terminal. If the tab shows no
+  credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
+  See the [SQL API][ref-sql-api].
+
+  {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+- **DAX API**: the **XMLA endpoint** that Power BI connects to, with a
+  **Username** and **Password**. If **Token-based authentication in DAX API and
+  MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
+  days**, the endpoint carries a short-lived token instead; see
+  [Authentication][ref-dax-auth]. If the tab shows no endpoint, see
+  [Troubleshooting](#the-dax-api-or-mdx-api-tab-shows-no-endpoint). With
+  personal credentials activated for your account, the tab also has a **Connect
+  Power BI Desktop** panel;
+  see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
+  [DAX API][ref-dax-api].
+
+  {/* TODO: screenshot — Settings → API credentials, DAX API tab with the XMLA endpoint, Username, the masked Password and the Connect Power BI Desktop panel */}
+- **MDX API**: the **XMLA endpoint** for Microsoft Excel, with the same
+  credentials and configuration flags as the DAX API. It shows only once
+  the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
+- **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
+  that sends it a question. It works only with **Use Cube authentication for Chat
+  and embedding APIs** turned on under **Settings → Configuration**, so turn it
+  on first. Call it with a Cube token that has the `chat` scope, not the token
+  from the **REST API** tab. See [Cube token authentication][ref-chat-api-auth].
+
+  {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint and the sample curl command */}
+
+## Troubleshooting
+
+### Queries to a branch fail with "Branch is not active"
+
+Nobody has the branch selected in Cube, or, for a development environment, its
+user has exited development mode. Enable the branch's [staging
+environment](#keep-a-staging-environment-available) to keep it queryable at any
+time. For a development environment, enter development mode on the branch again.
+
+### The DAX API or MDX API tab shows no endpoint
+
+**Enable DAX API and MDX API** or **Enable SQL API** is off. The DAX API and MDX
+API connect through the SQL API, so turn on both under **Settings →
+Configuration**.
+
+### The SQL API tab shows no credentials
+
+**Enable SQL API** is off, or the deployment has no SQL API credentials. Turn
+on **Enable SQL API** under **Settings → Configuration**. If the tab still shows
+no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
+[`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
+
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
-[ref-deployment-types]: /admin/deployment/deployment-types
-[ref-api-instance-scalability]: /admin/deployment/scalability#auto-scaling-of-api-instances
-[ref-pricing-deployment-tiers]: /admin/account-billing/pricing
+[ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-update-channels]: /admin/deployment#update-channels
+[ref-status]: /admin/deployment#deployment-status
 [ref-suspend]: /admin/deployment/auto-suspension
-[ref-overview]: /admin/deployment#deployment-status
-[ref-version]: /admin/deployment#cube-version
-[ref-version-channel]: /admin/deployment#update-channels
-[ref-cli]: /reference/cli
-[ref-control-plane-api-staging]: /reference/control-plane-api#buildapiv1deploymentsdeployment_idbranchesstaging-environment
-[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-continuous-deployment]: /admin/deployment/continuous-deployment
+[ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
-[ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
+[ref-cli]: /reference/cli
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-cli-enable-branch]: /reference/cli#keeping-a-branch-queryable-with-enable-branch
+[ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
+[ref-api-environments]: /api-reference/environments/get-deployment-environments
+[ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
+[ref-api-list-tokens]: /api-reference/environments/get-deployment-environment-tokens
+[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-dax-auth]: /reference/core-data-apis/dax-api#authentication
+[ref-dax-personal]: /reference/core-data-apis/dax-api#power-bi-desktop-with-personal-credentials
+[ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
+[ref-sql-password]: /reference/configuration/environment-variables#cubejs_sql_password

@@ -4,15 +4,15 @@ description: REST surface for automating Cube deployments, environments, JWT iss
 ---
 
 Control Plane API enables programmatic management of [deployments][ref-deployments]
-and [environments][ref-environments] in Cube Cloud. You can use it to list
+and [environments][ref-environments] in Cube. You can use it to list
 deployments, manage environments, generate JWT tokens for accessing
 [Core Data APIs][ref-core-data-apis], and export [audit log][ref-audit-log] events.
 
-<Info>
+<Note>
 
-Control Plane API is only available in Cube Cloud.
+Control Plane API is only available on the Cube cloud platform.
 
-</Info>
+</Note>
 
 ## Prerequisites
 
@@ -158,6 +158,23 @@ Example response:
 }
 ```
 
+### `/api/v1/deployments/{deployment_id}/environments/{environment_id}/tokens`
+
+Send a `POST` request to create a JWT token for querying an environment through
+its [REST (JSON) API][ref-rest-api], e.g., a branch's staging environment
+from CI. Take the environment's `id` from
+[`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments).
+The request body takes the `security_context` to embed in the token (required),
+`expires_in` in seconds (up to `3600`), and optional `scopes`. The token is in
+`data.token` of the response. Send a `GET` request to list the tokens you
+created.
+
+See [Create deployment environment token][ref-api-create-token] and [Get
+deployment environment tokens][ref-api-list-tokens] in the API reference, and
+[Query an environment from a script][ref-environments-query] for who can set
+the security context. The same operations are available in the [CLI][ref-cli]
+as `cube environments create-token` and `cube environments tokens`.
+
 ### `/api/v1/deployments/{deployment_id}/environments/{environment_id}/tokens-for-meta-sync` {#apiv1deploymentsdeployment_idenvironmentsenvironment_idtokens-for-meta-sync}
 
 Send a `POST` request to create a JWT token for accessing the
@@ -243,16 +260,16 @@ Example response:
 
 ### `/build/api/v1/deployments/{deployment_id}/branches/staging-environment`
 
-Send a `PUT` request to enable or disable a branch, i.e. to control whether its
-[staging environment][ref-environments-staging] stays always active. Disabled
-(the default), a staging environment is only active while the branch is viewed
-in the Cube UI; enabled, it remains active and accessible regardless of user
-activity, and it is reported by
+Send a `PUT` request to enable or disable a branch's
+[staging environment][ref-environments-staging]. By default, a staging
+environment is active only while someone has the branch selected in Cube. An
+enabled one answers queries at any time, but still suspends after 10 minutes
+without requests and resumes on the next one.
 [`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments)
-as a `staging` environment.
+lists every enabled staging environment as `staging`.
 
 Only shared branches can be enabled — personal development branches and the
-production branch are rejected.
+deploy branch are rejected.
 
 <Info>
 
@@ -305,7 +322,7 @@ The same operation is available in the [CLI][ref-cli] as
 ### `/api/v1/deployments/{deployment_id}/versions`
 
 Send a `GET` request to list the Cube versions a deployment can be switched
-to — the same set the Cube Cloud UI's version picker offers: the head of each
+to — the same set the version picker in Cube offers: the head of each
 [update channel][ref-update-channels], plus the older versions your account has
 run before.
 
@@ -344,12 +361,9 @@ To change the version, send a listed value as `releaseChannelVersion` to
 `PUT /api/v1/deployments/{deployment_id}`. Any of `1.7.20`, `v1.7.20` or
 `cubejs/cube:v1.7.20` is accepted; a version that is not on the list is
 rejected with a `400`. The container image is resolved from the version
-server-side and cannot be set directly.
-
-<Note>
-Leaving `releaseChannelVersion` out and sending only `releaseChannel` moves the
-deployment to that channel's latest version.
-</Note>
+server-side and cannot be set directly. Leaving `releaseChannelVersion` out and
+sending only `releaseChannel` moves the deployment to that channel's latest
+version.
 
 The same operation is available in the [CLI][ref-cli] as
 `cube deployments versions`, with `cube deployments update ID
@@ -362,7 +376,7 @@ file. This endpoint allows you to programmatically retrieve security-related
 events for compliance reviews, external log aggregation, or integration with
 SIEM tools.
 
-<Info>
+<Note>
 
 Requires [Audit Log][ref-audit-log] to be enabled on the
 [Enterprise plan](https://cube.dev/pricing). The authenticated user
@@ -371,7 +385,7 @@ scoped to [all deployments][ref-api-keys-deployment-scope], and its [endpoint
 scope][ref-api-keys-endpoint-scope] must include this endpoint. For a SIEM
 integration, use a key limited to only this endpoint.
 
-</Info>
+</Note>
 
 Query parameters:
 
@@ -496,6 +510,9 @@ reference][ref-api-reference] for the full request and response schema.
 [ref-deployments]: /admin/deployment
 [ref-environments]: /admin/deployment/environments
 [ref-environments-staging]: /admin/deployment/environments#staging-environments
+[ref-environments-query]: /admin/deployment/environments#query-an-environment-from-a-script
+[ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
+[ref-api-list-tokens]: /api-reference/environments/get-deployment-environment-tokens
 [ref-cli]: /reference/cli
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys

@@ -30,9 +30,11 @@ native [PivotTable][link-pivottable] in Excel.
 
 Once the MDX API is activated for your account, you can turn it on or off for a
 specific deployment: go to **Settings** in the sidebar, then
-**Configuration**, and toggle the **Enable MDX API** option.
+**Configuration**, and toggle the **Enable DAX API and MDX API** option. It
+turns on the MDX API and the [DAX API][ref-dax-api] together. The DAX API and
+MDX API connect through the SQL API, so **Enable SQL API** must be on too.
 
-{/* TODO: screenshot — Enable MDX API toggle under Settings → Configuration */}
+{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
 
 ### Performance considerations
 
@@ -91,9 +93,9 @@ The MDX API works only with [views][ref-views], not cubes.
 To connect, go to the **Data** tab of the ribbon in Excel, click **Get Data**, and
 select **From Database → From Analysis Services**. As the server name, enter the full
 MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
-**MDX API** tab of **Integrations → API credentials**.
+**MDX API** tab of **Settings → API credentials**.
 
-{/* TODO: screenshot — MDX API tab of Integrations → API credentials with the server URL */}
+{/* TODO: screenshot — MDX API tab of Settings → API credentials with the server URL */}
 
 Then, under **Log on credentials**, enter the user name and password from the same
 **MDX API** tab. Do this on a deployment that uses NTLM too: NTLM checks connections
@@ -231,7 +233,7 @@ steps.
 
 To connect Power BI Desktop as yourself, with your own Cube permissions, save a [personal
 credential in Windows][ref-ntlm-desktop] or use a [personal connection URL][ref-personal-urls].
-The **Connect Power BI Desktop** panel is also on the **MDX API** tab of **Integrations →
+The **Connect Power BI Desktop** panel is also on the **MDX API** tab of **Settings →
 API credentials**. Both options are in preview: reach out to the [Cube support
 team](/admin/account-billing/support) to activate them for your account.
 
@@ -252,3 +254,4 @@ team](/admin/account-billing/support) to activate them for your account.
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-concurrency]: /admin/connect-to-data/concurrency
 [ref-measure-format]: /reference/data-modeling/measures#format
+[ref-dax-api]: /reference/core-data-apis/dax-api
