@@ -2382,6 +2382,17 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 | ----------------------------------------------------------- | ---------------------- | --------------------- |
 | A valid path on the local filesystem with read/write access | `.cubestore/data`      | `.cubestore/data`     |
 
+## `CUBESTORE_DUMP_DIR`
+
+A directory with a metastore backup, such as the `metastore-backup` directory
+that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
+local metastore, Cube Store restores it from this backup on start instead of
+from persistent storage. Use it to inspect a dump offline. Optional.
+
+| Possible Values                                             | Default in Development | Default in Production |
+| ----------------------------------------------------------- | ---------------------- | --------------------- |
+| A valid path on the local filesystem with read/write access | N/A                    | N/A                   |
+
 ## `CUBESTORE_GCP_CREDENTIALS`
 
 A Base64-encoded JSON key for connecting to Google Cloud. Required when
@@ -2823,7 +2834,7 @@ The name of a bucket in AWS S3. Required when using AWS S3.
 
 ## `CUBESTORE_S3_REGION`
 
-| The region of a bucket in AWS S3. Required when using AWS S3.
+The region of a bucket in AWS S3. Required when using AWS S3.
 
 | Possible Values                        | Default in Development | Default in Production |
 | -------------------------------------- | ---------------------- | --------------------- |
