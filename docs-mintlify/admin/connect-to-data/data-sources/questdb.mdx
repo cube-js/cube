@@ -108,7 +108,7 @@ Cube is then at `http://localhost:4000` and the QuestDB web console at
 | `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the server certificate and refuses the connection if it isn't valid. Until it's `true`, the certificate isn't verified. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA certificate that the server certificate is checked against, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
 | [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, for servers that require one, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
-| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The private key of the client certificate, in PEM format, or a path to the file | A PEM private key or a file path | ❌ |
+| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The private key of the client certificate, in PEM format, or a path to the file. A PKCS#8 key, which starts with `-----BEGIN PRIVATE KEY-----`, fails; [convert it][ref-recipe-ssl-key] first. | An RSA or EC private key in PEM format, or a file path | ❌ |
 | [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] | The maximum number of connections Cube keeps open to QuestDB. Default: `4`. | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`][ref-env-concurrency] | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
@@ -157,9 +157,10 @@ source][ref-recipe-enable-ssl].
 
 ## Limitations
 
-- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
-  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
-  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
 
 [docker]: https://docs.docker.com/get-docker/
 [questdb]: https://questdb.com/
@@ -180,4 +181,5 @@ source][ref-recipe-enable-ssl].
 [ref-env-ssl-key]: /reference/configuration/environment-variables#cubejs_db_ssl_key
 [ref-env-user]: /reference/configuration/environment-variables#cubejs_db_user
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-recipe-ssl-key]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [time-series-database-glossary]: https://questdb.com/glossary/time-series-database/

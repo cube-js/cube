@@ -82,7 +82,7 @@ CUBEJS_DB_PASS=**********
 | `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the server certificate and refuses the connection if it isn't valid. Until it's `true`, the certificate isn't verified. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA certificate that the server certificate is checked against, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
 | [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, for clusters that require one, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
-| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The private key of the client certificate, in PEM format, or a path to the file | A PEM private key or a file path | ❌ |
+| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The private key of the client certificate, in PEM format, or a path to the file. A PKCS#8 key, which starts with `-----BEGIN PRIVATE KEY-----`, fails; [convert it][ref-recipe-ssl-key] first. | An RSA or EC private key in PEM format, or a file path | ❌ |
 | [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] | The maximum number of connections Cube keeps open to RisingWave. Default: `8`. | A valid number | ❌ |
 | `CUBEJS_DB_MIN_POOL` | The minimum number of connections Cube keeps open to RisingWave. Default: `0`. | A valid number | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] | How long a query can run before RisingWave cancels it. Default: `10m`. | A number of seconds or a duration such as `30s`, `10m`, `1h` | ❌ |
@@ -137,9 +137,10 @@ source][ref-recipe-enable-ssl].
 
 ## Limitations
 
-- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
-  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
-  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
@@ -157,6 +158,7 @@ source][ref-recipe-enable-ssl].
 [ref-env-user]: /reference/configuration/environment-variables#cubejs_db_user
 [ref-postgres]: /admin/connect-to-data/data-sources/postgres
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-recipe-ssl-key]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
 [risingwave]: https://risingwave.com
 [risingwave-docker]: https://docs.risingwave.com/deploy/risingwave-docker-compose
