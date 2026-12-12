@@ -23,6 +23,8 @@ something wrong, or miss something they can use (*When a change needs docs* in
 variable, a data model property, an API endpoint, parameter or response field,
 a SQL API function, a CLI flag, a driver option, or a change to default
 behaviour. Each such change is documented in `docs-mintlify/` in the same PR.
+A legacy way the standard leaves out on purpose (*Leave out legacy ways*) needs
+no docs; documenting one is a `prose` finding.
 
 List the user-facing changes in the diff, then check each against the docs the
 PR touches. When some are undocumented, read the PR author's own top-level

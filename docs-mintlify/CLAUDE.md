@@ -316,7 +316,7 @@ Each page has one type:
 | --- | --- | --- |
 | Guide | How do I get this done? | Tasks, each from the job to the result. |
 | Concept | How does this work, and why? | The model a reader needs to reason about the feature. |
-| Reference | What are all the options, values and defaults? | One short entry per item: what it is, its values and default, a link to the guide. |
+| Reference | What are all the current options, values and defaults? | One short entry per item: what it is, its values and default, a link to the guide. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
 | Tutorial | Where do I start? | A guided path through several tasks, in order. |
 | Recipe | How do I solve this specific problem? | *Use case*, *Data modeling*, *Query*, *Result*. |
@@ -331,7 +331,11 @@ split (see [Structure](#structure)), and say in the PR which you chose.
 ### Show what the reader works with
 
 Everything customers can use is in the docs: every screen and control, every
-CLI command and every API endpoint. Show each one the way the reader meets it:
+CLI command and every API endpoint. Two kinds of alternative stay out: the
+legacy ways in [Leave out legacy ways](#leave-out-legacy-ways), and other ways
+to do a task on a surface where the docs show the best one (see
+[Common mistakes](#common-mistakes)). Show each screen, command and endpoint
+the way the reader meets it:
 
 - **A screen or control:** a screenshot under the text about it (see
   [Images and screenshots](#images-and-screenshots)). The text says what you
@@ -351,6 +355,27 @@ first.
 
 Cutting text never removes a surface. When you drop narration of a screen,
 keep its screenshot and one sentence on what the reader does there.
+
+### Leave out legacy ways
+
+The product still accepts some old ways to do what the docs show a better way
+for: an older spelling of a parameter, a deprecated option, an alternative the
+code calls discouraged. Leave them out, so readers learn one way, with no note
+that maps them to the current way.
+
+Decide from evidence, not from how old a way looks. A way is legacy when any of
+these shows it:
+
+- the code says so: a deprecation warning, or a comment that calls it
+  deprecated, legacy or discouraged;
+- the code keeps it as an older name for the current one (YAML and JavaScript
+  spellings of one parameter are not legacy);
+- the team decided so, in the PR that added its replacement or in an issue.
+
+When you check what the docs cover, list the ways you leave out apart from the
+gaps, each with its reason: for a legacy way, its evidence; for another way on
+the same surface, the way the docs show. When an old way has none of this
+evidence, or the evidence disagrees, ask.
 
 ### Common mistakes
 
@@ -379,8 +404,10 @@ keep its screenshot and one sentence on what the reader does there.
   to conclude from it: "So, increase the minimum auto-scaling limit to 6 API
   instances."
 - **History in the page.** "Now", "new", "previously" and release dates belong
-  in the changelog. When a feature replaces an old way, show the new way
-  everywhere and keep one short `<Note>` that maps old to new.
+  in the changelog. When a feature replaces one that no longer works, such as a
+  moved screen, show the new way everywhere and keep one short `<Note>` that
+  maps old to new. A legacy way the product still accepts gets no note (see
+  [Leave out legacy ways](#leave-out-legacy-ways)).
 - **Internals:** class or controller names, internal services, feature-flag
   names.
 - **Warnings for everything.** Use a `<Warning>` only where the main path risks
@@ -496,7 +523,7 @@ on a touched page, including ones from before the change.
    I make a dashboard open on last month?"). Then read only the page. Raise a
    question whose answer isn't near the start of a section.
 2. **Check it against [Writing](#writing):** what matters most, the page type,
-   and the common mistakes.
+   legacy ways left out, and the common mistakes.
 3. **Check facts against the page and the site:** numbers or counts that
    disagree, a term used for two things or two terms for one thing (see
    [Naming conventions](#naming-conventions)), headings whose anchor no longer
