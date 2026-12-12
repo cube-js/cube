@@ -21,12 +21,11 @@ JWTs can also be used to pass additional information about the user, known as a
 current user that the Cube server can use to ensure that users only have access
 to the data that they are authorized to access.
 
-Cube passes the security context as `securityContext` to the configuration
-options that receive the request context, such as
-[`query_rewrite`][ref-config-queryrewrite],
-[`context_to_app_id`][ref-config-ctx-to-app-id],
-[`extend_context`][ref-extend-context] and
-[`driver_factory`][ref-config-driver-factory]. The data model reads it as
+Cube passes the security context as `securityContext` to configuration options
+such as [`query_rewrite`][ref-config-queryrewrite],
+[`context_to_app_id`][ref-config-ctx-to-app-id] and
+[`driver_factory`][ref-config-driver-factory], and on the request it passes to
+[`extend_context`][ref-extend-context]. The data model reads it as
 [`COMPILE_CONTEXT`][ref-cubes-compile-ctx]`.securityContext`, which supports
 [multi-tenant deployments][link-multitenancy]. The diagram shows the two most
 common paths:
@@ -204,7 +203,7 @@ GROUP BY
 ORDER BY
   2 DESC
 LIMIT
-  5000
+  10000
 ```
 
 ## Using COMPILE_CONTEXT
