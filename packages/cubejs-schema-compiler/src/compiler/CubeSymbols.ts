@@ -1,5 +1,5 @@
 import R from 'ramda';
-import { getEnv } from '@cubejs-backend/shared';
+import { getEnv, isPredefinedGranularity } from '@cubejs-backend/shared';
 import { camelize } from 'inflection';
 
 import { UserError } from './UserError';
@@ -728,6 +728,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
 
     camelizeCube(cube);
+    this.normalizePredefinedGranularityNames(cube, errorReporter);
 
     this.camelCaseTypes(cube.joins);
     this.camelCaseTypes(cube.measures);
@@ -761,6 +762,32 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       ...cube.segments || {},
       ...cube.preAggregations || {}
     } as CubeSymbolsDefinition;
+  }
+
+  // Queries, rollups and the meta API name predefined granularities in lowercase,
+  // so a `sql` override named `Week` is stored as `week` to take effect.
+  protected normalizePredefinedGranularityNames(cube: CubeDefinitionExtended, errorReporter: ErrorReporter) {
+    for (const [dimensionName, dimension] of Object.entries<any>(cube.dimensions || {})) {
+      const granularities: Record<string, any> | undefined = dimension?.granularities;
+      if (!granularities) {
+        continue;
+      }
+
+      const originalNames: Record<string, string> = {};
+      const normalized: Record<string, any> = {};
+      for (const [name, granularity] of Object.entries(granularities)) {
+        const canonical = granularity?.sql && isPredefinedGranularity(name.toLowerCase()) ? name.toLowerCase() : name;
+        if (canonical in normalized) {
+          errorReporter.error(
+            `Dimension '${cube.name}.${dimensionName}' defines granularities '${originalNames[canonical]}' and '${name}', which name the same predefined granularity '${canonical}'. Keep one of them`
+          );
+        } else {
+          originalNames[canonical] = name;
+          normalized[canonical] = granularity;
+        }
+      }
+      dimension.granularities = normalized;
+    }
   }
 
   private camelCaseTypes(obj: Object | Array<any> | undefined) {

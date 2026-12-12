@@ -37,10 +37,33 @@ ${granularity}
       - name: total_amount
         sql: amount
         type: sum
+
+views:
+  - name: sales_view
+    cubes:
+      - join_path: sales
+        includes:
+          - total_amount
+      - join_path: sales.fiscal_calendar
+        includes:
+          - date
 `;
 
   const sqlOverride = (name: string) => `          - name: ${name}
             sql: "{CUBE}.wk_start_dt"`;
+
+  const expectCalendarSql = (compilers: any, dimension: string, granularity: string) => {
+    const query = compilers.createQuery(PostgresQuery, {
+      measures: ['sales.total_amount'],
+      timeDimensions: [{ dimension, granularity }],
+      timezone: 'UTC',
+      useNativeSqlPlanner: true,
+    });
+    const sql = query.buildSqlAndParams()[0].replace(/\s+/g, ' ');
+
+    expect(sql).toMatch(new RegExp(`"fiscal_calendar"\\.wk_start_dt "${dimension.replace('.', '__')}_${granularity}"`));
+    expect(sql).not.toMatch(/date_trunc/i);
+  };
 
   const compile = async (granularity: string) => {
     const compilers = prepareYamlCompiler(modelWith(granularity));
@@ -54,9 +77,39 @@ ${granularity}
     );
   });
 
-  it('accepts a sql override whose predefined name differs in case', async () => {
-    // Predefined names resolve case-insensitively, so this one resolves today.
-    await expect(compile(sqlOverride('Week'))).resolves.toBeDefined();
+  it('rejects two sql overrides of the same predefined granularity', async () => {
+    await expect(compile(`${sqlOverride('week')}\n${sqlOverride('Week')}`)).rejects.toThrow(
+      /defines granularities 'week' and 'Week', which name the same predefined granularity 'week'/
+    );
+  });
+
+  describe.each([
+    ['Week', 'week'],
+    ['MONTH', 'month'],
+  ])('a sql override named %s', (name, canonical) => {
+    it(`is applied to queries by ${canonical}`, async () => {
+      const compilers = await compile(sqlOverride(name));
+
+      expectCalendarSql(compilers, 'fiscal_calendar.date', canonical);
+    });
+
+    it(`is applied to queries through a view by ${canonical}`, async () => {
+      const compilers = await compile(sqlOverride(name));
+
+      expectCalendarSql(compilers, 'sales_view.date', canonical);
+    });
+
+    it(`is listed in the meta as ${canonical}`, async () => {
+      const compilers = await compile(sqlOverride(name));
+      const granularityNames = (cube: string) => compilers.metaTransformer.cubes
+        .map((def: any) => def.config)
+        .find((def: any) => def.name === cube)
+        .dimensions.find((d: any) => d.name === `${cube}.date`)
+        .granularities.map((g: any) => g.name);
+
+      expect(granularityNames('fiscal_calendar')).toEqual([canonical]);
+      expect(granularityNames('sales_view')).toEqual([canonical]);
+    });
   });
 
   describe.each([
@@ -136,6 +189,6 @@ ${granularity}
       useNativeSqlPlanner: true,
     });
 
-    expect(query.buildSqlAndParams()[0]).toContain('wk_start_dt');
+    expect(query.buildSqlAndParams()[0]).toMatch(/"fiscal_calendar"\.wk_start_dt "fiscal_calendar__date_week"/);
   });
 });
