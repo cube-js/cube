@@ -156,11 +156,11 @@ These rules decide whether a rollup's time dimension serves a query:
 - **Granularity.** A rollup serves the query granularities that its own
   `granularity` divides evenly: a `day` rollup serves `day`, `week`, `month`,
   `quarter` and `year`, while a `week` rollup serves only `week`, since weeks
-  don't divide months. A granularity that a [calendar cube][ref-calendar-cubes]
-  overrides with `sql` is served only by a rollup at exactly that granularity:
-  a `day` rollup doesn't serve a fiscal `month` defined with `sql`. A rollup at
-  such a granularity serves no other granularity. Any other [custom
-  granularity][ref-custom-granularity] is served when each of its periods,
+  don't divide months. A granularity overridden with `sql`, as in a [calendar
+  cube][ref-calendar-cubes], is served only by a rollup at exactly that
+  granularity: a `day` rollup doesn't serve a fiscal `month` defined with
+  `sql`. A rollup at such a granularity serves no other granularity. Any other
+  [custom granularity][ref-custom-granularity] is served when each of its periods,
   offset included, starts on a period boundary of the rollup: a `month` rollup
   serves a fiscal quarter of `3 months` with a `1 month` offset, but not a week
   that starts on Sunday. When several rollups can serve a
@@ -198,7 +198,7 @@ These rules decide whether a rollup's time dimension serves a query:
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
   by default. A query in a time zone with no built copy still uses the rollup
   and doesn't fall back to the data source (see [Common
-  pitfalls](#common-pitfalls)), so list every time zone your queries use there.
+  pitfalls](#common-pitfalls)).
 
 ### Matching ungrouped queries
 
