@@ -4726,6 +4726,7 @@ __metadata:
     core-js: "npm:^3.34.0"
     isomorphic-ws: "npm:^4.0.1"
     typescript: "npm:~6.0.3"
+    vitest: "npm:^4"
     ws: "npm:^7.5.3"
   languageName: unknown
   linkType: soft
