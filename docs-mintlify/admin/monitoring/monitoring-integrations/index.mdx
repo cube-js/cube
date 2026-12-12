@@ -167,6 +167,7 @@ variable](#environment-variables):
 type = "gcp_cloud_storage"
 bucket = "my-logs"
 credentials_base64 = "$CUBE_CLOUD_MONITORING_GCS_CREDENTIALS"
+encoding = { codec = "json" }
 ```
 
 Cube decodes the value, mounts it into the Vector agent as a file named after
@@ -183,8 +184,9 @@ a BigQuery service account, even for the same Google Cloud project. See
 ### Check the exported volume
 
 The **Usage** card on the **Monitoring integrations** page shows how much data the deployment exported
-this month and in the last 30 days. Compare it with your tier to see whether you
-need a larger one.
+this month and in the last 30 days. Each tier is a monthly limit on that volume,
+see [Limits][ref-limits-export]. If the deployment exports more than its tier
+allows, choose a larger tier or contact the [Cube support team][ref-support].
 
 {/* TODO: screenshot — Usage card on the Monitoring integrations page with the bytes exported this month and in the last 30 days */}
 
@@ -245,6 +247,7 @@ Storage][vector-docs-sinks-azureblob]:
 type = "azure_blob"
 container_name = "my-logs"
 connection_string = "$CUBE_CLOUD_MONITORING_AZURE_CONNECTION_STRING"
+encoding = { codec = "json" }
 inputs = [
   "cubejs-server",
   "refresh-scheduler",
@@ -494,9 +497,10 @@ Records include the following fields:
 | `api_response_duration_ms` | Duration of the execution in milliseconds. |
 | `cache_type` | [Cache type][ref-cache-type]: `no_cache`, `in_memory_cache`, `pre_aggregations_in_cube_store`, `pre_aggregations_in_cube_store_suboptimal`, or `pre_aggregations_in_data_source`. |
 
-Query History records carry `origin`, but not the other [log
-fields](#fields-in-exported-logs). On `datadog_logs` sinks, they also get
-`service` and `ddsource` set to `query-history`, and `ddtags`.
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to Query
+History records. Their `deployment_id` and `status` are the ones in the table
+above. On `datadog_logs` sinks, they also get `service` and `ddsource` set to
+`query-history`, and `ddtags`.
 
 For a worked example, see [Analyzing data from Query History
 export][ref-query-history-export-recipe].
@@ -610,9 +614,10 @@ A feedback record also includes:
 | `userId` | Identifier of the user who voted. |
 | `createdAt` | When the user voted, ISO 8601. |
 
-Chat records carry `origin`, but not the other [log
-fields](#fields-in-exported-logs). On `datadog_logs` sinks, they also get
-`service` and `ddsource` set to `chat-history`, and `ddtags`. Datadog reads
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to chat
+records. Their `status` is the status of the turn, from the table above. On
+`datadog_logs` sinks, they also get `service` and `ddsource` set to
+`chat-history`, and `ddtags`. Datadog reads
 `status` as the log level, so on these sinks the status of a turn moves to
 `turn_status`, and `status` is set to `error` for failed turns and `info` for
 other records.
@@ -675,9 +680,10 @@ Records include the following fields:
 The `error` field holds the error message returned by the data source. It isn't
 redacted, so it can quote SQL or values from your data.
 
-Pre-aggregation build records carry `origin`, but not the other [log
-fields](#fields-in-exported-logs). On `datadog_logs` sinks, they also get
-`service` and `ddsource` set to `pre-aggregation-builds`, and `ddtags`. Datadog
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to
+pre-aggregation build records. Their `deployment_id` and `status` are the ones in
+the table above. On `datadog_logs` sinks, they also get `service` and `ddsource`
+set to `pre-aggregation-builds`, and `ddtags`. Datadog
 reads `status` as the log level, so on these sinks the status of the build moves
 to `build_status`, and `status` is set to `error` for failed builds and `info` for
 others.
@@ -763,6 +769,7 @@ Check the following:
 [ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-query-history-export-recipe]: /admin/monitoring/query-history-export
 [ref-support]: /admin/account-billing/support
+[ref-limits-export]: /admin/deployment/limits#data-exported-via-monitoring-integrations
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-evals]: /admin/ai/evals
