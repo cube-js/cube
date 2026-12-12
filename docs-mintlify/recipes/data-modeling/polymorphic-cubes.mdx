@@ -1,54 +1,44 @@
 ---
 title: Polymorphic cubes
-description: Models one shared fact or dimension table that represents multiple entity types by extending a base cube into type-specific cubes with correct joins and logic.
+description: Model a table that holds several kinds of entities, such as teachers and students in one users table, as a cube for each kind that extends a shared base cube.
 ---
 
-In programming languages, polymorphism usually means the use of a single symbol
-to represent multiple different types. It can be quite common for a database and
-application to be designed in such a way that leverages a single database table
-for entities of different types that share common traits.
+## Use case
 
-For example, you are working on an online education platform, where teachers
-assign lessons to students. The database can contain only two tables: one for
-`users` and another one for `lessons`. The `users` table can contain a `type`
-column, with possible values `teacher` or `student`. Here is how it could look:
+An online education platform keeps teachers and students in one `users`
+table, with `id`, `type` (`teacher` or `student`), `name` and `school`
+columns. Teachers assign lessons to students, so each row of the `lessons`
+table has an `id`, a `name`, a `teacher_id` and a `student_id`, and both of
+the last two reference `users.id`.
 
-| **id** | **type** | **name**       | **school**         |
-| ------ | -------- | -------------- | ------------------ |
-| 1      | student  | Carl Anderson  | Balboa High School |
-| 2      | student  | Luke Skywalker | Balboa High School |
-| 31     | teacher  | John Doe       | Balboa High School |
+Reports need teachers and students apart: the number of students in each
+school, or the lessons of a teacher by the school of each student. Model each
+kind of user as its own cube. A base `users` cube defines the members once, and
+the `teachers` and `students` cubes [extend][ref-extending-cubes] it, each with
+only its own rows. The `lessons` cube then joins each of them on its own column.
 
-Lessons are assigned by teachers and completed by students. The `lessons` table
-has both `teacher_id` and `student_id`, which are actually references to the
-`user id`. The `lessons` table can look like this:
+If you report on teachers and students only through their lessons, such as
+the teacher's name on each lesson, join `users` to `lessons` twice instead,
+once on each column, with a [join alias][ref-join-alias] for each join.
 
-| **id** | **teacher_id** | **student_id** | **name**                                      |
-| ------ | -------------- | -------------- | --------------------------------------------- |
-| 100    | 31             | 1              | Multiplication and the meaning of the Factors |
-| 101    | 31             | 2              | Division as an Unknown Factor Problem         |
+## Data modeling
 
-The best way to design such a data model is by using what we call **Polymorphic
-Cubes**. It relies on the [`extends`][ref-schema-ref-cubes-extends] feature and
-prevents you from duplicating code, while preserving the correct domain logic.
-Learn more about using [`extends` here][ref-schema-advanced-extend].
-
-The first step is to create a `user` cube, which will act as a base cube for our
-`teachers` and `students` cubes and will contain all common measures and
-dimensions:
+The `users` cube defines the members that teachers and students share,
+including the `id` primary key that the joins use:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
-    sql: SELECT * FROM users
-
-    measures:
-      - name: count
-        type: count
+    sql_table: public.users
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: name
         sql: name
         type: string
@@ -56,19 +46,23 @@ cubes:
       - name: school
         sql: school
         type: string
+
+    measures:
+      - name: count
+        type: count
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
-  sql: `SELECT * FROM users`,
-
-  measures: {
-    count: {
-      type: `count`
-    }
-  },
+  sql_table: `public.users`,
 
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     name: {
       sql: `name`,
       type: `string`
@@ -78,13 +72,23 @@ cube(`users`, {
       sql: `school`,
       type: `string`
     }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    }
   }
 })
 ```
 
 </CodeGroup>
 
-Then you can derive the `teachers` and `students` cubes from `users`:
+The `teachers` and `students` cubes extend `users`, so they get all of its
+members. Each one sets its own `sql`, which selects the rows of its kind from
+the source of `users`, returned by [`{users.sql()}`][ref-cube-sql-function].
+Keep the `AS users` alias: if `users` is defined with `sql`, `{users.sql()}`
+returns a subquery, and a subquery needs one:
 
 <CodeGroup>
 
@@ -94,14 +98,14 @@ cubes:
     extends: users
     sql: |
       SELECT *
-      FROM {users.sql()}
+      FROM {users.sql()} AS users
       WHERE type = 'teacher'
 
   - name: students
     extends: users
     sql: |
       SELECT *
-      FROM {users.sql()}
+      FROM {users.sql()} AS users
       WHERE type = 'student'
 ```
 
@@ -110,7 +114,7 @@ cube(`teachers`, {
   extends: users,
   sql: `
     SELECT *
-    FROM ${users.sql()}
+    FROM ${users.sql()} AS users
     WHERE type = 'teacher'
   `
 })
@@ -119,7 +123,7 @@ cube(`students`, {
   extends: users,
   sql: `
     SELECT *
-    FROM ${users.sql()}
+    FROM ${users.sql()} AS users
     WHERE type = 'student'
   `
 })
@@ -127,44 +131,163 @@ cube(`students`, {
 
 </CodeGroup>
 
-Once we have those cubes, we can define correct joins from the `lessons` cube:
+The `lessons` cube joins `teachers` on `teacher_id` and `students` on
+`student_id`. The `lessons_view` [view][ref-views] puts lessons, teachers and
+students in one place, so one query can reach both kinds of users. With
+`prefix: true`, the members become `teachers_name`, `students_name` and
+`students_school`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: lessons
-    sql_table: lessons
+    sql_table: public.lessons
 
     joins:
+      - name: teachers
+        relationship: many_to_one
+        sql: "{CUBE}.teacher_id = {teachers.id}"
+
       - name: students
         relationship: many_to_one
         sql: "{CUBE}.student_id = {students.id}"
 
-      - name: teachers
-        relationship: many_to_one
-        sql: "{CUBE}.teacher_id = {teachers.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: name
+        sql: name
+        type: string
+
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: lessons_view
+    cubes:
+      - join_path: lessons
+        includes:
+          - count
+
+      - join_path: lessons.teachers
+        prefix: true
+        includes:
+          - name
+
+      - join_path: lessons.students
+        prefix: true
+        includes:
+          - name
+          - school
 ```
 
 ```javascript title="JavaScript"
 cube(`lessons`, {
-  sql_table: `lessons`,
+  sql_table: `public.lessons`,
 
   joins: {
-    students: {
-      relationship: `many_to_one`,
-      sql: `${CUBE}.student_id = ${students.id}`
-    },
-
     teachers: {
       relationship: `many_to_one`,
       sql: `${CUBE}.teacher_id = ${teachers.id}`
+    },
+
+    students: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.student_id = ${students.id}`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
     }
   }
+})
+
+view(`lessons_view`, {
+  cubes: [
+    {
+      join_path: lessons,
+      includes: [`count`]
+    },
+    {
+      join_path: lessons.teachers,
+      prefix: true,
+      includes: [`name`]
+    },
+    {
+      join_path: lessons.students,
+      prefix: true,
+      includes: [`name`, `school`]
+    }
+  ]
 })
 ```
 
 </CodeGroup>
 
-[ref-schema-advanced-extend]: /docs/data-modeling/extending-cubes
-[ref-schema-ref-cubes-extends]: /reference/data-modeling/cube#extends
+## Query
+
+Query a cube directly to count students by school:
+
+```sql
+SELECT
+  school,
+  MEASURE(count) AS count
+FROM students
+GROUP BY 1
+ORDER BY 1;
+```
+
+Count the lessons of one teacher by the school of each student through the
+view, which reaches both kinds of users:
+
+```sql
+SELECT
+  teachers_name,
+  students_school,
+  MEASURE(count) AS count
+FROM lessons_view
+WHERE teachers_name = 'Ada Brooks'
+GROUP BY 1, 2
+ORDER BY 2;
+```
+
+## Result
+
+`students.count` counts only the users whose type is `student`:
+
+| school              | count |
+| ------------------- | ----: |
+| Balboa High School  |    60 |
+| Lincoln High School |   120 |
+
+Each lesson of Ada Brooks is counted under the school of its student:
+
+| teachers_name | students_school     | count |
+| ------------- | ------------------- | ----: |
+| Ada Brooks    | Balboa High School  |     8 |
+| Ada Brooks    | Lincoln High School |    16 |
+
+[ref-extending-cubes]: /docs/data-modeling/extending-cubes
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-cube-sql-function]: /docs/data-modeling/concepts/syntax#cubesql-function
+[ref-views]: /docs/data-modeling/views
