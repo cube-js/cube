@@ -104,16 +104,18 @@ Users of the account who have never signed in don't get alerts, even under
 
 ## When alerts are sent and resolved
 
-Every 5 minutes, Cube looks for health checks that failed and queries that
-timed out since its last look. So you hear about an API outage or a database
-response timeout within about 5 minutes. For a pre-aggregation build
-failure, Cube waits about 10 minutes more: if a retry builds the
-pre-aggregation in that time, you get no email. A **Build completed** email
+Every 5 minutes, Cube looks for failed health checks, timed-out queries and
+failed pre-aggregation builds since its last look. So you hear about an API
+outage or a database response timeout within about 5 minutes. For a
+pre-aggregation build failure, Cube waits about 10 minutes more: if a retry
+builds the pre-aggregation in that time, you get no email. A **Build completed** email
 doesn't wait for that check: it's sent as soon as the build finishes.
 
-Cube emails you once per problem. Once Cube hasn't seen the problem for 1
-hour, it sends an email with the subject prefix `Resolved -`. For pre-aggregation build
-failures, it waits 3 hours.
+Cube emails you once when a problem starts. More failures of the same kind,
+such as more timed-out queries, keep that alert open and send no new email.
+Once Cube hasn't seen the problem for 1 hour, it sends an email with the
+subject prefix `Resolved -`. For pre-aggregation build failures, it waits 3
+hours.
 
 ## Turn off alert emails {#delivery}
 
