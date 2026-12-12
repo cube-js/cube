@@ -8,9 +8,10 @@ description: Export Query History to Amazon S3 with Vector and analyze it in Cub
 
 [Query History][ref-query-history] keeps requests for as long as the deployment's
 tier allows, and shows them one by one or as top queries. To keep them longer, or
-to report on them your own way, such as the share of requests served by
-pre-aggregations, errors by API, or usage per user, export them with [Query History
-export][ref-query-history-export] and query the files in Cube.
+to build your own reports, export them with [Query History
+export][ref-query-history-export] and query the files in Cube. For example, you
+can report the share of requests that pre-aggregations served, errors by API, or
+usage per user.
 
 This recipe exports Query History to an Amazon S3 bucket and reads the files back
 with DuckDB.
@@ -45,7 +46,7 @@ with DuckDB.
 
 Add a sink with the `query-history` input to the [`vector.toml`
 file][ref-vector-configuration] and commit it to the main branch of the
-deployment. This one writes gzipped JSON files to the
+deployment. The sink below writes gzipped JSON files to the
 `cube-query-history-export-demo` bucket, and also prints each record to the
 Vector agent's standard output. Any other storage that Vector supports works
 too.

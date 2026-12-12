@@ -337,9 +337,10 @@ cube query-history get <deployment-id> <request-id>
 
 `list` also takes `--from` and `--to` (ISO 8601), `--api-type` (`rest`,
 `graphql`, `sql` or `ws`, repeatable) and `--search`. It prints 100 requests
-(`--first` sets up to 200) and the cursor of the next page. Pass it as `list
-<deployment-id> --after <cursor>`, with `--first` if you set it: the cursor
-keeps the first page's filters, so `list` refuses the other filter flags. `get`
+(`--first` sets up to 200) and the cursor of the next page. To get the next
+page, run `list <deployment-id> --after <cursor>`, with the same `--first` if you
+set one. The cursor keeps the first page's filters, so `list` refuses other
+filter flags with `--after`. `get`
 adds the SQL that the request generated, with its parameters. Add `--json` for
 raw JSON, which has the cursor in `pageInfo.endCursor`.
 

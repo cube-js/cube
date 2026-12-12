@@ -21,10 +21,11 @@ Cube queries your data source to:
 A [pre-aggregation][ref-pre-aggs] stored in Cube Store serves queries without
 reaching your data source.
 
-To find the queries that still reach your data source, open [Query
-History][ref-query-history] and look for the crossed-out bolt icon next to a
-query's duration: it marks the **No cache** [cache type][ref-cache-type]. Then
-[add pre-aggregations][ref-getting-started-pre-aggs] that match them. Queries served
+To see whether queries still reach your data source, check the **Requests by
+cache type** chart in [Performance Insights][ref-performance-cache-type]. To find
+which ones, open [Query History][ref-query-history], pick **Top queries**, and
+look for the crossed-out bolt icon next to a query's duration: it marks the **No
+cache** [cache type][ref-cache-type]. Then [add pre-aggregations][ref-getting-started-pre-aggs] that match them. Queries served
 by **Pre-aggregations in the data source** reach it too, because these
 pre-aggregations are stored there.
 
@@ -50,8 +51,8 @@ Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggrega
 stored in the data source serves them: a streamed query can't read pre-aggregations
 in Cube Store.
 
-Turn the mode on only when Query History shows no **No cache** queries that your
-users rely on: once it's on, those queries fail.
+Turn the mode on only when **Requests by cache type** shows no **No cache**
+requests that your users rely on: once it's on, those queries fail.
 
 In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
 **Configuration flags**:
@@ -203,6 +204,7 @@ In Cube, you can see each partition, when it was built, and its size on the
 [ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-query-history]: /admin/monitoring/query-history#exploring-queries
 [ref-cache-type]: /docs/pre-aggregations#cache-type
+[ref-performance-cache-type]: /admin/monitoring/performance#cache-type
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
