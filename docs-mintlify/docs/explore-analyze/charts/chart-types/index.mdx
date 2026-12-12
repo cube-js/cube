@@ -63,7 +63,7 @@ yourself, in the chart settings. You can find these variants:
 
 | Variant | Chart type | Setting |
 | --- | --- | --- |
-| Stacked bar, 100% stacked bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Choose a dimension under **Break down by**, then stack the bars, or stack them to 100%, next to it |
+| Stacked bar, 100% stacked bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Choose a dimension under **Break down by**. The bars stack by default. For 100%, pick **Stacked to 100%** in the placement icons next to it |
 | Horizontal bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Set **Orientation** to **Horizontal** |
 | Small multiples | Bar, line, area, scatter | [Small multiples](/docs/explore-analyze/charts/configuration/small-multiples) |
 | Horizontal funnel | [Funnel](/docs/explore-analyze/charts/chart-types/funnel) | Set **Direction** to **Horizontal** |
@@ -80,8 +80,9 @@ yourself, in the chart settings. You can find these variants:
 
 ### Charts Cube doesn't have
 
-For a chart Cube doesn't draw, the search offers the closest chart type and
-tells you what the alternative loses.
+For a chart that isn't a chart type in Cube, the search offers the closest
+chart type and tells you what the alternative loses. A bullet chart is one of
+them: you build it from a bar chart.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/58beb4e2-ac30-4283-8dad-050e7c08e031/-/format/auto/-/quality/smart/chart-type-search-alternative-light.png" alt="Chart type search for waterfall, with a stacked Bar under Not in Cube — closest alternative" />
@@ -99,20 +100,18 @@ tells you what the alternative loses.
 | Violin plot | A [boxplot](/docs/explore-analyze/charts/chart-types/boxplot) | The density shape. The quartiles stay |
 | Lollipop | A [scatter](/docs/explore-analyze/charts/chart-types/scatter) chart | The stems that connect points to the axis |
 | Word cloud | An [HTML](/docs/explore-analyze/charts/chart-types/html) chart | Everything but what you write in HTML |
-| Bullet | A [bar](/docs/explore-analyze/charts/chart-types/bullet) chart with reference bands | Each range is a reference band of its own |
+| Bullet | A [bar](/docs/explore-analyze/charts/chart-types/bar) chart with reference bands, as the [bullet chart](/docs/explore-analyze/charts/chart-types/bullet) page shows | A single control for all ranges: each range is a reference band of its own |
 
 ## Recommended chart type
 
 When your query returns a result, Cube outlines the one chart type that best fits it and labels it
 **Recommended**. It's only a suggestion, and the outline goes away as soon as you pick a type in
-that picker.
+the picker.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/index/recommended-light.png" alt="Chart type picker with Line outlined and labeled Recommended for a monthly order count" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/index/recommended-dark.png" alt="Chart type picker with Line outlined and labeled Recommended for a monthly order count" />
 </Frame>
-
-Cube never applies a chart type for you. Choosing a type is always your action.
 
 ### What Cube looks at
 
@@ -144,7 +143,7 @@ Cube first checks whether the query rules out every chart, and recommends the
 | -- | -- |
 | **Table** | The query has no measure, two time dimensions, three or more dimensions, or a category past 30 values |
 
-A query like this has no chart encoding that reads well, so Cube recommends the table.
+A query like this has no chart encoding that reads well.
 [Maps](/docs/explore-analyze/charts/chart-types/map) are the exception and are still recommended
 over the table: a map has no category axis to crowd, so many plotted places are normal rather than
 unreadable.
