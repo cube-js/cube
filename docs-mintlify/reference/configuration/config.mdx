@@ -1425,7 +1425,7 @@ environment documentation][ref-exec-environment-globals].
 
 Used in the [REST (JSON) API][ref-rest-api]. Default implementation parses the [JSON
 Web Token][link-jwt] in the `Authorization` header, verifies it, and sets its
-payload to the `securityContext`. [Read more][ref-sec-ctx] about JWT generation.
+payload to the `securityContext`. [Read more][ref-jwt-generation] about generating JWTs.
 
 Called on each request.
 
@@ -1771,6 +1771,7 @@ module.exports = {
 [ref-schema-cube-ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-schema-cube-ref-ctx-sec-ctx]: /reference/data-modeling/context-variables#security_context
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-jwt-generation]: /embedding/authentication/jwt#generating-json-web-tokens
 [self-pre-aggregations-schema]: #pre_aggregations_schema
 [self-cube-store-pre-aggregations-schema]: #cube_store_pre_aggregations_schema
 [self-opts-ctx-to-appid]: #context_to_app_id
@@ -1792,7 +1793,7 @@ module.exports = {
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-roles]: /docs/data-modeling/data-access-policies#data-access-roles
-[ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-environments]: /admin/deployment/environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
 [ref-env-cubestore-preagg-schema]: /reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema

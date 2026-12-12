@@ -1,12 +1,12 @@
 ---
 title: Security context
-description: How Cube derives verified user claims from inbound JWTs and where those claims plug into query rewrite and compile-time logic.
+description: Use the verified claims from a request's JWT to filter queries, compile a data model per tenant, and control access to cubes and views.
 ---
 
-Your authentication server issues JWTs to your client application, which, when
-sent as part of the request, are verified and decoded by Cube to get security
-context claims to evaluate access control rules. Inbound JWTs are decoded and
-verified using industry-standard [JSON Web Key Sets (JWKS)][link-auth0-jwks].
+Your authentication server issues JWTs to your client application, which sends
+them with each request. Cube verifies each JWT, with the secrets or keys that
+[JWT authentication][ref-jwt] describes, and decodes its claims into the
+security context to evaluate access control rules.
 
 For access control or authorization, Cube allows you to define granular access
 control rules for every cube in your data model. Cube uses both the request and
@@ -21,13 +21,29 @@ JWTs can also be used to pass additional information about the user, known as a
 current user that the Cube server can use to ensure that users only have access
 to the data that they are authorized to access.
 
-It will be accessible as the [`securityContext`][ref-config-sec-ctx] property
-inside:
+Cube passes the security context as `securityContext` to configuration options
+such as [`query_rewrite`][ref-config-queryrewrite],
+[`context_to_app_id`][ref-config-ctx-to-app-id] and
+[`driver_factory`][ref-config-driver-factory], and on the request it passes to
+[`extend_context`][ref-extend-context]. The data model reads it as
+[`COMPILE_CONTEXT`][ref-cubes-compile-ctx]`.securityContext`, which supports
+[multi-tenant deployments][link-multitenancy]. The diagram shows the two most
+common paths:
 
-- The [`query_rewrite`][ref-config-queryrewrite] configuration option in your
-  Cube configuration  file.
-- the [`COMPILE_CONTEXT`][ref-cubes-compile-ctx] global, which is used to
-  support [multi-tenant deployments][link-multitenancy].
+```mermaid actions={false}
+flowchart TB
+  accTitle: How the security context is used
+  accDescr: A request carries a JWT, which is verified and decoded into the security context. query_rewrite runs for every query and adds filters to the query, which Cube then compiles to SQL. context_to_app_id maps the security context to an app ID, and the data model is compiled once per app ID with COMPILE_CONTEXT.
+  T(["<b>Request with a JWT</b>"]):::start
+  SC["<b>Security context</b><br/>verified claims from the JWT"]:::tile
+  QR["<code>query_rewrite</code><br/>runs for every query"]:::tile
+  AID["<code>context_to_app_id</code><br/>maps it to an app ID"]:::tile
+  SQL["<b>Rewritten query</b><br/>with the added filters"]:::out
+  DM["<b>Data model</b><br/>compiled once per app ID,<br/>with <code>COMPILE_CONTEXT</code>"]:::out
+  T -->|verified and decoded| SC
+  SC --> QR --> SQL
+  SC --> AID --> DM
+```
 
 ## Contents
 
@@ -69,13 +85,11 @@ with filters. For example, let's take the following query:
 }
 ```
 
-We'll also use the following as a JWT payload; `user_id`, `sub` and `iat` will
-be injected into the security context:
+We'll also use the following as a JWT payload; its `user_id` claim will be
+injected into the security context:
 
 ```json
 {
-  "sub": "1234567890",
-  "iat": 1516239022,
   "user_id": 42
 }
 ```
@@ -129,15 +143,15 @@ module.exports = {
 
 </CodeGroup>
 
-To test this, we can generate an API token as follows:
+To test this, generate an API token signed with a secret your deployment
+accepts, such as `CUBEJS_API_SECRET` (see [JWT authentication][ref-jwt]):
 
 <CodeGroup>
 ```python title="Python"
 # Install the PyJWT with pip install PyJWT
 import jwt
-import datetime
 
-# Secret key to sign the token
+# Use a secret your deployment accepts, such as CUBEJS_API_SECRET
 CUBE_API_SECRET = 'secret'
 
 # Create the token
@@ -147,26 +161,29 @@ token_payload = {
 
 # Generate the JWT token
 token = jwt.encode(token_payload, CUBE_API_SECRET, algorithm='HS256')
+print(token)
 ```
 
 ```javascript title="JavaScript"
 const jwt = require("jsonwebtoken")
+// Use a secret your deployment accepts, such as CUBEJS_API_SECRET
 const CUBE_API_SECRET = "secret"
 
 const cubeToken = jwt.sign({ user_id: 42 }, CUBE_API_SECRET, {
   expiresIn: "30d"
 })
+console.log(cubeToken)
 ```
 </CodeGroup>
 
-Using this token, we authorize our request to the Cube API by passing it in the
-Authorization HTTP header.
+Set `CUBE_TOKEN` to the printed token (`export CUBE_TOKEN=<token>`) and pass it
+in the `Authorization` header of a [`/v1/load`][ref-rest-load] request:
 
 ```bash
 curl \
-  -H "Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1Ijp7ImlkIjo0Mn0sImlhdCI6MTU1NjAyNTM1MiwiZXhwIjoxNTU4NjE3MzUyfQ._8QBL6nip6SkIrFzZzGq2nSF8URhl5BSSSGZYp7IJZ4" \
+  -H "Authorization: $CUBE_TOKEN" \
   -G \
-  --data-urlencode 'query={"measures":["orders.count"]}' \
+  --data-urlencode 'query={"measures":["orders_view.count"],"dimensions":["orders_view.status"]}' \
   http://localhost:4000/cubejs-api/v1/load
 ```
 
@@ -186,7 +203,7 @@ GROUP BY
 ORDER BY
   2 DESC
 LIMIT
-  5000
+  10000
 ```
 
 ## Using COMPILE_CONTEXT
@@ -200,7 +217,7 @@ from cube import config
  
 @config('context_to_app_id')
 def context_to_app_id(ctx: dict) -> str:
-  return ctx['securityContext']['team']
+  return ctx['securityContext'].get('team', 'default')
 ```
 
 It is common to use some field from the incoming security context as an id for your data model. 
@@ -236,7 +253,7 @@ cubes:
 
     dimensions:
       - name: last_name
-        sql: {{ masked('LAST_NAME', COMPILE_CONTEXT.securityContext) }}
+        sql: "{{ masked('LAST_NAME', COMPILE_CONTEXT.securityContext) }}"
         type: string
 ```
 
@@ -261,9 +278,8 @@ def masked(sql, security_context):
 
 ### Usage with pre-aggregations
 
-To generate pre-aggregations that rely on `COMPILE_CONTEXT`, [configure
-`scheduledRefreshContexts` in your `cube.js` configuration
-file][ref-config-sched-refresh].
+To build pre-aggregations that rely on `COMPILE_CONTEXT`, configure
+[`scheduled_refresh_contexts`][ref-config-sched-refresh].
 
 ### Usage for member-level security
 
@@ -274,13 +290,13 @@ In the example below, the `customers` view would only be visible to a subset
 of [tenants][ref-multitenancy] that have the `team` property set to `marketing`
 in the security context: 
 
-```ymltitle="model/views/customers.yml"
+```yaml title="model/views/customers.yml"
 views:
   - name: customers
     public: "{{ is_accessible_by_team('marketing', COMPILE_CONTEXT) }}"
 ```
 
-```pythontitle="model/globals.py"
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
@@ -291,7 +307,7 @@ def is_accessible_by_team(team: str, ctx: dict) -> bool:
 ```
 
 If you'd like to keep a data model entity public but prevent access to it
-anyway, you can use the [`query_rewrite` configuration option][ref-query-rewrite] for that.
+anyway, you can use the [`query_rewrite` configuration option][ref-config-queryrewrite] for that.
 
 ## Testing during development
 
@@ -485,7 +501,7 @@ module.exports = {
 
 ### Controlling access to cubes and views
 
-You can use `extend_context` and `COMPILE_CONTEXT` to control access to cubes and views based on user properties from the security context.
+You can use `extend_context`, `context_to_app_id` and `COMPILE_CONTEXT` to control access to cubes and views based on user properties from the security context.
 
 For example, to make a view accessible only to users with a `department` claim set to `finance`:
 
@@ -502,6 +518,10 @@ def extend_context(ctx: dict) -> dict:
       'isFinance': ctx['securityContext'].get('department') == 'finance'
     }
   }
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext'].get('isFinance', False)}"
 ```
 
 ```javascript title="JavaScript"
@@ -513,13 +533,15 @@ module.exports = {
         isFinance: securityContext.department === "finance"
       }
     }
-  }
+  },
+  contextToAppId: ({ securityContext }) => `CUBE_APP_${!!securityContext.isFinance}`
 }
 ```
 
 </CodeGroup>
 
-Then in your data model, use `COMPILE_CONTEXT` to control visibility:
+`context_to_app_id` compiles a separate data model for finance users and for
+everyone else. Then in your data model, use `COMPILE_CONTEXT` to control visibility:
 
 <CodeGroup>
 
@@ -540,15 +562,16 @@ view(`total_revenue_per_customer`, {
 </CodeGroup>
 
 
-[link-auth0-jwks]:
-  https://auth0.com/docs/tokens/json-web-tokens/json-web-key-sets
+[ref-jwt]: /embedding/authentication/jwt
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [link-multitenancy]: /embedding/multitenancy
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
-[ref-config-sched-refresh]: /reference/configuration/config#scheduledrefreshcontexts
-[ref-config-sec-ctx]: /reference/configuration/config#securitycontext
+[ref-config-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-config-driver-factory]: /reference/configuration/config#driver_factory
+[ref-config-sched-refresh]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-cubes-compile-ctx]: /reference/data-modeling/context-variables#compile_context
-[ref-devtools-playground]: /docs/explore-analyze/playground#editing-the-security-context
-[ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
+[ref-devtools-playground]: /docs/explore-analyze/playground#switching-the-security-context
+[ref-auth-integration]: #authentication-integration
 [ref-extend-context]: /reference/configuration/config#extend_context
 [ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
 [ref-multitenancy]: /embedding/multitenancy
