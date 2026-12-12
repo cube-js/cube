@@ -95,7 +95,8 @@
                       "docs/explore-analyze/charts/configuration/small-multiples",
                       "docs/explore-analyze/charts/configuration/axes",
                       "docs/explore-analyze/charts/configuration/tooltips",
-                      "docs/explore-analyze/charts/configuration/data-labels"
+                      "docs/explore-analyze/charts/configuration/data-labels",
+                      "docs/explore-analyze/charts/configuration/number-formatting"
                     ]
                   }
                 ]
