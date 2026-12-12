@@ -62,7 +62,7 @@ cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
 <Tab title="API">
 
 ```bash
-curl -X PUT "https://your-tenant.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID" \
+curl -X PUT "https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID" \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"deployMode": "cli"}'
 ```
@@ -72,15 +72,15 @@ See [Update a deployment][ref-api-update-deployment] in the API reference.
 </Tab>
 </Tabs>
 
-## Connect a GitHub repository {#deploy-with-github}
-
 <Warning>
 
-Connecting an existing repository replaces the data model in Cube with the one
-in the repository, so push any changes you want to keep to the repository
-first.
+Connecting an existing repository, from GitHub or another Git host, replaces
+the data model in Cube with the one in the repository, so push any changes you
+want to keep to the repository first.
 
 </Warning>
+
+## Connect a GitHub repository {#deploy-with-github}
 
 If your organization uses SAML SSO for GitHub, start an active SAML session
 before you connect your GitHub account from Cube.
@@ -122,7 +122,7 @@ cube github connect DEPLOYMENT_ID REPO --installation INSTALLATION_ID \
 <Tab title="API">
 
 ```bash
-curl -X POST "https://your-tenant.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/github/connect" \
+curl -X POST "https://TENANT.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/github/connect" \
   -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
   -d '{"installationId": INSTALLATION_ID, "name": "REPO", "deployBranchName": "main", "deployProjectRoot": "analytics"}'
 ```
@@ -196,13 +196,6 @@ afterwards.
 For GitLab, Bitbucket or any other Git host, connect over **SSH** with a key
 that Cube generates, or over **HTTP** with a username and a personal access
 token. Either needs read and write access to the repository.
-
-<Warning>
-
-Connecting replaces the data model in Cube with the one in the repository, so
-push any changes you want to keep to the repository first.
-
-</Warning>
 
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. In **Default branch**, enter the production branch, or
@@ -355,8 +348,9 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
 
 What reconnecting keeps and what it resets:
 
-- **Kept:** the deploy mode and environment variables. Deployment settings
-  outside the **Build & deploy** page don't change.
+- **Kept:** the deploy mode, environment variables, **Allow direct commits to
+  this branch** and **Allow merging to this branch**. Deployment settings
+  outside the **Build & deploy** page don't change either.
 - **SSH key:** Cube keeps the deployment's key and shows it again when you
   connect. If it's still on the repository, you don't need to add it again.
 - **HTTP credentials:** enter the username and personal access token again.
