@@ -17,8 +17,9 @@ slow.
 
 ## Open Performance Insights
 
-In a deployment, open **Monitoring** → **Performance**. You need the **Access query
-history** permission (see [custom roles][ref-custom-roles]).
+In a deployment, open **Monitoring** → **Performance**. You need the Admin or
+Developer role, or a [custom role][ref-custom-roles] with the **Access query history**
+permission.
 
 The page has three sections of charts:
 
@@ -68,7 +69,7 @@ later period or upgrade the tier.
   compilation charts were retaken from generated traffic.
 */}
 
-### API instances
+### Size API instances and auto-suspension {#api-instances}
 
 Use the **API instances** chart to tune the [auto-scaling][ref-scalability-api] of a
 Dedicated deployment and its [auto-suspension][ref-auto-sus]. The chart shows how
@@ -124,7 +125,7 @@ the threshold or turn auto-suspension off:
   />
 </Frame>
 
-### Cache type
+### Serve more requests from pre-aggregations {#cache-type}
 
 Use the cache type charts to find out whether more requests should be served by
 [pre-aggregations][ref-pre-aggregations]. Each request has one [cache
@@ -160,7 +161,7 @@ If many requests have no cache and take long, add
 pre-aggregations they use. To see the cache type of each request, use [Query
 History][ref-query-history].
 
-### Data model compilation
+### Reduce waits for data model compilation {#data-model-compilation}
 
 Use the data model compilation charts to find requests that wait while an API
 instance compiles the data model.
@@ -203,7 +204,7 @@ If many requests wait for the compilation:
 - Use a [Multi-cluster deployment][ref-multi-cluster] to spread requests from
   different tenants across several Dedicated deployments.
 
-### Cube Store
+### Size Cube Store workers {#cube-store}
 
 Use the Cube Store charts to choose the [number of Cube Store
 workers][ref-scalability-cube-store]. If the load of the workers stays at 100% and
