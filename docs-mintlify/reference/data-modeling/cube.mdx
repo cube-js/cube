@@ -628,7 +628,8 @@ defines the group can join it: the group's `watermark` query runs in that data
 source.
 
 Each group has a `name`, an identifier unique within the cube other than `then`,
-`toJSON`, `toString` or `valueOf`, and a `watermark`. The
+`toJSON`, `toString`, `valueOf` or `_objectWithResolvedProperties`, and a
+`watermark`. The
 watermark's `sql` returns how far the source data has got, such as the time of the last finished load. Give it a
 default with `COALESCE`, as in the example below, for when there's no load yet:
 without one it returns `NULL`, and most databases can't read a table as of
