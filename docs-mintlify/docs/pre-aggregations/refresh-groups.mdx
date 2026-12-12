@@ -135,6 +135,12 @@ follows:
 Choose a `watermark` whose value changes less often than once per full rebuild
 of the partitions that read it. Otherwise, queries never switch to the newer tables.
 
+To see which `watermark` and table queries read for each partition, read the
+`refreshGroupSnapshots` property of a [build job's
+status](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs).
+A [dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) returns
+it too, without building anything.
+
 A pre-aggregation can be in several groups, and each group records its tables
 apart.
 
@@ -156,15 +162,12 @@ Removing a pre-aggregation from the group changes nothing until the next check.
 A change to a pre-aggregation's `refresh_key` or build range alone doesn't make
 queries read its latest tables.
 
-On a Shared deployment, which runs no refresh worker, the group's tables are
-recorded only through Orchestration API build jobs.
-
 The group's record lasts
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
 from when a check last wrote it. A check that changes nothing writes it again
-once half of that time has passed. Without a refresh worker, only build jobs
-check the group. So trigger build jobs for the group and request their statuses
-at least that often.
+once half of that time has passed. Without a refresh worker, as on a Shared
+deployment, only Orchestration API build jobs check the group. So trigger build
+jobs for the group and request their statuses at least that often.
 
 ## New partitions
 
