@@ -38,8 +38,6 @@ Open a Source SQL tab in one of these ways:
 - **From a tab with a view picked but no query yet,** click **Query source
   data**.
 
-{/* TODO: screenshot — new tab with the Paste source SQL query item in the dropdown next to Paste semantic SQL query */}
-
 {/* TODO: screenshot — tab with a view picked and no query yet, showing Query source data */}
 
 To turn any tab into a Source SQL tab, pick **Source SQL query** in the query
@@ -149,9 +147,10 @@ press **Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows and Linux). A Source
 SQL tab doesn't run as you type. While a query runs, click **Run** again to
 cancel it.
 
-By default, a Source SQL tab runs only statements that read, such as
-`SELECT`, `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`. This applies to Cube Store
-and to the queries the agent runs as well. To run statements that change data
+By default, a Source SQL tab runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`
+and `DESCRIBE` statements. It rejects any other statement, even one that only
+reads, such as Cube Store's `QUEUE LIST`. This applies to Cube Store and to the
+queries the agent runs as well. To run statements that change data
 or tables, such as `CREATE`, `INSERT` or `DROP`, turn on **Enable DDL
 operations in SQL** in the deployment's **Settings → Configuration**.
 
@@ -189,8 +188,8 @@ Queries in a Source SQL tab run with the
 **Source schemas** pane lists what that context can see. Use a tenant's
 security context to debug a setup where [`driver_factory`][ref-driver-factory]
 connects each tenant to its own database: you browse and query that tenant's
-database. See [Multiple data sources with the same data
-model][ref-recipe-multi-src-same-model] for such a setup. Picking a security
+database. See [Providing a custom data source for each
+tenant][ref-recipe-multi-src-same-model] for such a setup. Picking a security
 context needs the **Edit deployment** permission, which the built-in Admin and
 Developer roles have.
 
