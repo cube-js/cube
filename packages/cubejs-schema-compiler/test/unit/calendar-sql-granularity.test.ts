@@ -77,13 +77,18 @@ views:
     );
   });
 
-  it('rejects two sql overrides of the same predefined granularity', async () => {
-    await expect(compile(`${sqlOverride('week')}\n${sqlOverride('Week')}`)).rejects.toThrow(
-      /defines granularities 'week' and 'Week', which name the same predefined granularity 'week'/
+  it('reports two sql overrides on the cube that defines them, not on a cube extending it', async () => {
+    const model = modelWith(`${sqlOverride('week')}\n${sqlOverride('Week')}`)
+      .replace('cubes:\n', 'cubes:\n  - name: a_child\n    extends: fiscal_calendar\n\n');
+    const compilers = prepareYamlCompiler(model);
+
+    await expect(compilers.compile()).rejects.toThrow(
+      /fiscal_calendar cube: Dimension 'fiscal_calendar\.date' defines granularities 'week' and 'Week', which name the same predefined granularity 'week'/
     );
   });
 
   describe.each([
+    ['week', 'week'],
     ['Week', 'week'],
     ['MONTH', 'month'],
   ])('a sql override named %s', (name, canonical) => {
@@ -178,17 +183,5 @@ views:
         timezone: 'UTC',
       })).toThrow(/is defined with 'sql', which is only supported for predefined granularities/);
     });
-  });
-
-  it('renders the calendar sql for the overridden granularity', async () => {
-    const compilers = await compile(sqlOverride('week'));
-    const query = compilers.createQuery(PostgresQuery, {
-      measures: ['sales.total_amount'],
-      timeDimensions: [{ dimension: 'fiscal_calendar.date', granularity: 'week' }],
-      timezone: 'UTC',
-      useNativeSqlPlanner: true,
-    });
-
-    expect(query.buildSqlAndParams()[0]).toMatch(/"fiscal_calendar"\.wk_start_dt "fiscal_calendar__date_week"/);
   });
 });

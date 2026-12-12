@@ -765,28 +765,38 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   // Queries, rollups and the meta API name predefined granularities in lowercase,
-  // so a `sql` override named `Week` is stored as `week` to take effect.
+  // so a `sql` override named `Week` is stored as `week` to take effect. The
+  // dimension is replaced, not mutated: a cube that extends this one shares it.
   protected normalizePredefinedGranularityNames(cube: CubeDefinitionExtended, errorReporter: ErrorReporter) {
-    for (const [dimensionName, dimension] of Object.entries<any>(cube.dimensions || {})) {
-      const granularities: Record<string, any> | undefined = dimension?.granularities;
-      if (!granularities) {
-        continue;
-      }
+    const dimensions: Record<string, any> = cube.dimensions || {};
+    const canonicalName = (name: string, granularity: any) => (
+      granularity?.sql && isPredefinedGranularity(name.toLowerCase()) ? name.toLowerCase() : name
+    );
 
-      const originalNames: Record<string, string> = {};
-      const normalized: Record<string, any> = {};
-      for (const [name, granularity] of Object.entries(granularities)) {
-        const canonical = granularity?.sql && isPredefinedGranularity(name.toLowerCase()) ? name.toLowerCase() : name;
-        if (canonical in normalized) {
-          errorReporter.error(
-            `Dimension '${cube.name}.${dimensionName}' defines granularities '${originalNames[canonical]}' and '${name}', which name the same predefined granularity '${canonical}'. Keep one of them`
-          );
-        } else {
-          originalNames[canonical] = name;
-          normalized[canonical] = granularity;
+    for (const [dimensionName, dimension] of Object.entries(dimensions)) {
+      const granularities = dimension?.granularities;
+      // Anything but a plain object is left for the validator to reject
+      const entries = granularities && typeof granularities === 'object' && !Array.isArray(granularities)
+        ? Object.entries<any>(granularities)
+        : [];
+
+      if (entries.some(([name, granularity]) => canonicalName(name, granularity) !== name)) {
+        const normalized: Record<string, any> = {};
+
+        for (const [name, granularity] of entries) {
+          const canonical = canonicalName(name, granularity);
+          if (canonical in normalized) {
+            const [first] = entries.find(([n, g]) => canonicalName(n, g) === canonical)!;
+            errorReporter.error(
+              `Dimension '${cube.name}.${dimensionName}' defines granularities '${first}' and '${name}', which name the same predefined granularity '${canonical}'. Keep one of them`
+            );
+          } else {
+            normalized[canonical] = granularity;
+          }
         }
+
+        dimensions[dimensionName] = { ...dimension, granularities: normalized };
       }
-      dimension.granularities = normalized;
     }
   }
 
