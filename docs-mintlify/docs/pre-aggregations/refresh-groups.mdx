@@ -111,7 +111,8 @@ partitions:
 
 Any other partition is current for the new value without a rebuild.
 
-A pre-aggregation outside the group whose SQL reads its `WATERMARKS`, such as a
+A pre-aggregation outside the group whose SQL reads the group's watermark
+through `WATERMARKS`, such as a
 rollup of another cube that joins a grouped cube, is rebuilt the same way, but
 queries read its latest tables.
 
@@ -156,9 +157,7 @@ these cases:
 
 | Case | Which tables queries read | What `WATERMARKS` reads | Until |
 | --- | --- | --- | --- |
-| The group's tables aren't recorded yet | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
-| You add a pre-aggregation to the group or remove one, change a pre-aggregation's measures, dimensions, SQL or indexes, or change the `sql` or `every` of the group's `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
-| The group's record expires | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| The group's tables aren't recorded yet, its record expired, or you changed the group: added or removed a pre-aggregation, changed a pre-aggregation's measures, dimensions, SQL or indexes, or changed the `sql` or `every` of its `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
 | A pre-aggregation is in several groups, and they record different tables for it | That pre-aggregation's latest tables | The `watermark` in each group's own record | The groups record the same tables for it |
 
 A change to a pre-aggregation's `refresh_key` or build range alone doesn't make
@@ -167,8 +166,7 @@ queries read its latest tables.
 The group's record lasts
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
 from when a check last wrote it. A check that changes nothing writes it again
-once half of that time has passed. A refresh worker checks the group on each
-run. Without one, see
+once half of that time has passed. Without a refresh worker, see
 [Keep the group's record without a refresh worker](#keep-the-groups-record-without-a-refresh-worker).
 
 ## New partitions
