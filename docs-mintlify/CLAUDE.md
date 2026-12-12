@@ -358,15 +358,22 @@ The product still accepts some old ways to do what the docs show a better way
 for: an older spelling of a parameter, a deprecated option, an alternative the
 code calls discouraged. Leave them out, so readers learn one way. Don't add a
 `<Note>` mapping them to the current way either: that note is for a replaced
-feature readers will notice, such as a moved screen. An audit of what the docs
-cover lists a legacy way as left out on purpose, not as missing. When you can't
-tell whether a way is legacy, ask.
+feature readers will notice, such as a moved screen.
 
-Left out on purpose:
+Decide from evidence, not from how old a way looks. A way is legacy when:
 
-- `view_group` and `view_groups` on a view or cube: list the view in the group's
-  `includes`.
-- `views` on a view group: use `includes`.
+- the code says so: a deprecation warning or error, or a comment that calls it
+  deprecated, legacy or discouraged;
+- the code keeps it as an older name for the current one (YAML and JavaScript
+  spellings of one parameter are not legacy);
+- the team decided so, in the PR that added its replacement or in an issue.
+
+For example, `view_group` and `view_groups` on a view are legacy: the compiler
+calls them discouraged, and the docs show the group's `includes` instead.
+
+An audit of what the docs cover lists each legacy way it leaves out, with its
+evidence, not as missing. Ask only when you find no evidence either way, or
+when the evidence disagrees.
 
 ### Common mistakes
 
