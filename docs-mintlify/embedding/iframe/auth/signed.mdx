@@ -1,196 +1,262 @@
 ---
 title: Signed embedding
-description: Authenticate iframe-embedded Cube content with secure, server-generated sessions.
+description: Embed Cube content for users of your application who don't have Cube accounts, with sessions your backend generates.
 ---
 
 <Note>
-  Signed embedding is available on [Premium and Enterprise plans](https://cube.dev/pricing).
+
+Signed embedding is available on [Premium and above plans](https://cube.dev/pricing).
+
 </Note>
 
-Signed embedding is designed for **external, customer-facing analytics**. It uses secure, server-generated sessions for authentication, making it ideal for:
-
-- Embedding analytics in your SaaS application for customers
-- White-label analytics solutions
-- Multi-tenant applications where each customer sees their own data
-- Public-facing dashboards with controlled access
-
-Users authenticate through your application without needing Cube accounts, providing a seamless experience. The session tokens are cryptographically signed to ensure secure access with user-specific permissions.
+Signed embedding lets you show Cube content to external users, such as the
+customers of your SaaS application. Your users sign in to your application, not
+to Cube. For each user, your backend generates a session that decides which
+data they see.
 
 Use signed embedding to embed:
 
 - [Dashboards](/embedding/iframe/dashboards)
 - [Analytics Chat](/embedding/iframe/analytics-chat)
-- [Creator Mode](/embedding/iframe/creator-mode) (signed embedding is required)
+- [Creator Mode](/embedding/iframe/creator-mode) (Enterprise plan), which works
+  only with signed embedding
+
+To embed content for people who already have Cube accounts, use [private
+embedding](/embedding/iframe/auth/private) instead.
 
 ## How it works
 
-Signed embedding works through a two-step authentication flow:
+1. When a user opens a page with embedded content, your backend calls the
+   [Generate Session API][ref-generate-session] with an admin's API key and gets a
+   `sessionId`. The API key stays on your backend.
+2. Your page adds the `sessionId` to the iframe URL.
+3. The iframe exchanges the session for an access token and loads the content.
 
-1. **Generate a session** – Your backend generates a temporary session using the Cube API
-2. **Exchange for a token** – The iframe automatically exchanges the session for a long-lived access token
+A session works once and expires if it isn't exchanged within 5 minutes. The
+access token lasts about 23 hours: Cube issues it for 24 hours, and the iframe
+stops using it an hour early, so that a request can't expire while it runs.
 
-**Session lifecycle:**
-- **Sessions** are valid for **5 minutes** and must be exchanged within this window
-- **Tokens** are usable for about **23 hours** after exchange — they're minted with a 24-hour expiry, but the iframe stops trusting one an hour early so an in-flight request can't lapse mid-call
-- Sessions are single-use and expire after being exchanged
-- A long-lived tab can renew its token **in place**, without reloading the iframe — see [Events & actions → Keeping a signed session alive](/embedding/iframe/events#keeping-a-signed-session-alive)
-- A session (or the token it was exchanged for) can also be ended server-side from your application's logout handler, using an admin-scoped key — see [Revoke an embed session](/api-reference/embed/revoke-an-embed-session)
+To keep a long-lived tab signed in, renew the token without reloading the
+iframe: see [Keeping a signed session
+alive](/embedding/iframe/events#keeping-a-signed-session-alive). To sign a user
+out of the embed when they log out of your application, [revoke the
+session][ref-revoke-session] from your logout handler.
 
-This ensures secure authentication while maintaining a smooth user experience.
+## Get an API key {#get-your-api-key}
 
-## Getting started
+Generate Session creates sessions on behalf of other users, so it needs an
+admin's API key. It rejects the [personal keys][ref-personal-keys] of users who
+aren't admins with `403 Forbidden`.
 
-### Get your API key
+1. Sign in as an admin, go to **Admin → API Keys** and create a key.
+2. Under **Deployments**, keep **All deployments**, or select **Specific
+   deployments** and include each deployment you embed.
+3. Under **Endpoints**, keep **All endpoints**, or include Generate Session in
+   the endpoints you select.
+4. Store the key on your backend, for example in an environment variable.
 
-To use signed embedding, you need an [API key][ref-api-keys]:
-
-- Go to **Admin → API Keys** in your Cube admin panel
-- Generate or copy your existing API key
-- You'll use this key to authenticate API calls for generating embed sessions
+A key scoped to other deployments or endpoints gets `403 Forbidden`. See [API
+keys][ref-api-keys] for both scopes.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/account-billing/api-keys/deployment-scope-light.png" alt="Create API key dialog with Specific deployments selected under Deployments and two deployments picked" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/account-billing/api-keys/deployment-scope-dark.png" alt="Create API key dialog with Specific deployments selected under Deployments and two deployments picked" />
 </Frame>
 
-### Generate an embed session
+## Generate a session {#generate-an-embed-session}
 
-Use the [Generate Session API][ref-generate-session] to create a session for your user. This endpoint will automatically create (insert) or update the external user based on the `externalId` provided.
+Generate a session with the ID of the deployment and an `externalId`, a stable
+identifier for the user in your application. The deployment ID is the number in
+the deployment's URL, such as `32` in `https://your-tenant.cubecloud.dev/d/32`. The `externalId` must be lowercase
+and have no leading or trailing spaces. Cube creates the external user on their
+first session and updates it on later ones.
 
-To point the embed at a staging or development branch instead of production, pass that branch's name as `branchName` — see [Branch selection][ref-branch-selection].
+<Tabs>
+<Tab title="CLI">
 
-<Warning>
-  Accounts are limited to 10,000 external users. To increase this limit, please
-  contact support.
-</Warning>
+Sign in to the [Cube CLI][ref-cli-auth] as an admin, or with an admin's API key,
+and run:
 
-#### Example (JavaScript)
+```bash
+cube embed generate-session --data '{"deploymentId": 32, "externalId": "user@example.com"}'
+```
+
+The command prints the `sessionId`:
+
+```text
+abc123def456...
+```
+
+Use it to try an embed before you build the
+backend, or in scripts.
+
+</Tab>
+<Tab title="API">
+
+Call [Generate Session][ref-generate-session-api] from your backend:
 
 ```javascript
-const API_KEY = "YOUR_API_KEY";
-const DEPLOYMENT_ID = 32;
-
-const session = await fetch(
-  "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
+const response = await fetch(
+  "https://your-tenant.cubecloud.dev/api/v1/embed/generate-session",
   {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Api-Key ${API_KEY}",
+      Authorization: `Api-Key ${process.env.CUBE_API_KEY}`,
     },
     body: JSON.stringify({
-      deploymentId: DEPLOYMENT_ID,
+      deploymentId: 32,
       externalId: "user@example.com",
-      userAttributes: [
-        // optional - enables row-level security
-        {
-          name: "city",
-          value: "San Francisco",
-        },
-        {
-          name: "department",
-          value: "Sales",
-        },
-      ],
     }),
   },
 );
 
-const data = await session.json();
-const sessionId = data.sessionId;
+const { sessionId } = await response.json();
 ```
 
-### Embed via iframe
+</Tab>
+</Tabs>
 
-Use the session ID to embed the dashboard or chat UI in your application. See [Dashboards](/embedding/iframe/dashboards) and [Analytics Chat](/embedding/iframe/analytics-chat) for the full iframe snippets.
+The same request takes [user attributes](#user-attributes) that filter the
+user's data, and other options in the [Generate Session
+reference][ref-generate-session]. To embed a staging or development branch
+instead of production, pass its name as `branchName`: see [Branch
+selection][ref-branch-selection].
 
-#### Complete example
+## Embed the session {#embed-via-iframe}
 
-Here's a complete HTML example that demonstrates the full flow for embedding a dashboard:
+Add the session to the embed URL as the `session` parameter:
+
+```text
+https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=SESSION_ID
+```
+
+[Dashboards](/embedding/iframe/dashboards) and [Analytics
+Chat](/embedding/iframe/analytics-chat) have the iframe snippet for each kind
+of content.
+
+### Complete example
+
+This example embeds a dashboard in two parts. A backend endpoint generates a
+session for the signed-in user and returns only the `sessionId`. The page asks
+that endpoint for a session and loads the dashboard with it.
+
+The backend endpoint, with Express:
+
+```javascript
+import express from "express";
+
+const app = express();
+
+// Put this route behind your application's authentication,
+// so that req.user is the signed-in user.
+app.get("/api/cube-session", async (req, res) => {
+  const response = await fetch(
+    "https://your-tenant.cubecloud.dev/api/v1/embed/generate-session",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Api-Key ${process.env.CUBE_API_KEY}`,
+      },
+      body: JSON.stringify({
+        deploymentId: 32,
+        externalId: req.user.email.toLowerCase(),
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    res.status(502).json({ error: "Could not generate a Cube session" });
+    return;
+  }
+
+  const { sessionId } = await response.json();
+  res.json({ sessionId });
+});
+
+app.listen(3000);
+```
+
+The page:
 
 ```html
 <html>
-  <head>
-    <script>
-      (async () => {
-        const API_BASE_URL = "https://your-tenant.cubecloud.dev";
-        const API_KEY = "YOUR_API_KEY";
-        const DEPLOYMENT_ID = 32;
-        const externalId = "user@example.com";
-
-        const sessionResponse = await fetch(
-          `${API_BASE_URL}/api/v1/embed/generate-session`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Api-Key ${API_KEY}`,
-            },
-            body: JSON.stringify({
-              deploymentId: DEPLOYMENT_ID,
-              externalId: externalId,
-            }),
-          },
-        );
-
-        const sessionData = await sessionResponse.json();
-
-        const iframe = document.getElementById("dashboard-iframe");
-        const baseUrl =
-          "https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID";
-        iframe.src = `${baseUrl}?session=${sessionData.sessionId}`;
-      })();
-    </script>
-  </head>
-
   <body>
     <iframe
-      id="dashboard-iframe"
-      src=""
+      id="dashboard"
+      title="Dashboard"
+      allow="microphone; fullscreen"
       width="100%"
       height="800"
-      frameborder="0"
-      allowtransparency="true"
-      allow="microphone; fullscreen"
     ></iframe>
+
+    <script>
+      (async () => {
+        const response = await fetch("/api/cube-session");
+        if (!response.ok) {
+          return;
+        }
+
+        const { sessionId } = await response.json();
+
+        document.getElementById("dashboard").src =
+          `https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=${sessionId}`;
+      })();
+    </script>
   </body>
 </html>
 ```
 
 ## User attributes
 
-User attributes enable row-level security and personalized chat responses by filtering data based on user permissions. The attributes you pass during session generation automatically filter data queries and responses.
+Pass user attributes in the session to show each user only their own rows. An
+access policy in your data model filters every query by the attribute values,
+including the queries Analytics Chat runs. For example, a sales rep whose `city`
+is `San Francisco` sees only San Francisco's orders.
 
-<Info>
-  User attributes must first be configured in your Cube admin panel. See the
-  [User Attributes documentation](/admin/users-and-permissions/user-attributes) for
-  setup instructions.
-</Info>
+1. Create the attributes under **Admin → Attributes**: see [User
+   attributes][ref-user-attributes]. Generate Session rejects an attribute that
+   doesn't exist.
+2. Filter by them in an [access policy][ref-access-policy].
+3. Pass each user's values in `userAttributes` when you generate their session:
 
-**How it works:**
+   ```json
+   {
+     "deploymentId": 32,
+     "externalId": "user@example.com",
+     "userAttributes": [
+       { "name": "city", "value": "San Francisco" }
+     ]
+   }
+   ```
 
-1. **Configure attributes** in your admin panel (e.g., `city`, `department`)
-2. **Pass attributes** during session generation
-3. **Data is automatically filtered** based on user permissions through access policies
-4. **AI responses are personalized** to the user's context
-
-**Example use cases:**
-
-- Sales reps only see data for their assigned territory
-- Regional managers see data filtered by their city
-- Department heads see only their department's metrics
+Each session overwrites the stored values of the attributes it passes. An
+attribute that a session leaves out keeps its value from an earlier session, so
+pass every attribute your access policies use.
 
 ## Example application
 
-For a complete working example of signed embedding, check out the [cube-embedding-demo](https://github.com/cubedevinc/cube-embedding-demo) repository. This demo application provides:
+[cube-embedding-demo](https://github.com/cubedevinc/cube-embedding-demo) is a
+working application with a backend that generates sessions and a React page that
+embeds them. Clone it and configure it with your Cube credentials to try signed
+embedding locally, or use it as a starting point.
 
-- A full working example of iframe embedding
-- Implementation of signed iframe embedding with session generation
-- A React-based UI for testing embedding functionality
-- Backend server that securely handles API key authentication
+## Limitations
 
-You can clone the repository, configure it with your Cube credentials, and run it locally to test embedding functionality or use it as a reference implementation for your own application.
+- Each [embed tenant][ref-embed-tenant] holds up to 50,000 external users.
+  Sessions that don't set `embedTenantName` all use the default embed tenant.
+  Past the limit, Generate Session rejects new users with `429 Too Many
+  Requests`. To raise the limit, contact [support][ref-support].
 
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-personal-keys]: /admin/account-billing/api-keys#personal-api-keys
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
+[ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-branch-selection]: /reference/embed-apis/generate-session#branch-selection
+[ref-cli-auth]: /reference/cli#authentication
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-access-policy]: /admin/users-and-permissions/user-attributes#implementing-row-level-access-policy
+[ref-embed-tenant]: /embedding/iframe/creator-mode#embed-tenant-scoping
+[ref-support]: /admin/account-billing/support
