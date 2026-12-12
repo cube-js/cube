@@ -6,7 +6,7 @@
 
 import { expectTypeOf, vi } from 'vitest';
 
-import { CubeApi, Query, SqlQuery, SqlQueryResult } from '../src/index.js';
+import { CubeApi, DateRange, DeeplyReadonly, Query, SqlQuery, SqlQueryResult, TimeDimensionComparison } from '../src/index.js';
 import HttpTransport from '../src/HttpTransport.js';
 import { SqlQueryWrapper } from '../src/SqlQuery.js';
 
@@ -100,6 +100,8 @@ describe('CubeApi.sql', () => {
 });
 
 describe('SqlQueryResult', () => {
+  const cubeApi = new CubeApi('token', { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
   test('follows the shape of the query', () => {
     expectTypeOf<SqlQueryResult<Query[]>>().toEqualTypeOf<SqlQuery[]>();
     expectTypeOf<SqlQueryResult<Query | Query[]>>().toEqualTypeOf<SqlQuery | SqlQuery[]>();
@@ -117,7 +119,62 @@ describe('SqlQueryResult', () => {
     expectTypeOf<SqlQueryResult<typeof dateRangeQuery>>().toEqualTypeOf<SqlQuery>();
   });
 
+  test('resolves with SqlQuery[] for a time dimension typed as a comparison', () => {
+    const timeDimension: TimeDimensionComparison = {
+      dimension: 'orders.created_at',
+      compareDateRange: ['last month', 'this month'],
+    };
+    const typedCompareQuery = { measures: ['orders.count'], timeDimensions: [timeDimension] };
+    expectTypeOf<SqlQueryResult<typeof typedCompareQuery>>().toEqualTypeOf<SqlQuery[]>();
+
+    const mixedQuery = {
+      measures: ['orders.count'],
+      timeDimensions: [
+        { dimension: 'orders.created_at', compareDateRange: ['last month', 'this month'] },
+        { dimension: 'orders.updated_at', dateRange: 'last month' },
+      ],
+    };
+    expectTypeOf<SqlQueryResult<typeof mixedQuery>>().toEqualTypeOf<SqlQuery[]>();
+
+    const mixedRangesQuery = {
+      measures: ['orders.count'],
+      timeDimensions: [{ dimension: 'orders.created_at', compareDateRange: ['last month', ['2024-01-01', '2024-01-31']] }],
+    };
+    expectTypeOf<SqlQueryResult<typeof mixedRangesQuery>>().toEqualTypeOf<SqlQuery[]>();
+
+    const ranges: DateRange[] = ['last month', 'this month'];
+    const rangesQuery = { measures: ['orders.count'], timeDimensions: [{ dimension: 'orders.created_at', compareDateRange: ranges }] };
+    expectTypeOf<SqlQueryResult<typeof rangesQuery>>().toEqualTypeOf<SqlQuery[]>();
+  });
+
+  test('resolves with SqlQuery[] for an inline compareDateRange literal', () => {
+    // Never called: only the inferred return types are checked
+    const compare = () => cubeApi.sql({
+      measures: ['orders.count'],
+      timeDimensions: [{ dimension: 'orders.created_at', compareDateRange: ['last month', 'this month'] }],
+    });
+    const blending = () => cubeApi.sql([{ measures: ['orders.count'] }]);
+    const plain = () => cubeApi.sql({ measures: ['orders.count'] });
+
+    expectTypeOf(compare).returns.resolves.toEqualTypeOf<SqlQuery[]>();
+    expectTypeOf(blending).returns.resolves.toEqualTypeOf<SqlQuery[]>();
+    expectTypeOf(plain).returns.resolves.toEqualTypeOf<SqlQuery>();
+  });
+
+  test('keeps SqlQuery when compareDateRange is undefined', () => {
+    const undefinedQuery = {
+      measures: ['orders.count'],
+      timeDimensions: [{ dimension: 'orders.created_at', dateRange: 'last month', compareDateRange: undefined }],
+    };
+    expectTypeOf<SqlQueryResult<typeof undefinedQuery>>().toEqualTypeOf<SqlQuery>();
+  });
+
+  test('keeps SqlQuery for an any query', () => {
+    expectTypeOf<SqlQueryResult<any>>().toEqualTypeOf<SqlQuery>();
+  });
+
   test('keeps SqlQuery for a value typed as Query', () => {
     expectTypeOf<SqlQueryResult<Query>>().toEqualTypeOf<SqlQuery>();
+    expectTypeOf<SqlQueryResult<DeeplyReadonly<Query>>>().toEqualTypeOf<SqlQuery>();
   });
 });

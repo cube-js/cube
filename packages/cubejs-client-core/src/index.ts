@@ -18,7 +18,7 @@ import {
   Query,
   QueryOrder,
   QueryType,
-  TimeDimensionComparison,
+  TimeDimensionBase,
   TransformedQuery,
   UsedPreAggregation
 } from './types.js';
@@ -91,17 +91,15 @@ export type QueryRecordType<T extends DeeplyReadonly<Query | Query[]>> =
 type QueryTimeDimension<T> = T extends { timeDimensions?: readonly (infer U)[]; } ? U : never;
 
 /**
- * What `CubeApi.sql()` resolves with for a query of type `T`. Cube splits an
- * array of queries, or a query with `compareDateRange`, into several queries
- * and returns a `SqlQuery` for each. A query typed as `Query` can't be told
- * apart from a `compareDateRange` one, so it gets `SqlQuery`; check
- * `Array.isArray()` on the result if it can carry `compareDateRange`.
+ * What `CubeApi.sql()` resolves with: a `SqlQuery` per query for an array or a `compareDateRange` query.
+ * A value typed as `Query` gets `SqlQuery` even if it carries `compareDateRange`; check `Array.isArray()`.
  */
 export type SqlQueryResult<T extends DeeplyReadonly<Query | Query[]>> =
-  T extends readonly unknown[] ? SqlQuery[] :
-    [Extract<QueryTimeDimension<T>, { compareDateRange: unknown }>] extends [never] ? SqlQuery :
-      TimeDimensionComparison extends QueryTimeDimension<T> ? SqlQuery :
-        SqlQuery[];
+  0 extends (1 & T) ? SqlQuery :
+    T extends readonly unknown[] ? SqlQuery[] :
+      [Extract<QueryTimeDimension<T>, { compareDateRange: readonly unknown[] }>] extends [never] ? SqlQuery :
+        TimeDimensionBase extends QueryTimeDimension<T> ? SqlQuery :
+          SqlQuery[];
 
 export interface UnsubscribeObj {
   /**
