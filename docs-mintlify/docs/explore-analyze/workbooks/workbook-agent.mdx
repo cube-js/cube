@@ -50,7 +50,8 @@ The agent can:
 - **Create reports** as new tabs, each with a query and a chart.
 - **Edit existing reports:** change a tab's query, its chart, or both.
 - **Reuse existing work:** besides the workbook's own tabs, it searches reports
-  and [certified queries][ref-certified-queries] across the deployment.
+  on published dashboards and [certified queries][ref-certified-queries] across
+  the deployment.
 - **Build and edit the dashboard:** add and configure charts, KPIs, text,
   [filters, time granularity switchers, field switchers, parent controls and a
   Dynamic controls widget][ref-controls], and stack, grid and tabs containers.
@@ -64,7 +65,9 @@ The agent can:
   analysis is in preview.
 - **Work with source SQL:** on a [Source SQL tab][ref-source-sql-tabs], it can
   browse the data source's schemas, tables and columns, and write and run SQL
-  against it, when your role can also edit the data model.
+  against it. Your role needs **Access SQL Runner**, which the tab itself needs,
+  plus **Edit data model** or **Edit data model on dev branches** (see
+  [Custom roles][ref-custom-roles]).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/workbook-agent/agent-adds-report-light.png" alt="Workbook with the chat sidebar where the agent answers a request for a report of orders by status for the cities in the current report, next to the stacked bar chart of the report it added" />
@@ -114,3 +117,4 @@ tab offers only **Undo**.
 [ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
 [ref-agent-security-context]: /docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context
 [ref-certified-queries]: /admin/ai/certified-queries
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles

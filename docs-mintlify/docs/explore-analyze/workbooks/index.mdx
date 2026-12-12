@@ -210,8 +210,6 @@ Configuration**.
   go up to **All view groups**. Leave it empty to list all view groups. If the
   group no longer exists, the launchpad shows all categories.
 
-Save your changes for them to apply.
-
 ## Tab types
 
 Each tab queries your data in one of two ways. Pick the type with the picker at
@@ -242,8 +240,7 @@ chart configuration and settings.
 
 ### Copying a tab
 
-Choose **Copy to clipboard** from the tab's menu. Cube puts the tab on your
-system clipboard.
+Choose **Copy to clipboard** from the tab's menu.
 
 ### Pasting a tab
 
@@ -256,21 +253,29 @@ and paste it as a new tab in the same way.
 
 ## Read-only workbooks
 
-When a workbook is shared with you with **Can view** access (see
-[Sharing][ref-sharing]), you can look at it but not change it. To make changes that are saved,
-[duplicate the workbook](#duplicating-workbooks) and edit the copy, if your role
-allows it, or [request access](/docs/organize-content/sharing#requesting-access)
-to edit this one.
-If the workbook
-has a published dashboard, opening the workbook takes you to the published
-dashboard. Otherwise, the workbook opens with **Read only** in its header,
-after the **Workbook actions** arrow.
+A workbook is read-only to you when it's shared with you with **Can view**
+access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
+whatever access it's shared with. If the
+workbook has a published dashboard, opening the workbook takes you to the
+published dashboard. Otherwise, the workbook opens with **Read only** in its
+header, after the **Workbook actions** arrow.
 
 {/* TODO: screenshot — workbook header with the Read only marker and its tooltip */}
 
 In a read-only workbook, you can switch tabs, and change and run a tab's query to
 explore its data, but Cube saves none of your changes. You can't add, rename,
 reorder or delete tabs, or paste a tab.
+
+To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
+and edit the copy, if your role allows it. To edit the workbook itself, you
+need **Can edit** access. If the workbook has a published dashboard, click
+**Request access** in the dashboard's header to ask for it (see
+[Requesting access](/docs/organize-content/sharing#requesting-access)).
+Otherwise, ask someone with **Full access** on the workbook. As a Viewer, ask
+an admin for a role that can edit instead.
+
+A workbook in the [Trash][ref-trash] opens read-only too.
+[Restore it](/docs/organize-content/trash#restoring-items) to edit it again.
 
 ## Duplicating workbooks
 
@@ -323,9 +328,10 @@ With the option checked, each control you added becomes a control of the copy's
 own, in its draft and its published dashboard, with the title, operator and
 multiple selection you gave it. A time granularity switcher keeps the
 granularities it offered, and a field switcher the options it offered. A
-switcher added from a link or by the Dashboard Agent has no list of its own. On
-the copy, such a time granularity switcher offers Day, Week, Month, Quarter and
-Year, and such a field switcher offers only its own field. The controls go in
+switcher added from a link or by the Dashboard Agent may have no list of its
+own. Then, on the copy as on the original, a time granularity switcher offers
+Day, Week, Month, Quarter and Year, and a field switcher offers only its own
+field. The controls go in
 the row below the Dynamic controls widget, after the controls already there, each
 a quarter of the dashboard's width. A new row starts when one is full, and the
 widgets below move down. On a phone, they stack one
