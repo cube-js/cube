@@ -5,7 +5,8 @@ description: Choose a chart's palette, pin colors, tune color scales, stack seri
 
 You can pick the palette a chart's series use, pin one color on a measure or a chart element, and
 tune the gradient of a chart that colors by a number or a date. On bar and area charts, you also choose whether
-a measure's series stack, stand side by side, or fill the full height.
+a measure's series stack, stand side by side, overlap, or fill the full height. You can also place or
+hide the legend.
 
 ## Choose a palette {#palettes}
 
@@ -57,7 +58,7 @@ make one the default, which charts use until you pick another palette. See [Char
 A measure without a **Break down by** field draws one series, and its row on the Style tab has a
 color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. The
 other color swatches in chart settings open the same picker, except the **Color scale** swatch (see
-[Set a color scale](#color-scale)). Some set two colors at once (see [Paired colors](#paired-colors)).
+[Set a color scale](#color-scale)). Some set two colors at once (see [Pick two colors that go together](#paired-colors)).
 
 <Frame>
   <img
@@ -156,7 +157,9 @@ Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab.
 - The **+** (**More stops**) and **−** (**Fewer stops**) buttons change the number of stops, from 2
   to 10. A stop you add blends the colors around it, so the gradient keeps its look.
 - **Reverse** flips the gradient, so the lowest value takes the last color.
-- **Reset** appears once you change the gradient, and restores the family's default.
+- **Reset** appears once you change the gradient. It goes back to the chart's default gradient if
+  that gradient is in the selected family, or to the family's first gradient otherwise, with the
+  family's number of stops and not reversed.
 
 On a map or a table, you can also pin each stop to a value, such as the median; see
 [Map](/docs/explore-analyze/charts/chart-types/map) and
