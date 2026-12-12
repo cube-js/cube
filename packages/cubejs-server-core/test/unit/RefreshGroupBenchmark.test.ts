@@ -268,6 +268,18 @@ benchmark('Refresh group benchmark', () => {
         });
       }
       result.queryCompile = `${((performance.now() - start) / QUERIES).toFixed(2)} ms`;
+
+      // Each query comes from a security context no query had before, as a new user's first does
+      start = performance.now();
+
+      for (let i = 0; i < QUERIES; i++) {
+        await compilerApi.getSql(<NormalizedQuery>{
+          measures: [`Bench.m${i % PRE_AGGREGATIONS}`],
+          timezone: 'UTC',
+          contextSymbols: { securityContext: { userId: `user-${i}` } },
+        });
+      }
+      result.queryCompileNewSecurityContext = `${((performance.now() - start) / QUERIES).toFixed(2)} ms`;
     });
   }
 });
