@@ -17,7 +17,10 @@ If the **Scheduled** page shows the **Scheduled has moved to Automations**
 banner, use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 For deliveries already listed on the **Scheduled** page, see
-[Manage deliveries](#manage-deliveries).
+[Manage deliveries](#manage-deliveries). If your workspace still offers
+**Create delivery**, open **Scheduled → Report deliveries** and select it to
+choose the report, spreadsheet, tab, start cell, and schedule. Use **Edit**
+on an existing delivery’s row to change those settings.
 
 </Info>
 
@@ -263,9 +266,14 @@ Common failures:
 
 ## Platform API
 
-Use the [Platform API][ref-platform-api] to manage report deliveries. If **Scheduled** shows the **Scheduled has moved to Automations**
-banner, requests to create, change, or resume a delivery return `403`. See the [Report Deliveries reference][ref-api-deliveries]
-for authentication and response fields.
+Authenticate with a [Platform API key][ref-platform-api] or an OAuth token.
+OAuth tokens need `report.read` for reads and `report.write` for changes.
+The API refuses embed tokens and returns `404` until Google Sheets deliveries
+are enabled for your account.
+
+If **Scheduled** shows the **Scheduled has moved to Automations** banner,
+requests to create, change, or resume a delivery return `403`. See the
+[Report Deliveries reference][ref-api-deliveries] for request and response fields.
 
 | Method and path | Description |
 | --- | --- |

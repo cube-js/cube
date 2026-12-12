@@ -14,6 +14,9 @@ If the **Scheduled** page shows the **Scheduled has moved to Automations**
 banner, use **Refresh a dashboard**, **Deliver a dashboard**, or the metric
 alert template in [Automations](/docs/explore-analyze/automations/create) to
 set up new recurring work. You can run, pause, or delete existing schedules.
+If your workspace still offers **Create schedule**, open the [sidebar](#accessing-scheduled-refreshes)
+and select it to set the cadence, dashboard controls, and notification options.
+Open an existing schedule’s **Edit** action to change those settings.
 
 A published dashboard can run on a schedule. Each schedule is named by what it
 does:
@@ -21,8 +24,8 @@ does:
 | Kind | What it does |
 | --- | --- |
 | **Refresh** | Re-runs the dashboard's queries in the background and notifies nobody. This refreshes Cube's in-memory cache, so the dashboard loads instantly when people open it. |
-| **Dashboard delivery** | Refreshes the dashboard and sends it to people by email, to Slack channels, or both, on every run: its **How** is **Every time**. |
-| **Alert** | A dashboard delivery that checks a value on the dashboard and sends only when that value meets a condition: its **How** is **Alert on condition**. See [Alerts][ref-alerts]. |
+| **Dashboard delivery** | Refreshes the dashboard and sends it to people by email, to Slack channels, or both, on every run. |
+| **Alert** | A dashboard delivery that checks a value on the dashboard and sends only when that value meets a condition. See [Alerts][ref-alerts]. |
 
 A schedule runs whether anyone has the dashboard open or not. To keep a
 dashboard that is open, for example on a wall display, showing current data,
@@ -63,8 +66,8 @@ and in the deployment’s schedule list.
 A notification or alert check uses the published [dashboard controls][ref-controls]
 unless the schedule stores a different value for a filter, time granularity, or
 field switcher.
-**Use default** follows the published default, **Set to** uses the saved
-value, and **Clear** clears the control. A refresh without a notification
+A control with a saved value uses that value. A cleared control stays unset.
+Other controls follow their published defaults. A refresh without a notification
 refreshes the dashboard with its published defaults.
 
 #### Added controls {#added-controls}
@@ -80,11 +83,9 @@ on the published dashboard. The run skips a cross-filter when the published
 dashboard no longer supports it, for example when its source chart was
 removed or cross-filtering is off.
 
-### How: every time or on a condition {#alert-condition}
+### Alert condition {#alert-condition}
 
-A dashboard delivery with **Every time** sends its notification on each run.
-An alert with **Alert on condition** checks its saved chart, measure, and
-[rule][ref-alerts] before sending.
+An alert checks its saved chart, measure, and [rule][ref-alerts] before sending.
 
 ### Notification {#notifications}
 

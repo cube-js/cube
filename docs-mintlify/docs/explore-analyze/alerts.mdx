@@ -13,8 +13,9 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 
 If the **Scheduled** page shows the **Scheduled has moved to Automations**
 banner, use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-to create a new alert. This guide covers existing alerts on
-dashboard deliveries and metric conditions on existing scheduled tasks.
+to create a new alert. If your workspace still offers **Create alert** in a
+published chart’s menu, you can also use it to choose a measure, rule, and
+recipients.
 
 </Info>
 
@@ -94,10 +95,10 @@ An alert can't watch a chart built from a Python analysis or SQL.
 **The data the notification shows.** The alert reads the chart with the
 schedule's [control values][ref-control-values] and
 [cross-filters][ref-schedule-cross-filters], and with the dashboard's published
-default for every control the schedule leaves on **Use default** — the same data
+default for every control the schedule leaves unchanged — the same data
 the notification's screenshot shows. As on the dashboard, a cross-filter doesn't
 filter the chart it comes from. For example, if the dashboard's Status filter
-defaults to completed orders and the schedule sets it to **Clear**, the alert
+defaults to completed orders and the schedule clears it, the alert
 reads the orders of every status. Every alert email and Slack message says so: "Checked with the dashboard's default filters and this
 schedule's saved filters." If you republish the dashboard or change a default,
 the next check uses the new version.
@@ -246,8 +247,8 @@ their own access.
 
 ## Following an alert in the sidebar
 
-In the sidebar, an alert carries an **Alert** badge beside its schedule and a
-summary of its rule, for example "Condition: Count is above 1,000 · Orders
+In the dashboard’s [schedules sidebar](/docs/explore-analyze/dashboard-deliveries#accessing-scheduled-refreshes),
+an alert carries an **Alert** badge beside its schedule and a summary of its rule, for example "Condition: Count is above 1,000 · Orders
 count". A **changes by** rule ends with the period it compares, for example "vs
 the previous month", or "vs the previous check" on a chart without a time
 dimension, and an **is unusual** rule on such a chart reads, for example,
