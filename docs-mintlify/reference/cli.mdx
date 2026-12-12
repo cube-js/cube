@@ -958,9 +958,11 @@ branch created by the sync. The shared branch has no active runtime by default.
 Keep `shell: bash` on the piped step so a failed `cube` command cannot be hidden by a
 successful `jq` process.
 
-Branch and ref arguments reject an empty value, e.g., `dbt sync --ref` and `--branch`,
-the branch of `data-model dev-mode` and `delete-branch`, and `deployments build-status
---branch` with `--wait`. Omit an optional `--branch` flag to get its default.
+These arguments reject an empty value: `dbt sync --ref` and `--branch`, `evals run
+--branch`, the branch name of `data-model create-branch`, `delete-branch`, `dev-mode`,
+`enable-branch` and `disable-branch`, and `deployments build-status --branch` with
+`--wait`. Other `--branch` flags don't check for an empty value, so omit the flag to get
+its default rather than pass a variable that may be unset.
 
 The API key needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches`, and
 `DeploymentRead` for this deployment. See [API keys][ref-api-keys] and [custom

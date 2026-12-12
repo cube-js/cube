@@ -230,9 +230,11 @@ See [Get deployment environments][ref-api-environments] in the API reference.
 </Tab>
 </Tabs>
 
-To query an environment from a script, e.g., a branch from CI, create a
-short-lived token for it with the environment's `id` from the list. The token
-lasts up to 3,600 seconds. If you're an admin or a [custom
+### Query an environment from a script {#query-an-environment-from-a-script}
+
+To query an environment, e.g., a branch from CI, create a short-lived token for
+it with the environment's `id` from the [list](#find-an-environments-endpoints).
+The token lasts up to 3,600 seconds. If you're an admin or a [custom
 role][ref-custom-roles] lets you edit the deployment, the token carries the
 security context you pass. Otherwise, it's issued without one:
 
@@ -287,8 +289,8 @@ upgrade offer on their tabs instead.
   [REST (JSON) API][ref-rest-api] and the [GraphQL API][ref-graphql-api].
 - **SQL API**: what a BI tool needs to connect over the Postgres protocol:
   **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
-  connection string** to test it from the terminal. If the SQL API is off, turn
-  on **Enable SQL API** under **Settings → Configuration** to see them.
+  connection string** to test it from the terminal. If the tab shows no
+  credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
   See the [SQL API][ref-sql-api].
 
   {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
@@ -296,8 +298,8 @@ upgrade offer on their tabs instead.
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
   days**, the endpoint carries a short-lived token instead; see
-  [Authentication][ref-dax-auth]. To see the endpoint, turn on **Enable SQL API**
-  and **Enable DAX API and MDX API** under **Settings → Configuration**. With
+  [Authentication][ref-dax-auth]. If the tab shows no endpoint, see
+  [Troubleshooting](#the-dax-api-or-mdx-api-tab-shows-no-endpoint). With
   personal credentials activated for your account, the tab also has a **Connect
   Power BI Desktop** panel;
   see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
