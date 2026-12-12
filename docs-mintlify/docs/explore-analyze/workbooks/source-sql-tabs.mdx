@@ -3,7 +3,9 @@ title: Source SQL Tabs
 description: Run warehouse-native SQL inside Workbooks—by hand or with AI help—to explore raw tables before promoting logic into the semantic model.
 ---
 
-Source SQL Query tabs allow you to query your connected data sources directly, bypassing the semantic layer. Source SQL Query tabs can be used for prototyping your calculations before they would go into the semantic layer.
+Source SQL tabs query your connected data sources directly, bypassing the
+semantic layer. Use them to prototype calculations before you add them to the
+data model.
 
 Unlike [source SQL in Explore](/docs/explore-analyze/explore#querying-source-data),
 Source SQL tabs are saved with the workbook and can feed charts on dashboards.
@@ -22,6 +24,8 @@ To add a Source SQL tab, do one of the following:
 - Open the dropdown next to **Paste semantic SQL query** and select **Paste
   source SQL query**.
 - In an existing tab, pick **Source SQL query** in the query type picker.
+
+{/* TODO: screenshot — new tab with Query source data and the Paste source SQL query item in the dropdown next to Paste semantic SQL query */}
 
 Source SQL tabs require the **Access SQL Runner** permission (`SqlRunnerRead`).
 The built-in Admin and Developer roles have it. Without it, these options are
@@ -81,12 +85,15 @@ bare name. Names are copied as is, without quotes.
 
 You can query source SQL in two ways:
 
-- **Write SQL manually** – Write standard SQL queries directly against your data source for maximum flexibility
-- **Ask AI** – Use the AI agent to help you research your data source, build SQL queries, and refine results in real-time
+- **Write SQL manually** — write SQL against your data source in the editor.
+- **Ask AI** — have the AI agent explore your data source, write the query and
+  refine the results.
 
 Click **Run** or press **Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows/Linux)
 to run the query. The [row limit](#row-limit) caps how many rows it returns.
 When a query fails, click **Fix in chat** to have the agent fix it.
+
+{/* TODO: screenshot — Ask AI chat next to a Source SQL tab, with Fix in chat on a failed query */}
 
 Queries run with the [security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context)
 selected in the header, if any.
@@ -115,9 +122,7 @@ toolbar and enter a number.
 - **A number** — The query returns up to that many rows. A number above the
   deployment's [maximum row limit](/docs/data-modeling/configuration#maximum-row-limit)
   is reduced to the maximum. Hover over the info icon next to **Row limit** to
-  see the maximum. If you can edit the deployment's environment variables,
-  click the icon to open the **Environment variables** page in a new tab. To
-  change the default or the maximum, use
+  see the maximum. To change the default or the maximum, use
   [Model configuration](/docs/data-modeling/configuration).
 
 A new limit re-runs the query on screen. If you haven't run the query yet,

@@ -7,8 +7,8 @@ import DevModeWarningShort from '/snippets/dev-mode-warning-short.mdx';
 
 The SQL API enables Cube to deliver data over the [Postgres-compatible
 protocol][postgres-protocol] to a wide range of [data visualization tools][ref-dataviz-tools].
-In general, if an application connects to [PostgreSQL][link-postgres] database,
-it can connect to Cube as well.
+In general, an application that connects to a [PostgreSQL][link-postgres]
+database can connect to Cube as well.
 
 Cube accepts queries in the [Postgres dialect][ref-sql-dialect] and exposes
 cubes and views as tables via `information_schema` and `pg_catalog`.
@@ -110,10 +110,9 @@ query plan out of a wide variety of possible plans to execute.
   <img src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/index/70646e5a.png" alt="A query to the SQL API becomes a query plan, e-graph term rewriting turns it into a rewritten plan, and that runs as a query with post-processing against Cube Store or the upstream data source, or as a query with pushdown against the upstream data source" />
 </Frame>
 
-SQL API does its best to execute a query as a [regular query][ref-regular-queries]
-or a [query with post-processing][ref-queries-wpp]. If that is not possible,
-then the query would be executed as a [query with pushdown][ref-queries-wpd].
-There are trade-offs associated with each query type:
+The SQL API runs a query as a [regular query][ref-regular-queries] or a [query
+with post-processing][ref-queries-wpp] when it can, and as a [query with
+pushdown][ref-queries-wpd] otherwise. There are trade-offs associated with each query type:
 
 | Query type | In-memory cache | Pre-aggregations | SQL support |
 | ---- | ---- | ---- | ---- |
@@ -123,7 +122,8 @@ There are trade-offs associated with each query type:
 
 <Info>
 
-[Read more](https://cube.dev/blog/query-push-down-in-cubes-semantic-layer) about Query pushdown in the SQL API in the blog.
+See [Query pushdown in Cube's semantic layer](https://cube.dev/blog/query-push-down-in-cubes-semantic-layer)
+on the blog for more on query pushdown in the SQL API.
 
 </Info>
 
@@ -177,7 +177,7 @@ services:
       - .:/cube/conf
 ```
 
-After running it with `docker compose up`, you can finally connect and execute
+After running it with `docker compose up`, you can connect and execute
 an [example request](#transport).
 
 <DevModeWarningShort />
@@ -191,7 +191,7 @@ and choose the **SQL API** tab.
 {/* TODO: screenshot — API credentials dialog, SQL API tab */}
 
 By default, the SQL API is enabled on port 5432, the user name is `cube`, and
-a random  string is generated for the password. You can customize these with
+a random string is generated for the password. You can customize these with
 [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
 variables in **Settings → Environment variables**.
 
@@ -232,7 +232,7 @@ limit.
 
 ### Connection lifetime
 
-In Cube cloud platform deployments, the SQL API closes a connection once it is
+In the Cube cloud platform, the SQL API closes a connection once it is
 older than about 10 minutes. Each connection gets a slightly different lifetime,
 from 8 to 12 minutes, so connections opened together don't all close at once.
 This lets new connections reach API instances added by

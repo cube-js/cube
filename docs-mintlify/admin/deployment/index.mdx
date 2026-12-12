@@ -164,9 +164,16 @@ You can configure environment variables by navigating to **Settings → Environm
 variables** where you can add, edit, or remove environment variables for your
 deployment.
 
-For convenience, environment variables are split into two lists: ones that relate to
+For convenience, environment variables are split into lists: ones that relate to
 the [data source][ref-data-sources] configuration and all other variables.
 Browsing environment variables is reflected in the [Audit Log][ref-audit-log].
+
+Variables that an option on the **Configuration** page sets, such as the
+ones in [Model configuration][ref-model-configuration], show in their own list,
+**Managed configuration**. You can't edit them on this page. Each one links to
+the option that sets it, where you change it.
+
+{/* TODO: screenshot — Environment variables page with the Managed configuration list and its links to the Configuration page */}
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -271,4 +278,5 @@ consumes.
 [link-semver]: https://semver.org
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-model-configuration]: /docs/data-modeling/configuration
 [ref-distribution-versions]: /admin/account-billing/distribution#versions

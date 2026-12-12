@@ -68,19 +68,19 @@ See [Row limit][ref-row-limit] for how each API applies it.
 
 ## Maximum row limit
 
-The largest row limit a query can ask for.
+The most rows a query can return.
 
 The value is a positive whole number. The default is `50000`.
 
-A REST (JSON) API or GraphQL API query that asks for more rows fails with the
+What happens to a query that asks for more rows depends on where it runs. A
+REST (JSON) API or GraphQL API query that asks for more rows fails with the
 error `The query limit has been exceeded.` In a Source SQL tab, a larger
 **Row limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is
 reduced to the maximum (or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`, if
 it's lower), unless the query runs in streaming mode.
 
-To let clients get more rows in one query, raise the maximum: set it to `100000`
-so that a client can get 100,000 rows. Otherwise, fetch rows in pages with
-[pagination][ref-pagination].
+To let clients get more rows in one query, raise the maximum. Or fetch rows in
+pages with [pagination][ref-pagination].
 
 <Warning>
 
@@ -114,8 +114,8 @@ data source.
 
 The switch is on by default.
 
-This is the deployment's default. A view's [`meta.auto_run`][ref-view-auto-run]
-setting takes precedence over it, and the auto-run toggle a user sets in a tab
+A view's [`meta.auto_run`][ref-view-auto-run] setting takes precedence over
+this switch, and the auto-run toggle a user sets in a tab
 takes precedence over both.
 
 Environment variable: [`CUBEJS_AUTO_RUN_MODE`][ref-env-auto-run].
@@ -136,11 +136,13 @@ environment][ref-environments-dev] of the branch you have open.
   section doesn't manage that variable, so set it for each named data source on
   the [Environment variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
-  credentials][ref-pre-aggregations-credentials], the query timeout doesn't
-  reach those builds. They read `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`, or
-  `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source,
-  which defaults to `10m`. Set it on the [Environment
-  variables][ref-env-vars-page] page.
+  credentials][ref-pre-aggregations-credentials], a build is cancelled at the
+  query timeout. With most drivers, it's also cancelled at
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` if that is lower. For a named data
+  source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
+  It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
+  both: the variable on the [Environment variables][ref-env-vars-page] page,
+  and the query timeout here.
 - A query that loads pre-aggregation data into Cube Store stops after 20
   minutes, whatever the query timeout. If a build hits this limit, split the
   pre-aggregation into [partitions][ref-partitions], or use an [export

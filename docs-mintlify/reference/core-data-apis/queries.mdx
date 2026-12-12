@@ -181,17 +181,17 @@ GROUP BY ...
 ORDER BY ...
 ```
 
-To execute the *regular query* part, Cube will generate the SQL for an upstream
-[data source][ref-data-sources]. Then, Cube will do *post-processing* by
-executing the rest of the query using an internal SQL execution engine.
+Cube generates the SQL for the *regular query* part and runs it in an upstream
+[data source][ref-data-sources]. Then it runs the rest of the query, the
+*post-processing*, in its own SQL engine.
 Learn more in the [SQL API documentation][ref-sql-api-qpp].
 
 Queries with post-processing, since they include regular queries, benefit from
 [in-memory cache and pre-aggregations][ref-caching]. They can also be modified
 before execution with [`query_rewrite`][ref-query-rewrite].
 
-However, the trade-off is that queries with post-processing support only a
-limited set of SQL functions and operators.
+Queries with post-processing support only a limited set of SQL functions and
+operators.
 
 #### Example
 
@@ -204,8 +204,8 @@ SELECT VERSION();
 This query invokes a function that is implemented by the SQL API and executed without
 querying the upstream data source.
 
-Now, see a more complex example of a query with post-processing. In this query, we derive
-new dimensions, post-aggregate measures, and perform additional filtering:
+A more complex query with post-processing derives new dimensions,
+post-aggregates measures, and filters the result:
 
 ```sql
 SELECT
@@ -275,7 +275,7 @@ LIMIT 10;
 Only the [SQL API][ref-sql-api] runs queries with pushdown. Unlike [queries with post-processing](#query-with-post-processing), they can
 have arbitrary structure and contain most SQL functions and operators.
 
-Thus, queries with pushdown are not reducible to [regular
+Queries with pushdown are not reducible to [regular
 queries](#regular-query) and post-processing on top of them. To execute a query
 with pushdown, Cube will need to transform it and generate the SQL for an
 upstream [data source][ref-data-sources].
@@ -314,8 +314,8 @@ A compare date range query is a special case of a [regular
 query](#regular-query): it includes lists of dimensions and measures, filters,
 etc., and returns a result set.
 
-However, unlike regular queries, they provide a convenient way to retrieve
-measure values for *more than one date range* for a time dimension.
+Unlike a regular query, it returns measure values for *more than one date
+range* of a time dimension.
 
 You can make a compare date range query by using the `compareDateRange`
 option with the [REST (JSON) API][ref-rest-api-query-format-options-tdf]. Note that
@@ -358,9 +358,8 @@ A total query is a special case of a [regular query](#regular-query): it
 includes lists of dimensions and measures, filters, etc., and returns a result
 set.
 
-In addition to that, they provide a convenient way to retrieve the total number
-of rows in the result set as if no [row limit](#row-limit) or offset are set in
-the query. This is useful for creating user interfaces with
+It also returns the total number of rows in the result set as if no [row
+limit](#row-limit) or offset were set in the query. This is useful for creating user interfaces with
 [pagination][ref-pagination-recipe].
 
 You can make a total query by using the `total` option with the [REST (JSON)
