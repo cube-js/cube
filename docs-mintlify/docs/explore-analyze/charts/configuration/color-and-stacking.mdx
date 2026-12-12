@@ -1,9 +1,83 @@
 ---
 title: Color & stacking
-description: Configure color palettes, stacking behavior, and legend placement for charts.
+description: Choose a chart's palette, pin colors, tune color scales, stack series, and place the legend.
 ---
 
-This page covers two related things: how series are colored, and how they are stacked or placed side by side. Colors are set in the **Color** section of the Style tab. Stacking is set on the Fields tab, next to each measure's **Break down by** field. The color settings apply to charts that color by a Color channel: bar, line, area, scatter, and heatmap. Chart types that color some other way, such as pie, funnel and sankey, pick their palette from a **Palette** dropdown of their own — but the [palettes](#palettes) below are the same ones they offer.
+You can pick the palette a chart's series use, pin one color on a measure or a chart element, and
+tune the gradient of a chart that colors by a number. On bar and area charts, you also choose whether
+a measure's series stack, stand side by side, or fill the full height. Colors and the legend are set
+on the Style tab; stacking is set on the Fields tab.
+
+## Choose a palette {#palettes}
+
+On a bar, line, area or scatter chart, a measure draws one series per value of its **Break down
+by** field on the Fields tab (see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping)).
+Each series takes a color from the measure's palette. To change it, find the measure's row on the
+Style tab, in the section of the axis it's on, and open its **Palette** chip. The chip appears only on
+a measure with a **Break down by** field. You can't pin a color on one of its series; a measure
+without a **Break down by** field has a single color swatch instead (see [Pick a color](#pick-a-color)).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/palette-menu-light.png"
+    alt="Palette chip open under the Count measure on the Style tab, listing Default, Cube and other built-in palettes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/palette-menu-dark.png"
+    alt="Palette chip open under the Count measure on the Style tab, listing Default, Cube and other built-in palettes"
+  />
+</Frame>
+
+Series take the palette's colors in the order the legend lists them, which is ascending by value.
+Sorting the query doesn't change which series gets which color. Measures that share a **Break down
+by** field share one palette, so picking a palette on one of them repaints the others too, and each
+value keeps one color across the chart.
+
+These charts offer only palettes with distinct colors, not gradients. Charts that color in another
+way pick their palette elsewhere on the Style tab:
+
+- Pie, funnel and sankey charts have a **Palette** dropdown with the same palettes.
+- A heatmap has a **Palette** dropdown in its **Color** section when its **Color** field is a text
+  dimension. When the field is a measure or a time dimension, it has a [color scale](#color-scale)
+  instead.
+
+### Custom palettes
+
+To use colors that no built-in palette offers, such as your brand colors, ask an admin to create a
+custom palette in **Admin → Customization → Chart palettes**. Creating one needs the **Manage chart
+palettes** permission. Custom palettes are listed first in every palette menu in the account, and an admin can
+make one the default, which charts use until you pick another palette. See [Chart palettes](/admin/customization/chart-palettes).
+
+## Pick a color
+
+A measure without a **Break down by** field draws one series, and its row on the Style tab has a
+color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. Every
+color swatch in chart settings opens this picker; some set two colors at once (see
+[Paired colors](#paired-colors)).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/978495ca-6740-455e-b15b-8a2b8ca3cd18/-/format/auto/-/quality/smart/color-picker-light.png"
+    alt="Color picker opened from the Count measure's swatch, with the Default palette dropdown, palette swatches, the Default tile, and the Custom color panel with the hue bar and the hex field"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9b3e18a6-a1bb-4606-a137-5b2f31221932/-/format/auto/-/quality/smart/color-picker-dark.png"
+    alt="Color picker opened from the Count measure's swatch, with the Default palette dropdown, palette swatches, the Default tile, and the Custom color panel with the hue bar and the hex field"
+  />
+</Frame>
+
+- **Palette swatches.** Click one to use that color. The dropdown above them switches the swatches
+  to another palette; it doesn't change the chart's palette. The picker opens on the palette you
+  chose last.
+- **Default.** The tile after the swatches returns to the color the chart picks on its own. Where the default is no color at all, such as a cell
+  background in conditional formatting, the tile is crossed out and named **No fill (default)**.
+- **Custom color.** The last tile opens a panel for any color: drag across the area to set
+  saturation and lightness, drag along the **Hue** bar to set the hue, or type a hex code such as
+  `#7A5195`.
 
 <iframe
   width="100%"
@@ -15,66 +89,90 @@ This page covers two related things: how series are colored, and how they are st
   allowFullScreen
 />
 
+### Paired colors
+
+Some settings pick two colors that work together, such as text and its background in a table's
+**Headers**, **Values** and **Totals** sections (the **Aa** button), the styles of conditional
+formatting rules, a reference line, and the **Positive** and **Negative** colors of a table column's
+inline bars. Their picker shows one row of swatches for each color.
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/palette-menu-light.png"
-    alt="Palette menu open under a series in the Style tab, listing Default, Cube and other built-in palettes"
+    src="https://lgo0ecceic.ucarecd.net/03587954-b3ec-4407-80a9-92af76fb7188/-/format/auto/-/quality/smart/paired-colors-light.png"
+    alt="Colors picker of the table's Headers section with Foreground and Background swatch rows, Swap colors and the Link colors switch"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/palette-menu-dark.png"
-    alt="Palette menu open under a series in the Style tab, listing Default, Cube and other built-in palettes"
+    src="https://lgo0ecceic.ucarecd.net/08f6a476-5446-4149-84ca-0b64c0a5db77/-/format/auto/-/quality/smart/paired-colors-dark.png"
+    alt="Colors picker of the table's Headers section with Foreground and Background swatch rows, Swap colors and the Link colors switch"
   />
 </Frame>
 
-## Color faceting
+- **Link colors** is on by default, so picking a color in one row also picks the swatch in the
+  same position in the other row. For a color and its background, that's a light tint of the color,
+  so text stays readable. Turn it off to pick each color on its own.
+- **Swap colors** exchanges the two colors. For light text on a dark background, pick the dark color
+  in the **Foreground** row, then click **Swap colors**. **Positive** and **Negative** have no
+  **Swap colors**.
 
-Mapping a field to the **Color** channel in the Fields tab creates one series per unique value in that field, each assigned a color from the active palette. How this field is typed affects the available options:
+## Set a color scale {#color-scale}
 
-| Data type | Palette options |
-|---|---|
-| **String / nominal** | Discrete palettes (one color per category value) |
-| **Date / temporal** | Discrete (nominal) or continuous (temporal gradient) |
-| **Numeric / quantitative** | Discrete (nominal) or continuous (quantitative gradient) |
+A chart that colors by a number or a date paints a gradient: a heatmap whose **Color** field is a
+measure or a time dimension, a [map](/docs/explore-analyze/charts/chart-types/map) colored by a
+measure, and a [table](/docs/explore-analyze/charts/chart-types/table) with a color scale rule in
+conditional formatting. The lowest value takes the first stop's color, the highest takes the last
+one's, and values in between blend. To change the gradient, click the **Color scale** swatch on the
+Style tab.
 
-For strings, only discrete bucketing is available. For dates and numbers, you can choose whether each value gets its own distinct color (discrete) or a gradient is applied across the range (continuous).
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b1c37347-2d20-4db3-9254-7a1af63afc70/-/format/auto/-/quality/smart/color-scale-popover-light.png"
+    alt="Color scale popover of a heatmap with Diverging (3-stop) selected, Start, Center and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/774be979-3a43-4e36-a7ac-0a5439b1a189/-/format/auto/-/quality/smart/color-scale-popover-dark.png"
+    alt="Color scale popover of a heatmap with Diverging (3-stop) selected, Start, Center and End swatch rows, More stops and Fewer stops buttons, Reverse and the Link colors switch"
+  />
+</Frame>
 
-If a date or numeric field only offers discrete options, try casting the field to the appropriate type.
+- **Scale family** offers ready-made gradients. **Sequential (2-stop)** runs between two colors,
+  mostly from white to one color, for values that only grow. **Diverging (3-stop)** runs through a
+  middle color, for values above and below a midpoint, such as a red–amber–green status.
+  **Scientific (5-stop)** offers widely used scientific gradients, such as Viridis. Picking a
+  family applies its first gradient.
+- **Stops.** Each row is one stop of the gradient: **Start** and **End**, **Start**, **Center** and
+  **End**, or **Stop 1** to **Stop N**. Each column of swatches, read from top to bottom, is one of
+  the family's ready-made gradients. The last tile in a row opens the custom color panel.
+- **Link colors** is on by default, so clicking a swatch applies the whole gradient of its column.
+  For example, to go from red for low values through amber to green for high ones, pick
+  **Diverging (3-stop)** and click the amber swatch in the **Center** row. Turn **Link colors** off
+  to change only one stop.
+- The **+** (**More stops**) and **−** (**Fewer stops**) buttons change the number of stops, from 2
+  to 10. A stop you add blends the colors around it, so the gradient keeps its look.
+- **Reverse** flips the gradient, so the lowest value takes the last color.
+- **Reset** appears once you change the gradient, and restores the family's default.
 
-## Palettes
+A map also lets you pin each stop to a value, such as the median; see
+[Map](/docs/explore-analyze/charts/chart-types/map).
 
-### Discrete palettes
+## Stack series {#stacking-options}
 
-For discrete data, colors from the palette are applied in palette order, matching the sort order of the query results. Change the palette order by adjusting the sort in your query.
+On a bar or area chart, the series of a measure with a **Break down by** field share each point of
+the dimension axis. You decide how they share it with the icons next to **Break down by** on the
+Fields tab. The icons are disabled until you choose a **Break down by** field.
 
-### Continuous (gradient) palettes
+The **Bar** chart type starts as **Side by side** when the query has a second dimension to break down
+by. An area chart, and a **Break down by** field you add yourself, start as **Stacked**.
 
-For continuous data, the gradient palette maps to the range of values in your results. Select a different gradient from the palette dropdown to change the color treatment. To swap the ends of the gradient, click **Reverse** in the **Color scale** popover.
-
-### Custom palettes
-
-To use colors that no built-in palette offers, such as your brand colors, ask an admin to create a
-custom palette in **Admin → Customization → Chart palettes**. It needs the **Manage chart palettes**
-permission. The palette then appears in the palette menu of every chart in the account. See
-[Chart palettes](/admin/customization/chart-palettes).
-
-## Series color controls
-
-When no Color channel is assigned (single measure, no color-by), each series gets an individual color picker in the **Series** section of the Style tab. Click the color swatch next to a series to change its color.
-
-## Stacking options
-
-Stacking controls how the series of one measure are positioned at the same X-axis value. It applies to bar and area measures that have a **Break down by** field on the Fields tab. Pick a placement with the icons next to **Break down by**:
-
-| Placement | Bar | Area | Behavior |
+| Placement | Bar | Area | What you see |
 |---|---|---|---|
-| **Stacked** | ✓ (default) | ✓ (default) | Series are stacked on top of each other |
+| **Stacked** | ✓ | ✓ | Series stack on each other, so the full bar or area shows the total |
 | **Side by side** | ✓ | | Each series gets its own bar |
-| **Overlaid** | | ✓ | Areas are drawn from the same baseline |
-| **Stacked to 100%** | ✓ | ✓ | Series are stacked and stretched to the full height |
-
-Line and point measures don't stack, so they have no placement icons.
+| **Overlaid** | | ✓ | Areas start from the same baseline and overlap |
+| **Stacked to 100%** | ✓ | ✓ | Series stack and stretch to the full height, so each shows its share of the total |
 
 <Frame>
   <img
@@ -89,36 +187,24 @@ Line and point measures don't stack, so they have no placement icons.
   />
 </Frame>
 
-The segments in each stack follow the legend order: the first legend entry is the segment farthest from the axis.
+Line and point measures don't stack, so they have no placement icons.
 
-### Per-series stacking
+In a stack, the first legend entry is the segment farthest from the axis.
 
-Each measure has its own placement. On a chart with several measures, you can combine them, for example to create grouped clusters of stacked sub-groups. See [Stacking override](/docs/explore-analyze/charts/configuration/series-configuration#stacking-override).
+### Stack several measures {#per-series-stacking}
 
-## Legend
+Each measure has its own placement. With two or more bar measures on one axis, each measure gets
+its own bar at every point, side by side, so **Side by side** is unavailable for their **Break down
+by** fields.
+Each bar can still stack its measure's series, which gives clusters of stacked bars. See
+[Series configuration](/docs/explore-analyze/charts/configuration/series-configuration) for the
+measure's other settings.
 
-The legend appears when a Color channel is assigned. A chart type without a Color channel decides for itself: a pie carries a legend regardless, a funnel starts without one, and a sankey has none to configure. Where a legend is offered, it uses the same **Legend** section:
+## Place the legend {#legend}
 
-| Option | Description |
-|---|---|
-| **Position** | Right, left, top, or bottom |
-| **Hidden** | Remove the legend entirely |
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/fsiZF68NIpE"
-  title="Axes and legends on charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Click a legend entry to show only that series. The axes rescale to it, and the other entries stay in the legend, dimmed. Click the same entry again to show all series.
-
-To show or hide one series without affecting the others, <kbd>⌘</kbd>-click it on macOS or <kbd>Ctrl</kbd>-click it on Windows and Linux. The last visible series can't be hidden.
-
-On a chart with several color legends, a click affects only the legend you click. What you show or hide isn't saved: reloading the page or changing the chart's fields or settings shows all series again.
+The legend names each series by its color. On a bar, line, area or scatter chart, the **Legend**
+section of the Style tab sets one legend for the whole chart: the first button shows or hides it,
+and the four icons next to it put it on the left, right, top or bottom. It starts on the right.
 
 <Frame>
   <img
@@ -132,3 +218,33 @@ On a chart with several color legends, a click affects only the legend you click
     alt="Legend section of the Style tab with the bottom position selected, and the legend below the chart"
   />
 </Frame>
+
+Pie and funnel charts have the same **Legend** button and position icons in a **Legend** section of
+their Style tab. A pie starts with its legend shown, and a funnel starts without one, because each
+bar already names its stage.
+
+A heatmap has its own legend controls in the **Color** section of its Style tab: a **Legend** switch
+and an **Orientation** dropdown. See [Heatmap](/docs/explore-analyze/charts/chart-types/heatmap).
+Sankey and boxplot charts have no legend.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/fsiZF68NIpE"
+  title="Axes and legends on charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Show or hide series from the legend
+
+Click a legend entry to show only that series. The axes rescale to it, and the other entries stay
+in the legend, dimmed. Click the same entry again to show all series.
+
+To show or hide one series without affecting the others, <kbd>⌘</kbd>-click it on macOS or
+<kbd>Ctrl</kbd>-click it on Windows and Linux. The last visible series can't be hidden.
+
+A chart can have several legends, such as one for a measure with a **Break down by** field and one
+for a measure without. A click affects only the legend you click. What you show or hide
+isn't saved: reloading the page or changing the chart's fields or settings shows all series again.
