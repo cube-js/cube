@@ -136,6 +136,15 @@ describe('SqlQueryResult', () => {
     };
     expectTypeOf<SqlQueryResult<typeof mixedQuery>>().toEqualTypeOf<SqlQuery[]>();
 
+    const mixedBareQuery = {
+      measures: ['orders.count'],
+      timeDimensions: [
+        { dimension: 'orders.created_at', compareDateRange: ['last month', 'this month'] },
+        { dimension: 'orders.updated_at' },
+      ],
+    };
+    expectTypeOf<SqlQueryResult<typeof mixedBareQuery>>().toEqualTypeOf<SqlQuery[]>();
+
     const mixedRangesQuery = {
       measures: ['orders.count'],
       timeDimensions: [{ dimension: 'orders.created_at', compareDateRange: ['last month', ['2024-01-01', '2024-01-31']] }],

@@ -18,7 +18,7 @@ import {
   Query,
   QueryOrder,
   QueryType,
-  TimeDimensionBase,
+  TimeDimension,
   TransformedQuery,
   UsedPreAggregation
 } from './types.js';
@@ -98,7 +98,7 @@ export type SqlQueryResult<T extends DeeplyReadonly<Query | Query[]>> =
   0 extends (1 & T) ? SqlQuery :
     T extends readonly unknown[] ? SqlQuery[] :
       [Extract<QueryTimeDimension<T>, { compareDateRange: readonly unknown[] }>] extends [never] ? SqlQuery :
-        TimeDimensionBase extends QueryTimeDimension<T> ? SqlQuery :
+        TimeDimension extends QueryTimeDimension<T> ? SqlQuery :
           SqlQuery[];
 
 export interface UnsubscribeObj {
