@@ -2546,8 +2546,8 @@ The port for Cube Store to listen to HTTP connections on. Ignored when
 
 ## `CUBESTORE_IMPORT_JOB_TIMEOUT`
 
-The maximum time, in seconds, that a single import or compaction job can run before
-Cube Store cancels it. Streaming imports have no limit. `CREATE TABLE` fails with
+The maximum time, in seconds, that a single job, such as an import, compaction or
+repartition, can run before Cube Store cancels it. Streaming imports have no limit. `CREATE TABLE` fails with
 `Timeout during create table finalization` if the new table isn't ready within twice
 this value.
 
@@ -3091,6 +3091,10 @@ Should be passed to the Cube Store router and to each Cube Store worker.
 ```dotenv
 CUBESTORE_WORKERS=worker-1:3123,localhost:3124,123.124.125.128:3123
 ```
+
+Each worker's [`CUBESTORE_SERVER_NAME`](#cubestore_server_name) must appear in this
+list exactly as written. Cube Store uses a worker's position in the list to decide
+which partitions it owns.
 
 ## `CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`
 
