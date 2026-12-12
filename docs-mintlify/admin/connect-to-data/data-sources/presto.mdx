@@ -210,14 +210,15 @@ through its connection to Presto. For large pre-aggregations, use an export buck
 
 ### Export bucket
 
-With an export bucket, the pre-aggregation data doesn't pass through Cube: Presto
-writes it to cloud storage as CSV files, and Cube Store loads them from there.
-Cube runs `CREATE TABLE ... WITH (external_location = ..., format = 'CSV')` in
-the catalog from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So the catalog must support
-external tables, as the Hive connector does, and the Presto user needs the right
-to create and drop tables. Presto writes the files with the catalog's own storage
-credentials; Cube's credentials below only need to list and read them. In
-Cube, set these variables on the deployment's [**Environment
+With an export bucket, the pre-aggregation data doesn't pass through Cube:
+Presto writes it to cloud storage as CSV files, and Cube Store loads them from
+there. Cube runs
+`CREATE TABLE ... WITH (external_location = ..., format = 'CSV')` in the catalog
+from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So the catalog must
+support external tables, as the Hive connector does, and the Presto user needs
+the right to create and drop tables. Presto writes the files with the catalog's
+own storage credentials; Cube's credentials below only need to list and read
+them. In Cube, set these variables on the deployment's [**Environment
 variables**][ref-env-vars-page] page.
 
 Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
