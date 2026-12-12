@@ -49,7 +49,7 @@ a breakdown.
 </Frame>
 
 See [color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options)
-for how the series get their colors and how to stack several measures.
+for how the series get their colors and how placements combine across several measures.
 
 ### Stacked to 100%
 
@@ -93,7 +93,9 @@ The dimension sets how the values are spaced along the axis:
   each other, so a gap shows on the axis: if no customer made 10 or 11 orders, the axis keeps room
   for them, and the edge joins the values on both sides of the gap.
 - **Other dimensions** get one evenly spaced slot for each value in the results. To change their
-  order, pick a **Sort** under **Dimension** on the **Fields** tab. It's **Ascending** by default.
+  order, pick a **Sort** under **Dimension** on the **Fields** tab. It's **Ascending** by default,
+  or **None**, which keeps the order of the results, for a
+  [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
 
 To draw the dimension down the Y axis instead, set **Orientation** at the top of the **Fields** tab
 to **Horizontal**.
@@ -107,7 +109,7 @@ Bar, line, area and scatter charts share these settings:
 - [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration): the mark
   type, color and trend line of each measure.
 - [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking): palettes,
-  stacking several measures and the legend.
+  placements across several measures and the legend.
 - [Axes](/docs/explore-analyze/charts/configuration/axes): axis titles, scale, reference lines and
   reference bands.
 - [Data labels](/docs/explore-analyze/charts/configuration/data-labels),

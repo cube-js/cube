@@ -60,9 +60,9 @@ measure down by the second one and places the bars side by side.
 </Frame>
 
 Each measure has its own placement. With two or more bar measures on one axis, each measure already
-draws its own bar, so **Side by side** is unavailable for their breakdowns. See
-[color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options)
-to stack several measures.
+draws its own bar, so **Side by side** is unavailable for their breakdowns. Each of these bars can
+still stack its own series, which gives clusters of stacked bars. See
+[stack several measures](/docs/explore-analyze/charts/configuration/color-and-stacking#per-series-stacking).
 
 ### Stacked
 
@@ -173,10 +173,11 @@ size. See [data labels](/docs/explore-analyze/charts/configuration/data-labels) 
 
 ## Order the bars
 
-To put the bars in another order, such as the largest first, pick a **Sort** under **Dimension** on
-the **Fields** tab. It's **Ascending** by default, which sorts by the dimension's values. The
-[series mapping](/docs/explore-analyze/charts/configuration/series-mapping) page lists the other
-orders. Bars over a time dimension are always in time order.
+To put the bars in another order, pick a **Sort** under **Dimension** on the **Fields** tab, such
+as **Y-axis descending** to put the largest bar first. It's **Ascending** by default, which sorts by
+the dimension's values. A [Top N field](#top-n-with-other) starts at **None** and keeps the order of
+the results. See [choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
+for every order. Bars over a time dimension are always in time order.
 
 Each value of the dimension gets its own evenly spaced slot, numeric dimensions too. A value that
 isn't in the results gets no slot: if no customer made 10 or 11 orders, the bar for 9 sits next to
@@ -191,7 +192,7 @@ Bar, line, area and scatter charts share these settings:
 - [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration): the mark
   type, color and trend line of each measure.
 - [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking): palettes,
-  stacking several measures and the legend.
+  placements across several measures and the legend.
 - [Axes](/docs/explore-analyze/charts/configuration/axes): axis titles, scale, reference lines and
   reference bands.
 - [Data labels](/docs/explore-analyze/charts/configuration/data-labels),
