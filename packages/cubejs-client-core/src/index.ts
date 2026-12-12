@@ -55,7 +55,7 @@ export type LoadMethodOptions = {
    */
   cache?: CacheMode;
   /**
-   * AbortSignal to cancel requests
+   * AbortSignal to cancel the request. Applies together with the client's `signal` and `fetchTimeout`.
    */
   signal?: AbortSignal;
 
@@ -153,7 +153,7 @@ export type CubeSqlParamDescription = {
 
 export type CubeSqlOptions = LoadMethodOptions & {
   /**
-   * Query timeout in milliseconds
+   * Query timeout in milliseconds. Defaults to `fetchTimeout`. Applies together with `signal`.
    */
   timeout?: number;
   /**
@@ -273,11 +273,11 @@ export type CubeApiOptions = {
    */
   networkErrorRetries?: number;
   /**
-   * AbortSignal to cancel requests
+   * AbortSignal to cancel requests. Applies together with `fetchTimeout` and a request's own signal.
    */
   signal?: AbortSignal;
   /**
-   * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
+   * Fetch timeout in milliseconds. Applies together with `signal`: whichever fires first cancels the request.
    */
   fetchTimeout?: number;
 };
