@@ -54,9 +54,7 @@ flowchart LR
   Monitoring integrations aren't available on Shared deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
 - If the **Monitoring integrations** page says that the feature is available
-  only for deployments with dedicated infrastructure, your account can use
-  monitoring integrations only on [single-tenant
-  infrastructure][ref-infrastructure]. See
+  only for deployments with dedicated infrastructure, see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -615,12 +613,12 @@ A feedback record also includes:
 | `createdAt` | When the user voted, ISO 8601. |
 
 Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to chat
-records. Their `status` is the status of the turn, from the table above. On
-`datadog_logs` sinks, they also get `service` and `ddsource` set to
-`chat-history`, and `ddtags`. Datadog reads
-`status` as the log level, so on these sinks the status of a turn moves to
+records. A turn record's `status` is the status of the turn, from the table
+above; a feedback record has no `status`. On `datadog_logs` sinks, chat records
+also get `service` and `ddsource` set to `chat-history`, and `ddtags`. Datadog
+reads `status` as the log level, so on these sinks the status of a turn moves to
 `turn_status`, and `status` is set to `error` for failed turns and `info` for
-other records.
+other turns and for feedback records.
 
 ## Pre-aggregation builds export
 
