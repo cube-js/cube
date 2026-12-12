@@ -87,7 +87,7 @@ functions][wiki-composable-agg-fn]. Additive measure types are: `count`, `sum`,
 `min`, `max` or `count_distinct_approx`. The performance boost in this case is
 based on two main properties of additive rollup pre-aggregations:
 
-1.  A rollup pre-aggregation table usually contains many fewer rows than its'
+1.  A rollup pre-aggregation table usually contains many fewer rows than its
     corresponding original fact table. The fewer dimensions that are selected
     for roll-up means fewer rows in the materialized result. A smaller number of
     rows therefore means less time to query rollup pre-aggregation tables.
@@ -152,7 +152,7 @@ window functions, and/or multiple joins).
 
 <Warning>
 
-`originalSql` pre-aggregations **must only** be stored in the data source.
+`original_sql` pre-aggregations **must only** be stored in the data source.
 While you can set `external: true` for `original_sql` pre-aggregation, this is
 not recommended or generally supported. Such a pre-aggregation is only used when
 every cube in the query has one; otherwise the cube is read from the data source.
@@ -940,8 +940,9 @@ Cube can also take care of keeping pre-aggregations up to date with the
 A rollup without `refresh_key` uses the refresh keys of the cubes it references
 instead in two cases: its own cube sets [`refresh_key`][ref-cube-refreshkey], or
 a referenced cube sets `refresh_key.sql`. A referenced cube without a
-`refresh_key` then adds the default cube refresh key, a time interval of 10
-seconds on most databases, so the rollup is rebuilt that often.
+`refresh_key` then adds the default cube refresh key, so the rollup is rebuilt
+every 10 seconds. On BigQuery, Snowflake, Athena, Presto, Trino, Databricks,
+Hive, Firebolt and Pinot, it is rebuilt every 2 minutes.
 
 <Info>
 
@@ -990,8 +991,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In the above example, the refresh key SQL runs every 10 seconds on most
-databases, as [`every`][self-refreshkey-every] is not defined. If the results of the SQL
+In the above example, [`every`][self-refreshkey-every] is not defined, so the
+refresh key SQL runs every 10 seconds, or every 2 minutes on the databases listed
+under [`refresh_key`][self-refreshkey]. If the results of the SQL
 refresh key differ from the last execution, then the pre-aggregation will be
 refreshed.
 
@@ -1000,7 +1002,8 @@ refreshed.
 The `refresh_key` can define an `every` property which can be used to refresh
 pre-aggregations on a time interval. It defaults to `1 hour`. With
 [`sql`][self-refreshkey-sql], `every` sets how often the SQL runs instead, and
-defaults to 10 seconds on most databases. For example:
+defaults to 10 seconds, or 2 minutes on the databases listed under
+[`refresh_key`][self-refreshkey]. For example:
 
 <CodeGroup>
 
@@ -1072,7 +1075,7 @@ cube(`orders`, {
   pre_aggregations: {
     main: {
       measures: [CUBE.count],
-      refreshKey: {
+      refresh_key: {
         every: `1 hour`,
         sql: `SELECT MAX(created_at) FROM orders`
       }
@@ -1304,7 +1307,7 @@ underlying SQL calculations every time it builds new rollup tables.
 
 <Warning>
 
-`originalSql` pre-aggregations **must only** be stored in the data source.
+`original_sql` pre-aggregations **must only** be stored in the data source.
 While you can set `external: true` for `original_sql` pre-aggregation, this is
 not recommended or generally supported. Such a pre-aggregation is only used when
 every cube in the query has one; otherwise the cube is read from the data source.
@@ -1858,9 +1861,9 @@ pre-aggregation definition.
 
 A query can only target an aggregating index when every measure it uses is
 [additive](/docs/pre-aggregations/matching-pre-aggregations)
-(e.g. built on `sum`, `count`, `min`, `max`, or `countDistinctApprox`), and every
+(e.g. built on `sum`, `count`, `min`, `max`, or `count_distinct_approx`), and every
 dimension and filter in the query is one of the index's `columns`. Non-additive
-measures, such as `avg` or exact `countDistinct`, cannot use an aggregating index.
+measures, such as `avg` or exact `count_distinct`, cannot use an aggregating index.
 Queries that don't qualify automatically fall back to a regular index.
 
 </Note>
