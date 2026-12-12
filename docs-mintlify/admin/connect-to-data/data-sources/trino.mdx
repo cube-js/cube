@@ -154,8 +154,8 @@ To send different headers per tenant, build them from the [security
 context](/docs/data-modeling/access-control/context), for example to tag each
 query with its tenant. Cube calls `driver_factory` once per data source for each
 [orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
-So also return the tenant from `context_to_orchestrator_id`, and set
-`pre_aggregations_schema` per tenant, as its reference says:
+So also return the tenant from `context_to_orchestrator_id`. Its reference
+asks you to set `pre_aggregations_schema` per tenant too:
 
 <CodeGroup>
 

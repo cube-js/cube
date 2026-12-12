@@ -120,10 +120,6 @@ option. Cube still reads the other settings from the environment variables:
 ```python title="Python"
 from cube import config
 
-@config('pre_aggregations_schema')
-def pre_aggregations_schema(ctx: dict) -> str:
-  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
-
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
   return {
@@ -151,8 +147,8 @@ To send different headers per tenant, build them from the [security
 context](/docs/data-modeling/access-control/context), for example to tag each
 query with its tenant. Cube calls `driver_factory` once per data source for each
 [orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
-So also return the tenant from `context_to_orchestrator_id`, and set
-`pre_aggregations_schema` per tenant, as its reference says:
+So also return the tenant from `context_to_orchestrator_id`. Its reference
+asks you to set `pre_aggregations_schema` per tenant too:
 
 <CodeGroup>
 
@@ -162,6 +158,10 @@ from cube import config
 @config('context_to_orchestrator_id')
 def context_to_orchestrator_id(ctx: dict) -> str:
   return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('pre_aggregations_schema')
+def pre_aggregations_schema(ctx: dict) -> str:
+  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
 
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
