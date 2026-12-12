@@ -3,6 +3,12 @@ title: Alerts
 description: Notify only when a number crosses a threshold, changes by a percentage, or falls outside its normal range, on a dashboard delivery or a scheduled task.
 ---
 
+<Note>
+
+Existing dashboard alerts are available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
 <Info>
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
@@ -25,12 +31,6 @@ the previous month, or when this week's sign-ups look unusual.
 For a dashboard delivery, see [Sending now or checking the condition](#sending-now-or-checking-the-condition).
 For a scheduled task, [open the task][ref-existing-tasks], choose **Check condition** on its detail page, then read
 **Last check** for the outcome.
-
-<Note>
-
-Existing dashboard alerts are available on [Premium and above plans](https://cube.dev/pricing).
-
-</Note>
 
 ## Rule types
 
@@ -328,13 +328,14 @@ example:
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
 Use the schedule switch to pause an existing alert, or use **Delete** to
-remove it. To change the rule or its chart, pause the alert and create a
+remove it. If **Scheduled** shows the **Scheduled has moved to Automations**
+banner, a paused alert cannot be turned back on. To change the rule or its chart, pause the alert and create a
 replacement with [Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
 are paused. They resume when you restore it.
 
-## Managing alerts from chat
+## Find alerts from chat {#managing-alerts-from-chat}
 
 To find existing alerts, ask the agent in [Analytics Chat][ref-chat]
 which alerts are on a dashboard.

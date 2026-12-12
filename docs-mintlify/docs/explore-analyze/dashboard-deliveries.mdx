@@ -44,9 +44,6 @@ your permission on the workbook:
 
 ## Existing schedule settings {#creating-a-schedule}
 
-The dashboard controls and notification settings saved on a schedule determine
-what each run reads and sends.
-
 ### Schedule {#frequency}
 
 A schedule runs hourly, daily, weekly, monthly, or on a custom cron
@@ -59,16 +56,18 @@ and in the deployment’s schedule list.
 
 ### Control values
 
-A schedule uses the published [dashboard controls][ref-controls] unless it
-stores a different value for a filter, time granularity, or field switcher.
+A notification or alert check uses the published [dashboard controls][ref-controls]
+unless the schedule stores a different value for a filter, time granularity, or
+field switcher.
 **Use default** follows the published default, **Set to** uses the saved
-value, and **Clear** runs with that control cleared.
+value, and **Clear** clears the control. A refresh without a notification
+refreshes the dashboard with its published defaults.
 
 #### Added controls {#added-controls}
 
 A schedule can also store a control added through the dashboard’s
 [Dynamic controls widget][ref-dynamic-controls]. The saved value applies
-when the schedule runs, including in attachments and alert checks.
+to notification attachments and alert checks.
 
 #### Cross-filters {#cross-filters}
 
@@ -86,7 +85,7 @@ An alert with **Alert on condition** checks its saved chart, measure, and
 ### Notification {#notifications}
 
 The saved notification determines the recipients, channels, and dashboard
-attachment. A refresh runs without sending a notification.
+attachment.
 
 #### Send by: Email and Slack {#delivery-channel}
 
@@ -105,7 +104,7 @@ group. Members can also [unsubscribe](#subscribing-to-notifications).
 
 #### Slack channels {#slack-notifications}
 
-A schedule sends to its saved Slack channels. See [Connect Slack](/docs/integrations/slack)
+See [Connect Slack](/docs/integrations/slack)
 for workspace setup.
 
 #### Dashboard attachment
@@ -117,12 +116,11 @@ print version.
 #### AI summary
 
 When **Include AI summary** is on, Cube adds a summary using the saved
-dashboard filters and control values.
+dashboard filters and control values. Each email recipient gets a summary
+generated with their own data access, which uses one agent run per recipient.
+Slack channels share one summary generated with the schedule owner's access.
 
 ## What a notification sends {#email-notifications}
-
-A dashboard delivery sends its notification after every run; an
-[alert][ref-alerts] sends it only when the alert fires.
 
 - **Email** — each recipient receives a message with a link to the dashboard
   and the attached file.
@@ -159,7 +157,9 @@ in the order listed here:
   for example "At 09:00 AM, Monday through Friday UTC" for `0 9 * * 1-5`, and
   shows as written only when it can't be described. A schedule too long for the
   card is cut with "…", and hovering it shows the whole schedule.
-- **Schedule switch** — turn it off to pause an active schedule.
+- **Schedule switch** — turn it off to pause an active schedule. If **Scheduled** shows the
+  **Scheduled has moved to Automations** banner, a paused schedule cannot be
+  turned back on.
 - **Condition** — on an [alert][ref-alerts], an **Alert** badge beside the
   schedule and a summary of its rule, for example "Condition: Count is above
   1,000 · Orders count".
@@ -280,9 +280,21 @@ What a row offers depends on your permission on its workbook:
 
 ### Where to find existing tasks
 
-The **Tasks** tab lists existing tasks. Turn off the switch on a task’s row
-to pause it, or open the task and select **Delete** to remove it. Its
-**Settings** and **History** show the saved options and past runs.
+A task runs saved agent instructions on a schedule with its creator’s data
+access. It can notify recipients by Inbox, email, or Slack. If a task has a
+[metric condition][ref-alerts], a scheduled run notifies when that condition
+starts to hold.
+
+Open **Scheduled → Tasks** to inspect existing tasks. **Settings** shows the
+saved options, including notification channels. **History** shows past runs.
+The creator, admins, and users with **Manage all scheduled tasks** can:
+
+- Select **Run now** or **Send now** to start the task without checking its
+  condition. **Send now** also notifies recipients.
+- Select **Check condition** to test a saved condition and notify if it starts
+  to hold.
+- Turn off the switch on the task’s row to pause it, or select **Delete** on
+  the task page to remove it.
 
 {/* TODO: screenshot — Tasks tab with an existing task and its pause switch */}
 
@@ -333,10 +345,13 @@ no Cube account of their own.
 In [Analytics Chat][ref-chat], ask what is scheduled on a published dashboard
 you can open. For example, ask “What alerts are on the Sales dashboard?”
 Only the schedule’s owner can see the values read by its last alert check.
+You need edit access to a schedule to see its recipients.
 If you can manage the schedule, you can also ask the agent to delete it.
 
 Some agents can refresh a published dashboard you can open. Ask “Refresh the
-Sales dashboard now” to re-run its queries with your own data access.
+Sales dashboard now” to re-run its queries with your own data access. The chat
+on a published dashboard and embedded chat cannot manage schedules or refresh
+a dashboard.
 
 ## Run phases
 

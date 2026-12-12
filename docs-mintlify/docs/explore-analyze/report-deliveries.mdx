@@ -32,7 +32,6 @@ Deliveries write to Google Sheets; see
 
 An existing delivery has a saved report, spreadsheet, tab, and start cell.
 Its [write mode](#write-modes) determines how each run changes the spreadsheet.
-The delivery’s owner needs editor access to the spreadsheet.
 
 ### Schedule
 
@@ -45,11 +44,7 @@ The delivery’s owner needs editor access to the spreadsheet.
 | Monthly | On the chosen day of the month, at the chosen time. |
 | Custom (cron) | On a five-part cron expression: minute, hour, day of month, month, day of week. |
 
-Runs of one cron expression must be at least
-15 minutes apart, so `*/15 9-17 * * 1-5` works but `*/10 * * * *` doesn't. The `L`, `W`,
-`#`, `?`, and `H` cron tokens aren't supported.
-
-An existing delivery can have up to 24 saved cron expressions. Each uses the delivery’s time zone.
+Each saved cron expression uses the delivery’s time zone.
 
 ### Notifications
 
@@ -195,7 +190,7 @@ and hovering it shows the whole schedule.
 | Action | Description |
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
-| **Pause** | Stops scheduled runs. |
+| **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 These actions also work on several selected rows. To change the destination,
@@ -250,7 +245,7 @@ Common failures:
 | The query no longer returns a column | Restore the column in the report or create a replacement automation. |
 | The report’s columns no longer match the header (append) | Restore the report’s previous columns or create a replacement automation. |
 | The tab or the delivery’s named range is missing | Restore the tab or create a replacement automation with a new destination. |
-| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or deliver to another spreadsheet. |
+| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or create a replacement automation that writes to another spreadsheet. |
 
 ## Limits
 
@@ -270,8 +265,8 @@ Common failures:
 ## Platform API
 
 Use the [Platform API][ref-platform-api] to read, run, pause, or delete an
-existing delivery. In workspaces that have moved to Automations, requests to
-create, change, or resume a delivery return `403`. See the [Report Deliveries reference][ref-api-deliveries]
+existing delivery. If **Scheduled** shows the **Scheduled has moved to Automations**
+banner, requests to create, change, or resume a delivery return `403`. See the [Report Deliveries reference][ref-api-deliveries]
 for authentication and response fields.
 
 | Method and path | Description |

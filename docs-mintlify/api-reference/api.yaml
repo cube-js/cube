@@ -3442,6 +3442,10 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`.
+
+
           Creates a scheduled notification — a recurring run of a dashboard whose rendered result is
           delivered to its recipients. The cadence is set by `scheduleType` plus the relevant time
           fields (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) or a raw `customCron` expression when
@@ -3554,6 +3558,10 @@ paths:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation accepts
+          only `{"isEnabled": false}` to pause the notification. Other updates return `403`.
 
 
           Updates a notification’s schedule definition. Any subset of the schedule fields may be
@@ -3693,6 +3701,10 @@ paths:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`.
 
 
           Subscribes one or more recipients (1–1000 per request) to a notification. Each recipient
@@ -4122,8 +4134,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          When a workspace has moved to Automations, this operation returns `403`. Use
-          [Automations](/docs/explore-analyze/automations/create) to create a delivery.
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 
 
           In preview: ask Cube support to enable it. Writes a report’s results into a Google Sheets
@@ -4223,8 +4235,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          When a workspace has moved to Automations, this operation returns `403`. Use
-          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
+          replacement.
 
 
           In preview: ask Cube support to enable it. Omitted fields stay unchanged; `destination`
@@ -4258,9 +4271,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Its schedule stops firing. Resume is available
-          only in workspaces that still allow changes to existing deliveries. A run can still be
-          started by hand. Pausing a paused delivery changes nothing.
+          In preview: ask Cube support to enable it. Its schedule stops firing. You can resume the
+          delivery if the Scheduled page does not show **Scheduled has moved to Automations**. A run
+          can still be started by hand. Pausing a paused delivery changes nothing.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume:
     post:
       operationId: resumeReportDelivery
@@ -4289,8 +4302,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          When a workspace has moved to Automations, this operation returns `403`. Use
-          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
+          replacement.
 
 
           In preview: ask Cube support to enable it. Its schedule fires again from the next due
