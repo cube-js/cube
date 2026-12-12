@@ -329,8 +329,8 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
   // The change the running member updater asks for, checked against what the update did
   protected memberChange: { memberType: MemberArrayType, members: unknown[], removed?: number } | null = null;
 
-  // Whether the dry run of the latest update should set the order, see `defaultHeuristics`
-  protected shouldApplyDryRunOrder = false;
+  // The order heuristics set until the dry run returns the server's order, see `defaultHeuristics`
+  protected heuristicOrder: Query['order'] | null = null;
 
   // Counts `updateVizState` calls, so that a superseded call can drop its dry run
   protected vizStateVersion = 0;
@@ -713,12 +713,17 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
           const latestIndex = (index: number) => latestOrderMembers.findIndex(
             ({ id }) => id === orderMembers[index]?.id
           );
-          const [from, to] = [latestIndex(sourceIndex), latestIndex(destinationIndex)];
-          if (from === -1 || to === -1) {
+          const from = latestIndex(sourceIndex);
+          if (from === -1) {
             return;
           }
 
-          const nextArray = moveItemInArray(latestOrderMembers, from, to);
+          const to = latestIndex(destinationIndex);
+          const nextArray = moveItemInArray(
+            latestOrderMembers,
+            from,
+            to === -1 ? Math.min(destinationIndex, latestOrderMembers.length - 1) : to
+          );
           this.orderMembersOrderKeys = nextArray.map(({ id }) => id);
 
           this.updateQuery({
@@ -738,15 +743,20 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
           const latestAxis = (axis: 'x' | 'y') => latestPivotConfig?.[axis] || [];
 
           const from = latestAxis(sourceAxis).indexOf(renderedAxis(sourceAxis)[sourceIndex]);
-          const to = destinationIndex < renderedAxis(destinationAxis).length
-            ? latestAxis(destinationAxis).indexOf(renderedAxis(destinationAxis)[destinationIndex])
-            : latestAxis(destinationAxis).length;
-          if (from === -1 || to === -1) {
+          if (from === -1) {
             return;
           }
 
+          const to = latestAxis(destinationAxis).indexOf(renderedAxis(destinationAxis)[destinationIndex]);
+
           this.updateVizState({
-            pivotConfig: movePivotItem(latestPivotConfig, from, to, sourceAxis, destinationAxis),
+            pivotConfig: movePivotItem(
+              latestPivotConfig,
+              from,
+              to === -1 ? Math.min(destinationIndex, latestAxis(destinationAxis).length) : to,
+              sourceAxis,
+              destinationAxis
+            ),
           });
         },
         update: (config) => {
@@ -822,10 +832,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
 
     if (finalState.shouldApplyHeuristicOrder) {
       finalState.query.order = defaultOrder(finalState.query);
-      this.shouldApplyDryRunOrder = true;
-    } else if (!equals(finalState.query.order, stateQuery.order)) {
-      // This update sets its own order, which the dry run must keep
-      this.shouldApplyDryRunOrder = false;
+      this.heuristicOrder = finalState.query.order;
     }
 
     finalState.pivotConfig = ResultSet.getNormalizedPivotConfig(
@@ -868,7 +875,8 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
           return;
         }
 
-        if (this.shouldApplyDryRunOrder) {
+        // A superseded update may have set the order, which waits for the server's order unless changed since
+        if (this.heuristicOrder && equals(finalState.query.order, this.heuristicOrder)) {
           finalState.query.order = (response.queryOrder || []).reduce((memo, current) => ({ ...memo, ...current }), {});
         }
 
@@ -879,7 +887,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
         // deprecated
         if (isQueryPresent(stateQuery)) {
           runSetters({
-            ...this.state,
+            ...this.latestState(),
             ...finalState,
           });
         }
@@ -898,7 +906,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
     }
 
     this.isDryRunInFlight = false;
-    this.shouldApplyDryRunOrder = false;
+    this.heuristicOrder = null;
     this.setPendingState(finalState, () => handleVizStateChange(this.state));
   }
 

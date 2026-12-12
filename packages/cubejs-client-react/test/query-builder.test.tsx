@@ -348,6 +348,53 @@ describe('QueryBuilder updaters', () => {
     expect(props.pivotConfig).toEqual(expect.objectContaining({ x: [], y: ['Orders.city', 'measures'] }));
   });
 
+  it('reorders onto a place whose member an earlier call removed', async () => {
+    await renderBuilder();
+    await act(async () => {
+      props.updateOrder.set('Orders.count', 'desc');
+      props.updateOrder.set('Orders.total', 'asc');
+    });
+
+    await act(async () => {
+      props.updateDimensions.remove(props.dimensions[0]);
+      // Move `Orders.count` to where `Orders.status` was, the end of the list
+      props.updateOrder.reorder(0, 3);
+    });
+
+    expect(props.query.order).toEqual([['Orders.total', 'asc'], ['Orders.count', 'desc']]);
+  });
+
+  it('moves a pivot item onto a place an earlier call emptied', async () => {
+    await renderBuilder({
+      defaultQuery: { measures: ['Orders.count'], dimensions: ['Orders.status', 'Orders.city', 'Orders.createdAt'] },
+    });
+
+    await act(async () => {
+      props.updatePivotConfig.moveItem({ sourceIndex: 2, sourceAxis: 'x', destinationIndex: 0, destinationAxis: 'y' });
+      props.updatePivotConfig.moveItem({ sourceIndex: 0, sourceAxis: 'x', destinationIndex: 2, destinationAxis: 'x' });
+    });
+
+    expect(props.pivotConfig).toEqual(expect.objectContaining({
+      x: ['Orders.city', 'Orders.status'],
+      y: ['Orders.createdAt', 'measures'],
+    }));
+  });
+
+  it('keeps an order set after the heuristics when a newer update supersedes their dry run', async () => {
+    cubeApi.dryRun.mockImplementation(async (query: Query) => ({
+      ...dryRunResponse(query),
+      queryOrder: [{ 'Orders.count': 'asc' }],
+    }));
+    await renderBuilder({ disableHeuristics: false, defaultQuery: {} });
+
+    await act(async () => {
+      props.updateMeasures.add({ name: 'Orders.count' } as any);
+      props.updateOrder.update({ 'Orders.count': 'desc' });
+    });
+
+    expect(props.query.order).toEqual({ 'Orders.count': 'desc' });
+  });
+
   it('keeps the order from the dry run when a newer update supersedes it', async () => {
     cubeApi.dryRun.mockImplementation(async (query: Query) => ({
       ...dryRunResponse(query),
