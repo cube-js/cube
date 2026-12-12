@@ -7556,8 +7556,9 @@ LIMIT 10000"#,
                             )
                             .await?;
                         assert_eq!(partitions.len(), 2);
-                        // One uncapped build splits the root straight into its final partitions:
-                        // no chunks are left and no partition was re-split.
+                        // A capped build re-splits its leftover rows, so only an uncapped one
+                        // leaves every partition a direct child of the root.
+                        let uncapped_build = max_rows >= total_rows as u64;
                         for index_partitions in &partitions {
                             let root = index_partitions
                                 .iter()
@@ -7571,14 +7572,14 @@ LIMIT 10000"#,
                                 .collect::<Vec<_>>();
                             for (partition, chunks) in &children {
                                 assert!(chunks.is_empty(), "chunks left: {:?}", chunks);
-                                if max_rows >= 200 {
+                                if uncapped_build {
                                     assert_eq!(
                                         partition.get_row().parent_partition_id(),
                                         &Some(root)
                                     );
                                 }
                             }
-                            if max_rows >= 200 {
+                            if uncapped_build {
                                 assert_eq!(children.len(), 4);
                             }
                             let parents = index_partitions
