@@ -48,8 +48,7 @@ priority first:
 6. **Account-wide zone**, then the deployment's default time zone.
 
 A bare UTC offset (`+05:00`) or an unknown zone name falls through to the next source
-rather than failing. Cube cannot compute in such a zone — it would fall back to UTC and
-report nothing about it — so ignoring the value is safer than forwarding it.
+rather than failing.
 
 Everything the integrator supplies — the runtime message, the URL parameter, the session
 setting — outranks a dashboard's pinned zone by design: you are speaking for the whole
