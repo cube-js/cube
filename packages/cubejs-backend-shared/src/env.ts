@@ -106,6 +106,11 @@ export function assertDataSource(dataSource = 'default'): string {
  */
 const CONNECTION_VAR_FAMILIES = 'DB_|JDBC_|AWS_|DATABASE|FIREBOLT_';
 
+const DS_CONNECTION_VAR = new RegExp(`^(CUBEJS_DS_[A-Z0-9_]+?_)(${CONNECTION_VAR_FAMILIES})(.*)`);
+
+// DB_TYPE is not a connection setting: the dedicated connection always uses the data source's driver.
+const PRE_AGGREGATIONS_CONNECTION_VAR = new RegExp(`^(?!DB_TYPE$)(${CONNECTION_VAR_FAMILIES})`);
+
 /**
  * Returns data source specific environment variable name.
  */
@@ -134,7 +139,7 @@ export function keyByDataSource(origin: string, dataSource?: string, preAggregat
   }
 
   if (preAggregations) {
-    const dsMatch = key.match(new RegExp(`^(CUBEJS_DS_[A-Z0-9_]+?_)(${CONNECTION_VAR_FAMILIES})(.*)`));
+    const dsMatch = key.match(DS_CONNECTION_VAR);
     if (dsMatch) {
       return `${dsMatch[1]}PRE_AGGREGATIONS_${dsMatch[2]}${dsMatch[3]}`;
     }
@@ -151,26 +156,17 @@ type DataSourceOpts = { dataSource: string, preAggregations?: boolean };
 
 /**
  * Checks if a connection env var with the PRE_AGGREGATIONS segment is set for a given data source,
- * which makes pre-aggregation builds use a dedicated connection.
- *
- * Other CUBEJS_PRE_AGGREGATIONS_* vars, such as CUBEJS_PRE_AGGREGATIONS_SCHEMA, are not connection
- * settings. DB_TYPE is excluded because the dedicated connection always uses the data source's driver.
+ * which makes pre-aggregation builds use a dedicated connection. Other CUBEJS_PRE_AGGREGATIONS_*
+ * vars, such as CUBEJS_PRE_AGGREGATIONS_SCHEMA, are not connection settings.
  */
 export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boolean {
   const prefix = dataSource === 'default'
     ? 'CUBEJS_PRE_AGGREGATIONS_'
     : `CUBEJS_DS_${dataSource.toUpperCase()}_PRE_AGGREGATIONS_`;
-  const connectionVar = new RegExp(`^(${CONNECTION_VAR_FAMILIES})`);
 
-  return Object.keys(process.env).some((key) => {
-    if (!key.startsWith(prefix)) {
-      return false;
-    }
-
-    const name = key.slice(prefix.length);
-
-    return connectionVar.test(name) && name !== 'DB_TYPE';
-  });
+  return Object.keys(process.env).some(
+    (key) => key.startsWith(prefix) && PRE_AGGREGATIONS_CONNECTION_VAR.test(key.slice(prefix.length))
+  );
 }
 
 function asPortOrSocket(input: string, envName: string): number | string {
