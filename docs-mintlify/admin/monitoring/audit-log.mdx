@@ -48,7 +48,6 @@ settings][ref-api-tenant-settings] in the API reference.
 <Note>
 
 The **Enable Audit Log** switch under **Team & Security** has been removed.
-Turn Audit Log on through the tenant settings, as shown above.
 
 </Note>
 
@@ -157,7 +156,8 @@ secret it replaced, such as `[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 ## Download events {#downloading-events}
 
 To keep a copy of events for a compliance review, click **CSV** at the top of
-the page. It downloads the events of the selected time range as a CSV file.
+the page. It downloads the events of the selected time range as a CSV file,
+filtered by **User email** if you picked one.
 
 ### Export events through the API {#exporting-events-via-api}
 
@@ -174,7 +174,7 @@ endpoint. Filter them with `eventName`, `userEmail`, or `search`.
 | [Custom roles](/admin/users-and-permissions/custom-roles) | `Created role`<br/>`Deleted role`<br/>`Updated role`<br/>`Assigned role to user`<br/>`Assigned roles to user`<br/>`Removed role from user` |
 | Authentication | `Logged in`<br/>`Logged out`<br/>`Redirected to SAML provider for login`<br/>`Logged in via SAML`<br/>`Started impersonation`<br/>`Stopped impersonation` |
 | Account and [single sign-on](/admin/sso) | `Updated account settings`<br/>`Updated account authentication configuration`<br/>`Updated account SAML configuration`<br/>`Uploaded identity provider metadata file`<br/>`Updated account LDAP configuration`<br/>`Tested LDAP connection` |
-| Data API access | `Requested SQL auth for deployment`<br/>`Requested Cloud Security Context for user`<br/>`Created Core Data API token`<br/>`Revoked Core Data API token`<br/>`Issued MCP token for a user` |
+| API and MCP access | `Requested SQL auth for deployment`<br/>`Requested Cloud Security Context for user`<br/>`Created Core Data API token`<br/>`Revoked Core Data API token`<br/>`Issued MCP token for a user` |
 | [Power BI](/reference/core-data-apis/dax-api) | `Created Power BI connection URL`<br/>`Revoked Power BI connection URL`<br/>`Resumed Power BI connection URL`<br/>`Revealed personal Power BI secret`<br/>`Rotated personal Power BI secret`<br/>`Revoked personal Power BI secret`<br/>`Requested personal Power BI secret for runtime` |
 | [Deployments](/admin/deployment) | `Created deployment`<br/>`Deleted deployment`<br/>`Updated deployment configuration`<br/>`Updated deployment CSPS config`<br/>`Enabled SQL API for deployment`<br/>`Generated data model`<br/>`Updated deployment environment variables` |
 | [Encryption keys](/admin/deployment/encryption-keys) | `Created encryption key`<br/>`Deleted encryption key` |
@@ -207,9 +207,10 @@ belongs to.
 
 ## Limitations
 
-- The **CSV** button applies only the time range and the **User email** filter.
-  To download events filtered by search or event name, use the
+- **CSV** ignores the search text and the **Event name** and **Deployment
+  name** filters. To download events filtered by search or event name, use the
   [Export the audit log][ref-api-export] endpoint with `search` or `eventName`.
+  Neither **CSV** nor the endpoint can filter events by deployment.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-cli]: /reference/cli
