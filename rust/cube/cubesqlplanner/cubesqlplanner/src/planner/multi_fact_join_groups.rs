@@ -62,6 +62,54 @@ impl MeasuresJoinHintsBuilder {
 
         MeasuresJoinHints::from_base_hints(base_hints, member_paths, measures, None)
     }
+
+    /// Like `build`, for matching a node against pre-aggregations. When every
+    /// measure is multi-stage, no measure roots the tree, so the dimensions
+    /// would be joined from their own cubes. A stored multi-stage value was
+    /// built over the join of its leaf measures, so their hints are added and
+    /// the dimensions resolve over that join, as a plain measure's would.
+    pub fn build_for_stored_values(
+        mut self,
+        measures: &[Rc<MemberSymbol>],
+    ) -> Result<MeasuresJoinHints, CubeError> {
+        let mut all_multi_stage = !measures.is_empty();
+        for measure in measures {
+            all_multi_stage = all_multi_stage && has_multi_stage_members(measure, true)?;
+        }
+        if all_multi_stage {
+            for leaf in multi_stage_leaf_measures(measures)? {
+                self.initial_hints.extend(&collect_join_hints(&leaf)?);
+            }
+        }
+        self.build(measures)
+    }
+}
+
+/// The measures with no multi-stage member that `measures` are computed from,
+/// in the order they are reached.
+fn multi_stage_leaf_measures(
+    measures: &[Rc<MemberSymbol>],
+) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
+    let mut leaves = Vec::new();
+    let mut visited = HashSet::new();
+    let mut pending = measures.iter().rev().cloned().collect::<Vec<_>>();
+    while let Some(measure) = pending.pop() {
+        if !visited.insert(measure.id().clone()) {
+            continue;
+        }
+        if !has_multi_stage_members(&measure, true)? {
+            leaves.push(measure);
+            continue;
+        }
+        let inputs = match measure.as_ref() {
+            MemberSymbol::Ref(reference) => {
+                reference.target_member().cloned().into_iter().collect()
+            }
+            _ => measure.get_dependencies(),
+        };
+        pending.extend(inputs.into_iter().filter(|input| input.is_measure()).rev());
+    }
+    Ok(leaves)
 }
 
 /// Join-hint context of a query split into:
@@ -922,6 +970,50 @@ mod tests {
         assert!(!groups.is_multi_fact());
         assert_eq!(groups.num_groups(), 1);
         assert!(groups.single_join().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_stored_values_join_multi_stage_measures_from_their_leaves() -> Result<(), CubeError> {
+        // `sales` joins `retail_calendar`, and `sales.amount_ly` is a
+        // multi-stage proxy of `sales.amount`.
+        let schema = MockSchema::from_yaml_file("common/integration_calendar_stored_shift.yaml");
+        let ctx = TestContext::new(schema)?;
+
+        let amount = ctx.create_symbol("sales.amount")?;
+        let amount_ly = ctx.create_symbol("sales.amount_ly")?;
+        let retail_date = ctx.create_symbol("retail_calendar.retail_date")?;
+
+        let builder = || {
+            MeasuresJoinHints::builder(&JoinHints::new())
+                .add_dimensions(std::slice::from_ref(&retail_date))
+        };
+        let date_path = |hints: MeasuresJoinHints| -> Result<Option<Vec<CubeId>>, CubeError> {
+            let groups = MultiFactJoinGroups::try_new(ctx.query_tools().clone(), hints)?;
+            Ok(groups
+                .resolve_join_path_for_dimension(&retail_date)
+                .cloned())
+        };
+        let calendar = CubeId::cube("retail_calendar");
+        let from_sales = Some(vec![CubeId::cube("sales"), calendar.clone()]);
+
+        assert_eq!(
+            date_path(builder().build(std::slice::from_ref(&amount_ly))?)?,
+            Some(vec![calendar])
+        );
+        assert_eq!(
+            date_path(builder().build_for_stored_values(std::slice::from_ref(&amount_ly))?)?,
+            from_sales
+        );
+        // A plain measure roots the tree either way.
+        assert_eq!(
+            date_path(builder().build_for_stored_values(&[amount.clone(), amount_ly.clone()])?)?,
+            from_sales
+        );
+        assert_eq!(
+            date_path(builder().build(&[amount, amount_ly])?)?,
+            from_sales
+        );
+        Ok(())
     }
 
     #[test]

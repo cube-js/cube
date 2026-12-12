@@ -1255,7 +1255,7 @@ impl PreAggregationOptimizer {
             .add_filters(&filters.dimensions_filters)
             .add_filters(&filters.time_dimensions_filters)
             .add_filters(&filters.segments)
-            .build(measures)?;
+            .build_for_stored_values(measures)?;
         MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
     }
 

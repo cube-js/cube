@@ -592,6 +592,88 @@ async fn stored_proxy_of_an_approximate_distinct_count_merges_its_state() {
     }
 }
 
+const LY_ALONE_BY_WEEK: &str = indoc! {r#"
+        measures:
+          - sales.amount_ly
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        order:
+          - id: retail_calendar.retail_date
+"#};
+
+/// With only shifted measures and only calendar members, the query names no
+/// member of the fact. The stored values were still joined from the fact, so
+/// the rollup serves the query whatever else it stores.
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
+    for pre_agg in [
+        "sales_ly_only_by_week",
+        "sales_ly_only_by_week_and_store",
+        "sales_and_ly_by_week",
+        "sales_ly_by_week",
+    ] {
+        if let Some((rollup, source)) = served_vs_source(LY_ALONE_BY_WEEK, pre_agg).await {
+            assert_eq!(rollup, source, "{}", pre_agg);
+        }
+    }
+    let named = indoc! {r#"
+        measures:
+          - sales.amount_ly_named
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        order:
+          - id: retail_calendar.retail_date
+    "#};
+    if let Some((rollup, source)) = served_vs_source(named, "sales_ly_named_by_week").await {
+        assert_eq!(rollup, source);
+    }
+    let filtered_by_store = indoc! {r#"
+        measures:
+          - sales.amount_ly
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        filters:
+          - member: sales.store
+            operator: equals
+            values:
+              - north
+        order:
+          - id: retail_calendar.retail_date
+    "#};
+    if let Some((rollup, source)) =
+        served_vs_source(filtered_by_store, "sales_ly_only_by_week_and_store").await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+/// Read alone, the shifted measure still falls back where it falls back
+/// alongside its base: over a rollup that stores only the base, and over one
+/// whose build also shifted a time member the query doesn't read.
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
+    if let Some((rollup, source)) = fallback_vs_source(LY_ALONE_BY_WEEK, "sales_by_week").await {
+        assert_eq!(rollup, source);
+    }
+    let named = indoc! {r#"
+        measures:
+          - sales.amount_ly_named
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        order:
+          - id: retail_calendar.retail_date
+    "#};
+    if let Some((rollup, source)) =
+        fallback_vs_source(named, "sales_ly_named_by_week_with_alt").await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
 /// Control: storing only the unshifted measure leaves the shift to be applied
 /// on top of the rollup, which a calendar mapping cannot be.
 #[tokio::test(flavor = "multi_thread")]
