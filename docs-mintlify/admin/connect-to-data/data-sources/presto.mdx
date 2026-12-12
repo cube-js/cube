@@ -91,10 +91,10 @@ Cube sends the token in the `Authorization: Bearer <TOKEN>` header of every
 request. Leave `CUBEJS_DB_PASS` unset: with both set, the connection fails with
 `Both user/password and auth token are set`.
 
-In Cube, the connection form has no token field. Set the token and the other
-variables from the [table](#environment-variables) on the deployment's
-[**Environment variables**][ref-env-vars-page] page, and delete `CUBEJS_DB_PASS`
-there.
+In Cube, the connection form has no token field. Set `CUBEJS_DB_PRESTO_AUTH_TOKEN`
+and the connection variables, such as `CUBEJS_DB_HOST` and
+`CUBEJS_DB_PRESTO_CATALOG`, on the deployment's [**Environment
+variables**][ref-env-vars-page] page, and delete `CUBEJS_DB_PASS` there.
 
 ## Query attribution
 
@@ -119,6 +119,10 @@ option. Cube still reads the other settings from the environment variables:
 
 ```python title="Python"
 from cube import config
+
+@config('pre_aggregations_schema')
+def pre_aggregations_schema(ctx: dict) -> str:
+  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
 
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
@@ -148,8 +152,7 @@ context](/docs/data-modeling/access-control/context), for example to tag each
 query with its tenant. Cube calls `driver_factory` once per data source for each
 [orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
 So also return the tenant from `context_to_orchestrator_id`, and set
-`pre_aggregations_schema` per tenant, as its reference says. Headers built from
-per-user values, such as a user's token, need an orchestrator ID per user:
+`pre_aggregations_schema` per tenant, as its reference says:
 
 <CodeGroup>
 
@@ -175,6 +178,9 @@ module.exports = {
   contextToOrchestratorId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant_id}`,
 
+  preAggregationsSchema: ({ securityContext }) =>
+    `pre_aggregations_${securityContext.tenant_id}`,
+
   driverFactory: ({ securityContext }) => ({
     type: "prestodb",
     headers: {
@@ -185,6 +191,9 @@ module.exports = {
 ```
 
 </CodeGroup>
+
+For headers built from per-user values, such as a user's token, key
+`context_to_orchestrator_id` on the user instead of the tenant.
 
 ## Pre-aggregation feature support
 
@@ -212,14 +221,17 @@ through its connection to Presto. For large pre-aggregations, use an export buck
 
 With an export bucket, the pre-aggregation data doesn't pass through Cube:
 Presto writes it to cloud storage as CSV files, and Cube Store loads them from
-there. Cube runs
-`CREATE TABLE ... WITH (external_location = ..., format = 'CSV')` in the catalog
-from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So the catalog must
-support external tables, as the Hive connector does, and the Presto user needs
-the right to create and drop tables. Presto writes the files with the catalog's
-own storage credentials; Cube's credentials below only need to list and read
-them. In Cube, set these variables on the deployment's [**Environment
-variables**][ref-env-vars-page] page.
+there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
+'CSV')` in the catalog from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So
+the catalog must support external tables, as the Hive connector does, and the
+Presto user needs the right to create and drop tables. Cube creates the table in
+the pre-aggregation schema of that catalog, `prod_pre_aggregations` by default
+(`dev_pre_aggregations` in development mode), and doesn't create the schema
+itself. Create it before the first build, and one per tenant if you set
+[`pre_aggregations_schema`][ref-preaggs-schema] per tenant. Presto writes the
+files with the catalog's own storage credentials; Cube's credentials below only
+need to list and read them. In Cube, set these variables on the deployment's
+[**Environment variables**][ref-env-vars-page] page.
 
 Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
 `gs://` itself.
@@ -270,6 +282,7 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-env-vars-page]: /admin/deployment#environment-variables
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
