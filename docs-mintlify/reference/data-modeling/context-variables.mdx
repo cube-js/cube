@@ -442,13 +442,13 @@ binding always renders as `1 = 1`.
 If you use `FILTER_PARAMS` in your query more than once, you must wrap them
 with `FILTER_GROUP`.
 
-<Warning>
+<Info>
 
 Otherwise, if you combine `FILTER_PARAMS` with any logical operators other than
 `AND` in SQL or if you use filters with [boolean operators][ref-filter-boolean]
 in your Cube queries, incorrect SQL might be generated.
 
-</Warning>
+</Info>
 
 `FILTER_GROUP` has to be a top-level expression in `WHERE` and it has the
 following syntax:

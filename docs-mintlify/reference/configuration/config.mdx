@@ -895,9 +895,8 @@ intervals.
 <Warning>
 
 Setting this option to `true` or a number turns the refresh worker on in every
-instance that loads this configuration, API instances included. A number doesn't
-when `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY` is `true`. Refresh workers on API
-instances race each other and can run out of memory. Derive the value from the
+instance that loads this configuration, API instances included. Refresh workers
+on API instances race each other and can run out of memory. Derive the value from the
 instance's environment, so only refresh worker instances turn it on.
 
 </Warning>

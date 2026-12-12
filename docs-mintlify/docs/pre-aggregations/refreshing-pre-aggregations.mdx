@@ -263,9 +263,7 @@ follows:
   the new one.
 
 Choose a `watermark` that changes less often than it takes to rebuild every
-partition that reads it.
-If it returns another new value before every partition of the group is current
-for the same value, queries keep reading the tables recorded for an older value.
+partition that reads it. Otherwise, queries never switch to the newer tables.
 
 A pre-aggregation can be in several groups. Each group records its tables apart,
 and rebuilds them for its own `watermark` only when their SQL reads it.
@@ -290,7 +288,8 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
 
 In the first four cases, `WATERMARKS` reads the group's current `watermark`.
 After a change to a pre-aggregation, it does so only from the next check. Until
-then, it reads the `watermark` the group last finished a refresh with. In the
+then, it reads the last `watermark` value that every partition of the group was
+current for. In the
 last case, `WATERMARKS` reads the `watermark` of each group's own record.
 
 When you add a pre-aggregation to the group, or change a pre-aggregation's
@@ -308,9 +307,7 @@ pairs a partition built for a newer `watermark` with tables recorded for an olde
 one.
 
 A new partition stays out of results until it is built and a check finds it
-current for the group's recorded `watermark`. Once the group's `watermark` has returned
-a new value, a new partition is served only once the whole group is current for
-that value.
+current for the group's recorded `watermark`.
 
 ## Troubleshooting
 
