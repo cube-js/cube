@@ -62,7 +62,8 @@ query select `id` (see [`primary_key`][ref-public]).
 
 ## Query
 
-Every page sends the same query with three fields set:
+Every page sends the same query with three fields set. In the REST (JSON) API,
+send it to the [`/v1/load` endpoint][ref-load].
 
 - `limit` is the page size.
 - `offset` is the number of rows to skip: the page number minus one, times the
@@ -178,6 +179,7 @@ The response for the second page carries the next five orders in `data`:
 An `offset` past the last row returns an empty `data` array.
 
 
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
 [ref-total-query]: /reference/core-data-apis/queries#total-query

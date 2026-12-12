@@ -150,7 +150,7 @@ Once the dimension is in the data model, queries become straightforward:
 SELECT
   forecast_category,
   forecast_category_order,
-  MEASURE(total_amount)
+  MEASURE(total_amount) AS total_amount
 FROM
   deals
 GROUP BY
@@ -161,16 +161,18 @@ ORDER BY
 
 ## Result
 
-Both approaches produce the same result — a business-meaningful funnel order
-instead of alphabetical sorting:
+Both approaches return the categories in funnel order instead of alphabetical
+order. The query-level approach returns the following, and the data model
+approach returns the same rows with the second column named
+`forecast_category_order`:
 
-| Forecast Category | funnel_order | Total Amount   |
-| ----------------- | -----------: | -------------: |
-| Pipeline          |            1 | $17,830,500    |
-| Best Case         |            2 | $6,786,250     |
-| Most Likely       |            3 | $537,499.70    |
-| Commit            |            4 | $688,000       |
-| Closed            |            5 | $9,232,800.46  |
+| forecast_category | funnel_order | total_amount |
+| ----------------- | -----------: | -----------: |
+| Pipeline          |            1 |     17830500 |
+| Best Case         |            2 |      6786250 |
+| Most Likely       |            3 |     537499.7 |
+| Commit            |            4 |       688000 |
+| Closed            |            5 |   9232800.46 |
 
 This pattern works for any set of categorical values that need a custom order:
 support ticket priorities, project phases, approval workflows, and so on.

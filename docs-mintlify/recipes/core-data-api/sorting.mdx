@@ -70,7 +70,8 @@ cube(`sort_nulls`, {
 ## Query
 
 Sort by `value_is_null` first and by `value` second. Sorting `value_is_null`
-in descending order puts `NULL` values first:
+in descending order puts `NULL` values first. In the REST (JSON) API, send the
+query to the [`/v1/load` endpoint][ref-load]:
 
 <CodeGroup>
 
@@ -97,10 +98,9 @@ ORDER BY 2 DESC, 1 ASC;
 </CodeGroup>
 
 Select `value_is_null` along with `value`: the SQL API can sort only by a
-dimension that is in `GROUP BY`, and the REST (JSON) API ignores an `order`
-entry for a dimension that the query doesn't select (see
-[Limitations](#limitations)). To put `NULL` values last instead, sort
-`value_is_null` in ascending order.
+dimension that is in `GROUP BY`, and the REST (JSON) API skips the sort
+otherwise (see [Limitations](#limitations)). To put `NULL` values last
+instead, sort `value_is_null` in ascending order.
 
 ## Result
 
@@ -124,6 +124,7 @@ entry for a dimension that the query doesn't select (see
 - The REST (JSON) API ignores an `order` entry for a dimension that the query
   doesn't select, with no error.
 
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-custom-order]: /recipes/data-modeling/custom-order
 [ref-regular-query]: /reference/core-data-apis/queries#regular-query
 [ref-query-with-pushdown]: /reference/core-data-apis/queries#query-with-pushdown

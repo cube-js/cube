@@ -52,8 +52,10 @@ cube(`users`, {
 
 ## Query
 
-Select the dimension and nothing else. Cube groups the result by the
-dimension, so each value comes back once:
+Select the dimension and nothing else, and group by it, so each value comes
+back once. The REST (JSON) API groups by the selected dimensions on its own, so
+the query you send to the [`/v1/load` endpoint][ref-load] lists only the
+dimension:
 
 <CodeGroup>
 
@@ -197,5 +199,6 @@ shouldn't be offered as suggestions.
 [ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
 [ref-pagination]: /recipes/core-data-api/pagination
 [ref-set-filter]: /reference/core-data-apis/rest-api/query-format#set
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-auth]: /reference/core-data-apis/rest-api#authentication
