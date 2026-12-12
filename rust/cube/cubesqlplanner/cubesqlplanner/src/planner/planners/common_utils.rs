@@ -89,11 +89,16 @@ impl CommonUtils {
     pub fn join_back_keys(&self, cube_id: &CubeId) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
         let dims = self.primary_keys_dimensions(cube_id)?;
         if dims.is_empty() {
-            return Err(CubeError::user(format!(
-                "One or more Primary key is required for '{}' cube",
-                cube_id.target()
-            )));
+            return Err(primary_key_required(cube_id));
         }
         Ok(dims)
     }
+}
+
+/// The error for joining back the rows of a cube that has no primary key.
+pub fn primary_key_required(cube_id: &CubeId) -> CubeError {
+    CubeError::user(format!(
+        "One or more Primary key is required for '{}' cube",
+        cube_id.target()
+    ))
 }

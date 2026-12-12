@@ -7,6 +7,7 @@ use crate::physical_plan::{
     QualifiedColumnName, ReferenceSubstitutions, ReferencesBuilder, Select, SelectBuilder,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
+use crate::planner::planners::common_utils::primary_key_required;
 use crate::planner::symbols::transforms;
 use crate::planner::{AggregateWrap, MemberSymbol};
 use cubenativeutils::CubeError;
@@ -55,6 +56,15 @@ impl<'a> LogicalNodeProcessor<'a, AggregateMultipliedSubquery>
         aggregate_multiplied_subquery: &AggregateMultipliedSubquery,
         context: &PushDownBuilderContext,
     ) -> Result<Self::PhysycalNode, CubeError> {
+        // With no key, the join back would match every row of the cube.
+        if aggregate_multiplied_subquery
+            .primary_keys_dimensions
+            .is_empty()
+        {
+            return Err(primary_key_required(
+                aggregate_multiplied_subquery.pk_cube.cube_id(),
+            ));
+        }
         // A CTE hoisted out of a multi-stage leaf renders under that
         // leaf's time shifts, as it would have nested.
         let mut context = context.clone();

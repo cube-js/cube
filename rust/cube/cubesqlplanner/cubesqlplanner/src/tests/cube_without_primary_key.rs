@@ -159,3 +159,79 @@ fn test_rows_that_are_not_multiplied_need_no_primary_key() {
         );
     }
 }
+
+// A rollup join reads each cube's own rollup and joins them on the join's
+// members, never by primary key, so it serves the query without one.
+const ROLLUP_JOIN_SCHEMA: &str = r#"
+cubes:
+  - name: orders
+    sql: "SELECT * FROM orders"
+    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE.customer_id} = {customers.id}"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: status
+        type: string
+        sql: status
+      - name: customer_id
+        type: number
+        sql: customer_id
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: orders_rollup
+        type: rollup
+        measures:
+          - count
+        dimensions:
+          - status
+          - customer_id
+      - name: joined
+        type: rollupJoin
+        measures:
+          - customers.max_age
+        dimensions:
+          - status
+        rollups:
+          - orders.orders_rollup
+          - customers.customers_rollup
+  - name: customers
+    sql: "SELECT * FROM customers"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+      - name: age
+        type: number
+        sql: age
+    measures:
+      - name: max_age
+        type: max
+        sql: age
+    pre_aggregations:
+      - name: customers_rollup
+        type: rollup
+        measures:
+          - max_age
+        dimensions:
+          - id
+"#;
+
+#[test]
+fn test_rollup_join_serves_cube_without_primary_key() {
+    let ctx = TestContext::new(MockSchema::from_yaml(ROLLUP_JOIN_SCHEMA).unwrap()).unwrap();
+    let (sql, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(
+            "measures: [customers.max_age]\ndimensions: [orders.status]",
+        )
+        .unwrap();
+    assert_eq!(pre_aggregations.len(), 1, "{sql}");
+    assert!(sql.contains("customers__customers_rollup"), "{sql}");
+    assert!(!sql.contains("1 = 1"), "{sql}");
+}
