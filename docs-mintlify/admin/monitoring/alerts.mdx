@@ -112,11 +112,12 @@ pre-aggregation build failure, Cube waits about 10 minutes more: if a retry
 builds the pre-aggregation in that time, you get no email. A **Build completed** email
 doesn't wait for that check: it's sent as soon as the build finishes.
 
-Cube emails you once when a problem starts. More failures of the same kind,
-such as more timed-out queries, keep that alert open and send no new email.
-Once Cube hasn't seen the problem for 1 hour, it sends an email with the
-subject prefix `Resolved -`. For pre-aggregation build failures, it waits 3
-hours.
+Cube emails you once when a problem starts on a deployment. More failures of
+the same event type on that deployment, such as more timed-out queries, send
+no new email. A problem on another deployment that the alert watches gets its
+own email. Once Cube hasn't seen the problem on that deployment for 1 hour, it
+sends an email with the subject prefix `Resolved -`. For pre-aggregation build
+failures, it waits 3 hours.
 
 ## Turn off alert emails {#delivery}
 
@@ -134,8 +135,8 @@ address from the alert.
 On the Enterprise plan, give a teammate the built-in
 [Developer role][ref-roles] to let them manage alerts. To grant less, create a
 [custom role][ref-custom-roles] over the [API][ref-custom-roles-api] and add
-the actions they need to its `Global` policy. The role builder doesn't offer
-these actions. `AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also
+the alert actions in the table below to its `Global` policy. The role builder
+doesn't offer them. `AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also
 need `AlertsRead`, which opens **Alerts**. If the custom role is the teammate's
 only role, also add a [Base Role
 action](/admin/users-and-permissions/custom-roles#base-role-actions-global)
