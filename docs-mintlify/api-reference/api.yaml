@@ -1851,9 +1851,11 @@ paths:
 
 
           Results are scoped to the calling user: only folders the user can see are returned. A
-          folder is visible when the user owns it, has been granted access to it directly, or has
-          access to something inside it (a sub-folder, workbook, or dashboard), in which case the
-          ancestor folders are surfaced as navigation.
+          folder is visible when the user has been granted access to it or to a folder above it,
+          created it or a folder above or inside it, or has been granted access to something inside
+          it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders
+          are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't
+          been granted access to doesn't surface the folders above it.
 
 
           This endpoint is not recursive — it returns a single level of the folder tree per call.
