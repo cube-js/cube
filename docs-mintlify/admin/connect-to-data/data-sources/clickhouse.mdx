@@ -269,10 +269,10 @@ only data source.
 ClickHouse supports two of the [pre-aggregation build
 strategies][ref-caching-using-preaggs-build-strats]:
 
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Batching      |             ✅             |     ✅      |
-| Export bucket |             ❌             |      -      |
+| Feature       | Works with a [read-only user](#read-only-users)? | Is default? |
+| ------------- | :----------------------------------------------: | :---------: |
+| Batching      |                        ✅                        |     ✅      |
+| Export bucket |                        ❌                        |      -      |
 
 ### Batching
 
@@ -331,8 +331,9 @@ Set both keys or neither: with only one of them, the export fails.
 
 To encrypt the connection between Cube and ClickHouse, set `CUBEJS_DB_SSL` to
 `true`, or check **SSL** in the connection form. Cube then connects over HTTPS.
-The port stays `8123` unless you change it, so also set `CUBEJS_DB_PORT` to the
-server's HTTPS port, such as `8443`:
+The port stays `8123` unless you change it, so also set the port to the
+server's HTTPS port, such as `8443`: **Port** in the connection form, or
+`CUBEJS_DB_PORT`:
 
 ```dotenv
 CUBEJS_DB_SSL=true
@@ -340,9 +341,12 @@ CUBEJS_DB_PORT=8443
 ```
 
 Cube checks the server certificate against the certificate authorities that
-Node.js trusts. To trust a private or self-signed certificate authority, set
+Node.js trusts. To trust a private or self-signed certificate authority, commit
+its certificate (PEM) to your data model's Git repository, such as
+`certs/my-ca.pem`. Then set
 [`NODE_EXTRA_CA_CERTS`](/reference/configuration/environment-variables#node_extra_ca_certs)
-to the path of a PEM file with it, and restart the deployment. See
+to its absolute path, such as `/cube/conf/certs/my-ca.pem`, and restart the
+deployment. See
 [Limitations](#limitations) for the other SSL settings.
 
 ## Limitations
