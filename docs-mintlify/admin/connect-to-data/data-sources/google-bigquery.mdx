@@ -19,7 +19,7 @@ pre-aggregations from them.
   service account, or, on the Enterprise plan, [OIDC workload identity
   federation](#set-up-oidc-workload-identity-federation), which leaves no key
   to store or rotate. With direct OIDC federation, you grant the roles above to
-  the Workload Identity Pool's principal instead of a service account.
+  your deployment's federated principal instead of a service account.
 - The [location][bq-docs-locations] of your datasets, if they aren't in the
   `US` multi-region.
 
@@ -129,14 +129,26 @@ variables** page.
 
 1. [Enable OIDC for your tenant][ref-oidc-enable].
 2. In Google Cloud, create a Workload Identity Pool and a provider that trust
-   Cube's OIDC issuer, as in the [GCP OIDC guide][ref-oidc-gcp-pool]. Then
-   let Cube impersonate a service account: grant the pool's principal the
-   **Workload Identity User** role on it. Give the service account the roles
-   from [Prerequisites](#prerequisites), including **BigQuery Data Editor**
-   if you build pre-aggregations. For direct federation, skip the service
-   account and grant those roles to the pool's principal.
-3. In the connection form, select **OIDC workload identity federation** and
-   fill in its [fields](#oidc-workload-identity-federation).
+   Cube's OIDC issuer, as in the [GCP OIDC guide][ref-oidc-gcp-pool]. Note
+   the provider's full resource name, which starts with
+   `//iam.googleapis.com/projects/`.
+3. In **Admin → OIDC**, create a `GCP` [token config][ref-oidc-token-configs],
+   or edit the existing one, and set its audience to the provider's full
+   resource name. Google Cloud rejects a token whose audience doesn't match
+   it exactly.
+4. Let Cube impersonate a service account: grant your deployment's federated
+   principal the **Workload Identity User** role on it. With the token
+   config's default **Subject claim format**, that principal is
+   `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/cube:deployment:<deployment-id>`,
+   where `<deployment-id>` is the number after `/d/` in your deployment's
+   URL, such as `9` in `https://acme.cubecloud.dev/d/9`. Give the service
+   account the roles from [Prerequisites](#prerequisites), including
+   **BigQuery Data Editor** if you build pre-aggregations. For direct
+   federation, skip the service account and grant those roles to the
+   federated principal.
+5. In the connection form, select **OIDC workload identity federation** and
+   fill in its [fields](#oidc-workload-identity-federation). **WIF pool
+   audience** takes the same full resource name as the token config.
 
 The form saves these fields as `GCP_POOL_AUDIENCE` and
 `GCP_SERVICE_ACCOUNT_EMAIL`. You can also set them on the deployment's
@@ -192,8 +204,7 @@ functions][bq-docs-approx-agg-fns].
 
 ## Pre-aggregation build strategies
 
-Cube builds BigQuery pre-aggregations with [batching](#batching) by default. To
-learn how the strategies differ, see [Pre-aggregation build
+To learn how the strategies differ, see [Pre-aggregation build
 strategies][ref-caching-using-preaggs-build-strats].
 
 | Feature       | Works with read-only mode? | Is default? |
@@ -267,4 +278,5 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
+[ref-oidc-token-configs]: /admin/deployment/oidc#token-configs
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
