@@ -1317,8 +1317,10 @@ time-shift measures][ref-matching-time-shift] for the details.
 The `case` parameter defines a [conditional measure][ref-conditional-measures]: a
 measure that picks one of several calculations. It picks either by the value of a
 [`switch` dimension][ref-switch-dimensions], or by what the query contains
-([conditions on the query](#conditions-on-the-query)). Either way, the `else`
-branch is required: it gives the value when no `when` item applies.
+([conditions on the query](#conditions-on-the-query)). The `else` branch gives
+the value when no `when` item applies. Conditions on the query require it. With
+a `switch` dimension, you can leave it out: any value no `when` item lists then
+gives `NULL`.
 
 <CodeGroup>
 
