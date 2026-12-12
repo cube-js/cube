@@ -2401,7 +2401,7 @@ every partition of the new table has at most this many chunks, so the first quer
 on the table don't read many unmerged chunks. Streaming tables don't wait. It must not be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube Store
 fails to start if it is, because compaction would never get a partition below that
-many chunks. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+many chunks. Set it on the router and every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2433,14 +2433,13 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 If `true` and
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set, Cube Store doesn't split a new table loaded from files into partitions while
-its imports run. It only merges imported chunks into larger chunks once
+its imports run. After the last import, Cube Store splits each partition in a single
+pass, reading up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, Cube Store compacts each partition once,
-reading up to
+chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows and splitting it into as many partitions as its rows and size need, with no
-16-partition cap, instead of splitting it again as more rows arrive.
-This cuts the rewrites of large imported tables. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+rows, into as many partitions as its rows and size need, with no 16-partition cap.
+This cuts the rewrites of large imported tables. Set it on the router and every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2453,7 +2452,7 @@ The maximum number of chunks one compaction reads while a table builds with
 run, Cube Store merges a partition's freshly imported chunks once this many pile up;
 after the last import, a partition with more chunks first has its smallest ones
 merged. Larger values use more memory per build; values below `2` are raised to
-`2`. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+`2`. Set it on every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2466,7 +2465,8 @@ imports, or one chunk merge, rewrites with
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). Rows beyond it
 are moved into the built partitions afterwards and compacted the regular way. Lower it
 if these jobs run longer than
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). See
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Set it on every
+worker. See
 [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values    | Default in Development | Default in Production |
@@ -2570,7 +2570,7 @@ instead of all at once. A job of such a table goes ahead of another job only if 
 was queued less than twice
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after it: 1,200
 seconds with the default of `600`. This ordering never
-delays jobs of streaming tables.
+delays jobs of streaming tables. Set it on the router.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
