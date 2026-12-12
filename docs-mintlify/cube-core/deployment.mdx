@@ -208,15 +208,6 @@ Cube can be configured to use industry-standard JSON Web Key Sets for securing
 its API and limiting access to data. To do this, we'll define the relevant
 options on our Cube API instance:
 
-<Warning>
-
-If you're using [`query_rewrite`][ref-config-queryrewrite] for access control,
-then you must also configure
-[`scheduled_refresh_contexts`][ref-config-sched-ref-ctx] so the refresh workers
-can correctly create pre-aggregations.
-
-</Warning>
-
 ```yaml
 services:
   cube_api:
@@ -243,6 +234,15 @@ services:
       - cube_refresh_worker
 ```
 
+<Warning>
+
+If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
+also configure [`scheduled_refresh_contexts`][ref-config-sched-ref-ctx].
+Without it, the refresh worker builds pre-aggregations with an `undefined`
+security context.
+
+</Warning>
+
 ### Securing Cube Store
 
 All Cube Store nodes (both router and workers) should only be accessible to Cube
@@ -263,16 +263,22 @@ with the Docker Compose CLI. With the stack above, saved in a folder named
 
 ```bash
 docker compose ps
+```
 
+```text
 NAME                            IMAGE                     COMMAND                  SERVICE               STATUS          PORTS
 cluster-cube_api-1              cubejs/cube:latest        "docker-entrypoint.s…"   cube_api              Up 16 seconds   0.0.0.0:4000->4000/tcp, [::]:4000->4000/tcp
 cluster-cube_refresh_worker-1   cubejs/cube:latest        "docker-entrypoint.s…"   cube_refresh_worker   Up 17 seconds   4000/tcp
 cluster-cubestore_router-1      cubejs/cubestore:latest   "/usr/local/bin/dock…"   cubestore_router      Up 17 seconds   3306/tcp
 cluster-cubestore_worker_1-1    cubejs/cubestore:latest   "/usr/local/bin/dock…"   cubestore_worker_1    Up 16 seconds   3306/tcp
 cluster-cubestore_worker_2-1    cubejs/cubestore:latest   "/usr/local/bin/dock…"   cubestore_worker_2    Up 16 seconds   3306/tcp
+```
 
+```bash
 docker compose logs
+```
 
+```text
 cubestore_worker_1-1   | 2026-12-12T07:12:21.711Z INFO  [cubestore::cluster] <pid:1> Worker port open on 0.0.0.0:10001
 cubestore_worker_2-1   | 2026-12-12T07:12:21.766Z INFO  [cubestore::cluster] <pid:1> Worker port open on 0.0.0.0:10002
 cubestore_router-1     | 2026-12-12T07:12:21.656Z INFO  [cubestore::metastore::rocks_fs] <pid:1> Creating metastore from scratch in /cube/.cubestore/data/metastore
@@ -347,6 +353,8 @@ cube.js
 .env
 node_modules
 npm-debug.log
+.cubestore
+ssl
 ```
 
 Then start the build process by running the following command:
@@ -565,5 +573,5 @@ data source usage.
 [link-nginx]: https://www.nginx.com/
 [ref-config-files]: /admin#cubepy-and-cubejs-files
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
-[ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
+[ref-config-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-config-sched-ref-ctx]: /reference/configuration/config#scheduled_refresh_contexts

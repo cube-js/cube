@@ -213,6 +213,7 @@ block scalar (`|` or `|-`):
 
 cubes:
   - name: {{ name | safe }}_daily
+    sql_table: public.{{ name | safe }}_daily
     description: Daily {{ name | safe }}, by region
 ```
 
@@ -221,8 +222,8 @@ Without it, the string arrives in quotes, because Cube
 JSON string. This applies to every string, wherever it comes from: Python
 functions, `env_var()`, `COMPILE_CONTEXT`, loop variables, macro arguments and
 values set in the template. Numbers are inserted as they are. A
-macro's output is inserted as it is, so a macro call needs no `safe`; only the
-strings inside the macro do.
+macro's output is inserted as it is, so a macro call needs no `safe`. Inside the
+macro, the same rules apply to the strings it inserts.
 
 When a string is the whole value on a `key: value` line, YAML removes the
 quotes: `type: {{ type }}` renders as `type: "sum"`. In a block scalar, they
@@ -264,11 +265,26 @@ value two further in.
 
 Apply `indent` before `safe`. `indent` returns a new string that isn't marked as
 safe, so `sql | safe | indent(10)` loses the mark and the SQL arrives quoted, as
-`"{CUBE}.amount"`:
+`"{CUBE}.amount"`.
+
+This macro defines a `sum` measure from a SQL expression, and the cube calls it
+with a one-line and a multi-line expression:
 
 ```yaml
+{%- macro measure(name, sql) %}
+      - name: {{ name }}
         sql: |-
           {{ sql | indent(10) | safe }}
+        type: sum
+{%- endmacro %}
+
+cubes:
+  - name: orders
+    sql_table: public.orders
+
+    measures:
+      {{- measure('revenue', '{CUBE}.amount') }}
+      {{- measure('net_revenue', 'CASE\n  WHEN {CUBE}.status = \'refunded\' THEN 0\n  ELSE {CUBE}.amount\nEND') }}
 ```
 
 A missing `indent` surfaces as a YAML parse error far from the macro that
@@ -292,6 +308,12 @@ app ID with [`context_to_app_id`][ref-context-to-app-id]. Templates can then rea
 the security context from `COMPILE_CONTEXT`, for example
 `{{ COMPILE_CONTEXT.securityContext.tenant_id }}`. See [using
 `COMPILE_CONTEXT`][ref-compile-context].
+
+Cube compiles the model once per app ID, with the context of the first request
+that maps to it, and reuses that context when it recompiles. So read only values
+that are the same for every request with that app ID, such as the tenant ID.
+Branching on a user's role, for example, gives every user of the tenant the model
+rendered for whoever called first.
 
 ## Call Python from templates {#python}
 
