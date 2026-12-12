@@ -443,11 +443,12 @@ Cube Store moves as much work as it can to the workers:
 
 - **Partial aggregation.** Each worker aggregates its own partitions and
   sends partial results, such as per-group sums, instead of rows.
-- **Top-k.** For a query that groups, orders by a `SUM`, `MIN`, `MAX` or
-  approximate distinct count, and has a `LIMIT`, each worker sends its
-  partially aggregated groups, and the coordinator combines them and keeps
-  the top rows. So the coordinator holds every distinct group. For an
-  approximate distinct count, or with
+- **Top-k.** For a query that groups, orders by an aggregate, and has a
+  `LIMIT`, workers send only what the coordinator needs to find the top
+  rows. With `SUM`, `MIN` or `MAX`, each worker sends its partially
+  aggregated groups, and the coordinator combines them and keeps the top
+  rows, so it holds every distinct group. With an approximate distinct
+  count, or with
   [`CUBESTORE_TOPK_STRATEGY`](/reference/configuration/environment-variables#cubestore_topk_strategy)
   set to `streaming` or `vectorized_streaming`, workers send sorted
   candidates instead, and the coordinator stops reading early.
