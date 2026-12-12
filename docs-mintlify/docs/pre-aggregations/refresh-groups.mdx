@@ -248,7 +248,7 @@ curl \
     "selector": {
       "contexts": [{ "securityContext": {} }],
       "timezones": ["UTC"],
-      "preAggregations": ["orders.orders_by_day"],
+      "preAggregations": ["orders.orders_by_day", "returns.returns_by_day"],
       "force": false
     }
   }' \
