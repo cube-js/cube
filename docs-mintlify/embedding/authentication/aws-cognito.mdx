@@ -1,185 +1,160 @@
 ---
 title: Authenticate requests to Cube with AWS Cognito
 sidebarTitle: AWS Cognito
-description: Step-by-step wiring of AWS Cognito User Pools and Hosted UI to Cube, including optional Lambda hooks for custom JWT claims.
+description: Add your users' claims to the ID tokens of an AWS Cognito user pool, and set up Cube to verify those tokens and use the claims for access control.
 ---
 
-## Introduction
+When your app signs users in with an [Amazon Cognito user pool][link-aws-cognito], it
+can send each user's ID token to Cube. Cube verifies the token and reads the user's
+claims, such as their company or groups, into the [security context][ref-sec-ctx] that
+your access control rules use.
 
-In this guide, you'll learn how to integrate AWS Cognito authentication with a
-Cube deployment. If you already have a pre-existing Cognito User Pool in AWS
-that you'd like to re-use, please skip ahead to
-[Configure Cube](#configure-cube).
+Send the ID token, not the access token. Cube checks the token's audience, and only
+the ID token has an `aud` claim, set to the app client ID.
 
-## Create and configure a User Pool
+## Prerequisites
 
-If you haven't already created a User Pool, please follow [the instructions in
-the AWS Cognito documentation][link-aws-cognito-hosted-ui] to create one, along
-with enabling the Hosted UI.
+- A user pool with an app client and its [managed login][link-aws-cognito-login] pages.
+- The app client's ID, and your app's URL in its allowed callback URLs.
 
-### Custom claims
+## Add claims to the ID token
 
-To add custom claims to the JWT, you will need to associate [a Lambda
-function][link-aws-lambda] to the [Pre Token Generation event
-trigger][link-aws-cognito-pre-token] available on your User Pool.
+The ID token already carries the user's groups in the `cognito:groups` claim, so access
+control rules can read `securityContext["cognito:groups"]`. To add other claims, such
+as the user's company, use a [pre token generation
+trigger][link-aws-cognito-pre-token], a [Lambda function][link-aws-lambda] that
+Cognito runs before it issues tokens.
 
-First, go to the AWS Lambda Console and create new a Lambda function:
-
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/2545ca40.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
-
-Add the following code to the Lambda function:
+Create a Lambda function with this code, on a Node.js runtime. It reads the user's
+company from a `custom:company_id` user attribute, and adds it as a top-level claim,
+so Cube reads it as `company_id` with no further setup:
 
 ```javascript
-exports.handler = (event, context, callback) => {
+export const handler = async (event) => {
   event.response = {
     claimsOverrideDetails: {
       claimsToAddOrOverride: {
-        "http://localhost:4000/": JSON.stringify({
-          company_id: "company1",
-          user_id: event.request.userAttributes.sub,
-          roles: ["user"]
-        })
+        company_id: event.request.userAttributes["custom:company_id"]
       }
     }
   }
-  
-  callback(null, event)
+
+  return event
 }
 ```
 
-Then navigate to the Amazon Cognito User Pools Console, select Triggers from the
-left sidebar and associate the Lambda function you created previously:
+Then, in the Amazon Cognito console, open the user pool, go to **Extensions → Lambda
+triggers**, and add a **Pre token generation trigger** with this function. The
+**Basic features** trigger event version is enough: it customizes the ID token. With
+it, each claim you add is a string.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/42dc3c26.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
+## Send the ID token from your app
 
-You can find more examples of [modifying claims in JWTs
-here][link-aws-cognito-pretoken-example].
+With [Amplify][link-amplify], get the ID token from the session and pass it to the
+[JavaScript SDK][ref-js-sdk], which calls the function before each request:
+
+```javascript
+import { fetchAuthSession } from "aws-amplify/auth"
+import cube from "@cubejs-client/core"
+
+const cubeApi = cube(
+  async () => (await fetchAuthSession()).tokens.idToken.toString(),
+  { apiUrl: "https://<YOUR_CUBE_HOST>/cubejs-api/v1" }
+)
+```
 
 ## Configure Cube
 
-Now we're ready to configure Cube to use AWS Cognito. Go to your Cube project
-and open the `.env` file and add the following, replacing the values wrapped in
-`<>`.
+Set these environment variables for your Cube deployment, with your AWS region, the
+user pool ID and the app client ID, all shown in the user pool's settings in the
+Amazon Cognito console:
 
 ```dotenv
 CUBEJS_JWK_URL=https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>/.well-known/jwks.json
-CUBEJS_JWT_AUDIENCE=<APPLICATION_URL>
+CUBEJS_JWT_AUDIENCE=<APP_CLIENT_ID>
 CUBEJS_JWT_ISSUER=https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>
 CUBEJS_JWT_ALGS=RS256
-CUBEJS_JWT_CLAIMS_NAMESPACE=<CLAIMS_NAMESPACE>
 ```
 
-## Testing with the Developer Playground
+The issuer has no trailing slash, as in Cognito tokens.
 
-### Retrieving a JWT
+## Test with a token
 
-Go to the [OpenID Playground from Auth0][link-openid-playground] to and click
-Configuration.
+To check the setup, send Cube a real ID token, with [development mode][ref-dev-mode]
+off. You can copy one from your app.
 
-<div style={{ textAlign: "center" }}>
+To get one without your app, use the [OpenID Connect
+debugger][link-openid-playground]. It needs a client secret, which an app client for a
+single-page app doesn't have, so create a second app client with a client secret for
+testing. Add `https://openidconnect.net/callback` to its allowed callback URLs, then
+click **Configuration** in the debugger:
+
+<Frame>
   <img
     src="https://static.cube.dev/docs/shared/a40aaeba.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="OpenID Connect debugger header with the Configuration link"
   />
-</div>
+</Frame>
 
-Change the Server Template to Custom, and enter the following values:
-
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/bdbbc8ab.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
+Choose the **Custom** server template and enter:
 
 - **Discovery Document URL**:
   `https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>/.well-known/openid-configuration`
-- **OIDC Client ID**: Retrieve from App Client settings page in AWS Cognito User
-  Pool Console
-- **OIDC Client Secret**: Retrieve from App Client settings page in AWS Cognito
-  User Pool Console
+- **OIDC Client ID** and **OIDC Client Secret**: from the app client
 
-Click 'Use Discovery Document' to auto-fill the remaining values, then click
-Save.
+Click **Use Discovery Document** to fill in the endpoints, then click **Save**.
 
-<Warning>
-
-If you haven't already, go back to the AWS Cognito App Client's settings and add
-`https://openidconnect.net/callback` to the list of allowed callback URLs.
-
-</Warning>
-
-Now click Start; and in a separate tab, go to the App Client's settings page and
-click the Launch Hosted UI button.
-
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
-    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/fdeda9b5.png"
-    style={{ border: "none" }}
-    width="80%"
+    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/bdbbc8ab.png"
+    alt="OpenID Connect Configuration dialog with the Custom server template, the Cognito discovery document URL, and the client ID and secret"
   />
-</div>
+</Frame>
 
-If the login is successful, you should be redirected to the OpenID Connect
-Playground. Click on the Exchange button to exchange the code for your tokens:
+Click **Start** and sign in on the managed login page. Then click **Exchange** to
+exchange the code for tokens, and copy the `id_token` from the response:
 
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
     src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/38c9c14f.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="Token response in the OpenID Connect debugger with the id_token"
   />
-</div>
+</Frame>
 
-Click Next, and continue on to the next section and click the Verify button to
-verify the JWT signature as well as decode the identity token:
+Decode the token in the [jwt.io debugger][link-jwt-io-debug] to check that it carries
+your claims. Then send a query with it, using a measure from your data model:
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/aws-cognito/a7dd0870.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
+```bash
+curl \
+  -H "Authorization: <ID_TOKEN>" \
+  -G --data-urlencode 'query={"measures":["orders.count"]}' \
+  https://<YOUR_CUBE_HOST>/cubejs-api/v1/load
+```
 
-### Set JWT in Developer Playground
+A `200` response means Cube accepted the token. A `403` with `Invalid token` means it
+didn't, and the [server log says why][ref-invalid-token].
 
-Now open the Developer Playground (at `http://localhost:4000`) and on the Build
-page, click Add Security Context.
-
-Click the Token tab, paste the `id_token` from OpenID Playground and click the
-Save button.
+To explore data as this user, open Playground, click **Add Security Context**, and
+paste the token on the **Token** tab. In Cube Core, Playground runs in development
+mode, which
+ignores a token that fails verification, so check the token with the request above
+first:
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/shared/playground-security-context-token.png"
-    alt="Developer Playground Security Context dialog on the Token tab, with the generated token, the edit button and the Copy button"
+    alt="Playground Security Context dialog on the Token tab, with a field for the token"
   />
 </Frame>
 
-Close the popup and use the Developer Playground to make a request. Any data
-models using the [Security Context][ref-sec-ctx] should now work as expected.
-
-[link-aws-cognito-hosted-ui]:
-  https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-app-integration.html#cognito-user-pools-create-an-app-integration
-[link-aws-cognito-pre-token]:
-  https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html
-[link-aws-cognito-pretoken-example]:
-  https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html#aws-lambda-triggers-pre-token-generation-example-1
+[link-aws-cognito]: https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools.html
+[link-aws-cognito-login]: https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managed-login.html
+[link-aws-cognito-pre-token]: https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html
 [link-aws-lambda]: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+[link-amplify]: https://docs.amplify.aws/javascript/frontend/auth/manage-user-sessions/
+[link-jwt-io-debug]: https://jwt.io/#debugger-io
 [link-openid-playground]: https://openidconnect.net/
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-dev-mode]: /embedding/authentication/jwt#development-mode
+[ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token

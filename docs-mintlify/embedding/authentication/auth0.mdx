@@ -1,239 +1,211 @@
 ---
 title: Authenticate requests to Cube with Auth0
 sidebarTitle: Auth0
-description: Step-by-step Auth0 application and API setup, rules for enriching JWTs with claims, and Cube configuration for Auth0-issued tokens.
+description: Set up Auth0 so that the access tokens your app gets carry your users' claims, and set up Cube to verify those tokens and use the claims for access control.
 ---
 
-## Introduction
-
-In this guide, you'll learn how to integrate Auth0 authentication with a Cube
-deployment. If you already have a pre-existing application on Auth0 that you'd
-like to re-use, please skip ahead to [Configure Cube][ref-config-auth0].
-
-We'll be creating an Auth0 [application][link-auth0-docs-app] and
-[API][link-auth0-docs-api], configuring a [rule on Auth0][link-auth0-docs-rules]
-to add custom claims to vended JWTs, and finally configuring Cube to use Auth0.
+When your app signs users in with [Auth0][link-auth0], it can send each user's Auth0
+access token to Cube. Cube verifies the token and reads the user's claims, such as
+their company or roles, into the [security context][ref-sec-ctx] that your access
+control rules use. If you already have an Auth0 application and API for your app, go
+to [Request tokens for the API](#request-tokens-for-the-api).
 
 ## Create an application
 
-First, go to the [Auth0 dashboard][link-auth0-app], and click on the
-Applications menu option on the left and then click the Create Application
-button.
+Your app signs users in through an Auth0 application. In the [Auth0
+dashboard][link-auth0-dashboard], go to **Applications → Applications** and click
+**Create Application**. Enter a name, choose **Single Page Web Applications** for a
+front-end app, and click **Create**.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/auth0/628fe537.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
-
-In the popup, set the name of your application and select Single Page Web
-Applications.
-
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
     src="https://static.cube.dev/docs/embedding/authentication/auth0/699e7614.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="Auth0 Create application dialog with the Name field and the application types, with Single Page Web Applications selected"
   />
-</div>
+</Frame>
 
-Next, go to the application's settings and add the appropriate callback URLs for
-your application (`http://localhost:4000` for the Developer Playground).
-
-### Custom claims
-
-You can also configure custom claims for your JWT token. Auth0 has two SDKs
-available; [Auth0.js][link-auth0-js] and the [Auth0 SPA
-SDK][link-auth0-spa-sdk]. We recommend using the SPA SDK wherever possible, [as
-per Auth0's own developer advice][gh-auth0-spa-sdk-issue34]. If you're using
-`@auth0/auth0-angular` or `@auth0/auth0-react`, then the SPA SDK is
-automatically included.
-
-Open the Auth0 dashboard, click on 'Rules' and add a rule to add any custom
-claims to the JWT.
-
-#### Auth0 SPA SDK
-
-<Info>
-
-Take note of the value of `namespace` here, you will need it later to [configure
-Cube][ref-config-auth0].
-
-</Info>
-
-```javascript
-function (user, context, callback) {
-  const namespace = "http://localhost:4000/"
-  context.accessToken[namespace] =
-  {
-    'company_id': 'company1',
-    'user_id': user.user_id,
-    'roles': ['user']
-  }
-  callback(null, user, context)
-}
-```
+In the application's settings, add your app's URL to **Allowed Callback URLs**.
 
 ## Create an API
 
-If you're using the Auth0 SPA SDK, you'll also need to [create an
-API][link-auth0-api]. First, go to the [Auth0 dashboard][link-auth0-app] and
-click on the APIs menu option from the left sidebar, then click the Create API
-button.
+Auth0 issues an access token for Cube only when your app requests it for an API. Go
+to **Applications → APIs** and click **Create API**. Enter a name and an
+**Identifier**, such as `https://cube.example.com`, keep the `RS256` signing
+algorithm, and click **Create**.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/embedding/authentication/auth0/6727f749.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
-
-In the 'New API' popup, set a name for this API and an identifier (e.g.
-`cube-app`), then click the Create button.
-
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
     src="https://static.cube.dev/docs/embedding/authentication/auth0/95d883b6.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="Auth0 New API dialog with the Name, Identifier and Signing Algorithm fields"
   />
-</div>
+</Frame>
 
-<Info>
+The identifier becomes the token's audience: you set it in your app and in Cube.
 
-Take note of the Identifier here, as it is used to [set the JWT Audience option
-in Cube][ref-config-auth0].
+## Request tokens for the API
 
-</Info>
-
-In your application code, configure your API identifier as the audience when
-initializing Auth0. If you're using the `@auth0/auth-react` package for your
-application front-end, this might look something like this:
+In your app, pass the API identifier as the audience to the Auth0 SDK. With
+[`@auth0/auth0-react`][link-auth0-react]:
 
 ```tsx
 <Auth0Provider
-  domain={process.env.AUTH_DOMAIN}
-  client_id={process.env.AUTH_CLIENT_ID}
-  redirect_uri={window.location.origin}
-  onRedirectCallback={() => {}}
-  audience="cube"
+  domain="<AUTH0_DOMAIN>"
+  clientId="<CLIENT_ID>"
+  authorizationParams={{
+    redirect_uri: window.location.origin,
+    audience: "https://cube.example.com"
+  }}
 >
 ```
 
-Refer to Auth0's documentation for instructions on configuring
-[Angular][link-auth0-angular] or [Vue][link-auth0-vue] applications.
+Then pass a function that returns the token to the [JavaScript SDK][ref-js-sdk],
+which calls it before each request:
+
+```tsx
+const { getAccessTokenSilently } = useAuth0()
+
+const cubeApi = cube(() => getAccessTokenSilently(), {
+  apiUrl: "https://<YOUR_CUBE_HOST>/cubejs-api/v1"
+})
+```
+
+Auth0's quickstarts show the same setup for [Angular][link-auth0-angular] and
+[Vue][link-auth0-vue].
+
+## Add claims to the access token
+
+Your access control rules usually need more about the user than Auth0 puts in the
+token, such as their company or roles. Add these claims with a post-login
+[Action][link-auth0-actions]: create the Action, deploy it, and add it to the Login
+flow.
+
+Use a namespaced claim, as Auth0 recommends: a claim named with a URL, such as
+`https://cube.example.com/`, that can't collide with other claims. Choose any URL you
+own, and put your claims in one object under it. This Action reads the company from the user's
+`app_metadata`:
+
+```javascript
+exports.onExecutePostLogin = async (event, api) => {
+  api.accessToken.setCustomClaim("https://cube.example.com/", {
+    company_id: event.user.app_metadata.company_id,
+    user_id: event.user.user_id,
+    roles: event.authorization?.roles ?? []
+  })
+}
+```
 
 ## Configure Cube
 
-Now we're ready to configure Cube to use Auth0. Go to your Cube project and open
-the `.env` file and add the following, replacing the values wrapped in `<>`.
+Set these environment variables for your Cube deployment, with your Auth0 domain, such
+as `dev-abc123.us.auth0.com`, and the API identifier:
 
 ```dotenv
-CUBEJS_JWK_URL=https://<AUTH0-SUBDOMAIN>.auth0.com/.well-known/jwks.json
-CUBEJS_JWT_AUDIENCE=<APPLICATION_URL>
-CUBEJS_JWT_ISSUER=https://<AUTH0-SUBDOMAIN>.auth0.com/
+CUBEJS_JWK_URL=https://<AUTH0_DOMAIN>/.well-known/jwks.json
+CUBEJS_JWT_AUDIENCE=https://cube.example.com
+CUBEJS_JWT_ISSUER=https://<AUTH0_DOMAIN>/
 CUBEJS_JWT_ALGS=RS256
-CUBEJS_JWT_CLAIMS_NAMESPACE=<CLAIMS_NAMESPACE>
 ```
 
-## Testing with the Developer Playground
+The issuer ends with a slash, as it does in Auth0 tokens.
 
-### Retrieving a JWT
+Then move the claims from the namespace to the top level of the security context
+with [`extend_context`][ref-config-extend-context], in the configuration file
+(`cube.js`). Use the namespace exactly as the Action sets it, with the trailing slash:
 
-Go to the [OpenID Playground from Auth0][link-openid-playground] to and click
-Configuration.
+```javascript
+module.exports = {
+  extendContext: ({ securityContext }) => ({
+    securityContext: {
+      ...securityContext,
+      ...securityContext["https://cube.example.com/"]
+    }
+  })
+}
+```
 
-<div style={{ textAlign: "center" }}>
+Your access control rules then read them as `company_id`, `user_id` and `roles`.
+
+## Test with a token
+
+To check the setup, send Cube a real access token, with [development
+mode][ref-dev-mode] off. You can copy one from your app, for example from the result of
+`getAccessTokenSilently()`.
+
+To get one without your app, use the [OpenID Connect
+debugger][link-openid-playground]. It needs a client secret, which a single-page
+application doesn't have, so use an application with one, such as a **Regular Web
+Application**. Add `https://openidconnect.net/callback` to its **Allowed Callback
+URLs**, then click **Configuration** in the debugger:
+
+<Frame>
   <img
     src="https://static.cube.dev/docs/shared/a40aaeba.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="OpenID Connect debugger header with the Configuration link"
   />
-</div>
+</Frame>
 
-Enter the following values:
+Choose the **Auth0** server template and enter:
 
-- **Auth0 domain**: `<AUTH0-SUBDOMAIN>.auth0.com`
-- **OIDC Client ID**: Retrieve from Auth0 Application settings page
-- **OIDC Client Secret**: Retrieve from Auth0 Application settings page
-- **Audience**: Retrieve from Auth0 API settings
+- **Auth0 domain**: your Auth0 domain
+- **OIDC Client ID** and **OIDC Client Secret**: from the Auth0 application's settings
+- **Audience**: the API identifier
 
-Click 'Use Auth0 Discovery Document' to auto-fill the remaining values, then
-click Save.
+Click **Use Auth0 Discovery Document** to fill in the endpoints, then click **Save**.
 
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
     src="https://static.cube.dev/docs/embedding/authentication/auth0/e2c10228.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="OpenID Connect Configuration dialog with the Auth0 server template, the Auth0 domain, the client ID and secret, and the audience"
   />
-</div>
+</Frame>
 
-<Warning>
+Click **Start** and sign in. Then click **Exchange** to exchange the code for tokens,
+and copy the `access_token` from the response:
 
-If you haven't already, go back to the Auth0 application's settings and add
-`https://openidconnect.net/callback` to the list of allowed callback URLs.
-
-</Warning>
-
-Now click Start; if the login is successful, you should see the code, as well as
-a button called 'Exchange'. Click on it to exchange the code for your tokens:
-
-<div style={{ textAlign: "center" }}>
+<Frame>
   <img
     src="https://static.cube.dev/docs/embedding/authentication/auth0/01719292.png"
-    style={{ border: "none" }}
-    width="80%"
+    alt="Token response in the OpenID Connect debugger with the access_token highlighted"
   />
-</div>
+</Frame>
 
-Copy the `access_token` from the response, and use the [JWT.IO
-Debugger][link-jwt-io-debug] to decode the token and verify any custom claims
-were successfully added.
+Decode the token in the [jwt.io debugger][link-jwt-io-debug] to check that your claims
+are under the namespace. Then send a query with it, using a measure from your data
+model:
 
-### Set JWT in Developer Playground
+```bash
+curl \
+  -H "Authorization: <ACCESS_TOKEN>" \
+  -G --data-urlencode 'query={"measures":["orders.count"]}' \
+  https://<YOUR_CUBE_HOST>/cubejs-api/v1/load
+```
 
-Now open the Developer Playground (at `http://localhost:4000`) and on the Build
-page, click Add Security Context.
+A `200` response means Cube accepted the token. A `403` with `Invalid token` means it
+didn't, and the [server log says why][ref-invalid-token].
 
-Click the Token tab, paste the JWT from OpenID Playground and click the Save
-button.
+To explore data as this user, open Playground, click **Add Security Context**, and
+paste the token on the **Token** tab. In Cube Core, Playground runs in development
+mode, which
+ignores a token that fails verification, so check the token with the request above
+first:
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/shared/playground-security-context-token.png"
-    alt="Developer Playground Security Context dialog on the Token tab, with the generated token, the edit button and the Copy button"
+    alt="Playground Security Context dialog on the Token tab, with a field for the token"
   />
 </Frame>
 
-Close the popup and use the Developer Playground to make a request. Any data
-models using the [Security Context][ref-sec-ctx] should now work as expected.
-
-## Example
-
-To help you get up and running, we have [an example project which is configured
-to use Auth0][gh-cube-auth0-example]. You can use it as a starting point for
-your own Cube application.
-
-[link-auth0-angular]: https://auth0.com/docs/quickstart/spa/angular/01-login
-[link-auth0-vue]: https://auth0.com/docs/quickstart/spa/vuejs/01-login
-[link-auth0-docs-app]: https://auth0.com/docs/applications
-[link-auth0-docs-api]: https://auth0.com/docs/get-started/set-up-apis
-[link-auth0-docs-rules]: https://auth0.com/docs/rules
-[gh-auth0-spa-sdk-issue34]:
-  https://github.com/auth0/auth0-spa-js/issues/34#issuecomment-505420895
-[link-auth0-app]: https://manage.auth0.com/
-[link-auth0-js]: https://auth0.com/docs/libraries/auth0js
-[link-auth0-spa-sdk]: https://auth0.com/docs/libraries/auth0-spa-js
-[link-auth0-api]:
-  https://auth0.com/docs/tokens/access-tokens#json-web-token-access-tokens
+[link-auth0]: https://auth0.com/
+[link-auth0-dashboard]: https://manage.auth0.com/
+[link-auth0-react]: https://github.com/auth0/auth0-react
+[link-auth0-angular]: https://auth0.com/docs/quickstart/spa/angular
+[link-auth0-vue]: https://auth0.com/docs/quickstart/spa/vuejs
+[link-auth0-actions]: https://auth0.com/docs/customize/actions
 [link-jwt-io-debug]: https://jwt.io/#debugger-io
 [link-openid-playground]: https://openidconnect.net/
-[ref-config-auth0]: #configure-cube
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
-[gh-cube-auth0-example]:
-  https://github.com/cube-js/examples/tree/master/auth0
-
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-config-extend-context]: /reference/configuration/config#extend_context
+[ref-dev-mode]: /embedding/authentication/jwt#development-mode
+[ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token
