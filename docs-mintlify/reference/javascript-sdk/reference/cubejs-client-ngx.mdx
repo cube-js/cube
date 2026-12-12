@@ -79,7 +79,7 @@ name, and return an `Observable` instead of a `Promise`:
 | `meta(options?)` | The data model's metadata, with its cubes, views and members. |
 | `sql(query, options?)` | The SQL that Cube generates for the query. Call `sql()` on the value for the text. |
 | `dryRun(query, options?)` | How Cube normalizes the query, without running it. |
-| `watch(query$, options?)` | A `ResultSet` each time `query$`, an `Observable` of queries, emits a query. See [Limitations](#limitations). |
+| `watch(query$, options?)` | The `ResultSet` of each query that `query$`, an `Observable` of queries, emits. A new query drops the result of the previous one. A failed query ends the stream. |
 
 ```typescript
 import { Component, OnInit } from "@angular/core"
@@ -233,9 +233,6 @@ The members a user can add to the query, from the data model's metadata:
 
 ## Limitations
 
-- `watch` doesn't cancel the load of a previous query, so a slow earlier result
-  can arrive after a later one. One failed query also ends the stream. Use
-  `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
 - Unlike [`QueryBuilder`][ref-react-querybuilder] in React, the service doesn't
   adjust the query or the chart type as members change. Adding the first
   measure doesn't add its default time dimension or set the chart type. Set
