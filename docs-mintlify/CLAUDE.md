@@ -363,7 +363,8 @@ for: an older spelling of a parameter, a deprecated option, an alternative the
 code calls discouraged. Leave them out, so readers learn one way, with no note
 that maps them to the current way.
 
-Decide from evidence, not from how old a way looks. A way is legacy when any of these shows it:
+Decide from evidence, not from how old a way looks. A way is legacy when any of
+these shows it:
 
 - the code says so: a deprecation warning, or a comment that calls it
   deprecated, legacy or discouraged;
