@@ -68,7 +68,6 @@ const templateLiteral = (children: any[]): t.TemplateLiteral => {
 // Python keywords that start an expression, so they can't be read as the name a member reference starts with
 const EXPRESSION_KEYWORDS = new Set(['None', 'True', 'False', 'not', 'lambda', 'await', 'yield']);
 
-// Tokens after which a member reference can start
 const EXPRESSION_START_TOKENS = new Set([
   Python3Lexer.OPEN_BRACE, Python3Lexer.OPEN_PAREN, Python3Lexer.OPEN_BRACK, Python3Lexer.COMMA,
 ]);
@@ -84,6 +83,11 @@ const KEYWORD_TOKENS = new Set(
  */
 class MemberNameLexer extends Python3Lexer {
   protected previousTokenType: number | undefined;
+
+  public reset(): void {
+    this.previousTokenType = undefined;
+    super.reset();
+  }
 
   public nextToken(): Token {
     const token = super.nextToken();
@@ -352,7 +356,7 @@ export class PythonParser {
           }
         } else if (node instanceof VfpdefContext) {
           const name = node.NAME();
-          if (name && JS_RESERVED_WORDS.has(name.getText())) {
+          if (name && (JS_RESERVED_WORDS.has(name.getText()) || ['null', 'true', 'false'].includes(name.getText()))) {
             throw new UserError(`Rename the lambda parameter ${name.getText()}: it is a reserved word in JavaScript`);
           } else if (name) {
             return t.identifier(name.getText());

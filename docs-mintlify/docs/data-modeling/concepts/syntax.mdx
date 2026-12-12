@@ -883,11 +883,15 @@ dimensions][ref-recipe-string-time-dimensions].
 
 ## Limitations
 
-- In a YAML model, a member named `None`, `True`, `False`, `not`, `lambda`,
-  `await`, `yield`, `null`, `true` or `false` can't be referenced by its name
-  alone, such as `{not}`: the name reads as a [Python
-  keyword][link-python-reserved-words] or a literal value. Prefix the
-  reference with the cube, such as `{CUBE.not}`.
+- In a YAML model, the name of a member named like a [Python
+  keyword][link-python-reserved-words], such as `not`, or like a literal value,
+  such as `true`, can read as that keyword or value. Prefix the reference with
+  the cube, such as `{CUBE.not}` in SQL or `CUBE.not` in a pre-aggregation's
+  `dimensions`, when:
+  - the member is named `None`, `True`, `False`, `not`, `lambda`, `await`,
+    `yield`, `null`, `true` or `false`;
+  - the reference is part of a larger expression in curly braces, such as the
+    body of a `lambda`.
 
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-dynamic-data-models-jinja]: /docs/data-modeling/dynamic/jinja
