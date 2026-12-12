@@ -2282,6 +2282,10 @@ describe('PreAggregations', () => {
         await this.queryCache.getCacheDriver().set(this.refreshGroupVersionKey(group), groupVersion, 600);
       }
 
+      public cachedRefreshGroupTableLists(): string[] {
+        return [...this.refreshGroupTablesCache.keys()];
+      }
+
       public isBuildDependency(list: PreAggregationDescription[], index: number): boolean {
         return super.isBuildDependency(list, index);
       }
@@ -2829,6 +2833,19 @@ describe('PreAggregations', () => {
       }
       expect(await preAggregations.refreshGroupSnapshotTables())
         .toEqual(expect.arrayContaining([...months.map(target), 'stb_pre_aggregations.orders_daily_c_s_2']));
+    });
+
+    test('forgets the tables of a snapshot once the store no longer lists it', async () => {
+      await preAggregations.refreshGroupSnapshotTables();
+      expect(preAggregations.cachedRefreshGroupTableLists()).toHaveLength(1);
+      const keys = jest.spyOn(queryCache!.getCacheDriver(), 'keysStartingWith').mockResolvedValueOnce([]);
+
+      try {
+        expect(await preAggregations.refreshGroupSnapshotTables()).toEqual([]);
+      } finally {
+        keys.mockRestore();
+      }
+      expect(preAggregations.cachedRefreshGroupTableLists()).toEqual([]);
     });
 
     test('reads a snapshot\'s tables again when they expired as they were listed', async () => {

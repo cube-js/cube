@@ -752,6 +752,13 @@ export class PreAggregations {
       }
       return tables || [];
     }));
+    // A key's list never changes, so only a key the store no longer lists leaves the cache
+    const listed = new Set(keys);
+    for (const key of [...this.refreshGroupTablesCache.keys()]) {
+      if (!listed.has(key)) {
+        this.refreshGroupTablesCache.delete(key);
+      }
+    }
     return lists.flat();
   }
 
