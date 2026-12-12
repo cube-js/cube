@@ -1,100 +1,92 @@
 ---
 title: Cube Store SQL commands
-description: "Reference for the diagnostic, maintenance, and recovery SQL commands supported by Cube Store."
+description: Inspect the pre-aggregations in Cube Store and the plans of queries against them, look into its cache and queue, and recover a Cube Store cluster that is in a bad state.
 ---
 
 Cube Store, the [pre-aggregation storage engine][ref-cube-store-architecture],
-partially supports the MySQL protocol. Alongside queries, it accepts a set of
-administrative commands, which fall into three tiers:
+takes SQL over the MySQL protocol. Besides queries, it accepts commands that
+you can use to:
 
-- [Diagnostics](#diagnostics) — inspect pre-aggregations and query plans. These
-  don't change cluster state.
-- [Cache and queue](#cache-and-queue) — inspect and manipulate the cache and the
-  queue used for pre-aggregation builds.
-- [Store maintenance and recovery](#store-maintenance-and-recovery) — operate on
-  the underlying stores. Includes destructive commands.
-
-<Warning>
-
-Apart from the [diagnostic commands](#diagnostics), which only read state, the
-commands on this page are intended for recovering a Cube Store cluster that is
-already in a bad state. Several of them discard data irreversibly, and the
-distinction between them is not obvious from their names — `CLEAR` and
-`TRUNCATE` do different things, and `WIPE` is unrecoverable by design.
-
-Don't run them unless you understand what a given command does and why you need
-it. If you're not sure, they're not the right tool.
-
-</Warning>
+- see which pre-aggregations Cube Store holds and how it runs a query against
+  them, to find out why a query is slow ([Diagnostics](#diagnostics));
+- look into the cache and queue that Cube keeps in Cube Store, and remove what
+  is stuck there ([Cache and queue](#cache-and-queue));
+- check, compact and reset the metastore and the cache store when a cluster is
+  in a bad state ([Store maintenance and recovery](#store-maintenance-and-recovery)).
 
 ## Connecting
 
-Cube Store's MySQL protocol is served by the router on port `3306` by default
-(configurable via `CUBESTORE_PORT`, or `CUBESTORE_BIND_ADDR` for the full
-address). Connect with the MySQL CLI client:
+Connect to the Cube Store router with a MySQL client:
 
 ```bash
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-<Warning>
+The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
+`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
+`-P 13306` to reach the Cube Store that Cube Core starts in development mode.
+Cube Store doesn't check the user name or the password, so keep its port
+reachable only from your Cube deployment, as in
+[Running in production][ref-cube-store-auth].
 
-Only Linux and Mac OS versions of MySQL client are supported as of right now.
-You can install one on ubuntu using `apt-get install default-mysql-client`
-command or `brew install mysql-client` on Mac OS. Windows versions of the MySQL
-client aren't supported.
-
-</Warning>
-
-<Note>
-
-This connection is available when you run Cube Store yourself. Cube's cloud
-platform doesn't expose the Cube Store port, so you can't attach a MySQL client
-to it.
-
-You can still inspect query plans there: in a [Source SQL
-tab](/docs/explore-analyze/workbooks/source-sql-tabs#data-sources) or [source SQL
-in Explore](/docs/explore-analyze/explore#querying-source-data), pick **Cube
-Store** (or the `cache` data source in the [SQL
-Runner](/docs/data-modeling/sql-runner)) and run `EXPLAIN` or `EXPLAIN ANALYZE`
-against Cube Store. That path only
-accepts read-only statements, so the [cache and queue](#cache-and-queue) and
-[store maintenance and recovery](#store-maintenance-and-recovery) commands below
-are rejected before they reach Cube Store. If you need one of those, contact
-support.
-
-Avoid `DUMP` there. It wraps a `SELECT`, so it reads as a query and gets through,
-but it writes to the router's local disk and nothing cleans it up.
-
-</Note>
+In Cube, pick **Cube Store** as the data source of a
+[Source SQL tab][ref-source-sql-tabs] or of [source SQL in
+Explore][ref-explore-source-sql] instead. They run only `SELECT` and
+`EXPLAIN` statements, so use them for [Diagnostics](#diagnostics). The other
+commands on this page, `DUMP` included, are rejected there. To run one of them
+on a Cube deployment, contact the [Cube support team][ref-support].
 
 ## Diagnostics
 
-These commands don't change cluster state and are safe to run on a healthy
-cluster. `DUMP` is the one exception to watch: it doesn't touch cluster state
-either, but it does write to the router's local disk — see below.
+When a query against a pre-aggregation is slow, run it with
+[`EXPLAIN ANALYZE`](#explain-analyze) and read its aggregate nodes, as
+[Reading a query plan](#reading-a-query-plan) describes. The other commands
+here show what Cube Store holds and what it is working on. They don't change
+its state; `DUMP` is the one that writes, to the router's local disk.
 
 ### `information_schema.tables`
 
-To check which pre-aggregations are managed by Cube Store, query
-`information_schema.tables`:
+List the pre-aggregation tables Cube Store holds, by schema:
 
 ```sql
 SELECT * FROM information_schema.tables;
-+----------------------+-----------------------------------------------+
-| table_schema         | table_name                                    |
-+----------------------+-----------------------------------------------+
-| dev_pre_aggregations | orders_main20190101_23jnqarg_uiyfxd0f_1gifflf |
-| dev_pre_aggregations | orders_main20190301_24ph0a1c_utzntnv_1gifflf  |
-| dev_pre_aggregations | orders_main20190201_zhrh5kj1_rkmsrffi_1gifflf |
-| dev_pre_aggregations | orders_main20191001_mdw2hxku_waxajvwc_1gifflf |
-| dev_pre_aggregations | orders_main20190701_izc2tl0h_bxsf1zlb_1gifflf |
-+----------------------+-----------------------------------------------+
-5 rows in set (0.01 sec)
 ```
 
-These pre-aggregations are stored as Parquet files under the `.cubestore/`
-folder in the project root during development.
+```text
++----------------------+---------------------------------------+-----------------+---------+
+| table_schema         | table_name                            | build_range_end | seal_at |
++----------------------+---------------------------------------+-----------------+---------+
+| dev_pre_aggregations | orders_main_o32v4dvq_vbyemtl2_1h5hs8r | NULL            | NULL    |
++----------------------+---------------------------------------+-----------------+---------+
+```
+
+`information_schema.columns` lists each table's columns and
+`information_schema.schemata` the schemas.
+
+### System tables
+
+These tables show what Cube Store keeps about each pre-aggregation table, and
+what it is working on. Query them with `SELECT`, for example to find the jobs
+that failed:
+
+```sql
+SELECT id, row_reference, job_type, status FROM system.jobs WHERE status LIKE 'Error%';
+```
+
+| Table | Holds |
+| --- | --- |
+| `system.tables` | Every table, with its columns and whether it is ready |
+| `system.indexes` | Each table's indexes and their columns |
+| `system.partitions` | The partitions of each index: row counts, file sizes, and whether a partition is `active` or was split |
+| `system.chunks` | The chunks in each partition: row counts and whether they're uploaded |
+| `system.jobs` | Background jobs such as compactions and repartitions, with the error a failed one ended on |
+| `system.snapshots` | Metastore snapshots in remote storage, for [`SYS METASTORE SET_CURRENT`](#sys-metastore) |
+| `system.replay_handles` | Replay handles of streaming tables |
+| `system.cache` | Cache entries: `id`, `prefix`, `expire` and `value` |
+| `system.queue` | Queue items: prefix, status, priority, heartbeat and payload (`value`) |
+| `system.queue_results` | Results of acknowledged queue items, until they expire |
+| `system.query_cache` | The in-memory cache of query results |
+| `metastore.rocksdb_properties`, `cachestore.rocksdb_properties` | RocksDB statistics of the metastore and the cache store |
 
 ### `EXPLAIN`
 
@@ -104,19 +96,18 @@ Synopsis:
 EXPLAIN select_statement;
 ```
 
-`EXPLAIN` shows the logical plan for a query:
+`EXPLAIN` shows the logical plan of a query, including the index it scans:
 
 ```sql
- EXPLAIN SELECT orders__platform, orders__gender, sum(orders__count) FROM dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r
- GROUP BY orders__gender, orders__platform;
-+-------------------------------------------------------------------------------------------------------------------------------------+
-| logical plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-+--------------------------------------------------------------------------------------------------------------------------------------+
-| Projection, [dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r.orders__platform, dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r.orders__gender, SUM(dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r.orders__count)]
-  Aggregate
-    ClusterSend, indices: [[96]]
-      Scan dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r, source: CubeTable(index: orders_general_plat_gender_o32v4dvq_vbyemtl2_1h5hs8r:96:[123, 126]), fields: [orders__gender, orders__platform, orders__count] |
-+-------------------------------------------------------------------------------------------------------------------------------------+
+EXPLAIN SELECT orders__platform, sum(orders__count)
+FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
+GROUP BY orders__platform;
+```
+
+```text
+Aggregate
+  ClusterSend, indices: [[1]]
+    Scan dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r, source: CubeTable(index: orders_main_by_platform:1:[1]:sort_on[orders__platform]), fields: [orders__platform, orders__count]
 ```
 
 ### `EXPLAIN ANALYZE`
@@ -127,30 +118,36 @@ Synopsis:
 EXPLAIN ANALYZE select_statement;
 ```
 
-`EXPLAIN ANALYZE` shows the physical plan for the router and all workers used for
-query processing:
+`EXPLAIN ANALYZE` shows the physical plan on the router and on each worker
+that takes part in the query. Use it to see how a query aggregates and merges
+partitions (see [Reading a query plan](#reading-a-query-plan)):
 
 ```sql
- EXPLAIN ANALYZE SELECT orders__platform, orders__gender, sum(orders__count) FROM dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r
- GROUP BY orders__gender, orders__platform
-
-+-----------+-----------------+--------------------------------------------------------------------------------------------------------------------------+
-| node type | node name       | physical plan                                                                                                                                                                                                                                                                                                                                                   |
-+-----------+-----------------+--------------------------------------------------------------------------------------------------------------------------+
-| router    |                 | Projection, [orders__platform, orders__gender, SUM(dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r.orders__count)@2:SUM(orders__count)]
-  FinalInplaceAggregate
-    ClusterSend, partitions: [[123, 126]]                                                                                                                                         |
-| worker    | 127.0.0.1:10001 | PartialInplaceAggregate
-  Merge
-    Scan, index: orders_general_plat_gender_o32v4dvq_vbyemtl2_1h5hs8r:96:[123, 126], fields: [orders__gender, orders__platform, orders__count]
-      Projection, [orders__gender, orders__platform, orders__count]
-        ParquetScan, files: /.cubestore/data/126-0qtyakym.parquet |
-+-----------+-----------------+--------------------------------------------------------------------------------------------------------------------------+
+EXPLAIN ANALYZE SELECT orders__platform, sum(orders__count)
+FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
+GROUP BY orders__platform;
 ```
 
-System-table selects don't produce a distributable plan, so neither `EXPLAIN
-ANALYZE` nor `EXPLAIN ANALYZE DETAILED` accepts one. Plain `EXPLAIN` is the only
-one of the three that works on `information_schema.tables`.
+End it with `\G` instead of `;` in the MySQL client to print each node's plan as a block:
+
+```text
+*************************** 1. row ***************************
+    node type: router
+    node name:
+physical plan: InlineFinalAggregate
+  ClusterSend, partitions: [[1]]
+*************************** 2. row ***************************
+    node type: worker
+    node name: localhost
+physical plan: MergeSort
+  InlinePartialAggregate
+    Scan, index: orders_main_by_platform:1:[1]:sort_on[orders__platform], fields: [orders__platform, orders__count]
+      ParquetScan, files: cube/.cubestore/data/1-of3baijn.chunk.parquet
+      ParquetScan, files: cube/.cubestore/data/3-fhqa7qae.chunk.parquet
+```
+
+`EXPLAIN ANALYZE` doesn't take a query on `information_schema` or `system`
+tables. Use `EXPLAIN` for those.
 
 ### `EXPLAIN ANALYZE DETAILED`
 
@@ -160,27 +157,67 @@ Synopsis:
 EXPLAIN ANALYZE DETAILED select_statement;
 ```
 
-Unlike `EXPLAIN` and `EXPLAIN ANALYZE`, which only show the plan, `EXPLAIN ANALYZE
-DETAILED` actually executes the query under per-query tracing and renders a
-detailed execution trace as a tree with a per-category timing summary. Use it to
-diagnose where time is spent within a query:
+`EXPLAIN ANALYZE DETAILED` runs the query and returns a trace of where its
+time went: each step on the router and the workers with its duration, the
+plan each node ran, and a summary of the time per category, such as planning,
+metastore calls, data transport and execution. Use it when `EXPLAIN ANALYZE`
+shows a good plan but the query is still slow:
 
 ```sql
-EXPLAIN ANALYZE DETAILED SELECT orders__platform, sum(orders__count) FROM dev_pre_aggregations.orders_general_o32v4dvq_vbyemtl2_1h5hs8r
+EXPLAIN ANALYZE DETAILED SELECT orders__platform, sum(orders__count)
+FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
 GROUP BY orders__platform;
 ```
 
+Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
+`system` tables.
+
 ### Reading a query plan
 
-When you're debugging performance, one thing to keep in mind is that Cube Store, due to its design, will always use some index to query data, and usage of the index itself doesn't necessarily tell if the particular query is performing optimally or not.
-What's important to look at is aggregation and partition merge strategies.
-In most of the cases for aggregation, Cube Store will use `HashAggregate` or `InplaceAggregate` strategy as well as `Merge` and `MergeSort` operators to merge different partitions.
-Even for larger datasets, scan operations on sorted data will almost always be much more efficient and faster than hash aggregate as the Cube Store optimizer decides to use those only if there's an index with appropriate sorting.
-So, as a rule of thumb, if you see in your plan `PartialHashAggregate` and `FinalHashAggregate` nodes together with `Merge` operators, those queries most likely perform sub-optimally.
-On the other hand, if you see `PartialInplaceAggregate`, `FinalInplaceAggregate`, and `FullInplaceAggregate` together with `MergeSort` operators in your plan, then there's a high chance the query performs optimally.
-Sometimes, there can be exceptions to this rule.
-For example, a total count query run on top of the index will perform `HashAggregate` strategy on top of `MergeSort` nodes even if all required indexes are in place.
-This query would be optimal as well.
+Cube Store always reads a pre-aggregation through one of its indexes, so the
+index in the plan doesn't tell you whether the query runs well. The aggregate
+nodes do:
+
+- `Inline…Aggregate` or `Sorted…Aggregate` nodes, with `MergeSort` merging
+  the partitions, mean that the index is sorted by the query's filters and
+  `GROUP BY` columns. Cube Store aggregates the rows as it reads them. This is
+  the optimal plan.
+- `Linear…Aggregate` and `PartiallySorted…Aggregate` nodes mean that it isn't.
+  Cube Store then groups the rows in memory, which is slower and takes more
+  memory on large pre-aggregations.
+
+For example, grouping the table above by a column that no index starts with:
+
+```sql
+EXPLAIN ANALYZE SELECT orders__count, count(*)
+FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
+GROUP BY orders__count\G
+```
+
+gives this plan:
+
+```text
+*************************** 1. row ***************************
+    node type: router
+    node name:
+physical plan: Projection, [orders__count, count(Int64(1))@1:count(*)]
+  LinearFinalAggregate
+    CoalescePartitions
+      ClusterSend, partitions: [[1]]
+*************************** 2. row ***************************
+    node type: worker
+    node name: localhost
+physical plan: CoalescePartitions
+  LinearPartialAggregate
+    Scan, index: orders_main_by_platform:1:[1], fields: [orders__count]
+      ParquetScan, files: cube/.cubestore/data/1-of3baijn.chunk.parquet
+      ParquetScan, files: cube/.cubestore/data/3-fhqa7qae.chunk.parquet
+```
+
+To make such a query optimal, add an [index][ref-indexes] whose columns start
+with the query's filters and `GROUP BY` columns. A query with no `GROUP BY`,
+such as a total count, always shows `Linear…Aggregate` nodes and is still
+optimal.
 
 ### `DUMP`
 
@@ -190,24 +227,43 @@ Synopsis:
 DUMP select_statement;
 ```
 
-`DUMP` plans the query, then writes a metastore backup together with the Parquet
-files the query reads into a new directory under `dumps/` and returns its path.
-Use it to capture the exact state behind a query for offline inspection.
+`DUMP` saves what a query reads, so you can inspect it offline or attach it to
+a bug report. It writes a backup of the metastore, the Parquet files the query
+reads and the query itself (`query.sql`) to a new directory under `dumps/` in
+Cube Store's data directory, and returns the path:
 
-<Warning>
+```text
++----------------------------------------+
+| dump_path                              |
++----------------------------------------+
+| /cube/.cubestore/data/dumps/.tmp1z9as4 |
++----------------------------------------+
+```
 
-Unlike the other diagnostic commands, `DUMP` writes to the router's local disk,
-and the directory it creates is never cleaned up automatically. A query that
-touches many partitions copies every Parquet file it reads, so repeated dumps on
-a production router accumulate without bound. Delete the directory once you're
-done with it.
-
-</Warning>
+Delete the directory when you're done with it. Cube Store never removes it,
+and each dump copies every Parquet file the query reads.
 
 ## Cache and queue
 
-Cube Store keeps a key-value cache and a job queue in its cache store. These
-commands operate on them directly.
+Cube keeps a cache and a queue in Cube Store's cache store, and runs them with
+the commands below: the cache holds results and refresh keys, and the queue
+holds the queries and pre-aggregation builds waiting to run. [Cube Store cache
+and queue][ref-cache-and-queue] explains how they work. Use the commands to see
+what is cached or queued, and to remove an entry that is stuck.
+
+Cache entries and queue items are addressed by a path such as `sql:orders:1`.
+Its prefix is everything before the last `:`, so `sql:orders`, not `sql`. A
+path with no `:` has no prefix. Commands that take a prefix match it exactly.
+To see the prefixes in use, query [`system.cache` or
+`system.queue`](#system-tables).
+
+<Note>
+
+`CACHE TRUNCATE` and `QUEUE TRUNCATE` return an error: use `CACHE CLEAR` and
+`QUEUE CLEAR` instead. Don't replace them with `SYS CACHESTORE TRUNCATE`, which
+erases the whole cache store.
+
+</Note>
 
 ### `CACHE`
 
@@ -219,75 +275,138 @@ CACHE GET key;
 CACHE KEYS prefix;
 CACHE INCR key;
 CACHE REMOVE key;
+CACHE REMOVE 'prefix:*';
 CACHE CLEAR;
 ```
 
-`CACHE SET` stores a value, optionally only if the key doesn't exist (`NX`) and
-optionally with a time to live in seconds (`TTL`). `CACHE GET` reads a single
-key, `CACHE KEYS` lists keys under a prefix, `CACHE INCR` atomically increments a
-counter, and `CACHE REMOVE` deletes a single key.
+| Command | Does |
+| --- | --- |
+| `CACHE SET` | Stores a value. With `NX`, only if the key doesn't exist, and `success` is `false` otherwise. `TTL` sets the time to live in seconds |
+| `CACHE GET` | Returns a key's value, or `NULL` |
+| `CACHE KEYS` | Lists the keys under a prefix |
+| `CACHE INCR` | Increments a counter and returns its new value, starting from 1 |
+| `CACHE REMOVE` | Deletes a key. With `'prefix:*'`, deletes every key under the prefix and returns how many it deleted |
+| `CACHE CLEAR` | Deletes every entry, one at a time, so the cache store must be readable |
 
-When the key ends with `:*`, `CACHE REMOVE` deletes every key under that prefix,
-matching the same keys as `CACHE KEYS`, and returns the number of deleted keys
-in the `count` column:
+For example, to find and remove the entries under one prefix:
 
 ```sql
+CACHE KEYS 'locks';
 CACHE REMOVE 'locks:*';
 ```
 
-Any other key ending with `*`, such as `locks*`, is rejected with an error.
+```text
++--------------+
+| key          |
++--------------+
+| locks:orders |
++--------------+
++-------+
+| count |
++-------+
+|     1 |
++-------+
+```
 
-`CACHE CLEAR` removes every entry by iterating over them and deleting each one.
-It requires a cache store healthy enough to be read.
+`CACHE REMOVE` takes `*` only as `prefix:*`: a key such as `locks*` is
+rejected.
 
 ### `QUEUE`
 
 Synopsis:
 
 ```sql
-QUEUE ADD [EXCLUSIVE] [PRIORITY priority] [ORPHANED timeout] [EXTERNAL_ID 'id'] key 'value';
-QUEUE ADD_AND_RETRIEVE [EXCLUSIVE] [PRIORITY priority] [ORPHANED timeout] [EXTERNAL_ID 'id'] key 'value' concurrency;
-QUEUE GET key;
 QUEUE LIST [WITH_PAYLOAD] prefix;
 QUEUE PENDING [WITH_PAYLOAD] prefix;
 QUEUE ACTIVE [WITH_PAYLOAD] prefix;
-QUEUE RESULT [EXTERNAL_ID 'id'] key;
-QUEUE RESULT_BLOCKING timeout key;
-QUEUE ACK key { result | NULL };
-QUEUE CANCEL key;
-QUEUE HEARTBEAT key;
-QUEUE RETRIEVE [EXTENDED] [CONCURRENCY n] key;
 QUEUE STALLED heartbeat_timeout prefix;
 QUEUE ORPHANED orphaned_timeout prefix;
 QUEUE TO_CANCEL heartbeat_timeout orphaned_timeout prefix;
-QUEUE MERGE_EXTRA key 'payload';
+QUEUE GET key;
+QUEUE CANCEL key;
 QUEUE CLEAR;
+
+QUEUE ADD [EXCLUSIVE] [PRIORITY priority] [ORPHANED timeout] [EXTERNAL_ID 'id'] key 'value';
+QUEUE ADD_AND_RETRIEVE [EXCLUSIVE] [PRIORITY priority] [ORPHANED timeout] [EXTERNAL_ID 'id'] key 'value' concurrency;
+QUEUE RETRIEVE [EXTENDED] [CONCURRENCY n] key;
+QUEUE HEARTBEAT key;
+QUEUE MERGE_EXTRA key 'json';
+QUEUE ACK key { 'result' | NULL };
+QUEUE RESULT [EXTERNAL_ID 'id'] key;
+QUEUE RESULT_BLOCKING timeout queue_id;
 ```
 
-The queue coordinates pre-aggregation builds. `QUEUE LIST`, `QUEUE PENDING`, and
-`QUEUE ACTIVE` inspect it; `QUEUE STALLED`, `QUEUE ORPHANED`, and `QUEUE
-TO_CANCEL` list jobs that have stopped making progress. The remaining commands
-add, claim, acknowledge, and cancel individual jobs.
+Use the first group to look into the queue and to remove stuck items:
 
-`QUEUE ADD`'s options may be given in any order. Adding a job that is already
-queued with `ORPHANED` pushes its orphaned deadline forward, never back, so a job
-clients keep re-adding is not orphaned. For `GET`, `ACK`, `CANCEL`,
-`HEARTBEAT`, `RESULT`, `RESULT_BLOCKING`, and `MERGE_EXTRA`, `key` is either the
-job's path or its numeric queue id.
+| Command | Does |
+| --- | --- |
+| `QUEUE LIST` | Lists the items under a prefix, with their queue ids and status. `id` is the path without the prefix, so add the prefix back to pass it to another command. `WITH_PAYLOAD` adds the payload |
+| `QUEUE PENDING`, `QUEUE ACTIVE` | The same, for pending or active items only |
+| `QUEUE STALLED` | Lists the active items with no heartbeat for longer than `heartbeat_timeout` milliseconds |
+| `QUEUE ORPHANED` | Lists the pending items added more than `orphaned_timeout` milliseconds ago. An item added with its own `ORPHANED` timeout uses that one instead |
+| `QUEUE TO_CANCEL` | Lists the items that `STALLED` or `ORPHANED` would list |
+| `QUEUE GET` | Returns an item's payload and extra data |
+| `QUEUE CANCEL` | Removes an item and returns its payload |
+| `QUEUE CLEAR` | Removes every item, one at a time, so the cache store must be readable |
 
-`QUEUE ADD_AND_RETRIEVE` adds an item and, in the same atomic operation, claims
-it — moving it straight to the active status — if the prefix's `concurrency`
-budget allows. It combines what otherwise takes a separate `QUEUE ADD`
-followed by `QUEUE RETRIEVE`.
+For example, to find the queued items and cancel one that is stuck:
 
-`QUEUE CLEAR` empties the queue by iterating over its entries, the same way
-`CACHE CLEAR` does.
+```sql
+SELECT prefix, status, count(*) FROM system.queue GROUP BY prefix, status;
+QUEUE LIST 'queries';
+QUEUE CANCEL 'queries:7d01be';
+```
+
+```text
++---------+---------+----------+
+| prefix  | status  | count(*) |
++---------+---------+----------+
+| queries | Pending |        1 |
+| queries | Active  |        1 |
++---------+---------+----------+
++--------+----------+---------+-------+
+| id     | queue_id | status  | extra |
++--------+----------+---------+-------+
+| 4f2a9c | 3        | pending | NULL  |
+| 7d01be | 4        | active  | NULL  |
++--------+----------+---------+-------+
++-----------+-------+
+| payload   | extra |
++-----------+-------+
+| payload-b | NULL  |
++-----------+-------+
+```
+
+Cube sends the second group to run the queue:
+
+| Command | Does |
+| --- | --- |
+| `QUEUE ADD` | Adds an item and returns its queue id. Adding an item that is already queued returns `added` as `false`. `PRIORITY` orders pending items, highest first. `ORPHANED` is the time in seconds the item may stay pending; adding the item again with `ORPHANED` pushes that deadline later, never earlier. `EXTERNAL_ID` is returned with the result. `EXCLUSIVE` needs a process id that only Cube's own connection sends |
+| `QUEUE ADD_AND_RETRIEVE` | Adds an item and, if fewer than `concurrency` items under its prefix are active, claims it in the same step |
+| `QUEUE RETRIEVE` | Claims a pending item, making it active, if fewer than `CONCURRENCY` items under its prefix are active (default 1). With `EXTENDED`, it also returns the pending count and active items when it claims nothing |
+| `QUEUE HEARTBEAT` | Marks an active item as still running |
+| `QUEUE MERGE_EXTRA` | Merges a JSON object into an item's extra data |
+| `QUEUE ACK` | Removes an item and stores its result. With `NULL`, it stores nothing |
+| `QUEUE RESULT` | Returns an item's result. Looked up by path, the result is then removed. Looked up by queue id or by a matching `EXTERNAL_ID`, it stays until it expires |
+| `QUEUE RESULT_BLOCKING` | Waits up to `timeout` milliseconds for the result of the item with this queue id |
+
+In `QUEUE GET`, `CANCEL`, `HEARTBEAT`, `MERGE_EXTRA`, `ACK` and `RESULT`, `key`
+is the item's path, such as `'queries:7d01be'`, or its numeric queue id.
+`QUEUE ADD`, `ADD_AND_RETRIEVE` and `RETRIEVE` take the path only.
 
 ## Store maintenance and recovery
 
-Cube Store keeps two RocksDB-backed stores: the **metastore**, which holds
-pre-aggregation metadata (tables, partitions, indexes, jobs), and the
-**cachestore**, which holds the cache and queue above.
+Cube Store keeps two RocksDB stores: the metastore, which holds the
+metadata of pre-aggregations (tables, indexes, partitions, chunks, jobs), and
+the cache store, which holds the cache and the queue. The commands below
+check and maintain them, and reset them when nothing else helps.
+
+<Warning>
+
+The `TRUNCATE` and `WIPE` commands below erase a whole store and can't be
+undone. Run them only on a cluster that you can't recover otherwise.
+
+</Warning>
 
 ### `SYS METASTORE`
 
@@ -300,17 +419,15 @@ SYS METASTORE SET_CURRENT snapshot_id;
 SYS METASTORE TRUNCATE;
 ```
 
-`HEALTHCHECK` verifies the store is readable. `COMPACTION` triggers a RocksDB
-compaction. `SET_CURRENT` switches the metastore to a specific snapshot by id.
+| Command | Does |
+| --- | --- |
+| `HEALTHCHECK` | Returns an empty result when the metastore can be read, and an error otherwise |
+| `COMPACTION` | Runs a RocksDB compaction of the metastore now |
+| `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables). Run it with the snapshot's id, then restart the router with its local metastore removed. A router that keeps its local metastore ignores the snapshot. The router also stops uploading newer snapshots |
+| `TRUNCATE` | Erases the whole metastore, so Cube Store no longer knows any pre-aggregation table, and queries to them fail until they're built again |
 
-<Warning>
-
-`SYS METASTORE TRUNCATE` erases the entire metastore keyspace — all
-pre-aggregation metadata — with a single low-level RocksDB range deletion, with
-no per-row reads. That is precisely why it exists: it still works when the store
-is too damaged to iterate. It is not a cache flush, and it cannot be undone.
-
-</Warning>
+`SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
+reading them, so it works even when the metastore is too damaged to read.
 
 ### `SYS CACHESTORE`
 
@@ -326,24 +443,18 @@ SYS CACHESTORE TRUNCATE;
 SYS CACHESTORE WIPE;
 ```
 
-`HEALTHCHECK` verifies the store is readable and `INFO` reports its current
-state. `COMPACTION` triggers a RocksDB compaction, `PERSIST` flushes to durable
-storage, and `EVICTION` runs the eviction pass that reclaims space.
+| Command | Does |
+| --- | --- |
+| `HEALTHCHECK` | Returns an empty result when the cache store can be read, and an error otherwise |
+| `INFO` | Returns the number and size of cache entries, queue items and queue results, including the expired ones not yet removed |
+| `COMPACTION` | Runs a RocksDB compaction of the cache store now. It removes the expired entries that `INFO` counts |
+| `PERSIST` | Saves the usage statistics that eviction decides by |
+| `EVICTION` | Runs [eviction][ref-cache] now, and returns how many entries it removed |
+| `TRUNCATE` | Erases the whole cache store, cache and queue alike, as one range, without reading it |
+| `WIPE` | Stops the cache store, deletes it and starts it empty, then saves an empty snapshot so that a restart doesn't restore the old state |
 
-<Warning>
-
-`SYS CACHESTORE TRUNCATE` erases the entire cachestore keyspace — cache and queue
-alike — as a single low-level range deletion, in the same way as `SYS METASTORE
-TRUNCATE` and for the same reason.
-
-`SYS CACHESTORE WIPE` goes further: it stops the store's background loops, then
-destroys and reopens RocksDB from scratch to force a clean snapshot. Once the
-teardown begins the previous state cannot be restored. If the teardown then fails
-to finish, the cachestore is left closed and rejects every operation until the
-node is restarted. Use it only when the cachestore is unrecoverable by other
-means.
-
-</Warning>
+Use `TRUNCATE` when the cache store is too damaged to read, and `WIPE` when its
+data or the snapshot it restores from is unrecoverable.
 
 ### `SYS`
 
@@ -357,14 +468,31 @@ SYS DROP QUERY CACHE;
 SYS PANIC WORKER;
 ```
 
-`SYS KILL ALL JOBS` deletes every queued job from the metastore, which is how a
-cluster stuck on a wedged build is cleared. `SYS REPARTITION` schedules a
-repartition of a single partition by id.
+| Command | Does |
+| --- | --- |
+| `KILL ALL JOBS` | Deletes every job in [`system.jobs`](#system-tables), for example to clear a cluster stuck on a build. Cube Store then reschedules any repartitioning that partitions still need |
+| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On an active partition, the jobs fail |
+| `DROP CACHE`, `DROP QUERY CACHE` | Both clear the in-memory cache of query results, `system.query_cache` |
+| `PANIC WORKER` | Makes a worker panic, to test how the cluster handles a failure |
 
-`SYS DROP CACHE` and `SYS DROP QUERY CACHE` both clear the in-memory query result
-cache; they are currently equivalent.
+## Troubleshooting
 
-`SYS PANIC WORKER` deliberately panics a worker process. It exists for testing
-failure handling and has no operational use.
+### The cache store rejects every command after `WIPE`
+
+If `SYS CACHESTORE WIPE` fails after it has deleted the store, the cache store
+stays closed. Restart the node to open it again.
+
+## Limitations
+
+- The Windows builds of the MySQL client don't work with Cube Store. Use the
+  Linux or macOS client, for example `apt-get install default-mysql-client` or
+  `brew install mysql-client`.
 
 [ref-cube-store-architecture]: /docs/pre-aggregations/cube-store-architecture
+[ref-cube-store-auth]: /cube-core/running-in-production#authentication
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
+[ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
+[ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
+[ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
+[ref-support]: /admin/account-billing/support
+[ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
