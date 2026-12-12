@@ -1753,7 +1753,7 @@ override, local keys are computed from the current time on every check.
 
 <Warning>
 
-Cube now trusts each machine's clock, so they all have to agree. Set this variable to the
+Cube trusts each machine's clock, so they all have to agree. Set this variable to the
 same value on **every** API instance and refresh worker and keep them synchronized with
 NTP. Instances on opposite sides of an interval boundary compute different refresh keys,
 which can build the same pre-aggregation twice.
@@ -2348,10 +2348,10 @@ The address/port pair for Cube Store's MySQL-compatible interface.
 
 <Warning>
 
-This is a system setting, and changing it is strongly discouraged. The default
-keeps small entries that hold state, such as records of when each
-pre-aggregation was last used, from being evicted; other values can lead to
-pre-aggregations being dropped or to a lower cache hit rate.
+Leave this system setting at its default: it keeps small entries that hold
+state, such as records of when each pre-aggregation was last used, from being
+evicted. Other values can lead to pre-aggregations being dropped or to a lower
+cache hit rate.
 
 </Warning>
 

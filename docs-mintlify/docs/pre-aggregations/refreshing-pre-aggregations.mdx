@@ -32,10 +32,10 @@ unless `NODE_ENV` is `production`. The Cube Docker images set `NODE_ENV` to
 `production`, so in them, only the instances where you set
 `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
 
-A numeric [`scheduled_refresh_timer`][ref-scheduled-refresh-timer] in the
-configuration file also makes an instance a refresh worker, even one with
-`CUBEJS_REFRESH_WORKER=false`. If your API instances share the configuration
-file with the refresh worker, set
+A [`scheduled_refresh_timer`][ref-scheduled-refresh-timer] of `true` or a
+number in the configuration file also makes an instance a refresh worker, even
+one with `CUBEJS_REFRESH_WORKER=false`. If your API instances share the
+configuration file with the refresh worker, set it to a number and set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
 to `true` on every instance: the number then only sets the interval, and only
 the instances with `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
