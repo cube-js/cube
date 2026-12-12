@@ -477,8 +477,9 @@ The `every` parameter guarantees that the refresh key runs at least once during
 the interval, not that it runs at most once.
 
 Use `every` with `sql` to cut the load of the refresh key query, not the
-number of refreshes. Cube runs your SQL once per `every` interval. Write the SQL
-so that its result changes only when the data does.
+number of refreshes. With `sql`, Cube checks your SQL about once per `every`
+interval instead of on the default schedule. Write the SQL so that its result
+changes only when the data does.
 
 `every` takes an interval in `second`, `minute`, `hour`, `day` or `week`
 units. Without `sql`, it can also take a cron string, and you can set the

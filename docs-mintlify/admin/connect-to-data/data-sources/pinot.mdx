@@ -58,7 +58,7 @@ For StarTree, set `CUBEJS_DB_PINOT_AUTH_TOKEN` and `CUBEJS_DB_NAME` instead of
 | [`CUBEJS_DB_PINOT_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_pinot_auth_token) | A token that Cube sends as `Authorization: Bearer <token>`, as StarTree requires. When it's set, Cube doesn't send `CUBEJS_DB_USER` and `CUBEJS_DB_PASS`. | A valid token | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The StarTree database name. Cube sends it only together with `CUBEJS_DB_PINOT_AUTH_TOKEN`. | A valid database name | ❌ |
 | [`CUBEJS_DB_PINOT_NULL_HANDLING`](/reference/configuration/environment-variables#cubejs_db_pinot_null_handling) | If `true`, Cube turns on Pinot's null handling for its queries. It needs [advanced null value support][link-pinot-nvs] in your Pinot cluster. Default: `false`. | `true`, `false` | ❌ |
-| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run before Pinot stops it. Cube also waits this long for each page of a [batched](#batching) result. Default: `10m`. | A number in seconds or a duration string | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run before Pinot stops it. Cube also waits this long for each page of a [batched](#batching) or [streamed](#streaming) result. Default: `10m`. | A number in seconds or a duration string | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
 
 ## Query tagging
@@ -69,9 +69,8 @@ option.
 
 ## Application and workload names
 
-You can make Cube's queries count against a Pinot application's quota or a
-workload's budget. Set the `applicationName` and `workloadName` driver options
-with [`driver_factory`][ref-config-driver-factory]. Cube sends them as [query
+Set the `applicationName` and `workloadName` driver options with
+[`driver_factory`][ref-config-driver-factory]. Cube sends them as [query
 options][link-pinot-query-options]; neither is sent by default.
 
 <CodeGroup>
@@ -169,7 +168,8 @@ Cube connects to the broker over HTTP by default. To use HTTPS, set
   whose certificate isn't signed by a publicly trusted certificate authority.
   The `CUBEJS_DB_SSL_*` certificate variables have no effect for Pinot.
 - If several brokers share one address and Cube can't reach them directly,
-  batched results can fail when a follow-up request lands on another broker.
+  batched and streamed results can fail when a follow-up request lands on
+  another broker.
   Configure the load balancer in front of the brokers to route follow-up
   requests to the same broker.
 
