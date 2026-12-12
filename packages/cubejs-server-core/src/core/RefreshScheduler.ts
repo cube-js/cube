@@ -905,10 +905,8 @@ export class RefreshScheduler {
   }
 
   /**
-   * Records the tables each refresh group serves: after each pass that reaches its end, and at most
-   * once per `refreshGroupSnapshotInterval` after a pass that stops early.
-   * A group that fails is logged and left as it is: it neither stops the others nor fails the pass.
-   * Returns whether every group was checked.
+   * Records the tables each refresh group serves. A group that fails is logged and left as it is,
+   * without failing the pass.
    */
   protected async updateRefreshGroupSnapshots(
     context: RequestContext,
@@ -1011,10 +1009,8 @@ export class RefreshScheduler {
   }
 
   /**
-   * Records the tables of refresh groups once build jobs of their pre-aggregations finish, for a
-   * deployment that builds through jobs rather than a refresh worker. A call for the same groups
-   * while one runs makes it run once more, and returns once that run ends. A finished job asks
-   * only once, so a check waits for a worker holding a group's lock and retries after an error.
+   * Records the tables of refresh groups once build jobs finish. A finished job asks only once, so
+   * a check waits for a worker holding a group's lock and retries after an error.
    */
   public async updateRefreshGroupSnapshotsAfterJobs(
     context: RequestContext,

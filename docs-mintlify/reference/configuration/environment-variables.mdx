@@ -1368,8 +1368,9 @@ deprecated and no longer happens; Cube prints a warning if it sees a non-product
 
 If `true`, it enables dropping pre-aggregations that Refresh Worker doesn't
 touch within [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Pre-aggregations are touched whenever they are rebuilt or a Refresh Worker
-checks its freshness. The first drop will be initiated when the Refresh Worker
+A pre-aggregation's table is touched when it is rebuilt, when a Refresh Worker
+checks its freshness, when a build job with `"force": false` finds it current,
+and when a query reads it. The first drop will be initiated when the Refresh Worker
 is able to check freshness for every `scheduledRefresh: true` pre-aggregation.
 If you have multiple Refresh Workers with different data model versions sharing
 the same Cube Store cluster, then touches from both refresh workers are
@@ -2204,7 +2205,7 @@ Required port to send where collector server accept UDP connections.
 <Warning>
 
 If the refresh worker’s throughput isn’t sufficient and the Cube Refresh Worker can’t refresh every partition, Cube will start dropping partitions once the timeout is reached.
-For externally refreshed pre-aggregations, make sure each pre-aggregation is refreshed at least once within the specified timeout period.
+For pre-aggregations you build through the Orchestration API, trigger a build job with `"force": false` in the `selector` for each one at least once within this timeout: it touches a current table without rebuilding it.
 
 </Warning>
 

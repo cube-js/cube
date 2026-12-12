@@ -63,7 +63,7 @@ the refresh worker:
 | [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema) | The schema that holds pre-aggregation tables. | `dev_pre_aggregations` in development mode, `prod_pre_aggregations` otherwise |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query to the data source, including a build query, can run. | `10m` |
 | [`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time) | The longest wait, in seconds, between retries of a failed build. | `600` |
-| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that the refresh worker no longer checks or rebuilds. | `true` |
+| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that nothing touched within `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`: no rebuild, refresh worker check, unforced build job or query. | `true` |
 
 Set the same `CUBEJS_PRE_AGGREGATIONS_SCHEMA` on API instances, so that they
 look for the tables where the refresh worker builds them. List every time zone
