@@ -330,9 +330,10 @@ ddtags = [
 These tags are fixed strings: every record that the sink sends gets the same
 ones. You can't set a tag per record, such as an owner tag per pre-aggregation,
 because Cube doesn't apply your own transforms. Derive such tags in Datadog
-instead, with a log pipeline that maps a field of the record to a tag: for
-example, `pre_aggregation_id` of [pre-aggregation build
-records](#pre-aggregation-builds-export) to the team that owns it.
+instead: in a log pipeline, add a lookup processor that maps each
+`pre_aggregation_id` of [pre-aggregation build
+records](#pre-aggregation-builds-export) to the team that owns it, then turn the
+result into a tag.
 
 ## Export metrics
 

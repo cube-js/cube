@@ -95,14 +95,18 @@ healthy even when it can't authenticate. Check the following:
 - The service account has a role that can write objects to the bucket.
 - For Query History, the tier is set as described in [Export Query
   History](#exporting-query-history).
+- The [Vector agent's logs][ref-monitoring-integrations-logs] show no permission
+  error from the sink. When the service account can't write to the bucket, the
+  sink's requests fail, and Vector logs each failed request.
 
-Permission errors of the service account show up in the Google Cloud audit logs,
-not in Cube, if Data Access audit logging is on for Cloud Storage. It is off by
-default.
+If Data Access audit logging is on for Cloud Storage, the Google Cloud audit
+logs also show the permission errors of the service account. Data Access audit
+logging is off by default.
 
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
 [ref-monitoring-integrations-env]: /admin/monitoring/monitoring-integrations#environment-variables
+[ref-monitoring-integrations-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-monitoring-integrations-creds]: /admin/monitoring/monitoring-integrations#credentials-files
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-limitations]: /admin/monitoring/monitoring-integrations#limitations
