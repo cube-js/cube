@@ -1,9 +1,9 @@
 ---
 title: Integration with Dagster
-description: "Dagster is a popular open-source data pipeline orchestrator. Dagster Cloud is a fully managed service for Dagster."
+description: Trigger Cube queries and pre-aggregation builds from Dagster pipelines with `dagster_cube`.
 ---
 
-[Dagster][dagster] is a popular open-source data pipeline orchestrator. [Dagster
+[Dagster][dagster] is an open-source data pipeline orchestrator. [Dagster
 Cloud][dagster-cloud] is a fully managed service for Dagster.
 
 This guide demonstrates how to setup Cube and Dagster to work together so that
@@ -37,8 +37,7 @@ The package provides the `CubeResource` class:
   [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
   [Orchestration API][ref-orchestration-api].
 
-Please refer to the [package documentation][github-dagster-cube-docs] for
-details and options reference.
+See the [package documentation][github-dagster-cube-docs] for all options.
 
 ## Installation
 
@@ -58,6 +57,9 @@ pip install dagster_cube
 ```
 
 ## Configuration
+
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Enable it as described in [Orchestration API][ref-orchestration-api-config].
 
 Create a new file named `cube.py` with the following contents:
 
@@ -107,10 +109,9 @@ def cube_build_workflow():
   return response
 ```
 
-As you can see, the `make_request` method for the `load` endpoint accepts a Cube
-query via the `query` option and the `make_request` method for the
-`pre-aggregations/jobs` endpoint accepts a pre-aggregation selector via the
-`selector` option.
+For the `load` endpoint, `make_request` takes a Cube query in the `query` option.
+For the `pre-aggregations/jobs` endpoint, it takes a pre-aggregation selector in
+the `selector` option.
 
 ## Running jobs
 
@@ -125,7 +126,7 @@ Navigate to [Dagit UI][dagster-docs-dagit] at
 run both jobs:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/reference/orchestration-api/dagster/948e700f.png" />
+  <img src="https://static.cube.dev/docs/reference/orchestration-api/dagster/948e700f.png" alt="The cube_build_workflow and cube_query_workflow assets, both materialized, in the Dagster UI" />
 </Frame>
 
 [dagster]: https://dagster.io
@@ -135,7 +136,8 @@ run both jobs:
 [github-dagster-cube]: https://github.com/discursus-data/dagster-cube
 [github-dagster-cube-docs]:
   https://github.com/discursus-data/dagster-cube/blob/main/README.md
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-orchestration-api-config]: /reference/orchestration-api#configuration

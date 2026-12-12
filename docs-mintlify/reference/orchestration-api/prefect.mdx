@@ -1,9 +1,9 @@
 ---
 title: Integration with Prefect
-description: "Prefect is a popular open-source orchestrator for data-intensive workflows. Prefect Cloud is a fully managed service for Prefect."
+description: Trigger Cube queries and pre-aggregation builds from Prefect workflows with `prefect-cubejs`.
 ---
 
-[Prefect][prefect] is a popular open-source orchestrator for data-intensive
+[Prefect][prefect] is an open-source orchestrator for data-intensive
 workflows. [Prefect Cloud][prefect-cloud] is a fully managed service for
 Prefect.
 
@@ -41,8 +41,7 @@ The package provides the following tasks:
   [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
   [Orchestration API][ref-orchestration-api].
 
-Please refer to the [package documentation][github-prefect-cubejs-docs] for
-details and options reference.
+See the [package documentation][github-prefect-cubejs-docs] for all options.
 
 ## Installation
 
@@ -63,8 +62,11 @@ pip install prefect-cubejs
 
 ## Configuration
 
-Create a new workflow named `cube_query.py` with the following contents. As you
-can see, the `run_query` task accepts a Cube query via the `query` option.
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Enable it as described in [Orchestration API][ref-orchestration-api-config].
+
+Create a new workflow named `cube_query.py` with the following contents. The
+`run_query` task takes a Cube query in the `query` option.
 
 ```python
 from prefect import flow
@@ -86,9 +88,9 @@ def cube_query_workflow():
 cube_query_workflow()
 ```
 
-Create a new workflow named `cube_build.py` with the following contents. As you
-can see, the `build_pre_aggregations` task accepts a pre-aggregation selector
-via the `selector` option.
+Create a new workflow named `cube_build.py` with the following contents. The
+`build_pre_aggregations` task takes a pre-aggregation selector in the `selector`
+option.
 
 ```python
 from prefect import flow
@@ -129,7 +131,8 @@ python cube_build.py
 [github-prefect-cubejs]: https://github.com/AlessandroLollo/prefect-cubejs
 [github-prefect-cubejs-docs]:
   https://alessandrolollo.github.io/prefect-cubejs/tasks/
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-orchestration-api-config]: /reference/orchestration-api#configuration

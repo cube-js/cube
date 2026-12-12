@@ -3,8 +3,8 @@ title: Integration with Apache Airflow
 description: Pair Airflow (including Astro) with Cube using `airflow-provider-cube` operators for loads, pre-aggregations, and orchestration triggers.
 ---
 
-[Apache Airflow][airflow] is a popular open-source workflow scheduler commonly
-used for data orchestration. [Astro][astro] is a fully managed service for
+[Apache Airflow][airflow] is an open-source workflow scheduler used for data
+orchestration. [Astro][astro] is a fully managed service for
 Airflow by [Astronomer][astro].
 
 This guide demonstrates how to setup Cube and Airflow to work together so that
@@ -56,7 +56,7 @@ It supports the following options:
 
 ## Installation
 
-Install [Astro CLI installed][astro-cli].
+Install the [Astro CLI][astro-cli].
 
 Create a new directory and [initialize][astro-cli-dev-init] a new Astro project:
 
@@ -73,6 +73,9 @@ echo "airflow-provider-cube" >> ./requirements.txt
 ```
 
 ## Configuration
+
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Enable it as described in [Orchestration API][ref-orchestration-api-config].
 
 ### Connection
 
@@ -93,10 +96,8 @@ airflow:
         security_context: {}
 ```
 
-Let's break the options down:
-
 - By default, Cube operators use `cube_default` as an Airflow connection name.
-- The connection shoud be of the `generic` type.
+- The connection should be of the `generic` type.
 - `conn_host` should be set to the URL of your Cube deployment.
 - `conn_password` should be set to the value of the [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
   environment variable.
@@ -106,8 +107,8 @@ Let's break the options down:
 ### DAGs
 
 Create a new DAG named `cube_query.py` in the `dags` subdirectory with the
-following contents. As you can see, the `CubeQueryOperator` accepts a Cube query
-via the `query` option.
+following contents. The `CubeQueryOperator` takes a Cube query in the `query`
+option.
 
 ```python
 from typing import Any
@@ -142,8 +143,8 @@ cube_query_workflow()
 ```
 
 Create a new DAG named `cube_build.py` in the `dags` subdirectory with the
-following contents. As you can see, the `CubeBuildOperator` accepts a
-pre-aggregation selector via the `selector` option.
+following contents. The `CubeBuildOperator` takes a pre-aggregation selector in
+the `selector` option.
 
 ```python
 from typing import Any
@@ -207,7 +208,8 @@ astro dev start
 [astro-cli-dev-init]: https://docs.astronomer.io/astro/cli/astro-dev-init
 [github-airflow-provider-cube]:
   https://github.com/cube-js/airflow-provider-cube/
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-orchestration-api-config]: /reference/orchestration-api#configuration
