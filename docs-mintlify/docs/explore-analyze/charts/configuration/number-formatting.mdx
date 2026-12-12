@@ -3,12 +3,16 @@ title: Number formatting
 description: Change how numbers and dates read in a chart or in the workbook's Results table — as currency, a percentage, an abbreviated number or any d3 format — without changing the data model.
 ---
 
-By default, a number or a date shows in the format of its member in the data
-model (see the `format` parameter of
-[measures](/reference/data-modeling/measures#format) and
-[dimensions](/reference/data-modeling/dimensions#format)). You can change how a
-value looks where you show it, for example show revenue as `$1.2M` on a KPI,
-or a date as `Dec 2023` on an axis, and leave the data model as it is.
+By default, a number or a date in the **Results** table, on a KPI or in a data
+label shows in the format of its member in the data model (see the `format`
+parameter of [measures](/reference/data-modeling/measures#format) and
+[dimensions](/reference/data-modeling/dimensions#format)). Measure axes on bar,
+line, area and scatter charts show plain numbers until you
+[pick a preset](#pick-a-preset-on-a-bar-line-area-or-scatter-chart).
+
+You can change how a value looks where you show it, for example show revenue as
+`$1.2M` on a KPI, or a date as `Dec 2023` on an axis, and leave the data model
+as it is.
 
 There are two controls for this:
 
@@ -59,9 +63,8 @@ Then adjust the type with the switches below it:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5f0c3234-5b8b-4388-ac15-0f97504d52c5/-/format/auto/-/quality/smart/chart-config-number-format-popover-dark.png" alt="Number format popover opened from Format in the Results table, with the Preset tab, Type set to Number, the Thousands separator, Abbreviate, Decimal places and Trim trailing zeros switches, and Reset" />
 </Frame>
 
-The value changes as soon as you change a setting. For example, to show
-`1,248,641` as `$1.2M`, pick **Currency**, turn on **Abbreviate**, and set
-**Significant digits** to 2.
+For example, to show `1,248,641` as `$1.2M`, pick **Currency**, turn on
+**Abbreviate**, and set **Significant digits** to 2.
 
 ### Write a custom format
 

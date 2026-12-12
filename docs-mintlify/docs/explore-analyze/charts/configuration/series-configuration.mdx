@@ -3,9 +3,9 @@ title: Series configuration
 description: Style each measure of a bar, line, area or scatter chart on its own — its mark type, color, line style, point shape, interpolation, trend line and stacking.
 ---
 
-Each measure on a bar, line, area or scatter chart is a series with its own
-settings, so you can draw one measure as bars and another as a dashed line, or
-add a trend line to one of them:
+Each measure on a bar, line, area or scatter chart has its own settings, so you
+can draw one measure as bars and another as a dashed line, or add a trend line
+to one of them:
 
 - On the **Fields** tab, in the measure's section, set its mark type and, for a
   broken-down bar or area measure, how its series stack.
@@ -136,13 +136,13 @@ drawn as **Linear** on a time X axis, and comes back when the axis is numeric
 again.
 
 **Exponential** and **Power** fit the logarithm of the values, so they need
-values above zero: a series with a zero or a negative value shows no trend
-line. **Logarithmic** and **Power** also take the logarithm of the X values, so
-those need to be above zero too.
+values above zero: a trend line isn't drawn when any of the values it fits is
+zero or negative. **Logarithmic** and **Power** also take the logarithm of the
+X values, so those need to be above zero too.
 
 Click the **Confidence band (95%)** toggle to show the 95% confidence interval of the fitted curve as a shaded band. The band is not available for **Moving average**.
 
-When a series has a breakdown, each value of the breakdown gets its own trend line and band, in its own color. When the chart has small multiples, each panel gets its own trend line and band.
+When a measure has a breakdown, each value of the breakdown gets its own trend line and band, in its own color. When the chart has small multiples, each panel gets its own trend line and band.
 
 ## Stacking override
 
@@ -165,8 +165,6 @@ describes each placement.
     alt="Stacked bar chart with the Stacked button selected next to Break down by in the Fields tab"
   />
 </Frame>
-
-The placement icons are unavailable until the measure has a breakdown.
 
 **Side by side** is for bars only, and it's also unavailable when two or more
 bar measures share an axis, such as both on the left axis. Those measures
