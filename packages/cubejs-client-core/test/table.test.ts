@@ -593,7 +593,7 @@ describe('resultSet tablePivot and tableColumns', () => {
     });
 
     describe('`measures` before other members on an axis', () => {
-      test('getNormalizedPivotConfig moves `measures` to the end of its axis', () => {
+      test('normalizePivotConfig moves `measures` to the end of its axis', () => {
         expect(resultSet.normalizePivotConfig({
           x: ['measures', 'Users.gender'],
           y: ['Users.country'],

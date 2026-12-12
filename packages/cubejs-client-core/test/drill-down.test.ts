@@ -286,6 +286,15 @@ describe('drill down query', () => {
     ).toEqual(resultSet1.drillDown({ xValues: ['2020-08-01T00:00:00.000'] }));
   });
 
+  it('reads the measure from the end of yValues when `measures` comes first on `y`', () => {
+    expect(
+      resultSet1.drillDown(
+        { xValues: [], yValues: ['2020-08-01T00:00:00.000', 'Orders.count'] },
+        { x: [], y: ['measures', 'Orders.ts.day'] }
+      )
+    ).toEqual(resultSet1.drillDown({ xValues: ['2020-08-01T00:00:00.000'] }));
+  });
+
   it('respects the time zone', () => {
     expect(
       resultSet2.drillDown({
