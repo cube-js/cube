@@ -122,6 +122,9 @@ export type QueryFrom = {
   alias: string;
 };
 
+// Marks a subquery's options, which come from a query that checked them. A symbol, so no request sets it
+const SUB_QUERY_OPTIONS = Symbol('subQueryOptions');
+
 export type BaseQueryOptions = {
   measures?: any[];
   dimensions?: any[];
@@ -168,8 +171,7 @@ export type BaseQueryOptions = {
   queryFactory?: Pick<QueryFactory, 'createQuery'>;
   useNativeSqlPlanner?: boolean;
   localRefreshKey?: boolean;
-  // Set on a subquery: its options come from a query that checked them
-  subQuery?: boolean;
+  [SUB_QUERY_OPTIONS]?: true;
   convertTzForRawTimeDimension?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
@@ -347,7 +349,7 @@ export class BaseQuery {
     this.orderHashToString = this.orderHashToString.bind(this);
     this.defaultOrder = this.defaultOrder.bind(this);
     // A subquery's options come from the checked parent
-    if (!this.options.paramAllocator && !this.options.subQuery) {
+    if (!this.options.paramAllocator && !this.options[SUB_QUERY_OPTIONS]) {
       BaseQuery.assertNoWatermarkParams([this.options.filters, this.options.timeDimensions, this.options.expressionParams, this.options.contextSymbols]);
     }
     this.paramAllocator = this.options.paramAllocator || this.newParamAllocator(this.options.expressionParams);
@@ -4756,7 +4758,7 @@ export class BaseQuery {
       queryFactory: this.options.queryFactory,
       useNativeSqlPlanner: this.options.useNativeSqlPlanner,
       localRefreshKey: this.options.localRefreshKey,
-      subQuery: true,
+      [SUB_QUERY_OPTIONS]: true,
       ...options,
     };
   }
