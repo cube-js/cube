@@ -293,7 +293,7 @@ with an invalid request ID, Cube sends an error reply with `status` set to `400`
 ## Cache control
 
 [`/v1/load`][ref-ref-load] and [`/v1/cubesql`][ref-ref-cubesql] endpoints of the REST (JSON) API
-allow to control the in-memory cache behavior. The following querying strategies with regards to
+allow to control the [in-memory cache][ref-in-memory-cache] behavior. The following querying strategies with regards to
 the cache are supported:
 
 | Strategy | Description |
@@ -301,19 +301,19 @@ the cache are supported:
 | `stale-if-slow`         | If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, tries to return fresh value from the data source. If the data source query is slow (hits [`Continue wait`](#continue-wait)), returns stale value from cache. |
 | `stale-while-revalidate`| If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, returns stale data from cache and updates cache in background. |
 | `must-revalidate`       | If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, always waits for fresh value from the data source, even if slow (hits one or more [`Continue wait`](#continue-wait) intervals). |
-| `no-cache`              | Skips [refresh key][ref-refresh-keys] checks. Always returns fresh data from the data source, regardless of cache or query performance. |
+| `no-cache`              | Skips the in-memory cache and its [refresh key][ref-refresh-keys] checks, and always runs the query. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
 
 ```mermaid actions={false}
 flowchart TB
   accTitle: Cache control flowchart
-  accDescr: With no-cache, the query goes to the data source. Otherwise, a cached value with up-to-date refresh keys is returned. If there is none, stale-while-revalidate returns a cached value, if there is one, and refreshes it in the background. In every other case, the query goes to the data source. If it doesn't hit Continue wait, the fresh value is returned. If it does, stale-if-slow returns a cached value, if there is one. Otherwise, Continue wait is returned for the client to retry.
+  accDescr: With no-cache, the query runs. Otherwise, a cached value with up-to-date refresh keys is returned. If there is none, stale-while-revalidate returns a cached value, if there is one, and refreshes it in the background. In every other case, the query runs against a pre-aggregation that serves it or against the data source. If it doesn't hit Continue wait, the fresh value is returned. If it does, stale-if-slow returns a cached value, if there is one. Otherwise, Continue wait is returned for the client to retry.
   A(["<b>A query arrives</b>"]):::start
   Q1{{"Is the cache mode<br/><code>no-cache</code>?"}}:::ask
   Q2{{"Is there a cached value,<br/>with refresh keys up to date?"}}:::ask
   Q3{{"Is the cache mode<br/><code>stale-while-revalidate</code>,<br/>with a cached value?"}}:::ask
   R1["<b>Return the cached value</b>"]:::out
   R2["<b>Return the stale value,<br/>refresh it in the background</b>"]:::out
-  RUN["Query the data source"]:::tile
+  RUN["Run the query against a<br/>pre-aggregation or the data source"]:::tile
   Q4{{"Does the query hit<br/><code>Continue wait</code>?"}}:::ask
   R3["<b>Return the fresh value</b>"]:::out
   Q5{{"Is the cache mode<br/><code>stale-if-slow</code>,<br/>with a cached value?"}}:::ask
@@ -398,5 +398,6 @@ warehouse][ref-data-warehouses].
 [ref-javascript-sdk]: /reference/javascript-sdk
 [ref-recipe-real-time-data-fetch]: /recipes/core-data-api/real-time-data-fetch
 [ref-refresh-keys]: /reference/data-modeling/cube#refresh_key
+[ref-in-memory-cache]: /docs/pre-aggregations#in-memory-cache
 [link-websocat]: https://github.com/vi/websocat
 [ref-ref-metadata]: /reference/core-data-apis/rest-api/reference#metadata-api

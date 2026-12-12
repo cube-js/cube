@@ -297,12 +297,11 @@ Each query that Cube serves has one of these cache types:
   Store][ref-storage].
 - **[In-memory cache](#in-memory-cache).** The same query ran recently, and Cube
   returned its cached result. This is the fastest, but only an identical query
-  with unchanged refresh keys gets it.
+  gets it, and only until the cached result expires.
 - **No cache.** The query ran against your data source. Add a pre-aggregation that
   serves it, or check why an existing one [doesn't match][ref-matching].
 
-Query History shows the cache type as a colored bolt icon. **No cache** is a
-crossed-out bolt. Hover over the icon to see what each color means:
+In Query History, hover over a bolt icon to see what each color means:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/cache-type-tooltip-light.png" alt="Query History list with the cache type tooltip explaining each bolt icon, from pre-aggregations in Cube Store to no cache" />
@@ -316,7 +315,7 @@ Insights][ref-perf-insights] charts.
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
 [ref-env-cache-driver]: /reference/configuration/environment-variables#cubejs_cache_and_queue_driver
 [ref-getting-started]: /docs/pre-aggregations/getting-started-pre-aggregations
-[ref-indexes]: /docs/pre-aggregations/using-pre-aggregations#using-indexes
+[ref-indexes]: /docs/pre-aggregations/indexing-pre-aggregations
 [ref-lambda]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-matching]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-perf-insights]: /admin/monitoring/performance#cache-type

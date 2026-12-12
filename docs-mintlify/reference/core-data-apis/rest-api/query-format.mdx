@@ -389,18 +389,6 @@ An opposite to the `set` operator. It checks whether the value of the member
 
 ### `inDateRange`
 
-<Warning>
-
-From a pre-aggregation standpoint, `inDateRange` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list. If you want date range
-filter to match [timeDimension][ref-schema-ref-preaggs-time-dimension] please
-use [timeDimensions](#time-dimensions-format) `dateRange` instead.
-
-</Warning>
-
 The operator `inDateRange` is used to filter a time dimension into a specific
 date range. The values must be an array of timestamps in the [ISO 8601][wiki-iso-8601]
 format, for example `2025-01-02` or `2025-01-02T03:04:05.067Z`. If only one timestamp
@@ -414,6 +402,12 @@ SQL. This applies to every date operator on this page.
 
 There is a convenient way to use date filters with grouping -
 [learn more about the `timeDimensions` property here](#time-dimensions-format)
+
+A rollup pre-aggregation serves a date filter when its dates fall on period
+boundaries of the rollup's granularity, or when the rollup also lists the time
+dimension in `dimensions`. By default, a range in
+[`timeDimensions`](#time-dimensions-format) doesn't need to be aligned. See
+[Matching time dimensions][ref-matching-time-dimensions].
 
 - Dimension types: `time`.
 
@@ -435,18 +429,11 @@ There is a convenient way to use date filters with grouping -
 
 ### `notInDateRange`
 
-<Warning>
-
-From a pre-aggregation standpoint, `notInDateRange` filter is applied as a
-generic filter. All pre-aggregation granularity matching rules aren't applied in
-this case. It feels like pre-aggregation isn't matched. However, pre-aggregation
-is just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 An opposite operator to `inDateRange`, use it when you want to exclude specific
 timestamps. The values must be in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -460,18 +447,11 @@ timestamps. The values must be in the same format as for [`inDateRange`](#indate
 
 ### `beforeDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `beforeDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 Use it when you want to retrieve all results before some specific timestamp. The
 values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -485,18 +465,11 @@ values should be an array of one element in the same format as for [`inDateRange
 
 ### `beforeOrOnDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `beforeOrOnDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 Use it when you want to retrieve all results before or on a specific timestamp. The
 values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -510,18 +483,11 @@ values should be an array of one element in the same format as for [`inDateRange
 
 ### `afterDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `afterDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 The same as `beforeDate`, but is used to get all results after a specific timestamp.
 The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -535,18 +501,11 @@ The values should be an array of one element in the same format as for [`inDateR
 
 ### `afterOrOnDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `afterOrOnDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 The same as `beforeOrOnDate`, but is used to get all results after or on a specific timestamp.
 The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -765,8 +724,7 @@ the array contains a single string. See [`inDateRange`](#indaterange) and
 [Date filters in logical operators](#date-filters-in-logical-operators).
 
 [ref-client-core-resultset-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-schema-ref-preaggs-dimensions]: /reference/data-modeling/pre-aggregations#dimensions
-[ref-schema-ref-preaggs-time-dimension]: /reference/data-modeling/pre-aggregations#time_dimension
+[ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-relative-date-range]: #relative-date-range
 [chrono-website]: https://github.com/wanasit/chrono
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit

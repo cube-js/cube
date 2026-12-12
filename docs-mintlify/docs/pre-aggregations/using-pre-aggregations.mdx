@@ -412,8 +412,13 @@ subscribes to the data source and ingests new rows, instead of rebuilding the
 pre-aggregation on a schedule. The data source decides whether a
 pre-aggregation is streaming. Every pre-aggregation on a
 [ksqlDB](/admin/connect-to-data/data-sources/ksqldb) data source is streaming,
-and ksqlDB is the only data source that supports it. To combine streaming data
-with batch data, use [lambda pre-aggregations][ref-lambda-preaggs].
+and ksqlDB is the only data source that supports it. For a ksqlDB rollup that
+has neither the cube's primary key dimension nor `read_only: true`, Cube creates
+a ksqlDB table on each build, so it needs permission to create and drop tables
+in ksqlDB (see [Streaming
+pre-aggregations](/admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations)).
+To combine streaming data with batch data, use [lambda
+pre-aggregations][ref-lambda-preaggs].
 
 ## Troubleshooting
 

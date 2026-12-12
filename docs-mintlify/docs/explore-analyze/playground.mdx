@@ -138,9 +138,12 @@ In Cube Cloud, the saved exploration appears in your workspace. See
 
 ## Viewing results
 
-Click **Run query** on the top to run (or re-run) the query and check the
-querying time in the top right corner. Click on the querying time to create a
-pre-aggregation to accelerate the query.
+Click **Run query** on the top to run (or re-run) the query. In Cube, the
+toolbar then shows the query's [cache type][ref-cache-type], such as a
+pre-aggregation or the data source, and its duration. Click the button next to
+them to open the query in [Query History][ref-query-history] and see where the
+time went. In Cube Core, a label in the toolbar says whether a pre-aggregation
+accelerated the query.
 
 View query results on the **Results** tab. Check the number of rows in the result
 set on the bottom and use the pagination control in the bottom right corner, if needed.
@@ -229,3 +232,5 @@ manually.
 [ref-boolean-filters]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
+[ref-cache-type]: /docs/pre-aggregations#cache-type
+[ref-query-history]: /admin/monitoring/query-history

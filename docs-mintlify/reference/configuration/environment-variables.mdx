@@ -1918,17 +1918,12 @@ If `true`, disables the primary key inclusion check for
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `false`                | `false`               |
+| `true`, `false` | The value of [`CUBESQL_SQL_PUSH_DOWN`](#cubesql_sql_push_down), `true` by default | The value of [`CUBESQL_SQL_PUSH_DOWN`](#cubesql_sql_push_down), `true` by default |
 
-It can be also set using the [`allow_ungrouped_without_primary_key` configuration
-option](/reference/configuration/config#allow_ungrouped_without_primary_key).
-
-<Info>
-
-When query push-down in the SQL API is enabled via the `CUBESQL_SQL_PUSH_DOWN`
-environment variable, this option is enabled as well for the best user experience.
-
-</Info>
+So the check is off by default. Set this variable to `false` to turn it on. The
+check stays off if the [`allow_ungrouped_without_primary_key` configuration
+option](/reference/configuration/config#allow_ungrouped_without_primary_key) is
+`true`.
 
 ## `CUBESQL_SQL_PUSH_DOWN`
 
