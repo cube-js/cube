@@ -468,7 +468,7 @@ cubes:
   - {{ model.as_cube() }}
 
     dimensions:
-      {% for column in model.columns() %}
+      {% for column in model.columns %}
       - {{ column.as_dimension() }}
       {% endfor %}
 

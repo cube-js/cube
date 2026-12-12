@@ -172,7 +172,7 @@ server {
   ssl_stapling_verify         on;
 
   location / {
-    proxy_pass http://cube:4000/;
+    proxy_pass http://cube_api:4000/;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -246,8 +246,9 @@ services:
 ### Securing Cube Store
 
 All Cube Store nodes (both router and workers) should only be accessible to Cube
-API instances and refresh workers. To do this with Docker Compose, we simply
-need to make sure that none of the Cube Store services have any exposed
+API instances and refresh workers. To keep them private in Docker Compose,
+don't add a `ports` section to the `cubestore_router` and `cubestore_worker_*`
+services, as in the stack above.
 
 The Cube Store image runs as the non-root `cubestore` user and takes ownership
 of its data directories on start, including host bind mounts such as
@@ -331,6 +332,9 @@ RUN pip install --break-system-packages -r requirements.txt
 RUN npm install
 ```
 
+Keep only the `RUN` lines your project needs: drop the two `pip` lines if it has
+no `requirements.txt`, and `npm install` if it has no `package.json`.
+
 And this to the `.dockerignore`:
 
 ```gitignore
@@ -348,7 +352,9 @@ Then start the build process by running the following command:
 docker build -t <YOUR-USERNAME>/cube-custom-image .
 ```
 
-Finally, update your `docker-compose.yml` to use your newly-built image:
+Finally, update your `docker-compose.yml` to use your newly-built image. This
+sample mounts the whole folder, which works for Python packages; with
+`package.json`, mount individual files instead, as shown below:
 
 ```yaml
 services:
@@ -377,7 +383,7 @@ installed with `npm install` reside, and result in errors like this:
     # ...
     volumes:
       - ./model:/cube/conf/model
-      - ./cube.js:/cube/conf/cube.js
+      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js
       # Other necessary files
 ```
 

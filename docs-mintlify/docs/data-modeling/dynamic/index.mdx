@@ -38,7 +38,8 @@ How you write dynamic code depends on the language of the data model files:
 Cube turns the data model files from [`schema_path`][ref-schema-path] or
 [`repository_factory`][ref-repository-factory] into cubes and views, compiles
 them with the [`COMPILE_CONTEXT`][ref-compile-context] of the request that
-triggered the compilation, and keeps the result in memory for that app ID:
+triggered the compilation, and keeps the result in memory under the app ID that
+[`context_to_app_id`][ref-context-to-app-id] returns for that request:
 
 ```mermaid actions={false}
 flowchart LR
@@ -56,9 +57,8 @@ flowchart LR
   C --> M
 ```
 
-Cube compiles a data model for each app ID that
-[`context_to_app_id`][ref-context-to-app-id] returns, so tenants with different
-app IDs can get different models. It compiles it again when
+So tenants with different app IDs can get different models. Cube compiles the
+model again when
 [`schema_version`][ref-schema-version] returns a new value, which is how a
 JavaScript model built from an API picks up changes. Jinja templates whose files
 haven't changed aren't rendered again: see [limitations][ref-jinja-limitations].
