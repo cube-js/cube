@@ -89,6 +89,7 @@ crate::plan_to_language! {
             schema: DFSchemaRef,
             alias: Option<String>,
             split: bool,
+            order: Box<Expr>,
         },
         Filter {
             predicate: Expr,
@@ -2217,8 +2218,12 @@ fn projection(
     input: impl Display,
     alias: impl Display,
     split: impl Display,
+    order: impl Display,
 ) -> String {
-    format!("(Projection {} {} {} {})", expr, input, alias, split)
+    format!(
+        "(Projection {} {} {} {} {})",
+        expr, input, alias, split, order
+    )
 }
 
 fn projection_expr(exprs: Vec<impl Display>) -> String {

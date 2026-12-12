@@ -18,14 +18,13 @@ use super::utils::is_const_expr;
 /// sitting above a Union into each of the Union's inputs, leaving the original plan as is.
 ///
 /// This is beneficial because the duplicated clauses inside the Union can then be pushed
-/// all the way down to CubeScans by the regular Sort and Limit Push Down optimizers, while
-/// the clauses kept above the Union take care of merging the partial results back together.
+/// all the way down to CubeScans by `LimitPushDown` and the sort rewrite rules, while the
+/// clauses kept above the Union take care of merging the partial results back together.
 ///
-/// `SortPushDown` and `LimitPushDown` are expected to have already run, so this rule doesn't
-/// do any Sort-Sort or Limit-Limit optimizations: it simply reissues every node it meets,
-/// preserving the plan, and only duplicates the values into the Union's inputs. Those two
-/// rules should be run *again* afterwards so the duplicated clauses get pushed down inside
-/// the Union.
+/// `LimitPushDown` is expected to have already run, so this rule doesn't do any Sort-Sort or
+/// Limit-Limit optimizations: it simply reissues every node it meets, preserving the plan, and
+/// only duplicates the values into the Union's inputs. `LimitPushDown` should be run *again*
+/// afterwards so the duplicated limits get pushed down inside the Union.
 #[derive(Default)]
 pub struct UnionSortLimitPushDown {}
 

@@ -5648,10 +5648,12 @@ async fn test_filter_over_limited_wrapped_scan() {
     )
     .expect("outer WHERE must stay above the limited request");
     let sql = &wrapped_sql.sql;
-    let offset_pos = sql
-        .find("\"offset\": 5")
-        .expect("inner request must keep offset");
-    assert!(sql.contains("\"limit\": 10"), "sql:\n{}", sql);
+    // The inner select limits rows in the order it sorts them by
+    let offset_pos = Regex::new(r"ORDER BY [^\n]+ DESC[^\n]*\n\s*LIMIT 10\n\s*OFFSET 5")
+        .unwrap()
+        .find(sql)
+        .expect("inner select must keep its order, limit and offset")
+        .start();
     assert!(offset_pos < where_pos, "sql:\n{}", sql);
     assert_eq!(
         wrapped_sql.values,
@@ -8787,7 +8789,7 @@ async fn test_wrapper_describe_only_asks_cube_nothing() {
     }
     init_testing_logger();
 
-    let query = "SELECT DATE_TRUNC('month', order_date), customer_gender, SUM(sumPrice) * 0.0315 FROM KibanaSampleDataEcommerce WHERE order_date >= $1 GROUP BY 1, 2 ORDER BY 1, 2";
+    let query = "SELECT DATE_TRUNC('month', order_date), customer_gender, SUM(sumPrice) * 0.0315 FROM KibanaSampleDataEcommerce WHERE order_date >= $1 GROUP BY 1, 2 ORDER BY 3, 1, 2";
     let parse =
         |query: &str| parse_sql_to_statement(query, DatabaseProtocol::PostgreSQL, &mut None);
     let context =
@@ -9037,5 +9039,117 @@ async fn test_wrapper_regroup_by_same_columns() {
     assert_eq!(
         logical_plan.expect_root_cube_scan().request.dimensions,
         Some(vec!["MultiTypeCube.dim_str0".to_string()])
+    );
+}
+
+/// The query's own `ORDER BY` stays on the select that limits its rows, the outermost one
+/// without a `LIMIT` of the query: engines like Trino drop an `ORDER BY` of a subquery without
+/// `LIMIT`. An `ORDER BY` only a derived table has orders nothing the query returns
+#[tokio::test]
+async fn test_wrapper_order_on_selects_that_need_it() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let grouped = "SELECT rows.customer_gender, SUM(rows.taxful_total_price) a0 FROM (\
+                     SELECT customer_gender, taxful_total_price FROM KibanaSampleDataEcommerce\
+                   ) rows GROUP BY 1";
+    let grouped_scan =
+        "SELECT customer_gender, SUM(sumPrice) a0 FROM KibanaSampleDataEcommerce GROUP BY 1";
+    let time_scan =
+        "SELECT DATE_TRUNC('year', order_date) y, DATE_TRUNC('quarter', order_date) q, \
+                     DATE_TRUNC('month', order_date) m, COUNT(*) c \
+                     FROM KibanaSampleDataEcommerce GROUP BY 1, 2, 3";
+    for (query, limit, ordered) in [
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped}) t WHERE NOT a0 IS NULL ORDER BY a0 DESC"),
+            "LIMIT 50000",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped}) t ORDER BY a0 DESC"),
+            "LIMIT 50000",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped}) t WHERE NOT a0 IS NULL ORDER BY a0 DESC LIMIT 10"),
+            "LIMIT 10",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped_scan}) t WHERE LOWER(customer_gender) = 'x' ORDER BY a0 DESC LIMIT 3"),
+            "LIMIT 3",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped_scan}) t WHERE a0 * 2 > 10 ORDER BY a0 DESC"),
+            "LIMIT 50000",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, r FROM (SELECT customer_gender, RANK() OVER (ORDER BY a0) r FROM ({grouped}) t) w WHERE r > 0 ORDER BY r LIMIT 3"),
+            "LIMIT 3",
+            true,
+        ),
+        (
+            format!("SELECT y, q, m, c FROM ({time_scan}) t WHERE c * 2 > 10 ORDER BY y, q, m"),
+            "LIMIT 50000",
+            true,
+        ),
+        (
+            "SELECT customer_gender, cnt FROM (\
+               SELECT customer_gender, __user, COUNT(*) cnt FROM KibanaSampleDataEcommerce GROUP BY 1, 2\
+             ) t WHERE cnt * 2 > 10 ORDER BY __user, customer_gender"
+                .to_string(),
+            "LIMIT 50000",
+            true,
+        ),
+        (
+            format!("SELECT customer_gender, a0 FROM ({grouped_scan} ORDER BY a0 DESC) t WHERE a0 * 2 > 10"),
+            "LIMIT 50000",
+            false,
+        ),
+    ] {
+        let query_plan =
+            convert_select_to_query_plan(query.clone(), DatabaseProtocol::PostgreSQL).await;
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        let (select, _) = sql
+            .rsplit_once(limit)
+            .unwrap_or_else(|| panic!("{} in {}", limit, sql));
+        let (_, select) = select.rsplit_once(") AS ").unwrap();
+        assert_eq!(
+            select.contains("ORDER BY"),
+            ordered,
+            "select with {}: {}\n{}",
+            limit,
+            query,
+            sql
+        );
+    }
+
+    // Streaming has no row cap, so the outermost select has no limit and orders on its own
+    let mut config = ConfigObjImpl::default();
+    config.stream_mode = true;
+    let context = TestContext::with_config(DatabaseProtocol::PostgreSQL, Arc::new(config)).await;
+    let sql = context
+        .convert_sql_to_cube_query(&format!(
+            "SELECT customer_gender, a0 FROM ({grouped}) t ORDER BY a0 DESC"
+        ))
+        .await
+        .unwrap()
+        .as_logical_plan()
+        .find_cube_scan_wrapped_sql()
+        .wrapped_sql
+        .sql;
+    let (_, outermost) = sql.rsplit_once(") AS ").unwrap();
+    assert!(
+        outermost.contains("ORDER BY") && !outermost.contains("LIMIT"),
+        "outermost select is ordered: {}",
+        sql
     );
 }

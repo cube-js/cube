@@ -707,8 +707,21 @@ impl LogicalPlanToLanguageConverter {
                     self.add_logical_plan_replace_params(node.input.as_ref(), query_params, ctx)?;
                 let alias = add_data_node!(self, node.alias, ProjectionAlias);
                 let split = add_data_node!(self, false, ProjectionSplit);
-                self.graph
-                    .add(LogicalPlanLanguage::Projection([expr, input, alias, split]))
+                // A sort by a column the query doesn't select is planned below its projection,
+                // which keeps that order like one pushed through it
+                let order = match node.input.as_ref() {
+                    LogicalPlan::Sort(sort) => add_expr_list_node!(
+                        &mut self.graph,
+                        sort.expr,
+                        query_params,
+                        SortExp,
+                        self.flat_list
+                    ),
+                    _ => self.graph.add(LogicalPlanLanguage::SortExp(vec![])),
+                };
+                self.graph.add(LogicalPlanLanguage::Projection([
+                    expr, input, alias, split, order,
+                ]))
             }
             LogicalPlan::Filter(node) => {
                 let predicate = Self::add_expr_replace_params(
