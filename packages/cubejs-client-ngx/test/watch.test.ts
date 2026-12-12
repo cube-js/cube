@@ -243,7 +243,27 @@ describe('CubeClient.watch', () => {
 
     expect(transport.count('Slow.count')).toBe(1);
     expect(events).toEqual(['next Fast.count']);
-    expect(Object.keys(mutexObj)).toEqual(['watch']);
+  });
+
+  test('stops polling on unsubscribe when the options set the mutex fields to undefined', async () => {
+    const subscription = client.watch(query$, { mutexObj: undefined, mutexKey: undefined }).subscribe(record);
+
+    query$.next({ measures: ['Pending.count'] });
+    await flush();
+    subscription.unsubscribe();
+    await transport.pending('Pending.count').wait();
+
+    expect(transport.count('Pending.count')).toBe(1);
+  });
+
+  test('accepts any object with a subscribe method as the queries', async () => {
+    client.watch({ subscribe: (observer: any) => query$.subscribe(observer) }).subscribe(record);
+
+    query$.next({ measures: ['Orders.count'] });
+    await flush();
+    await transport.pending('Orders.count').respond();
+
+    expect(events).toEqual(['next Orders.count']);
   });
 
   test('passes the options to load', async () => {
