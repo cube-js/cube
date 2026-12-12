@@ -101,6 +101,15 @@ export function useCubeQuery(
     };
   }
 
+  // The hook's option wins over the provider's. With neither set, the key is
+  // left out, so the client's own `castNumerics` applies
+  function castNumericsOption(): { castNumerics?: boolean } {
+    const castNumerics = [options.castNumerics, context?.options?.castNumerics]
+      .find((value) => typeof value === 'boolean');
+
+    return castNumerics === undefined ? {} : { castNumerics };
+  }
+
   async function fetchQuery(requestId: number) {
     const { resetResultSetOnChange } = options;
     const cubeApi = options.cubeApi || context?.cubeApi;
@@ -122,7 +131,7 @@ export function useCubeQuery(
         mutexObj: mutexRef.current,
         mutexKey: 'query',
         progressCallback: createProgressCallback(requestId),
-        castNumerics: Boolean(typeof options.castNumerics === 'boolean' ? options.castNumerics : context?.options?.castNumerics),
+        ...castNumericsOption(),
         ...(options.cache ? { cache: options.cache } : {}),
       });
 
@@ -190,6 +199,7 @@ export function useCubeQuery(
                 mutexObj: mutexRef.current,
                 mutexKey: 'query',
                 progressCallback: createProgressCallback(requestId),
+                ...castNumericsOption(),
                 ...(options.cache ? { cache: options.cache } : {}),
               },
               (e, result) => {
