@@ -774,10 +774,32 @@ describe('QueryOrchestrator', () => {
     expect(queryBody.values).toEqual([watermarkParam('orders.etl')]);
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
 
-    await queryOrchestrator.fetchQuery(queryBody);
+    const set = jest.spyOn(queryOrchestrator.getQueryCache().getCacheDriver(), 'set');
+
+    try {
+      await queryOrchestrator.fetchQuery(queryBody);
+      // A run with the values the last one remembered writes nothing
+      expect(set.mock.calls.filter(([key]) => key.includes('SQL_QUERY_WATERMARK_VALUES'))).toEqual([]);
+    } finally {
+      set.mockRestore();
+    }
     // A fallback after this run has replaced them reads the result under its own values
     expect(queryBody.values).toEqual(['2024-01-01T00:00:00.000Z']);
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
+  });
+
+  test('a query whose SQL reads no WATERMARKS runs no watermark query', async () => {
+    mockDriver.executedQueries = [];
+    await queryOrchestrator.fetchQuery({
+      query: 'SELECT * FROM customers',
+      values: [],
+      // As the SQL API sends for one scan of a statement whose other scan reads the group
+      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
+      cacheMode: 'must-revalidate',
+      requestId: 'no watermark params',
+    });
+    expect(mockDriver.executedQueries).not.toContainEqual(expect.stringMatching(/max\(loaded_at\)/));
   });
 
   test('a query that reads WATERMARKS has no fallback before any run of it has finished', async () => {

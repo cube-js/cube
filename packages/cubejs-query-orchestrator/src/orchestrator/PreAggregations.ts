@@ -1480,7 +1480,8 @@ export class PreAggregations {
     const preAggregationsTablesToTempTables = await preAggregationsTablesToTempTablesPromise;
 
     const values = queryParamsReplacement || queryBody.values;
-    if (queryBody.watermarks || hasWatermarkParams(values)) {
+    // `watermarks` can list groups the SQL doesn't read: the SQL API merges them across a statement's scans
+    if (hasWatermarkParams(values)) {
       // A group whose snapshot served no table of the query reads the watermark it last finished a
       // refresh with, and its current one only until it has finished one. Builds read the current one.
       const forBuild = queryBody.scheduledRefresh || queryBody.isJob || queryBody.forceBuildPreAggregations;

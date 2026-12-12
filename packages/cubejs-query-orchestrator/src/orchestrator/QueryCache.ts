@@ -234,6 +234,9 @@ export class QueryCache {
 
   protected memoryCache: LRUCache<string, CacheEntry>;
 
+  // The watermark values this process last wrote by key, so an unchanged write is skipped
+  protected rememberedWatermarkValues = new LRUCache<string, string>({ max: 10000, ttl: 3600 * 1000 });
+
   protected static readonly IN_MEMORY_CACHE_DISABLE_PERIOD = 5 * 60 * 1000;
 
   protected readonly localRefreshKeyEnabled: boolean;
@@ -1404,7 +1407,22 @@ export class QueryCache {
    * that its stale-if-slow fallback finds the result before this run has resolved its own.
    */
   public async rememberWatermarkValues(placeholderBody: QueryBody, values: QueryBody['values']) {
-    await this.cacheDriver.set(this.watermarkValuesKey(placeholderBody), values, this.getExpireSecs(placeholderBody));
+    const key = this.watermarkValuesKey(placeholderBody);
+    const serialized = JSON.stringify(values);
+    if (this.rememberedWatermarkValues.get(key) === serialized) {
+      return;
+    }
+
+    const expireSecs = this.getExpireSecs(placeholderBody);
+
+    try {
+      await this.cacheDriver.set(key, values, expireSecs);
+      // Written again before the cache driver's copy expires
+      this.rememberedWatermarkValues.set(key, serialized, { ttl: Math.min(3600, expireSecs / 2) * 1000 });
+    } catch (e) {
+      // Only a later fallback needs it: the query that ran has its result
+      this.logger('Failed to remember watermark values', { error: (e as Error).stack || String(e), requestId: placeholderBody.requestId });
+    }
   }
 
   protected watermarkValuesKey(placeholderBody: QueryBody): string {
