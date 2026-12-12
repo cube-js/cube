@@ -202,7 +202,8 @@ read the latest tables](#when-queries-read-the-latest-tables)), [trigger build
 jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 security context your queries use in `contexts` and every time zone in
-`timezones`: each keeps its own record. A job for a partition that's already
+`timezones`. Each time zone keeps its own record, and so does each security
+context that renders the group's SQL differently. A job for a partition that's already
 current finishes without a rebuild.
 </Step>
 <Step title="Request their statuses">
