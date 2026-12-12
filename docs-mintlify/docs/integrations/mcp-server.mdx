@@ -632,11 +632,10 @@ queried.
 The MCP server exposes the tools below, grouped by purpose.
 
 Every tool runs as the authenticated user. Queries respect the same
-[permissions][ref-roles] as the rest of Cube, including row-level security — MCP is a new
-way to reach your data, not a new access surface — with one exception, reachable two
-ways: deleting a [workspace folder][ref-folders] skips the content-permission check the
-Workspace page applies, whether it's [`deleteFolder`](#dashboard-authoring) or the
-agent behind [`chat`](#deployments-and-chat) doing the deleting.
+[permissions][ref-roles] as the rest of Cube, including row-level security. Deleting a
+[workspace folder][ref-folders] is a [known limitation][ref-folders-limitations]: through
+[`deleteFolder`](#dashboard-authoring) or the agent behind [`chat`](#deployments-and-chat),
+it checks your access to the folder but not to what's inside it.
 
 ### Read and write tools
 
@@ -791,8 +790,7 @@ the draft, so a published dashboard keeps serving its previous version until you
 Call `listWorkspaceItems` to get the ids the other tools take: a folder's id is the
 `folderId` on `createReport`, `updateReport`, and `moveWorkspaceItem`, a workbook's id is the
 `workbookId` on `readWorkbook`, `updateDashboard`, and `editDashboard`, and a standalone
-exploration's id is the `reportId` on `readReport` and `updateReport`. `deleteFolder`
-[destroys less than the Workspace page but checks less too][ref-deleting-folders].
+exploration's id is the `reportId` on `readReport` and `updateReport`.
 
 When the user pastes a link to a dashboard, an embedded dashboard, or a workbook, call
 `listWorkspaceItems` with the link as `url`. It returns the workbook as one `WORKBOOK` item,
@@ -1090,5 +1088,5 @@ and friends) are set.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
-[ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
+[ref-folders-limitations]: /docs/organize-content/folders#limitations
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads

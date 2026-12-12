@@ -3,40 +3,35 @@ title: Folders
 description: Organize workbooks, dashboards, and explorations into a hierarchical folder structure for easy navigation and access control.
 ---
 
-As your team creates workbooks, dashboards, and explorations, folders help you
-keep content organized and easy to find. Folders provide a hierarchical
-structure that mirrors how your team thinks about its data — by team,
-project, domain, or any other grouping that makes sense.
+Folders group workbooks, dashboards, and explorations on the **Workspace**
+page, by team, project, or any grouping that suits you. You can use them to
+find content faster and to share a whole set of items at once: whatever is
+inside a folder inherits its [sharing][ref-sharing].
 
 ## Creating folders
 
-To create a folder:
+You can create a folder at the workspace root with the Admin, Developer, or
+Explorer [role][ref-roles]. To create one inside another folder, you also need
+**Can edit** on that folder.
 
-1. Navigate to the **Workspace** page.
+1. Navigate to the **Workspace** page. To create a subfolder, open the parent
+   folder.
 2. Click **Create folder**.
-3. Enter a name for the folder (up to 255 characters).
+3. Enter a name for the folder, up to 255 characters.
 4. Click **Create**.
-
-You can also create folders inside existing folders to build a nested
-hierarchy. Open the parent folder first, then follow the same steps.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-light.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/create-folder-v2-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
 </Frame>
 
-<Info>
-
-Folder names don't need to be unique, even within the same parent folder.
-If a folder you can see in the same location already has that name, the
-dialog shows a note. You can still create or rename the folder.
-
-</Info>
+Folder names don't need to be unique. If a folder you can see in the same
+place already has the name, the dialog notes it, and you can still create or
+rename the folder.
 
 ## Nesting folders
 
-Folders support up to **10 levels** of nesting, allowing you to build
-detailed hierarchies. For example:
+Folders nest up to **10 levels** deep:
 
 ```text
 Workspace (root)
@@ -46,15 +41,10 @@ Workspace (root)
             └── Email Performance
 ```
 
-Each level provides further categorization while keeping content accessible
-through the folder tree.
-
 A folder's page shows its path in the title row, for example **Workspace /
-Marketing / Campaigns**. Click **Workspace** or any folder in the path to open
-it. When three or more folders sit between **Workspace** and the open folder,
-all of them except the open folder's parent fold into a **…** menu. Click **…**
-to list them from the top down, then click one to open it. A long folder name
-is shortened in the path; hover over it to see the full name.
+Marketing / Campaigns**. Click a folder in the path to open it. When three or
+more folders sit between **Workspace** and the open folder, all but its parent
+fold into a **…** menu: click **…** to pick one of them.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-menu-light.png" alt="Email Performance folder with Workspace / … / Q1 2025 / Email Performance in the title row and the … menu open, listing Marketing and Campaigns" />
@@ -65,49 +55,34 @@ is shortened in the path; hover over it to see the full name.
 
 A workbook's header and the header of its published dashboard show the folder
 path before the title, for example **Workspace / Marketing / Campaigns / Weekly
-signups**. Click **Workspace** or any folder in the path to open it on the
-**Workspace** page. A workbook at the root of your workspace shows **Workspace**
-and its title.
+signups**. Click a folder in the path to open it on the **Workspace** page, or
+click **…** to pick one of the folders it hides.
 
-{/* TODO: video — opening a dashboard's folder from its header (GTM-352) */}
-
-When the workbook sits more than two folders deep, every folder above its parent
-folds into a **…** menu, as on a folder's page. Click **…** to list them from the
-top down, then click one to open it.
+{/* TODO: video — opening a dashboard's folder from its header */}
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-light.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-path-header-dark.png" alt="Published dashboard header with Workspace / … / Quarterly reviews / Q3 order review and the … menu open, listing Sales, Regional and North America" />
 </Frame>
 
-When the header is too narrow for the whole path, the path folds further from
-the left, **Workspace** first: **… / Quarterly reviews / Q3 order review**, then
-**… / Q3 order review**. The **…** menu lists the folders that the path hides.
-The path folds before the title is shortened.
+You can open an item without access to every folder above it, for example
+when it's shared with you directly. A folder you can't access shows in the
+path as **…** and can't be opened.
 
-You can open a workbook or a dashboard without access to every folder above it,
-for example when you own it or it's shared with you directly. The path shows a
-folder you can't access as an unnamed **…** that isn't a link. Hover over it to
-see **Folders you can't access**. Several such folders in a row show as one
-**…**, and the **…** menu lists only the folders you can open.
-
-When a workbook moves to another folder, its header shows the new path the next
-time you open it. The path doesn't show on [embedded
-dashboards](/embedding/iframe/dashboards), for workbooks in the
-[Trash][ref-trash], or in [presentation mode][ref-presentation].
+The path doesn't show on [embedded dashboards](/embedding/iframe/dashboards),
+for workbooks in the [Trash][ref-trash], or in
+[presentation mode][ref-presentation].
 
 ## What can go in a folder
 
-Folders can contain the following content types:
+A folder can hold:
 
-- **Workbooks** — multi-tab analyses built with the semantic layer or
-  source SQL
-- **Dashboards** — published views of workbook reports
-- **Explorations** — saved explorations from Analytics Chat or the Explore
-  page
+- **Subfolders.**
+- **Workbooks.** A workbook's published dashboard has its own row next to it.
+- **Saved explorations.** See
+  [Saving explorations](/docs/explore-analyze/explore#saving-explorations).
 
-Content that is not placed in a folder appears at the root level of your
-workspace.
+Items that aren't in a folder sit at the workspace root.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a76d25f-ab7e-41ed-876b-141f3b184c03/-/format/auto/-/quality/smart/folder-contents-v4-light.png" alt="Sales folder on the Workspace page with two folders, an exploration, a workbook and a dashboard" />
@@ -116,15 +91,10 @@ workspace.
 
 ## Searching your workspace
 
-Use the search box in the Workspace page toolbar to quickly find a workbook,
-dashboard, or exploration by name, no matter how deeply it's nested. Results
-are grouped by content type and show each item's folder location, so you can
-jump straight to it without browsing the folder tree. Selecting a result
-navigates you directly to that item. [Certified][ref-certification] workbooks
-come first in the results.
-
-A folder you can't access shows as **…** in a result's location, for example
-**Finance / … / Board pack**.
+To find a workbook, dashboard, or exploration by name, however deeply it's
+nested, use the search box in the **Workspace** page toolbar. Results are
+grouped by content type, with [certified][ref-certification] workbooks first,
+and each one shows its folder location. Click a result to open it.
 
 <iframe
   width="100%"
@@ -136,8 +106,9 @@ A folder you can't access shows as **…** in a result's location, for example
   allowFullScreen
 />
 
-Search ignores the **Owner** filter and always looks through the whole
-workspace.
+Search always looks through the whole workspace, whatever the **Owner** filter
+is set to. A folder you can't access shows as **…** in a result's location,
+for example **Finance / … / Board pack**.
 
 ## Showing only your items
 
@@ -162,9 +133,10 @@ actions you can apply to all of them at once:
 - **Share** grants access to every selected item. See
   [Sharing several items at once][ref-sharing-several].
 - **Move** moves every selected item into one folder, or to the workspace root.
-- **Delete** deletes every selected item. A selected dashboard takes its whole
-  workbook to the [Trash][ref-trash]. See [Deleting folders](#deleting-folders)
-  for what goes to the Trash and what is deleted permanently.
+- **Delete** works as [deleting a folder](#deleting-folders) does. Workbooks,
+  including those inside selected folders, go to the [Trash][ref-trash]. A
+  selected dashboard takes its whole workbook with it. Folders and explorations
+  are deleted permanently, and Cube asks you to confirm only then.
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
 the items, a message names them, and the rest are still shared, moved, or
@@ -172,31 +144,27 @@ deleted.
 
 ## Moving content into folders
 
-To move a workbook, dashboard, or exploration into a folder, open the
-item's action menu and select **Move**. Choose the target folder from the
-folder picker and confirm. You can also move items to the root level by
-selecting **Workspace**, the workspace root, as the destination.
-
-When you save a new exploration in Explore, you can pick its folder in the
-**Save exploration** dialog, so it needs no move afterwards. See
-[Saving explorations](/docs/explore-analyze/explore#saving-explorations).
+To move a workbook, dashboard, or exploration, you need **Full access** to it.
+To move it into a folder, you also need **Can edit** on that folder. Open the
+item's action menu, select **Move**, and pick the folder, or **Workspace** for
+the root.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-light.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/move-dialog-v2-dark.png" alt="Move workbook dialog with the folder tree expanded and the Regional folder selected, and the Move button" />
 </Frame>
 
+When you save a new exploration in Explore, you can pick its folder in the
+**Save exploration** dialog, so it needs no move afterwards.
+
 ## Renaming folders
 
-To rename a folder:
+To rename a folder, you need **Can edit** on it.
 
 1. Open the folder's action menu.
 2. Select **Rename**.
 3. Enter the new name.
 4. Click **Save**.
-
-As when you create a folder, the dialog shows a note if another folder you
-can see in the same location already has that name. You can still rename the folder.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-light.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
@@ -205,89 +173,70 @@ can see in the same location already has that name. You can still rename the fol
 
 ## Moving folders
 
-You can rearrange your folder hierarchy by moving folders to a different
-parent:
+To move a folder with everything inside it, you need **Full access** to the
+folder. To move it into another folder, you also need **Can edit** on that
+folder.
 
 1. Open the folder's action menu.
 2. Select **Move**.
-3. Choose the new parent folder (or the workspace root).
+3. Choose the new parent folder, or **Workspace** for the root. A folder can't
+   go into one of its own subfolders.
 4. Confirm the move.
-
-<Warning>
-
-A folder cannot be moved into one of its own subfolders.
-
-</Warning>
 
 ## Deleting folders
 
-To delete a folder:
+Deleting a folder on the **Workspace** page moves the workbooks in it and in
+its subfolders to the [Trash][ref-trash] with their dashboards. You can restore
+them from there.
+
+<Warning>
+
+The folder, its subfolders, and the explorations in any of them are deleted
+permanently. This can't be undone.
+
+</Warning>
+
+To delete a folder, you need **Full access** to it and to everything inside it.
+If you lack **Full access** to anything inside, nothing is deleted.
 
 1. Open the folder's action menu.
 2. Select **Delete**.
 3. Confirm the deletion.
-
-The workbooks inside the folder and its subfolders, with their dashboards, move
-to the [Trash][ref-trash], where you can restore them. The confirmation says how
-many.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1b2fb334-c3e5-4baa-bb3a-f8dea9d11406/-/format/auto/-/quality/smart/delete-folder-v2-light.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d44842c1-704e-4e98-a47c-ec6f347420d3/-/format/auto/-/quality/smart/delete-folder-v2-dark.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
 </Frame>
 
-<Warning>
-
-The folder itself, its subfolders, and the explorations in any of them are
-deleted permanently. This can't be undone.
-
-</Warning>
-
-Selecting several items on the **Workspace** page and choosing **Delete** works
-the same way: workbooks move to the Trash, and folders and explorations are
-deleted permanently. A dashboard's row stands for its workbook, so the workbook
-moves to the Trash with it. Cube asks first only when something would be deleted
-permanently, and the confirmation says which items go where.
-
-If anything inside the folder has its own permissions and you don't have Full
-access there too, deletion is blocked entirely and nothing is deleted.
-
-Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
-Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
-to delete a folder is narrower in what it destroys than deleting it here: it only
-removes the folder itself — contents move to the workspace root instead of going
-to the Trash (workbooks) or being deleted permanently (explorations) — and it
-refuses a folder that still has subfolders, rather than deleting the whole
-subtree.
-
-<Warning>
-
-These paths are **wider** in who can do it. They only check that you have
-**Full access** (**manage** access, for the REST API) to the folder itself —
-they never apply the content-permission check above. Full access to a folder
-alone is enough to scatter its contents to the workspace root, even contents
-you don't otherwise have access to.
-
-</Warning>
+You can also delete a folder through [Analytics Chat](/docs/explore-analyze/analytics-chat),
+the Excel or Google Sheets chat pane, an MCP client, or the
+[REST API](/api-reference/folders/delete-a-folder). These delete only the
+folder itself, and its workbooks, dashboards, and explorations move to the
+workspace root. A folder with subfolders can't be deleted this way.
 
 ## Folder permissions
 
-Folder access is controlled through three permission levels:
+Each folder is shared at one of three levels:
 
 | Level | Allows |
 | --- | --- |
 | **Can view** | View the folder and its contents |
 | **Can edit** | Rename the folder, move content into it, and create subfolders |
-| **Full access** | Full control including moving and deleting the folder, and managing folder permissions |
+| **Full access** | Everything above, plus moving and deleting the folder and changing who it's shared with |
 
-The creator of a folder automatically receives **Full access**.
+The creator of a folder gets **Full access**. To share a folder with users,
+groups, or your entire organization, and to see how its contents inherit
+access, see [Share content][ref-sharing].
 
-To learn how to share folders with users, groups, or your entire
-organization — and how permissions are inherited by content inside
-folders — see [Share content][ref-sharing].
+## Limitations
 
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-dashboards]: /docs/explore-analyze/dashboards
+- Deleting a folder through Analytics Chat, the chat pane in Excel or Google
+  Sheets, an MCP client, or the REST API checks only that you have **Full
+  access** to the folder, not to what's inside it. So it can move items you
+  can't otherwise move to the workspace root, where people lose the access they
+  had through the folder. Give **Full access** to a folder only to people who
+  may move everything inside it.
+
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
