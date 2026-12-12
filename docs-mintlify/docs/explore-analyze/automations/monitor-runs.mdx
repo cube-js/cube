@@ -38,8 +38,9 @@ For agent runs that stop at a limit, review **Run time** and **AI usage per run*
 in the automation's **Settings**. You can also narrow the instructions so
 the run has less work to do.
 
-Use **Pause** to stop automatic runs while you investigate. A paused
-automation can still be run by hand when **Run now** is available. Resume
+Use **Pause** to stop automatic runs while you investigate. In Cube, use
+**Run now** to start a run while paused. The Platform API returns `409` if
+you request a run while the automation is paused. Resume
 automatic runs after you confirm the fix. Use **If it fails** in the editor
 to configure failure notifications and pause the automation after a number
 of consecutive failures.

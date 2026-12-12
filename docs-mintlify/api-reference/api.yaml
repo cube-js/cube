@@ -1150,8 +1150,8 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Stops its schedule, events and webhook from starting runs; Run now still works. Saves no
-          new version.
+          Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API
+          returns `409` if you request a run while the automation is paused. Saves no new version.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume:
     post:
       operationId: resumeAutomation

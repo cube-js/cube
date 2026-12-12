@@ -189,6 +189,7 @@ Monday at 8:00 AM Europe/Berlin".
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
 | **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
+| **Edit** | Changes the delivery’s settings in workspaces that still offer **Create delivery**. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 These actions also work on several selected rows. If the banner appears,
@@ -229,6 +230,9 @@ While a workbook is in the [Trash][ref-trash], the deliveries of its reports
 don't run. Scheduled runs pick up again when you restore the workbook.
 
 ## Retries and failures
+
+If the delivery still has an **Edit** action, you can change its settings
+to fix destination or scheduling errors directly.
 
 Cube retries temporary errors, such as Google or data source rate limits, timeouts, and
 unavailable services, up to 5 times over roughly 7 minutes before the run fails. A run

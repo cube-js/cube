@@ -167,11 +167,12 @@ one person or Slack channel. One that reaches no one — for example, when the
 only recipient is a group with no members and every Slack post fails — doesn't
 count: the next run that finds the condition met tries again.
 
-The alert starts fresh — as if its condition had never held, with its card back
-to "Last check: not run yet" — when you turn the schedule off. A republish
-that changes how the schedule's [added controls][ref-added-controls] or
-cross-filters apply starts it fresh the same way, at the next run, which
-notifies if the condition holds.
+Turning the schedule off resets whether the condition holds and returns the
+card to "Last check: not run yet". The alert keeps its
+[remembered values](#comparing-with-previous-checks). Republishing a dashboard
+with changes to how [added controls][ref-added-controls] or cross-filters
+apply also resets whether the condition holds. The next check notifies if the
+condition holds.
 A check that can't run leaves the history as it was.
 
 A run whose alert does not fire is a plain refresh: no screenshot is generated,
