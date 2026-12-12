@@ -1,6 +1,6 @@
 ---
 title: Incrementally building pre-aggregations for a date range
-description: Build a partitioned pre-aggregation only from a chosen date, rebuild only its latest partition, and make each partition read only its own dates from the cube's SQL.
+description: Build a partitioned pre-aggregation only from a chosen date, rebuild only its latest partitions, and make each partition read only its own dates from the cube's SQL.
 ---
 
 ## Use case
@@ -10,14 +10,14 @@ warehouses that charge by the data a query scans, such as [Google
 BigQuery][ref-bigquery] and [Amazon Athena][ref-athena], every build also costs
 money. You can cut both by [partitioning][ref-partitioning] the pre-aggregation
 by time: Cube builds each month as a separate table, starts from the date you
-choose, and rebuilds only the latest month.
+choose, and rebuilds only the latest months.
 
 When a cube is defined by a SQL query rather than a table, also put each
 partition's dates into that query with [`FILTER_PARAMS`][ref-filter-params].
-Cube filters a partition build by its dates outside the cube's SQL, and the
-database doesn't always apply that filter before it reads the tables inside
-it. So without `FILTER_PARAMS`, each partition build can read every row of the
-source table.
+Cube applies a partition's dates as a filter on the result of the cube's SQL.
+The database doesn't always push that filter down into the SQL before reading
+its tables. So without `FILTER_PARAMS`, each partition build can read every
+row of the source table.
 
 ## Data modeling
 
@@ -145,8 +145,6 @@ cube(`orders_with_users`, {
 
 </CodeGroup>
 
-Each part of the model does one job:
-
 - **[`partition_granularity`][ref-partition-granularity]** set to `month` makes
   Cube build one table per month of `created_at`.
 - **[`build_range_start` and `build_range_end`][ref-build-range]** limit the
@@ -166,9 +164,8 @@ Each part of the model does one job:
 
 ## Result
 
-With `FILTER_PARAMS`, each partition build reads only its own month from
-`public.orders`. To build the February 2024 partition on Postgres, Cube runs this query, shown with
-its parameters filled in:
+To build the February 2024 partition on Postgres, Cube runs this query, shown
+with its parameters filled in:
 
 ```sql
 SELECT

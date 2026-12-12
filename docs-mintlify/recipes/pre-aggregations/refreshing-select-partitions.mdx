@@ -134,7 +134,6 @@ cube(`orders`, {
 
 </CodeGroup>
 
-For each partition, Cube fills in `FILTER_PARAMS` with the partition's dates.
 For the August 2021 partition, Cube runs this refresh key query on Postgres,
 shown with its parameters filled in:
 
@@ -149,13 +148,12 @@ for every partition and rebuilds the partitions whose result changed. Without
 `every`, it runs them every 10 seconds.
 
 A refresh key with `sql` can't also be [`incremental`][ref-incremental], so
-Cube checks the partitions of past months too. This is what lets it pick up a
-change to an old order.
+Cube checks the partitions of past months too.
 
 ## Query
 
-Send this query for the order count by status and month to the [REST (JSON)
-API][ref-rest-query-format]:
+Send this query for the order count by status and month to the
+[`/v1/load`][ref-load] endpoint of the REST (JSON) API:
 
 ```json
 {
@@ -178,8 +176,8 @@ API][ref-rest-query-format]:
 Order 1 ships in September: its `status` becomes `shipped`, and its
 `updated_at` moves to September 30. On the next check, only the August
 partition's refresh key returns a new value. Cube rebuilds the August
-partition and keeps the September one as it was built. The query then returns
-order 1 as shipped:
+partition and keeps the September one as it was built. The `data` field of the
+response then shows order 1 as shipped:
 
 ```json
 [
@@ -212,7 +210,7 @@ order 1 as shipped:
 
 [ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [ref-incremental]: /reference/data-modeling/pre-aggregations#incremental
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-refresh-key-every]: /reference/data-modeling/pre-aggregations#every
 [ref-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
-[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
