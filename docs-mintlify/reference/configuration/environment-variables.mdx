@@ -2396,11 +2396,11 @@ input order, so the merge is not necessary.
 
 ## `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
-The number of chunks at which a table's partitions are considered ready during table
-creation. When set, it must not be lower than
-[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold), otherwise
-compaction would never reduce the number of chunks below this threshold. By default,
-it is not set.
+If set, `CREATE TABLE` returns only after every partition of the new table has at
+most this many chunks, so the first queries on the table don't read many unmerged
+chunks. It must not be lower than
+[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold); otherwise
+compaction never gets the number of chunks below it.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2432,10 +2432,9 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 If `true`, a table that is still being created is not split into partitions while
 its imports run. Cube Store only merges imported chunks into larger chunks once
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, the chunks are built into the table's final
-partitions in one pass, up to
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows. This cuts the rewrites of large imported tables. Takes effect only when
+of them pile up. After the last import, Cube Store splits the table straight into its
+final partitions instead of splitting each partition again as more rows arrive. This
+cuts the rewrites of large imported tables. Takes effect only when
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set.
 
@@ -2545,13 +2544,24 @@ The port for Cube Store to listen to HTTP connections on. Ignored when
 | ------------------- | ---------------------- | --------------------- |
 | A valid port number | `3030`                 | `3030`                |
 
+## `CUBESTORE_IMPORT_JOB_TIMEOUT`
+
+The maximum time, in seconds, that a single import or compaction job can run before
+Cube Store cancels it. Streaming imports have no limit. `CREATE TABLE` fails with
+`Timeout during create table finalization` if the new table isn't ready within twice
+this value.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | `600`                  | `600`                 |
+
 ## `CUBESTORE_JOB_ORDER_BY_TABLE`
 
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
-instead of all at once. Other jobs can wait for such tables, but no longer than the
-create-table timeout: twice `CUBESTORE_IMPORT_JOB_TIMEOUT`, which is 600 seconds by
-default. Jobs of streaming
+instead of all at once. Other jobs wait for such tables no longer than twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout), which is 1200 seconds
+by default. Jobs of streaming
 tables are never delayed by it.
 
 | Possible Values | Default in Development | Default in Production |
