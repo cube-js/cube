@@ -72,18 +72,18 @@ See [Update a deployment][ref-api-update-deployment] in the API reference.
 </Tab>
 </Tabs>
 
-<Warning>
-
-Connecting an existing repository, from GitHub or another Git host, replaces
-the data model in Cube with the one in the repository, so push any changes you
-want to keep to the repository first.
-
-</Warning>
-
 ## Connect a GitHub repository {#deploy-with-github}
 
 If your organization uses SAML SSO for GitHub, start an active SAML session
 before you connect your GitHub account from Cube.
+
+<Warning>
+
+Connecting an existing repository replaces the data model in Cube with the one
+in the repository, so push any changes you want to keep to the repository
+first.
+
+</Warning>
 
 Click **Connect to GitHub** in the **Git repository** card, select the
 **Organization** and the repository, and click **Connect**. **Default branch**
@@ -195,7 +195,9 @@ afterwards.
 
 For GitLab, Bitbucket or any other Git host, connect over **SSH** with a key
 that Cube generates, or over **HTTP** with a username and a personal access
-token. Either needs read and write access to the repository.
+token. Either needs read and write access to the repository. Connecting
+replaces the data model in Cube with the repository's, so push any changes you
+want to keep to the repository first.
 
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. In **Default branch**, enter the production branch, or
@@ -259,11 +261,13 @@ actions:
   repository and the branches, so nothing is reconnected or redeployed.
 
 If Cube can't reach the repository, the card shows an error instead. Either the
-repository is empty, the key or token isn't valid, or the account used to
-connect has no access to the repository. If the repository is empty, push your
-data model to it. Otherwise, fix the access on the Git host, or use the links in
-the error: **re-authorize** for GitHub, **update the access token** for HTTP,
-and **disconnect** for any repository.
+repository is empty, its URL no longer reaches it, the key or token isn't
+valid, or the account used to connect has no access to the repository. If the
+repository is empty, push your data model to it. If the URL changed, [change
+the connected repository](#change-the-connected-repository). Otherwise, fix the
+access on the Git host, or use the links in the error: **re-authorize** for
+GitHub, **update the access token** for HTTP, and **disconnect** for any
+repository.
 
 {/* TODO: screenshot — Git repository and Git branch for the production environment cards for a repository connected over SSH, with Disconnect this repo, Change repository, the Git URL, the Cube Git webhook URL and the SSH key */}
 
@@ -340,9 +344,10 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
     disconnecting clears it.
   </Step>
   <Step title="Replace the webhook">
-    For SSH or HTTP, the new connection has a new **Cube Git webhook URL**.
-    Replace the old URL in the repository's webhooks with it. For GitHub, Cube
-    sets up the webhook again.
+    For SSH or HTTP, the new connection has a new **Cube Git webhook URL**. Add
+    it to the repository's webhooks for push events, and remove the old URL
+    from the repository you connected before. For GitHub, Cube sets up the
+    webhook again.
   </Step>
 </Steps>
 

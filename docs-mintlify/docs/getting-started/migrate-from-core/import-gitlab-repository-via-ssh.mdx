@@ -1,21 +1,20 @@
 ---
 title: Import a GitLab repository
-description: Onboard an existing Cube project by linking a GitLab repository over SSH in Cube Cloud and completing database connectivity.
+description: Create a deployment from a GitLab repository that holds an existing Cube project, connected over SSH, and connect it to your database.
 ---
 
-This guide walks you through setting up Cube Cloud, importing a [GitLab][gitlab]
-repository with an existing Cube project via SSH, and connecting to your
-database.
+Use this guide to create a deployment from a [GitLab][gitlab] repository that
+already holds a Cube project. Cube connects to the repository over SSH and
+builds production from each push to its production branch that changes the Cube
+project.
 
 ## Step 1: Create an account
 
-Navigate to [cubecloud.dev](https://cubecloud.dev/), and create a new Cube Cloud
-account.
+Navigate to [cubecloud.dev](https://cubecloud.dev/), and create an account.
 
-## Step 2: Create a new Deployment
+## Step 2: Create a deployment
 
-Click **Create deployment**. This is the first step in the deployment
-creation. Give it a name and select the cloud provider and region of your
+Click **Create deployment**. Give it a name and select the cloud provider and region of your
 choice.
 
 <Frame>
@@ -25,23 +24,22 @@ choice.
 
 <Note>
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
+Microsoft Azure is available on the [Enterprise plan](https://cube.dev/pricing).
 [Contact us](https://cube.dev/contact) for details.
 
 </Note>
 
 ## Step 3: Import Git repository
 
-Next up, the second step in creating a Cube App from scratch in Cube Cloud is to
-click **Import Git repository via SSH / HTTP**.
+Click **Import Git repository via SSH / HTTP**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-Now go to your GitLab repository and from the **Clone** dropdown menu,
-copy the **Clone with SSH** URL:
+In your GitLab repository, open the **Clone** drop-down and copy the **Clone
+with SSH** URL:
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -52,30 +50,29 @@ copy the **Clone with SSH** URL:
   />
 </div>
 
-Back in Cube Cloud, paste the URL and click **Generate SSH key**:
+In Cube, paste the URL and click **Generate SSH key**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git import step with the generated SSH key, the Git repo URL and the Connect button" />
 </Frame>
 
-Now copy the SSH key and go back to GitLab and paste it into the repository's
-settings. Find the **Deploy keys** section and click **Expand**.
-Give the key a title (`Cube Cloud`, for example) and paste the SSH key in the
-relevant field:
+Copy the SSH key. In GitLab, open the repository's settings, find the **Deploy
+keys** section and click **Expand**. Give the key a title (`Cube`, for example)
+and paste the key:
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="Add Cube Cloud deploy key to GitLab"
+    alt="Add deploy key form in GitLab with the key title and the SSH key from Cube"
     src="https://static.cube.dev/docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh/0b4f165a.png"
     style={{ border: "none" }}
     width="100%"
   />
 </div>
 
-Ensure **Grant write permissions to this key** is checked, then
-click **Add key**. Go back to Cube Cloud and click **Connect**.
-After a connection is successfully established, you should see the next screen:
+Cube needs read and write access to the repository, so check **Grant write
+permissions to this key**, then click **Add key**. Back in Cube, click
+**Connect**. Cube connects to the repository and shows its webhook URL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
@@ -83,13 +80,13 @@ After a connection is successfully established, you should see the next screen:
 </Frame>
 
 Copy the **Cube Git webhook URL** and go to your GitLab
-project's **Webhooks** settings. Paste the URL into the correct field,
-ensure the **Push events** trigger is checked and click **Add
+project's **Webhooks** settings. Paste the URL into the correct field,
+ensure the **Push events** trigger is checked and click **Add
 webhook**.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="Add Cube Cloud webhook to GitLab"
+    alt="Webhooks settings in GitLab with the Cube Git webhook URL and the Push events trigger"
     src="https://static.cube.dev/docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh/4a4f4bbf.png"
     style={{ border: "none" }}
     width="100%"
@@ -98,15 +95,15 @@ webhook**.
 
 Back in Cube, click **Connect** to go on to the database connection.
 
-## Step 4: Connect your Database
+## Step 4: Connect your database
 
-Enter your credentials to connect to your database. Check the [connecting to
-databases][link-connecting-to-databases] guide for more details.
+Select your data source and enter its credentials. See [data
+sources][link-connecting-to-databases] for the settings of each one.
 
 <Info>
 
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube Cloud:
+To try Cube without your own database, select PostgreSQL and use the sample
+database:
 
 <br />
 
@@ -125,16 +122,14 @@ can try out Cube Cloud:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
 </Frame>
 
-In the UI it'll look exactly like the image below.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
 </Frame>
 
-If you run into issues here, make sure to allow the Cube Cloud IPs to access
-your database. This means you need to enable these IPs in your firewall. If you
-are using AWS, this would mean adding a security group with allowed IPs.
+If your database accepts connections only from known addresses, add Cube's IPs
+to its allowlist. This step lists them, and so does **Allow queries from these
+IPs** on **Settings → Data sources**.
 
 ## Step 5: Check the deployment
 
@@ -147,12 +142,10 @@ and the activity log:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-You're ready for the last step, running queries in the Playground.
+## Step 6: Try out Cube {#step-6-try-out-cube-cloud}
 
-## Step 6: Try out Cube Cloud
-
-Now you can navigate to Playground to try out your queries or connect your
-application to the Cube Cloud API.
+Run your queries in [Playground](/docs/explore-analyze/playground), or connect
+your application to Cube's APIs.
 
 [gitlab]: https://gitlab.com/
 [link-connecting-to-databases]: /admin/connect-to-data/data-sources
