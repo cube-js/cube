@@ -1,26 +1,95 @@
 ---
-title: Using cloud groups and user attributes with Core Data APIs
-description: Pass Cube Cloud groups and user attributes via JWT when querying Core Data APIs directly, so data access policies work seamlessly.
+title: Groups and user attributes in Core Data API requests
+description: Apply access policies that use groups and user attributes to requests that your app sends to the Core Data APIs, by passing them in the `cubeCloud` claim of a JSON Web Token.
 ---
+
+Access policies in Cube can grant access by [group][ref-groups] and filter rows
+by [user attribute][ref-user-attributes]. A user who signs in to Cube brings
+their groups and attributes along. A request that your app signs with the
+deployment's API secret carries only what's in its JSON Web Token (JWT). Put
+groups and user attributes in the token's `cubeCloud` claim, and the same
+[access policies][ref-dap] apply to the request as to a Cube user.
 
 ## Use case
 
-You have [groups][ref-groups] and [user attributes][ref-user-attributes]
-configured in Cube Cloud. Now you want to query
-[Core Data APIs][ref-core-data-apis] directly (e.g., the SQL API) while
-still having your [data access policies][ref-dap] enforced based on those
-groups and attributes.
+Members of the `marketing` group may see orders from their own country only.
+You enforce this with an access policy that reads the `country` user attribute.
+Your backend service runs a [SQL API][ref-sql-api] query for a marketing user
+in the United States, and the query must return that country's orders only.
 
-By wrapping groups and user attributes inside the `cubeCloud` property of
-your JWT payload, the API request is treated the same as a request from an
-authenticated Cube Cloud user.
+## Data modeling
 
-## Configuration
+Write the access policy with `group` and `userAttributes`, as for Cube users:
 
-### JWT payload
+<CodeGroup>
 
-Include a `cubeCloud` object in the JWT payload with `groups` and, optionally,
-`userAttributes`:
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    access_policy:
+      - group: marketing
+        row_level:
+          filters:
+            - member: country
+              operator: equals
+              values: ["{ userAttributes.country }"]
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  access_policy: [
+    {
+      group: `marketing`,
+      row_level: {
+        filters: [
+          {
+            member: `country`,
+            operator: `equals`,
+            values: [userAttributes.country]
+          }
+        ]
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+`userAttributes` reads `cubeCloud.userAttributes` in the security context. On
+the Cube cloud platform, Cube also matches `group` against `cubeCloud.groups`.
+Cube Core doesn't read `cubeCloud.groups`, so a request has no groups until you
+return them from [`context_to_groups`][ref-context-to-groups]:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_groups')
+def context_to_groups(ctx: dict) -> list[str]:
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToGroups: ({ securityContext }) => {
+    return securityContext?.cubeCloud?.groups ?? []
+  }
+}
+```
+
+</CodeGroup>
+
+## Query
+
+Sign a [JWT][ref-jwt] with the deployment's API secret, and put the user's
+groups and attributes under `cubeCloud`:
 
 ```json
 {
@@ -33,128 +102,126 @@ Include a `cubeCloud` object in the JWT payload with `groups` and, optionally,
 }
 ```
 
-- `groups` is an array of group names the user belongs to.
-- `userAttributes` is an object whose keys match the attribute names you
-  defined in Cube Cloud.
+- `groups` is an array of group names. A policy applies when its `group` is
+  in the array.
+- `userAttributes` is an object. Its keys are the attribute names your
+  policies read, such as `country`.
 
-### Data access policy
+<Warning>
 
-In your data model, reference `groups` and `userAttributes` as usual.
-Because the `cubeCloud` wrapper maps them automatically, the same policy
-works for both Cube Cloud UI users and direct API callers.
+Cube trusts every claim in a token signed with the API secret. Anyone who has
+the secret can claim any group or attribute, or set `cubeCloud.username` to act
+as any user. Sign tokens only on your backend, and protect the API secret like
+your users' credentials.
 
-<CodeGroup>
+</Warning>
 
-```yaml title="YAML"
-cubes:
-  - name: orders_transactions
-    # ...
-
-    access_policy:
-      - group: marketing
-        row_level:
-          filters:
-            - member: users_country
-              operator: equals
-              values: ["{ userAttributes.country }"]
-```
-
-```javascript title="JavaScript"
-cube(`orders_transactions`, {
-  // ...
-
-  access_policy: [
-    {
-      group: `marketing`,
-      row_level: {
-        filters: [
-          {
-            member: `users_country`,
-            operator: `equals`,
-            values: [`{ userAttributes.country }`]
-          }
-        ]
-      }
-    }
-  ]
-})
-```
-
-</CodeGroup>
-
-## Example
-
-The following Node.js script signs a JWT with `cubeCloud` groups and user
-attributes, then queries the SQL API:
+The following Node.js script signs such a token and sends a query to the
+[`/v1/cubesql`][ref-cubesql] endpoint, which runs SQL API queries over HTTP.
+Replace the URL with your deployment's REST (JSON) API
+[endpoint][ref-api-endpoints], and the secret with the value of its
+[`CUBEJS_API_SECRET`][ref-api-secret] environment variable. In Cube Core, the
+endpoint is `http://localhost:4000/cubejs-api/v1` by default.
 
 ```javascript
-import jwt from "jsonwebtoken";
+import jwt from "jsonwebtoken"
 
-// ── Configuration ──────────────────────────────────────────────
-const CUBE_API_URL = "YOUR_SQL_API_URL";
-const CUBE_SECRET = "YOUR_CUBE_API_SECRET";
+const CUBE_API_URL = "https://<deployment-id>.<region>.cubecloudapp.dev/cubejs-api/v1"
+const CUBE_API_SECRET = "YOUR_API_SECRET"
 
-const JWT_PAYLOAD = {
-  cubeCloud: {
-    groups: ["marketing"],
-    userAttributes: {
-      country: "United States"
+const token = jwt.sign(
+  {
+    cubeCloud: {
+      groups: ["marketing"],
+      userAttributes: {
+        country: "United States"
+      }
     }
-  }
-};
+  },
+  CUBE_API_SECRET,
+  { expiresIn: "1h" }
+)
 
-const JWT_OPTIONS = {
-  expiresIn: "1d"
-};
-
-// ── SQL query ──────────────────────────────────────────────────
-const sql = `SELECT DISTINCT
-  orders_transactions.users_country
-FROM
-  orders_transactions
-LIMIT 5000`;
-
-// ── Execute ────────────────────────────────────────────────────
-const token = jwt.sign(JWT_PAYLOAD, CUBE_SECRET, JWT_OPTIONS);
-
-const res = await fetch(CUBE_API_URL, {
+const response = await fetch(`${CUBE_API_URL}/cubesql`, {
   method: "POST",
   headers: {
     Authorization: token,
     "Content-Type": "application/json"
   },
-  body: JSON.stringify({ query: sql })
-});
+  body: JSON.stringify({
+    query: "SELECT DISTINCT country FROM orders"
+  })
+})
 
-if (!res.ok) {
-  console.error(`HTTP ${res.status}: ${res.statusText}`);
-  console.error(await res.text());
-  process.exit(1);
+if (!response.ok) {
+  throw new Error(`${response.status}: ${await response.text()}`)
 }
 
-const text = await res.text();
-const lines = text.trim().split("\n").filter(Boolean);
-for (const line of lines) {
-  console.log(JSON.stringify(JSON.parse(line), null, 2));
-}
+// The response is newline-delimited JSON
+console.log(await response.text())
 ```
 
 ## Result
 
-Because the JWT contains `cubeCloud.groups: ["marketing"]` and
-`cubeCloud.userAttributes.country: "United States"`, the query is filtered
-by the `marketing` group's access policy. Only rows matching the user
-attribute filter are returned:
+The `marketing` policy filters `orders` by the `country` attribute, so the
+query returns only `United States`, the country in the token:
 
 ```json
-{
-  "data": [
-    ["United States"]
-  ]
-}
+{"schema":[{"name":"country","column_type":"String"}],"lastRefreshTime":"2025-01-13T12:00:00.000Z"}
+{"data":[["United States"]]}
 ```
+
+The same token works with the other [REST (JSON) API][ref-rest-api] endpoints,
+such as [`/v1/load`][ref-load], and with the [GraphQL API][ref-graphql-api].
+
+## Query as a Cube user
+
+To apply a Cube user's own groups and attributes, authenticate as that user
+instead of passing groups and attributes in a token:
+
+- **REST (JSON) API:** send the user's [personal Core Data API
+  token][ref-personal-token] in the `Authorization` header.
+- **SQL API:** sign in with the user's Cube email as the user name and their
+  personal Core Data API token as the password.
+- **A JWT from your backend:** put the user's Cube email in
+  `cubeCloud.username`. Cube then applies that user's groups and attributes,
+  and ignores any `groups` and `userAttributes` in the token.
+
+## Troubleshooting
+
+### Group-based policies deny every query
+
+The request reaches Cube with no groups. Check how it authenticates:
+
+- **SQL API with the deployment's credentials.** A connection that signs in
+  with the deployment's [SQL API user name and password][ref-sql-api-creds]
+  runs with an empty security context, so it has no groups and no user
+  attributes. On the Cube cloud platform, sign in as a Cube user instead (see
+  [Query as a Cube user](#query-as-a-cube-user)). In Cube Core, return the
+  user's `cubeCloud` groups and attributes in the security context from
+  [`check_sql_auth`][ref-check-sql-auth].
+- **Cube Core without `context_to_groups`.** Requests have no groups until you
+  map them (see [Data modeling](#data-modeling)).
+- **A JWT without `cubeCloud.groups`.** Groups at the top level of the payload,
+  such as `{ "groups": ["marketing"] }`, don't match policies. Move them under
+  `cubeCloud`.
+- **A custom `context_to_groups` on the Cube cloud platform.** When your
+  configuration defines [`context_to_groups`][ref-context-to-groups], Cube takes
+  groups from it and not from `cubeCloud.groups`. Return
+  `securityContext.cubeCloud.groups` from it, or remove it.
 
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
-[ref-core-data-apis]: /reference/core-data-apis
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-creds]: /reference/core-data-apis/sql-api#cube-cloud
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-api-endpoints]: /admin/deployment/environments#api-endpoints
+[ref-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-check-sql-auth]: /reference/configuration/config#check_sql_auth

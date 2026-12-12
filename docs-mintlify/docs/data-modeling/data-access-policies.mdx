@@ -732,8 +732,12 @@ view(`country_data_view`, {
 
 ## Custom mapping
 
-Cube cloud platform automatically maps authenticated users to groups for access policies.
-If you are using Cube Core or authenticating against [Core Data APIs][ref-core-data-apis] directly, you might need to map the security context to groups manually.
+On the Cube cloud platform, Cube takes groups from `cubeCloud.groups` in the security context.
+Cube users get them when they sign in, and a JWT you sign can carry them (see [this recipe][ref-recipe-cubecloud-claims]).
+
+In Cube Core, requests have no groups until you map the security context to groups with [`context_to_groups`][ref-context-to-groups].
+The example below reads them from the `cubeCloud.groups` claim of your JWT, so the same tokens work in Cube Core and on the Cube cloud platform.
+On the Cube cloud platform, defining `context_to_groups` replaces the `cubeCloud.groups` mapping, so return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
 
 <CodeGroup>
 
@@ -743,25 +747,24 @@ from cube import config
 
 @config('context_to_groups')
 def context_to_groups(ctx: dict) -> list[str]:
-  return ctx['securityContext'].get('groups', ['default'])
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
 ```
 
 ```javascript title="JavaScript"
 // cube.js
 module.exports = {
   contextToGroups: ({ securityContext }) => {
-    return securityContext.groups || ['default']
+    return securityContext?.cubeCloud?.groups ?? []
   }
 }
 ```
 
 </CodeGroup>
 
-A user can have more than one group.
-
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object is only available in Cube Cloud platform. If you are using Cube Core or authenticating against [Core Data APIs][ref-core-data-apis] directly, you won't have access to `userAttributes`. Instead, you need to use `securityContext` directly when referencing user attributes in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-sec-ctx] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -809,3 +812,5 @@ cube(`orders`, {
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member-masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-core-data-apis]: /reference/core-data-apis
+[ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
+[ref-context-to-groups]: /reference/configuration/config#context_to_groups

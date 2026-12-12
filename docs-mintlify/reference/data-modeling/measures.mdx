@@ -1595,20 +1595,17 @@ measures will result in a validation error.
 
 ### `drill_members`
 
-Using the `drill_members` parameter, you can define a set of [drill
-down][ref-drilldowns] fields for the measure. `drill_members` is an array of
-dimensions and measures. Cube automatically injects the names of members and
-other cubes in the context, so you can reference these variables in the
-`drill_members` array. [Learn more about how to define and use drill
-downs][ref-drilldowns].
+`drill_members` lists the dimensions and measures that a
+[drilldown][ref-drilldowns] on this measure shows. Name members of the cube as
+`status`, and members of a joined cube as `products.name`.
 
-A drill down query groups by the listed dimensions and calculates the listed
+A drilldown query groups by the listed dimensions and calculates the listed
 measures for each row. The measure that you drill into is not added
-automatically: list it in `drill_members` to show it in the drill down. Cube
+automatically: list it in `drill_members` to show it in the drilldown. Cube
 ignores other member types, such as segments.
 
-In the example below, `price` is a measure, so each order in the drill down
-shows its price. `revenue` is not listed, so the drill down does not show it.
+In the example below, `price` is a measure, so each order in the drilldown
+shows its price. `revenue` is not listed, so the drilldown does not show it.
 
 <CodeGroup>
 
@@ -1657,7 +1654,7 @@ cube(`orders`, {
 
 Using the `drill_queries` parameter, you can define several named
 [drilldowns][ref-drilldowns] on a measure. Each drill query has its own members,
-sort, limit and filters. `drill_members` is the default drilldown.
+sort, limit and filters. The drilldown from `drill_members` is the default.
 
 | Key | Required | Description |
 | --- | --- | --- |
@@ -1804,10 +1801,11 @@ A drill query runs under the access policies of every view and cube it names.
 names a member the user can't access. A member reached through a join alias is
 checked as the joined cube's member.
 
-As with `drill_members`, a drill query can name members that are not `public`,
-e.g., of a cube that is exposed only through views. Call
-[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
-build its query.
+As with `drill_members`, a drill query can name members that aren't `public`,
+such as those of a cube exposed only through views. A view that includes them
+maps them to its own members. A drilldown query on the cube itself can't
+include them. Call [`ResultSet.drillDown()`][ref-client-drilldown] with a
+drill query's name to build its query.
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context
