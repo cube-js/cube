@@ -87,21 +87,20 @@ export class CubeClient {
   }
 
   /**
-   * Loads each query that `query` emits. A new query drops the result of the
-   * previous load, so the stream only emits the latest query's result. A
-   * failed load ends the stream with its error. The stream completes once
-   * `query` completes and the last load finishes.
+   * Loads each query that `query` emits and emits only the latest query's
+   * result. A failed load ends the stream, which completes after `query` does.
    */
   public watch(query, params = {}): Observable<ResultSet<any>> {
     return defer(() => {
-      // A load that waits for its result stops polling once a newer load, or
-      // the end of the subscription, replaces its value under the key.
+      // An earlier load stops polling for its result once a newer load, or the
+      // end of the subscription, replaces its value under the key.
       const mutexObj: Record<string, number> = {};
+      const options = { mutexObj, mutexKey: 'watch', ...params };
 
       return from(query).pipe(
-        switchMap((currentQuery) => this.load(currentQuery, { mutexObj, mutexKey: 'watch', ...params })),
+        switchMap((currentQuery) => this.load(currentQuery, options)),
         finalize(() => {
-          mutexObj.watch = 0;
+          mutexObj[options.mutexKey] = 0;
         })
       );
     });

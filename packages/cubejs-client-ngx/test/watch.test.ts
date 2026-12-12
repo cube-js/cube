@@ -220,14 +220,30 @@ describe('CubeClient.watch', () => {
     expect(transport.count('Pending.count')).toBe(1);
   });
 
-  test('a mutexObj in the options replaces the one watch keeps', async () => {
-    const mutexObj: Record<string, number> = {};
-    client.watch(query$, { mutexObj, mutexKey: 'custom' }).subscribe(record);
+  test('unsubscribing stops polling for the load in flight with a custom mutexKey', async () => {
+    const subscription = client.watch(query$, { mutexKey: 'custom' }).subscribe(record);
 
-    query$.next({ measures: ['Orders.count'] });
+    query$.next({ measures: ['Pending.count'] });
     await flush();
+    subscription.unsubscribe();
+    await transport.pending('Pending.count').wait();
 
-    expect(Object.keys(mutexObj)).toEqual(['custom']);
+    expect(transport.count('Pending.count')).toBe(1);
+  });
+
+  test('a superseded load stops polling with a mutexObj from the options', async () => {
+    const mutexObj = {};
+    client.watch(query$, { mutexObj }).subscribe(record);
+
+    query$.next({ measures: ['Slow.count'] });
+    query$.next({ measures: ['Fast.count'] });
+    await flush();
+    await transport.pending('Slow.count').wait();
+    await transport.pending('Fast.count').respond();
+
+    expect(transport.count('Slow.count')).toBe(1);
+    expect(events).toEqual(['next Fast.count']);
+    expect(Object.keys(mutexObj)).toEqual(['watch']);
   });
 
   test('passes the options to load', async () => {
@@ -242,18 +258,23 @@ describe('CubeClient.watch', () => {
   });
 });
 
-test('watch ends with an error before the config Observable emits', async () => {
-  TestBed.configureTestingModule({
-    imports: [CubeClientModule.forRoot(new Subject<any>())],
+describe('CubeClient.watch before the config emits', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
   });
-  const client = TestBed.inject(CubeClient);
-  const query$ = new Subject<any>();
-  const errors: string[] = [];
 
-  client.watch(query$).subscribe({ error: (error) => errors.push(error.message) });
-  query$.next({ measures: ['Orders.count'] });
+  test('ends with an error', () => {
+    TestBed.configureTestingModule({
+      imports: [CubeClientModule.forRoot(new Subject<any>())],
+    });
+    const client = TestBed.inject(CubeClient);
+    const query$ = new Subject<any>();
+    const errors: string[] = [];
 
-  expect(errors).toEqual([expect.stringContaining('config observable has not emitted yet')]);
-  expect(query$.observed).toBe(false);
-  TestBed.resetTestingModule();
+    client.watch(query$).subscribe({ error: (error) => errors.push(error.message) });
+    query$.next({ measures: ['Orders.count'] });
+
+    expect(errors).toEqual([expect.stringContaining('config observable has not emitted yet')]);
+    expect(query$.observed).toBe(false);
+  });
 });
