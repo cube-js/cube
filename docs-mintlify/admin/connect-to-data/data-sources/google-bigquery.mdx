@@ -120,8 +120,8 @@ variables** page.
 | [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
-| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query to a data source before it cancels it. For BigQuery, this is also the job timeout unless `CUBEJS_DB_POLL_TIMEOUT` is set. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
-| `CUBEJS_DB_POLL_TIMEOUT` | Overrides `CUBEJS_DB_QUERY_TIMEOUT` for BigQuery jobs only: how long Cube waits for a job to finish before it cancels the job. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query to a data source, including a pre-aggregation build, before it stops waiting. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
+| `CUBEJS_DB_POLL_TIMEOUT` | How long Cube waits for a BigQuery job to finish before it cancels the job. Set it lower than `CUBEJS_DB_QUERY_TIMEOUT` to cancel jobs sooner. A higher value doesn't let queries run longer. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
 | `CUBEJS_DB_POLL_MAX_INTERVAL` | The longest pause between two checks of a running job's status. Default: `5s` | A number of seconds, or a duration such as `1s` or `5s` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
 
@@ -132,9 +132,6 @@ variables** page.
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
-
-With OIDC workload identity federation, a Cube deployment authenticates to
-BigQuery with its own OIDC token, so you have no JSON key to store or rotate.
 
 1. [Enable OIDC for your tenant][ref-oidc-enable].
 2. In Google Cloud, create a Workload Identity Pool and a provider that trust
@@ -226,8 +223,11 @@ CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
 CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
 ```
 
-With OIDC workload identity federation, the bucket uses the same identity. See
-[GCS export bucket][ref-oidc-gcp-bucket] in the GCP OIDC guide.
+With OIDC workload identity federation, the export bucket needs a **Service
+account email**: Cube signs the URLs it downloads the exported files from as
+that service account, so direct federation can't use an export bucket. Give
+the service account **Storage Object Admin** on the bucket and **Service
+Account Token Creator** on itself, which lets it sign.
 
 ## SSL
 
@@ -271,5 +271,4 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-bigquery]: /admin/deployment/oidc/gcp#bigquery
-[ref-oidc-gcp-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
