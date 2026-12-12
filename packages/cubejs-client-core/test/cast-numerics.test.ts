@@ -4,11 +4,34 @@
  * @fileoverview castNumerics with every response format
  */
 
-import { CubeApi, Query, ResponseFormat, ResultSet } from '../src/index.js';
+import { CubeApi, Query, ResponseFormat, ResultSet, UnsubscribeObj } from '../src/index.js';
 import { ITransport } from '../src/HttpTransport.js';
-import { DescriptiveQueryRequest, DescriptiveQueryResponse, NumericCastedData } from './helpers.js';
+import { DescriptiveQueryRequest, DescriptiveQueryResponse } from './helpers.js';
 
-const rows: Record<string, any>[] = DescriptiveQueryResponse.results[0].data;
+const baseResult = DescriptiveQueryResponse.results[0];
+
+// What castNumerics should return: a numeric measure (with a null) and a numeric dimension as numbers
+const castRows: Record<string, any>[] = baseResult.data.map((row, i) => ({
+  ...row,
+  'base_orders.count': i === 0 ? null : Number(row['base_orders.count']),
+  'base_orders.amount': i * 2.5,
+}));
+
+// What Cube sends: the same values, numbers as strings
+const rows: Record<string, any>[] = castRows.map((row) => ({
+  ...row,
+  'base_orders.count': row['base_orders.count'] === null ? null : String(row['base_orders.count']),
+  'base_orders.amount': String(row['base_orders.amount']),
+}));
+
+const annotation = {
+  ...baseResult.annotation,
+  dimensions: {
+    ...baseResult.annotation.dimensions,
+    'base_orders.amount': { title: 'Base Orders Amount', shortTitle: 'Amount', type: 'number' },
+  },
+};
+
 const members = Object.keys(rows[0]);
 
 const formatData = (responseFormat?: string) => {
@@ -21,17 +44,21 @@ const formatData = (responseFormat?: string) => {
   return rows.map((row) => ({ ...row }));
 };
 
+let receivedFormats: (string | undefined)[] = [];
+
 // Answers each query the way Cube does: in the response format the query asks for.
 const stubTransport = (): ITransport<any> => ({
   authorization: '',
   request: (_method, { query }: any) => {
     const queries = Array.isArray(query) ? query : [query];
+    receivedFormats.push(...queries.map((q) => q.responseFormat));
     const body = {
       ...DescriptiveQueryResponse,
       queryType: queries.length > 1 ? 'blendingQuery' : 'regularQuery',
       results: queries.map((q) => ({
-        ...DescriptiveQueryResponse.results[0],
-        query: { ...DescriptiveQueryResponse.results[0].query, responseFormat: q.responseFormat },
+        ...baseResult,
+        annotation,
+        query: { ...baseResult.query, responseFormat: q.responseFormat },
         data: formatData(q.responseFormat),
       })),
     };
@@ -47,6 +74,7 @@ const stubTransport = (): ITransport<any> => ({
 
 const query = DescriptiveQueryRequest as Query;
 const formats: ResponseFormat[] = ['default', 'compact', 'columnar'];
+const sentFormat = (format: ResponseFormat) => (format === 'default' ? undefined : format);
 
 const cases = formats.flatMap((format) => [
   { format, on: 'client', clientCast: true, callOptions: {} },
@@ -60,38 +88,60 @@ const makeApi = (castNumerics: boolean) => new CubeApi({
 });
 
 describe('castNumerics', () => {
+  beforeEach(() => {
+    receivedFormats = [];
+  });
+
   test.each(cases)('load: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
     const resultSet = await makeApi(clientCast).load(query, callOptions, undefined, format);
 
-    expect(resultSet.rawData()).toEqual(NumericCastedData);
+    expect(receivedFormats).toEqual([sentFormat(format)]);
+    expect(resultSet.rawData()).toEqual(castRows);
   });
 
   test.each(cases)('load with 2 queries: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
     const resultSet = await makeApi(clientCast).load([query, query], callOptions, undefined, format);
 
+    expect(receivedFormats).toEqual([sentFormat(format), sentFormat(format)]);
     const results = resultSet.decompose();
     expect(results).toHaveLength(2);
-    results.forEach((result) => expect(result.rawData()).toEqual(NumericCastedData));
+    results.forEach((result) => expect(result.rawData()).toEqual(castRows));
+  });
+
+  test.each(['compact', 'columnar'] as const)('load: %s format set on the query', async (format) => {
+    const resultSet = await makeApi(true).load({ ...query, responseFormat: format });
+
+    expect(receivedFormats).toEqual([format]);
+    expect(resultSet.rawData()).toEqual(castRows);
   });
 
   test.each(cases)('subscribe: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
-    const resultSet = await new Promise<ResultSet<any>>((resolve, reject) => {
-      makeApi(clientCast).subscribe(query, callOptions, (error, result) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(result!);
-        }
-      }, format);
-      setTimeout(() => reject(new Error('The callback was not called')), 1000);
-    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let subscription: UnsubscribeObj | undefined;
+    try {
+      const resultSet = await new Promise<ResultSet<any>>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('The callback was not called')), 1000);
+        subscription = makeApi(clientCast).subscribe(query, callOptions, (error, result) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve(result!);
+          }
+        }, format);
+      });
 
-    expect(resultSet.rawData()).toEqual(NumericCastedData);
+      expect(receivedFormats).toEqual([sentFormat(format)]);
+      expect(resultSet.rawData()).toEqual(castRows);
+    } finally {
+      clearTimeout(timer);
+      await subscription?.unsubscribe();
+    }
   });
 
   test.each(formats)('load without castNumerics: %s format keeps the strings', async (format) => {
     const resultSet = await makeApi(false).load(query, {}, undefined, format);
 
+    expect(receivedFormats).toEqual([sentFormat(format)]);
     expect(resultSet.rawData()).toEqual(rows);
   });
 });
