@@ -1,42 +1,137 @@
 ---
 title: Dashboard themes
-description: Style dashboards with reusable themes that control backgrounds, widget cards, borders, titles, text, and controls.
+description: Save a dashboard's styling as a theme, apply it to other dashboards, and update every dashboard that uses it at once.
 ---
 
-Dashboard themes set the background, widget cards, borders, titles, text, and controls of [dashboards][ref-dashboards]. Cube ships with a built-in theme, and you can also create your own custom themes and reuse them across dashboards in the account.
+A dashboard theme is a saved set of styles for [dashboards][ref-dashboards]: the background,
+widget cards, borders, titles, text, and controls. You can use themes to give many dashboards
+the same look, such as your brand's, and to restyle all of them at once by updating the theme.
+
+You create a theme on the **Theme** tab of a dashboard you've styled, and apply it to other
+dashboards on their **Theme** tabs. Themes belong to the account: dashboards in every
+deployment can use them. Themes are set per dashboard, so dashboards in one workbook can use
+different ones.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 
-## Requirements
+## Prerequisites
 
-Custom dashboard themes are managed under the **Manage dashboard themes** permission. The built-in **Admin** [role][ref-roles] has this permission by default; for other users, grant the **Manage dashboard themes** global permission via a [custom role][ref-custom-roles].
+You need the **Manage dashboard themes** permission to save, update, rename and delete themes.
+The **Admin** [role][ref-roles] has it. On the Enterprise plan, you can give it to other users
+with a [custom role][ref-custom-roles]. Anyone who can edit a dashboard can apply a theme to it.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 
-## What you can theme
+## What a theme saves {#what-you-can-theme}
 
-A theme defines styles for the following parts of a dashboard:
+A theme saves every setting of the **Theme** tab in the dashboard builder:
 
-| Section               | Properties                                                 |
-| --------------------- | ---------------------------------------------------------- |
-| **Background**        | Background color, padding                                  |
-| **Widgets**           | Card background color, padding                             |
-| **Widgets → Borders** | Color, width, style, corner radius                         |
-| **Widgets → Titles**  | Color, font size, font weight, font family                 |
-| **Widgets → Text**    | Color, secondary color, body font family, code font family |
-| **Controls**          | Card background color, padding, borders, titles            |
+| Section | Settings |
+| --- | --- |
+| **Background** | The dashboard's background color and padding |
+| **Widgets** | The card background color and padding of widgets, with **Borders** (color, radius, style, width), **Titles** (color, font size, font weight, font family) and **Text** (color, secondary color, body and code font families of text widgets) |
+| **Controls** | The card background color and padding of controls, such as filters, with **Borders** and **Titles** like the widgets' |
 
-The built-in **Cube** theme provides Cube's default look and is always available. It can be selected on dashboards but cannot be edited, renamed, or deleted.
+Each field takes a CSS value: a color as a hex code (`#FFFFFF`), `rgb()` or a name (`white`);
+a length such as `16px`; a border style of `solid`, `dashed`, `dotted`, `double` or `none`. See
+[Styling](/docs/explore-analyze/dashboards/styling#options) for more on the settings.
 
-## Browse themes
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2fd3ecee-6f9d-4c0c-a8af-f5d44dc03959/-/format/auto/-/quality/smart/dashboard-theme-tab-light.png"
+    alt="Theme tab of the dashboard builder with a custom theme in the theme picker and the Background, Widgets and Controls sections, next to a filter drawn as a card"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/ffcb6732-a40d-45cb-9a25-e8df0b2e7b82/-/format/auto/-/quality/smart/dashboard-theme-tab-dark.png"
+    alt="Theme tab of the dashboard builder with a custom theme in the theme picker and the Background, Widgets and Controls sections, next to a filter drawn as a card"
+  />
+</Frame>
 
-Go to **Admin → Customization → Dashboard Themes** to see every theme available in your account. The list combines the built-in **Cube** theme and any custom themes saved from dashboards.
+Cube has one built-in theme, **Cube**. You can apply it, but you can't change, rename or delete
+it. It draws controls without a card: a `transparent` background and `0px` padding.
 
-For each custom theme, the row's menu lets you:
+## Create a theme {#create-a-custom-theme}
 
-- **Rename** the theme.
-- **Delete** the theme.
+<Steps>
+  <Step title="Open the Theme tab">
+    Open the dashboard in its workbook and click **Builder** in the top bar. Click the gear
+    icon, then the **Theme** tab.
+  </Step>
+  <Step title="Style the dashboard">
+    Set the background, widget, and control styles until the dashboard looks the way you want.
+    The dashboard shows each change as you make it.
+  </Step>
+  <Step title="Save the styling as a theme">
+    Click the menu next to the theme picker, then **Save as...**. Enter the **Theme name** and
+    click **Save**. Each theme needs a unique name.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/customization/dashboard-themes/save-as-theme-menu-v2-light.png" alt="Theme tab of the dashboard builder with the menu next to the theme picker open on Save as..." />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/customization/dashboard-themes/save-as-theme-menu-v2-dark.png" alt="Theme tab of the dashboard builder with the menu next to the theme picker open on Save as..." />
+    </Frame>
+  </Step>
+</Steps>
+
+The theme saves the dashboard's current look: the styles of the theme it used, with your
+changes on top. The dashboard then uses the new theme, and every dashboard in the account can
+pick it in its theme picker.
+
+## Apply a theme to a dashboard
+
+A new dashboard has no theme assigned. Its theme picker shows **Cube**, and it takes the
+**Cube** theme's styles, except for the canvas background, which matches Cube's own pages (see
+[Background](/docs/explore-analyze/dashboards/styling#background)).
+
+To give a dashboard a theme, pick the theme in the theme picker on the dashboard's **Theme**
+tab ([Builder → gear icon → Theme](/docs/explore-analyze/dashboards/styling#open-the-styling-panel)).
+Picking a theme discards the dashboard's own style changes.
+
+You can still change any setting after that. The change applies to this dashboard only and
+leaves the theme as it is. Each field shows the theme's value as a placeholder until you
+change it.
+
+To go back to the theme's values, select **Reset** in the menu next to the theme picker.
+
+Viewers and embedded dashboards see the new look once you
+[publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard.
+
+## Update a theme
+
+To restyle every dashboard that uses a theme, change it from one of them:
+
+1. On the **Theme** tab of a dashboard that uses the theme, change the settings.
+2. Click **Save** next to the theme picker, then **Save changes**. **Save** appears only
+   when the dashboard uses a custom theme. You can click it once the dashboard has changes of
+   its own.
+
+The dashboard's changes become part of the theme. Every dashboard that uses the theme shows
+them in the builder, except for settings that dashboard changed on its own. **A published dashboard keeps its old look until you publish it
+again,** so publish each dashboard that uses the theme.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/f585c769-4a90-4813-b53f-0b6c7b290b4b/-/format/auto/-/quality/smart/custom-dashboard-theme-menu-light.png"
+    alt="Theme tab with a custom theme in the theme picker, the Save button, and the menu open on Save as..., Rename, Reset and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/601a603f-5f8a-4afb-92f6-02f7c2f4b57a/-/format/auto/-/quality/smart/custom-dashboard-theme-menu-dark.png"
+    alt="Theme tab with a custom theme in the theme picker, the Save button, and the menu open on Save as..., Rename, Reset and Delete"
+  />
+</Frame>
+
+To keep the theme as it is and save the changes as another theme, use **Save as...** instead.
+
+## Rename or delete a theme
+
+Go to **Admin → Customization → Dashboard themes** to see every theme in your account. Custom
+themes have a **Custom** badge. To rename or delete one, use **Rename** or
+**Delete** in the menu on its row. The same items are in the menu next to the theme picker,
+for the theme the dashboard uses.
 
 <Frame>
   <img
@@ -51,71 +146,12 @@ For each custom theme, the row's menu lets you:
   />
 </Frame>
 
-## Create a custom theme
+In the builder, dashboards that used a deleted theme take the styles of the built-in **Cube**
+theme. A published dashboard keeps the deleted theme's look until you publish it again.
 
-Custom themes are saved from the dashboard builder's **Theme** tab.
+## Limitations
 
-<Steps>
-  <Step title="Open a dashboard">
-    Open a dashboard in a workbook and click the **Builder** tab in the top bar.
-  </Step>
-  <Step title="Open dashboard options">
-    Click the gear icon, then the **Theme** tab.
-  </Step>
-  <Step title="Edit styling">
-    Adjust the dashboard background, widget card styles, borders, titles, text, and controls until the dashboard looks the way you want.
-  </Step>
-  <Step title="Save as new theme">
-    Open the **⋮** menu next to the theme picker and choose **Save as...**. Enter the **Theme name** and click **Save**.
-  </Step>
-</Steps>
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/customization/dashboard-themes/save-as-theme-menu-v2-light.png"
-    alt="Theme tab of the dashboard options with the menu next to the theme picker open on Save as..."
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/customization/dashboard-themes/save-as-theme-menu-v2-dark.png"
-    alt="Theme tab of the dashboard options with the menu next to the theme picker open on Save as..."
-  />
-</Frame>
-
-The new theme appears in the **Admin → Customization → Dashboard Themes** list and becomes selectable in the **Theme** tab on every other dashboard in the account.
-
-## Apply a theme to a dashboard
-
-1. Open the dashboard and click the **Builder** tab in the top bar.
-2. Click the gear icon, then the **Theme** tab.
-3. Pick a theme from the theme picker.
-4. [Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard. Viewers and embedded views get the theme only then.
-
-You can also tweak any styling properties on top of the selected theme — those changes are stored as overrides on the dashboard and do not modify the underlying theme.
-
-## Update a saved theme
-
-After tweaking styling on a dashboard that uses a custom theme, you can push those changes back into the theme so every other dashboard using it picks them up.
-
-1. From the dashboard's **Theme** tab, make your changes.
-2. Click the **Save** button next to the theme picker, then **Save changes** to save the theme's values, with this dashboard's overrides applied, as the theme.
-
-<Warning>
-
-Saving a theme restyles **every dashboard** that uses it. Viewers see the new styling on each one only after that dashboard is published again.
-
-</Warning>
-
-## Delete a custom theme
-
-1. Go to **Admin → Customization → Dashboard Themes**.
-2. Open the menu on the row of the theme you want to remove and select **Delete**.
-
-Dashboards that were using the deleted theme take the built-in **Cube** theme's values instead, including its `#F9F9FB` background.
-
-## Theme scope
-
-- **Themes** are defined once and shared across all deployments in the account.
-- **Theme assignment** is per dashboard, so each dashboard can use a different theme.
-- A new dashboard has no theme assigned. Its theme picker shows **Cube** and it takes the **Cube** theme's widget, border, title, text, and control styles, but its canvas uses the background of Cube's own pages instead of `#F9F9FB` (see [Background](/docs/explore-analyze/dashboards/styling#background)).
+- Cube doesn't list the dashboards that use a theme. Keep track of them, so you can publish
+  each one again after you update the theme.
+- After you delete a theme, the theme picker of a dashboard that used it is empty. Pick a
+  theme in it to assign one again.
