@@ -108,7 +108,9 @@ every region granted by every matching policy:
   policy gives full access to the members in its `member_level` (every member
   when it has no `member_level`), on the rows its `row_level` filter matches
   (every row when it has none). See
-  [Masking across multiple policies](#masking-across-multiple-policies).
+  [Masking across multiple policies](#masking-across-multiple-policies), and
+  for measures,
+  [Conditional masking on measures](#conditional-masking-on-measures).
 - **Access is denied** (an empty result) only when a queried member is granted
   by **no** matching policy at all.
 
@@ -219,18 +221,6 @@ To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
 Members in `member_level` get real values; members not in `member_level` but in
 `member_masking` get masked values; members in neither are denied.
-
-If the policy also has a `row_level` filter, it returns only the rows that
-filter matches. The members it lists in both `member_level` and
-`member_masking` are then masked conditionally on that filter. For a measure,
-this can mean the mask value on every returned row, depending on what the query
-groups by and filters on. See
-[Conditional masking on measures](#conditional-masking-on-measures).
-
-To also return the rows outside the filter, with masked values, add a second
-policy for the same users with no `row_level`:
-`member_level: { includes: [] }` and `member_masking: { includes: "*" }`. See
-[Masking across multiple policies](#masking-across-multiple-policies).
 
 <CodeGroup>
 
@@ -345,6 +335,20 @@ dimension in your query.
 
 </Warning>
 
+If a masking policy also has a `row_level` filter, it returns only the rows
+that filter matches. The members it lists in both `member_level` and
+`member_masking` are then masked conditionally on that filter. For a measure,
+this can mean the mask value on every returned row, depending on what the query
+groups by and filters on. See
+[Conditional masking on measures](#conditional-masking-on-measures).
+
+To also return the rows outside the filter, with masked values, add a second
+policy for the same users with no `row_level` and
+`member_level: { includes: [] }`. Its `member_masking` lists every member the
+first policy lists in `member_level` or `member_masking`. Don't use
+`member_masking: { includes: "*" }` there: it also returns the members the first
+policy denies, in masked form.
+
 #### Masking across multiple policies
 
 Because member access is [unioned](#the-permission-space), **full access wins
@@ -358,11 +362,14 @@ Otherwise, a member listed under `member_masking` is masked in one of two ways:
 - **Masked only.** The member is exposed solely through `member_masking`. The
   member is masked for **all** rows.
 - **Conditionally unmasked.** A matching policy gives the member full access
-  and has a `row_level` filter. Rows that match the filter show the real value,
-  and rows outside it show the masked value. Rows outside the filter are
-  returned only when other matching policies grant every queried member on
-  them, such as a masking policy with no `row_level`. The generated SQL is
-  roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`.
+  and has a `row_level` filter. For a dimension, rows that match the filter
+  show the real value, and rows outside it show the masked value. The generated
+  SQL is roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. A
+  measure can show the mask value on every row when the query doesn't group by
+  the filter's members. See
+  [Conditional masking on measures](#conditional-masking-on-measures). Rows
+  outside the filter are returned only when other matching policies grant
+  every queried member on them, such as a masking policy with no `row_level`.
 
 <Info>
 
