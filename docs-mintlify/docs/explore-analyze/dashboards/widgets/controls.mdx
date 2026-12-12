@@ -237,7 +237,7 @@ A string filter's value list shows the dimension's values in alphabetical order.
 
 A filter on a [`switch` dimension](#switch-dimensions) is the exception: it lists every value the data model declares at once, in the declared order.
 
-Typing in the list searches every value of the dimension, not only the ones loaded so far. Once you pause typing, Cube asks the data source for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is so once the list has loaded to its end below 10,000 values. It is also so when you extend a search whose matches have all loaded, such as typing `Client 024` after `Client 02`. Whether the search runs in your browser or queries the data source, the list shows its first 100 matches, and scrolling shows the next 100.
+Typing in the list searches every value of the dimension, not only the ones loaded so far. Once you pause typing, Cube runs a query for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is so once the list has loaded to its end below 10,000 values. It is also so when you extend a search whose matches have all loaded, such as typing `Client 024` after `Client 02`. Whether the search runs in your browser or as a query, the list shows its first 100 matches, and scrolling shows the next 100.
 
 When the next values fail to load, the ones already listed stay, and the bottom of the list reads *Couldn't load more values*. Click **Try again** to load them.
 
