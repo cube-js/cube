@@ -207,10 +207,10 @@ The CrateDB and Dremio drivers are community-supported.
   - `CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_NAME`;
   - `CUBEJS_DB_SSL=true` to connect over HTTPS.
 
-  To connect with a personal access token, set
-  `CUBEJS_DB_DREMIO_AUTH_TOKEN`. For Dremio Cloud, also set `CUBEJS_DB_URL`
-  to `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`; it replaces
-  `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
+  To connect with a personal access token instead of a username and
+  password, set `CUBEJS_DB_DREMIO_AUTH_TOKEN`. For Dremio Cloud, also set
+  `CUBEJS_DB_URL` to `https://api.dremio.cloud/v0/projects/<PROJECT_ID>`; it
+  replaces `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT` and `CUBEJS_DB_SSL`.
 - **Elasticsearch and OpenSearch.** Available in Cube only: select
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
   **URL**, **Username** and **Password**.
@@ -231,11 +231,15 @@ database vendor maintains them:
 - [Dremio ODBC](https://www.npmjs.com/package/dremio-odbc-cubejs-driver)
 - [OpenDistro Elastic](https://www.npmjs.com/package/opendistro-cubejs-driver)
 
-To use one in Cube Core, install its npm package in your Cube project and set
-[`CUBEJS_DB_TYPE`][ref-env-db-type] to the part of the package name before
-`-cubejs-driver`, for example `CUBEJS_DB_TYPE=opendistro` for
-`opendistro-cubejs-driver`. The connection form in Cube offers only the drivers
-that ship with Cube.
+To use one, add its npm package to your project's
+[`package.json`][ref-dependencies] and set [`CUBEJS_DB_TYPE`][ref-env-db-type]
+to the part of the package name before `-cubejs-driver`, for example
+`CUBEJS_DB_TYPE=opendistro` for `opendistro-cubejs-driver`.
+
+Cube installs the package when it builds the deployment. Its connection form
+offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE` on
+**Settings → Environment variables**. In Cube Core, run `npm install` in the
+Cube container.
 
 A third-party driver works only if it brings its own SQL dialect. The community
 packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
@@ -256,5 +260,6 @@ You can also write a new driver or improve an
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#byoc
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
+[ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
 [link-github-packages]: https://github.com/cube-js/cube/tree/master/packages
