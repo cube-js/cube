@@ -18,8 +18,10 @@ Use **Deliver a report to Google Sheets** in
 For deliveries already listed on the **Scheduled** page, see
 [Manage deliveries](#manage-deliveries). If the [Scheduled page][ref-scheduled] does not show
 **Scheduled has moved to Automations**, open **Scheduled → Report deliveries**
-and select **Create delivery** to
-choose the report, spreadsheet, tab, start cell, and schedule. Use **Edit**
+and select **Create delivery** to choose the report, spreadsheet, tab, start cell,
+and schedule. You need the Explorer role or higher, read access to the report,
+and a connected Google account with edit access to the spreadsheet. Creation
+is unavailable in embedded analytics. Use **Edit**
 on an existing delivery’s row to change those settings.
 
 </Info>
@@ -58,7 +60,10 @@ Its [write mode](#write-modes) determines how each run changes the spreadsheet.
 | Monthly | On the chosen day of the month, at the chosen time. |
 | Custom (cron) | On a five-part cron expression: minute, hour, day of month, month, day of week. |
 
-Each saved cron expression uses the delivery’s time zone.
+Each saved cron expression uses the delivery’s time zone. Runs from the same
+expression must be at least 15 minutes apart. The `L`, `W`, `#`, `?`, and `H` tokens
+are unsupported. The default is manual. A new scheduled delivery waits for its
+first scheduled time.
 
 ### Notifications
 
@@ -94,7 +99,9 @@ notifies nobody.
 ## Google Sheets destination
 
 A delivery writes into one tab of a Google Sheets spreadsheet, as its owner's Google
-account, using the saved destination and [write mode](#write-modes).
+account, using the saved destination and [write mode](#write-modes). Only one
+delivery can use the same spreadsheet, tab, and start cell. Changing the tab
+or start cell clears the old block on the next run.
 
 <Info>
 
@@ -199,7 +206,7 @@ Monday at 8:00 AM Europe/Berlin".
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
 | **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
-| **Edit** | Changes the delivery’s settings in workspaces without the **Scheduled has moved to Automations** banner. |
+| **Edit** | Changes the delivery’s settings in accounts without the **Scheduled has moved to Automations** banner. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 **Run now**, **Pause**, **Resume** when available, and **Delete** also work on
@@ -287,12 +294,12 @@ requests to create, change, or resume a delivery return `403`. See the
 | Method and path | Description |
 | --- | --- |
 | [`GET /report-deliveries`](/api-reference/report-deliveries/list-report-deliveries) | List deliveries. Filter by `reportId`, `ownerUserId`, `spreadsheet`, or `status` (`active`, `failing`, `needs_reconnect`, `orphaned`). |
-| [`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery) | Create a delivery. Requires a workspace where the banner is absent. |
+| [`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery) | Create a delivery. |
 | [`GET /report-deliveries/{id}`](/api-reference/report-deliveries/get-a-report-delivery) | Get a delivery. |
-| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery in a workspace without the banner. Admins and roles granting **Manage all scheduled tasks** can send `ownerUserId` to transfer it. |
+| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery. Admins and roles granting **Manage all scheduled tasks** can send `ownerUserId` to transfer it. |
 | [`DELETE /report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery) | Delete a delivery and its run history. |
 | [`POST /report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery) | Pause scheduled runs. |
-| [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery) | Resume scheduled runs. Requires a workspace where the banner is absent. |
+| [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery) | Resume scheduled runs. |
 | [`POST /report-deliveries/{id}/runs`](/api-reference/report-deliveries/run-a-report-delivery-now) | Start a run. Returns `202` with a `runId`, or `409` while another run is in progress. |
 | [`GET /report-deliveries/{id}/runs`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) | List runs, newest first. |
 | [`GET /report-deliveries/{id}/runs/{runId}`](/api-reference/report-deliveries/get-a-report-delivery-run) | Get one run. Poll it after starting a run: `status` stays `running` until the run finishes. |

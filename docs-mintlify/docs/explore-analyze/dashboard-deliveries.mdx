@@ -16,9 +16,10 @@ in [Automations](/docs/explore-analyze/automations/create) to set up recurring w
 ## Schedule controls
 
 Open **Scheduled** in the deployment sidebar. The **Scheduled has moved to
-Automations** banner reflects a workspace setting that applies across its
+Automations** banner reflects an account setting that applies across its
 deployments. With the banner, you can run, pause, or delete existing schedules.
-Without that banner, open the
+Without that banner, an Explorer or higher with **Edit** or **Manage** permission
+on the workbook can open the
 [sidebar](#accessing-scheduled-refreshes) and select **Create schedule**. In the dialog, set
 the cadence and time zone, then use **Control values** to keep the dashboard
 defaults, set a value, or clear a control. For a notification, choose **Every
@@ -101,10 +102,6 @@ A saved [cross-filter][ref-cross-filtering] applies to the charts it reaches
 on the published dashboard. The run skips a cross-filter when the published
 dashboard no longer supports it, for example when its source chart was
 removed or cross-filtering is off.
-
-### Alert condition {#alert-condition}
-
-See [Alerts][ref-alerts] for how conditions are evaluated.
 
 ### Notification {#notifications}
 
@@ -212,7 +209,7 @@ A card's buttons depend on the schedule's kind.
 | Send now | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition: it sends the dashboard as a dashboard delivery would, and leaves the alert's **Last check** and what it remembers as they were. |
 | Check condition | An alert | Checks the condition now, and sends only if the condition starts to hold, exactly as a scheduled run would. |
 | Run now | A refresh | Refreshes the dashboard now. It notifies nobody. |
-| Edit | Schedules in workspaces without the **Scheduled has moved to Automations** banner | Opens the schedule’s settings. |
+| Edit | Schedules in accounts without the **Scheduled has moved to Automations** banner | Opens the schedule’s settings. |
 | Delete | Every schedule | Removes the schedule after confirmation. |
 
 You can also use the Platform API to
@@ -303,14 +300,17 @@ access. It can notify recipients by Inbox, email, or Slack. If a task has a
 [metric condition][ref-alerts], a scheduled run notifies when that condition
 starts to hold.
 
-If **Scheduled** shows the **Scheduled has moved to Automations** banner,
+When **Scheduled** shows the **Scheduled has moved to Automations** banner,
 look in **Automations** for tasks with the same name that used the
-**Deployment default** agent and had no metric condition. To move, they
-also had to notify nobody or only their owner in Inbox. Other tasks stay
-under **Scheduled → Tasks** with their settings. People a task is shared with can
-view it. **View all scheduled tasks** grants access to every task in the
-deployment and its run history. **Settings** shows the
-agent, condition, recipients, and notification channels. **History** shows past runs.
+**Deployment default** agent, had no metric condition, and notified nobody
+or only their owner in Inbox.
+
+Open other tasks from **Scheduled → Tasks**, a task link, or a
+[Content Validator finding](/docs/data-modeling/content-validator#fixing-broken-references).
+**Settings** shows the agent, condition, recipients, and notification channels.
+**History** shows past runs. People a task is shared with can view it.
+**View all scheduled tasks** grants access to every task in the deployment and
+its run history.
 
 {/* TODO: screenshot — Notify settings for an existing task */}
 
@@ -322,6 +322,7 @@ The creator, admins, and users with **Manage all scheduled tasks** can:
   to hold.
 - Turn off the switch on the task’s row to pause it, or select **Delete** on
   the task page to remove it.
+- Edit the task in **Settings** when the banner is absent.
 
 {/* TODO: screenshot — Tasks tab with an existing task and its pause switch */}
 

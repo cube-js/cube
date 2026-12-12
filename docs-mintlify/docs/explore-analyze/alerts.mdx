@@ -14,7 +14,9 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 in **Automations** to create a new alert. If the [Scheduled page][ref-scheduled] does not show **Scheduled has moved to Automations**, you can
 also choose **Create alert** in a published chart’s menu. Select the measure,
-rule, and recipients.
+rule, and recipients. You need **Edit** or **Manage** permission on the workbook.
+The action is unavailable on embedded dashboards. In the builder, the chart
+must already be published.
 
 <Frame>
   <img
@@ -350,7 +352,7 @@ example:
 
 Use the schedule switch to pause an existing alert, or use **Delete** to
 remove it. If **Scheduled** shows the **Scheduled has moved to Automations**
-banner, a paused alert cannot be turned back on. To change the rule in a workspace that shows that banner, pause the existing
+banner, a paused alert cannot be turned back on. To change the rule in an account that shows that banner, pause the existing
 alert and create a
 [replacement in Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 Without that banner, editing the chart, measure, rule, or control values
