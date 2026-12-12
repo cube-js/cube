@@ -53,10 +53,10 @@ colors and the legend, and each outer slice takes a shade of its parent's color.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/290c92a1-36db-40cb-ba31-32584b4ea379/-/format/auto/-/quality/smart/pie-rings-dark.png" alt="Pie chart with an inner ring of years and an outer ring of statuses, beside the Fields tab with Created at (Year) and Status in the Rings list" />
 </Frame>
 
-An inner slice adds up the measure across its outer slices. That's correct for
-a measure like a count or a sum, but not for an average or a ratio. With such a
-measure, the **Rings** section shows a warning, and only the outer ring's values
-are exact.
+An inner slice adds up the measure across its outer slices. That's correct
+only for a count or a sum. For any other measure, such as a distinct count, an
+average or a ratio, the **Rings** section shows a warning, and only the outer
+ring's values are exact.
 
 ## Slice grouping
 
@@ -78,9 +78,10 @@ again.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6a09e6b1-9504-46e1-bdac-0d2b520457d5/-/format/auto/-/quality/smart/pie-slice-grouping-dark.png" alt="Pie chart of order count by state with the five largest states and an Other states slice, beside the Fields tab with Slice grouping set to Top N values" />
 </Frame>
 
-The grouped slice adds up the measure across the categories it folds. For an
-average or a ratio, that sum overstates its value, so the section shows a
-warning. The other slices stay exact.
+The grouped slice adds up the measure across the categories it folds. That's
+correct only for a count or a sum. For any other measure, such as a distinct
+count, an average or a ratio, the section shows a warning, and only the other
+slices are exact.
 
 Slice grouping applies to a single ring only. With two or more dimensions in
 the query, the section is hidden.
