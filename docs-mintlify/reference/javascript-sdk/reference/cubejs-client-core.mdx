@@ -433,10 +433,10 @@ clicks a point on a chart or a cell in a table. Pass the `xValues` (and the
 `yValues`) of that point, and the `pivotConfig` you used to display it.
 
 The query has the measure's [`drill_members`][ref-drill-members] as dimensions,
-and filters for the measure, the original query's filters and segments, and the
-clicked values. A clicked time value becomes the `dateRange` of its time
-dimension, such as the whole of February for a `month`. The query is `null`
-when the measure has no drill members.
+and filters for the measure, the original query's filters and the clicked
+values. It keeps the original query's segments. A clicked time value becomes
+the `dateRange` of its time dimension, such as the whole of February for a
+`month`. The query is `null` when the measure has no drill members.
 
 ```javascript
 const resultSet = await cubeApi.load({
@@ -677,12 +677,17 @@ formatValue(0.1234, { type: 'number', format: 'percent', locale: 'en-US' })
 getFormat(member: FormatValueMember, options?: { locale?: string }): { formatString: string | null, formatFunc: (value: any) => string }
 ```
 
-Returns a formatter for a member, which takes the same fields as the `options`
-of [`formatValue`](#formatvalue). Use it to format many values of one member,
-such as a column of a table. `formatString` is the [d3-format][link-d3-format]
-specifier of a number, such as `$,.2~f`, or the
-[d3-time-format][link-d3-time-format] specifier of a time, such as `%Y %b` for a
-`month` granularity. It's `null` for strings, booleans and links.
+Returns a formatter for a member. `member` takes the `type`, `format`,
+`currency` and `granularity` of [`formatValue`](#formatvalue); pass `locale` in
+`options`. Use it to format many values of one member, such as a column of a
+table. `formatString` is the [d3-format][link-d3-format] specifier of a
+number, such as `$,.2~f`, or the [d3-time-format][link-d3-time-format]
+specifier of a time, such as `%Y %b` for a `month` granularity. It's `null` for
+strings, booleans and links.
+
+`formatFunc` has no `emptyPlaceholder`. It formats `null` as `0` for a number,
+such as `$0` for a currency, and as `'null'` for a string, so check for `null`
+yourself.
 
 ```javascript
 const { formatString, formatFunc } = getFormat(
@@ -784,6 +789,9 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   serves the data model only to `GET` requests.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
   declares one row, while `data` holds an array of rows.
+- The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
+  blending or a compare date range query resolves with an array of them. Cast
+  the result.
 - With `castNumerics`, a [`load`](#load) or [`subscribe`](#subscribe) with a
   `compact` or `columnar` `responseFormat` throws
   `result.data.map is not a function`. Use the default `responseFormat` with
