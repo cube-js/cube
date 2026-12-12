@@ -29,8 +29,9 @@ pre-aggregations for views.
 
 An `original_sql` pre-aggregation doesn't match queries. When no rollup matches,
 Cube reads the cube's first `original_sql` pre-aggregation in place of the
-cube's table. One with `external: true` is read only when every cube in the
-query has one in Cube Store.
+cube's table. An `original_sql` pre-aggregation with `external: true` is read
+only when the first `original_sql` pre-aggregation of every cube in the query
+also has `external: true`.
 
 ## Matching algorithm
 
@@ -143,7 +144,7 @@ one. This is how it serves queries:
 
 ### Matching time dimensions
 
-The time dimension and its granularity act together as one dimension.
+These rules decide whether a rollup's time dimension serves a query:
 
 - **Granularity.** A rollup serves the query granularities that its own
   `granularity` divides evenly: a `day` rollup serves `day`, `week`, `month`,
@@ -484,9 +485,10 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 
 ### Common pitfalls
 
-- **A rollup is never built.** Its granularity doesn't divide the window unit
-  or `to_date` period of a rolling-window measure it holds (see
-  [Limitations](#limitations)).
+- **A rollup is never built.** It holds a rolling-window measure that it can't
+  serve at its own granularity: its granularity doesn't divide the window unit
+  or `to_date` period, or it is a `week` rollup with a `1 week` window and
+  `offset: start` (see [Limitations](#limitations)).
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
   by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
   shows how to make them additive.
@@ -513,8 +515,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
   month-to-date measure. Store such a rollup at a granularity that divides it,
   e.g., `day` for a month-to-date measure.
-- A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`.
-  Use a `day` rollup for such a window.
+- A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
+  so a `week` rollup that holds such a measure is never built either. Use a
+  `day` rollup for such a window.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
