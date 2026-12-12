@@ -585,30 +585,6 @@ class CubeApi {
     if (
       response.results.length
     ) {
-      if (options?.castNumerics) {
-        response.results.forEach((result) => {
-          const numericMembers = Object.entries({
-            ...result.annotation.measures,
-            ...result.annotation.dimensions,
-          }).reduce<string[]>((acc, [k, v]) => {
-            if (v.type === 'number') {
-              acc.push(k);
-            }
-            return acc;
-          }, []);
-
-          result.data = result.data.map((row) => {
-            numericMembers.forEach((key) => {
-              if (row[key] != null) {
-                row[key] = Number(row[key]);
-              }
-            });
-
-            return row;
-          });
-        });
-      }
-
       if (response.results[0].query.responseFormat &&
         response.results[0].query.responseFormat === 'compact') {
         response.results.forEach((result, j) => {
@@ -637,6 +613,31 @@ class CubeApi {
             data.push(row);
           }
           response.results[j].data = data;
+        });
+      }
+
+      // Compact and columnar data are rows only after the conversion above
+      if (options?.castNumerics) {
+        response.results.forEach((result) => {
+          const numericMembers = Object.entries({
+            ...result.annotation.measures,
+            ...result.annotation.dimensions,
+          }).reduce<string[]>((acc, [k, v]) => {
+            if (v.type === 'number') {
+              acc.push(k);
+            }
+            return acc;
+          }, []);
+
+          result.data = result.data.map((row) => {
+            numericMembers.forEach((key) => {
+              if (row[key] != null) {
+                row[key] = Number(row[key]);
+              }
+            });
+
+            return row;
+          });
         });
       }
     }
