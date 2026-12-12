@@ -4,8 +4,11 @@ import { watermarkParamGroup } from '@cubejs-backend/shared';
 import type { QueryWithParams } from './QueryCache';
 import type { PreAggregationLoadCache } from './PreAggregationLoadCache';
 
+/** A refresh group's watermark query, and the version its snapshot is kept by */
+export type WatermarkQuery = { query: QueryWithParams; version: string };
+
 /** The watermark query of each refresh group, by `cube.group` */
-export type WatermarkQueries = Record<string, QueryWithParams>;
+export type WatermarkQueries = Record<string, WatermarkQuery>;
 
 /** The value `WATERMARKS` renders as, by `cube.group` of the refresh group */
 export type WatermarkValues = Record<string, string | null>;
@@ -62,7 +65,7 @@ export async function resolveWatermarks(
   known: WatermarkValues = {},
 ): Promise<WatermarkValues> {
   const missing = Object.entries(queries || {}).filter(([groupId]) => !(groupId in known));
-  const resolved = await Promise.all(missing.map(async ([groupId, query]) => [
+  const resolved = await Promise.all(missing.map(async ([groupId, { query }]) => [
     groupId,
     watermarkValueFromResult(await loadCache.keyQueryResult(query, waitForRenew, priority)),
   ] as const));

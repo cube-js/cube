@@ -9,6 +9,9 @@ export class CompilerCache extends QueryCache {
   // Rendered watermark queries of refresh groups, shared by every query that renders them alike
   protected readonly refreshGroupQueriesCache: LRUCache<string, unknown[][]>;
 
+  // Versions of refresh groups, kept as the watermark queries are
+  protected readonly refreshGroupVersionsCache: LRUCache<string, string>;
+
   // Cubes patched with the visibility of one set of applicable access policies. An entry copies
   // the member arrays and the members it hides; the count bound caps it at 64 such copies
   protected readonly visibilityCache: LRUCache<string, any>;
@@ -25,6 +28,12 @@ export class CompilerCache extends QueryCache {
     });
 
     this.refreshGroupQueriesCache = new LRUCache({
+      max: 10000,
+      ttl: ((maxQueryCacheAge ?? 0) * 1000) || 1000 * 60 * 10,
+      updateAgeOnGet: true
+    });
+
+    this.refreshGroupVersionsCache = new LRUCache({
       max: 10000,
       ttl: ((maxQueryCacheAge ?? 0) * 1000) || 1000 * 60 * 10,
       updateAgeOnGet: true
@@ -48,6 +57,10 @@ export class CompilerCache extends QueryCache {
 
   public getRefreshGroupQueriesCacheInstance(): LRUCache<string, unknown[][]> {
     return this.refreshGroupQueriesCache;
+  }
+
+  public getRefreshGroupVersionsCacheInstance(): LRUCache<string, string> {
+    return this.refreshGroupVersionsCache;
   }
 
   public getVisibilityCacheInstance(): LRUCache<string, any> {

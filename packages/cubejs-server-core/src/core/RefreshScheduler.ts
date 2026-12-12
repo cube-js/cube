@@ -980,7 +980,7 @@ export class RefreshScheduler {
 
           for (const group of PreAggregations.refreshGroupKeyDescriptions(description)) {
             if (groupsOf(group.refreshGroup.id).length) {
-              const key = preAggregations.refreshGroupVersionKey(group);
+              const key = preAggregations.refreshGroupSnapshotKey(group, group.refreshGroup.version);
               membersByGroup[key] = {
                 group: group.refreshGroup,
                 members: (membersByGroup[key]?.members || []).concat([member]),

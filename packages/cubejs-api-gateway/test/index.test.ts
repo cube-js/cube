@@ -1788,7 +1788,7 @@ describe('API Gateway', () => {
           partitions: [
             {
               tableName: 'dev_pre_aggregations.usage_usages20210430',
-              refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+              refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
               timezone: 'UTC',
             },
             { tableName: 'dev_pre_aggregations.usage_usages20210501' },
@@ -1823,7 +1823,7 @@ describe('API Gateway', () => {
           ...p,
           partitions: [{
             tableName: 'dev_pre_aggregations.usage_usages20210430',
-            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
             timezone: 'UTC',
           }],
         })));
@@ -2180,7 +2180,7 @@ describe('API Gateway', () => {
         });
 
         test('report the table their snapshots serve for the job\'s partition', async () => {
-          const refreshGroups: RefreshGroupDescription[] = [{ id: 'orders_test.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads', []]] }];
+          const refreshGroups: RefreshGroupDescription[] = [{ id: 'orders_test.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads', []]], version: 'v1' }];
           const snapshots = {
             servedTable: 'orders_test_main_20200101',
             refreshGroups: [{ id: 'orders_test.etl', snapshot: { watermark: '1', updatedAt: 1, table: 'orders_test_main_20200101' } }],

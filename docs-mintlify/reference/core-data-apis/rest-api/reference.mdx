@@ -970,9 +970,7 @@ also has a `refreshGroupSnapshots` property for the job's partition:
   group's record names. It is `null`, and queries read the partition's newest
   table, when:
   - the groups' records disagree;
-  - a record doesn't have the pre-aggregation yet;
-  - the recorded table was built before a change to the pre-aggregation's
-    measures, dimensions, SQL or indexes.
+  - a group has no `snapshot`.
 
   It is also `null` when every group's record has the pre-aggregation but names
   no table for this partition. Queries then return no rows for it.
@@ -981,10 +979,8 @@ also has a `refreshGroupSnapshots` property for the job's partition:
   `watermark` value:
   - before Cube first records the group's tables;
   - after the record expires;
-  - after you change the `sql` or `every` of the group's `watermark`, right away;
-  - after you add a pre-aggregation to the group or remove one from it, or
-    change a pre-aggregation's measures, dimensions, SQL or indexes, from the
-    next check.
+  - after you change the group: the `sql` or `every` of its `watermark`, which
+    pre-aggregations it holds, or their measures, dimensions, SQL or indexes.
 
   In each of these cases, queries read the group's latest tables (see
   [When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)).

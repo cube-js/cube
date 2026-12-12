@@ -682,10 +682,10 @@ describe('QueryOrchestrator', () => {
     // `every: 1 second`
     const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }];
     const sourceQuery = 'SELECT * FROM orders FOR TIMESTAMP AS OF $1';
-    const sourceQueryBody = (requestId: string): TestQueryBody => ({
+    const sourceQueryBody = (requestId: string, version: string): TestQueryBody => ({
       query: sourceQuery,
       values: [watermarkParam('orders.etl')],
-      watermarks: { 'orders.etl': watermarkQuery },
+      watermarks: { 'orders.etl': { query: watermarkQuery, version } },
       watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
       cacheMode: 'must-revalidate',
       // Past the result cache, which is keyed by the watermark the query reads
@@ -693,9 +693,9 @@ describe('QueryOrchestrator', () => {
       requestId,
     });
     // The value the source query ran with
-    const sourceValues = async (requestId: string) => {
+    const sourceValues = async (requestId: string, version = 'v1') => {
       mockDriver.executedValues = [];
-      await queryOrchestrator.fetchQuery(sourceQueryBody(requestId));
+      await queryOrchestrator.fetchQuery(sourceQueryBody(requestId, version));
       return mockDriver.executedValues.filter(q => q.query === sourceQuery).map(q => q.values);
     };
 
@@ -708,7 +708,7 @@ describe('QueryOrchestrator', () => {
       tableName: 'stb_pre_aggregations.orders_totals',
       loadSql: ['CREATE TABLE stb_pre_aggregations.orders_totals AS SELECT count(*) FROM orders', []],
       invalidateKeyQueries: [['SELECT 1', []]],
-      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [watermarkQuery] }],
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [watermarkQuery], version: 'v1' }],
     });
     await queryOrchestrator.getPreAggregations().loadAllPreAggregationsIfNeeded(partialMock<QueryBody>({
       query: 'SELECT 1', values: [], preAggregations: [preAggregation], requestId: 'build', scheduledRefresh: true,
@@ -726,15 +726,13 @@ describe('QueryOrchestrator', () => {
 
     // The group reads the newer load only once it's refreshed for it
     expect(await sourceValues('recorded')).toEqual([['2024-01-01T00:00:00.000Z']]);
-    // Once the worker checks a changed group, whose new version has finished no refresh yet,
-    // the query reads the current watermark
-    const changed: PreAggregationDescription = { ...preAggregation, loadSql: ['CREATE TABLE stb_pre_aggregations.orders_totals AS SELECT sum(amount) FROM orders', []] };
-    await queryOrchestrator.getPreAggregations().updateRefreshGroupSnapshot(changed.refreshGroups![0], [{ preAggregation: changed, partitions: [changed] }], 'changed');
-    expect(await sourceValues('new version')).toEqual([['2024-02-01T00:00:00.000Z']]);
+    // A changed group has a new version, which has finished no refresh yet: the query reads the
+    // current watermark
+    expect(await sourceValues('new version', 'v2')).toEqual([['2024-02-01T00:00:00.000Z']]);
   });
 
   test('a query reads one version of a refresh group\'s snapshot for pre-aggregations in different schemas', async () => {
-    const group = { id: 'orders.etl', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []] as QueryWithParams] };
+    const group = { id: 'orders.etl', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []] as QueryWithParams], version: 'v1' };
     // `cubeStorePreAggregationsSchema` moves a pre-aggregation to its own schema, keeping the source one
     const preAggregation = (schema: string, name: string) => partialMock<PreAggregationDescription>({
       preAggregationsSchema: schema,
@@ -765,7 +763,7 @@ describe('QueryOrchestrator', () => {
     const queryBody: TestQueryBody = {
       query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
       values: [watermarkParam('orders.etl')],
-      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
       cacheMode: 'stale-if-slow',
       requestId: 'slow',
     };
@@ -805,7 +803,7 @@ describe('QueryOrchestrator', () => {
     const queryBody = (preAggregationsSchema: string): TestQueryBody => ({
       query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
       values: [watermarkParam('orders.etl')],
-      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
       watermarkScope: { preAggregationsSchema },
       cacheMode: 'stale-if-slow',
       requestId: preAggregationsSchema,
@@ -823,7 +821,7 @@ describe('QueryOrchestrator', () => {
       query: 'SELECT * FROM customers',
       values: [],
       // As the SQL API sends for one scan of a statement whose other scan reads the group
-      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
       watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
       cacheMode: 'must-revalidate',
       requestId: 'no watermark params',
@@ -835,7 +833,7 @@ describe('QueryOrchestrator', () => {
     const queryBody: TestQueryBody = {
       query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
       values: [watermarkParam('orders.etl')],
-      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
       cacheMode: 'stale-if-slow',
       requestId: 'first run',
     };
@@ -849,7 +847,7 @@ describe('QueryOrchestrator', () => {
       tableName: 'stb_pre_aggregations.orders_group_key_failure',
       loadSql: ['CREATE TABLE stb_pre_aggregations.orders_group_key_failure AS SELECT count(*) FROM orders', []],
       invalidateKeyQueries: [['SELECT 1', []]],
-      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 2', []]] }],
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 2', []]], version: 'v1' }],
     });
     const setKeyValues = jest.spyOn(preAggregations, 'setRefreshGroupTableKeyValues').mockRejectedValue(new Error('cache write failed'));
 

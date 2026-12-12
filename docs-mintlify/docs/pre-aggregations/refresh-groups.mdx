@@ -147,7 +147,8 @@ A [dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) return
 it too, without building anything.
 
 A pre-aggregation can be in several groups, and each group records its tables
-apart.
+apart. Tenants whose security contexts render the group's SQL differently have
+separate records too.
 
 ## When queries read the latest tables
 
@@ -157,13 +158,10 @@ these cases:
 | Case | Which tables queries read | What `WATERMARKS` reads | Until |
 | --- | --- | --- | --- |
 | The group's tables aren't recorded yet | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
-| You add a pre-aggregation to the group, or change its measures, dimensions, SQL or indexes | That pre-aggregation's latest tables | The last `watermark` value that every partition of the group was current for | The next check |
-| A check runs after you add, change or remove a pre-aggregation of the group | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
-| You change the `sql` or `every` of the group's `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| You add a pre-aggregation to the group or remove one, change a pre-aggregation's measures, dimensions, SQL or indexes, or change the `sql` or `every` of the group's `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
 | The group's record expires | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
 | A pre-aggregation is in several groups, and they record different tables for it | That pre-aggregation's latest tables | The `watermark` in each group's own record | The groups record the same tables for it |
 
-Removing a pre-aggregation from the group changes nothing until the next check.
 A change to a pre-aggregation's `refresh_key` or build range alone doesn't make
 queries read its latest tables.
 
@@ -189,18 +187,6 @@ current for the group's recorded `watermark`.
 
 ## Limitations
 
-- Tenants whose pre-aggregations of a group have different SQL replace each
-  other's record of the group's tables when they share all of these:
-  - the refresh group and time zone;
-  - the [`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema);
-  - the pre-aggregation orchestrator id (see
-    [`context_to_pre_aggregation_orchestrator_id`](/reference/configuration/config#context_to_pre_aggregation_orchestrator_id)
-    for where it comes from);
-  - the `watermark` SQL.
-
-  So their queries can mix tables refreshed at different times. Give each such
-  tenant its own `pre_aggregations_schema` or its own pre-aggregation
-  orchestrator id.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in

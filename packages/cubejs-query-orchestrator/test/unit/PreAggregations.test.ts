@@ -1003,7 +1003,7 @@ describe('PreAggregations', () => {
 
       const { values } = await preAggregations!.loadAllPreAggregationsIfNeeded({
         values: ['a', watermarkParam('orders.etl')],
-        watermarks: { 'orders.etl': watermarkQuery },
+        watermarks: { 'orders.etl': { query: watermarkQuery, version: 'v1' } },
         requestId: 'watermark',
       });
 
@@ -1018,7 +1018,7 @@ describe('PreAggregations', () => {
           ['SELECT MIN(ts) FROM orders FOR TIMESTAMP AS OF $1', [watermarkParam('orders.etl')], {}],
           ['SELECT MAX(ts) FROM orders FOR TIMESTAMP AS OF $1', [watermarkParam('orders.etl')], {}],
         ],
-        watermarks: { 'orders.etl': watermarkQuery },
+        watermarks: { 'orders.etl': { query: watermarkQuery, version: 'v1' } },
       }) as PreAggregationDescription;
       const checkCached = async () => (await preAggregations!.checkPartitionsBuildRangeCache({
         preAggregations: [description],
@@ -1059,7 +1059,7 @@ describe('PreAggregations', () => {
           ['SELECT MIN(ts) FROM orders', [], {}],
           ['SELECT MAX(ts) FROM orders', [], {}],
         ],
-        watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] },
+        watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', []], version: 'v1' } },
       }) as PreAggregationDescription;
       const loader = new TestPartitionRangeLoader(
         mockDriverFactory!,
@@ -2274,12 +2274,10 @@ describe('PreAggregations', () => {
         return super.setRefreshGroupSnapshot(preAggregation, groupVersion, snapshot);
       }
 
-      // As the refresh worker does: the snapshot of the group's version, and the version
+      // As the refresh worker does: the snapshot of the group's version
       public async writeRefreshGroupSnapshot(preAggregation: PreAggregationDescription, snapshot: RefreshGroupSnapshot, index = 0): Promise<void> {
         const group = PreAggregations.refreshGroupKeyDescriptions(preAggregation)[index];
-        const groupVersion = PreAggregations.refreshGroupVersion(group.refreshGroup, [{ preAggregation, partitions: [preAggregation] }]);
-        await this.setRefreshGroupSnapshot(group, groupVersion, snapshot);
-        await this.queryCache.getCacheDriver().set(this.refreshGroupVersionKey(group), groupVersion, 600);
+        await this.setRefreshGroupSnapshot(group, group.refreshGroup.version, snapshot);
       }
 
       public cachedRefreshGroupTableLists(): string[] {
@@ -2334,7 +2332,7 @@ describe('PreAggregations', () => {
       loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 1', []],
       partitionGranularity: 'month',
       timestampPrecision: 3,
-      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [] }],
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [], version: 'v1' }],
       ...overrides,
     });
     const partition = (month: string) => `stb_pre_aggregations.orders_daily${month.replace('-', '')}01`;
@@ -2374,7 +2372,7 @@ describe('PreAggregations', () => {
 
     describe('of a pre-aggregation in two groups', () => {
       const inTwoGroups = () => description({
-        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [] }, { id: 'orders.sales', invalidateKeyQueries: [] }],
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [], version: 'v1' }, { id: 'orders.sales', invalidateKeyQueries: [], version: 'v1' }],
       });
       const writeSales = (tables: string[]) => preAggregations.writeRefreshGroupSnapshot(inTwoGroups(), {
         refreshKeyValues: [[{ refresh_key: 5 }]],
@@ -2457,7 +2455,7 @@ describe('PreAggregations', () => {
 
     test('keeps a snapshot per watermark query, as security contexts can render it apart', async () => {
       const ofTenant = (tenant: string, overrides: Partial<PreAggregationDescription> = {}) => description({
-        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads WHERE tenant = ?', [tenant]]] }],
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT MAX(loaded_at) FROM loads WHERE tenant = ?', [tenant]]], version: `v_${tenant}` }],
         ...overrides,
       });
       for (const [tenant, month] of [['a', '2024-01'], ['b', '2024-02']]) {
@@ -2568,7 +2566,7 @@ describe('PreAggregations', () => {
     });
 
     test('builds a pre-aggregation with the current watermark while another one of the group is served from the snapshot', async () => {
-      const watermarks = { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] as QueryWithParams };
+      const watermarks = { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', []] as QueryWithParams, version: 'v1' } };
       const served = description({ watermarks });
       const built = description({
         tableName: 'stb_pre_aggregations.orders_total',
@@ -2628,7 +2626,7 @@ describe('PreAggregations', () => {
     });
 
     test('keeps the group key record of each table it serves', async () => {
-      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }] });
       const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
         preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
           targetTableName: `${p.tableName}_c_s_1`,
@@ -2660,11 +2658,11 @@ describe('PreAggregations', () => {
     });
 
     test('matches a group key value the driver returns as a date with the one recorded for another table', async () => {
-      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }] });
       const total = description({
         tableName: 'stb_pre_aggregations.orders_total',
         partitionGranularity: undefined,
-        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }],
+        refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
       });
       const groupKey = new Date('2024-01-01T00:00:00.000Z');
       // As its build records it, with the in-memory cache driver keeping what it is given
@@ -2705,11 +2703,11 @@ describe('PreAggregations', () => {
     test('a query no snapshot table serves reads the watermark its group last finished a refresh with', async () => {
       const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', []];
       // A group with no snapshot yet
-      const daily = description({ refreshGroups: [{ id: 'orders.load', invalidateKeyQueries: [watermarkQuery] }] });
+      const daily = description({ refreshGroups: [{ id: 'orders.load', invalidateKeyQueries: [watermarkQuery], version: 'v1' }] });
       const finished = [{ max: '2024-02-01T00:00:00.000Z' }];
-      const query = () => preAggregations.loadAllPreAggregationsIfNeeded({
+      const query = (groupVersion = 'v1') => preAggregations.loadAllPreAggregationsIfNeeded({
         values: [watermarkParam('orders.load')],
-        watermarks: { 'orders.load': watermarkQuery },
+        watermarks: { 'orders.load': { query: watermarkQuery, version: groupVersion } },
         watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
         requestId: 'cube-sql',
       });
@@ -2743,8 +2741,7 @@ describe('PreAggregations', () => {
 
       try {
         ({ values } = await query());
-        const groupVersion = PreAggregations.refreshGroupVersion(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }]);
-        expect(gets).not.toHaveBeenCalledWith(preAggregations.refreshGroupSnapshotKey(groupOf(daily), groupVersion));
+        expect(gets).not.toHaveBeenCalledWith(preAggregations.refreshGroupSnapshotKey(groupOf(daily), 'v1'));
       } finally {
         gets.mockRestore();
       }
@@ -2752,13 +2749,12 @@ describe('PreAggregations', () => {
       expect(values).not.toEqual(current.values);
       expect(mockDriver!.executedQueries).toEqual([]);
 
-      // Once the worker moves the group to a new version, that version has finished no refresh yet
-      await queryCache!.getCacheDriver().set(preAggregations.refreshGroupVersionKey(groupOf(daily)), 'changed', 600);
-      expect((await query()).values).toEqual(current.values);
+      // A new version of the group, as after a model change, has finished no refresh yet
+      expect((await query('changed')).values).toEqual(current.values);
     });
 
     test('writes an unchanged snapshot again only once half of its lifetime has passed', async () => {
-      const daily = description({ refreshGroups: [{ id: 'orders.idle', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []]] }] });
+      const daily = description({ refreshGroups: [{ id: 'orders.idle', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []]], version: 'v1' }] });
       const loaded = [{ max: '2024-02-01T00:00:00.000Z' }];
       const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
         preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
@@ -2772,7 +2768,7 @@ describe('PreAggregations', () => {
         values: null,
       }));
       const members = [{ preAggregation: daily, partitions: [daily] }];
-      const snapshotKey = preAggregations.refreshGroupSnapshotKey(groupOf(daily), PreAggregations.refreshGroupVersion(daily.refreshGroups![0], members));
+      const snapshotKey = preAggregations.refreshGroupSnapshotKey(groupOf(daily), daily.refreshGroups![0].version);
       const sets = jest.spyOn(queryCache!.getCacheDriver(), 'set');
       const now = jest.spyOn(Date.prototype, 'getTime');
       const snapshotWrites = () => sets.mock.calls.filter(([key]) => key === snapshotKey).length;
@@ -2891,8 +2887,8 @@ describe('PreAggregations', () => {
 
     // Another worker writes a snapshot while this update checks the partitions
     const updateWithSnapshotWrittenMeanwhile = async (written: RefreshGroupSnapshot) => {
-      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] });
-      const groupVersion = PreAggregations.refreshGroupVersion(daily.refreshGroups![0], [{ preAggregation: daily, partitions: [daily] }]);
+      const daily = description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }] });
+      const groupVersion = daily.refreshGroups![0].version;
       const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => {
         await preAggregations.setRefreshGroupSnapshot(groupOf(daily), groupVersion, written);
         return {
@@ -2937,26 +2933,19 @@ describe('PreAggregations', () => {
       expect(stored).toEqual(result);
     });
 
-    test('versions a group by its pre-aggregations\' structure versions and its watermark query', () => {
-      const groupVersion = (...list: PreAggregationDescription[]) => PreAggregations.refreshGroupVersion(
-        list[0].refreshGroups![0],
-        list.map(preAggregation => ({ preAggregation, partitions: [preAggregation] }))
-      );
+    test('keys a group\'s snapshot by the version the compiler gave the group', () => {
       const daily = description();
-      const totals = description({ tableName: 'stb_pre_aggregations.orders_totals', partitionGranularity: undefined });
-      expect(groupVersion(daily, totals)).toEqual(groupVersion(totals, daily));
-      expect(groupVersion(daily, totals)).not.toEqual(groupVersion(daily));
-      expect(groupVersion(daily)).not.toEqual(groupVersion(description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT 2', []] })));
-      expect(groupVersion(daily)).not.toEqual(groupVersion(description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 1', []]] }] })));
+      const key = (preAggregation: PreAggregationDescription) => preAggregations.refreshGroupSnapshotKey(
+        groupOf(preAggregation),
+        preAggregation.refreshGroups![0].version,
+      );
+      expect(key(description({ refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [], version: 'v2' }] }))).not.toEqual(key(daily));
 
-      // A new watermark value keeps the group's version and snapshot key: it changes only the tables
+      // A new watermark value keeps the group's snapshot key: it changes only the tables
       const readsWatermark = description({ loadSql: ['CREATE TABLE stb_pre_aggregations.orders_daily AS SELECT $1', [watermarkParam('orders.etl')]] });
       const withValue = (value: string) => replaceWatermarksInDescription(readsWatermark, { 'orders.etl': value });
-      expect(groupVersion(withValue('w1'))).toEqual(groupVersion(readsWatermark));
-      expect(groupVersion(withValue('w2'))).toEqual(groupVersion(withValue('w1')));
-      expect(preAggregations.refreshGroupSnapshotKey(groupOf(withValue('w2')), groupVersion(withValue('w2'))))
-        .toEqual(preAggregations.refreshGroupSnapshotKey(groupOf(withValue('w1')), groupVersion(withValue('w1'))));
-      expect(preAggregations.refreshGroupVersionKey(groupOf(withValue('w2')))).toEqual(preAggregations.refreshGroupVersionKey(groupOf(withValue('w1'))));
+      expect(key(withValue('w2'))).toEqual(key(withValue('w1')));
+      expect(key(withValue('w1'))).toEqual(key(readsWatermark));
     });
 
     test('tells a pre-aggregation a later one is built from', () => {

@@ -357,6 +357,9 @@ export class CubeEvaluator extends CubeSymbols {
   /** `cube.group` of each grouped cube's refresh group */
   protected cubeRefreshGroups: Record<string, string[]> = {};
 
+  /** The pre-aggregations of each refresh group, built on first use */
+  protected refreshGroupMembersByPath: Record<string, { cube: string, preAggregationName: string }[]> | null = null;
+
   public primaryKeys: Record<string, string[]> = {};
 
   public byFileName: Partial<Record<string, CubeDefinitionExtended[]>> = {};
@@ -381,6 +384,7 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     this.cubeRefreshGroups = {};
+    this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
     const validCubes = this.cubeList.filter(
       cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
@@ -1418,6 +1422,27 @@ export class CubeEvaluator extends CubeSymbols {
   protected refreshGroupCubeFailed(path: string): boolean {
     const cubeName = path.substring(0, path.lastIndexOf('.'));
     return !this.evaluatedCubes[cubeName] && this.cubeList.some(cube => cube.name === cubeName);
+  }
+
+  /**
+   * The pre-aggregations in the refresh group, of any cube, sorted by cube and name.
+   */
+  public refreshGroupMembers(path: string): { cube: string, preAggregationName: string }[] {
+    if (!this.refreshGroupMembersByPath) {
+      const byPath: Record<string, { cube: string, preAggregationName: string }[]> = {};
+
+      for (const cube of Object.keys(this.evaluatedCubes).sort()) {
+        const preAggregations = this.evaluatedCubes[cube].preAggregations || {};
+
+        for (const preAggregationName of Object.keys(preAggregations).sort()) {
+          for (const groupPath of ([] as string[]).concat(preAggregations[preAggregationName].refreshGroup || [])) {
+            (byPath[groupPath] = byPath[groupPath] || []).push({ cube, preAggregationName });
+          }
+        }
+      }
+      this.refreshGroupMembersByPath = byPath;
+    }
+    return this.refreshGroupMembersByPath[path] || [];
   }
 
   public refreshGroupByPath(path: string): (RefreshGroupDefinition & { cube: string, id: string }) | undefined {

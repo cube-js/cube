@@ -386,6 +386,7 @@ export class PreAggregations {
       ...dependencies.flatMap(d => [d.loadSql, d.sql].map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined))
     );
     const missing = Object.values(builtWithWatermarks || {})
+      .map(({ query }) => query)
       .filter(watermarkQuery => !description.invalidateKeyQueries.some((q: unknown) => R.equals(q, watermarkQuery)));
     return missing.length ? { ...description, invalidateKeyQueries: description.invalidateKeyQueries.concat(missing) } : description;
   }
@@ -623,6 +624,7 @@ export class PreAggregations {
       refreshGroups: refreshGroupIds.length ? refreshGroupIds.map(id => ({
         id,
         invalidateKeyQueries: this.query.refreshGroupInvalidateKeyQueries(id),
+        version: this.query.refreshGroupVersion(id),
       })) : undefined,
     };
     // The queries of the groups whose WATERMARKS the pre-aggregation reads, run before it is
@@ -641,9 +643,33 @@ export class PreAggregations {
     );
     return {
       ...description,
-      invalidateKeyQueries: invalidateKeyQueries.concat(Object.values(builtWithWatermarks || {})),
+      invalidateKeyQueries: invalidateKeyQueries.concat(Object.values(builtWithWatermarks || {}).map(({ query }) => query)),
       watermarks,
     };
+  }
+
+  /**
+   * What a pre-aggregation of a refresh group is built as: its table name, SQL, column types and
+   * indexes. A change to any of them changes the group's version.
+   */
+  public refreshGroupMemberStructure(cube: string, preAggregationName: string): unknown[] {
+    const preAggregation = this.query.cubeEvaluator.preAggregationsForCube(cube)[preAggregationName];
+    const found = {
+      preAggregationName,
+      preAggregation,
+      cube,
+      references: this.evaluateAllReferences(cube, preAggregation, preAggregationName),
+    };
+    const query = this.queryForSqlEvaluation(cube, found);
+    const tableName = this.preAggregationTableName(cube, preAggregationName, preAggregation);
+    return [
+      tableName,
+      query.preAggregationLoadSql(cube, preAggregation, tableName),
+      query.preAggregationOutputColumnTypes(cube, preAggregation),
+      Object.entries(preAggregation.indexes || {}).map(([name, index]) => [name, index.type, query.evaluateIndexColumns(cube, index)]),
+      preAggregation.uniqueKeyColumns,
+      preAggregation.streamOffset,
+    ];
   }
 
   private preAggregationTableName(cube: string, preAggregationName: string, preAggregation: { sqlAlias?: string }, skipSchema: boolean = false): string {

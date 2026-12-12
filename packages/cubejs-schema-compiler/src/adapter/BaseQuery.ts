@@ -6,6 +6,7 @@
  * @license Apache-2.0
  */
 
+import crypto from 'crypto';
 import cronParser from 'cron-parser';
 import inflection from 'inflection';
 import moment from 'moment-timezone';
@@ -31,6 +32,7 @@ import {
   WATERMARK_PARAM_PREFIX,
 } from '@cubejs-backend/shared';
 
+import type { LRUCache } from 'lru-cache';
 import type { CompilerCache } from '../compiler/CompilerCache';
 import type {
   CaseLabel,
@@ -5734,29 +5736,66 @@ export class BaseQuery {
   public refreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
     return this.cacheValue(
       ['refreshGroupInvalidateKeyQueries', groupPath],
-      () => {
-        // Rendering takes a query of the group's cube, so it's kept for the compiled model, keyed
-        // by every option the watermark SQL renders differently with
-        const key = JSON.stringify([
-          groupPath,
-          this.options.queryFactory ? null : this.constructor.name,
-          this.options.timezone,
-          this.options.contextSymbols,
-          this.options.preAggregationsSchema,
-          this.options.cubeStorePreAggregationsSchema,
-          this.options.useOriginalSqlPreAggregationsInPreAggregation,
-          this.options.localRefreshKey,
-        ]);
-        const cache = this.compilerCache.getRefreshGroupQueriesCacheInstance();
-        let queries = cache.get(key);
-        if (!queries) {
-          queries = this.renderRefreshGroupInvalidateKeyQueries(groupPath);
-          cache.set(key, queries);
-        }
-        return queries;
-      },
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupQueriesCacheInstance(),
+        groupPath,
+        () => this.renderRefreshGroupInvalidateKeyQueries(groupPath),
+      ),
       { cache: this.queryCache }
     );
+  }
+
+  /**
+   * The version a refresh group's snapshot is kept by: a hash of its watermark query and of what
+   * each of its pre-aggregations is built as. A security context the SQL renders differently in
+   * has a version of its own.
+   */
+  public refreshGroupVersion(groupPath: string): string {
+    return this.cacheValue(
+      ['refreshGroupVersion', groupPath],
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupVersionsCacheInstance(),
+        groupPath,
+        () => this.renderRefreshGroupVersion(groupPath),
+      ),
+      { cache: this.queryCache }
+    );
+  }
+
+  /**
+   * Rendering takes queries of the group's cubes, so a value is kept for the compiled model, keyed
+   * by every option the group's SQL renders differently with.
+   */
+  protected compiledRefreshGroupValue<T extends {}>(cache: LRUCache<string, T>, groupPath: string, render: () => T): T {
+    const key = JSON.stringify([
+      groupPath,
+      this.options.queryFactory ? null : this.constructor.name,
+      this.options.timezone,
+      this.options.contextSymbols,
+      this.options.preAggregationsSchema,
+      this.options.cubeStorePreAggregationsSchema,
+      this.options.useOriginalSqlPreAggregationsInPreAggregation,
+      this.options.localRefreshKey,
+    ]);
+    let value = cache.get(key);
+    if (value === undefined) {
+      value = render();
+      cache.set(key, value);
+    }
+    return value;
+  }
+
+  protected renderRefreshGroupVersion(groupPath: string): string {
+    const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
+    if (!group) {
+      throw new UserError(`Refresh group '${groupPath}' is not defined`);
+    }
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true });
+    const members = this.cubeEvaluator.refreshGroupMembers(groupPath)
+      .map(({ cube, preAggregationName }) => query.preAggregations.refreshGroupMemberStructure(cube, preAggregationName));
+    return crypto.createHash('md5')
+      .update(JSON.stringify([this.refreshGroupInvalidateKeyQueries(groupPath), members]))
+      .digest('hex');
   }
 
   protected renderRefreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
@@ -5825,14 +5864,18 @@ export class BaseQuery {
   }
 
   /**
-   * The watermark query of each refresh group a `WATERMARKS` param of `paramLists` stands for.
+   * The watermark query and version of each refresh group a `WATERMARKS` param of `paramLists`
+   * stands for: the version names the snapshot the watermark is read from.
    */
-  public watermarkQueries(...paramLists: (unknown[] | undefined)[]): Record<string, unknown[]> | undefined {
+  public watermarkQueries(...paramLists: (unknown[] | undefined)[]): Record<string, { query: unknown[], version: string }> | undefined {
     const groupIds = new Set(paramLists.flatMap(params => (params || []).map(watermarkParamGroup).filter(Boolean) as string[]));
     if (!groupIds.size) {
       return undefined;
     }
-    return Object.fromEntries([...groupIds].map(groupId => [groupId, this.refreshGroupInvalidateKeyQueries(groupId)[0]]));
+    return Object.fromEntries([...groupIds].map(groupId => [
+      groupId,
+      { query: this.refreshGroupInvalidateKeyQueries(groupId)[0], version: this.refreshGroupVersion(groupId) },
+    ]));
   }
 
   /**

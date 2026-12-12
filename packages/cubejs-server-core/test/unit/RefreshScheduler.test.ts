@@ -989,7 +989,7 @@ describe('Refresh Scheduler', () => {
         : getSql(query, options)
     ));
     // The snapshot step runs after a pass that fails too, and checks the rest of the group
-    const snapshotKey = jest.spyOn(preAggregations, 'refreshGroupVersionKey');
+    const snapshotKey = jest.spyOn(preAggregations, 'refreshGroupSnapshotKey');
 
     try {
       await mockDriver.delay(1100);
@@ -1164,7 +1164,9 @@ cubes:
 
     const rollupQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Orders.count'], timezone: 'UTC' });
     const liveQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Orders.count'], dimensions: ['Orders.time'], timezone: 'UTC' });
-    expect(liveQuery.watermarks).toEqual({ 'Orders.etl': [expect.stringContaining('SELECT group_version'), [], expect.any(Object)] });
+    expect(liveQuery.watermarks).toEqual({
+      'Orders.etl': { query: [expect.stringContaining('SELECT group_version'), [], expect.any(Object)], version: expect.any(String) },
+    });
     const watermarkOf = async (body: Record<string, unknown>) => (await preAggregations.loadAllPreAggregationsIfNeeded({
       requestId: 'watermark-query',
       ...body,
