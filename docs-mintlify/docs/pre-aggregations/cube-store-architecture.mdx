@@ -142,16 +142,21 @@ the partition has grown past either threshold:
 - a main file larger than
   `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
 
-When [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
-takes effect, the first compaction after a table's imports finish splits it into as
-many partitions as its rows need, with no 16-partition cap.
-
 Most pre-aggregation builds are loaded into Cube Store from files, and a
 table loaded that way gets its own row threshold: the estimated row count of
 the files divided by the number of workers, kept between
 `CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
 `CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
 loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
+
+When `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` is set and
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
+is on, its default, Cube Store doesn't split a new table's partitions while its
+imports run. When they finish, it splits each partition into its final partitions in
+one compaction, with no 16-partition cap. If a partition has more than
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks, Cube Store first merges the
+smallest ones. One build takes at most `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
+rows, and the rest are moved into the new partitions afterwards.
 
 ```text
 Before compaction:                    After a split at compaction:

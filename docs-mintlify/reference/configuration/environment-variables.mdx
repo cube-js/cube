@@ -2445,10 +2445,7 @@ is set.
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
 The maximum number of chunks Cube Store reads at once when it builds a table's final
-partitions with [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build),
-which applies only when
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-is set.
+partitions with [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build).
 When a partition has more chunks, Cube Store first merges its smallest chunks into
 larger ones. Larger values use more memory per build; values below `2` are raised to
 `2`.
@@ -2461,11 +2458,10 @@ larger ones. Larger values use more memory per build; values below `2` are raise
 
 The maximum number of rows that one build of a table's final partitions, or one
 chunk merge, rewrites with
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), so that each job
-finishes within [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) and
-merged chunks stay bounded. Rows
-beyond it are moved into the built partitions afterwards and compacted the regular
-way.
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). Rows beyond it
+are moved into the built partitions afterwards and compacted the regular way. Lower it
+if these jobs run longer than
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 
 | Possible Values    | Default in Development | Default in Production |
 | ------------------ | ---------------------- | --------------------- |
@@ -2566,8 +2562,8 @@ If `true`, jobs of tables that are still being created run in the order the tabl
 were created. Tables created at the same time then become ready one after another
 instead of all at once. Other jobs wait for such tables no longer than twice
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout), which is 1200 seconds
-by default. Jobs of streaming
-tables are never delayed by it.
+by default. This ordering never
+delays jobs of streaming tables.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
