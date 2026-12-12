@@ -33,7 +33,8 @@ report's Semantic SQL, and the field appears under **Query fields**.
 [Edit the report's Semantic SQL][ref-edit-sql] and add an expression to the
 `SELECT` list, such as `MEASURE(total_amount) / MEASURE(count)`. An expression
 that isn't a member of the semantic view becomes a query field. The editor
-helps you [write the expression](#writing-an-expression).
+completes members and functions as you type: see [Function
+reference][ref-function-reference].
 
 ### Aggregations from existing dimensions
 
@@ -105,6 +106,7 @@ To bucket a dimension without writing SQL, such as ages into age bands or
 statuses into *Open* and *Closed*, open its menu in the data pane. Choose
 **Create bins…** on a number dimension, or **Group values…** on a string or
 boolean one. To rename a boolean's `true` and `false`, group its values.
+Calculated fields, durations included, offer neither.
 
 #### Bins
 
@@ -150,7 +152,8 @@ range that arrive later join the first or last bin.
 
 The panel lists the bins with the number of rows in each. To rename a bin, type
 over its label. Rows where the dimension is `NULL` get a bin of their own,
-listed last and labeled `Unknown` unless you rename it.
+listed last and labeled `Unknown` unless you rename it. Choose **Create** to
+add the field to the report.
 
 #### Value groups
 
@@ -180,12 +183,14 @@ Choose the operator in front of the search box:
 Rules ignore case and are evaluated when the query runs, so they also catch
 values that appear in the data later. To add values to an existing group, type
 its name: the button changes to **Add to “name”**. Picking a value that another
-group holds moves it to this group.
+group holds moves it to this group. A rule in an earlier group still catches
+the value, because moving it doesn't change the rule.
 
 A value joins the first group that matches it, so the order of the groups is
 their precedence. New groups go last: add the narrower rule first. Everything
-that matches no group, including `NULL`, is labeled `Other` unless you rename
-it.
+that matches no group, including `NULL`, falls under **Everything else**,
+labeled `Other` unless you type over it. Choose **Create** to add the field
+to the report.
 
 {/* TODO: screenshot — Group values panel with the operator, picked values, Add group and the list of groups with Other */}
 
@@ -211,9 +216,9 @@ CASE WHEN orders_view.status IN ('new', 'processing') THEN 'Open'
   ELSE 'Other' END
 ```
 
-Choose **Create** to add the field to the report. It returns its bins in the
-order of their ranges, and its groups in the order you defined them, not
-alphabetically. Sorting the field descending reverses that order.
+A bin or group field returns its bins in the order of their ranges, and its
+groups in the order you defined them, not alphabetically. Sorting the field
+descending reverses that order.
 
 <Frame>
   <img
@@ -313,9 +318,9 @@ DATEDIFF(day, orders_view.created_at, orders_view.shipped_at)
 
 A duration counts the unit boundaries between the two dates, not the elapsed
 time: from 23:59 to 00:01 the next day is `1` day, and from 00:01 to 23:59 the
-same day is `0` days. Both dates are converted to the query time zone first.
-When the end date is earlier than the start date, the value is negative. When
-either date is `NULL`, the value is `NULL`.
+same day is `0` days. Both dates are converted to the query's [time
+zone][ref-time-zones] first. When the end date is earlier than the start date,
+the value is negative. When either date is `NULL`, the value is `NULL`.
 
 To change the unit or the dates later, choose **Edit** in the field's menu and
 [edit its expression](#editing-a-calculated-field).
@@ -442,22 +447,22 @@ fields through the Platform API.
 To add a workbook field to the shared data model, choose **Promote to data
 model** in its menu in the data pane. Cube opens the data model page of the
 deployment, with a prompt for the [Semantic Model Agent][ref-model-agent] in
-the chat input. Nothing is sent until you send it, so you can edit the prompt
-first.
+the chat input. Cube doesn't send the prompt for you: edit it if you need to,
+then send it.
 
 {/* TODO: screenshot — data model page with the Promote to data model prompt in the Semantic Model Agent chat input */}
 
-The prompt describes the field: its name, title, description, view, kind,
-type, format and Semantic SQL expression, and the expressions of any workbook
+The prompt describes the field: its name, title, description, semantic view,
+kind, type, format and Semantic SQL expression, and the expressions of any workbook
 fields it's built on. It asks the agent to:
 
-1. Find the cubes behind the view members that the expression uses.
+1. Find the cubes behind the semantic view members that the expression uses.
 2. Stop if the data model already has an equivalent member, and name it.
-3. Otherwise, add the member to the cube and include it in the view.
+3. Otherwise, add the member to the cube and include it in the semantic view.
 4. Review the change.
 5. Commit the change to the development branch and name that branch.
 
-The agent doesn't merge to the default branch and doesn't change the workbook.
+The agent doesn't merge to the main branch and doesn't change the workbook.
 
 **Promote to data model** is shown when all of these are true:
 
@@ -508,6 +513,8 @@ until you update them. See [After a field is deleted][ref-field-deleted].
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-edit-sql]: /docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand
+[ref-function-reference]: /docs/explore-analyze/workbooks/querying-data#function-reference
+[ref-time-zones]: /admin/time-zones
 [ref-explore]: /docs/explore-analyze/explore
 [ref-measure-type]: /reference/data-modeling/measures#type
 [ref-dimension-format]: /reference/data-modeling/dimensions#format
