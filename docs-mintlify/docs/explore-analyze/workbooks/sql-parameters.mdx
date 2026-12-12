@@ -123,6 +123,16 @@ The **Default value** of a **Date** parameter opens the same popover as a
 **Fixed** tabs. Pick a fixed date, or a relative one such as **Today**,
 **7 days ago** or **Start of last month**.
 
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/Gl2K4epXl34"
+  title="Relative date defaults for SQL parameters in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
 A relative default is resolved again on every run, so a report that opens on
 "7 days ago" always shows the last week without editing.
 
@@ -134,7 +144,15 @@ in place of `:name`, wrapped in parentheses. With the `finished_orders`
 parameter below, `WHERE :finished_orders` runs as
 `WHERE (status IN ('completed', 'shipped'))`.
 
-{/* TODO: video — the function reference in the SQL expression parameter's Default value editor (GTM-371) */}
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/DHwqs0xicnw"
+  title="SQL function reference in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
 Write the **Default value** in the SQL editor in the panel. Cube stores the
 expression on one line, without comments, and shows it formatted when you open
