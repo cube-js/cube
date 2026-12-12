@@ -193,17 +193,19 @@ first point of the trend to the last one.
 ### HTML
 
 Adds text to the tile, such as a heading, a note on the goal or a description.
-Write Markdown or HTML with CSS in the block's editor; click **Open in fullscreen
-mode** for a larger one. To put a value from the query result into the text, use
-a Handlebars expression, as in the [HTML chart](/docs/explore-analyze/charts/chart-types/html):
-`{{data.1.count}}` shows the `count` column from the 2nd row. Rows count from
-0, and a column name that contains a dot goes in brackets, as the HTML chart page
-shows.
+Write Markdown or HTML with CSS in the block's editor. To put a value from the
+query result into the text, use a Handlebars expression, as in the
+[HTML chart](/docs/explore-analyze/charts/chart-types/html): `{{data.1.[count]}}`
+shows the `count` column from the 2nd row. Rows count from 0.
+
+For a larger editor, click **Open in fullscreen mode**. Its **Handlebars
+reference** tab lists the binding for each column of the query under **Data
+bindings in current query**, ready to copy.
 
 ```markdown
 ### Order volume
 
-Goal: **400** orders a month. Last month: {{data.1.count}}
+Goal: **400** orders a month. Last month: {{data.1.[count]}}
 ```
 
 To build a whole chart in Markdown or HTML, or a layout the blocks can't produce,
