@@ -56,9 +56,9 @@ The template gets your query results in these variables:
 
 | Variable | What it holds |
 |---|---|
-| `data` | The rows of the result. Get a value by row index and binding, such as `{{data.0.[status]}}`, or loop over rows with `{{#each data}}` and use `this.[status]`. |
-| `columns` | The columns of the result, each with its `name` and `title`. |
-| `rowCount` | The number of rows. |
+| `data` | The rows of the result: the first 10 in the workbook, and every row on a dashboard. Get a value by row index and binding, such as `{{data.0.[status]}}`, or loop over rows with `{{#each data}}` and use `this.[status]`. |
+| `columns` | The columns of the result, each with its binding in `name` and its display name in `title`. |
+| `rowCount` | The number of rows in `data`. |
 | `columnCount` | The number of columns. |
 
 Each column has a binding, the name the template uses for it. Copy it from **Data bindings in
@@ -108,7 +108,7 @@ use these:
 | `concat a b ...` | Its arguments joined into one string. |
 | `get object "path"` | The value at a dotted path, such as `{{get data.[0] "count"}}`. |
 | `entries object` | The object's key and value pairs, for `#each`. |
-| `json value indent` | The value as JSON, indented by `indent` spaces. Use it to see what a variable holds. |
+| `json value indent` | The value as JSON, indented by `indent` spaces. |
 
 When a helper argument ends with a row index, put the index in brackets: `{{json data.[0] 2}}`.
 
@@ -121,8 +121,9 @@ binding from **Data bindings in current query** in [fullscreen mode](#edit-in-fu
 
 ### The chart shows only 10 rows in the workbook
 
-In the workbook, the chart and its preview use the first 10 rows of the result, and
-`rowCount` is at most 10. On a dashboard, the chart uses every row.
+In the workbook, the chart and its preview use the first 10 rows of the result. On a
+dashboard, the chart uses every row. To check the template against every row, add the chart to
+a dashboard.
 
 ## Limitations
 
