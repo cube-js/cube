@@ -141,26 +141,22 @@ const resultSet = await cubeApi.load({
   ]
 })
 
-// A point of resultSet.chartPivot(), e.g., the one the user clicked
+// The point and the series the user clicked
 const { xValues } = resultSet.chartPivot()[2]
+const { yValues } = resultSet.seriesNames()[0]
 
-const drillDownQuery = resultSet.drillDown({
-  xValues,
-  yValues: ["orders.count"]
-})
+const drillDownQuery = resultSet.drillDown({ xValues, yValues })
 
 const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
-`yValues` identifies the clicked series: one value per member of the chart's
-`y` axis, in the same order, with the measure name in place of `measures`.
-For the query above, that is just the measure name. When the query groups by
-a time dimension with a granularity, as this one does, the default layout also
-puts the query's dimensions on the `y` axis, before `measures`. Without one,
-the dimensions go on the `x` axis. [`resultSet.seriesNames()`][ref-series-names]
-returns `yValues` for each series. If you pass a [`pivotConfig`][ref-pivot-config] to lay out
-the chart, pass the same one to `drillDown()` as its second argument.
-`drillDown()` returns `null` when the measure has no drill members.
+Take `yValues` from the clicked series in
+[`resultSet.seriesNames()`][ref-series-names], not the measure name: when the
+query groups by a time dimension with a granularity, the series also carries
+the query's dimensions. If you pass a [`pivotConfig`][ref-pivot-config] to lay
+out the chart, pass the same one to `seriesNames()` and to `drillDown()` as its
+second argument. `drillDown()` returns `null` when the measure has no drill
+members.
 
 ### Offer several drilldowns on one measure
 
