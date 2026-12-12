@@ -150,11 +150,6 @@ value doesn't require rebuilding it. For when queries don't read a consistent
 state, see [When queries read the latest
 tables](#when-queries-read-the-latest-tables) and [Limitations](#limitations).
 
-Cube records a group's tables only after a refresh worker run, or when a status
-request finds an [Orchestration API](/reference/orchestration-api) build job
-done. Without either, such as on a Shared deployment, queries read the latest
-tables.
-
 To set one up, define the group and its `watermark` query in a cube's
 [`refresh_groups`](/reference/data-modeling/cube#refresh_groups), put the cube in
 it with [`refresh_group`](/reference/data-modeling/cube#refresh_group), and read
@@ -282,8 +277,13 @@ and rebuilds them for its own `watermark` only when their SQL reads it.
 Queries read a pre-aggregation's latest tables, as if it weren't in a group:
 
 - until the group's tables are first recorded, when every partition of the group
-  is current for the same `watermark` value for the first time;
-- after you add, remove or change a pre-aggregation of the group (see below);
+  is current for the same `watermark` value for the first time. On a Shared
+  deployment, which runs no refresh worker, that happens only through
+  Orchestration API build jobs;
+- after you add, remove or change a pre-aggregation of the group (see below).
+  `WATERMARKS` reads the last `watermark` value that every partition of the
+  group was current for until the next check, then the group's current
+  `watermark`;
 - after you change the `sql` or `every` of the `watermark`: the whole group
   reads its latest tables at once, until every partition of the group is
   current for the same `watermark` value again;
@@ -293,13 +293,9 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
   from when it was last written. A check that changes nothing writes it again
   once half of that time has passed;
 - while the groups of a pre-aggregation in several groups record different
-  tables for it.
+  tables for it. `WATERMARKS` reads the `watermark` in each group's own record.
 
-In the first four cases, `WATERMARKS` reads the group's current `watermark`.
-After you add, remove or change a pre-aggregation, it does so only from the next check. Until
-then, it reads the last `watermark` value that every partition of the group was
-current for. In the
-last case, `WATERMARKS` reads the `watermark` of each group's own record.
+In the other cases, `WATERMARKS` reads the group's current `watermark`.
 
 When you add a pre-aggregation to the group, or change a pre-aggregation's
 measures, dimensions, SQL or indexes, only that pre-aggregation reads its latest

@@ -1786,10 +1786,10 @@ option](/reference/configuration/config#orchestrator_options).
 ## `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`
 
 If `true`, a numeric [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-only sets the refresh worker's heartbeat interval and no longer turns the
-instance into a refresh worker by itself: the refresh worker then runs only
-when [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
-is explicitly set to `true`.
+only sets the seconds between the refresh worker's passes and doesn't make the
+instance a refresh worker: the refresh worker then runs only when
+[`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
+is set to `true`.
 Use it to keep a shared configuration file from starting refresh workers on API
 instances.
 
@@ -2211,7 +2211,9 @@ For externally refreshed pre-aggregations, make sure each pre-aggregation is ref
 The number of seconds without a touch before pre-aggregation is considered
 orphaned and marked for removal. See
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) to
-learn more.
+learn more. It also sets how long a [refresh
+group](/docs/pre-aggregations/refreshing-pre-aggregations#when-queries-read-the-latest-tables)'s
+record of its tables lasts after it was last written.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
