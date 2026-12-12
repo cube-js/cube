@@ -407,9 +407,9 @@ views][ref-recipe-control-access-cubes-views].
 
 ### `refresh_key`
 
-Cube's caching layer uses `refresh_key` queries to get the current version of
-content for a specific cube. If a query result changes, Cube will invalidate all
-queries that rely on that cube.
+Cube runs a cube's `refresh_key` query to check whether its data changed. When
+the result changes, Cube invalidates the cached results of all queries that use
+that cube.
 
 If you don't set `refresh_key`, Cube uses a default that depends on the
 database:

@@ -171,11 +171,15 @@ data model's repository, e.g., as `certs/ca.pem`, and set the variable to
 ## Limitations
 
 - Cube can't send a client certificate to Pinot, so it can't connect to a
-  broker that requires one. Cube doesn't use the `CUBEJS_DB_SSL_*` certificate
-  variables for Pinot, but an invalid value in them still fails the connection
-  while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true` (see
-  [Using SSL connections to a data source][ref-recipe-ssl-limitations]). Leave
-  them unset.
+  broker that requires one.
+- Cube doesn't use the `CUBEJS_DB_SSL_*` certificate variables for Pinot, but
+  they can still fail the connection while `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. Any value in
+  `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME` or
+  `CUBEJS_DB_SSL_CIPHERS` fails it. So does a value in `CUBEJS_DB_SSL_CA`,
+  `CUBEJS_DB_SSL_CERT` or `CUBEJS_DB_SSL_KEY` that isn't a PEM certificate or
+  key, or a path to one (see [Using SSL connections to a data
+  source][ref-recipe-ssl-limitations]). Leave them all unset.
 - If several brokers share one address and Cube can't reach them directly,
   batched and streamed results can fail when a follow-up request lands on
   another broker.
