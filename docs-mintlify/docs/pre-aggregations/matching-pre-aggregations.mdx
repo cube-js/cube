@@ -278,8 +278,9 @@ periods. So the rollup's granularity must divide each of these evenly:
 - the unit of the window's `trailing` and `leading` intervals, not their
   length: `7 day` needs a `day` rollup even though it spans a week, while
   `1 week` works with a `week` rollup;
-- the period of a `to_date` window: a `day` or `month` rollup serves a
-  month-to-date measure, and a `quarter` rollup also serves a year-to-date one.
+- the period of a `to_date` window: a `day` or `month` rollup serves
+  month-to-date and year-to-date measures, while a `quarter` rollup serves only
+  year-to-date ones.
   A `week` rollup can't serve either, because weeks straddle month and year
   boundaries.
 
