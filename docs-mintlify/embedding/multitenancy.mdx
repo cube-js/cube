@@ -1,36 +1,28 @@
 ---
 title: Multitenancy
-description: Reference for tenant-aware Cube configuration—per-tenant drivers, schemas, repositories, refresh, and query rewrite driven by security context.
+description: Serve many tenants from one Cube deployment, with each tenant's rows, data model or database kept apart by the security context of each request.
 ---
 
-Cube supports multitenancy out of the box, both on database and data model
-levels. Multiple drivers are also supported, meaning that you can have one
-customer’s data in MongoDB and others in Postgres with one Cube instance.
+Multitenancy lets one Cube deployment serve many tenants, such as the customers of
+your SaaS app, and keep each tenant's data apart. Cube tells tenants apart by the
+[security context][ref-sec-ctx] of each request, which usually carries a tenant ID that
+your backend puts in the [JSON Web Token][ref-jwt].
 
-There are several [configuration options][ref-config-opts] you can leverage for
-your multitenancy setup. You can use all of them or just a couple, depending on
-your specific case. The options are:
+What you configure depends on where each tenant's data lives:
 
-- `context_to_app_id`
-- `schema_version`
-- `repository_factory`
-- `driver_factory`
-- `context_to_orchestrator_id`
-- `pre_aggregations_schema`
-- `query_rewrite`
-- `scheduled_refresh_contexts`
-- `scheduled_refresh_time_zones`
+| Each tenant's data is | Configure | See |
+| --- | --- | --- |
+| In tables shared with other tenants | A filter on the tenant ID in every query | [Filter rows per tenant](#filter-rows-per-tenant) |
+| In its own schema or tables, or needs its own cubes | A data model per tenant | [Give each tenant its own data model](#give-each-tenant-its-own-data-model) |
+| In its own database | A database connection per tenant | [Connect each tenant to its own database](#connect-each-tenant-to-its-own-database) |
 
-All of the above options are functions, which you provide in the
-[configuration file][ref-config]. The functions accept one argument:
-a context object, which has a [`securityContext`][ref-config-security-ctx]
-property where you can provide all the necessary data to identify a user e.g.,
-organization, app, etc. By default, the
-[`securityContext`][ref-config-security-ctx] is defined by [Cube API
-Token][ref-security].
-
-The security context decides two things: which compiled data model serves the
-request, and which query orchestrator runs its queries:
+The last two rest on two configuration options that map a security context to an ID.
+The app ID that [`context_to_app_id`][ref-config-ctx-to-appid] returns selects the
+compiled data model. The orchestrator ID that
+[`context_to_orchestrator_id`][ref-config-ctx-to-orch-id] returns selects the query
+orchestrator, which holds the database connections, the query queue and the results
+cache. Tenants with the same app ID share a data model, and tenants with the same
+orchestrator ID share an orchestrator:
 
 ```mermaid actions={false}
 flowchart TB
@@ -45,446 +37,289 @@ flowchart TB
   R --> F2 -->|orchestrator ID| O
 ```
 
-There are several multitenancy setup scenarios that can be achieved by using
-combinations of these configuration options.
+## Filter rows per tenant
 
-<Note>
-
-See the following recipes:
-- If you'd like to provide a [custom data source][ref-per-tenant-data-source-recipe] for each tenant.
-- If you'd like to provide a [custom data model][ref-per-tenant-data-model-recipe] for each tenant.
-
-</Note>
-
-## Tenant Isolation
-
-Cube isolates tenants within a deployment: each tenant can get its own compiled
-data model, database connections, query queues, cache, and pre-aggregations, and
-the [execution environment][ref-schema-env] of JavaScript data models restricts
-what data model code can do. However, this isolation is not a full security
-sandbox: all tenants share the same Cube processes, and data model code
-(JavaScript, Jinja, and Python) is trusted code that runs with the privileges of
-the deployment.
-
-<Warning>
-
-The data model developer is responsible for everything that goes into a data
-model:
-
-- Data model code must be authored by you, not by tenants. That includes files
-  returned by [`repository_factory`][ref-config-repofactory]. Code can't be
-  reliably sanitized, so never compile tenant-authored data models.
-- Validate and sanitize the data a data model is built from: input for
-  definitions generated [dynamically][ref-dynamic-data-models] and any
-  [security context][ref-config-security-ctx] value that tenants or end users
-  can influence, before it is interpolated into SQL (directly or through
-  [`COMPILE_CONTEXT`][ref-cube-security-ctx]), a database name, or a file path,
-  such as the one passed to `repository_factory`. Security context values that
-  your own backend sets in a signed token, such as a tenant ID from your user
-  database, can be used as shown in the examples on this page.
-
-If you need complete isolation between tenants, use a separate Cube deployment
-for each tenant.
-
-</Warning>
-
-## Multitenancy vs Multiple Data Sources
-
-In cases where your Cube data model is spread across multiple different data
-sources, consider using the [`data_source` cube property][ref-cube-datasource]
-instead of multitenancy. Multitenancy is designed for cases where you need to
-serve different datasets for multiple users, or tenants which aren't related to
-each other.
-
-On the other hand, multitenancy can be used for scenarios where users need to
-access the same data but from different databases. The multitenancy and multiple
-data sources features aren't mutually exclusive and can be used together.
-
-<Warning>
-
-A `default` data source **must** exist and be configured. It is used to resolve
-target query data source for now. This behavior **will** be changed in future
-releases.
-
-</Warning>
-
-A simple configuration with two data sources might look like:
-
-**cube.js:**
-
-```javascript
-module.exports = {
-  driverFactory: ({ dataSource } = {}) => {
-    if (dataSource === "db1") {
-      return {
-        type: "postgres",
-        database: process.env.DB1_NAME,
-        host: process.env.DB1_HOST,
-        user: process.env.DB1_USER,
-        password: process.env.DB1_PASS,
-        port: process.env.DB1_PORT
-      }
-    } else {
-      return {
-        type: "postgres",
-        database: process.env.DB2_NAME,
-        host: process.env.DB2_HOST,
-        user: process.env.DB2_USER,
-        password: process.env.DB2_PASS,
-        port: process.env.DB2_PORT
-      }
-    }
-  }
-}
-```
-
-A more advanced example that uses multiple [data sources][ref-config-db] could
-look like:
-
-**cube.js:**
-
-```javascript
-module.exports = {
-  driverFactory: ({ dataSource } = {}) => {
-    if (dataSource === "web") {
-      return {
-        type: "athena",
-        database: dataSource,
-
-        // ...
-      }
-    } else if (dataSource === "googleAnalytics") {
-      return {
-        type: "bigquery",
-
-        // ...
-      }
-    } else if (dataSource === "financials") {
-      return {
-        type: "postgres",
-        database: "financials",
-        host: "financials-db.acme.com",
-        user: process.env.FINANCIALS_DB_USER,
-        password: process.env.FINANCIALS_DB_PASS
-      }
-    } else {
-      return {
-        type: "postgres",
-
-        // ...
-      }
-    }
-  }
-}
-```
-
-More information can be found on the [Multiple Data Sources
-page][ref-config-multi-data-src].
-
-### queryRewrite vs Multitenant Compile Context
-
-As a rule of thumb, the [`queryRewrite`][ref-config-query-rewrite] should be
-used in scenarios when you want to define row-level security within the same
-database for different users of such database. For example, to separate access
-of two e-commerce administrators who work on different product categories within
-the same e-commerce store, you could configure your project as follows.
-
-Use the following `cube.js` configuration file:
-
-```javascript
-module.exports = {
-  queryRewrite: (query, { securityContext }) => {
-    if (securityContext.categoryId) {
-      query.filters.push({
-        member: "products.category_id",
-        operator: "equals",
-        values: [securityContext.categoryId]
-      })
-    }
-    return query
-  }
-}
-```
-
-Also, you can use a data model like this:
+When all tenants' rows are in the same tables, filter every query on the tenant ID.
+Add a row-level [access policy][ref-row-level-security] to each cube that has a tenant
+column. Cube applies a cube's policy whenever a query uses that cube:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: products
-    sql_table: products
+  - name: orders
+    # ...
+
+    access_policy:
+      - group: "*"
+        row_level:
+          filters:
+            - member: tenant_id
+              operator: equals
+              values: ["{ securityContext.tenant_id }"]
 ```
 
 ```javascript title="JavaScript"
-cube(`products`, {
-  sql_table: `products`
+cube(`orders`, {
+  // ...
+
+  access_policy: [
+    {
+      group: `*`,
+      row_level: {
+        filters: [
+          {
+            member: `tenant_id`,
+            operator: `equals`,
+            values: [securityContext.tenant_id]
+          }
+        ]
+      }
+    }
+  ]
 })
 ```
 
 </CodeGroup>
 
-On the other hand, multi-tenant [`COMPILE_CONTEXT`][ref-cube-security-ctx]
-should be used when users need access to different databases. For example, if
-you provide SaaS ecommerce hosting and each of your customers have a separate
-database, then each e-commerce store should be modeled as a separate tenant.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: products
-    sql_table: "{COMPILE_CONTEXT.security_context.userId}.products"
-```
-
-```javascript title="JavaScript"
-cube(`products`, {
-  sql_table: `${COMPILE_CONTEXT.security_context.userId}.products`
-})
-```
-
-</CodeGroup>
-
-### Running in Production
-
-Each unique id generated by `contextToAppId` will generate a dedicated data model
-compile cache and SQL compile cache, and each unique id generated by
-`contextToOrchestratorId` will generate a dedicated query orchestrator with its
-own database connections, query queues, and in-memory result cache. Depending on your
-data model complexity and usage patterns, those resources can have a pretty
-sizable memory footprint ranging from single-digit MBs on the lower end and
-dozens of MBs on the higher end. So you should make sure Node VM has enough
-memory reserved for that.
-
-There're multiple strategies in terms of memory resource utilization here. The
-first one is to bucket your actual tenants into variable-size buckets with
-assigned `contextToAppId` or `contextToOrchestratorId` by some bucketing rule.
-For example, you can bucket your biggest tenants in separate buckets and all the
-smaller ones into a single bucket. This way, you'll end up with a very small
-count of buckets that will easily fit a single node.
-
-Another strategy is to split all your tenants between different Cube nodes and
-route traffic between them so that each Cube API node serves only its own set of
-tenants and never serves traffic for another node. In that case, memory usage is
-limited by the number of tenants served by each node. Cube Cloud utilizes
-precisely this approach for scaling. Please note that in this case, you should
-also split refresh workers and assign appropriate `scheduledRefreshContexts` to
-them.
-
-## Same DB Instance with per Tenant Row Level Security
-
-Per tenant row-level security can be achieved by configuring
-[`queryRewrite`][ref-config-query-rewrite], which adds a tenant identifier
-filter to the original query. It uses the
-[`securityContext`][ref-config-security-ctx] to determine which tenant is
-requesting data. This way, every tenant starts to see their own data. However,
-resources such as query queue and pre-aggregations are shared between all
-tenants.
-
-**cube.js:**
+[`query_rewrite`][ref-config-query-rewrite] adds the same filter to every query instead,
+so it fits when every query uses the cube it filters. Here, `orders.tenant_id` is a
+dimension on the tenant ID column:
 
 ```javascript
 module.exports = {
   queryRewrite: (query, { securityContext }) => {
-    const user = securityContext
-    if (user.id) {
-      query.filters.push({
-        member: "users.id",
-        operator: "equals",
-        values: [user.id]
-      })
+    if (!securityContext.tenant_id) {
+      throw new Error("No tenant_id in the security context")
     }
+
+    query.filters.push({
+      member: "orders.tenant_id",
+      operator: "equals",
+      values: [securityContext.tenant_id]
+    })
+
     return query
   }
 }
 ```
 
-## Same DB Instance with per Tenant Data Model
+Either way, tenants share the data model, the database connections and the
+pre-aggregations. Include the tenant ID dimension in a pre-aggregation, so that it
+serves each tenant's filtered queries.
 
-If [`context_to_app_id`][ref-config-ctx-to-appid] is the only option you define,
-Cube compiles and caches a separate data model for each app id it returns. This
-is what enables [`COMPILE_CONTEXT`][ref-cube-security-ctx] and per-tenant
-[`repository_factory`][ref-config-repofactory], so each tenant can get a
-different data model built from the same or different data model files.
+## Give each tenant its own data model
 
-**cube.js:**
+Return a different app ID for each tenant from
+[`context_to_app_id`][ref-config-ctx-to-appid]. Cube compiles and caches the data model
+once per app ID, so the data model can then differ by tenant:
 
 ```javascript
 module.exports = {
   contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.tenantId}`
+    `CUBE_APP_${securityContext.tenant_id}`
 }
 ```
 
-<Warning>
+For example, if each tenant's tables are in a schema named after the tenant, read the
+tenant ID from [`COMPILE_CONTEXT`][ref-compile-context] in the data model:
 
-`context_to_app_id` scopes multitenancy to data model compilation only.
-Everything below the data model remains shared across all tenants: database
-connections, query queues, the in-memory query results cache, and
-pre-aggregations, including their tables in the pre-aggregations schema. So
-tenants whose data models generate the same SQL will share queue entries, cached
-results, and pre-aggregation tables.
+<CodeGroup>
 
-To isolate those resources per tenant as well, add
-[`pre_aggregations_schema`][ref-config-preagg-schema] for per-tenant
-pre-aggregation tables (and, if you set it,
-[`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema]
-for their tables in Cube Store) and
-[`context_to_orchestrator_id`][ref-config-ctx-to-orch-id] for per-tenant
-connections, queues, and results cache, as shown in the sections below.
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: "{{ COMPILE_CONTEXT.securityContext.tenant_id | safe }}.orders"
+```
 
-</Warning>
-
-## Multiple DB Instances with Same Data Model
-
-Let's consider an example where we store data for different users in different
-databases, but on the same Postgres host. The database name format is
-`my_app_<APP_ID>_<USER_ID>`, so `my_app_1_2` is a valid database name.
-
-To make it work with Cube, first we need to pass the `appId` and `userId` as
-context to every query. We should first ensure our JWTs contain those properties
-so we can access them through the [security context][ref-config-security-ctx].
-
-```javascript
-const jwt = require("jsonwebtoken")
-const CUBE_API_SECRET = "secret"
-
-const cubeToken = jwt.sign({ appId: "1", userId: "2" }, CUBE_API_SECRET, {
-  expiresIn: "30d"
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `${COMPILE_CONTEXT.securityContext.tenant_id}.orders`
 })
 ```
 
-Now, we can access them through the [`securityContext`][ref-config-security-ctx]
-property inside the context object. Let's use
-[`contextToAppId`][ref-config-ctx-to-appid] and
-[`contextToOrchestratorId`][ref-config-ctx-to-orch-id] to create a dynamic Cube
-App ID and Orchestrator ID for every combination of `appId` and `userId`, as
-well as defining [`driverFactory`][ref-config-driverfactory] to dynamically
-select the database, based on the `appId` and `userId`:
+</CodeGroup>
 
-<Warning>
+In YAML, the `safe` filter inserts the value as it is. Without it, the value is
+inserted in quotes, and the YAML file fails to parse.
 
-The App ID (the result of [`contextToAppId`][ref-config-ctx-to-appid]) is used
-as a caching key for the compiled data model and other data model-related
-in-memory structures. The Orchestrator ID (the result of
-[`contextToOrchestratorId`][ref-config-ctx-to-orch-id]) is used as a caching key
-for the query orchestrator, which holds database connections and their pools,
-execution queues, query results cache, and pre-aggregation table caches. Not
-declaring these properties will result in unexpected caching issues such as the
-data model or data of one tenant being used for another.
-
-</Warning>
-
-**cube.js:**
-
-```javascript
-module.exports = {
-  contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.appId}_${securityContext.userId}`,
-  contextToOrchestratorId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.appId}_${securityContext.userId}`,
-  driverFactory: ({ securityContext }) => ({
-    type: "postgres",
-    database: `my_app_${securityContext.appId}_${securityContext.userId}`
-  })
-}
-```
-
-## Same DB Instance with per Tenant Pre-Aggregations
-
-To support per-tenant pre-aggregation of data within the same database instance,
-you should configure the [`preAggregationsSchema`][ref-config-preagg-schema]
-option in your `cube.js` configuration file. You should use also
-[`securityContext`][ref-config-security-ctx] to determine which tenant is
-requesting data.
-
-**cube.js:**
-
-```javascript
-module.exports = {
-  contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.userId}`,
-  preAggregationsSchema: ({ securityContext }) =>
-    `pre_aggregations_${securityContext.userId}`
-}
-```
-
-## Multiple Data Models and Drivers
-
-What if for application with ID 3, the data is stored not in Postgres, but in
-MongoDB?
-
-We can instruct Cube to connect to MongoDB in that case, instead of Postgres. To
-do this, we'll use the [`driverFactory`][ref-config-driverfactory] option to
-dynamically set database type. We will also need to modify our
-[`securityContext`][ref-config-security-ctx] to determine which tenant is
-requesting data. Finally, we want to have separate data models for every
-application. We can use the [`repositoryFactory`][ref-config-repofactory] option
-to dynamically set a repository with data model files depending on the `appId`:
-
-**cube.js:**
+To give tenants different data model files, return a repository for each tenant from
+[`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
+folder named after the tenant:
 
 ```javascript
 const { FileRepository } = require("@cubejs-backend/server-core")
 
 module.exports = {
   contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.appId}_${securityContext.userId}`,
-  contextToOrchestratorId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.appId}_${securityContext.userId}`,
-  driverFactory: ({ securityContext }) => {
-    if (securityContext.appId === 3) {
-      return {
-        type: "mongobi",
-        database: `my_app_${securityContext.appId}_${securityContext.userId}`,
-        port: 3307
-      }
-    } else {
-      return {
-        type: "postgres",
-        database: `my_app_${securityContext.appId}_${securityContext.userId}`
-      }
-    }
-  },
+    `CUBE_APP_${securityContext.tenant_id}`,
   repositoryFactory: ({ securityContext }) =>
-    new FileRepository(`model/${securityContext.appId}`)
+    new FileRepository(`model/${securityContext.tenant_id}`)
 }
 ```
 
-## Scheduled Refreshes for Pre-Aggregations
+For a complete example, see the recipe for [a data model per
+tenant][ref-recipe-data-model].
 
-If you need scheduled refreshes for your pre-aggregations in a multi-tenant
-deployment, ensure you have configured
-[`scheduled_refresh_contexts`][ref-config-refresh-ctx] correctly. You may also
-need to configure [`scheduled_refresh_time_zones`][ref-config-refresh-tz].
+When a tenant's data model files change, make Cube compile them again by returning a
+new value from [`schema_version`][ref-config-schema-version].
+
+The app ID separates only the data model. Tenants still share the database
+connections, the query queue, the results cache and the pre-aggregations. To separate
+pre-aggregations too, see [Keep pre-aggregations per
+tenant](#keep-pre-aggregations-per-tenant).
+
+## Connect each tenant to its own database
+
+Return a connection for each tenant from [`driver_factory`][ref-config-driverfactory],
+and a different orchestrator ID for each tenant from
+[`context_to_orchestrator_id`][ref-config-ctx-to-orch-id]:
+
+```javascript
+module.exports = {
+  contextToOrchestratorId: ({ securityContext }) =>
+    `CUBE_DB_${securityContext.tenant_id}`,
+  driverFactory: ({ securityContext }) => ({
+    type: "postgres",
+    database: `tenant_${securityContext.tenant_id}`
+  })
+}
+```
 
 <Warning>
 
-Leaving [`scheduled_refresh_contexts`][ref-config-refresh-ctx] unconfigured will
-lead to issues where the security context will be `undefined`. This is because
-there is no way for Cube to know how to generate a context without the required
-input.
+Without `context_to_orchestrator_id`, all tenants share one query orchestrator. It
+calls `driver_factory` only for the first tenant that sends a request, so every tenant
+then queries that tenant's database and sees its data.
 
 </Warning>
 
-[ref-config]: /admin/connect-to-data#configuration-options
-[ref-config-opts]: /reference/configuration/config
-[ref-config-db]: /admin/connect-to-data/data-sources
-[ref-config-driverfactory]: /reference/configuration/config#driver_factory
-[ref-config-repofactory]: /reference/configuration/config#repository_factory
-[ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
-[ref-config-cubestore-preagg-schema]: /reference/configuration/config#cube_store_pre_aggregations_schema
+Options that `driver_factory` doesn't return, such as the host and the credentials,
+come from the `CUBEJS_DB_*` environment variables. Each tenant also gets its own query
+queue and results cache. To keep tenants' pre-aggregation tables apart too, see [Keep
+pre-aggregations per tenant](#keep-pre-aggregations-per-tenant). For a complete
+example, see the recipe for [a data source per tenant][ref-recipe-data-source].
+
+## Keep pre-aggregations per tenant
+
+To build each tenant's pre-aggregations in a schema of its own, return a schema name
+for each tenant from [`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves
+it once per app ID, so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
+
+```javascript
+module.exports = {
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`,
+  preAggregationsSchema: ({ securityContext }) =>
+    `pre_aggregations_${securityContext.tenant_id}`
+}
+```
+
+If you set [`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema],
+make it a function of the security context too: a string would put all tenants'
+pre-aggregations in one Cube Store schema. Cube doesn't start with a string there.
+
+## Refresh pre-aggregations for every tenant
+
+The refresh worker builds pre-aggregations only for the security contexts that
+[`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns. Without it, the refresh
+worker runs with an empty security context, so your tenants' pre-aggregations aren't
+built. If you set `context_to_app_id`, Cube also logs a `Multitenancy Without
+ScheduledRefreshContexts` warning at startup.
+
+Return a security context for every tenant, with every claim that your
+configuration and data model read. Cube calls the function on every refresh run, so it
+picks up new tenants. Here, `listTenants` is your own function:
+
+```javascript
+module.exports = {
+  scheduledRefreshContexts: async () => {
+    const tenants = await listTenants()
+
+    return tenants.map((tenant) => ({
+      securityContext: { tenant_id: tenant.id }
+    }))
+  }
+}
+```
+
+To build pre-aggregations in your tenants' time zones, also set
+[`scheduled_refresh_time_zones`][ref-config-refresh-tz].
+
+## Run many tenants in production
+
+Each app ID keeps a compiled data model in memory, and each orchestrator ID keeps its
+own connections, queue and cache. So memory use grows with the number of tenants. To
+keep it in check:
+
+- Return the same ID for tenants that can share the resource: the same app ID for
+  tenants with the same data model, and the same orchestrator ID for tenants in the
+  same database.
+- Cap the compiled data models in memory, by count with
+  [`CUBEJS_COMPILER_CACHE_SIZE`][ref-env-compiler-cache-size], or by their total number
+  of members with [`CUBEJS_MAX_COMPILED_MEMBERS`][ref-env-max-compiled-members]. Cube
+  drops the least recently used data models, and compiles one again when its tenant
+  sends the next request.
+- Split tenants across several Cube deployments, and route each tenant's requests to
+  its own one. Give each deployment's refresh worker only its own tenants in
+  `scheduled_refresh_contexts`.
+
+## Tenant isolation
+
+Cube isolates tenants within a deployment: each tenant can get its own compiled data
+model, database connections, query queue, cache and pre-aggregations, and the
+[execution environment][ref-schema-env] of JavaScript data models restricts what data
+model code can do. However, this isolation is not a full security sandbox: all tenants
+share the same Cube processes, and data model code (JavaScript, Jinja and Python) is
+trusted code that runs with the privileges of the deployment.
+
+<Warning>
+
+You are responsible for everything that goes into a data model:
+
+- Write data model code yourself, never take it from tenants. That includes the files
+  that `repository_factory` returns. Code can't be reliably sanitized, so never compile
+  a data model that a tenant wrote.
+- Validate the data a data model is built from: input for definitions generated
+  [dynamically][ref-dynamic-data-models], and any security context value that tenants
+  or end users can influence, before it goes into SQL (directly or through
+  `COMPILE_CONTEXT`), a database name or a file path, such as the one passed to
+  `repository_factory`. Values that your own backend puts in a signed token, such as a
+  tenant ID from your user database, can be used as the examples on this page show.
+
+If you need complete isolation between tenants, use a separate Cube deployment for
+each tenant.
+
+</Warning>
+
+## Multitenancy and multiple data sources
+
+Multitenancy serves different tenants from different data. When one data model reads
+from several databases, for every user, use [multiple data sources][ref-multi-data-src]
+instead: each cube names its database with the [`data_source`][ref-cube-datasource]
+property. You can use both at once: `driver_factory` receives the data source name in
+`dataSource`, next to `securityContext`, so it can return a connection for each tenant
+and data source.
+
+[ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-jwt]: /embedding/authentication/jwt
+[ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
+[ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-config-ctx-to-appid]: /reference/configuration/config#context_to_app_id
 [ref-config-ctx-to-orch-id]: /reference/configuration/config#context_to_orchestrator_id
-[ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-config-schema-version]: /reference/configuration/config#schema_version
+[ref-recipe-data-model]: /recipes/configuration/custom-data-model-per-tenant
+[ref-recipe-data-source]: /recipes/configuration/multiple-sources-same-schema
+[ref-config-repofactory]: /reference/configuration/config#repository_factory
+[ref-config-driverfactory]: /reference/configuration/config#driver_factory
+[ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-config-cubestore-preagg-schema]: /reference/configuration/config#cube_store_pre_aggregations_schema
 [ref-config-refresh-ctx]: /reference/configuration/config#scheduled_refresh_contexts
-[ref-config-refresh-tz]: /reference/configuration/config#scheduled_refresh_timezones
-[ref-config-security-ctx]: /docs/data-modeling/access-control/context
-[ref-security]: /docs/data-modeling/access-control
-[ref-cube-datasource]: /reference/data-modeling/cube#data_source
-[ref-cube-security-ctx]: /reference/data-modeling/context-variables#compile_context
+[ref-config-refresh-tz]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-env-compiler-cache-size]: /reference/configuration/environment-variables#cubejs_compiler_cache_size
+[ref-env-max-compiled-members]: /reference/configuration/environment-variables#cubejs_max_compiled_members
 [ref-schema-env]: /docs/data-modeling/dynamic/schema-execution-environment
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
-[ref-per-tenant-data-source-recipe]: /recipes/configuration/multiple-sources-same-schema
-[ref-per-tenant-data-model-recipe]: /recipes/configuration/custom-data-model-per-tenant
+[ref-multi-data-src]: /admin/connect-to-data/multiple-data-sources
+[ref-cube-datasource]: /reference/data-modeling/cube#data_source
