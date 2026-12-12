@@ -1,23 +1,21 @@
 ---
 title: Measures
-description: Measures compute aggregated values across rows — counts, sums, averages, and more complex calculations like rolling windows, time shifts, and rankings.
+description: Define the numbers your data model reports, from counts and sums to ratios, running totals, period-over-period values and ranks, and see how Cube aggregates them for each query.
 ---
 
-While [dimensions][ref-dimensions-page] describe attributes of individual rows,
-measures compute values across rows — sums, counts, averages, and other
-aggregations. Measures can aggregate columns directly (like `sum of revenue`)
-or reference other measures to create compound metrics (like `revenue / count`).
+Measures are the numbers in a data model: order count, revenue, average order
+value, conversion rate. A measure says how to aggregate rows, not how to group
+them. The query picks the [dimensions][ref-dimensions-page], and Cube computes
+the measure for each group. So one `total_amount` measure gives revenue by
+month, by country, or in total.
 
-<Note>
+Every parameter, with its values and defaults, is in the
+[measures reference][ref-measures-ref].
 
-See the [measures reference][ref-measures-ref] for the full list of parameters
-and configuration options.
+## Define a measure {#defining-measures}
 
-</Note>
-
-## Defining measures
-
-A measure specifies the SQL expression to aggregate and the aggregation type:
+A measure has a `name` and a [`type`][ref-type]. Most types also take `sql`, the
+expression the measure is built from:
 
 <CodeGroup>
 
@@ -25,6 +23,16 @@ A measure specifies the SQL expression to aggregate and the aggregation type:
 cubes:
   - name: orders
     sql_table: orders
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: status
+        sql: status
+        type: string
 
     measures:
       - name: count
@@ -43,6 +51,11 @@ cubes:
 cube(`orders`, {
   sql_table: `orders`,
 
+  dimensions: {
+    id: { sql: `id`, type: `number`, primary_key: true },
+    status: { sql: `status`, type: `string` }
+  },
+
   measures: {
     count: { type: `count` },
     total_amount: { sql: `amount`, type: `sum` },
@@ -53,10 +66,64 @@ cube(`orders`, {
 
 </CodeGroup>
 
-## Filtered measures
+For a query of these measures by the `status` dimension, Cube puts the
+aggregates in `SELECT` and the dimension in `GROUP BY`:
 
-You can apply [filters][ref-filters] to a measure to create conditional
-aggregations. Only rows matching the filter are included:
+```sql
+SELECT
+  "orders".status "orders__status",
+  count("orders".id) "orders__count",
+  sum("orders".amount) "orders__total_amount",
+  avg("orders".amount) "orders__average_amount"
+FROM orders AS "orders"
+GROUP BY 1
+ORDER BY 2 DESC
+```
+
+A `count` measure without `sql` counts the values of the cube's
+[primary key][ref-primary-key], here `id`, or all rows if the cube has none.
+
+## Measure types {#measure-types}
+
+The type decides what Cube does with `sql`. The `count`, `sum`, `avg`, `min`,
+`max`, `count_distinct` and `count_distinct_approx` types wrap a row-level
+expression, such as a column, in their aggregate function. The `number`,
+`string`, `time` and `boolean` types use `sql` as it is, so it has to aggregate,
+as in `MAX(created_at)`, or reference other measures. Use `number` for
+[calculated measures](#calculated-measures). The [`type` reference][ref-type]
+lists every type.
+
+## Additivity {#additivity}
+
+Additivity decides which queries a [rollup pre-aggregation][ref-preaggs] can
+serve. A measure is additive when its value for a group can be computed from its
+values for the subgroups. The revenue of a year is the sum of the revenues of
+its months, so `sum` is additive. The average order value of a year isn't the
+average of its monthly averages, so `avg` isn't.
+
+| Measures | Additive |
+| --- | --- |
+| `count`, `sum`, `min`, `max`, `count_distinct_approx` | Yes |
+| `avg`, `count_distinct` | No |
+| `number`, `string`, `time`, `boolean` with an aggregate in `sql` | No |
+| [Calculated measures](#calculated-measures) | When the measures they reference are |
+
+Cube serves a query from a rollup at a coarser level of detail, such as months
+from a daily rollup or without one of its dimensions, only when the query's
+measures are additive. So when you want rollups to serve an average at any level
+of detail, define it as `1.0 * {total_amount} / NULLIF({count}, 0)` with the
+`number` type rather than with `avg`, and put `total_amount` and `count` in the
+rollup. Cube matches each stage of a [multi-stage measure](#multi-stage-measures) to
+rollups [separately][ref-matching-multi-stage].
+[Matching queries with pre-aggregations][ref-matching-preaggs] gives the full
+rules, and [accelerating non-additive measures][ref-non-additive] shows
+more ways around them.
+
+## Filtered measures {#filtered-measures}
+
+A filtered measure aggregates only the rows that meet a condition, such as
+completed orders next to all orders. The condition applies to this measure
+only, so one query can return both. Set it with [`filters`][ref-filters]:
 
 <CodeGroup>
 
@@ -92,21 +159,27 @@ cube(`orders`, {
 
 </CodeGroup>
 
-When `completed_count` is queried, Cube generates SQL with a `CASE` expression:
+Cube puts the condition in a `CASE` expression inside the aggregate:
 
 ```sql
 SELECT
-  COUNT(CASE WHEN (orders.status = 'completed') THEN 1 END) AS completed_count
-FROM orders
+  count("orders".id) "orders__count",
+  count(CASE WHEN ("orders".status = 'completed') THEN "orders".id END) "orders__completed_count"
+FROM orders AS "orders"
 ```
 
-## Calculated measures
+With several filters, a row has to meet all of them.
 
-Calculated measures perform calculations on other measures using SQL functions
-and operators. They provide a way to decompose complex metrics (e.g., ratios
-or percents) into formulas involving simpler measures.
+## Calculated measures {#calculated-measures}
 
-### Referencing measures in the same cube
+A calculated measure combines other measures with SQL operators and functions,
+such as a ratio or a percentage. Give it the `number` type, and reference the
+measures in its `sql`. Cube computes the referenced measures for each group of
+the query and then the expression.
+
+### Referencing measures in the same cube {#referencing-measures-in-the-same-cube}
+
+Reference a measure of the same cube by its name:
 
 <CodeGroup>
 
@@ -151,10 +224,12 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### Referencing measures from other cubes
+`1.0 *` avoids integer division, and `NULLIF` avoids division by zero.
 
-If cubes are [joined][ref-joins], you can reference measures across cubes.
-Cube generates the necessary joins automatically:
+### Referencing measures from other cubes {#referencing-measures-from-other-cubes}
+
+When cubes are [joined][ref-joins], a calculated measure can reference measures
+of other cubes, and Cube adds the join:
 
 <CodeGroup>
 
@@ -165,15 +240,15 @@ cubes:
 
     joins:
       - name: orders
-        sql: "{CUBE}.id = {orders}.user_id"
+        sql: "{CUBE}.id = {orders}.customer_id"
         relationship: one_to_many
 
     measures:
       - name: count
         type: count
 
-      - name: purchases_to_users_ratio
-        sql: "1.0 * {orders.purchases} / NULLIF({CUBE.count}, 0)"
+      - name: orders_per_user
+        sql: "1.0 * {orders.count} / NULLIF({count}, 0)"
         type: number
 ```
 
@@ -183,7 +258,7 @@ cube(`users`, {
 
   joins: {
     orders: {
-      sql: `${CUBE}.id = ${orders}.user_id`,
+      sql: `${CUBE}.id = ${orders}.customer_id`,
       relationship: `one_to_many`
     }
   },
@@ -191,8 +266,8 @@ cube(`users`, {
   measures: {
     count: { type: `count` },
 
-    purchases_to_users_ratio: {
-      sql: `1.0 * ${orders.purchases} / NULLIF(${CUBE.count}, 0)`,
+    orders_per_user: {
+      sql: `1.0 * ${orders.count} / NULLIF(${count}, 0)`,
       type: `number`
     }
   }
@@ -201,354 +276,630 @@ cube(`users`, {
 
 </CodeGroup>
 
-## Multi-stage measures
+In a query of `orders_per_user` by the users' `name`, the join repeats each user
+once per order. Cube still counts each user once:
 
-Multi-stage measures are calculated in two or more stages, enabling
-calculations on already-aggregated data. Each stage results in one or more
-CTEs in the generated SQL query.
-
-<Warning>
-
-Multi-stage measures are powered by Tesseract, the [next-generation data
-modeling engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
-
-### Rolling windows
-
-Rolling window measures calculate metrics over a moving window of time, such
-as cumulative counts or moving averages. Use the
-[`rolling_window`][ref-rolling-window] parameter:
-
-```yaml
-measures:
-  - name: cumulative_count
-    type: count
-    rolling_window:
-      trailing: unbounded
-
-  - name: trailing_month_count
-    sql: id
-    type: count
-    rolling_window:
-      trailing: 1 month
+```sql
+SELECT
+  "users".name "users__name",
+  1.0 * count("orders".id) / NULLIF(COUNT(DISTINCT "users".id), 0) "users__orders_per_user"
+FROM users AS "users"
+LEFT JOIN orders AS "orders" ON "users".id = "orders".customer_id
+GROUP BY 1
+ORDER BY 2 DESC
 ```
 
-### Period-to-date
+This holds for `count`, `sum` and `avg` measures of the cube on the "one" side
+of a join, whether the join is declared as `one_to_many` from that cube or as
+`many_to_one` from the other one. Here, `count` becomes a distinct count of the
+primary key. `sum` and `avg` aggregate the distinct rows of their cube, found by
+its primary key.
+This is why a cube in a join needs a [primary key][ref-primary-key].
 
-Period-to-date measures analyze data from the start of a period to the current
-date — year-to-date (YTD), quarter-to-date (QTD), or month-to-date (MTD):
+## Multi-stage measures {#multi-stage-measures}
 
-```yaml
-measures:
-  - name: revenue_ytd
-    sql: revenue
-    type: sum
-    rolling_window:
-      type: to_date
-      granularity: year
+Some numbers are computed from values that are already aggregated: a running
+total, last year's revenue, a country's share of the total, a rank. A
+multi-stage measure is computed in two or more stages. The first stage
+aggregates a measure by an inner set of dimensions, and the next stage combines
+or aggregates those results for the query. Each stage is a CTE in the generated
+SQL.
 
-  - name: revenue_qtd
-    sql: revenue
-    type: sum
-    rolling_window:
-      type: to_date
-      granularity: quarter
+Measures with [`rolling_window`][ref-rolling-window] don't need `multi_stage`.
+Other multi-stage measures set `multi_stage: true` and reference other measures
+in `sql`. A rank measure references them in `order_by`, and a conditional
+measure in `case`. The `type` sets the outer stage: `number` takes each inner value
+as it is, while `sum`, `avg` or another aggregating type aggregates the inner
+values again. [`time_shift`][ref-time-shift], [`grain`][ref-grain],
+[`filter`][ref-filter], [`order_by`][ref-order-by], [`case`][ref-case] and the
+`number_agg` and `rank` types work only in multi-stage measures.
+
+The examples below use an `orders` cube with the `country`, `city`, `status`,
+`customer_id` and `created_at` dimensions.
+
+### Rolling windows {#rolling-windows}
+
+A rolling window measure aggregates over a window of time around each data
+point, for a running total or a moving sum. Set the window with
+[`rolling_window`][ref-rolling-window]:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: cumulative_count
+        type: count
+        rolling_window:
+          trailing: unbounded
+
+      - name: trailing_month_count
+        type: count
+        rolling_window:
+          trailing: 1 month
 ```
 
-### Time shift
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-Time-shift measures calculate the value of another measure at a different
-point in time, typically for period-over-period comparisons like
-year-over-year growth. Use the [`time_shift`][ref-time-shift] parameter:
+  measures: {
+    cumulative_count: {
+      type: `count`,
+      rolling_window: { trailing: `unbounded` }
+    },
 
-```yaml
-measures:
-  - name: revenue
-    sql: revenue
-    type: sum
-
-  - name: revenue_prior_year
-    multi_stage: true
-    sql: "{revenue}"
-    type: number
-    time_shift:
-      - interval: 1 year
-        type: prior
+    trailing_month_count: {
+      type: `count`,
+      rolling_window: { trailing: `1 month` }
+    }
+  }
+})
 ```
 
-You can combine time shift with period-to-date for comparisons like
-"this year's YTD vs. last year's YTD":
+</CodeGroup>
 
-```yaml
-measures:
-  - name: revenue_ytd
-    sql: revenue
-    type: sum
-    rolling_window:
-      type: to_date
-      granularity: year
+Query these measures with a time dimension and a granularity. On some data
+sources, the query also needs a date range, as the
+[`rolling_window` reference][ref-rolling-window] lists. By month,
+`cumulative_count` counts all orders up to the end of each month, and
+`trailing_month_count` counts the orders in the month that ends there.
 
-  - name: revenue_prior_year_ytd
-    multi_stage: true
-    sql: "{revenue_ytd}"
-    type: number
-    time_shift:
-      - time_dimension: time
-        interval: 1 year
-        type: prior
+### Period-to-date {#period-to-date}
+
+A period-to-date measure aggregates from the start of the period that contains
+each data point: year-to-date, quarter-to-date or month-to-date. In
+`rolling_window`, set `type` to `to_date` and the period as `granularity`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount_ytd
+        sql: amount
+        type: sum
+        rolling_window:
+          type: to_date
+          granularity: year
 ```
 
-Time-shift measures can also be used with [calendar cubes][ref-calendar-cubes]
-to customize how time-shifting works, e.g., to shift by retail calendar
-periods.
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-### Percent of total (fixed dimension)
-
-Use the [`grain`][ref-grain] parameter with `keep_only` to fix the inner
-aggregation to specific dimensions, enabling percent-of-total calculations:
-
-```yaml
-measures:
-  - name: revenue
-    sql: revenue
-    type: sum
-
-  - name: country_revenue
-    multi_stage: true
-    sql: "{revenue}"
-    type: sum
-    grain:
-      keep_only:
-        - country
-
-  - name: country_revenue_percentage
-    multi_stage: true
-    sql: "{revenue} / NULLIF({country_revenue}, 0)"
-    type: number
+  measures: {
+    total_amount_ytd: {
+      sql: `amount`,
+      type: `sum`,
+      rolling_window: { type: `to_date`, granularity: `year` }
+    }
+  }
+})
 ```
 
-### Share of total (filter override)
+</CodeGroup>
 
-Use the [`filter`][ref-filter] parameter to override the filters that a
-multi-stage measure inherits from the query. This enables "share of total"
-calculations where the denominator must ignore a filter applied by the query.
+By month, `total_amount_ytd` gives the revenue from January 1 to the end of
+each month, and starts over each year. To apply the same logic to many
+measures, see [reusing period-to-date logic][ref-reusable-ptd].
 
-In the example below, `amount_all_statuses` uses `exclude` to drop the `status`
-filter, so it always aggregates across all statuses. When the query is filtered
-to a single status, `total_amount` reflects that status while
-`amount_all_statuses` stays the full per-category total, and
-`percent_of_total` is the share that the filtered status represents:
+### Time shift {#time-shift}
 
-```yaml
-measures:
-  - name: total_amount
-    sql: amount
-    type: sum
+A time-shift measure gives the value of another measure for an earlier or later
+period, for period-over-period comparisons such as year-over-year growth. Set
+the shift with [`time_shift`][ref-time-shift]:
 
-  - name: amount_all_statuses
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    filter:
-      exclude:
-        - status
+<CodeGroup>
 
-  - name: percent_of_total
-    multi_stage: true
-    sql: "100.0 * {total_amount} / NULLIF({amount_all_statuses}, 0)"
-    type: number
-    format: percent
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+
+      - name: total_amount_prior_year
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        time_shift:
+          - interval: 1 year
+            type: prior
 ```
 
-### Nested aggregates
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-Use the [`grain`][ref-grain] parameter with `include` to compute an aggregate
-of an aggregate, e.g., the average of per-customer averages:
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
 
-```yaml
-measures:
-  - name: avg_order_value
-    sql: amount
-    type: avg
-
-  - name: avg_customer_order_value
-    multi_stage: true
-    sql: "{avg_order_value}"
-    type: avg
-    grain:
-      include:
-        - customer_id
+    total_amount_prior_year: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      time_shift: [{ interval: `1 year`, type: `prior` }]
+    }
+  }
+})
 ```
 
-If no built-in type covers the outer aggregate, use the `number_agg` type,
-e.g., for the coefficient of variation of per-customer averages:
+</CodeGroup>
 
-```yaml
-measures:
-  - name: cv_customer_order_value
-    multi_stage: true
-    sql: "STDDEV({avg_order_value}) / NULLIF(AVG({avg_order_value}), 0)"
-    type: number_agg
-    grain:
-      include:
-        - customer_id
+Query it with a time dimension and a granularity. In a query by year, the row
+for 2025 shows the 2025 revenue next to the 2024 revenue, and the row for the
+first year in the data has no prior-year value. Without a date range, the result
+also has a row for the year after the last one in the data, because that year
+has a prior-year value: the revenue of the last year.
+
+A time shift works on a period-to-date measure too: with
+`sql: "{total_amount_ytd}"`, it compares this year's YTD with last year's YTD.
+
+With [calendar cubes][ref-calendar-cubes], a time shift can follow a custom
+calendar, such as a retail calendar. The
+[period-over-period recipe][ref-pop-recipe] builds a full comparison.
+
+### Share of a coarser total {#percent-of-total-fixed-dimension}
+
+To divide a value by a total at a coarser level, such as each city's share of
+its country's revenue, fix the dimensions of the total with
+[`grain`][ref-grain] and `keep_only`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+
+      - name: country_amount
+        multi_stage: true
+        sql: "{total_amount}"
+        type: sum
+        grain:
+          keep_only:
+            - country
+
+      - name: country_amount_share
+        multi_stage: true
+        sql: "1.0 * {total_amount} / NULLIF({country_amount}, 0)"
+        type: number
+        format: percent
 ```
 
-The `number` type doesn't fit here: it doesn't group the per-customer rows
-back to the dimensions of the query.
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-When a nested aggregate combines two or more other multi-stage measures that
-share the same grain, set [`grain`][ref-grain] on the **combining** measure —
-not on each of its inputs. For example, to average a per-day ratio, group the
-per-day components by day through the combining measure:
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
 
-```yaml
-measures:
-  - name: total_amount
-    sql: amount
-    type: sum
+    country_amount: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `sum`,
+      grain: { keep_only: [country] }
+    },
 
-  - name: total_count
-    sql: id
-    type: count
-
-  # Intermediate multi-stage measures — the grain is set on the combining
-  # measure below, so these inherit it and are joined on the shared grain.
-  - name: daily_amount
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-
-  - name: daily_count
-    multi_stage: true
-    sql: "{total_count}"
-    type: number
-
-  - name: avg_daily_order_value
-    multi_stage: true
-    sql: "1.0 * {daily_amount} / NULLIF({daily_count}, 0)"
-    type: avg
-    grain:
-      include:
-        - created_at
+    country_amount_share: {
+      multi_stage: true,
+      sql: `1.0 * ${total_amount} / NULLIF(${country_amount}, 0)`,
+      type: `number`,
+      format: `percent`
+    }
+  }
+})
 ```
 
-<Warning>
+</CodeGroup>
 
-`grain` fixes the inner grain of the measure it's declared on and does not
-expose the added dimension to a measure built on top of it. If two or more
-inputs of a combining measure declare the same `grain.include` and the
-combining measure doesn't, the inputs no longer carry a shared grouping key, so
-they are combined with a cross join instead of being joined on that key —
-producing incorrect results without an error. Declare `grain` on the combining
-measure so its inputs are joined on the shared grain.
+In a query by `country` and `city`, `country_amount` is the country's revenue on
+every city row, and `country_amount_share` is the city's share of it.
+`keep_only` drops every
+dimension of the query that it doesn't list, time dimensions included. So in a
+query by `city` alone, `country_amount` is the grand total. The
+[share of total recipe][ref-share-recipe] computes shares of the grand total and
+of a fixed subtotal.
 
-Declaring `grain` on an input is still right when:
+### Share of a total that ignores a filter {#share-of-total-filter-override}
 
-- **The inputs are meant to differ in grain**, e.g., a percent of total, where
-  the denominator keeps only a coarser dimension (see
-  [Percent of total](#percent-of-total-fixed-dimension)).
-- **The combining measure has a single input**: `grain` on that one input can't
-  cause a cross join.
-- **Each nesting level adds its own grain**, e.g., an average per month of a
-  per-day aggregate: the inner measure declares the finer grain (day) and the
-  outer one the coarser grain (month).
-- **The input is also queried on its own** and needs its grain there. If it's
-  also combined with another input of the same grain, declare that grain on the
-  combining measure too.
+A multi-stage measure applies the filters of the query too. To compute a total
+that ignores one of them, drop it with [`filter`][ref-filter] and `exclude`:
 
-</Warning>
+<CodeGroup>
 
-### Ranking
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
 
-Use the [`grain`][ref-grain] parameter with `exclude` to rank items within
-groups:
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
 
-```yaml
-measures:
-  - name: revenue
-    sql: revenue
-    type: sum
+      - name: amount_all_statuses
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        filter:
+          exclude:
+            - status
 
-  - name: product_rank
-    multi_stage: true
-    order_by:
-      - sql: "{revenue}"
-        dir: asc
-    grain:
-      exclude:
-        - product
-    type: rank
+      - name: status_amount_share
+        multi_stage: true
+        sql: "1.0 * {total_amount} / NULLIF({amount_all_statuses}, 0)"
+        type: number
+        format: percent
 ```
 
-<Note>
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-`grain` replaces the standalone `group_by`, `reduce_by`, and `add_group_by`
-parameters, which remain supported. See the [`grain`][ref-grain] reference for
-the migration mapping.
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
 
-</Note>
+    amount_all_statuses: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      filter: { exclude: [status] }
+    },
 
-### Conditional measures
-
-Conditional measures depend on the value of a dimension, using the
-[`case`][ref-case] parameter with [`switch` dimensions][ref-switch-dim]:
-
-```yaml
-measures:
-  - name: amount_in_currency
-    multi_stage: true
-    case:
-      switch: "{CUBE.currency}"
-      when:
-        - value: EUR
-          sql: "{CUBE.amount_eur}"
-        - value: GBP
-          sql: "{CUBE.amount_gbp}"
-      else:
-        sql: "{CUBE.amount_usd}"
-    type: number
+    status_amount_share: {
+      multi_stage: true,
+      sql: `1.0 * ${total_amount} / NULLIF(${amount_all_statuses}, 0)`,
+      type: `number`,
+      format: `percent`
+    }
+  }
+})
 ```
 
-## Formatting
+</CodeGroup>
 
-Use the [`format`][ref-format] parameter to control how measures are displayed:
+In a query by `country` filtered to the `completed` status, `total_amount` is
+each country's completed revenue, and `amount_all_statuses` is its revenue
+across all statuses. `status_amount_share` is the share of each country's
+revenue that comes from completed orders. `filter` can also keep only some
+filters or add filters of its own.
 
-```yaml
-measures:
-  - name: total_revenue
-    sql: revenue
-    type: sum
-    format: currency
+### Nested aggregates {#nested-aggregates}
 
-  - name: conversion_rate
-    sql: "1.0 * {completed_count} / NULLIF({count}, 0)"
-    type: number
-    format: percent
+A nested aggregate aggregates the results of another aggregation, such as the
+average of each customer's average order value. Add the inner dimension with
+[`grain`][ref-grain] and `include`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: average_amount
+        sql: amount
+        type: avg
+
+      - name: avg_customer_amount
+        multi_stage: true
+        sql: "{average_amount}"
+        type: avg
+        grain:
+          include:
+            - customer_id
 ```
 
-## Next steps
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-- See the [measures reference][ref-measures-ref] for all parameters
-- Learn about [dimensions][ref-dimensions-page] for grouping and filtering
-- Explore [pre-aggregations][ref-pre-aggs] to accelerate measure queries
-- See the [period-over-period recipe][ref-pop-recipe] for advanced time
-  comparisons
+  measures: {
+    average_amount: { sql: `amount`, type: `avg` },
+
+    avg_customer_amount: {
+      multi_stage: true,
+      sql: `${average_amount}`,
+      type: `avg`,
+      grain: { include: [customer_id] }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+The inner stage computes `average_amount` by the query's dimensions plus
+`customer_id`, and the outer stage averages those values by the query's
+dimensions. Use an aggregating type for the outer stage. With `number`, the
+per-customer rows stay in the result, and each group of the query appears once
+per customer.
+
+When no type covers the outer aggregate, use `number_agg` and write the
+aggregate in `sql`, such as the coefficient of variation of per-customer
+averages:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: cv_customer_amount
+        multi_stage: true
+        sql: "STDDEV({average_amount}) / NULLIF(AVG({average_amount}), 0)"
+        type: number_agg
+        grain:
+          include:
+            - customer_id
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    cv_customer_amount: {
+      multi_stage: true,
+      sql: `STDDEV(${average_amount}) / NULLIF(AVG(${average_amount}), 0)`,
+      type: `number_agg`,
+      grain: { include: [customer_id] }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+When the outer stage combines several multi-stage measures, such as a ratio of
+two per-customer values, set `grain` on the combining measure, not on its
+inputs. The [`grain` reference][ref-grain] shows an example and explains why.
+The [nested aggregates recipe][ref-nested-recipe] computes a median of
+per-product sales.
+
+### Ranking {#ranking}
+
+A rank measure ranks the groups of the query by a measure, such as cities by
+revenue within each country. Use the `rank` type, set the order with
+[`order_by`][ref-order-by], and exclude the ranked dimension with [`grain`][ref-grain]:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+
+      - name: city_rank
+        multi_stage: true
+        order_by:
+          - sql: "{total_amount}"
+            dir: desc
+        grain:
+          exclude:
+            - city
+        type: rank
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
+
+    city_rank: {
+      multi_stage: true,
+      order_by: [{ sql: `${total_amount}`, dir: `desc` }],
+      grain: { exclude: [city] },
+      type: `rank`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+In a query by `country` and `city`, the city with the highest revenue in each
+country gets rank 1. Cube ranks within each combination of the query's
+dimensions other than `city`, with the SQL `rank()` window function.
+
+### Conditional measures {#conditional-measures}
+
+A conditional measure picks its calculation by the value of a
+[`switch` dimension][ref-switch-dim], so viewers can choose, for example, the
+currency. Set the branches with [`case`][ref-case]:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    dimensions:
+      - name: currency
+        type: switch
+        values:
+          - USD
+          - EUR
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+
+      - name: total_amount_eur
+        sql: amount_eur
+        type: sum
+
+      - name: amount_in_currency
+        multi_stage: true
+        case:
+          switch: "{currency}"
+          when:
+            - value: EUR
+              sql: "{total_amount_eur}"
+          else:
+            sql: "{total_amount}"
+        type: number
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    currency: { type: `switch`, values: [`USD`, `EUR`] }
+  },
+
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
+    total_amount_eur: { sql: `amount_eur`, type: `sum` },
+
+    amount_in_currency: {
+      multi_stage: true,
+      case: {
+        switch: `${currency}`,
+        when: [{ value: `EUR`, sql: `${total_amount_eur}` }],
+        else: { sql: `${total_amount}` }
+      },
+      type: `number`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+With a filter on `currency` set to `EUR`, Cube computes only
+`total_amount_eur`. Without a filter on `currency`, each of its values gets its
+own row, whether or not the query includes `currency`, because the measure has
+a value for each currency.
+
+A conditional measure can also pick its calculation by what the query contains,
+such as a dimension, a measure or a filter. See
+[conditions on the query][ref-case-query-context].
+
+## Formatting {#formatting}
+
+Set [`format`][ref-format] to show values as currency, percentages, or
+abbreviated numbers, with a named format or a d3-format specifier. Use
+[`currency`][ref-currency] to say which currency the values are in:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+        format: currency
+        currency: USD
+
+      - name: completed_ratio
+        sql: "1.0 * {completed_count} / NULLIF({count}, 0)"
+        type: number
+        format: percent
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    total_amount: {
+      sql: `amount`,
+      type: `sum`,
+      format: `currency`,
+      currency: `USD`
+    },
+
+    completed_ratio: {
+      sql: `1.0 * ${completed_count} / NULLIF(${count}, 0)`,
+      type: `number`,
+      format: `percent`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+To format a measure differently depending on the query, use a
+[dynamic format][ref-dynamic-format].
 
 [ref-measures-ref]: /reference/data-modeling/measures
 [ref-dimensions-page]: /docs/data-modeling/dimensions
+[ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-joins]: /docs/data-modeling/joins
-[ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-type]: /reference/data-modeling/measures#type
 [ref-filters]: /reference/data-modeling/measures#filters
 [ref-format]: /reference/data-modeling/measures#format
+[ref-currency]: /reference/data-modeling/measures#currency
+[ref-dynamic-format]: /reference/data-modeling/measures#dynamic-format
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-grain]: /reference/data-modeling/measures#grain
 [ref-filter]: /reference/data-modeling/measures#filter
 [ref-case]: /reference/data-modeling/measures#case
+[ref-case-query-context]: /reference/data-modeling/measures#conditions-on-the-query
+[ref-order-by]: /reference/data-modeling/measures#order_by
 [ref-switch-dim]: /reference/data-modeling/dimensions#type
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-preaggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-matching-multi-stage]: /docs/pre-aggregations/matching-pre-aggregations#matching-multi-fact-and-multi-stage-queries
+[ref-non-additive]: /recipes/pre-aggregations/non-additivity
+[ref-reusable-ptd]: /recipes/data-modeling/reusable-period-to-date
 [ref-pop-recipe]: /recipes/data-modeling/period-over-period
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
+[ref-share-recipe]: /recipes/data-modeling/share-of-total
+[ref-nested-recipe]: /recipes/data-modeling/nested-aggregates
