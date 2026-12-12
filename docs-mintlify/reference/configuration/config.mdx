@@ -882,7 +882,7 @@ module.exports = {
 <Info>
 
 `scheduled_refresh_timer` turns the refresh worker on or off (`true` or
-`false`), or turns it on and sets the seconds between its passes (a number).
+`false`), or turns it on and sets the seconds between its runs (a number).
 The interval doesn't set how fresh pre-aggregations are: with `30`, the refresh
 worker checks refresh keys every 30 seconds, and rebuilds a pre-aggregation only
 when its refresh key changes. See the [cube
@@ -901,7 +901,8 @@ workers on API instances race each other and can run out of memory. If API
 instances share this file, set the option to a number, not `true`, and set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
 to `true` on every instance.
-Otherwise, derive the value from the instance's environment.
+Alternatively, set the option from the instance's environment, so that only the
+refresh worker gets `true` or a number.
 
 </Warning>
 
