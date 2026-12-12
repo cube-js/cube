@@ -105,8 +105,9 @@ change the pivot.
 The **⋮** menu of the **Pivot** section applies a preset arrangement, which you can
 rearrange afterwards:
 
-- **Table (default)** — dimensions in **Rows**, measures in **Values**, measure names
-  across the top: the standard cross-tab.
+- **Table (default)** — dimensions in **Rows**, measures in **Values**, and measure names
+  across the top: one row per combination of dimension values. Drag a dimension to
+  **Columns** to make it a cross-tab.
 - **Vertical records** — the transpose: dimensions in **Columns**, measures in **Values**,
   and **Measures** in **Rows**. Each record reads down the side as a list of labeled
   values, which suits a table that shows a single record. On a query with no measures, the
@@ -168,8 +169,8 @@ Each dimension between them becomes one only when a later dimension adds rows: w
 more than one value for some combination of the dimensions before it. In a table grouped by
 `category › product › sku`, where every product has one SKU, grouping stops at `category`:
 each row shows its product and SKU side by side, rather than every product heading a group
-of one row. When the result hits the query's row limit, every dimension except the
-innermost groups, because a partial result can't show which dimensions add rows. A
+of one row. When the result hits the query's row limit, every dimension but the
+innermost becomes a group level, because a partial result can't show which dimensions add rows. A
 group's rows stay together, in the order the group's value first appears in the results.
 Because group levels depend on the data, a refresh or a filter can add or remove them.
 
