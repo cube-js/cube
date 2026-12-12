@@ -85,14 +85,15 @@ auto-scaling to 3 API instances covers them:
   />
 </Frame>
 
-In the next deployment, the load keeps 4 or more API instances busy most of the day.
-So, raise the minimum auto-scaling limit to 6 API instances. The load also often reaches
+In the next deployment, the load seldom drops below 4 API instances and stays at 6 or
+more for much of the day. So, raise the minimum auto-scaling limit to 6 API instances.
+The load also often reaches
 the maximum of 10, where auto-scaling can't add instances, so raise the maximum too:
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/admin/monitoring/performance/e5c074b0.png"
-    alt="API instances chart that stays at 4 instances or more most of the day, often reaches the maximum auto-scaling limit of 10, and seldom drops to the minimum of 2"
+    alt="API instances chart that stays at 4 instances or more most of the day, at 6 or more for much of it, often reaches the maximum auto-scaling limit of 10, and seldom drops to the minimum of 2"
   />
 </Frame>
 
@@ -187,10 +188,11 @@ model while requests came in:
 
 If many requests wait for the compilation:
 
-- Raise the minimum auto-scaling limit of [API instances](#api-instances), so that
+- On a Dedicated deployment, raise the minimum auto-scaling limit of
+  [API instances](#api-instances), so that
   fewer new API instances start and compile the data model.
-- Raise the [auto-suspension][ref-auto-sus] threshold or turn auto-suspension off, so
-  that API instances keep their compiled data model.
+- On a Dedicated deployment, raise the [auto-suspension][ref-auto-sus] threshold or turn
+  auto-suspension off, so that API instances keep their compiled data model.
 - With [multitenancy][ref-multitenancy], check that
   [`context_to_app_id`][ref-context-to-app-id] doesn't create more data model versions
   than you need.
