@@ -5,8 +5,7 @@ description: Choose a chart's palette, pin colors, tune color scales, stack seri
 
 You can pick the palette a chart's series use, pin one color on a measure or a chart element, and
 tune the gradient of a chart that colors by a number or a date. On bar and area charts, you also choose whether
-a measure's series stack, stand side by side, or fill the full height. Colors and the legend are set
-on the Style tab; stacking is set on the Fields tab.
+a measure's series stack, stand side by side, or fill the full height.
 
 ## Choose a palette {#palettes}
 
@@ -42,8 +41,10 @@ way pick their palette elsewhere on the Style tab:
 - A heatmap has a **Palette** dropdown in its **Color** section when its **Color** field is a text
   dimension. When the field is a measure or a time dimension, it has a [color scale](#color-scale)
   instead.
+- A map has a **Palette** in its **Color** section when its **Color by** field is a dimension. When
+  the field is a measure, it has a color scale instead.
 
-### Custom palettes
+### Use your brand colors {#custom-palettes}
 
 To use colors that no built-in palette offers, such as your brand colors, ask an admin to create a
 custom palette in **Admin → Customization → Chart palettes**. Creating one needs the **Manage chart
@@ -89,7 +90,7 @@ other color swatches in chart settings open the same picker, except the **Color 
   allowFullScreen
 />
 
-### Paired colors
+### Pick two colors that go together {#paired-colors}
 
 Some settings pick two colors that work together, such as text and its background in a table's
 **Headers**, **Values** and **Totals** sections (the **Aa** button), the styles of conditional
@@ -120,8 +121,8 @@ inline bars. Their picker shows one row of swatches for each color.
 
 A chart that colors by a number or a date paints a gradient: a heatmap whose **Color** field is a
 measure or a time dimension, a [map](/docs/explore-analyze/charts/chart-types/map) colored by a
-measure, and a [table](/docs/explore-analyze/charts/chart-types/table) with a color scale rule in
-conditional formatting. The lowest value takes the first stop's color, the highest takes the last
+measure, and a [table](/docs/explore-analyze/charts/chart-types/table) with a **Scale** rule on its
+**Formatting** tab. The lowest value takes the first stop's color, the highest takes the last
 one's, and values in between blend. To change the gradient, click the **Color scale** swatch: on the
 Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab.
 
@@ -138,9 +139,9 @@ Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab.
   />
 </Frame>
 
-- **Scale family** offers ready-made gradients. **Sequential (2-stop)** runs between two colors,
-  mostly from white to one color, for values that only grow. **Diverging (3-stop)** runs through a
-  middle color, for values above and below a midpoint, such as a red–amber–green status.
+- **Scale family** offers ready-made gradients. **Sequential (2-stop)** runs from a light color to a
+  strong one, for values with no meaningful midpoint, such as order counts. **Diverging (3-stop)**
+  runs through a middle color, for values above and below a midpoint, such as a red–amber–green status.
   **Scientific (5-stop)** offers widely used scientific gradients, such as Viridis. Picking a
   family applies its first gradient.
 - **Stops.** Each row is one stop of the gradient: **Start** and **End** on a 2-stop scale,
@@ -166,8 +167,9 @@ On a bar or area chart, the series of a measure with a **Break down by** field s
 the dimension axis. You decide how they share it with the icons next to **Break down by** on the
 Fields tab. The icons are disabled until you choose a **Break down by** field.
 
-The **Bar** chart type starts as **Side by side** when the query has a second dimension to break down
-by. An area chart, and a **Break down by** field you add yourself, start as **Stacked**.
+When you pick **Bar** for a query with two dimensions, the chart breaks the measure down by the
+second one and places its series **Side by side**. On an area chart, and on any **Break down by**
+field you add yourself, series start as **Stacked**.
 
 | Placement | Bar | Area | What you see |
 |---|---|---|---|
@@ -198,9 +200,7 @@ In a stack, the first legend entry is the segment farthest from the axis.
 Each measure has its own placement. With two or more bar measures on one axis, each measure gets
 its own bar at every point, side by side, so **Side by side** is unavailable for their **Break down
 by** fields.
-Each bar can still stack its measure's series, which gives clusters of stacked bars. See
-[Series configuration](/docs/explore-analyze/charts/configuration/series-configuration) for the
-measure's other settings.
+Each bar can still stack its measure's series, which gives clusters of stacked bars.
 
 ## Place the legend {#legend}
 
@@ -228,6 +228,20 @@ bar already names its stage.
 A heatmap has its own legend controls in the **Color** section of its Style tab: a **Legend** switch
 that shows or hides it, and an **Orientation** dropdown that puts it on the left, right, top or
 bottom. It starts on the right.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-light.png"
+    alt="Heatmap of monthly order count by status beside the Style tab, with the Color section's Color scale swatch, Legend switch and Orientation dropdown"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/heatmap/heatmap-dark.png"
+    alt="Heatmap of monthly order count by status beside the Style tab, with the Color section's Color scale swatch, Legend switch and Orientation dropdown"
+  />
+</Frame>
+
 Sankey and boxplot charts have no legend.
 
 <iframe
