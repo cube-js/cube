@@ -79,7 +79,8 @@ REST (JSON) API or GraphQL API query that asks for more rows fails with the
 error `The query limit has been exceeded.` In a workbook, a larger **Row
 limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is reduced
 to the maximum, or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT` if that is
-lower. In streaming mode, it isn't reduced.
+lower. In [streaming mode][ref-sql-api-streaming], the SQL API doesn't reduce
+the `LIMIT`.
 
 To let clients get more rows in one query, raise the maximum. Or fetch rows in
 pages with [pagination][ref-pagination].

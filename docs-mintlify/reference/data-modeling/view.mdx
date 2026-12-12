@@ -240,20 +240,15 @@ view(`active_users`, {
 
 In the Cube cloud platform, you can use the `auto_run` key in a view's `meta`
 to control whether [workbook][ref-workbook-running] queries against the view
-run automatically. By default, a workbook re-runs the query every time a data
-consumer changes it — adds a member, edits a filter, and so on. Setting
-`auto_run: false` turns this off for the view: the query only runs when the
-user clicks **Run**.
+run automatically. By default, a workbook runs the query every time a data
+consumer changes it — adds a member, edits a filter, and so on — unless the
+deployment's [**Auto-run queries**][ref-configuration-auto-run] switch is off.
+`auto_run` overrides that switch for the view: with `auto_run: false`, the query
+runs only when the user clicks **Run**; with `auto_run: true`, it runs on every
+change. A user's auto-run toggle in a tab overrides both.
 
-This is useful for views backed by heavy or expensive queries, where running
-on every change would be wasteful.
-
-<Info>
-
-Please note, currently `auto_run` is defined inside the `meta` property; this
-may change in the future.
-
-</Info>
+`auto_run: false` is useful for views backed by heavy or expensive queries,
+where running on every change would be wasteful.
 
 <CodeGroup>
 
@@ -1201,6 +1196,7 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-workbook-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
 [ref-workbook-top-n]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
 [ref-workbook-running]: /docs/explore-analyze/workbooks/querying-data#running-queries
+[ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-extension]: /docs/data-modeling/extending-cubes#extending-views
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-dim-name]: /reference/data-modeling/dimensions#name
