@@ -397,6 +397,16 @@ class CubeApi {
 
     let skipAuthorizationUpdate = true;
     let unsubscribed = false;
+    let cancelWait: (() => void) | null = null;
+
+    // Sleeps `pollInterval` seconds; `unsubscribe()` ends the sleep early so no timer outlives it
+    const wait = () => new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, this.pollInterval * 1000);
+      cancelWait = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
 
     const checkMutex = async () => {
       const requestInstance = await requestPromise;
@@ -418,26 +428,19 @@ class CubeApi {
     const loadImpl = async (response: Response | ErrorResponse, next: CallableFunction) => {
       const requestInstance = await requestPromise;
 
-      const subscribeNext = async () => {
-        if (options?.subscribe && !unsubscribed) {
-          if (requestInstance.unsubscribe) {
-            return next();
-          } else {
-            await new Promise<void>(resolve => setTimeout(() => resolve(), this.pollInterval * 1000));
-            return next();
-          }
-        }
+      // A response that arrives after `unsubscribe()` is dropped
+      if (unsubscribed) {
         return null;
-      };
+      }
 
-      const continueWait = async (wait: boolean = false) => {
-        if (!unsubscribed) {
-          if (wait) {
-            await new Promise<void>(resolve => setTimeout(() => resolve(), this.pollInterval * 1000));
-          }
-          return next();
+      const continueWait = async (shouldWait = false) => {
+        if (unsubscribed) {
+          return null;
         }
-        return null;
+        if (shouldWait) {
+          await wait();
+        }
+        return unsubscribed ? null : next();
       };
 
       if (options?.subscribe && !skipAuthorizationUpdate) {
@@ -465,15 +468,19 @@ class CubeApi {
         body.error = text;
       }
 
+      await checkMutex();
+      // `unsubscribe()` may have been called while the body was read
+      if (unsubscribed) {
+        return null;
+      }
+
       if (body.error?.includes('Continue wait')) {
-        await checkMutex();
         if (options?.progressCallback) {
           options.progressCallback(new ProgressResult(body as ProgressResponse));
         }
         return continueWait();
       }
 
-      await checkMutex();
       if (!options?.subscribe && requestInstance.unsubscribe) {
         await requestInstance.unsubscribe();
       }
@@ -505,18 +512,27 @@ class CubeApi {
         return result;
       }
 
-      return subscribeNext();
+      // Over a transport without `unsubscribe` (HTTP), poll every `pollInterval` seconds
+      return options?.subscribe ? continueWait(!requestInstance.unsubscribe) : null;
     };
 
     const promise: Promise<any> = requestPromise
-      .then(requestInstance => mutexPromise(requestInstance.subscribe(loadImpl)));
+      .then(requestInstance => {
+        // Unsubscribed before the first request. A transport with `unsubscribe` (WebSocket) still gets
+        // the request: its `unsubscribe` cancels the queued request instead of reaching the server alone.
+        if (unsubscribed && !requestInstance.unsubscribe) {
+          return null;
+        }
+        return mutexPromise(requestInstance.subscribe(loadImpl));
+      });
 
     if (callback) {
       return {
         unsubscribe: async () => {
-          const requestInstance = await requestPromise;
-
           unsubscribed = true;
+          cancelWait?.();
+
+          const requestInstance = await requestPromise;
           if (requestInstance.unsubscribe) {
             return requestInstance.unsubscribe();
           }
