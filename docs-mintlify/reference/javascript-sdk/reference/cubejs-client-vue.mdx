@@ -1,278 +1,181 @@
 ---
 title: "`@cubejs-client/vue3`"
-description: "@cubejs-client/vue3 provides Vue Components to easily integrate Cube within a Vue.js app."
+description: "Reference for the Vue components that load Cube data into a Vue 3 app and build query builders."
 ---
 
-## QueryBuilder
+`@cubejs-client/vue3` has two Vue 3 components: `QueryRenderer` loads data from
+Cube into your template, and `QueryBuilder` keeps the state of an interactive
+query builder. Both work on top of a `CubeApi` instance from
+[`@cubejs-client/core`][ref-core-cubeapi]. For a walkthrough, see
+[Vue][ref-vue-guide].
 
-`<QueryBuilder />` is used to build interactive analytics query builders. It
-abstracts state management and API calls to Cube Backend. It uses scoped slot
-props technique.
+```bash
+npm install @cubejs-client/core @cubejs-client/vue3
+```
 
-### Props
+In the examples on this page, `CUBE_API_TOKEN` stands for your
+[API token][ref-auth], and `OrdersChart` stands for your own component.
 
-| Name                   | Type                                                                                                                                          | Description                                                                                                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| cubeApi                | [`CubeApi`](/reference/javascript-sdk/reference/cubejs-client-core#cubeapi)                                                                                     | `CubeApi` instance to use                                                                                                                                                                                                          |
-| initialChartType?      | [ChartType](#charttype)                                                                                                                | The type of chart to display initially. Default is `line`.                                                                                                                                                                         |
-| disableHeuristics?     | boolean                                                                                                                                       | Defaults to `false`. This means that the default heuristics will be applied. For example: when the query is empty and you select a measure that has a default time dimension it will be pushed to the query.                       |
-| query?                 | Query                                                                                                                                         | Query parameters ([learn more about the format](/reference/core-data-apis/rest-api/query-format)). This property is reactive - if you change the object here, the internal query values will be overwritten. This is not two-way. |
-| stateChangeHeuristics? | (**state**: [QueryBuilderState](#querybuilderstate)) => _[QueryBuilderState](#querybuilderstate)_ | A function that accepts the `newState` just before it's applied. You can use it to override the **defaultHeuristics** or to tweak the query or the vizState in any way.                                                            |
-| initialVizState?       | [VizState](#vizstate)                                                                                                                  | -                                                                                                                                                                                                                                  |
-| wrapWithQueryRenderer? | boolean                                                                                                                                       | Defaults to `true`. Use QueryRenderer to render. Set this to `false` to use your own QueryRenderer.                                                                                                                                |
+## `QueryRenderer`
 
-### Slots
-
-#### Default Slot
-
-##### Slot Props
-
-- `resultSet`: A `resultSet` is an object containing data obtained from the
-  query. [`ResultSet`](/reference/javascript-sdk/reference/cubejs-client-core#resultset) object
-  provides a convenient interface for data manipulation.
-
-#### Empty Slot
-
-This slot functions as an empty/loading state; when the query is loading or
-empty, you can show something in the meantime.
-
-#### Error Slot
-
-This slot will be rendered if any error happens while the query is loading or
-rendering.
-
-##### Slot Props
-
-- `error`: the error.
-- `sqlQuery`: the attempted query.
-
-#### Builder Slot
-
-- `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` - arrays
-  containing the selected query builder members.
-- `availableMeasures`, `availableDimensions`, `availableTimeDimensions`,
-  `availableSegments` - arrays containing available members to select. They are
-  loaded via API from Cube Backend.
-- `addMeasures`, `addDimensions`, `addSegments`, `addTimeDimensions` - functions
-  to control the adding of new members to query builder.
-- `removeMeasures`, `removeDimensions`, `removeSegments`,
-  `removeTimeDimensions` - functions to control the removing of members to query
-  builder.
-- `setMeasures`, `setDimensions`, `setSegments`, `setTimeDimensions` - functions
-  to control the setting of members to query builder.
-- `updateMeasures`, `updateDimensions`, `updateSegments`,
-  `updateTimeDimensions` - functions to control the updating of members to query
-  builder.
-- `chartType` - string containing currently selected chart type.
-- `updateChartType` - function-setter for chart type.
-- `isQueryPresent` - bool indicating whether is query ready to be displayed or
-  not.
-- `query` - current query, based on selected members.
-- `setLimit`, `removeLimit` - functions to control the number of results
-  returned.
-- `setOffset`, `removeOffset` - functions to control the number of rows skipped
-  before results returned. Use with limit to control pagination.
-
-### Example
-
-<a
-  href="https://codesandbox.io/s/vue-js-query-builder-with-vue-js-0ydws"
-  target="_blank"
->
-  Open in CodeSandbox
-</a>
+Runs a [query][ref-query-format] and passes the result to its slots. It runs the
+query again whenever the `query` prop changes.
 
 ```html
-<template>
-  <query-builder :cube-api="cubeApi" :query="query">
-    <template #builder="{ measures, setMeasures, availableMeasures }">
-      <multiselect
-        placeholder="Please Select"
-        label="Title"
-        track-by="name"
-        multiple
-        :customLabel="customLabel"
-        :value="measures"
-        :options="availableMeasures"
-        @input="(...args) => set(setMeasures, ...args)"
-      />
-    </template>
+<script setup>
+import cube from "@cubejs-client/core"
+import { QueryRenderer } from "@cubejs-client/vue3"
 
+const cubeApi = cube(CUBE_API_TOKEN, {
+  apiUrl: "http://localhost:4000/cubejs-api/v1"
+})
+
+const query = {
+  measures: ["orders.count"],
+  dimensions: ["orders.status"]
+}
+</script>
+
+<template>
+  <QueryRenderer :cube-api="cubeApi" :query="query">
     <template #default="{ resultSet }">
-      <chart-renderer v-if="resultSet" :result-set="resultSet" />
+      <ul>
+        <li v-for="row in resultSet.tablePivot()" :key="row['orders.status']">
+          {{ row["orders.status"] }}: {{ row["orders.count"] }}
+        </li>
+      </ul>
     </template>
-
     <template #empty>Loading...</template>
-  </query-builder>
+    <template #error="{ error }">{{ error.message }}</template>
+  </QueryRenderer>
 </template>
-
-<script>
-  import cube from "@cubejs-client/core";
-  import Multiselect from "vue-multiselect";
-  import { QueryBuilder } from "@cubejs-client/vue3";
-  import ChartRenderer from "./ChartRenderer.vue";
-
-  const API_URL =
-    "https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1";
-  const CUBE_TOKEN =
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE1OTQ2NjY4OTR9.0fdi5cuDZ2t3OSrPOMoc3B1_pwhnWj4ZmM3FHEX7Aus";
-
-  const cubeApi = cube(CUBE_TOKEN, { apiUrl: API_URL });
-
-  export default {
-    name: "QueryBuilderExample",
-    components: {
-      Multiselect,
-      QueryBuilder,
-      ChartRenderer,
-    },
-    data() {
-      const query = {
-        measures: [],
-        timeDimensions: [
-          {
-            dimension: "LineItems.createdAt",
-            granularity: "month",
-          },
-        ],
-      };
-
-      return {
-        cubeApi,
-        selected: undefined,
-        query,
-      };
-    },
-    methods: {
-      customLabel(a) {
-        return a.title;
-      },
-      set(setMeasures, value) {
-        setMeasures(value.map((e) => e.name));
-      },
-    },
-  };
-</script>
 ```
 
-## QueryRenderer
+| Prop | Type | Description |
+| --- | --- | --- |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Required. |
+| `query` | `Query` \| `Query[]` | The query to run. |
+| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. See [Limitations](#limitations). |
+| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. See [Limitations](#limitations). |
 
-`<QueryRenderer />` Vue component takes a query, fetches the given query, and
-uses the slot scoped props to render the resulting data.
+| Slot | Props | Renders |
+| --- | --- | --- |
+| `default` | `resultSet`, `sqlQuery`, `query` | Once the query has loaded. `resultSet` is a [`ResultSet`][ref-core-resultset]: use its methods, such as `tablePivot` and `chartPivot`, to shape the data. |
+| `empty` | — | While the query loads, before it has members to run, or when it fails and there is no `error` slot. |
+| `error` | `error`, `sqlQuery` | When the query fails. |
 
-### Props
+If you give only the `default` slot, it renders all the time and also gets
+`loading`, `error` and `refetch`, a function that runs the query again. Use this
+to handle loading and errors in one template.
 
-| Name     | Type                  | Description                                                                                                                                                                                                                                                                                                                                         |
-| -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| cubeApi  | CubeApi               | `CubeApi` instance to use                                                                                                                                                                                                                                                                                                                           |
-| loadSql? | "only" &#124; boolean | Indicates whether the generated by Cube SQL Code should be requested. See [rest-api#sql](/reference/core-data-apis/rest-api/reference#base_path/v1/sql). When set to `only` then only the request to [/v1/sql](/reference/core-data-apis/rest-api/reference#base_path/v1/sql) will be performed. When set to `true` the sql request will be performed along with the query request. Will not be performed if set to `false` |
-| queries? | object                | -                                                                                                                                                                                                                                                                                                                                                   |
-| query    | Query                 | Analytic query. [Learn more about it's format](/reference/core-data-apis/rest-api/query-format)                                                                                                                                                                                                                                                    |
+The component emits `queryStatus` when the query starts, with
+`{ isLoading: true }`, and when it finishes, with `isLoading`, `error` and
+`resultSet`.
 
-### Slots
+## `QueryBuilder`
 
-#### Default Slot
-
-##### Slot Props
-
-- `resultSet`: A `resultSet` is an object containing data obtained from the
-  query. [`ResultSet`](/reference/javascript-sdk/reference/cubejs-client-core#resultset) object
-  provides a convenient interface for data manipulation.
-
-#### Empty Slot
-
-This slot functions as an empty/loading state; when the query is loading or
-empty, you can show something in the meantime.
-
-#### Error Slot
-
-This slot will be rendered if any error happens while the query is loading or
-rendering.
-
-##### Slot Props
-
-- `error`: the error.
-- `sqlQuery`: the attempted query.
-
-### Example
+Keeps the state of an interactive query builder: the selected members, filters,
+order, limit, chart type and pivot configuration. It loads the data model's
+metadata, builds the query from your changes, and runs it. You render the
+controls yourself in the `builder` slot, from the members and functions it
+passes.
 
 ```html
-<template>
-  <query-renderer :cube-api="cubeApi" :query="query" v-if="cubeApi">
-    <template #default="{ resultSet }"> </template>
+<script setup>
+import cube from "@cubejs-client/core"
+import { QueryBuilder } from "@cubejs-client/vue3"
 
-    <template #empty> Loading... </template>
-  </query-renderer>
-</template>
+const cubeApi = cube(CUBE_API_TOKEN, {
+  apiUrl: "http://localhost:4000/cubejs-api/v1"
+})
 
-<script>
-  import cube from "@cubejs-client/core";
-  import { QueryRenderer } from "@cubejs-client/vue3";
-
-  const cubeApi = cube("YOUR-CUBE-API-TOKEN", {
-    apiUrl: "http://localhost:4000/cubejs-api/v1",
-  });
-
-  export default {
-    name: "QueryRendererExample",
-    components: {
-      QueryRenderer,
-    },
-    data() {
-      const query = {
-        measures: ["LineItems.count", "LineItems.quantity", "Orders.count"],
-        timeDimensions: [
-          {
-            dimension: "LineItems.createdAt",
-            granularity: "month",
-          },
-        ],
-      };
-
-      return {
-        cubeApi,
-        query,
-      };
-    },
-  };
+const initialQuery = { measures: ["orders.count"] }
 </script>
-<style src="vue-multiselect/dist/vue-multiselect.min.css"></style>
 
-<style scoped>
-  h3 {
-    margin: 40px 0 0;
-  }
-  ul {
-    list-style-type: none;
-    padding: 0;
-  }
-  li {
-    display: inline-block;
-    margin: 0 10px;
-  }
-  a {
-    color: #42b983;
-  }
-</style>
+<template>
+  <QueryBuilder :cube-api="cubeApi" :query="initialQuery">
+    <template #builder="{ measures, availableMeasures, setMeasures }">
+      <select
+        multiple
+        @change="setMeasures([...$event.target.selectedOptions].map((o) => o.value))"
+      >
+        <option
+          v-for="m in availableMeasures"
+          :key="m.name"
+          :value="m.name"
+          :selected="measures.some((s) => s.name === m.name)"
+        >
+          {{ m.title }}
+        </option>
+      </select>
+    </template>
+    <template #default="{ resultSet }">
+      <OrdersChart :result-set="resultSet" />
+    </template>
+    <template #empty>Loading...</template>
+  </QueryBuilder>
+</template>
 ```
 
-## Types
+| Prop | Type | Description |
+| --- | --- | --- |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Required. |
+| `query` | `Query` | The query to start with. When you change it, it replaces the members in the builder; changes in the builder don't flow back into it. |
+| `initialVizState` | `{ query, chartType, pivotConfig }` | The query, chart type and [pivot configuration][ref-core-pivotconfig] to start with, for example a state you saved from `vizStateChange`. |
+| `initialChartType` | `string` | The chart type to start with: `line`, `bar`, `area`, `table`, `number` or `pie`. Default: `line`. |
+| `disableHeuristics` | `boolean` | If `true`, the component applies changes as they are. By default, it adjusts the query and chart type as members change: for example, adding the first dimension switches the chart type to `table` and sorts by the first measure. Default: `false`. |
+| `stateChangeHeuristics` | `(state, previousQuery, { meta, sessionGranularity }) => newState` | Replaces the default heuristics. It receives the incoming `{ query, chartType }`, the previous query, and the data model's metadata with the current granularity. It returns `{ query, chartType }`, and can add `pivotConfig` and `shouldApplyHeuristicOrder` to sort the query the default way. |
 
-### ChartType
+The component also has the `default`, `empty` and `error` slots of
+[`QueryRenderer`](#queryrenderer). It emits `vizStateChange` with the query,
+chart type and pivot configuration after each change.
 
-> **ChartType**: _"line" | "bar" | "table" | "area" | "number" | "pie"_
+The `builder` slot renders once the metadata has loaded, and gets:
 
-### QueryBuilderState
+| Prop | Description |
+| --- | --- |
+| `query`, `validatedQuery` | The query you passed, and the query the builder runs. |
+| `isQueryPresent` | `true` if the query has a member to run. |
+| `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata. |
+| `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
+| `addMeasures`, `addDimensions`, `addSegments` | Add a member by name: `addMeasures("orders.count")`. |
+| `addTimeDimensions` | Adds a time dimension: `addTimeDimensions({ dimension: "orders.created_at", granularity: "month", dateRange })`. |
+| `addFilters` | Adds a filter: `addFilters({ member: "orders.status", operator: "equals", values: ["completed"] })`. |
+| `setMeasures`, `setDimensions`, `setSegments`, `setTimeDimensions`, `setFilters` | Replace all members of a kind, with names or with objects shaped like the ones the `add` functions take. |
+| `updateMeasures`, `updateDimensions`, `updateSegments` | Replace one member with another: `updateMeasures("orders.count", "orders.total_amount")`. |
+| `updateFilters` | Replaces the last filter, whichever filter you pass as `filter`: `updateFilters(filter, { member, operator, values })`. See [Limitations](#limitations). |
+| `updateTimeDimensions` | Changes a time dimension: `updateTimeDimensions({ dimension: "orders.created_at" }, { dimension: "orders.created_at", granularity: "week" })`. |
+| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove the last member of their kind: `removeMeasures("orders.count")`, or `removeFilters(filter)` with an item of `filters`. See [Limitations](#limitations). |
+| `limit`, `setLimit`, `removeLimit` | The row limit, and functions to change it. Default: `10000`. |
+| `offset`, `setOffset`, `removeOffset` | The number of rows to skip, for pagination, and functions to change it. |
+| `order`, `orderMembers`, `setOrder`, `updateOrder` | The order, the members you can sort by, a function that sets the whole order, and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |
+| `chartType`, `updateChartType` | The chart type, and its setter. |
+| `pivotConfig`, `updatePivotConfig` | The pivot configuration, and an object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update({ x, y })`. |
 
-| Name       | Type                                                  |
-| ---------- | ----------------------------------------------------- |
-| query      | [`Query`](/reference/javascript-sdk/reference/cubejs-client-core#query-2) |
-| chartType? | [ChartType](#charttype)                        |
+## `GRANULARITIES`
 
-### VizState
+The time granularities a query builder can offer, as `{ name, title }` objects,
+from no grouping (no `name`) to `year`. Use it to fill a granularity picker.
 
-| Name                       | Type                                                               |
-| -------------------------- | ------------------------------------------------------------------ |
-| chartType?                 | [ChartType](#charttype)                                     |
-| pivotConfig?               | [`PivotConfig`](/reference/javascript-sdk/reference/cubejs-client-core#pivotconfig) |
-| shouldApplyHeuristicOrder? | boolean                                                            |
+## Limitations
+
+- `queries` doesn't load when the component mounts, only when the prop changes.
+  Pass `null` at first and set the queries in `onMounted`.
+- With `loadSql="only"`, the `default` slot doesn't render if you also give an
+  `empty` or `error` slot, so `sqlQuery` never reaches your template. Give only
+  the `default` slot, and use its `loading` and `error` props.
+- The `remove` functions, such as `removeMeasures`, remove the last member of
+  their kind, not the one you name. Except for `removeFilters`, they remove
+  nothing if the name isn't in the matching `available...` list.
+  `updateFilters` likewise replaces the last filter. To remove or change a
+  specific member, call the matching `set` function, such as `setMeasures`,
+  with the members you keep.
+
+
+[ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
+[ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-vue-guide]: /reference/javascript-sdk/vue
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-auth]: /reference/core-data-apis/rest-api#authentication

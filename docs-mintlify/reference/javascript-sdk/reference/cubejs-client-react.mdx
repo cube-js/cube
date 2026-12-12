@@ -1,384 +1,447 @@
 ---
 title: "`@cubejs-client/react`"
-description: "@cubejs-client/react provides React Components for easy Cube integration in a React app."
+description: "Reference for the hooks and components that load Cube data into a React app and build query builders."
 ---
 
-## `useCubeQuery`
+`@cubejs-client/react` has hooks and components that load data from Cube into
+your React components. You can also use it to build an interactive query
+builder. It works on top of a `CubeApi` instance from
+[`@cubejs-client/core`][ref-core-cubeapi]. For a walkthrough, see
+[React][ref-react-guide].
 
->  **useCubeQuery**‹**TData**›(**query**: Query | Query[], **options?**: [UseCubeQueryOptions](#usecubequeryoptions)): *[UseCubeQueryResult](#usecubequeryresult)‹Query, TData›*
-
-A React hook for executing Cube queries
-```js
-import React from 'react';
-import { Table } from 'antd';
-import { useCubeQuery }  from '@cubejs-client/react';
-
-export default function App() {
-  const { resultSet, isLoading, error, progress } = useCubeQuery({
-    measures: ['Orders.count'],
-    dimensions: ['Orders.createdAt.month'],
-  });
-
-  if (isLoading) {
-    return <div>{progress && progress.stage && progress.stage.stage || 'Loading...'}</div>;
-  }
-
-  if (error) {
-    return <div>{error.toString()}</div>;
-  }
-
-  if (!resultSet) {
-    return null;
-  }
-
-  const dataSource = resultSet.tablePivot();
-  const columns = resultSet.tableColumns();
-
-  return <Table columns={columns} dataSource={dataSource} />;
-}
-
+```bash
+npm install @cubejs-client/core @cubejs-client/react
 ```
 
-**Type parameters:**
-
-- **TData**
-
-### `UseCubeQueryOptions`
-
-Name | Type | Description | Optional? |
------- | ------ | ------ | --- |
-`cubeApi` | `CubeApi` | A `CubeApi` instance to use. Taken from the context if the param is not passed | ✅ Yes |
-`resetResultSetOnChange` | `boolean` | When `true` the resultSet will be reset to `null` first | ✅ Yes |
-`skip` | `boolean` | Query execution will be skipped when `skip` is set to `true`. You can use this flag to avoid sending incomplete queries. | ✅ Yes |
-`subscribe` | `boolean` | Use continuous fetch behavior. See [Real-Time Data Fetch](/recipes/core-data-api/real-time-data-fetch) | ✅ Yes |
-`cache` | [`CacheMode`](/reference/javascript-sdk/reference/cubejs-client-core#cachemode) | Server-side cache policy for query execution. Does not control client-side caching. See [cache control][ref-cache-control] for details on available strategies. | ✅ Yes |
-`castNumerics` | `boolean` | Pass `true` if you'd like all members with the `number` type to be automatically converted to JavaScript `Number` type. Note that this is a potentially unsafe operation since numbers more than [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] or less than `Number.MIN_SAFE_INTEGER` can't be represented as JavaScript `Number` | ✅ Yes |
-
-### `UseCubeQueryResult`
-
-Name | Type |
------- | ------ |
-error | Error &#124; null |
-isLoading | boolean |
-previousQuery | TQuery |
-progress | ProgressResponse |
-resultSet | ResultSet‹TData› &#124; null |
-
-## `isQueryPresent`
-
->  **isQueryPresent**(**query**: Query | Query[]): *boolean*
-
-Checks whether the query is ready
-
-## `QueryBuilder`
-
-> **QueryBuilder** extends **React.Component** ‹[QueryBuilderProps](#querybuilderprops), [QueryBuilderState](#querybuilderstate)›:
-
-`<QueryBuilder />` is used to build interactive analytics query builders. It abstracts state management and API calls to Cube API. It uses render prop technique and doesn’t render anything itself, but calls the render function instead.
-
-**Example**
-
-[Open in CodeSandbox](https://codesandbox.io/s/z6r7qj8wm)
-```js
-import React from 'react';
-import ReactDOM from 'react-dom';
-import { Layout, Divider, Empty, Select } from 'antd';
-import { QueryBuilder } from '@cubejs-client/react';
-import cube from '@cubejs-client/core';
-import 'antd/dist/antd.css';
-
-import ChartRenderer from './ChartRenderer';
-
-const cubeApi = cube('YOUR-CUBE-API-TOKEN', {
-  apiUrl: 'http://localhost:4000/cubejs-api/v1',
-});
-
-const App = () => (
-  <QueryBuilder
-    query={{
-      timeDimensions: [
-        {
-          dimension: 'LineItems.createdAt',
-          granularity: 'month',
-        },
-      ],
-    }}
-    cubeApi={cubeApi}
-    render={({ resultSet, measures, availableMeasures, updateMeasures }) => (
-      <Layout.Content style={{ padding: '20px' }}>
-        <Select
-          mode="multiple"
-          style={{ width: '100%' }}
-          placeholder="Please select"
-          onSelect={(measure) => updateMeasures.add(measure)}
-          onDeselect={(measure) => updateMeasures.remove(measure)}
-        >
-          {availableMeasures.map((measure) => (
-            <Select.Option key={measure.name} value={measure}>
-              {measure.title}
-            </Select.Option>
-          ))}
-        </Select>
-        <Divider />
-        {measures.length > 0 ? (
-          <ChartRenderer resultSet={resultSet} />
-        ) : (
-          <Empty description="Select measure or dimension to get started" />
-        )}
-      </Layout.Content>
-    )}
-  />
-);
-
-const rootElement = document.getElementById("root");
-ReactDOM.render(<App />, rootElement);
-```
-
-### `QueryBuilderProps`
-
-Name | Type | Description |
------- | ------ | ------ |
-cubeApi | CubeApi | `CubeApi` instance to use |
-defaultChartType? | [ChartType](#charttype) | - |
-disableHeuristics? | boolean | Defaults to `false`. This means that the default heuristics will be applied. For example: when the query is empty and you select a measure that has a default time dimension it will be pushed to the query. |
-query? | Query | Default query |
-render |  (**renderProps**: [QueryBuilderRenderProps](#querybuilderrenderprops)) => *React.ReactNode* | - |
-setQuery? |  (**query**: Query) => *void* | Called by the `QueryBuilder` when the query state has changed. Use it when state is maintained outside of the `QueryBuilder` component. |
-setVizState? |  (**vizState**: [VizState](#vizstate)) => *void* | - |
-stateChangeHeuristics? |  (**state**: [QueryBuilderState](#querybuilderstate)) => *[QueryBuilderState](#querybuilderstate)* | A function that accepts the `newState` just before it's applied. You can use it to override the **defaultHeuristics** or to tweak the query or the vizState in any way. |
-vizState? | [VizState](#vizstate) | - |
-wrapWithQueryRenderer? | boolean | Defaults to `true`. Use QueryRenderer to render. Set this to `false` to use your own QueryRenderer. |
-
-### `QueryBuilderRenderProps`
-
-Name | Type | Description |
------- | ------ | ------ |
-availableDimensions | TCubeDimension[] | An array of available dimensions to select. They are loaded via the API from Cube. |
-availableMeasures | TCubeMeasure[] | An array of available measures to select. They are loaded via the API from Cube. |
-availableSegments | TCubeMember[] | An array of available segments to select. They are loaded via the API from Cube. |
-availableTimeDimensions | TCubeDimension[] | An array of available time dimensions to select. They are loaded via the API from Cube. |
-dimensions | string[] | - |
-error? | Error &#124; null | - |
-isQueryPresent | boolean | Indicates whether the query is ready to be displayed or not |
-loadingState? | [TLoadingState](#tloadingstate) | - |
-measures | string[] | - |
-resultSet? | ResultSet &#124; null | - |
-segments | string[] | - |
-timeDimensions | Filter[] | - |
-updateDimensions | [MemberUpdater](#memberupdater) | - |
-updateMeasures | [MemberUpdater](#memberupdater) | - |
-updateQuery |  (**query**: Query) => *void* | Used for partial of full query update |
-updateSegments | [MemberUpdater](#memberupdater) | - |
-updateTimeDimensions | [MemberUpdater](#memberupdater) | - |
-
-### `QueryBuilderState`
-
-> **QueryBuilderState**: *[VizState](#vizstate) & object*
-
-## `QueryRenderer`
-
-> **QueryRenderer** extends **React.Component** ‹[QueryRendererProps](#queryrendererprops)›:
-
-`<QueryRenderer />` a react component that accepts a query, fetches the given query, and uses the render prop to render the resulting data
-
-### `QueryRendererProps`
-
-Name | Type | Description |
------- | ------ | ------ |
-cache? | [`CacheMode`](/reference/javascript-sdk/reference/cubejs-client-core#cachemode) | Server-side cache policy for query execution. Does not control client-side caching. See [cache control][ref-cache-control] for details on available strategies. |
-cubeApi | CubeApi | `CubeApi` instance to use |
-loadSql? | "only" &#124; boolean | Indicates whether the SQL Code generated by Cube should be requested. See [rest-api#sql](/reference/core-data-apis/rest-api/reference#base_path/v1/sql). When set to `only` then only the request to [/v1/sql](/reference/core-data-apis/rest-api/reference#base_path/v1/sql) will be performed. When set to `true` the sql request will be performed along with the query request. Will not be performed if set to `false` |
-queries? | object | - |
-query | Query | Analytic query. [Learn more about it's format](/reference/core-data-apis/rest-api/query-format) |
-render |  (**renderProps**: [QueryRendererRenderProps](#queryrendererrenderprops)) => *void* | Output of this function will be rendered by the `QueryRenderer` |
-resetResultSetOnChange? | boolean | When `true` the **resultSet** will be reset to `null` first on every state change |
-updateOnlyOnStateChange? | boolean | - |
-
-### `QueryRendererRenderProps`
-
-Name | Type |
------- | ------ |
-error | Error &#124; null |
-loadingState | [TLoadingState](#tloadingstate) |
-resultSet | ResultSet &#124; null |
+The package requires React 16.10.2 or later. In the examples on this page,
+`CUBE_API_TOKEN` stands for your [API token][ref-auth], and `Dashboard`,
+`OrdersTable` and `Chart` stand for your own components.
 
 ## `CubeProvider`
 
-> **CubeProvider**: *React.FC‹[CubeProviderProps](#cubeproviderprops)›*
+Makes a `CubeApi` instance available to every hook and component below it, so
+you don't pass `cubeApi` to each of them. Wrap your app in it once:
 
-Cube context provider
-```js
-import React from 'react';
-import cube from '@cubejs-client/core';
-import { CubeProvider } from '@cubejs-client/react';
+```jsx
+import cube from "@cubejs-client/core"
+import { CubeProvider } from "@cubejs-client/react"
 
-const API_URL = 'https://harsh-eel.aws-us-east-2.cubecloudapp.dev';
-const CUBE_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.* eyJpYXQiOjE1OTE3MDcxNDgsImV4cCI6MTU5NDI5OTE0OH0.* n5jGLQJ14igg6_Hri_Autx9qOIzVqp4oYxmX27V-4T4';
-
-const cubeApi = cube(CUBE_TOKEN, {
-  apiUrl: `${API_URL}/cubejs-api/v1`,
-});
+const cubeApi = cube(CUBE_API_TOKEN, {
+  apiUrl: "http://localhost:4000/cubejs-api/v1"
+})
 
 export default function App() {
   return (
     <CubeProvider cubeApi={cubeApi}>
-      //...
+      <Dashboard />
     </CubeProvider>
   )
 }
 ```
 
+| Prop | Type | Description |
+| --- | --- | --- |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client that hooks and components below use. Required. |
+| `options.castNumerics` | `boolean` | If `true`, `useCubeQuery` returns numeric values as JavaScript numbers instead of strings. A `castNumerics` option on the hook overrides it. See [Limitations](#limitations) for subscriptions. Default: `false`. |
+| `children` | `React.ReactNode` | Your components. |
+
 ## `CubeContext`
 
-> **CubeContext**: *Context‹[CubeContextProps](#cubecontextprops)›*
+The React context that `CubeProvider` fills, with `cubeApi` and `options`. Read
+it to call a `CubeApi` method that has no hook, for example to load data when a
+user clicks a button:
 
-In case when you need direct access to `cubeApi` you can use `CubeContext` anywhere in your app
+```jsx
+import { useContext } from "react"
+import { CubeContext } from "@cubejs-client/react"
 
-```js
-import React from 'react';
-import { CubeContext } from '@cubejs-client/react';
+export function ExportButton({ query, onData }) {
+  const { cubeApi } = useContext(CubeContext)
 
-export default function DisplayComponent() {
-  const { cubeApi } = React.useContext(CubeContext);
-  const [rawResults, setRawResults] = React.useState([]);
-  const query = {
-    ...
-  };
+  const handleClick = async () => {
+    const resultSet = await cubeApi.load(query)
+    onData(resultSet.tablePivot())
+  }
 
-  React.useEffect(() => {
-    cubeApi.load(query).then((resultSet) => {
-      setRawResults(resultSet.rawData());
-    });
-  }, [query]);
+  return <button onClick={handleClick}>Export</button>
+}
+```
+
+## `useCubeQuery`
+
+`useCubeQuery(query, options?)` runs a [query][ref-query-format] and returns its
+result. The hook runs the query
+again whenever the query changes, so you can keep the query in state and update
+it from your controls.
+
+```jsx
+import { useCubeQuery } from "@cubejs-client/react"
+
+export function OrdersByStatus() {
+  const { resultSet, isLoading, error } = useCubeQuery({
+    measures: ["orders.count"],
+    dimensions: ["orders.status"]
+  })
+
+  if (isLoading) {
+    return <div>Loading...</div>
+  }
+
+  if (error) {
+    return <div>{error.toString()}</div>
+  }
+
+  if (!resultSet) {
+    return null
+  }
 
   return (
-    <>
-      {rawResults.map(row => (
-        ...
+    <ul>
+      {resultSet.tablePivot().map((row) => (
+        <li key={row["orders.status"]}>
+          {row["orders.status"]}: {row["orders.count"]}
+        </li>
       ))}
-    </>
+    </ul>
   )
 }
 ```
+
+To compare measures from different cubes on one time axis, pass an array of
+queries: Cube runs it as a [data blending][ref-data-blending] query and returns
+one `ResultSet`. Use
+[`tablePivot`][ref-core-tablepivot], [`chartPivot`][ref-core-chartpivot] and
+other [`ResultSet`][ref-core-resultset] methods to shape the result for a table
+or a chart.
+
+### `UseCubeQueryOptions`
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. Without either, the hook throws `Cube API client is not provided`. |
+| `skip` | `boolean` | If `true`, the hook doesn't run the query. Use it to hold back a query until the user has finished building it. |
+| `subscribe` | `boolean` | If `true`, the hook subscribes to the query and keeps `resultSet` up to date. Over HTTP, the client polls the API every `pollInterval` seconds of the `CubeApi` instance (default: 5). With the [WebSocket transport][ref-ws-transport], the server pushes the updates instead. The hook unsubscribes when the component unmounts. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. If `false`, the previous result stays until the new one arrives. Default: `true`. |
+| `castNumerics` | `boolean` | If `true`, numeric values come back as JavaScript numbers instead of strings. A number outside `Number.MIN_SAFE_INTEGER` to [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] loses precision. Default: the `CubeProvider` option, or `false`. See [Limitations](#limitations). |
+| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for this query. See [Cache control][ref-cache-control]. It doesn't control any client-side caching. |
+
+### `UseCubeQueryResult`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result, or `null` while there is none. |
+| `isLoading` | `boolean` | `true` while the query runs. |
+| `error` | `Error` \| `null` | The error of the last run. |
+| `progress` | `ProgressResponse` \| `null` | The progress of a long-running query, from the API's [`Continue wait`][ref-continue-wait] responses. `null` until the first such response. |
+| `previousQuery` | `Query` \| `null` | The query the hook last started to load. |
+| `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. |
+
+## `useCubeMeta`
+
+`useCubeMeta(options?)` loads the [metadata][ref-meta] of the data model: its cubes and views, and
+their measures, dimensions and segments. Use it to list the members a user can
+pick from.
+
+```jsx
+import { useCubeMeta } from "@cubejs-client/react"
+
+export function MeasurePicker() {
+  const { response: meta, isLoading } = useCubeMeta()
+
+  if (isLoading || !meta) {
+    return null
+  }
+
+  return (
+    <select>
+      {meta.membersForQuery(null, "measures").map((measure) => (
+        <option key={measure.name} value={measure.name}>
+          {measure.title}
+        </option>
+      ))}
+    </select>
+  )
+}
+```
+
+`response` is a [`Meta`][ref-core-meta] instance. The hook takes the
+[fetch hook options](#usecubefetchoptions), plus `onlyViews`:
+if `true`, `response` contains only views.
+
+## `useCubeSql`
+
+`useCubeSql(query, options?)` loads the SQL that Cube generates for a query, without running it. Use it to
+show the SQL next to a chart.
+
+```jsx
+import { useCubeSql } from "@cubejs-client/react"
+
+export function GeneratedSql({ query }) {
+  const { response, isLoading } = useCubeSql(query)
+
+  if (isLoading || !response) {
+    return null
+  }
+
+  return <pre>{response.sql()}</pre>
+}
+```
+
+`response` is an `SqlQuery` instance: call `sql()` on it for the SQL text.
+
+## `useDryRun`
+
+`useDryRun(query, options?)` validates a query and returns how Cube normalizes it, without running it. Use it
+to check a query a user is building before you run it.
+
+```jsx
+const { response, error } = useDryRun({
+  measures: ["orders.count"],
+  timeDimensions: [{ dimension: "orders.created_at", granularity: "month" }]
+})
+```
+
+`response` holds `queryType`, `normalizedQueries`, `pivotQuery`, `queryOrder`
+and `transformedQueries`. `error` holds the validation error of an invalid
+query.
+
+## `useLazyDryRun`
+
+`useLazyDryRun(query?, options?)` works like `useDryRun`, but runs only when you call the function it returns.
+Use it to validate a query on demand, for example when a user clicks **Apply**:
+
+```jsx
+const [dryRun, { response, isLoading, error }] = useLazyDryRun()
+
+// Later, in an event handler
+await dryRun({ query: { measures: ["orders.count"] } })
+```
+
+You can pass the query to the hook instead, and call `dryRun()` without
+arguments.
+
+## Fetch hook options {#usecubefetchoptions}
+
+`useCubeMeta`, `useCubeSql`, `useDryRun` and `useLazyDryRun` take these
+options, of the `UseCubeFetchOptions` type:
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
+| `skip` | `boolean` | If `true`, the hook doesn't send the request until you call `refetch`. |
+
+They return:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `response` | depends on the hook | The response of the last request, or `null` until it arrives. |
+| `isLoading` | `boolean` | `true` while the request runs. |
+| `error` | `Error` \| `null` | The error of the last request. |
+| `refetch` | `(options?: { query }) => Promise<void>` | Sends the request again, with another query if you pass one. `useLazyDryRun` returns this function as the first item of its array. |
+
+## `QueryRenderer`
+
+A component that runs a query, like [`useCubeQuery`](#usecubequery), and passes
+the result to its `render` prop. It can also load several named queries at once,
+or the SQL that Cube generates for the query.
+
+```jsx
+import { QueryRenderer } from "@cubejs-client/react"
+
+export function OrdersByStatus() {
+  return (
+    <QueryRenderer
+      query={{ measures: ["orders.count"], dimensions: ["orders.status"] }}
+      render={({ resultSet, error, loadingState }) => {
+        if (loadingState.isLoading) return <div>Loading...</div>
+        if (error) return <div>{error.toString()}</div>
+        if (!resultSet) return null
+        return <OrdersTable rows={resultSet.tablePivot()} />
+      }}
+    />
+  )
+}
+```
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `query` | `Query` \| `Query[]` | The [query][ref-query-format] to run. |
+| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. |
+| `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
+| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. Works with `query`, not `queries`. |
+| `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. Default: `true`. |
+| `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state, such as the loading state, change. Default: `false`. |
+| `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for the query. See [Cache control][ref-cache-control]. |
+
+`render` receives:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `resultSet` | [`ResultSet`][ref-core-resultset] \| `null` | The result. With `queries`, an object of result sets keyed by query name. |
+| `error` | `Error` \| `null` | The error of the last run. |
+| `loadingState` | `{ isLoading: boolean }` | Whether the query runs. |
+| `sqlQuery` | `SqlQuery` \| `null` | The generated SQL, with `loadSql`. Call `sqlQuery.sql()` for the text. |
+
+## `QueryRendererWithTotals`
+
+Runs a query together with its totals: the same query without its dimensions.
+Use it for a table with a total row. It takes the props of
+[`QueryRenderer`](#queryrenderer) except `queries` and `loadSql`, and `query`
+is a single query. `resultSet` holds two result sets, `main` and `totals`:
+
+```jsx
+import { QueryRendererWithTotals } from "@cubejs-client/react"
+
+<QueryRendererWithTotals
+  query={{ measures: ["orders.count"], dimensions: ["orders.status"] }}
+  render={({ resultSet }) => {
+    if (!resultSet) return null
+    const rows = resultSet.main.tablePivot()
+    const [total] = resultSet.totals.tablePivot()
+    return <OrdersTable rows={rows} total={total} />
+  }}
+/>
+```
+
+## `QueryBuilder`
+
+Keeps the state of an interactive query builder: the selected members, filters,
+order, chart type and pivot configuration. It loads the data model's metadata,
+validates each change with a dry run, and runs the query. You render the
+controls yourself in the `render` prop, from the members and updaters it passes.
+
+```jsx
+import { QueryBuilder } from "@cubejs-client/react"
+
+export function Explorer() {
+  return (
+    <QueryBuilder
+      defaultQuery={{ measures: ["orders.count"] }}
+      onVizStateChanged={(vizState) => console.log(vizState)}
+      render={({ measures, availableMeasures, updateMeasures, resultSet }) => (
+        <>
+          {availableMeasures.map((measure) => (
+            <label key={measure.name}>
+              <input
+                type="checkbox"
+                checked={measures.some((m) => m.name === measure.name)}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    updateMeasures.add(measure)
+                  } else {
+                    updateMeasures.remove(measures.find((m) => m.name === measure.name))
+                  }
+                }}
+              />
+              {measure.title}
+            </label>
+          ))}
+          {resultSet && <Chart resultSet={resultSet} />}
+        </>
+      )}
+    />
+  )
+}
+```
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `render` | `(props) => React.ReactNode` | Renders your query builder. See the render props below. |
+| `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
+| `defaultQuery` | `Query` | The query to start with, if `initialVizState` has none. |
+| `defaultChartType` | [`ChartType`](#charttype) | The chart type to start with, if `initialVizState` has none. Default: `line`. |
+| `initialVizState` | [`VizState`](#vizstate) | The query, chart type and pivot configuration to start with, such as a value you saved from `onVizStateChanged`. |
+| `onVizStateChanged` | `(vizState: VizState) => void` | Called with the new query, chart type and pivot configuration after each change. Use it to save the state outside the component. |
+| `disableHeuristics` | `boolean` | If `true`, the component applies changes as they are. By default, it adjusts the query and chart type as members change: for example, adding the first measure also adds its default time dimension and sets the chart type. Default: `false`. |
+| `stateChangeHeuristics` | `(state, newState) => newState` | Replaces the default heuristics. It receives the current state and the incoming change, and returns the change to apply. |
+| `wrapWithQueryRenderer` | `boolean` | If `false`, the component doesn't run the query, so `render` gets no `resultSet`. Use it to run the query yourself. Default: `true`. |
+
+`render` receives the current query, the members to choose from, and updaters:
+
+| Field | Description |
+| --- | --- |
+| `query`, `validatedQuery` | The current query, and the last query that passed the dry run. |
+| `isQueryPresent` | `true` if the query has a member to run. |
+| `measures`, `dimensions`, `segments`, `timeDimensions`, `filters` | The members in the query, each with its metadata and `index`. A filter also has the `operators` its member supports. |
+| `availableMeasures`, `availableDimensions`, `availableTimeDimensions`, `availableSegments` | The members you can add. |
+| `availableMembers`, `availableFilterMembers` | The same members grouped by cube or view, for grouped pickers. |
+| `updateMeasures`, `updateDimensions`, `updateSegments`, `updateTimeDimensions`, `updateFilters` | [Member updaters](#memberupdater). |
+| `updateQuery` | `(query) => void`. Merges the fields you pass into the query. |
+| `orderMembers`, `updateOrder` | The members you can sort by, each with its `order` (`asc`, `desc` or `none`), and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |
+| `chartType`, `updateChartType` | The chart type, and its setter. |
+| `pivotConfig`, `updatePivotConfig` | The [pivot configuration][ref-core-pivotconfig], and an object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update(pivotConfig)`. `update` also takes a `limit` that it sets on the query. |
+| `missingMembers` | Names in the query that the data model doesn't have, for example after a member was renamed. |
+| `meta`, `isFetchingMeta`, `metaError`, `refresh` | The data model's [metadata][ref-core-meta], whether it loads, its loading error, and a function that loads it again. |
+| `dryRunResponse` | The response of the last dry run. |
+| `error` | The error of the last query run. With `wrapWithQueryRenderer={false}`, the error of the last dry run. |
+| `resultSet`, `loadingState` | The result of the query and whether it loads, as in [`QueryRenderer`](#queryrenderer). Not set with `wrapWithQueryRenderer={false}`. |
+
+### `MemberUpdater`
+
+Each updater changes one kind of member in the query:
+
+| Method | Description |
+| --- | --- |
+| `add(member)` | Adds a member. Pass an item of the matching `available...` list. |
+| `remove(member)` | Removes a member. Pass an item of the matching query list, such as `measures`. |
+| `update(member, newMember)` | Replaces a member in the query with another member. |
+
+For time dimensions, pass `{ dimension, granularity, dateRange }`, where
+`dimension` is an item of `availableTimeDimensions`. To compare periods, pass
+`compareDateRange`, an array of date ranges, instead of `dateRange`. Each item
+of `timeDimensions` lists the granularities you can offer in
+`dimension.granularities`, for a granularity picker. For filters, pass
+`{ member, operator, values }`, where `member` is a member name.
 
 ## Types
 
 ### `ChartType`
 
-> **ChartType**: *"line" | "bar" | "table" | "area"*
-
-### `CubeContextProps`
-
-Name | Type | Optional? |
------- | ------ | --- |
-`cubeApi` | `CubeApi` | ❌ No |
-`options` | `CubeProviderOptions` | ✅ Yes |
-
-### `CubeProviderProps`
-
-Name | Type | Optional? |
------- | ------ | --- |
-`cubeApi` | `CubeApi` | ❌ No |
-`children` | `React.ReactNode` | ❌ No |
-`options` | `CubeProviderOptions` | ✅ Yes |
-
-### `CubeProviderOptions`
-
-Name | Type | Optional? |
------- | ------ | --- |
-`castNumerics` | `boolean` | ✅ Yes |
-
-### `MemberUpdater`
-
-You can use the following methods for member manipulaltion
-```js
-<QueryBuilder
-  // ...
-  cubeApi={cubeApi}
-  render={({
-    // ...
-    availableMeasures,
-    updateMeasures,
-  }) => {
-    return (
-      // ...
-      <Select
-        mode="multiple"
-        placeholder="Please select"
-        onSelect={(measure) => updateMeasures.add(measure)}
-        onDeselect={(measure) => updateMeasures.remove(measure)}
-      >
-        {availableMeasures.map((measure) => (
-          <Select.Option key={measure.name} value={measure}>
-            {measure.title}
-          </Select.Option>
-        ))}
-      </Select>
-    );
-  }}
-/>
-```
-
-NOTE: if you need to add or remove more than one member at a time you should use `updateQuery` prop of [QueryBuilderRenderProps](#querybuilderrenderprops)
-```js
-<QueryBuilder
-  // ...
-  cubeApi={cubeApi}
-  render={({
-    // ...
-    measures,
-    updateMeasures,
-    updateQuery,
-  }) => {
-    // ...
-    return (
-      <>
-        // WRONG: This code will not work properly
-        <button
-          onClick={() =>
-            measures.forEach((measure) => updateMeasures.remove(measure))
-          }
-        >
-          Remove all
-        </button>
-
-        // CORRECT: Using `updateQuery` for removing all measures
-        <button
-          onClick={() =>
-            updateQuery({
-              measures: [],
-            })
-          }
-        >
-          Remove all
-        </button>
-      </>
-    );
-  }}
-/>
-```
-
-Name | Type |
------- | ------ |
-add |  (**member**: MemberType) => *void* |
-remove |  (**member**: MemberType) => *void* |
-update |  (**member**: MemberType, **updateWith**: MemberType) => *void* |
-
-### `TLoadingState`
-
-Name | Type |
------- | ------ |
-isLoading | boolean |
+`"line" | "bar" | "area" | "table" | "number" | "pie"`
 
 ### `VizState`
 
-Name | Type |
------- | ------ |
-chartType? | [ChartType](#charttype) |
-pivotConfig? | PivotConfig |
-shouldApplyHeuristicOrder? | boolean |
+| Field | Type |
+| --- | --- |
+| `query` | `Query` |
+| `chartType` | [`ChartType`](#charttype) |
+| `pivotConfig` | [`PivotConfig`][ref-core-pivotconfig] |
+
+## Limitations
+
+- `QueryRendererWithTotals` fails for a query with time dimensions: the API
+  rejects its totals query with `"timeDimensions[0].granularity" must be a
+  string`. Use `QueryRenderer` with `queries` instead, and leave `granularity`
+  out of the time dimensions of the totals query.
+- Calling an updater several times in a row, such as `remove` for each
+  measure, applies only the last call. To change several members at once, call
+  `updateQuery`, for example `updateQuery({ measures: [] })` to clear the
+  measures.
+- `useCubeQuery` ignores `castNumerics`, on the hook and on `CubeProvider`, when
+  `subscribe` is `true`. To get numbers in a subscription, create the `CubeApi`
+  instance with `castNumerics: true`.
+- Without `subscribe`, `useCubeQuery` ignores `castNumerics` set on the
+  `CubeApi` instance. Set it on the hook or on `CubeProvider` instead.
+- In TypeScript, the `response` of `useCubeSql` is declared as a dry-run
+  response, while it is an `SqlQuery`. Cast the hook's result to
+  `UseCubeSqlResult` to call `response.sql()`.
 
 
-[link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
+[ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
+[ref-core-tablepivot]: /reference/javascript-sdk/reference/cubejs-client-core#tablepivot
+[ref-core-chartpivot]: /reference/javascript-sdk/reference/cubejs-client-core#chartpivot
+[ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-core-cachemode]: /reference/javascript-sdk/reference/cubejs-client-core#cachemode
+[ref-core-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta-2
+[ref-react-guide]: /reference/javascript-sdk/react
+[ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-auth]: /reference/core-data-apis/rest-api#authentication
+[link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
