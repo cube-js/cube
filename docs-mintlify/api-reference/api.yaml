@@ -5011,8 +5011,8 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Scheduled task creation is retired. Create recurring work in
-          [Automations](/docs/explore-analyze/automations/create). This endpoint returns `403`.
+          Create recurring work in [Automations](/docs/explore-analyze/automations/create). If the
+          Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}:
     delete:
       operationId: deleteScheduledTask
@@ -5100,9 +5100,9 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Pause an existing scheduled task by sending the JSON body `{"isEnabled": false}`. The
-          creator, an admin, or a role with `ScheduledTasksManage` can pause the task. Other updates
-          return `403`.
+          Pause an existing task with `{"isEnabled": false}`. The creator, an admin, or a role with
+          `ScheduledTasksManage` can pause the task. If the Scheduled page shows **Scheduled has
+          moved to Automations**, other updates return `403`.
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}/run:
     post:
       operationId: runScheduledTask

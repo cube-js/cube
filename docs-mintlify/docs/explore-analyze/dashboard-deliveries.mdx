@@ -10,9 +10,6 @@ Existing dashboard refreshes, deliveries, and alerts are available on
 
 </Note>
 
-Cube can refresh a published dashboard, deliver a snapshot, or check an alert
-condition on a schedule.
-
 Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric changes**
 in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
 If **Scheduled** shows the **Scheduled has moved to Automations** banner,
@@ -52,10 +49,11 @@ your permission on the workbook:
 
 A schedule runs hourly, daily, weekly, monthly, or on a custom cron
 expression. For an hourly schedule, the minute sets when it runs each hour.
+A schedule uses its saved [time zone](#timezone).
 
 ### Timezone
 
-Runs follow the schedule’s saved time zone.
+The time zone is shown with the schedule on its card and in the deployment list.
 
 ### Control values
 
@@ -87,13 +85,13 @@ removed or cross-filtering is off.
 
 ### Alert condition {#alert-condition}
 
-The schedule stores the chart, measure, and rule used for each check.
+The schedule stores the chart, measure, and [rule][ref-alerts] used for each check.
 
 ### Notification {#notifications}
 
 #### Send by: Email and Slack {#delivery-channel}
 
-A delivery uses its saved email or Slack channels. The sidebar card shows which channels it uses.
+A delivery uses its saved email or Slack channels.
 
 #### Recipients
 
@@ -107,8 +105,7 @@ group. Members can also [unsubscribe](#subscribing-to-notifications).
 
 #### Slack channels {#slack-notifications}
 
-See [Connect Slack](/docs/integrations/slack)
-for workspace setup.
+Slack sends to the channels saved on the schedule.
 
 #### Dashboard attachment
 
@@ -216,7 +213,18 @@ dashboard delivery, and alert in the deployment, open **Scheduled** in the
 deployment sidebar and select the **Refreshes, deliveries and alerts** tab. If you can access only one list on the **Scheduled** page, Cube opens it
 directly.
 
-{/* TODO: screenshot — Refreshes, deliveries and alerts tab */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/all-schedules-tab-light.png"
+    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, and the Edit button and ⋯ menu on the hovered row"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/all-schedules-tab-dark.png"
+    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, and the Edit button and ⋯ menu on the hovered row"
+  />
+</Frame>
 
 The tab is available to users with the Explorer, Developer, or Admin
 [role][ref-roles]. Users with the Viewer role don't see it; they reach a
