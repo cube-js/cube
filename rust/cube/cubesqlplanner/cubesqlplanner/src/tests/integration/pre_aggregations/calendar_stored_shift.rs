@@ -664,8 +664,8 @@ async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
     }
 }
 
-/// A rollup whose join matches the dimensions' own join serves the query,
-/// even where the join of the shifted measure's leaf would not match it.
+/// The query keeps being served by a rollup joined both ways with the
+/// calendar, and by one that also stores a measure with leaves in two cubes.
 #[test]
 fn stored_prior_year_alone_keeps_rollups_matched_over_the_dimensions_join() {
     let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml");
