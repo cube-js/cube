@@ -7,7 +7,7 @@ Dimensions are the attributes of individual rows in your data: the fields you
 group by and filter on, such as `status`, `city` or `created_at`. Each dimension
 maps to a column or a SQL expression of its cube. You use dimensions to slice
 [measures][ref-measures-page], such as orders by status or revenue by month. The
-[dimensions reference][ref-dimensions-ref] lists every parameter.
+[dimensions reference][ref-dimensions-ref] describes their parameters.
 
 ## Define a dimension {#defining-dimensions}
 
@@ -49,8 +49,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-`sql` takes a column of the cube or any SQL expression your database accepts. It
-can also [reference][ref-references] other dimensions, as
+`sql` can also [reference][ref-references] other dimensions, as
 [proxy dimensions](#proxy-dimensions) do.
 
 ### Dimension types
@@ -439,8 +438,7 @@ Links let viewers open a web page or another dashboard from a dimension's value
 in a table: search for a customer, open a record in your CRM, or drill into a
 dashboard filtered by that value. You declare links once on the dimension, so
 every table that shows it offers them in the [cell menu][ref-cell-menu]: in
-dashboards, workbooks, embedded dashboards and Explore. Mark one link
-`primary: true` to make the cell value itself clickable.
+dashboards, workbooks, embedded dashboards and Explore.
 
 {/* TODO: screenshot — table cell menu listing a dimension's links, with the primary link rendered inline on the cell value */}
 
@@ -459,10 +457,8 @@ instead, and the value itself renders as a link.
 
 Each link has a `name`, a `label`, and either a `url` or a `dashboard`. `url` is
 a SQL expression that builds the address from the row. `dashboard` is the
-[slug][ref-dashboard-slug] of a dashboard in the same deployment. Its `params`
-become filters on that dashboard. This dimension has one link of each kind. In a
-YAML model, `url` can only reference a dimension, so the `search` link reads its
-address from a separate `search_url` dimension, hidden with `public: false`:
+[slug][ref-dashboard-slug] of a dashboard in the same deployment, and the link's
+`params` become filters on it. This dimension has one link of each kind:
 
 <CodeGroup>
 
@@ -531,7 +527,10 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The [`links` reference][ref-links] lists every parameter. How links work:
+The `search` link reads its address from a hidden `search_url` dimension,
+because in YAML a link's `url` can only reference a dimension (see
+[Limitations](#limitations)). The [`links` reference][ref-links]
+lists every parameter of a link. How links work:
 
 - **Each row gets its own address.** Cube compiles each link to a link dimension
   named `<dimension>___link_<name>_url`. A table adds it to its query without
@@ -598,6 +597,17 @@ cubes:
           - country
           - state
           - city
+
+views:
+  - name: users_view
+
+    cubes:
+      - join_path: users
+        includes:
+          - country
+          - state
+          - city
+          - location
 ```
 
 ```javascript title="JavaScript"
@@ -615,6 +625,15 @@ cube(`users`, {
       levels: [country, state, city]
     }
   }
+})
+
+view(`users_view`, {
+  cubes: [
+    {
+      join_path: users,
+      includes: [`country`, `state`, `city`, `location`]
+    }
+  ]
 })
 ```
 

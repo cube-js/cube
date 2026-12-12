@@ -1,6 +1,6 @@
 ---
 title: Dimensions
-description: Dimensions are attributes related to measures, such as country, age, or occupation. They support various types, formatting, and hierarchy membership.
+description: Look up dimension parameters, their values and defaults — types, primary keys, formats, links, subqueries and custom granularities.
 ---
 
 You can use the `dimensions` parameter within [cubes][ref-ref-cubes] to define dimensions.
@@ -153,9 +153,8 @@ cube(`products`, {
 
 ### `title`
 
-You can use the `title` parameter to change a dimension's displayed name. By
-default, Cube will humanize your dimension key to create a display name. In
-order to override default behavior, please use the `title` property:
+You can use the `title` parameter to change a dimension's displayed name,
+which Cube otherwise humanizes from the dimension's name:
 
 <CodeGroup>
 
@@ -228,7 +227,8 @@ cube(`products`, {
 
 The `public` parameter is used to manage the visibility of a dimension. Valid
 values for `public` are `true` and `false`. When set to `false`, this dimension
-**cannot** be queried through the API. Defaults to `true`.
+**cannot** be queried through the API. Defaults to `true`, except on a
+[primary key](#primary_key), where it defaults to `false`.
 
 <CodeGroup>
 
@@ -487,7 +487,8 @@ shows plain text.
 
 `target` sets [where the link opens][link-target]: `blank` for a new tab or
 `self` for the same tab. `url` links open in a new tab by default, and
-`dashboard` links in the same tab.
+`dashboard` links in the same tab. `target` on a `dashboard` link requires Cube
+v1.7.5 or newer.
 
 <CodeGroup>
 
@@ -705,9 +706,7 @@ values are `asc` (ascending) and `desc` (descending). This parameter is optional
 
 When set, the dimension's default sort order is exposed via
 [APIs and integrations][ref-apis]. Consuming applications, such as BI tools
-and custom frontends, can use this metadata to apply consistent default sorting
-when displaying dimension values, ensuring a uniform user experience across
-different tools connected to the semantic layer.
+and custom frontends, can use it to sort dimension values by default.
 
 <CodeGroup>
 
@@ -757,13 +756,7 @@ Specify if a dimension is a primary key for a cube. The default value is
 
 A primary key is used to make [joins][ref-schema-ref-joins] work properly.
 
-<Info>
-
-Setting `primary_key` to `true` will change the default value of the [`public`
-parameter](#public) to `false`. If you still want `public` to be `true`, set it
-explicitly.
-
-</Info>
+A primary key isn't [public](#public) unless you set `public: true`.
 
 <CodeGroup>
 
@@ -795,62 +788,32 @@ cube(`products`, {
 
 </CodeGroup>
 
-It is possible to have more than one primary key dimension in a cube if you'd
-like them all to be parts of a composite key:
+If no single column is unique, build one key from several columns, with a
+separator between them:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: products
-    sql: |
-      SELECT 1 AS column_a, 1 AS column_b UNION ALL
-      SELECT 2 AS column_a, 1 AS column_b UNION ALL
-      SELECT 1 AS column_a, 2 AS column_b UNION ALL
-      SELECT 2 AS column_a, 2 AS column_b
+  - name: order_items
+    # ...
 
     dimensions:
-      - name: composite_key_a
-        sql: column_a
-        type: number
+      - name: id
+        sql: "CONCAT({CUBE}.order_id, '-', {CUBE}.product_id)"
+        type: string
         primary_key: true
-
-      - name: composite_key_b
-        sql: column_b
-        type: number
-        primary_key: true
-
-    measures:
-      - name: count
-        type: count
 ```
 
 ```javascript title="JavaScript"
-cube(`products`, {
-  sql: `
-    SELECT 1 AS column_a, 1 AS column_b UNION ALL
-    SELECT 2 AS column_a, 1 AS column_b UNION ALL
-    SELECT 1 AS column_a, 2 AS column_b UNION ALL
-    SELECT 2 AS column_a, 2 AS column_b
-  `,
+cube(`order_items`, {
+  // ...
 
   dimensions: {
-    composite_key_a: {
-      sql: `column_a`,
-      type: `number`,
+    id: {
+      sql: `CONCAT(${CUBE}.order_id, '-', ${CUBE}.product_id)`,
+      type: `string`,
       primary_key: true
-    },
-
-    composite_key_b: {
-      sql: `column_b`,
-      type: `number`,
-      primary_key: true
-    }
-  },
-
-  measures: {
-    count: {
-      type: `count`
     }
   }
 })
@@ -858,21 +821,9 @@ cube(`products`, {
 
 </CodeGroup>
 
-Querying the `count` measure of the cube shown above will generate the following
-SQL to the upstream data source:
-
-```sql
-SELECT
-  count(
-    CAST("product".column_a as TEXT) || CAST("product".column_b as TEXT)
-  ) "product__count"
-FROM (
-  SELECT 1 AS column_a, 1 AS column_b UNION ALL
-  SELECT 2 AS column_a, 1 AS column_b UNION ALL
-  SELECT 1 AS column_a, 2 AS column_b UNION ALL
-  SELECT 2 AS column_a, 2 AS column_b
-) AS "product"
-```
+Don't mark several dimensions as `primary_key: true` instead. When a join repeats
+the cube's rows, Cube counts distinct keys and joins their values without a
+separator, so keys such as `(1, 12)` and `(11, 2)` count as one row.
 
 ### `propagate_filters_to_sub_query`
 
@@ -923,9 +874,8 @@ an error.
 ### `sql`
 
 `sql` is a required parameter. It can take any valid SQL expression depending on
-the `type` of the dimension. Please refer to the [Dimension
-Types][ref-schema-ref-dims-types] to understand what the `sql` parameter should
-be for a given dimension type.
+the `type` of the dimension. See [`type`](#type) for what `sql` takes for each
+type.
 
 <CodeGroup>
 
@@ -1011,8 +961,8 @@ If no `mask` is defined, the default mask value is `NULL`. See
 
 ### `sub_query`
 
-The `sub_query` statement allows you to reference a measure in a dimension. It's
-an advanced concept and you can learn more about it [here][ref-subquery].
+The `sub_query` statement allows you to reference a measure in a dimension. See
+[Subquery dimensions][ref-subquery].
 
 <CodeGroup>
 
@@ -1046,8 +996,7 @@ cube(`products`, {
 
 ### `type`
 
-`type` is a required parameter. There are various types that can be assigned to
-a dimension. A dimension can only have one type.
+`type` is a required parameter.
 
 | Type | Description |
 |------|-------------|
@@ -1057,13 +1006,6 @@ a dimension. A dimension can only have one type.
 | `boolean` | Boolean fields or data coercible to boolean. |
 | `switch` | Predefined set of allowed values (enum-like). Takes only a `values` sub-parameter — no `sql`, and no other parameters such as `title` or `public`. Useful for [`case` measures][ref-case-measures]. [Pre-aggregations][ref-matching-switch-dimensions] don't need to include it. Tesseract only. |
 | `geo` | Geographic coordinates. Requires `latitude` and `longitude` sub-parameters instead of `sql`. |
-
-<Warning>
-
-`switch` dimensions are powered by Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
 
 The [`/v1/meta` API endpoint][ref-meta-api] reports a `switch` dimension with
 `type: string` and lists its declared values, in declaration order, under `values`.
@@ -1170,32 +1112,20 @@ You can use the `granularities` parameter with any dimension of the [type
 `time`][ref-time-dimensions] to define one or more custom granularities, such as
 a *week starting on Sunday* or a *fiscal year*.
 
-<Note>
-
 See [this recipe][ref-custom-granularity-recipe] for more custom granularity
 examples.
-
-</Note>
-
-<Warning>
 
 Custom granularities are supported for the following [data sources][ref-data-sources]:
 Amazon Athena, Amazon Redshift, DuckDB, Databricks, Google BigQuery, ClickHouse, Microsoft SQL Server, MySQL, Postgres, and Snowflake.
 Please [file an issue](https://github.com/cube-js/cube/issues) if you need support for another data source.
 
-</Warning>
-
-<Warning>
-
-Custom granularities can be queried by name via the [REST API][ref-rest-api].
+Custom granularities can be queried by name via the [REST (JSON) API][ref-rest-api].
 However, neither the [SQL API][ref-sql-api] nor the [GraphQL
 API][ref-graphql-api] can address them by name: the SQL API only supports the
 default granularities in `DATE_TRUNC`, and the GraphQL schema only exposes
 fields for the default granularities. To query a custom granularity via the SQL
 API, the GraphQL API, or a BI tool, use a [proxy
 dimension][ref-proxy-granularity] that references it.
-
-</Warning>
 
 For each custom granularity, the `interval` parameter is required. It specifies
 the duration of the time interval and has the following format:
@@ -1484,7 +1414,7 @@ cube(`fiscal_calendar`, {
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-schema-ref-joins]: /reference/data-modeling/joins
 [ref-subquery]: /docs/data-modeling/dimensions#subquery-dimensions
-[self-subquery]: #sub-query
+[self-subquery]: #sub_query
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
@@ -1507,7 +1437,6 @@ cube(`fiscal_calendar`, {
 [link-d3-format]: https://d3js.org/d3-format
 [link-strftime]: https://pubs.opengroup.org/onlinepubs/009695399/functions/strptime.html
 [link-d3-time-format]: https://d3js.org/d3-time-format
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
 [ref-case-measures]: /reference/data-modeling/measures#case
 [ref-matching-switch-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-switch-dimensions
 [ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
@@ -1516,12 +1445,10 @@ cube(`fiscal_calendar`, {
 [link-target]: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#target
 [link-tabler]: https://tabler.io/icons
 [ref-references]: /docs/data-modeling/concepts/syntax#references
-[ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-links-concept]: /docs/data-modeling/dimensions#links
 [ref-dashboard-slug]: /docs/explore-analyze/dashboards#dashboard-slug
 [ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-links-limitations]: /docs/data-modeling/dimensions#limitations
-[ref-rest-filters]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
