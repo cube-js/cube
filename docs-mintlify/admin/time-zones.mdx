@@ -50,7 +50,7 @@ These controls apply to every user in the account:
 | Control | What it does |
 | --- | --- |
 | **Enable user time zones** | Turns the feature on for the account. Off by default. |
-| **Tenant time zone** | The account-wide time zone: every user's queries run in it unless they pick their own. **Deployment default** keeps each deployment's default time zone. |
+| **Tenant time zone** | The account-wide time zone: queries run in it unless a personal time zone, or a dashboard's or saved exploration's own time zone, applies (see [How Cube picks the time zone](#how-the-zone-is-resolved)). **Deployment default** keeps each deployment's default time zone. |
 | **Allow personal time zones** | Lets users pick their own time zone on the **Preferences** page. On by default. |
 
 <Frame>
@@ -180,7 +180,7 @@ that is set:
    first.
 5. The deployment's default time zone.
 
-While user time zones are on, Explore before you save, workbook reports and Analytics
+While user time zones are on, unsaved explorations, workbook reports and Analytics
 Chat use your personal time zone if personal time zones are allowed, then the
 account-wide one, then the deployment's default time zone.
 

@@ -86,9 +86,10 @@ you revoke it sooner; see [Revoke a session](#revoke-a-session).
 
 `settings` is an object of per-session overrides for embed behavior, applied to
 every embed opened with this session. Omit a key to inherit what the layer below
-says — the account-wide setting under **Embed → Settings** for the AI keys (except
-`allowChatWorkspaceAuthoring`, which has none) and for `locale`/`timezone`, the
-built-in default for the rest.
+says. For the AI keys (except `allowChatWorkspaceAuthoring`, which has none) and
+`locale`, that is the account-wide setting under **Embed → Settings**. For `timezone`,
+it is the next source in [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
+For the rest, it is the built-in default.
 
 The switches are **tri-state**: `true`/`false` pins the behavior for this session,
 taking precedence over whatever the layer below would have said. `locale` and
