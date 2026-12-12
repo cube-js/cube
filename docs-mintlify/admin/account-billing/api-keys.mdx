@@ -1,55 +1,112 @@
 ---
 title: API keys
-description: Create, scope, and revoke API keys through Admin → API Keys.
+description: Create, limit and delete the API keys that scripts, CI jobs and integrations use to call Cube's APIs or run the Cube CLI.
 ---
 
-Create and revoke API keys for your Cube organization. Admins can also perform
-these actions over the [Platform API](/api-reference/api-keys/list-api-keys).
+An API key lets a script, a CI job or an integration call Cube's
+[APIs](/api-reference/introduction) or run the [Cube CLI](/reference/cli)
+without signing in. Each key acts with its owner's permissions, and you can limit it to
+some deployments or to some endpoints, so a leaked key reaches only what its job
+needs. See [Authentication](/api-reference/authentication) for how to send a key
+with a request.
 
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full aspect-video rounded-xl block dark:hidden"
-  src="https://static.cube.dev/docs/admin/account-billing/api-keys/75100f27.mp4"
-></video>
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full aspect-video rounded-xl hidden dark:block"
-  src="https://static.cube.dev/docs/admin/account-billing/api-keys/aaa1eb9c.mp4"
-></video>
+Admins manage keys on the **API keys** page in **Admin**, and other users,
+when [allowed](#personal-api-keys), under **Account**. The table lists each key
+with its owner, the last characters of the key, what it's limited to, and when
+it was last used, so you can find keys that nobody uses anymore.
 
-## Personal API keys
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+</Frame>
 
-Only admins can hold API keys unless you turn on **Allow all users to create API
-keys** on the **Admin → Settings** page. With it on, every user reaches **Admin →
-API Keys** and manages their own keys there — an admin still sees every key in the
-account, while everyone else sees only theirs.
+## Create an API key
 
-A personal key carries exactly its owner's permissions, so it never reaches data
-or settings its owner can't reach in the app, and it can only be scoped to
-deployments its owner has access to. Those permissions are what keeps a personal
-key narrower than an admin's, so the switch can only be turned on while your
-account enforces [roles and
-permissions](/admin/users-and-permissions/roles-and-permissions). Turning it back
-off doesn't delete existing personal keys, but it stops them authenticating: every
-request made with one is rejected with `403 Forbidden` until it's turned on again.
+1. Open **API keys**: admins find it in **Admin**, and other users under
+   **Account** in the sidebar. Click **Create API key**.
+2. Enter a **Name** that says what uses the key, such as `ci-deploy`.
+3. To limit the key, pick **Specific deployments** under **Deployments** or
+   **Specific endpoints** under **Endpoints** (see the next sections). Leave
+   both on **All** for a key that works everywhere its owner can go.
+4. Click **Create**, then copy the key.
 
-Endpoints that act on behalf of someone else still require an admin's key —
-[generating an embed session](/reference/embed-apis/generate-session) is the main
-one. An admin's key can also get an [MCP server token that acts as another
-user](/docs/integrations/mcp-server#act-as-another-user).
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/3e15de3d-c7b7-4954-bdcc-2a21f3066992/-/format/auto/-/quality/smart/api-key-created-light.png"
+    alt="Your API key dialog with the new key, its copy button and the Ok button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/bd94165c-82cc-4ef6-a3b9-38f9c31eaa41/-/format/auto/-/quality/smart/api-key-created-dark.png"
+    alt="Your API key dialog with the new key, its copy button and the Ok button"
+  />
+</Frame>
 
-## Deployment scope
+Cube shows the key only this once. If you lose it, delete the key and create a
+new one.
 
-By default, an API key is **not scoped** to any deployment—it can be used with
-every deployment in your organization (the **All deployments** option). When
-creating or editing a key, you can instead scope it to one or more **specific
-deployments**.
+A key has its owner's permissions, so a key created by an admin has admin
+access. A key stops working when its owner is deactivated.
+
+Admins can also create keys from the CLI or the API. Only there can you set a
+key to expire, with `ttlHours`; a key created in the app never expires.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api-keys create --name ci-deploy -d '{"ttlHours": 720}'
+```
+
+The output is the new key as JSON. Copy the secret from `token`:
+
+```json
+{
+  "id": 42,
+  "name": "ci-deploy",
+  "deploymentIds": null,
+  "allowedEndpoints": null,
+  "expiresAt": "2027-01-11T14:21:26.224Z",
+  "token": "sk-..."
+}
+```
+
+The `-d` option takes the same fields as the API, including the scope, such as
+`"deploymentIds": [123]`.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /api/v1/api-keys` ([Create API key](/api-reference/api-keys/create-api-key))
+with an admin's key:
+
+```json
+{
+  "name": "ci-deploy",
+  "ttlHours": 720
+}
+```
+
+The response carries the secret in `token`.
+
+</Tab>
+</Tabs>
+
+## Limit a key to some deployments {#deployment-scope}
+
+A key works with every deployment in your account by default (**All
+deployments**). To limit it, pick **Specific deployments** under
+**Deployments** and choose the deployments. Someone who isn't an admin can only
+pick deployments they have access to.
 
 <Frame>
   <img
@@ -64,39 +121,37 @@ deployments**.
   />
 </Frame>
 
-The scope determines which requests a key can authorize:
+A key limited to specific deployments works only on requests for those
+deployments. A request for another deployment is rejected with `403 Forbidden`.
 
-- **Deployment-scoped endpoints**—such as generating an embed session for a
-  deployment—require the key to be scoped either to that deployment or to all
-  deployments. A request targeting a deployment outside the key's scope is
-  rejected.
-- **Endpoints that aren't tied to a specific deployment** work with any key,
-  regardless of its deployment scope. The exceptions are endpoints that act on
-  the whole organization rather than a single deployment. They require a key
-  scoped to all deployments and reject any other key with a `403` error:
-  - [getting an MCP server token](/docs/integrations/mcp-server#authenticate-with-an-api-key)
-  - [exporting the audit log](/reference/control-plane-api#%2Fapi%2Fv1%2Faudit-logs%2Fexport)
-  - [managing users](/api-reference/users-admin/create-user): creating, updating,
-    and deleting users, and listing a user's roles
-  - [managing roles](/api-reference/roles/list-custom-roles) and their assignments
-  - [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
+These endpoints act on the whole account, with no deployment to check the key
+against. They need a key with **All deployments** and reject any other key with
+`403 Forbidden`:
 
-Each key's scope—**All** or the specific deployments it's limited to—is shown in
-the **Deployments** column of the API keys table.
+- [getting an MCP server token](/docs/integrations/mcp-server#authenticate-with-an-api-key)
+- [exporting the audit log](/api-reference/audit-log/export-the-audit-log)
+- [managing users](/api-reference/users-admin/create-user): creating, updating,
+  and deleting users, and listing a user's roles
+- [managing roles](/api-reference/roles/list-custom-roles) and their assignments
+- [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
+- [sending email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups)
 
-<Note>
+From the CLI or the API, set the scope with `deploymentIds`: a list of
+deployment IDs, which `cube deployments list` shows.
 
-Scoping is optional and backward compatible. Existing keys remain unscoped (**All
-deployments**) until you change them.
+## Limit a key to some endpoints {#endpoint-scope}
 
-</Note>
+A key works with every endpoint by default (**All endpoints**). To limit it,
+pick **Specific endpoints** under **Endpoints**, then check the endpoints the
+key may call. For example, a SIEM tool that pulls the [audit
+log](/admin/monitoring/audit-log#exporting-events-via-api) needs only the
+**AuditLogPublicController** group, and a key with **All deployments**, which
+exporting the audit log [requires](#deployment-scope).
 
-## Endpoint scope
-
-By default, an API key works with every endpoint (the **All endpoints** option).
-When creating or editing a key, you can instead limit it to **specific
-endpoints**, picked from a list grouped by API area. Selecting a whole group also
-covers the endpoints added to it later.
+Endpoints are grouped by API area, and you can search them by name, path or
+method. When you check every endpoint in a group, the key covers the whole
+group, including endpoints added to it later. Checking no endpoints works like
+**All endpoints**.
 
 <Frame>
   <img
@@ -115,22 +170,113 @@ A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
 apply together, so a request must pass both. Endpoints that return another
 credential, such as [getting an MCP server
-token](/docs/integrations/mcp-server#authenticate-with-an-api-key), reject every
-key limited to specific endpoints.
+token](/docs/integrations/mcp-server#authenticate-with-an-api-key), reject
+every key limited to specific endpoints.
 
-Each key's endpoint scope is shown in the **Endpoints** column of the API keys
-table.
+The **Endpoints** column of the table shortens group names, such as **AuditLog
+(all)** for the whole **AuditLogPublicController** group.
 
-Over the [Platform API](/api-reference/api-keys/create-api-key), set the scope
-with `allowedEndpoints`: a list of endpoint IDs, such as
-`AuditLogPublicController.exportAuditLog`, or of whole groups, such as
-`AuditLogPublicController.*`. An empty list makes the key work with every
-endpoint.
+From the CLI or the API, set the scope with `allowedEndpoints`, a list of:
 
-<Tip>
+- endpoint IDs: the group name, a dot, and the operation ID from the endpoint's
+  API reference entry, such as `AuditLogPublicController.exportAuditLog`. Unlike
+  checking a whole group in the app, this covers only that endpoint, not the ones
+  added to the group later.
+- whole groups, such as `AuditLogPublicController.*`.
 
-Give an integration a key limited to the endpoints it calls. For example, a SIEM
-tool that pulls the [audit log](/admin/monitoring/audit-log#exporting-events-via-api)
-needs only `AuditLogPublicController.exportAuditLog`.
+An empty list makes the key work with every endpoint. To see the IDs of a key
+you scoped in the app, run `cube api-keys get <id>`.
 
-</Tip>
+## Change a key's scope {#change-scope}
+
+To change which deployments or endpoints an existing key works with, open the
+**⋮** menu at the end of its row and click **Edit scope**. The dialog has the
+same **Deployments** and **Endpoints** controls as **Create API key**. Click
+**Save**.
+
+## Delete API keys
+
+Delete a key as soon as nothing uses it, when it may have leaked, or when you
+lost its secret. Requests made with a deleted key fail at once, and you can't
+undo the deletion.
+
+- To delete one key, open the **⋮** menu at the end of its row, click
+  **Delete**, and confirm.
+- To delete several keys, check their rows, click **Delete** in the bar at the
+  bottom of the page, and confirm.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/71d70037-19c3-4a07-9ac6-b1bae4e1a26f/-/format/auto/-/quality/smart/api-keys-bulk-delete-light.png"
+    alt="API keys page with two keys checked and the bar at the bottom with 2 selected and the Delete button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/736564b7-0355-49ce-954e-e5fd2447f883/-/format/auto/-/quality/smart/api-keys-bulk-delete-dark.png"
+    alt="API keys page with two keys checked and the bar at the bottom with 2 selected and the Delete button"
+  />
+</Frame>
+
+Admins can also delete a key by its ID, which `cube api-keys list` shows.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api-keys delete 42
+```
+
+</Tab>
+<Tab title="API">
+
+Send `DELETE /api/v1/api-keys/42` ([Delete API
+key](/api-reference/api-keys/delete-api-key)) with an admin's key. To find the
+ID, use [List API keys](/api-reference/api-keys/list-api-keys).
+
+</Tab>
+</Tabs>
+
+## Let every user create API keys {#personal-api-keys}
+
+By default, only admins can create and use API keys. To let every user create
+keys of their own, an admin turns on **Allow all users to create API keys** in
+**Admin → Settings → Personal API keys**. A personal key can't reach anything
+its owner can't reach in the app, so you can turn the switch on only while your
+account enforces [roles and
+permissions](/admin/users-and-permissions/roles-and-permissions). Until then,
+the switch is disabled.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/43c055c7-076f-46f0-9756-0b6230f3e1ff/-/format/auto/-/quality/smart/personal-api-keys-light.png"
+    alt="Personal API keys section of the Settings page with the Allow all users to create API keys switch"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/bc9c8e8f-2bee-42eb-b5f9-088a8391bb7b/-/format/auto/-/quality/smart/personal-api-keys-dark.png"
+    alt="Personal API keys section of the Settings page with the Allow all users to create API keys switch"
+  />
+</Frame>
+
+Users who aren't admins then open **API keys** from **Account** in the sidebar.
+They see and manage only their own keys, while an admin sees every key in the
+account, with its owner in the **User** column. Creating, listing and deleting
+keys from the CLI or the API stays admin-only.
+
+A key whose owner isn't an admin, including an admin's key after its owner
+stops being one, works only while the switch is on. Turning the switch off doesn't delete personal keys, but it stops them working:
+every request made with one is rejected with `403 Forbidden` until you turn it
+on again.
+
+Endpoints that act on behalf of someone else still require an admin's key:
+[generating an embed session](/reference/embed-apis/generate-session), and
+getting an [MCP server token that acts as another
+user](/docs/integrations/mcp-server#act-as-another-user).
+
+## Limitations
+
+- You can't rename a key. Create a key with the new name and delete the old one.
+- The CLI and the API can't change an existing key's scope. Use **Edit scope** in
+  the app, or create a new key with the scope you need.
