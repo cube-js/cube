@@ -9,8 +9,6 @@ of three [access levels](#access-levels).
 
 ## What can be shared
 
-You can share the following content types:
-
 - **Workbooks** — share the full workbook including all tabs and reports
 - **Dashboards** — sharing a published dashboard shares its workbook, at
   the same access level
@@ -50,7 +48,7 @@ its dashboard.
 ### Dashboard comments
 
 [Comments][ref-comments] on a dashboard use the access level of the
-dashboard's workbook. Comments have no separate permissions.
+dashboard's workbook.
 
 | Action | Can view | Can edit | Full access |
 | --- | :---: | :---: | :---: |
@@ -204,15 +202,16 @@ Marketing                    ← shared with the Marketing group: Full access
   level among them. In the example, the Marketing group keeps **Full access**
   in **Weekly Reports**, even though that folder gives the organization only
   **Can view**.
+- **Folder creators keep Full access.** The creator of a folder has **Full
+  access** to everything inside it, including its subfolders and the content
+  other people add to it.
 - **Reduce access on the folder that grants it.** Sharing an item or a
   subfolder at a lower level doesn't reduce access inherited from a folder
   above it, so the **Share** dialog doesn't let you pick a level below the
   inherited one. To reduce or remove inherited access, change it in the
   **Share** dialog of the folder it comes from. To give someone less access
-  to one item than its folder gives them, move the item out of the folder.
-- **Folder creators keep Full access.** The creator of a folder has **Full
-  access** to everything inside it, including its subfolders and the content
-  other people add to it.
+  to one item than its folder gives them, including a folder creator's **Full
+  access**, move the item out of the folder.
 - **Inherited access shows in the Share dialog** with the folder it comes
   from: under **General access** for the organization, and under
   **Additional access** for users and groups.

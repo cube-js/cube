@@ -79,12 +79,12 @@ the left, **Workspace** first: **… / Quarterly reviews / Q3 order review**, th
 **… / Q3 order review**. The **…** menu lists the folders that the path hides.
 The path folds before the title is shortened.
 
-You can open a workbook or a dashboard without access to every folder above it,
-for example when you own it and someone moved it into a folder you can't access.
-The path shows a folder you can't access as an unnamed **…** that isn't a
-link. Hover over it to see **Folders you can't access**. Several such folders
-in a row show as one **…**, and the **…** menu lists only the folders you can
-open.
+Some folders above a workbook or a dashboard you can open may be hidden from
+you, for example when you own it and someone moved it into a folder you can't
+access. [Folder visibility][ref-folder-visibility] says which folders you can
+see. The path shows a hidden folder as an unnamed **…** that isn't a link.
+Hover over it to see **Folders you can't access**. Several hidden folders in a
+row show as one **…**, and the **…** menu lists only the folders you can open.
 
 When a workbook moves to another folder, its header shows the new path the next
 time you open it. The path doesn't show on [embedded
@@ -117,7 +117,7 @@ are grouped by content type and show each item's folder location, so you can
 jump straight to it without browsing the folder tree.
 [Certified][ref-certification] workbooks come first in the results.
 
-A folder you can't access shows as **…** in a result's location, for example
+A folder hidden from you shows as **…** in a result's location, for example
 **Finance / … / Board pack**.
 
 <iframe
@@ -189,9 +189,6 @@ To rename a folder:
 3. Enter the new name.
 4. Click **Save**.
 
-As when you create a folder, the dialog shows a note if another folder you
-can see in the same location already has that name. You can still rename the folder.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-light.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-dark.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
@@ -207,11 +204,7 @@ parent:
 3. Choose the new parent folder (or the workspace root).
 4. Confirm the move.
 
-<Warning>
-
-A folder cannot be moved into one of its own subfolders.
-
-</Warning>
+A folder can't be moved into one of its own subfolders.
 
 ## Deleting folders
 
@@ -282,6 +275,7 @@ folders — see [Share content][ref-sharing].
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-sharing]: /docs/organize-content/sharing
+[ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
