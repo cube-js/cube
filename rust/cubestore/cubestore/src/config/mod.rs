@@ -656,6 +656,13 @@ pub trait ConfigObj: DIService {
     /// by default; kept as a flag for rollout/rollback.
     fn compaction_split_by_total_file_size_enabled(&self) -> bool;
 
+    /// Whether a table built from imports splits its partitions only after its imports finish, into as
+    /// many partitions as its full size needs, instead of re-splitting as data arrives.
+    fn split_after_import_enabled(&self) -> bool;
+
+    /// Cap on the partitions the first split of a table built from imports creates at once.
+    fn split_after_import_max_partitions(&self) -> usize;
+
     /// When enabled, the worker trims in-memory chunks by the dedup-safe pushable predicate
     /// before they cross IPC to the select subprocess (which re-applies the same predicate).
     /// Off by default; when disabled, chunks are sent whole and filtered only in the subprocess.
@@ -800,6 +807,9 @@ pub trait ConfigObj: DIService {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64>;
 
+    /// Picks the next job from the oldest table instead of in plain job-id order.
+    fn job_order_by_table_enabled(&self) -> bool;
+
     fn max_joined_partitions(&self) -> usize;
 
     fn max_joined_partitions_message(&self) -> &str;
@@ -893,6 +903,8 @@ pub struct ConfigObjImpl {
     pub repartition_chunks_time_budget_secs: u64,
     pub push_partial_aggregate_below_merge_enabled: bool,
     pub compaction_split_by_total_file_size_enabled: bool,
+    pub split_after_import_enabled: bool,
+    pub split_after_import_max_partitions: usize,
     pub prefilter_in_memory_chunks_enabled: bool,
     pub merge_in_memory_chunks_enabled: bool,
     pub repartition_concurrent_download: bool,
@@ -944,6 +956,7 @@ pub struct ConfigObjImpl {
     pub remote_files_cleanup_delete_concurrency: usize,
     pub create_table_max_retries: u64,
     pub compaction_readiness_chunks_threshold: Option<u64>,
+    pub job_order_by_table_enabled: bool,
     pub max_joined_partitions: usize,
     pub max_joined_partitions_message: String,
 }
@@ -1264,6 +1277,12 @@ impl ConfigObj for ConfigObjImpl {
     fn compaction_split_by_total_file_size_enabled(&self) -> bool {
         self.compaction_split_by_total_file_size_enabled
     }
+    fn split_after_import_enabled(&self) -> bool {
+        self.split_after_import_enabled
+    }
+    fn split_after_import_max_partitions(&self) -> usize {
+        self.split_after_import_max_partitions
+    }
     fn prefilter_in_memory_chunks_enabled(&self) -> bool {
         self.prefilter_in_memory_chunks_enabled
     }
@@ -1459,6 +1478,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn compaction_readiness_chunks_threshold(&self) -> Option<u64> {
         self.compaction_readiness_chunks_threshold
+    }
+
+    fn job_order_by_table_enabled(&self) -> bool {
+        self.job_order_by_table_enabled
     }
 
     fn max_joined_partitions(&self) -> usize {
@@ -2203,7 +2226,7 @@ impl Config {
                 ),
                 cachestore_cache_lfu_log_factor: env_parse("CUBESTORE_CACHE_LFU_LOG_FACTOR", 10),
                 cachestore_cache_lfu_decay_time: env_parse("CUBESTORE_CACHE_LFU_DECAY_TIME", 60),
-                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4),
+                upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 16),
                 download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
                 wal_split_threshold: env_parse("CUBESTORE_WAL_SPLIT_THRESHOLD", 1048576 / 2),
@@ -2244,6 +2267,11 @@ impl Config {
                 compaction_split_by_total_file_size_enabled: env_bool(
                     "CUBESTORE_COMPACTION_SPLIT_BY_TOTAL_FILE_SIZE",
                     false,
+                ),
+                split_after_import_enabled: env_flag("CUBESTORE_SPLIT_AFTER_IMPORT", true),
+                split_after_import_max_partitions: env_parse_lenient(
+                    "CUBESTORE_SPLIT_AFTER_IMPORT_MAX_PARTITIONS",
+                    128,
                 ),
                 prefilter_in_memory_chunks_enabled: env_bool(
                     "CUBESTORE_PREFILTER_IN_MEMORY_CHUNKS",
@@ -2414,6 +2442,7 @@ impl Config {
                 compaction_readiness_chunks_threshold: env_optparse(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD",
                 ),
+                job_order_by_table_enabled: env_flag("CUBESTORE_JOB_ORDER_BY_TABLE", true),
                 max_joined_partitions: env_parse("CUBESTORE_MAX_JOINED_PARTITIONS", 5),
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }),
@@ -2547,6 +2576,8 @@ impl Config {
                 repartition_chunks_time_budget_secs: 60,
                 push_partial_aggregate_below_merge_enabled: true,
                 compaction_split_by_total_file_size_enabled: false,
+                split_after_import_enabled: false,
+                split_after_import_max_partitions: 128,
                 // Production default is off; kept on in tests so prefilter_chunks_shared_scan
                 // and the rest of the suite keep exercising the worker-side trim path.
                 prefilter_in_memory_chunks_enabled: true,
@@ -2604,6 +2635,7 @@ impl Config {
                 remote_files_cleanup_delete_concurrency: 1,
                 create_table_max_retries: 3,
                 compaction_readiness_chunks_threshold: None,
+                job_order_by_table_enabled: false,
                 max_joined_partitions: 5,
                 max_joined_partitions_message: "Please consider reducing right hand side join partition count and dataset size.".to_string(),
             }

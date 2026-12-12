@@ -55,6 +55,7 @@ use datafusion::cube_ext;
 use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, PhysicalGroupBy};
 use deepsize::DeepSizeOf;
 use futures::future::join_all;
+use futures::{StreamExt, TryStreamExt};
 use itertools::Itertools;
 use log::trace;
 use mockall::automock;
@@ -654,13 +655,22 @@ impl ChunkDataStore for ChunkStore {
         data_loaded_size: Arc<DataLoadedSize>,
     ) -> Result<(), CubeError> {
         let start_chunk = self.meta_store.get_chunk(start_chunk_id).await?;
-        let end_chunk = self.meta_store.get_chunk(end_chunk_id).await?;
         let partition_id = start_chunk.get_row().get_partition_id();
-        if end_chunk.get_row().get_partition_id() != partition_id {
-            return Err(CubeError::internal(format!(
-                "RepartitionRange boundary chunks {} and {} belong to different partitions",
-                start_chunk_id, end_chunk_id
-            )));
+        // The end chunk may already be repartitioned and collected; the range still resolves
+        // through the start chunk's partition.
+        match self.meta_store.get_chunk(end_chunk_id).await {
+            Ok(end_chunk) if end_chunk.get_row().get_partition_id() != partition_id => {
+                return Err(CubeError::internal(format!(
+                    "RepartitionRange boundary chunks {} and {} belong to different partitions",
+                    start_chunk_id, end_chunk_id
+                )));
+            }
+            Ok(_) => {}
+            Err(e) => log::debug!(
+                "RepartitionRange end chunk {} is unavailable: {}",
+                end_chunk_id,
+                e
+            ),
         }
         let partition = self.meta_store.get_partition(partition_id).await?;
         if partition.get_row().is_active() {
@@ -1276,11 +1286,20 @@ impl ChunkStore {
             }
             if !specs.is_empty() {
                 let chunks = self.meta_store.insert_chunks(specs).await?;
-                for (file, chunk) in spec_files.into_iter().zip(chunks) {
-                    let remote = ChunkStore::chunk_file_name(chunk.clone());
-                    let file_size = self.remote_fs.upload_file(file, remote).await?;
-                    new_chunk_ids.push((chunk.get_id(), Some(file_size)));
-                }
+                // One file per child, so a wide split would otherwise wait out one upload
+                // after another.
+                let uploads = spec_files.into_iter().zip(chunks).map(|(file, chunk)| {
+                    let remote_fs = self.remote_fs.clone();
+                    async move {
+                        let remote = ChunkStore::chunk_file_name(chunk.clone());
+                        let file_size = remote_fs.upload_file(file, remote).await?;
+                        Ok::<_, CubeError>((chunk.get_id(), Some(file_size)))
+                    }
+                });
+                new_chunk_ids = futures::stream::iter(uploads)
+                    .buffer_unordered(self.config.upload_concurrency().max(1) as usize)
+                    .try_collect()
+                    .await?;
             }
         } else {
             for w in written {
