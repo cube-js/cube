@@ -116,9 +116,9 @@ describe('Refresh groups', () => {
     class CountingQuery extends PostgresQuery {
       public static renders: string[] = [];
 
-      protected renderRefreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
+      protected renderRefreshGroupInvalidateKeyQueries(groupPath: string, contextSymbols: Record<string, unknown>): unknown[][] {
         CountingQuery.renders.push(groupPath);
-        return super.renderRefreshGroupInvalidateKeyQueries(groupPath);
+        return super.renderRefreshGroupInvalidateKeyQueries(groupPath, contextSymbols);
       }
     }
     const compilers = prepareYamlCompiler(ordersYaml('etl'));
@@ -188,25 +188,54 @@ describe('Refresh groups', () => {
       expect(await versionOf(yaml, { securityContext: { tenant: 'b' } })).not.toEqual(a);
     });
 
-    it('is computed once for the queries that render the group alike', async () => {
-      class CountingQuery extends PostgresQuery {
-        public static renders = 0;
+    class CountingQuery extends PostgresQuery {
+      public static renders = 0;
 
-        protected renderRefreshGroupVersion(groupPath: string): string {
-          CountingQuery.renders++;
-          return super.renderRefreshGroupVersion(groupPath);
-        }
+      protected renderRefreshGroupVersion(groupPath: string, contextSymbols: Record<string, unknown>): string {
+        CountingQuery.renders++;
+        return super.renderRefreshGroupVersion(groupPath, contextSymbols);
       }
-      const compilers = prepareYamlCompiler(ordersYaml('etl'));
+    }
+
+    const counting = async (yaml: string) => {
+      CountingQuery.renders = 0;
+      const compilers = prepareYamlCompiler(yaml);
       await compilers.compiler.compile();
-      const versionFor = (granularity: string) => compilers.createQuery(CountingQuery, {
+      return (contextSymbols: Record<string, unknown> = {}, granularity = 'day') => compilers.createQuery(CountingQuery, {
         measures: ['orders.count'],
         timeDimensions: [{ dimension: 'orders.created_at', granularity }],
         timezone: 'UTC',
+        contextSymbols,
       }).preAggregations!.preAggregationsDescription()[0].refreshGroups[0].version;
+    };
 
-      expect(versionFor('month')).toEqual(versionFor('day'));
+    it('is computed once for the queries that render the group alike', async () => {
+      const versionFor = await counting(ordersYaml('etl'));
+
+      expect(versionFor({}, 'month')).toEqual(versionFor({}, 'day'));
       expect(CountingQuery.renders).toEqual(1);
+    });
+
+    it('is computed once for security contexts that differ only in values the SQL doesn\'t read', async () => {
+      const versionFor = await counting(ordersYaml('etl'));
+
+      const version = versionFor({ securityContext: { userId: 'a' } });
+      expect(versionFor({ securityContext: { userId: 'b' } })).toEqual(version);
+      expect(versionFor({ securityContext: { userId: 'c', groups: ['x'] } })).toEqual(version);
+      expect(CountingQuery.renders).toEqual(1);
+    });
+
+    it.each([
+      ['a pre-aggregation\'s SQL', (yaml: string) => yaml.replace('    sql_table: orders', '    sql: "SELECT * FROM orders WHERE {SECURITY_CONTEXT.tenant.filter(\'tenant\')}"')],
+      ['the watermark query', (yaml: string) => yaml.replace('FROM etl_runs', 'FROM etl_runs WHERE tenant = {SECURITY_CONTEXT.tenant.unsafeValue()}')],
+    ])('is computed per value of the security context that %s reads', async (_, withTenant) => {
+      const versionFor = await counting(withTenant(ordersYaml('etl')));
+
+      const a = versionFor({ securityContext: { tenant: 'a', userId: 'x' } });
+      expect(versionFor({ securityContext: { tenant: 'a', userId: 'y' } })).toEqual(a);
+      expect(versionFor({ securityContext: { tenant: 'b', userId: 'x' } })).not.toEqual(a);
+      expect(versionFor({ securityContext: { userId: 'x' } })).not.toEqual(a);
+      expect(CountingQuery.renders).toEqual(3);
     });
   });
 

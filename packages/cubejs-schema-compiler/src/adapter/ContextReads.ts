@@ -1,0 +1,110 @@
+/**
+ * Records which context values a rendering reads, so what it rendered can be reused for every
+ * context with the same values there. A read of a whole object, such as listing its keys, records
+ * the object, so it is compared whole.
+ */
+export type ContextPath = string[];
+
+export class ContextReads {
+  protected readonly paths = new Map<string, ContextPath>();
+
+  protected readonly proxies = new Map<string, object>();
+
+  // `toJSON` of a recorded context: unique, so caches keyed by context don't share entries across recordings
+  protected readonly marker: string;
+
+  public constructor(protected readonly contextSymbols: Record<string, unknown>) {
+    this.marker = `context-reads-${ContextReads.recordings++}`;
+  }
+
+  protected static recordings = 0;
+
+  /**
+   * Context symbols that record what is read from them. The top-level keys aren't recorded: they
+   * are part of the key the rendering is kept by.
+   */
+  public recordingContextSymbols(): Record<string, unknown> {
+    return this.wrap(this.contextSymbols, [], true) as Record<string, unknown>;
+  }
+
+  public readPaths(): ContextPath[] {
+    return [...this.paths.values()].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  }
+
+  public static topLevelKeys(contextSymbols: Record<string, unknown> | undefined): string[] {
+    return Object.keys(contextSymbols || {}).sort();
+  }
+
+  /**
+   * The values `contextSymbols` has at `paths`, as a key. `undefined` is kept apart from `null`.
+   */
+  public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextPath[]): string {
+    return JSON.stringify(paths.map(path => {
+      const value = ContextReads.valueAt(contextSymbols, path);
+      return value === undefined ? [] : [value];
+    }));
+  }
+
+  protected static valueAt(root: unknown, path: ContextPath): unknown {
+    let value: unknown = root;
+
+    for (const key of path) {
+      if (value === null || typeof value !== 'object') {
+        return undefined;
+      }
+      value = (value as Record<string, unknown>)[key];
+    }
+    return value;
+  }
+
+  protected record(path: ContextPath) {
+    this.paths.set(JSON.stringify(path), path);
+  }
+
+  protected wrap(target: object, path: ContextPath, root = false): object {
+    const id = JSON.stringify(path);
+    const existing = this.proxies.get(id);
+    if (existing) {
+      return existing;
+    }
+    const proxy = new Proxy(target, {
+      get: (obj, prop, receiver) => {
+        if (prop === 'toJSON') {
+          return () => this.marker;
+        }
+        const value = Reflect.get(obj, prop, receiver);
+        if (typeof prop === 'symbol') {
+          return value;
+        }
+        const propPath = [...path, prop];
+        const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
+        if (value !== null && typeof value === 'object' && !(descriptor && !descriptor.configurable && !descriptor.writable)) {
+          return this.wrap(value, propPath);
+        }
+        this.record(propPath);
+        return value;
+      },
+      has: (obj, prop) => {
+        if (!root) {
+          this.record(path);
+        }
+        return Reflect.has(obj, prop);
+      },
+      ownKeys: (obj) => {
+        if (!root) {
+          this.record(path);
+        }
+        return Reflect.ownKeys(obj);
+      },
+      // A proxy over this one asks for a descriptor to check what it returns: a read of that property
+      getOwnPropertyDescriptor: (obj, prop) => {
+        if (!root && typeof prop !== 'symbol') {
+          this.record([...path, prop]);
+        }
+        return Reflect.getOwnPropertyDescriptor(obj, prop);
+      },
+    });
+    this.proxies.set(id, proxy);
+    return proxy;
+  }
+}

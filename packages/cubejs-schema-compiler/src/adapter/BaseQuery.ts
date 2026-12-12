@@ -33,6 +33,7 @@ import {
 } from '@cubejs-backend/shared';
 
 import type { LRUCache } from 'lru-cache';
+import { ContextReads, ContextPath } from './ContextReads';
 import type { CompilerCache } from '../compiler/CompilerCache';
 import type {
   CaseLabel,
@@ -5739,7 +5740,7 @@ export class BaseQuery {
       () => this.compiledRefreshGroupValue(
         this.compilerCache.getRefreshGroupQueriesCacheInstance(),
         groupPath,
-        () => this.renderRefreshGroupInvalidateKeyQueries(groupPath),
+        (contextSymbols) => this.renderRefreshGroupInvalidateKeyQueries(groupPath, contextSymbols),
       ),
       { cache: this.queryCache }
     );
@@ -5756,7 +5757,7 @@ export class BaseQuery {
       () => this.compiledRefreshGroupValue(
         this.compilerCache.getRefreshGroupVersionsCacheInstance(),
         groupPath,
-        () => this.renderRefreshGroupVersion(groupPath),
+        (contextSymbols) => this.renderRefreshGroupVersion(groupPath, contextSymbols),
       ),
       { cache: this.queryCache }
     );
@@ -5764,46 +5765,65 @@ export class BaseQuery {
 
   /**
    * Rendering takes queries of the group's cubes, so a value is kept for the compiled model, keyed
-   * by every option the group's SQL renders differently with.
+   * by every option the group's SQL renders differently with. Of the context, only the values the
+   * rendering read are part of the key, so contexts that differ elsewhere share the value.
    */
-  protected compiledRefreshGroupValue<T extends {}>(cache: LRUCache<string, T>, groupPath: string, render: () => T): T {
-    const key = JSON.stringify([
+  protected compiledRefreshGroupValue<T extends {}>(
+    cache: LRUCache<string, T>,
+    groupPath: string,
+    render: (contextSymbols: Record<string, unknown>) => T,
+  ): T {
+    const { contextSymbols } = this.options;
+    const baseKey = JSON.stringify([
       groupPath,
       this.options.queryFactory ? null : this.constructor.name,
-      this.options.timezone,
-      this.options.contextSymbols,
-      this.options.preAggregationsSchema,
-      this.options.cubeStorePreAggregationsSchema,
+      this.timezone,
+      ContextReads.topLevelKeys(contextSymbols),
+      this.preAggregationsSchemaOption,
+      this.cubeStorePreAggregationsSchemaOption,
       this.options.useOriginalSqlPreAggregationsInPreAggregation,
       this.options.localRefreshKey,
     ]);
-    let value = cache.get(key);
-    if (value === undefined) {
-      value = render();
-      cache.set(key, value);
+    const readsCache = this.compilerCache.getRefreshGroupContextReadsCacheInstance();
+    const readSets = readsCache.get(baseKey) || [];
+    const keyFor = (paths: ContextPath[]) => JSON.stringify([baseKey, paths, ContextReads.valuesKey(contextSymbols, paths)]);
+
+    for (const paths of readSets) {
+      const cached = cache.get(keyFor(paths));
+      if (cached !== undefined) {
+        return cached;
+      }
     }
+    const reads = new ContextReads(contextSymbols || {});
+    const value = render(reads.recordingContextSymbols());
+    const paths = reads.readPaths();
+    if (!readSets.some(known => JSON.stringify(known) === JSON.stringify(paths))) {
+      // A few sets at most: what a group's SQL reads changes only with the values it branches on
+      readsCache.set(baseKey, [...readSets, paths].slice(-16));
+    }
+    cache.set(keyFor(paths), value);
     return value;
   }
 
-  protected renderRefreshGroupVersion(groupPath: string): string {
+  protected renderRefreshGroupVersion(groupPath: string, contextSymbols: Record<string, unknown>): string {
     const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
     if (!group) {
       throw new UserError(`Refresh group '${groupPath}' is not defined`);
     }
-    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true });
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true, contextSymbols });
     const members = this.cubeEvaluator.refreshGroupMembers(groupPath)
       .map(({ cube, preAggregationName }) => query.preAggregations.refreshGroupMemberStructure(cube, preAggregationName));
     return crypto.createHash('md5')
-      .update(JSON.stringify([this.refreshGroupInvalidateKeyQueries(groupPath), members]))
+      .update(JSON.stringify([query.refreshGroupInvalidateKeyQueries(groupPath), members]))
       .digest('hex');
   }
 
-  protected renderRefreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
+  protected renderRefreshGroupInvalidateKeyQueries(groupPath: string, contextSymbols: Record<string, unknown>): unknown[][] {
     const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
     if (!group) {
       throw new UserError(`Refresh group '${groupPath}' is not defined`);
     }
-    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true });
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true, contextSymbols });
     const { watermark } = group;
     const watermarkQuery = query.sqlRefreshKeyQuery(
       query,
