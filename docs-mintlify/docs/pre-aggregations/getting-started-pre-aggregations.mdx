@@ -1,42 +1,35 @@
 ---
 title: Getting started with pre-aggregations
-description: Conceptual introduction to pre-aggregations as Cube Store–backed rollups that tame warehouse latency as analytical data volume grows.
+description: Add your first pre-aggregations to a cube, check that queries use them, and keep them up to date.
 ---
 
-Often at the beginning of an analytical application's lifecycle - when there is
-a smaller dataset that queries execute over - the application works well and
-delivers responses within acceptable thresholds. However, as the size of the
-dataset grows, the time-to-response from a user's perspective can often suffer
-quite heavily. This is true of both application and purpose-built data
-warehousing solutions.
+A pre-aggregation is a summary table that Cube builds from your data ahead of
+time and stores in [Cube Store][ref-cube-store]. When a query asks for data that
+a pre-aggregation holds, Cube reads the summary instead of querying your data
+source. The summary has far fewer rows than the source table, so the query
+returns faster.
 
-This leaves us with a chicken-and-egg problem; application databases can deliver
-low-latency responses with small-to-large datasets, but struggle with massive
-analytical datasets; data warehousing solutions _usually_ make no guarantees
-except to deliver a response, which means latency can vary wildly on a
-query-to-query basis.
+This page walks you through two pre-aggregations on one cube: one for a list of
+values and one for a metric over time. Then you check that queries use them and
+see how Cube keeps them up to date. For how pre-aggregations fit with Cube's
+other cache, see the [overview][ref-overview].
 
-| Database Type                  | Low Latency? | Massive Datasets? |
-| ------------------------------ | ------------ | ----------------- |
-| Application (Postgres/MySQL)   | ✅           | ❌                |
-| Analytical (BigQuery/Redshift) | ❌           | ✅                |
+## Prerequisites
 
-Cube provides a solution to this problem: pre-aggregations. In layman's terms, a
-pre-aggregation is a condensed version of the source data. It specifies
-attributes from the source, which Cube uses to condense (or crunch) the data.
-This simple yet powerful optimization can reduce the size of the dataset by
-several orders of magnitude, and ensures subsequent queries can be served by the
-same condensed dataset if any matching attributes are found.
+- **Cube Store.** In Cube, every deployment has Cube Store. In Cube Core,
+  [development mode][ref-dev-mode] runs Cube Store for you; in production, [set
+  up Cube Store][ref-deploy-cube-store] and a [refresh
+  worker][ref-deploy-refresh-worker].
+- **Write access to the pre-aggregations schema,** for some [build
+  strategies][ref-build-strategies]. With them, Cube first writes a
+  pre-aggregation as a table in the
+  [`pre_aggregations_schema`][ref-config-preagg-schema] of your data source and
+  then moves it to Cube Store. The page of your [data source][ref-data-sources]
+  lists which of its build strategies work with read-only access.
 
-[Pre-aggregations are defined within each cube's data
-model][ref-schema-preaggs], and cubes can have as many pre-aggregations as they
-require. The pre-aggregated data is stored in [Cube Store, a dedicated pre-aggregation storage
-layer][ref-caching-preaggs-cubestore].
+## The example cube
 
-## Pre-Aggregations without Time Dimension
-
-To illustrate pre-aggregations with an example, let's use a sample e-commerce
-database. We have a data model representing all our `orders`:
+The examples use an `orders` cube on an `orders` table:
 
 <CodeGroup>
 
@@ -96,7 +89,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Some sample data from this table might look like:
+The table holds one row per order:
 
 | **id** | **status** | **completed_at**        |
 | ------ | ---------- | ----------------------- |
@@ -106,9 +99,9 @@ Some sample data from this table might look like:
 | 4      | processing | 2021-03-13T10:30:21.360 |
 | 5      | completed  | 2021-03-10T18:25:32.109 |
 
-Our first requirement is to populate a dropdown in our front-end application
-which shows all possible statuses. The Cube query to retrieve this information
-might look something like:
+## Speed up a list of values {#pre-aggregations-without-time-dimension}
+
+Say your app shows a drop-down with every order status. It sends this query:
 
 ```json
 {
@@ -116,7 +109,8 @@ might look something like:
 }
 ```
 
-In that case, we can add the following pre-aggregation to the `orders` cube:
+To serve it from a pre-aggregation, add one with the `status` dimension to the
+cube:
 
 <CodeGroup>
 
@@ -145,21 +139,27 @@ cube(`orders`, {
 
 </CodeGroup>
 
-## Pre-Aggregations with Time Dimension
+The `order_statuses` pre-aggregation holds one row per status: `completed`,
+`processing` and `shipped`.
 
-Using the same data model as before, we are now finding that users frequently
-query for the number of orders completed per day, and that this query is
-performing poorly. This query might look something like:
+## Speed up a metric over time {#pre-aggregations-with-time-dimension}
+
+Say a dashboard shows the number of orders per month:
 
 ```json
 {
   "measures": ["orders.count"],
-  "timeDimensions": ["orders.completed_at"]
+  "timeDimensions": [
+    {
+      "dimension": "orders.completed_at",
+      "granularity": "month"
+    }
+  ]
 }
 ```
 
-In order to improve the performance of this query, we can add another
-pre-aggregation definition to the `orders` cube:
+Add a pre-aggregation with the `count` measure, the `completed_at` time
+dimension and the `month` granularity:
 
 <CodeGroup>
 
@@ -192,29 +192,114 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Note that we have added a `granularity` property with a value of `month` to this
-definition. This allows Cube to aggregate the dataset to a single entry for each
-month.
-
-The next time the API receives the same JSON query, Cube will build (if it
-doesn't already exist) the pre-aggregated dataset, store it in the source
-database server and use that dataset for any subsequent queries. A sample of the
-data in this pre-aggregated dataset might look like:
+The `granularity` sets how finely the pre-aggregation groups the data. Here it
+holds one row per month instead of one per order:
 
 | **completed_at**        | **count** |
 | ----------------------- | --------- |
 | 2021-02-01T00:00:00.000 | 2         |
 | 2021-03-01T00:00:00.000 | 3         |
 
-## Keeping pre-aggregations up-to-date
+This pre-aggregation also serves the same query by quarter or by year, because
+Cube can add up months. It can't serve a query by day or by any other granularity
+finer than a month: such a query goes to your data source. So set the granularity
+to the finest one your queries use.
 
-Pre-aggregations can become out-of-date or out-of-sync if the original dataset
-changes. [Cube uses a refresh key to check the freshness of the
-data][ref-caching-preaggs-refresh]; if a change in the refresh key is detected,
-the pre-aggregations are rebuilt. These refreshes are performed in the
-background as a scheduled process, unless configured otherwise.
+Adding up works for measures such as `count` and `sum`. A `count_distinct`
+measure can't be added up, so a pre-aggregation serves it only at its own
+granularity. See [Matching queries with pre-aggregations][ref-matching] for every
+rule Cube uses to pick a pre-aggregation.
 
+## Check that a query uses a pre-aggregation
 
-[ref-caching-preaggs-cubestore]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
-[ref-caching-preaggs-refresh]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
-[ref-schema-preaggs]: /reference/data-modeling/pre-aggregations
+Send the query from the previous section to the [`/v1/load`][ref-rest-load]
+endpoint of the REST (JSON) API. The response names the pre-aggregation that
+served the query in `usedPreAggregations`, and `external` is `true` because the
+data came from Cube Store. An abridged response:
+
+```json
+{
+  "data": [
+    { "orders.completed_at.month": "2021-02-01T00:00:00.000", "orders.count": "2" },
+    { "orders.completed_at.month": "2021-03-01T00:00:00.000", "orders.count": "3" }
+  ],
+  "usedPreAggregations": {
+    "dev_pre_aggregations.orders_orders_by_completed_at": {
+      "preAggregationId": "orders.orders_by_completed_at",
+      "lastUpdatedAt": 1797044673000,
+      "type": "rollup"
+    }
+  },
+  "external": true
+}
+```
+
+Each entry is keyed by the pre-aggregation's table in the pre-aggregations schema,
+`dev_pre_aggregations` in development mode. `preAggregationId` is the name from
+your data model, and `lastUpdatedAt` is when Cube last built it, in milliseconds
+since the Unix epoch. The `order_statuses` query gets the same kind of entry. When
+no pre-aggregation serves a query, the response has no `usedPreAggregations`.
+
+To check in Playground or Query History instead, see [Inspecting
+queries][ref-inspecting-queries].
+
+## Keep pre-aggregations up to date
+
+A pre-aggregation is a copy of your data, so Cube rebuilds it to pick up new
+rows. By default, Cube rebuilds a rollup pre-aggregation, such as the two above,
+every hour. If the cube has a [`refresh_key`][ref-cube-refresh-key], the
+pre-aggregation follows it instead. To rebuild one pre-aggregation on its own
+schedule, or only when the data changes, set its
+[`refresh_key`][ref-preagg-refresh-key]. See [Refresh
+strategy][ref-refresh-strategy] for examples.
+
+A refresh worker builds and rebuilds pre-aggregations in the background, so
+queries don't wait for a build:
+
+- In Cube, Dedicated and Multi-cluster deployments run a refresh worker for you.
+  A [Shared deployment][ref-shared] builds a pre-aggregation when a query needs
+  it, and doesn't rebuild it when its refresh key changes: queries keep getting
+  the data as of that build.
+- In Cube Core, your Cube instance does it in development mode. In production,
+  run a [refresh worker][ref-refreshing]. An API instance doesn't build
+  pre-aggregations, so without a refresh worker, queries that match them fail
+  (see [Troubleshooting](#no-pre-aggregation-partitions-were-built-yet)).
+
+For a large table, build the pre-aggregation in [partitions][ref-partitioning] so
+that each rebuild covers only recent data.
+
+## Troubleshooting
+
+### `No pre-aggregation partitions were built yet`
+
+A query fails with this error when it matches a pre-aggregation that isn't built
+yet, and the Cube instance that got the query doesn't build pre-aggregations.
+Cube picks the pre-aggregation when it plans the query, without checking whether
+it's built, so it doesn't fall back to your data source.
+
+It usually happens when a query works in development mode and fails in a Cube
+Core production deployment. To fix it:
+
+- Run a [refresh worker][ref-refreshing] with the same data model as your API
+  instances, and wait until it builds the pre-aggregation.
+- Make sure the refresh worker builds the same pre-aggregations as your API
+  instances use. Settings that change them, such as the time zones they're built
+  for, must match. The error lists the table names it expected.
+
+[ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-deploy-cube-store]: /cube-core/deployment#set-up-cube-store
+[ref-deploy-refresh-worker]: /cube-core/deployment#set-up-refresh-worker
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-inspecting-queries]: /docs/pre-aggregations#inspecting-queries
+[ref-matching]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-overview]: /docs/pre-aggregations
+[ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-preagg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
+[ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-shared]: /admin/deployment/deployment-types#shared
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
