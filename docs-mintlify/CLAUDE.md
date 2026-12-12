@@ -642,13 +642,13 @@ Draw flows, branches and lifecycles as a ```` ```mermaid ```` diagram whose node
 use the classes in `style.css` (`:::start`, `:::ask`, `:::out`, `:::tile`,
 `:::hub`), never a `classDef`, and check it in both themes.
 
-`scripts/check_media_hosts.py` fails when an `<img>`, `<video>`, `<source>`,
+The `Docs` workflow runs `scripts/check_media_hosts.py` on every PR that changes
+the docs. It fails when an `<img>`, `<video>`, `<source>`,
 `poster`, `<Card img>` or Markdown image points anywhere other than
 `https://lgo0ecceic.ucarecd.net/` or `https://static.cube.dev/`, including files
 committed under `/images/`. Embeds in an `<iframe>` are allowed only from YouTube
 (on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as string
-literals: `src={url}` can't be checked, so the script fails it too. Run it
-before you open a PR.
+literals: `src={url}` can't be checked, so the check fails it too.
 
 ### Uploading
 
