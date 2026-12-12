@@ -11,6 +11,11 @@ before the people who query the deployment do.
 To alert on the numbers in a dashboard instead, use [dashboard deliveries and
 alerts](/docs/explore-analyze/dashboard-deliveries).
 
+Alerts arrive by email and in the inbox only. To send them to Slack, a webhook
+or PagerDuty, export telemetry with [monitoring
+integrations](/admin/monitoring/monitoring-integrations) and alert from your
+own stack.
+
 <Note>
 
 Available on [Premium and above plans](https://cube.dev/pricing).
@@ -22,8 +27,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 To open the list of alerts, click **Admin** in the sidebar, then **Alerts**
 under **Account**. On the Enterprise plan, users who aren't administrators but
 [have access](#give-a-teammate-access-to-alerts) click **Account** in the
-sidebar, then **Alerts**. The list shows every alert on the account, with its
-event type, deployments and recipients.
+sidebar, then **Alerts**.
 
 Click **Create alert** to add an alert. To change or remove one, use the edit
 and delete icons on its row.
@@ -115,15 +119,14 @@ Users of the account who have never signed in don't get alerts, even under
 
 ## When alerts are sent and resolved
 
-Cube checks for API outages, database timeouts and pre-aggregation build
-failures every 5 minutes, so their emails arrive within about 5 minutes. A
-pre-aggregation build failure waits about 10 minutes more: if a retry builds
-the pre-aggregation in that time, you get no email. A **Build completed** email
+Cube checks for API outages and database response timeouts every 5 minutes, so
+their emails arrive within about 5 minutes. For a pre-aggregation build
+failure, Cube waits about 10 minutes more: if a retry builds the
+pre-aggregation in that time, you get no email. A **Build completed** email
 doesn't wait for that check: it's sent as soon as the build finishes.
 
-Cube emails you once per problem. While the problem keeps happening, you get
-no more emails about it. Once Cube hasn't seen the problem for 1 hour, it sends an
-email with the subject prefix `Resolved -`. For pre-aggregation build
+Cube emails you once per problem. Once Cube hasn't seen the problem for 1
+hour, it sends an email with the subject prefix `Resolved -`. For pre-aggregation build
 failures, it waits 3 hours.
 
 ## Turn off alert emails {#delivery}
@@ -136,17 +139,15 @@ Alerts emails** at the bottom of an alert email. Email addresses that don't
 belong to a user of the account always get the email. To stop it, remove the
 address from the alert.
 
-Alerts arrive only by email and in the inbox. There is no Slack, webhook or
-PagerDuty delivery. To alert from your own observability stack instead, export
-telemetry with [monitoring
-integrations](/admin/monitoring/monitoring-integrations).
-
 ## Give a teammate access to alerts
 
 On the Enterprise plan, give a teammate the built-in
-[Developer role][ref-roles] to let them manage alerts. To grant less, give them a [custom role][ref-custom-roles]
-with only the actions they need, added to its `Global` policy over the
-[API][ref-custom-roles-api]. The role builder doesn't offer these actions.
+[Developer role][ref-roles] to let them manage alerts. To grant less, create a
+[custom role][ref-custom-roles] over the [API][ref-custom-roles-api] and add
+the actions they need to its `Global` policy. The role builder doesn't offer
+these actions. Every action below also needs `AlertsRead`, which opens
+**Alerts**. If the custom role is the teammate's only role, also give it a [Base
+Role](/admin/users-and-permissions/custom-roles#base-role) and `SignIn`.
 
 | Action | Lets the user |
 | --- | --- |
