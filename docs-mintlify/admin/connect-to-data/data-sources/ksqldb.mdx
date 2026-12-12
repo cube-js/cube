@@ -151,24 +151,22 @@ creates nothing in ksqlDB, and Cube Store reads the stream or table that the
 cube's `sql` references. A rollup that isn't read-only makes Cube create a
 ksqlDB table with `CREATE TABLE ... AS SELECT` for each build.
 
-Add [`output_column_types`](#output-column-types) to a read-only rollup, so that
-Cube Store creates its table with the column names of the generated query.
-
 These parameters configure a streaming pre-aggregation:
 
 - `read_only`: not needed when the rollup has the primary key dimension, which
   already makes it read-only. Without the primary key dimension,
-  `read_only: true` leaves a `GROUP BY` in the rollup's SQL, and Cube Store
-  rejects it.
+  `read_only: true` leaves a `GROUP BY` in the rollup's SQL, which Cube Store
+  rejects in Kafka streams mode.
 - `stream_offset`: where Cube Store starts reading the topic the first time.
   `latest`, the default, reads only messages that arrive after the
   pre-aggregation is created; `earliest` reads the topic from the beginning.
   Later refreshes resume from the last offset read.
 - `unique_key_columns`: the columns that identify a row, used to deduplicate
   rows (see [Unique key columns and
-  deduplication](#unique-key-columns-and-deduplication)).
-- `output_column_types`: the column types of the Cube Store table (see
-  [Output column types](#output-column-types)).
+  deduplication](#unique-key-columns-and-deduplication)). Default: every
+  dimension of the rollup, the time dimension included.
+- `output_column_types`: the column types of the Cube Store table, required for
+  a read-only rollup (see [Output column types](#output-column-types)).
 - `build_range_start` and `build_range_end`: required with
   `partition_granularity`. Cube runs these queries in Cube Store, not in
   ksqlDB, so write them with functions that Cube Store supports, such as
@@ -207,9 +205,10 @@ Then point a cube at an existing ksqlDB stream with
 `order_events_stream` cube reads new ones from the `ORDER_EVENTS_STREAM` stream.
 The [lambda pre-aggregation][ref-lambda-pre-aggs] in `order_events` serves
 both: older data from the `batch` rollup, and real-time data from the read-only
-`stream` rollup. Each message in the stream is an event, so the unique key
-includes `status` and `created_at_second`: a repeated delivery of an event
-replaces the earlier copy, and a status change counts as a new event.
+`stream` rollup. Each message in the stream is an event, so the unique key is
+every dimension, `created_at_second` included, which is also the default: a
+repeated delivery of an event replaces the earlier copy, and a status change
+counts as a new event.
 
 <CodeGroup>
 
@@ -332,7 +331,7 @@ cubes:
         granularity: second
         partition_granularity: day
         build_range_start:
-          sql: "SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')"
+          sql: "SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '2 day')"
         build_range_end:
           sql: "SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'"
         refresh_key:
@@ -497,7 +496,7 @@ cube("order_events_stream", {
       granularity: `second`,
       partition_granularity: `day`,
       build_range_start: {
-        sql: `SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')`,
+        sql: `SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '2 day')`,
       },
       build_range_end: {
         sql: `SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'`,
@@ -535,8 +534,8 @@ cube("order_events_stream", {
 
 ### Unique key columns and deduplication
 
-With `unique_key_columns`, Cube Store keeps only the row that arrived last for
-each key, so a message delivered twice is stored once. It appends every row
+Cube Store keeps only the row that arrived last for each unique key, so a
+message delivered twice is stored once. It appends every row
 as it arrives, with its Kafka offset in a `__seq` column, and drops the older
 rows for a key when it reads or compacts the table. The diagram below shows
 this in Kafka streams mode.
@@ -612,10 +611,6 @@ in `sql`, including case. A missing field is `null`. For the
 }
 ```
 
-The message key is optional. Cube Store reads it only for unique key columns
-(see [Unique key columns and
-deduplication](#unique-key-columns-and-deduplication)).
-
 #### Timestamps {#timestamp-handling}
 
 For a field that ksqlDB declares as `TIMESTAMP`, Cube Store accepts two kinds
@@ -655,8 +650,11 @@ dimensions: {
 </CodeGroup>
 
 In Kafka streams mode, a field that ksqlDB declares as `BIGINT` stays a number,
-even if it holds a timestamp, so cast it in the time dimension's `sql`. Cube
-Store runs the cast, and `CAST(... AS TIMESTAMP(6))` reads a number as
+even if it holds a timestamp. Declare the field as `TIMESTAMP` in the ksqlDB
+stream instead, so that Cube Store reads the number as milliseconds.
+
+If you can't change the stream, cast the field in the time dimension's `sql`.
+Cube Store runs the cast, and `CAST(... AS TIMESTAMP(6))` reads a number as
 microseconds, so convert the value to microseconds first: multiply milliseconds
 by `1000`, and seconds by `1000000`. For milliseconds, such as from
 `Date.now()` in JavaScript:
@@ -666,14 +664,14 @@ by `1000`, and seconds by `1000000`. For milliseconds, such as from
 ```yaml title="YAML"
 dimensions:
   - name: created_at
-    sql: "CAST({CUBE}.created_at * 1000 AS TIMESTAMP(6))"
+    sql: "CAST({CUBE}.CREATED_AT * 1000 AS TIMESTAMP(6))"
     type: time
 ```
 
 ```javascript title="JavaScript"
 dimensions: {
   created_at: {
-    sql: `CAST(${CUBE}.created_at * 1000 AS TIMESTAMP(6))`,
+    sql: `CAST(${CUBE}.CREATED_AT * 1000 AS TIMESTAMP(6))`,
     type: `time`
   }
 }
@@ -681,8 +679,9 @@ dimensions: {
 
 </CodeGroup>
 
-A time dimension cast this way can't be in `unique_key_columns` (see
-[Limitations](#limitations)).
+Then set `unique_key_columns` on the rollup, and leave the time dimension out
+of it and out of `indexes`. Cube Store rejects a unique key column whose `sql`
+contains a `CAST`, and the default unique key includes the time dimension.
 
 ### Filtering on the stream
 
@@ -784,12 +783,11 @@ pre-aggregation while you debug, so that Cube builds one partition.
 - In Kafka streams mode, the ksqlDB stream or table must have the same name as
   its Kafka topic, including case. Create it with `KAFKA_TOPIC` set to its name
   (see [Troubleshooting](#topic-name-matching)).
-- Cube Store connects to Kafka brokers with a user name and password only over
-  TLS. Set `CUBEJS_DB_KAFKA_USE_SSL` to `true` to use them.
 - In Kafka streams mode, a time dimension whose `sql` is a `CAST`, such as a
-  `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in `unique_key_columns`.
-  Declare the field as `TIMESTAMP` in the ksqlDB stream instead, and drop the
-  `CAST`: Cube Store reads a number in a `TIMESTAMP` field as milliseconds.
+  `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in `unique_key_columns`,
+  so two events that differ only in time count as one. Declare the field as
+  `TIMESTAMP` in the ksqlDB stream instead, and drop the `CAST` (see
+  [Timestamps](#timestamp-handling)).
 - Kafka streams mode doesn't work in Cube Store builds for Windows.
 
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
