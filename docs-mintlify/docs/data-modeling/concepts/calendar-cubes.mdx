@@ -462,9 +462,12 @@ cube(`orders`, {
 </CodeGroup>
 
 A named entry can also have a `type` and an `interval` instead of `sql`. Then it
-shifts the calendar's primary key by that interval. A query with a measure that
-references a name the calendar doesn't define fails with `Time shift with name
-<name> not found for dimension <dimension>`.
+shifts the calendar's primary key by that interval. A measure with the same `type`
+and `interval` also uses this entry, so the [`FILTER_PARAMS`
+binding][ref-filter-params-time-shifts] for its name applies. An entry with `sql`
+for the same `type` and `interval` takes precedence over it. A query with a
+measure that references a name the calendar doesn't define fails with `Time shift
+with name <name> not found for dimension <dimension>`.
 
 To serve calendar time shifts from a pre-aggregation, see [matching time-shift
 measures][ref-matching-time-shift].
@@ -474,9 +477,6 @@ measures][ref-matching-time-shift].
 - A granularity named `Week` or `MONTH` compiles, but Cube never applies it. A query
   with `week` uses `DATE_TRUNC`, and a query with `Week` fails. Name the granularity
   in lowercase.
-- Cube matches a measure's `type` and `interval` to the first calendar entry with the
-  same `type` and `interval`, including named entries. List an entry with `type`,
-  `interval` and `sql` before any named entry with the same `type` and `interval`.
 - Cube doesn't check that a join to a calendar cube uses its primary key. Through a
   join on another dimension, time-shift measures don't follow the calendar, with no
   error.
@@ -495,3 +495,4 @@ measures][ref-matching-time-shift].
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
 [ref-views]: /reference/data-modeling/view
+[ref-filter-params-time-shifts]: /reference/data-modeling/context-variables#filter_params

@@ -267,25 +267,20 @@ impl DimensionSymbol {
         self.compiled_path.path()
     }
 
-    /// Finds the calendar time-shift defined for the exact `interval`
-    /// and returns it together with the primary key. `None`
-    /// when either the matching shift or the primary key is missing.
+    /// Finds the calendar time-shift for `interval` and the primary key, or
+    /// `None`. An entry with `sql` wins over an interval-only one.
     pub fn calendar_time_shift_for_interval(
         &self,
         interval: &SqlInterval,
     ) -> Option<(MemberId, CalendarDimensionTimeShift)> {
-        if let Some(ts) = self.time_shift.iter().find(|shift| {
-            if let Some(s_i) = &shift.interval {
-                s_i == interval
-            } else {
-                false
-            }
-        }) {
-            if let Some(pk) = self.time_shift_pk() {
-                return Some((pk.clone(), ts.clone()));
-            }
-        }
-        None
+        // `min_by_key` keeps the first of equal keys.
+        let ts = self
+            .time_shift
+            .iter()
+            .filter(|shift| shift.interval.as_ref() == Some(interval))
+            .min_by_key(|shift| shift.sql.is_none())?;
+        let pk = self.time_shift_pk()?;
+        Some((pk.clone(), ts.clone()))
     }
 
     /// Finds the named calendar time-shift and returns it together

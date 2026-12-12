@@ -422,12 +422,12 @@ model declares no binding for the shift a query applies, nothing is pushed down
 and the cube's `sql` scans unrestricted — correct, but without the narrowing.
 
 The name is the one the calendar cube gives the shift in its dimension's
-`time_shift`, and it is reached whether the measure asks for that shift by name
-or by the interval the calendar declares it with. The bounds passed to the
-callback are the reported ones, unshifted: the model states which rows its own
-table holds for that period. A `time_shifts` binding therefore takes a function
-of both bounds — a string column cannot express a mapping, and a query filtering
-the member with anything but a date range is an error.
+`time_shift`. A measure reaches it by that name, or by the same `type` and
+`interval` when no entry with `sql` has them. The bounds passed to the callback are the
+reported ones, unshifted: the model states which rows its own table holds for
+that period. A `time_shifts` binding therefore takes a function of both bounds —
+a string column cannot express a mapping, and a query filtering the member with
+anything but a date range is an error.
 
 An interval shift on a dimension that is not part of a calendar cube needs none
 of this: the plain binding renders there, with the interval applied to the
