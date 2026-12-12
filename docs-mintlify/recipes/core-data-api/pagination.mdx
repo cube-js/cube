@@ -58,7 +58,7 @@ cube(`orders`, {
 </CodeGroup>
 
 A primary key is hidden from queries by default, so `public: true` lets the
-query select `id` (see [`public`][ref-public]).
+query select `id` (see [`primary_key`][ref-public]).
 
 ## Query
 
@@ -181,5 +181,5 @@ An `offset` past the last row returns an empty `data` array.
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
 [ref-total-query]: /reference/core-data-apis/queries#total-query
-[ref-public]: /reference/data-modeling/dimensions#public
+[ref-public]: /reference/data-modeling/dimensions#primary_key
 [ref-js-sdk-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset

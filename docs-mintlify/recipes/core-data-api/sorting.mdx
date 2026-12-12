@@ -8,11 +8,11 @@ description: Put NULL values at the top or the bottom of a sorted result set, on
 When a query sorts by a dimension that has `NULL` values, the data source
 decides where they go. Cube sends a plain `ASC` or `DESC`, and databases
 differ: Postgres puts `NULL` values last in ascending order and first in
-descending order, while DuckDB puts them last in both. The SQL API accepts
-`ORDER BY ... NULLS FIRST` and `NULLS LAST` but doesn't apply them (see
-[Limitations](#limitations)). To place `NULL` values where your report needs
-them on every data source and in every API, sort by a dimension that marks
-them.
+descending order, while DuckDB puts them last in both. The REST (JSON) API
+has no option for `NULL` placement, and the SQL API ignores `NULLS FIRST` and
+`NULLS LAST` in most queries (see [Limitations](#limitations)). To place `NULL`
+values where your report needs them on every data source and in every API,
+sort by a dimension that marks them.
 
 For a business-defined order of values, such as pipeline stages, see
 [Custom ordering for categorical values][ref-custom-order].
@@ -113,10 +113,14 @@ instead, sort `value_is_null` in ascending order.
 
 ## Limitations
 
-- The SQL API accepts `ORDER BY ... NULLS FIRST` and `NULLS LAST` but doesn't
-  apply them, so the data source still places `NULL` values. Sort by a
-  dimension like `value_is_null` instead
+- The SQL API ignores `ORDER BY ... NULLS FIRST` and `NULLS LAST` in a
+  [regular query][ref-regular-query], one that selects and sorts dimensions
+  and measures as they are, so the data source places `NULL` values. A
+  [query with pushdown][ref-query-with-pushdown], such as one with an
+  expression over a dimension, applies them. Sort by a dimension like
+  `value_is_null` instead
   ([#8464](https://github.com/cube-js/cube/issues/8464)).
 
-
 [ref-custom-order]: /recipes/data-modeling/custom-order
+[ref-regular-query]: /reference/core-data-apis/queries#regular-query
+[ref-query-with-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
