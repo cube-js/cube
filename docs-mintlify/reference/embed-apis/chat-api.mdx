@@ -81,7 +81,7 @@ const response = await fetch(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Api-Key ${API_KEY}',
+      'Authorization': `Api-Key ${API_KEY}`,
     },
     body: JSON.stringify({
       input: 'What were the total sales last month?',
@@ -1077,7 +1077,9 @@ never exceeds it. To fetch more, raise the `LIMIT` before running the query; the
 deployment's [row limit][ref-row-limit] still applies. Period comparison columns are not part of
 `sqlQuery`, so the SQL API returns the rows without them. Set
 `sessionSettings.timezone` with either authentication method, and pass the same
-value as `timezone` to `/v1/cubesql`. If you omit `sessionSettings.timezone`, the
+value as `timezone` to `/v1/cubesql`. Send only IANA time zone names: the Chat API
+ignores a bare offset such as `+05:30` or an unknown name, but `/v1/cubesql`
+rejects it with a `400` error. If you omit `sessionSettings.timezone`, the
 agent's queries run in the account-wide time zone while user time zones are on,
 `/v1/cubesql` runs in the deployment's default time zone, and the two results
 bucket time differently.
