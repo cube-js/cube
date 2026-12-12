@@ -8,7 +8,7 @@
  * default), each with 36 monthly partitions.
  */
 import { performance } from 'perf_hooks';
-import { BaseDriver } from '@cubejs-backend/query-orchestrator';
+import { BaseDriver, PreAggregations } from '@cubejs-backend/query-orchestrator';
 import { SchemaFileRepository, testLogger } from '@cubejs-backend/shared';
 import type { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import { CubejsServerCore, CompilerApi, RefreshScheduler } from '../../src';
@@ -198,7 +198,7 @@ benchmark('Refresh group benchmark', () => {
       const snapshotUpdate = () => ms(scheduler.snapshotUpdates.reduce((a, b) => a + b, 0));
       const snapshot = async () => {
         const sqlQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Bench.m0'], timezone: 'UTC' });
-        return preAggregations.getRefreshGroupSnapshot(sqlQuery.preAggregations[0]);
+        return preAggregations.getRefreshGroupSnapshot(PreAggregations.refreshGroupKeyDescriptions(sqlQuery.preAggregations[0])[0]);
       };
 
       // A pass can end while its last build is still running: the next one waits for it
