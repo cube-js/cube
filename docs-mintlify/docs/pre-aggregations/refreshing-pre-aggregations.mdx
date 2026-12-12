@@ -150,6 +150,11 @@ value doesn't require rebuilding it. For when queries don't read a consistent
 state, see [When queries read the latest
 tables](#when-queries-read-the-latest-tables) and [Limitations](#limitations).
 
+Cube records a group's tables only after a refresh worker run, or when a status
+request finds an [Orchestration API](/reference/orchestration-api) build job
+done. Without either, such as on a Shared deployment, queries read the latest
+tables.
+
 To set one up, define the group and its `watermark` query in a cube's
 [`refresh_groups`](/reference/data-modeling/cube#refresh_groups), put the cube in
 it with [`refresh_group`](/reference/data-modeling/cube#refresh_group), and read
@@ -291,7 +296,7 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
   tables for it.
 
 In the first four cases, `WATERMARKS` reads the group's current `watermark`.
-After a change to a pre-aggregation, it does so only from the next check. Until
+After you add, remove or change a pre-aggregation, it does so only from the next check. Until
 then, it reads the last `watermark` value that every partition of the group was
 current for. In the
 last case, `WATERMARKS` reads the `watermark` of each group's own record.
