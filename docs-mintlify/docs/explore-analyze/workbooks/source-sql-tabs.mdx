@@ -1,52 +1,86 @@
 ---
 title: Source SQL Tabs
-description: Run warehouse-native SQL inside Workbooks—by hand or with AI help—to explore raw tables before promoting logic into the semantic model.
+description: Query your data sources and Cube Store with SQL in a workbook tab, bypassing the semantic layer, to explore raw tables, check pre-aggregations, and prototype logic before you model it.
 ---
 
-Source SQL tabs query your connected data sources directly, bypassing the
-semantic layer. Use them to prototype calculations before you add them to the
-data model.
+A Source SQL tab runs SQL directly against a data source connected to your
+deployment, bypassing the semantic layer. Use it to look at raw tables before
+you model them, prototype a calculation before you add it to the data model,
+check what your pre-aggregations hold, or rework the SQL that Cube generates for
+a query.
 
-Unlike [source SQL in Explore](/docs/explore-analyze/explore#querying-source-data),
-Source SQL tabs are saved with the workbook and can feed charts on dashboards.
+A Source SQL tab is saved with its workbook, and its chart can go on a
+dashboard. For a quick query that you don't need to keep, use
+[source SQL in Explore][ref-explore-source-sql].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/source-sql-tab-light.png" alt="Source SQL tab with the data source pane, the SQL editor, the Row limit and Run buttons in the toolbar, and the results table" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/source-sql-tab-dark.png" alt="Source SQL tab with the data source pane, the SQL editor, the Row limit and Run buttons in the toolbar, and the results table" />
 </Frame>
 
-## Adding a Source SQL tab
+## Prerequisites
 
-To add a Source SQL tab, do one of the following:
+You need the **Access SQL Runner** [permission][ref-custom-roles-actions] on
+the deployment. The built-in Admin and Developer roles have it. Without it, the
+ways to open a Source SQL tab are hidden, and a Source SQL tab that someone
+else made shows **No access to source SQL** instead of its query and results.
 
-- In a new tab, click **Query source data**, or use the **Source tables**
-  tab.
-- Open the dropdown next to **Paste semantic SQL query** and select **Paste
-  source SQL query**.
-- In an existing tab, pick **Source SQL query** in the query type picker.
+## Opening a Source SQL tab
 
-{/* TODO: screenshot — new tab with Query source data and the Paste source SQL query item in the dropdown next to Paste semantic SQL query */}
+Open a Source SQL tab in one of these ways:
 
-Source SQL tabs require the **Access SQL Runner** permission (`SqlRunnerRead`).
-The built-in Admin and Developer roles have it. Without it, these options are
-hidden, and dashboard widgets based on source SQL show **No access to source
-SQL**.
+- **From a new tab,** open **Source tables**, then pick a data source, a schema
+  and a table. The tab starts with a query that selects the first 100 rows of
+  that table. Click **Run** to see them. **Source tables** shows only when it's
+  enabled for the [new tab page][ref-new-tab-page].
+- **From a new tab,** open the dropdown next to **Paste semantic SQL query**
+  and select **Paste source SQL query** to start with an empty editor.
+- **From a tab with a view picked but no query yet,** click **Query source
+  data**.
 
-## Data sources
+{/* TODO: screenshot — tab with a view picked and no query yet, showing Query source data */}
 
-The **Source schemas** pane lists every source declared on the deployment —
-both the default source and any named sources added under
-[**Settings → Data Sources**](/admin/connect-to-data/multiple-data-sources).
-Newly added sources show up immediately; you don't have to wire them into
-a cube first.
+To turn any tab into a Source SQL tab, pick **Source SQL query** in the query
+type picker at the top of the data pane. Switching the type clears the tab's
+query, so if there is one, you're asked to confirm.
 
-The list ends with **Cube Store**, marked **Pre-aggregation storage**. Query
-it to check what your [pre-aggregations](/docs/pre-aggregations) contain. Its
-schemas and tables show only the pre-aggregations that are built. With none
-built, you can still query it, for example with
-[`EXPLAIN`](/reference/cubestore/sql-commands#diagnostics). Cube Store takes
-read-only statements only. The tab remembers the source you pick, Cube Store
-included.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/query-type-picker-light.png"
+    alt="Query type picker at the top of the data pane with Semantic query and Source SQL query"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/query-type-picker-dark.png"
+    alt="Query type picker at the top of the data pane with Semantic query and Source SQL query"
+  />
+</Frame>
+
+### Reworking the SQL that Cube generated
+
+To edit and run the SQL that Cube generated for a semantic query, open the
+**SQL** panel of its tab, go to **Generated SQL**, and click **Open in new
+tab**. The SQL opens in a new Source SQL tab. To use **Open in new tab**, you
+need edit access to the workbook.
+
+Before you run the new tab, pick the data source the query ran on in the
+**Source schemas** pane. The new tab doesn't carry it over and starts on the
+data source listed first. The legend under **Generated SQL** names the data
+source (see [Where each part runs][ref-where-each-part-runs]). If the legend
+shows **Unknown data source** or there is no legend, pick the data source of
+the cubes in the query.
+
+{/* TODO: screenshot — Generated SQL tab of a semantic query's SQL panel with the Open in new tab button */}
+
+## Finding tables and columns {#data-sources}
+
+The **Source schemas** pane on the left lists the deployment's data sources:
+the default one and each one added under
+[**Settings → Data Sources**][ref-multiple-data-sources], whether or not a cube
+uses it yet. The data source you click is the one the tab's queries run
+against. The tab keeps it after a reload and when the workbook is
+[promoted to another deployment][ref-promoting-workbooks].
 
 <Frame>
   <img
@@ -61,12 +95,27 @@ included.
   />
 </Frame>
 
-Expand a source to browse its schemas, tables, and columns. Click **Query
-table** to select the first 100 rows of a table and run the query.
+Click a data source, a schema and a table to see the table's columns with
+their types. Hover over a column to see its full type, for example to check
+that a column you model as a `number` is numeric. To go back up, click **All
+data sources**, **All schemas** or **All tables**.
 
-To copy a name, hover a schema, table, or column and click **Copy name**.
-A schema copies as `schema`, a table as `schema.table`, and a column as its
-bare name. Names are copied as is, without quotes.
+To narrow a long list, type in the search field above it. Data sources match
+by name or by type, such as `postgres`; schemas and tables by name; columns by
+name or by type.
+
+To see a data source, schema or table added after the pane loaded, click
+**Refresh** at the top of the list.
+
+To start from a table, hover over it in a schema's list of tables and click
+**Query table**. In a table's list of columns, click **Query** at the top
+instead. Either one replaces the tab's query with one that selects the first
+100 rows of the table, with the names quoted the way the data source expects.
+Click **Run** to run it.
+
+To copy a name into your query, hover over a schema, table or column and click
+**Copy name**. A schema copies as `schema`, a table as `schema.table`, and a
+column as its bare name, all without quotes.
 
 <Frame>
   <img
@@ -81,28 +130,72 @@ bare name. Names are copied as is, without quotes.
   />
 </Frame>
 
-## Querying methods
+### Checking pre-aggregations in Cube Store
 
-You can query source SQL in two ways:
+The list of data sources ends with **Cube Store**, marked **Pre-aggregation
+storage**. Pick it to query the [pre-aggregations][ref-pre-aggregations] Cube
+has built, for example to check that one holds the rows you expect, or to see
+how Cube Store plans a query with [`EXPLAIN`][ref-cubestore-explain].
 
-- **Write SQL manually** — write SQL against your data source in the editor.
-- **Ask AI** — have the AI agent explore your data source, write the query and
-  refine the results.
+Its schemas and tables list only the pre-aggregations that are built. With
+none built, you can still run queries such as `EXPLAIN`.
 
-Click **Run** or press **Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows/Linux)
-to run the query. The [row limit](#row-limit) caps how many rows it returns.
-When a query fails, click **Fix in chat** to have the agent fix it.
+## Writing and running queries
 
-{/* TODO: screenshot — Ask AI chat next to a Source SQL tab, with Fix in chat on a failed query */}
+Write the query in the SQL dialect of the data source, then click **Run** or
+press **Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows and Linux). A Source
+SQL tab doesn't run as you type. While a query runs, click **Run** again to
+cancel it.
 
-Queries run with the [security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context)
-selected in the header, if any.
+By default, a Source SQL tab runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW`
+and `DESCRIBE` statements. It rejects any other statement, even one that only
+reads, such as Cube Store's `QUEUE LIST`. This applies to Cube Store and to the
+queries the agent runs as well. To run any other statement, such as
+`CREATE`, `DROP` or `QUEUE LIST`, turn on **Enable DDL operations in SQL** in
+the deployment's **Settings → Configuration**.
 
-DDL statements, such as `CREATE` or `DROP`, run only when **Enable DDL
-operations in SQL** is turned on in the deployment's **Settings →
-Configuration**.
+<Warning>
 
-## Row limit
+With **Enable DDL operations in SQL** on, everyone with **Access SQL Runner**,
+and the agent working for them, can change and drop tables in your data
+sources, as far as the data source credentials allow. In Cube Store, they can
+drop the tables of built pre-aggregations and run the
+[cache and queue][ref-cubestore-cache-queue] and
+[store maintenance and recovery][ref-cubestore-maintenance] commands, such as
+`SYS METASTORE TRUNCATE`, which can't be undone.
+
+</Warning>
+
+{/* TODO: screenshot — Settings → Configuration with the Enable DDL operations in SQL toggle */}
+
+To have the [agent][ref-workbook-agent] write the query, open the chat with
+**Show chat** and describe what you need, such as "Find the table with orders
+and show the 10 largest ones". The agent looks up data sources, schemas,
+tables and columns, then writes the query and runs it in the tab. It can query
+Cube Store too. The agent browses the data source and writes SQL only when
+your role also has **Edit data model** or **Edit data model on dev branches**
+(see [Custom roles][ref-custom-roles-actions]).
+
+When a query fails, click **Fix in chat** under the error. The chat opens with
+a request to fix the error, ready for you to send. To undo the last change to
+the workbook, such as one the agent made, click **Undo** next to **Fix in
+chat**.
+
+{/* TODO: screenshot — chat next to a Source SQL tab, with Fix in chat on a failed query */}
+
+### Querying with a security context
+
+Queries in a Source SQL tab run with the
+[security context][ref-security-context] picked in the header, and the
+**Source schemas** pane lists what that context can see. Use a tenant's
+security context to debug a setup where [`driver_factory`][ref-driver-factory]
+connects each tenant to its own database: you browse and query that tenant's
+database. See [Providing a custom data source for each
+tenant][ref-recipe-multi-src-same-model] for such a setup. Picking a security
+context needs the **Edit deployment** permission, which the built-in Admin and
+Developer roles have.
+
+## Limiting the rows a query returns {#row-limit}
 
 To set how many rows a Source SQL tab returns, click **Row limit** in the
 toolbar and enter a number.
@@ -114,19 +207,61 @@ toolbar and enter a number.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/row-limit-popover-dark.png" alt="Row limit popover with the info icon, the Reset button, and a row limit of 2,500" />
 </Frame>
 
-- **Empty** — The query runs with the deployment's
-  [default row limit](/docs/data-modeling/configuration#default-row-limit),
-  10,000 rows unless it's changed. The field shows the default as its
-  placeholder. Click **Reset** to clear a number. A tab saved without a row
-  limit runs with the default, too.
-- **A number** — The query returns up to that many rows. A number above the
-  deployment's [maximum row limit](/docs/data-modeling/configuration#maximum-row-limit)
-  is reduced to the maximum. Hover over the info icon next to **Row limit** to
-  see the maximum. To change the default or the maximum, use
-  [Model configuration](/docs/data-modeling/configuration).
+- **Empty:** the query returns up to the deployment's
+  [default row limit][ref-default-row-limit], 10,000 rows unless it's changed.
+  The field shows the default as its placeholder. Click **Reset** to empty the
+  field.
+- **A number:** the query returns up to that many rows. A number above the
+  deployment's [maximum row limit][ref-maximum-row-limit], 50,000 unless it's
+  changed, is lowered to the maximum. Hover over the info icon next to **Row
+  limit** to see the maximum.
 
-A new limit re-runs the query on screen. If you haven't run the query yet,
-the limit is saved and applies when you run it.
+To change the default or the maximum, use
+[Model configuration][ref-model-configuration].
+
+The limit caps queries that start with `SELECT` or `WITH`. If the results on
+screen come from the query in the editor, a new limit re-runs it. Otherwise,
+the new limit applies the next time you run the query.
 
 The limit is saved with the tab, so it stays after a reload and when the
-workbook is promoted. A CSV export includes the rows that the limit returns.
+workbook is promoted. A CSV download has the rows that the limit returns.
+
+## Using a Source SQL tab on a dashboard
+
+You can add the chart of a Source SQL tab to a dashboard like any other chart.
+Dashboard filters don't apply to it. Only people with **Access SQL Runner** see
+its data: others, including the built-in Explorer and Viewer roles, see **No
+access to source SQL** in its place. To share a chart with them, build it on a
+[semantic query][ref-querying-data] instead.
+
+## Limitations
+
+- Generated SQL whose parts ran in [different places][ref-where-each-part-runs]
+  doesn't run as a whole in one tab. Run each part that ran in a data source or
+  in Cube Store in its own tab. The parts Cube post-processes can't run in a
+  Source SQL tab.
+- In results, a JSON or other structured value is cut to its first 100
+  characters. To see all of it, cast it to text in the query, such as
+  `payload::text` in Postgres.
+- If Cube can't read the deployment's row limits, for example on an older Cube
+  version, a Source SQL tab returns up to 5,000 rows, and the **Row limit**
+  popover shows 5,000 as the default and the maximum.
+
+[ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
+[ref-new-tab-page]: /docs/explore-analyze/workbooks#configuring-the-launchpad
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-pre-aggregations]: /docs/pre-aggregations
+[ref-cubestore-explain]: /reference/cubestore/sql-commands#explain
+[ref-cubestore-cache-queue]: /reference/cubestore/sql-commands#cache-and-queue
+[ref-cubestore-maintenance]: /reference/cubestore/sql-commands#store-maintenance-and-recovery
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema
+[ref-default-row-limit]: /docs/data-modeling/configuration#default-row-limit
+[ref-maximum-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
+[ref-model-configuration]: /docs/data-modeling/configuration
+[ref-promoting-workbooks]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
+[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/querying-data#where-each-part-runs

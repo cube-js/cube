@@ -23,7 +23,7 @@ distinction between them is not obvious from their names — `CLEAR` and
 `TRUNCATE` do different things, and `WIPE` is unrecoverable by design.
 
 Don't run them unless you understand what a given command does and why you need
-it. If you're not sure, they're not the right tool.
+it.
 
 </Warning>
 
@@ -37,14 +37,9 @@ address). Connect with the MySQL CLI client:
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-<Warning>
-
-Only Linux and Mac OS versions of MySQL client are supported as of right now.
-You can install one on ubuntu using `apt-get install default-mysql-client`
-command or `brew install mysql-client` on Mac OS. Windows versions of the MySQL
-client aren't supported.
-
-</Warning>
+Use the MySQL client on Linux or macOS: install it with
+`apt-get install default-mysql-client` on Ubuntu or `brew install mysql-client`
+on macOS. The Windows client isn't supported.
 
 <Note>
 
@@ -53,18 +48,19 @@ platform doesn't expose the Cube Store port, so you can't attach a MySQL client
 to it.
 
 You can still inspect query plans there: in a [Source SQL
-tab](/docs/explore-analyze/workbooks/source-sql-tabs#data-sources) or [source SQL
+tab](/docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store) or [source SQL
 in Explore](/docs/explore-analyze/explore#querying-source-data), pick **Cube
 Store** (or the `cache` data source in the [SQL
 Runner](/docs/data-modeling/sql-runner)) and run `EXPLAIN` or `EXPLAIN ANALYZE`
-against Cube Store. That path only
-accepts read-only statements, so the [cache and queue](#cache-and-queue) and
-[store maintenance and recovery](#store-maintenance-and-recovery) commands below
-are rejected before they reach Cube Store. If you need one of those, contact
-support.
+against Cube Store. Unless **Enable DDL operations in SQL** is on in the
+deployment's settings, that path accepts only `SELECT`, `WITH`, `EXPLAIN`,
+`SHOW` and `DESCRIBE` statements, so the [cache and queue](#cache-and-queue)
+and [store maintenance and recovery](#store-maintenance-and-recovery) commands
+below are rejected before they reach Cube Store, even those that only read,
+such as `QUEUE LIST`. So is [`DUMP`](#dump).
 
-Avoid `DUMP` there. It wraps a `SELECT`, so it reads as a query and gets through,
-but it writes to the router's local disk and nothing cleans it up.
+With that setting on, avoid `DUMP` there: it writes to the router's local disk,
+and nothing cleans it up.
 
 </Note>
 
@@ -172,15 +168,13 @@ GROUP BY orders__platform;
 
 ### Reading a query plan
 
-When you're debugging performance, one thing to keep in mind is that Cube Store, due to its design, will always use some index to query data, and usage of the index itself doesn't necessarily tell if the particular query is performing optimally or not.
+Cube Store always queries through an index, so the index alone doesn't tell you whether a query is optimal.
 What's important to look at is aggregation and partition merge strategies.
 In most of the cases for aggregation, Cube Store will use `HashAggregate` or `InplaceAggregate` strategy as well as `Merge` and `MergeSort` operators to merge different partitions.
 Even for larger datasets, scan operations on sorted data will almost always be much more efficient and faster than hash aggregate as the Cube Store optimizer decides to use those only if there's an index with appropriate sorting.
 So, as a rule of thumb, if you see in your plan `PartialHashAggregate` and `FinalHashAggregate` nodes together with `Merge` operators, those queries most likely perform sub-optimally.
 On the other hand, if you see `PartialInplaceAggregate`, `FinalInplaceAggregate`, and `FullInplaceAggregate` together with `MergeSort` operators in your plan, then there's a high chance the query performs optimally.
-Sometimes, there can be exceptions to this rule.
-For example, a total count query run on top of the index will perform `HashAggregate` strategy on top of `MergeSort` nodes even if all required indexes are in place.
-This query would be optimal as well.
+For example, a total count query run on top of the index performs the `HashAggregate` strategy on top of `MergeSort` nodes even if all required indexes are in place, and is still optimal.
 
 ### `DUMP`
 
