@@ -4601,7 +4601,8 @@ export class BaseQuery {
     return this.concatStringsSql([
       baseSql,
       ...params.flatMap(({ key, value }, idx) => [
-        this.linkUrlLiteral(`${idx === 0 ? '?' : '&'}${key}=`),
+        // encodeURIComponent leaves `'` as is; encoding it keeps the key out of SQL quoting.
+        this.linkUrlLiteral(`${idx === 0 ? '?' : '&'}${encodeURIComponent(key).replace(/'/g, '%27')}=`),
         this.urlEncode(value),
       ]),
     ]);
