@@ -120,15 +120,16 @@ Cube ignores certificate variables, such as `CUBEJS_DB_SSL_CA`, for SQL Server.
 
 ## Limitations
 
-- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
-  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
-  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
 - The driver reads `CUBEJS_DB_QUERY_TIMEOUT` only without the data source
   prefix, so one query timeout applies to every SQL Server data source and to
   pre-aggregation builds. `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` has no effect.
 - With **SSL** on, a server whose certificate isn't signed by a certificate
   authority that Node.js trusts, such as one with a self-signed certificate,
-  fails the connection. Cube has no setting to trust such a certificate.
+  fails the connection.
 - In the SQL API, queries pushed down to SQL Server can't use a boolean
   dimension backed by a `BIT` column as a bare condition: `WHERE completed`,
   `NOT completed` and `CASE WHEN completed THEN ...` aren't supported. Compare
