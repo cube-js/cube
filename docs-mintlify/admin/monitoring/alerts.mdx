@@ -49,8 +49,9 @@ create or edit the alert:
 | **Build completed** | A build of the deployment finishes, whether it succeeded or failed | No |
 | **All** | Any of the events above | For the first three |
 
-The first three are problems that last until they're fixed, so Cube also
-emails you when each one is resolved (see [When alerts are sent and
+For the first three, Cube also emails you once the problem stops: an hour
+after it last saw the problem, or 3 hours for pre-aggregation build failures
+(see [When alerts are sent and
 resolved](#when-alerts-are-sent-and-resolved)). **Build completed** is a
 single event: its subject is `Build finished with status: success` or `Build
 finished with status: failed`.
@@ -132,16 +133,35 @@ address from the alert.
 
 ## Give a teammate access to alerts
 
+On the Premium plan, only administrators can open **Alerts**.
+
 On the Enterprise plan, give a teammate the built-in
 [Developer role][ref-roles] to let them manage alerts. To grant less, create a
-[custom role][ref-custom-roles] over the [API][ref-custom-roles-api] and add
-the alert actions in the table below to its `Global` policy. The role builder
-doesn't offer them. `AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also
-need `AlertsRead`, which opens **Alerts**. If the custom role is the teammate's
-only role, also add a [Base Role
+[custom role][ref-custom-roles] with [`POST /api/v1/roles`][ref-api-create-role]
+and add the alert actions in the table below to its `Global` policy. The role
+builder doesn't offer them, but saving the role in the builder keeps them.
+`AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`,
+which opens **Alerts**. If the custom role is the teammate's only role, also
+add a [Base Role
 action](/admin/users-and-permissions/custom-roles#base-role-actions-global)
 (`AIBIView`, `AIBIExplore` or `AIBIDevelop`) and `SignIn` to the `Global`
-policy.
+policy, as in this request body:
+
+```json
+{
+  "name": "Alert managers",
+  "policies": [
+    {
+      "resourceType": "Global",
+      "actions": ["AIBIView", "SignIn", "AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"],
+      "resources": ["All"]
+    }
+  ]
+}
+```
+
+Then [assign the role][ref-api-assign-role] to the teammate. See [Managing
+roles through the API][ref-custom-roles-api] for the details.
 
 | Action | Lets the user |
 | --- | --- |
@@ -153,9 +173,8 @@ policy.
 Administrators always have all four. The same actions also govern
 [budgets](/admin/account-billing/budgets).
 
-On plans below [Enterprise](https://cube.dev/pricing), only administrators can
-open **Alerts**.
-
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-custom-roles-api]: /admin/users-and-permissions/custom-roles#managing-roles-through-the-api
+[ref-api-create-role]: /api-reference/roles/create-a-custom-role
+[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
