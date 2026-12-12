@@ -289,9 +289,9 @@ flowchart TB
 ```
 
 Compaction runs the same merge and deletes the old versions, so a query only
-pays for the updates that arrived since the last compaction. Only filters on
-unique key columns apply before the merge, so filter on them for a fast query
-on a streaming table.
+pays for the updates that arrived since the last compaction. For a fast query
+on a streaming table, filter on unique key columns, which apply before the
+merge (step 2 above).
 
 ## Storage limits {#storage-limits}
 

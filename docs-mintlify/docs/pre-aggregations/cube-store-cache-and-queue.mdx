@@ -18,8 +18,8 @@ the router's disk, separate from the metastore, with recently used entries
 in memory. Cube talks to it over the same WebSocket interface as for
 queries, with the [`CACHE` and `QUEUE`](/reference/cubestore/sql-commands#cache-and-queue)
 commands. Its data survives a router restart as long as the router's local
-disk does. Otherwise, the router restores the last snapshot it uploaded to
-the object store, which it does about every five minutes.
+disk does. Otherwise, the router restores the last snapshot from the object
+store. The router uploads a snapshot about every five minutes.
 
 ## Cache
 
@@ -112,7 +112,7 @@ key values, so each new refresh key value makes a new item. Adding an item
 is atomic and adds it only if the key isn't queued yet. So the first request
 creates the item, and every identical request, from the same API instance or
 any other, waits for that item instead. Before adding, an instance also checks whether a result for
-the key has just finished. All waiters wake on the same result.
+the key has just finished.
 
 ```mermaid actions={false}
 flowchart TB
@@ -315,9 +315,6 @@ these limits can't be delivered, however fast the query was:
 | One cache entry | [`CUBESTORE_CACHE_MAX_ENTRY_SIZE`](/reference/configuration/environment-variables#cubestore_cache_max_entry_size) | 63 MiB | Up to the message size minus 1 MiB |
 | Any message, checked by Cube | [`CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`](/reference/configuration/environment-variables#cubejs_cubestore_max_message_size) | 100 MiB, shown as `100 MB` in errors | |
 
-The Cube Store limits apply to messages sent to Cube Store. Cube checks its
-own limit on messages in both directions.
-
 A query whose message is over a limit fails with one of these errors. The
 `Unable to SET cache` error means `CUBESTORE_CACHE_MAX_ENTRY_SIZE`; the others
 name their limit:
@@ -370,11 +367,14 @@ flowchart TB
 
 If a query hits a limit, make the message smaller:
 
-- For a response or a cache entry that is too large, make the result
-  smaller: add filters or a lower `limit`, drop dimensions, or split the
-  query into several queries.
-- For a request that is too large, make the query smaller: send fewer or
-  smaller inline tables.
+- For a query result that is too large, make the result smaller: add
+  filters or a lower `limit`, drop dimensions, or split the query into
+  several queries. This applies whether the error is about the response, the
+  cache entry, or the request that carries the result to Cube Store.
+- For a query that is too large to send, send less data with it. A
+  [lambda pre-aggregation](/docs/pre-aggregations/lambda-pre-aggregations)
+  sends the rows it reads from the data source along with each query, as
+  inline tables.
 
 When you run Cube Store yourself, you can raise the limits instead. Raise
 `CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE` and
