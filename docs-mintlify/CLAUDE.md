@@ -334,8 +334,8 @@ Everything customers can use is in the docs: every screen and control, every
 CLI command and every API endpoint. Two kinds of alternative stay out: the
 legacy ways in [Leave out legacy ways](#leave-out-legacy-ways), and other ways
 to do a task on a surface where the docs show the best one (see
-[Common mistakes](#common-mistakes)). Show each one the way the reader meets
-it:
+[Common mistakes](#common-mistakes)). Show each screen, command and endpoint
+the way the reader meets it:
 
 - **A screen or control:** a screenshot under the text about it (see
   [Images and screenshots](#images-and-screenshots)). The text says what you
@@ -373,9 +373,9 @@ these shows it:
 - the team decided so, in the PR that added its replacement or in an issue.
 
 When you check what the docs cover, list the ways you leave out apart from the
-gaps, each with its reason: its evidence for a legacy way, the way the docs show
-for another way on the same surface. Ask only when you find no evidence
-either way, or when the evidence disagrees.
+gaps, each with its reason: for a legacy way, its evidence; for another way on
+the same surface, the way the docs show. When an old way has none of this
+evidence, or the evidence disagrees, ask.
 
 ### Common mistakes
 
@@ -406,8 +406,8 @@ either way, or when the evidence disagrees.
 - **History in the page.** "Now", "new", "previously" and release dates belong
   in the changelog. When a feature replaces one that no longer works, such as a
   moved screen, show the new way everywhere and keep one short `<Note>` that
-  maps old to new. An old way the product still accepts is a legacy way and
-  gets no note (see [Leave out legacy ways](#leave-out-legacy-ways)).
+  maps old to new. A legacy way the product still accepts gets no note (see
+  [Leave out legacy ways](#leave-out-legacy-ways)).
 - **Internals:** class or controller names, internal services, feature-flag
   names.
 - **Warnings for everything.** Use a `<Warning>` only where the main path risks
