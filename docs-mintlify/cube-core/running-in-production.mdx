@@ -1,58 +1,39 @@
 ---
 title: Running in production
-description: "Cube makes use of two different kinds of cache:"
+description: Run Cube Store as a separate cluster with persistent storage, so Cube can cache query results and serve pre-aggregations in production.
 ---
 
 import DevModeWarningShort from '/snippets/dev-mode-warning-short.mdx';
 
-- In-memory storage of query results
-- Pre-aggregations
-
-Cube Store is enabled by default when running Cube in development mode. In
-production, Cube Store **must** run as a separate process. The easiest way to do
-this is to use the official Docker images for Cube and Cube Store.
-
-Cube Store is not available as a native binary for macOS on Intel (x86_64), so
-development mode can't start it there. On an Intel Mac, run the Cube Store Docker
-image as shown below.
+Cube Store keeps Cube's query cache, queue and pre-aggregations. In development
+mode, Cube starts Cube Store for you. In production, you run it as a separate
+cluster next to Cube, most easily with the official Docker images. This page
+shows how to start it, connect Cube to it, size it, and give it storage.
 
 <DevModeWarningShort />
 
-<Info>
+## Run Cube Store with Docker
 
-Using Windows? We **strongly** recommend using [WSL2 for Windows 10][link-wsl2]
-to run the following commands.
-
-</Info>
-
-You can run Cube Store with Docker with the following command:
+Put Cube and Cube Store on one Docker network, and set
+[`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on Cube to the Cube Store
+container name. Cube connects on port `3030`, so you don't need to publish
+Cube Store ports. On Windows, run these commands in [WSL 2][link-wsl2].
 
 ```bash
-docker run -p 3030:3030 cubejs/cubestore
-```
+docker network create cube
 
-<Info>
+docker run -d --name cubestore --network cube \
+  -v ${PWD}/.cubestore:/cube/data \
+  -e CUBESTORE_REMOTE_DIR=/cube/data \
+  cubejs/cubestore
 
-Cube Store can further be configured via environment variables. To see a
-complete reference, please consult the `CUBESTORE_*` environment variables in
-the [Environment Variables reference][ref-config-env].
-
-</Info>
-
-Next, run Cube and tell it to connect to Cube Store running on `localhost` (on
-the default port `3030`):
-
-```bash
-docker run -p 4000:4000 \
-  -e CUBEJS_CUBESTORE_HOST=localhost \
+docker run -p 4000:4000 --network cube \
+  -e CUBEJS_CUBESTORE_HOST=cubestore \
   -v ${PWD}:/cube/conf \
   cubejs/cube
 ```
 
-In the command above, we're specifying [`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host) to let Cube know
-where Cube Store is running.
-
-You can also use Docker Compose to achieve the same:
+With Docker Compose, use the Cube Store service name as the host:
 
 ```yaml
 services:
@@ -68,16 +49,33 @@ services:
     ports:
       - 4000:4000
     environment:
-      - CUBEJS_CUBESTORE_HOST=localhost
+      - CUBEJS_CUBESTORE_HOST=cubestore
     depends_on:
-      - cubestore
-    links:
       - cubestore
     volumes:
       - ./model:/cube/conf/model
 ```
 
-## Architecture
+You configure Cube Store with the `CUBESTORE_*` variables in the [environment
+variables reference][ref-config-env].
+
+### Run Cube Store on an Intel Mac
+
+Cube Store has no native binary for macOS on Intel (x86_64). If you run Cube
+with npm on an Intel Mac, development mode can't start Cube Store. Run the Cube
+Store image instead:
+
+```bash
+docker run -d -p 3030:3030 cubejs/cubestore
+```
+
+Then add `CUBEJS_CUBESTORE_HOST=localhost` to your project's `.env` file.
+`localhost` works here because Cube runs on the host.
+
+## Run a Cube Store cluster {#scaling}
+
+A single Cube Store instance is enough for development. In production, run a
+cluster, so you can scale it.
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -88,73 +86,30 @@ services:
   />
 </div>
 
-A Cube Store cluster consists of at least one Router and one or more Worker
-instances. Cube sends queries to the Cube Store Router, which then distributes
-the queries to the Cube Store Workers. The Workers then execute the queries and
-return the results to the Router, which in turn returns the results to Cube.
+A cluster has one router and one or more workers. The router accepts
+connections from Cube, keeps the metadata, and serves simple queries. It sends
+other queries to the workers and returns their results to Cube.
 
-## Scaling
+Storage is separate from query processing, so you scale the cluster by adding
+workers. See [Cube Store architecture][ref-cubestore-architecture] for how it
+works.
 
-<Warning>
+Set these variables on each node:
 
-Cube Store _can_ be run in a single instance mode, but this is usually
-unsuitable for production deployments. For high concurrency and data throughput,
-we **strongly** recommend running Cube Store as a cluster of multiple instances
-instead.
+| Environment variable                         | Router | Worker |
+| -------------------------------------------- | ------ | ------ |
+| [`CUBESTORE_SERVER_NAME`][ref-env-server-name] | ✅ Yes  | ✅ Yes  |
+| [`CUBESTORE_META_PORT`][ref-env-meta-port]     | ✅ Yes  | —      |
+| [`CUBESTORE_WORKERS`][ref-env-workers]         | ✅ Yes  | ✅ Yes  |
+| [`CUBESTORE_WORKER_PORT`][ref-env-worker-port] | —      | ✅ Yes  |
+| [`CUBESTORE_META_ADDR`][ref-env-meta-addr]     | —      | ✅ Yes  |
+| [Persistent storage](#persistent-storage) variables, such as [`CUBESTORE_REMOTE_DIR`][ref-env-remote-dir] | ✅ Yes | ✅ Yes |
 
-</Warning>
+Use stable addresses in `CUBESTORE_WORKERS` and `CUBESTORE_META_ADDR`. Where IP
+addresses can change, use stable DNS names, or put a load balancer in front of
+each node.
 
-Scaling Cube Store for a higher concurrency is relatively simple when running in
-cluster mode. Because [the storage layer](#storage) is decoupled from the query
-processing engine, you can horizontally scale your Cube Store cluster for as
-much concurrency as you require.
-
-In cluster mode, Cube Store runs two kinds of nodes:
-
-- one or more **router** nodes handle incoming client connections, manage
-  database metadata and serve simple queries.
-- multiple **worker** nodes which execute SQL queries
-
-Cube Store querying performance is optimal when the count of partitions in a
-single query is less than or equal to the worker count. For example, you have a
-200 million rows table that is partitioned by day, which is ten daily Cube
-partitions or 100 Cube Store partitions in total. The query sent by the user
-contains filters, and the resulting scan requires reading 16 Cube Store
-partitions in total. Optimal query performance, in this case, can be achieved
-with 16 or more workers. You can use `EXPLAIN` and `EXPLAIN ANALYZE` SQL
-commands to see how many partitions would be used in a specific Cube Store
-query.
-
-Resources required for the main node and workers can vary depending on the
-configuration. With default settings, you should expect to allocate at least 4
-CPUs and up to 8GB per main or worker node.
-
-The configuration required for each node can be found in the table below. More
-information about these variables can be found [in the Environment Variables
-reference][ref-config-env].
-
-| Environment Variable    | Specify on Router? | Specify on Worker? |
-| ----------------------- | ------------------ | ------------------ |
-| `CUBESTORE_SERVER_NAME` | ✅ Yes              | ✅ Yes              |
-| `CUBESTORE_META_PORT`   | ✅ Yes              | —                  |
-| `CUBESTORE_WORKERS`     | ✅ Yes              | ✅ Yes              |
-| `CUBESTORE_WORKER_PORT` | —                  | ✅ Yes              |
-| `CUBESTORE_META_ADDR`   | —                  | ✅ Yes              |
-
-`CUBESTORE_WORKERS` and `CUBESTORE_META_ADDR` variables should be set with
-stable addresses, which should not change. You can use stable DNS names and put
-load balancers in front of your worker and router instances to fulfill stable
-name requirements in environments where stable IP addresses can't be guaranteed.
-
-<Info>
-
-To fully take advantage of the worker nodes in the cluster, we **strongly**
-recommend using [partitioned pre-aggregations][ref-caching-partitioning].
-
-</Info>
-
-A sample Docker Compose stack for the single machine setting this up might look
-like:
+Here's a cluster with two workers on one machine:
 
 ```yaml
 services:
@@ -168,6 +123,7 @@ services:
       - CUBESTORE_REMOTE_DIR=/cube/data
     volumes:
       - .cubestore:/cube/data
+
   cubestore_worker_1:
     restart: always
     image: cubejs/cubestore:latest
@@ -181,6 +137,7 @@ services:
       - cubestore_router
     volumes:
       - .cubestore:/cube/data
+
   cubestore_worker_2:
     restart: always
     image: cubejs/cubestore:latest
@@ -194,6 +151,7 @@ services:
       - cubestore_router
     volumes:
       - .cubestore:/cube/data
+
   cube:
     image: cubejs/cube:latest
     ports:
@@ -206,84 +164,85 @@ services:
       - .:/cube/conf
 ```
 
-## Replication and High Availability
+### Choose the number of workers
 
-The open-source version of Cube Store doesn't support replicating any of its
-nodes. The router node and every worker node should always have only one
-instance copy if served behind the load balancer or service address. Replication
-will lead to undefined behavior of the cluster, including connection errors and
-data loss. If any cluster node is down, it'll lead to a complete cluster outage.
-If Cube Store replication and high availability are required, please consider
-using Cube Cloud.
+Run at least as many workers as the number of partitions that one query scans.
+Each worker scans its share of partitions in parallel.
 
-### High availability with redundant clusters
+For example, a 200-million-row table has 100 Cube Store partitions. A filtered
+query scans 16 of them, so run 16 or more workers. To count the partitions a query scans, run it with
+[`EXPLAIN ANALYZE`][ref-cubestore-explain-analyze] on the router.
 
-You can still make a Cube Core deployment highly available by running two or
-more fully independent Cube clusters and balancing traffic between them:
+[Partitioned pre-aggregations][ref-caching-partitioning] give Cube Store more
+partitions to spread across workers, so use them to get the most from a cluster.
 
-- Each cluster has its own Cube Store router and workers, its own Refresh
-  Worker, and its own API instances. Run several API instance pods per cluster.
-- Give each Cube Store cluster its own persistent storage location, e.g., a
-  different `CUBESTORE_REMOTE_DIR` or bucket path. Clusters must never share
+With default settings, plan for 4 CPUs and up to 8 GB of memory on the router
+and on each worker.
+
+## Make Cube Core highly available {#replication-and-high-availability}
+
+Cube Core can't replicate Cube Store nodes. Run exactly one instance of the
+router and of each worker behind its address. A second instance behind the
+same address causes connection errors and data loss. If any node goes down, the
+whole cluster goes down.
+
+The Cube cloud platform replicates Cube Store for you. With Cube Core, run
+redundant clusters instead.
+
+### Run redundant clusters {#high-availability-with-redundant-clusters}
+
+Run two or more fully independent Cube clusters, and balance traffic between
+them:
+
+- Give each cluster its own Cube Store router and workers, its own refresh
+  worker, and its own API instances. Run several API instances per cluster.
+- Give each Cube Store cluster its own persistent storage location, such as a
+  separate `CUBESTORE_REMOTE_DIR` or bucket path. Clusters must never share
   metadata or pre-aggregation files.
-- Put a load balancer in front of the API instances of all clusters and use the
-  [`/readyz`][ref-api-readyz] endpoint as its health check, so traffic is routed
-  away from a cluster whose Cube Store router is unreachable. `/readyz` also
-  tests the connection to the data source unless the API instances run in
-  rollup-only mode, so a data source outage marks every cluster unhealthy.
-  Set [`CUBEJS_ROLLUP_ONLY`][ref-rollup-only] to `true` on the API instances
-  (they then serve only queries that match pre-aggregations), or configure the
-  load balancer to fail open when all backends are unhealthy.
+- Put a load balancer in front of the API instances of all clusters. Use the
+  [`/readyz`][ref-api-readyz] endpoint as its health check. The load balancer
+  then routes traffic away from a cluster whose Cube Store router is down.
 
-Each Refresh Worker builds pre-aggregations for its own cluster, so your data
-source receives refresh queries from every cluster. Clusters refresh on their
-own schedules, so results may differ slightly between them until all of them
-have refreshed.
+`/readyz` also checks the connection to the data source. So, a data source
+outage marks every cluster as unhealthy. To avoid that, set
+[`CUBEJS_ROLLUP_ONLY`][ref-rollup-only] to `true` on the API instances. They
+then serve only queries that match pre-aggregations, and `/readyz` skips the
+data source.
 
-## Storage
+Alternatively, configure the load balancer to fail open when all backends are
+unhealthy.
 
-Cube Store cluster uses both persistent and scratch storage.
+Your data source gets refresh queries from every cluster's refresh worker.
+Clusters refresh on their own schedules, so their results may differ slightly.
 
-### Persistent storage
+## Configure storage {#storage}
 
-Cube Store makes use of a separate storage layer for storing metadata as well as
-for persisting pre-aggregations as Parquet files.
+Cube Store uses persistent storage shared by the cluster, and local scratch
+storage on each node.
 
-Cube Store can be configured to use either AWS S3, Google Cloud Storage (GCS), or
-Azure Blob Storage as persistent storage. If desired, a local path on
-the server can also be used in case all Cube Store cluster nodes are
-co-located on a single machine.
+### Choose persistent storage {#persistent-storage}
 
-<Info>
+Cube Store keeps its metadata and pre-aggregations, as Parquet files, in
+persistent storage. Use one of these:
 
-Cube Store can only use one type of remote storage at the same time.
+- **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket].
+- **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket].
+- **A local path**, with [`CUBESTORE_REMOTE_DIR`][ref-env-remote-dir], when all
+  nodes run on one machine.
 
-</Info>
+Cube Store uses one kind of persistent storage at a time.
 
 <Warning>
 
-Cube Store requires strong consistency guarantees from an underlying distributed
-storage. AWS S3, Google Cloud Storage, and Azure Blob Storage are the only known
-implementations that provide them. Using other implementations in production is
-discouraged and can lead to consistency and data corruption errors.
+Cube Store needs strong consistency from persistent storage. AWS S3 and GCS
+provide it. Other storage can cause consistency errors and data corruption, so
+don't use it in production.
 
 </Warning>
 
-<Note>
+Use a different bucket than your [export bucket][ref-export-bucket].
 
-Available on [Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
-<Info>
-
-As an additional layer on top of standard AWS S3, Google Cloud Storage (GCS), or
-Azure Blob Storage encryption, persistent storage can optionally use [Parquet
-encryption](#data-at-rest-encryption) for data-at-rest protection.
-
-</Info>
-
-A simplified example using AWS S3 might look like:
+Here's a cluster that stores data in AWS S3:
 
 ```yaml
 services:
@@ -313,104 +272,90 @@ services:
       - cubestore_router
 ```
 
-Note that you can’t use the same bucket as an export bucket and persistent
-storage for Cube Store. It's recommended to use two separate buckets. 
+For GCS, replace the four S3 and AWS variables on every node with the bucket
+name and a [Base64-encoded JSON key][ref-env-gcp-credentials]:
 
-### Scratch storage
-
-Separately from persistent storage, Cube Store requires local scratch space
-to warm up partitions by downloading Parquet files before querying them.
-
-By default, this folder should be mounted to `.cubestore/data` inside the
-container and can be configured by `CUBESTORE_DATA_DIR` environment variable.
-It is advised to use local SSDs for this scratch space to maximize querying
-performance.
-
-### AWS
-
-Cube Store can retrieve security credentials from instance metadata
-automatically. This means you can skip defining the
-`CUBESTORE_AWS_ACCESS_KEY_ID` and `CUBESTORE_AWS_SECRET_ACCESS_KEY` environment
-variables.
-
-<Warning>
-
-Cube Store currently does not take the key expiration time returned from
-instance metadata into account; instead the refresh duration for the key is
-defined by `CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`, which is set to `180` by
-default.
-
-</Warning>
-
-### Garbage collection
-
-Cleanup isn’t done in export buckets; however, it's done in the persistent
-storage of Cube Store. The default time-to-live (TTL) for orphaned
-pre-aggregation tables is one day.
-
-Refresh worker should be able to finish pre-aggregation refresh before
-garbage collection starts. It means that all pre-aggregation partitions
-should be built before any tables are removed.
-
-#### Supported file systems
-
-The garbage collection mechanism relies on the ability of the underlying file
-system to report the creation time of a file.
-
-If the file system does not support getting the creation time, you will see the
-following error message in Cube Store logs:
-
-```text
-ERROR [cubestore::remotefs::cleanup] <pid:1>
-error while getting created time for file "<name>.chunk.parquet":
-creation time is not available for the filesystem
+```yaml
+      - CUBESTORE_GCS_BUCKET=<BUCKET_NAME_IN_GCS>
+      - CUBESTORE_GCP_CREDENTIALS=<BASE64_ENCODED_JSON_KEY>
 ```
 
-<Note>
+To keep pre-aggregations under a prefix in the bucket, set
+[`CUBESTORE_S3_SUB_PATH`][ref-env-s3-sub-path] or
+[`CUBESTORE_GCS_SUB_PATH`][ref-env-gcs-sub-path].
 
-XFS is known to not support getting the creation time of a file.
-Please see [this issue](https://github.com/cube-js/cube/issues/7905#issuecomment-2504212623)
-for possible workarounds.
+#### Use AWS roles instead of access keys {#aws}
 
-</Note>
+On AWS, you can leave out `CUBESTORE_AWS_ACCESS_KEY_ID` and
+`CUBESTORE_AWS_SECRET_ACCESS_KEY`. Cube Store then gets credentials from the
+instance metadata. On Amazon EKS, set
+[`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`][ref-env-web-identity] and
+[`CUBESTORE_AWS_ROLE_ARN`][ref-env-role-arn] to use IAM roles for service accounts.
 
-## Security
+### Set up scratch storage {#scratch-storage}
 
-### Authentication
+Put scratch storage on local SSDs, on a file system that reports file creation
+times, such as ext4. Each node downloads Parquet files there before it queries
+them, so SSDs give the best query performance.
 
-Cube Store does not have any in-built authentication mechanisms. For this reason,
-we recommend running your Cube Store cluster with a network configuration that
-only allows access from the Cube deployment.
+Cube Store uses creation times to clean up scratch storage. On a file system
+without them, old files are never removed, and Cube Store logs `creation time is
+not available for the filesystem`. This is known to happen on XFS
+([#7905](https://github.com/cube-js/cube/issues/7905)).
 
-### Running as a non-root user
+In the Docker image, scratch storage is `/cube/.cubestore/data`. To change it,
+set [`CUBESTORE_DATA_DIR`][ref-env-data-dir].
 
-The Cube Store Docker image runs `cubestored` as the `cubestore` user (UID and
-GID `10001`).
+### Let refreshes finish before garbage collection {#garbage-collection}
 
-Older images ran as `root`, so existing volumes are owned by `root`. To keep
-upgrades working, a container started as `root` changes the owner of the
-directories set by `CUBESTORE_DATA_DIR`, `CUBESTORE_REMOTE_DIR`, and
-`CUBESTORE_DUMP_DIR` to `cubestore` on every start, and then drops privileges.
+Cube removes orphaned pre-aggregation tables from Cube Store persistent storage.
+A table is orphaned when the refresh worker hasn't touched it for
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds, one day by
+default. Cube doesn't clean up export buckets.
 
-<Warning>
+If a full refresh of your pre-aggregations takes longer than a day, raise
+`CUBEJS_TOUCH_PRE_AGG_TIMEOUT` on Cube. Otherwise, Cube removes tables before
+the refresh worker builds their replacements.
 
-For a host bind mount, such as `.cubestore:/cube/data`, the owner changes on the
-host as well. You will need `sudo` to modify or delete that directory from the
-host afterwards.
+## Secure Cube Store {#security}
 
-</Warning>
+### Restrict network access {#authentication}
 
-If the owner can't be changed, e.g., on NFS with root squashing, on a read-only
-mount, or when capabilities are dropped with `--cap-drop ALL`, the container
-exits with an error. In that case, make the directories writable by UID `10001`
-yourself and start the container as that user:
+Cube Store has no built-in authentication. Allow network access to Cube Store
+only from your Cube API instances and refresh workers.
+
+### Run as a non-root user {#running-as-a-non-root-user}
+
+The Cube Store image runs `cubestored` as the `cubestore` user, with UID and GID
+`10001`. To avoid permission problems with a host bind mount, make the directory
+writable by that user, and start the container as that user:
 
 ```bash
-docker run --user 10001:10001 -p 3030:3030 cubejs/cubestore
+mkdir -p .cubestore && sudo chown -R 10001:10001 .cubestore
+docker run --user 10001:10001 -v ${PWD}/.cubestore:/cube/data \
+  -e CUBESTORE_REMOTE_DIR=/cube/data cubejs/cubestore
 ```
 
-In Kubernetes, set it in the pod's security context. `fsGroup` makes mounted
-volumes writable by the `cubestore` group:
+The Compose examples on this page start Cube Store as `root`. To run them as
+`cubestore`, set `user: "10001:10001"` on each Cube Store service.
+
+When the container starts as `root`, it makes `cubestore` the owner of the
+directories set by `CUBESTORE_DATA_DIR`, `CUBESTORE_REMOTE_DIR` and
+[`CUBESTORE_DUMP_DIR`][ref-env-dump-dir]. Then it drops privileges.
+
+<Warning>
+
+With a host bind mount, a container started as `root` changes the owner on the
+host too. You then need `sudo` to change or delete that directory on the host.
+
+</Warning>
+
+The owner can't change on NFS with root squashing, on a read-only mount, or with
+`--cap-drop ALL`. A container started as `root` then exits with an error, so
+start it as UID `10001`.
+
+In Kubernetes, set the user in the pod's security context. `fsGroup` makes
+mounted volumes writable by the `cubestore` group:
 
 ```yaml
 securityContext:
@@ -419,67 +364,54 @@ securityContext:
   fsGroup: 10001
 ```
 
-The image also works under an arbitrary UID with GID `0`, as assigned by
-OpenShift.
+The image also runs under an arbitrary UID with GID `0`, as OpenShift assigns.
 
-<Info>
+### Encrypt data at rest {#data-at-rest-encryption}
 
-Changing the owner on start is a transitional step. A future release will always
-start as `cubestore` and leave volume ownership to you.
+Cube Store relies on the encryption of your storage bucket. Turn on default
+encryption for the S3 or GCS bucket. If an AWS policy denies uploads without an
+encryption header, set [`CUBESTORE_S3_SSE`][ref-env-s3-sse].
 
-</Info>
-
-### Data-at-rest encryption
-
-[Persistent storage](#persistent-storage) is secured using the standard AWS S3,
-Google Cloud Storage (GCS), or Azure Blob Storage encryption.
-
-Cube Store also provides optional data-at-rest protection by utilizing the
-[modular encryption mechanism][link-parquet-encryption] of Parquet files in its
-persistent storage. Pre-aggregation data is secured using the [AES cipher][link-aes]
-with 256-bit keys. Data encyption and decryption are completely seamless to Cube
-Store operations.
-
-<Note>
-
-Available on the [Enterprise plan](https://cube.dev/pricing).
-Also requires the Performance M or higher [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
-
-</Note>
-
-You can provide, rotate, or drop your own [customer-managed keys][ref-cmk] (CMK)
-for Cube Store via the **Encryption keys** page in Cube Cloud.
+Encrypting Parquet files with your own keys is a feature of the Cube cloud
+platform. See [Encryption keys][ref-cmk].
 
 ## Troubleshooting
 
-### Heavy pre-aggregations
+### Pre-aggregation builds time out {#heavy-pre-aggregations}
 
-When building some pre-aggregations, you might encounter the following error:
+When Cube builds a heavy pre-aggregation, you can get this error:
 
 ```text
 Error: Error during create table: CREATE TABLE <REDACTED>
 Error: Query execution timeout after 10 min of waiting
 ```
 
-It means that your pre-aggregation is too heavy and takes too long to build.
+The pre-aggregation takes too long to build. To unblock it, raise the timeout
+for all queries that Cube runs against your data source with
+[`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout].
 
-As a temporary solution, you can increase the timeout for all queies that Cube
-runs against your data source via the [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) environment variable.
+Then make the pre-aggregation lighter:
 
-However, it is recommended that you optimize your pre-aggregations instead:
+- Use an [export bucket][ref-export-bucket] if your [data
+  source][ref-data-sources] supports it. Cube then loads pre-aggregation data
+  much faster.
+- Use [partitions][ref-pre-agg-partitions]. Cube then builds each partition with
+  a separate query.
+- Build pre-aggregations [incrementally][ref-pre-agg-incremental]. Cube then
+  rebuilds only the partitions that changed.
+- Set a [build range][ref-pre-agg-build-range] if you don't query the whole date
+  range. Cube then includes only that range.
+- Include only the dimensions your queries need. A primary key, for example,
+  makes the pre-aggregation a copy of the table. If queries with different
+  sets of dimensions share a pre-aggregation, create one for each set.
+- If a cube's [`sql`][ref-cube-sql] has a heavy calculation, add an
+  [`original_sql` pre-aggregation][ref-pre-agg-original-sql]. Then
+  [tell][ref-pre-agg-use-original-sql] Cube to build other pre-aggregations of
+  the cube from it.
 
-* Use an export bucket if your [data source][ref-data-sources] supports it. Cube will then load the pre-aggregation data in a much more efficient way.
-* Use [partitions][ref-pre-agg-partitions]. Cube will then run a separate query to build each partition.
-* Build pre-aggregations [incrementally][ref-pre-agg-incremental]. Cube will then build only the necessary partitions with each pre-aggregation refresh.
-* Set an appropriate [build range][ref-pre-agg-build-range] if you don't need to query the whole date range. Cube will then include only the necessary data in the pre-aggregation.
-* Check that your pre-aggregation includes only necessary dimensions. Each additional dimension usually increases the volume of the pre-aggregation data.
-  * If you include a high cardinality dimension, Cube needs to store a lot of data in the pre-aggregation. For example, if you include the primary key into the pre-aggregation, Cube will effectively need to store a copy of the original table in the pre-aggregation, which is rarely useful.
-  * If a single pre-aggregation is used by queries with different sets of dimensions, consider creating separate pre-aggregations for each set of dimensions. This way, Cube will only include necessary data in each pre-aggregation.
-* Check if you have a heavy calculation in the [`sql` expression][ref-cube-sql] of your cubes (rather than a simple `sql_table` reference). If it's the case, you can build an additional [`original_sql` pre-aggregation][ref-pre-agg-original-sql] and [instruct][ref-pre-agg-use-original-sql] Cube to use it when building other pre-aggregations for this cube.
+### Uploads to MinIO fail {#minio}
 
-### MinIO
-
-When using MinIO for persistent storage, you might encounter the following error:
+With MinIO as persistent storage, you can get this error:
 
 ```text
 Error: Error during upload of <REDACTED>
@@ -488,26 +420,47 @@ Either there's Cube Store cluster misconfiguration,
 or storage can't provide the required consistency.
 ```
 
-Most likely, it happens because MinIO is not providing strong consistency guarantees,
-as required for Cube Store's [persistent storage](#persistent-storage).
-You can either try configuring MinIO to provide strong consistency or switch to
-using S3 or GCS.
+MinIO doesn't provide the strong consistency that Cube Store needs. Configure
+MinIO for strong consistency, or switch to AWS S3 or GCS.
 
-<Warning>
+## Known limitations
 
-The support for MinIO as persistent storage in Cube Store was contributed by the community.
-It's not supported by Cube or the vendor.
+- MinIO support in Cube Store comes from the community. Neither Cube nor MinIO
+  supports it.
+- With instance metadata credentials, Cube Store ignores their expiration time.
+  It refreshes them every
+  [`CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`][ref-env-creds-refresh] minutes,
+  180 by default. If your credentials expire sooner, lower this value.
 
-</Warning>
 
-
-[link-wsl2]: https://docs.microsoft.com/en-us/windows/wsl/install-win10
-[ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[link-wsl2]: https://learn.microsoft.com/en-us/windows/wsl/install
 [ref-config-env]: /reference/configuration/environment-variables
-[ref-api-readyz]: /reference/core-data-apis/rest-api/reference#readyz
+[ref-env-cubestore-host]: /reference/configuration/environment-variables#cubejs_cubestore_host
+[ref-env-server-name]: /reference/configuration/environment-variables#cubestore_server_name
+[ref-env-meta-port]: /reference/configuration/environment-variables#cubestore_meta_port
+[ref-env-workers]: /reference/configuration/environment-variables#cubestore_workers
+[ref-env-worker-port]: /reference/configuration/environment-variables#cubestore_worker_port
+[ref-env-meta-addr]: /reference/configuration/environment-variables#cubestore_meta_addr
+[ref-env-remote-dir]: /reference/configuration/environment-variables#cubestore_remote_dir
+[ref-env-s3-bucket]: /reference/configuration/environment-variables#cubestore_s3_bucket
+[ref-env-s3-sub-path]: /reference/configuration/environment-variables#cubestore_s3_sub_path
+[ref-env-s3-sse]: /reference/configuration/environment-variables#cubestore_s3_sse
+[ref-env-gcs-bucket]: /reference/configuration/environment-variables#cubestore_gcs_bucket
+[ref-env-gcs-sub-path]: /reference/configuration/environment-variables#cubestore_gcs_sub_path
+[ref-env-gcp-credentials]: /reference/configuration/environment-variables#cubestore_gcp_credentials
+[ref-env-web-identity]: /reference/configuration/environment-variables#cubestore_aws_web_identity_token_file
+[ref-env-role-arn]: /reference/configuration/environment-variables#cubestore_aws_role_arn
+[ref-env-creds-refresh]: /reference/configuration/environment-variables#cubestore_aws_creds_refresh_every_mins
+[ref-env-data-dir]: /reference/configuration/environment-variables#cubestore_data_dir
+[ref-env-dump-dir]: /reference/configuration/environment-variables#cubestore_dump_dir
+[ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
+[ref-env-db-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
-[link-parquet-encryption]: https://parquet.apache.org/docs/file-format/data-pages/encryption/
-[link-aes]: https://en.wikipedia.org/wiki/Advanced_Encryption_Standard
+[ref-api-readyz]: /reference/core-data-apis/rest-api/reference#readyz
+[ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
+[ref-cubestore-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
+[ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-cmk]: /admin/deployment/encryption-keys
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-pre-agg-partitions]: /docs/pre-aggregations/using-pre-aggregations#partitioning
