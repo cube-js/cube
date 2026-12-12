@@ -1640,6 +1640,11 @@ cube(`orders`, {
 
 </CodeGroup>
 
+The last rollup in `rollups` must have a
+[`partition_granularity`](#partition_granularity): Cube adds the source data
+after the rollup's last built partition. Without it, the data model fails to
+compile.
+
 ### `indexes`
 
 This option allows to define [indexes][ref-indexes]. Indexes are used to

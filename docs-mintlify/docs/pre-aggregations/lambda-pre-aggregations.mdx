@@ -55,7 +55,8 @@ To set it up, define two pre-aggregations in the cube:
 
 1. A rollup with the historical data, called `batch` below. It needs a
    `time_dimension` and a [`partition_granularity`][ref-partition-granularity]:
-   without partitions, Cube doesn't add source data. Its
+   Cube adds the source data after its last built partition, so without
+   partitions the data model fails to compile. Its
    [`build_range_end`][ref-build-range] sets where the rollup ends and the
    source data begins.
 2. A pre-aggregation of type [`rollup_lambda`][ref-rollup-lambda] with
