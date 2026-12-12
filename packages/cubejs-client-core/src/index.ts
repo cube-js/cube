@@ -254,9 +254,10 @@ export type ResponseFormat = 'compact' | 'columnar' | 'default' | undefined;
 
 export type CubeApiOptions = {
   /**
-   * URL of your Cube Backend. By default, in the development environment it is `http://localhost:4000/cubejs-api/v1`
+   * URL of your Cube Backend. By default, in the development environment it is `http://localhost:4000/cubejs-api/v1`.
+   * Required unless a `transport` is set.
    */
-  apiUrl: string;
+  apiUrl?: string;
   /**
    * Transport implementation to use. [HttpTransport](#http-transport) will be used by default.
    */
@@ -266,7 +267,6 @@ export type CubeApiOptions = {
   pollInterval?: number;
   credentials?: TransportOptions['credentials'];
   parseDateMeasures?: boolean;
-  resType?: 'default' | 'compact' | 'columnar';
   castNumerics?: boolean;
   /**
    * How many network errors would be retried before returning to users. Default to 0.
@@ -280,7 +280,7 @@ export type CubeApiOptions = {
    * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
    */
   fetchTimeout?: number;
-};
+} & ({ transport: ITransport<any> } | { apiUrl: string });
 
 /**
  * Main class for accessing Cube API
@@ -288,7 +288,7 @@ export type CubeApiOptions = {
 class CubeApi {
   private readonly apiToken: string | (() => Promise<string>) | (CubeApiOptions & any[]) | undefined;
 
-  private readonly apiUrl: string;
+  private readonly apiUrl: string | undefined;
 
   private readonly method: TransportOptions['method'];
 
@@ -342,7 +342,7 @@ class CubeApi {
       apiToken = undefined;
     }
 
-    if (!options || (!options.transport && !options.apiUrl)) {
+    if (!options) {
       throw new Error('The `apiUrl` option is required');
     }
 
@@ -352,15 +352,21 @@ class CubeApi {
     this.headers = options.headers || {};
     this.credentials = options.credentials;
 
-    this.transport = options.transport || new HttpTransport({
-      authorization: typeof apiToken === 'string' ? apiToken : undefined,
-      apiUrl: this.apiUrl,
-      method: this.method,
-      headers: this.headers,
-      credentials: this.credentials,
-      fetchTimeout: options.fetchTimeout,
-      signal: options.signal
-    });
+    if (options.transport) {
+      this.transport = options.transport;
+    } else if (options.apiUrl) {
+      this.transport = new HttpTransport({
+        authorization: typeof apiToken === 'string' ? apiToken : undefined,
+        apiUrl: options.apiUrl,
+        method: this.method,
+        headers: this.headers,
+        credentials: this.credentials,
+        fetchTimeout: options.fetchTimeout,
+        signal: options.signal
+      });
+    } else {
+      throw new Error('The `apiUrl` option is required');
+    }
 
     this.pollInterval = options.pollInterval || 5;
     this.parseDateMeasures = options.parseDateMeasures;
@@ -1088,7 +1094,13 @@ class CubeApi {
   }
 }
 
-export default (apiToken: string | (() => Promise<string>), options: CubeApiOptions) => new CubeApi(apiToken, options);
+function cube(apiToken: string | (() => Promise<string>) | undefined, options: CubeApiOptions): CubeApi;
+function cube(options: CubeApiOptions): CubeApi;
+function cube(...args: [string | (() => Promise<string>) | undefined, CubeApiOptions] | [CubeApiOptions]): CubeApi {
+  return args.length === 1 ? new CubeApi(args[0]) : new CubeApi(args[0], args[1]);
+}
+
+export default cube;
 
 export { CubeApi };
 export { default as Meta } from './Meta.js';
