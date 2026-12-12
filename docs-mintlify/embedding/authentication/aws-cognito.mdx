@@ -50,8 +50,8 @@ it, each claim you add is a string.
 
 ## Send the ID token from your app
 
-With [Amplify][link-amplify], get the ID token from the session and pass it to the
-[JavaScript SDK][ref-js-sdk], which calls the function before each request:
+With [Amplify][link-amplify], pass the [JavaScript SDK][ref-js-sdk] a function that
+returns the ID token from the session. The SDK calls it before each request:
 
 ```javascript
 import { fetchAuthSession } from "aws-amplify/auth"
@@ -140,10 +140,10 @@ A `200` response means Cube accepted the token. A `403` with `Invalid token` mea
 didn't, and the [server log says why][ref-invalid-token].
 
 To explore data as this user, check the token with the request above first. In Cube
-Core, Playground runs in development mode, which ignores a token that fails
-verification. Then open Playground and click **Add Security Context**. On the
-**Token** tab, click the edit button, paste the token, and click the check mark button
-to apply it:
+Core, Playground is available only in development mode, which ignores a token that
+fails verification. Then turn development mode back on, open Playground, and click
+**Add Security Context**. On the **Token** tab, click the edit button, paste the token,
+and click the check mark button to apply it:
 
 <Frame>
   <img
