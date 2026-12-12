@@ -1,35 +1,99 @@
 ---
 title: Boxplot
-description: Display the statistical distribution of a measure across categories using box-and-whisker plots.
+description: Compare how a measure's values spread across categories, with box-and-whisker plots.
 ---
 
-Boxplots summarize the distribution of a numeric measure per category, showing the median, interquartile range, and outliers in a single mark. Use them to compare spread and skew across groups rather than just averages.
-
-## Variant
-
-### Box-and-whisker
-
-One dimension on the X axis groups the data into categories. One measure on the Y axis provides the raw values. The chart computes the distribution statistics internally.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/boxplot/boxplot-light.png" alt="Boxplot of average line item price per city, one box per order status, with whiskers and outlier points" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/boxplot/boxplot-dark.png" alt="Boxplot of average line item price per city, one box per order status, with whiskers and outlier points" />
-</Frame>
+A boxplot summarizes how the values of a measure spread within each category:
+the median, the middle half of the values and the outliers, in one mark per
+category. Use it to compare spread and skew across groups, not just their
+averages, such as how order prices vary by status.
 
 ## Reading a boxplot
 
 {/* TODO: screenshot — an annotated box that labels the box, the center line, the whiskers and the outlier points. The chart can't draw these labels, so this needs a drawn diagram. */}
 
-| Element | Description |
-|---|---|
-| **Box** | Interquartile range — 25th to 75th percentile |
-| **Center line** | Median (50th percentile) |
-| **Whiskers** | Extend to min/max within 1.5× the IQR |
-| **Points** | Values beyond the whiskers (outliers) |
+| Element | What it shows |
+| --- | --- |
+| **Box** | The middle half of the values, from the 25th to the 75th percentile (the interquartile range) |
+| **Center line** | The median, or 50th percentile |
+| **Whiskers** | The lowest and highest values within 1.5 times the interquartile range of the box |
+| **Points** | Outliers, the values beyond the whiskers |
 
-## Data structure
+## Fields
 
-Boxplots require **raw, row-level data** — each row is one observation. Do not pre-aggregate before using a boxplot; the chart engine computes the distribution itself.
+A boxplot takes two fields, set on the **Fields** tab:
 
-- **X axis** — the grouping dimension (e.g. product category)
-- **Y axis** — the measure to distribute (e.g. sale price)
+- **X-axis** is the dimension that groups the values, one box per value.
+- **Y-axis** is the measure whose values each box summarizes.
+
+The chart computes the distribution from the rows of your query, one value per
+row. So the query needs many rows per category: add a dimension that splits
+each category into the values you want to compare. For example, to see how the
+average order price spreads across states within each status, query `Status`,
+`Users State` and the average price, and put `Status` on the **X-axis**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/boxplot/boxplot-light.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/boxplot/boxplot-dark.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
+</Frame>
+
+Under the **X-axis** field, you can set how the chart reads it:
+
+- **Type** sets the scale. **Ordinal** gives each value its own box, in order,
+  and is what a boxplot needs. **Temporal** places dates on a time scale, and
+  **Quantitative** places numbers on a continuous scale.
+- **Time unit** groups the dates of a time dimension by a period, from **Year**
+  down to seconds. It's there only for a time dimension queried without a
+  granularity.
+- **Sort** orders the boxes. **Ascending** is the default. **Descending**
+  reverses it, and **None** keeps the order of the query results. **Y-axis
+  ascending** and **Y-axis descending** sort by the measure's values. A time
+  dimension with a granularity has no **Sort**: its periods are always in date
+  order.
+
+## Color
+
+All boxes share one color. To change it, click the **Color** swatch in the
+**Boxplot** section of the **Style** tab.
+
+## Legend
+
+A boxplot has no legend, because all boxes share one color and the **X-axis**
+names each box.
+
+## Axes
+
+The **X-axis** and **Y-axis** sections of the **Style** tab set how each axis
+looks. The switch next to the section's name hides or shows the whole axis.
+
+- **Title** replaces the axis title, which is the field's name by default.
+- **Grid** draws grid lines from the axis ticks. It's on by default.
+- **Labels** hides or shows the tick labels. Under it:
+  - **Label angle** rotates the labels, in degrees. The category labels on the
+    **X-axis** start at `-45`.
+  - **Format** sets how numbers or dates read on the axis. A dimension of text
+    values has no **Format**. See [Number formatting][ref-number-formatting].
+  - **Label overlap** decides what happens when labels would collide. **Auto**
+    hides some of them to make room, and **None** shows them all.
+- **Reference lines** adds lines at fixed values, such as a target price. See
+  [Reference lines][ref-reference-lines].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/556700a4-a1a8-4019-9dda-d02a9b9e7155/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e8cfae1e-1693-40d8-86a5-4980336f5fdb/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
+</Frame>
+
+## Tooltips
+
+Hovering a box or a point shows the columns checked in **Tooltips** on the
+**Fields** tab. See [Tooltips][ref-tooltips].
+
+## Drill down
+
+Click a box or a point to open the [value menu][ref-value-menu], with its
+values and the actions available for them.
+
+[ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
+[ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
+[ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
+[ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value

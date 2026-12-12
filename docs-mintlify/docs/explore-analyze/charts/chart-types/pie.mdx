@@ -1,9 +1,19 @@
 ---
 title: Pie & donut
-description: Show how a single measure is distributed across a small number of categories.
+description: Show how a measure splits into parts of a whole, across a few categories or nested rings.
 ---
 
-Pie charts divide a circle into slices proportional to each category's share of the total. Best for communicating part-to-whole proportions to a broad audience when you have a small number of clearly distinct categories (six or fewer).
+A pie chart divides a circle into slices, one per category, sized by each
+category's share of a measure. Use it to show a part-to-whole split to a broad
+audience when you have a few clearly distinct categories, six or fewer. Add a
+second dimension to nest it into rings, also called a sunburst.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/pie-light.png" alt="Pie chart of line item revenue by order status, beside the Style tab with Shape set to Pie" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/pie-dark.png" alt="Pie chart of line item revenue by order status, beside the Style tab with Shape set to Pie" />
+</Frame>
+
+This video shows how to build pie and donut charts:
 
 <iframe
   width="100%"
@@ -15,41 +25,140 @@ Pie charts divide a circle into slices proportional to each category's share of 
   allowFullScreen
 />
 
-## Variants
+## Fields
 
-### Pie
+A pie takes its slices from the dimensions in your query and sizes them by one
+measure. You set them on the **Fields** tab:
 
-Standard filled circle. Each slice's arc length is proportional to its value.
+- **Rings** lists the query's dimensions. Each one draws a ring of slices. See
+  [Nested rings (sunburst)](#nested-rings-sunburst).
+- **Measure** sizes the slices. Pick any measure from the query.
+- **Tooltips** picks the columns shown when you hover a slice. See
+  [Tooltips](#tooltips).
+
+## Nested rings (sunburst)
+
+Nested rings show a part-to-whole split on two levels at once, such as orders by
+year and then by status within each year. There's no separate chart type for
+it: add a second dimension to the query of a pie, and the pie draws a ring for
+it. To remove a ring, remove its dimension from the query.
+
+The first dimension in the **Rings** list on the **Fields** tab is the inner
+ring, and each next one splits the slices of the ring inside it. Drag a
+dimension by its handle to change the nesting. The inner ring sets the slice
+colors and the legend, and each outer slice takes a shade of its parent's color.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/pie-light.png" alt="Pie chart of line item revenue by order status, beside the Style tab with Shape set to Pie" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/pie-dark.png" alt="Pie chart of line item revenue by order status, beside the Style tab with Shape set to Pie" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0932eccd-16f3-4074-b13f-846fc9516cc3/-/format/auto/-/quality/smart/pie-rings-light.png" alt="Pie chart with an inner ring of years and an outer ring of statuses, beside the Fields tab with Created at (Year) and Status in the Rings list" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/290c92a1-36db-40cb-ba31-32584b4ea379/-/format/auto/-/quality/smart/pie-rings-dark.png" alt="Pie chart with an inner ring of years and an outer ring of statuses, beside the Fields tab with Created at (Year) and Status in the Rings list" />
 </Frame>
 
-### Donut
+An inner slice adds up the measure across its outer slices. That's correct for
+a measure like a count or a sum, but not for an average or a ratio. With such a
+measure, the **Rings** section shows a warning, and only the outer ring's values
+are exact.
 
-A pie with a hollow center. Select **Donut** under **Shape** in the Style tab to switch; select **Pie** to switch back.
+## Slice grouping
+
+A long tail of small slices is hard to read. Slice grouping folds them into one
+slice, so the tail still counts toward the whole. It's off until you pick a mode
+in the **Slice grouping** section of the **Fields** tab:
+
+- **Minimal share** folds every slice below a percentage of the total. It
+  starts at 5%.
+- **Top N values** keeps the N largest slices and folds the rest. It starts
+  at 5.
+
+The grouped slice is called **Other**. Type another name in the box under the
+mode, such as `Other states`. To turn grouping off, select the active mode
+again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6db5433b-8978-404c-b674-f254106e4ab3/-/format/auto/-/quality/smart/pie-slice-grouping-light.png" alt="Pie chart of order count by state with the five largest states and an Other states slice, beside the Fields tab with Slice grouping set to Top N values" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6a09e6b1-9504-46e1-bdac-0d2b520457d5/-/format/auto/-/quality/smart/pie-slice-grouping-dark.png" alt="Pie chart of order count by state with the five largest states and an Other states slice, beside the Fields tab with Slice grouping set to Top N values" />
+</Frame>
+
+The grouped slice adds up the measure across the categories it folds. For an
+average or a ratio, that sum overstates its value, so the section shows a
+warning. The other slices stay exact.
+
+Slice grouping applies to a single ring only. With two or more dimensions in
+the query, the section is hidden.
+
+## Shape
+
+Pick **Pie** or **Donut** under **Shape** on the **Style** tab. A donut is a pie
+with a hollow center, which leaves room for the total.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/donut-light.png" alt="Donut chart of line item revenue by order status, beside the Style tab with Shape set to Donut" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/donut-dark.png" alt="Donut chart of line item revenue by order status, beside the Style tab with Shape set to Donut" />
 </Frame>
 
-## Center total
+### Center total
 
-A donut shows the measure's grand total in its hole by default, using the measure's number format. Use the **Show total** button in the Data labels section of the Style tab to turn it off or on again.
+A donut shows the measure's grand total in its hole. To hide it or show it again, use the **Show total** button in the
+**Data labels** section of the **Style** tab. A pie has no hole, so the button
+is there only for a donut.
 
-The button appears only for a donut, since a pie has no hollow center to fill.
-
-The total uses the font size set in the Data labels section, the same as the slice labels. If you turn on the **Percentage** label, the total also shows `100%` on a second line, since the whole is the entire circle.
+With **Percent** on in the same section, the total also shows `100%` on a
+second line.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/donut-show-total-light.png" alt="Donut chart with the total in its center, beside the Style tab with the Show total button in Data labels" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/pie/donut-show-total-dark.png" alt="Donut chart with the total in its center, beside the Style tab with the Show total button in Data labels" />
 </Frame>
 
-## Color and slice ordering
+## Data labels
 
-Slices take their colors from the palette selected in the **Palette** dropdown on the Style tab, in palette order, matched to the sort order of your query results. See [Palettes](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes) for the built-in palettes and how to define a custom one. To change which slice appears first, adjust the sort in the results table.
+Slice labels name each slice and show its value, so readers don't need the
+legend or a hover. You set them in the **Data labels** section of the **Style**
+tab:
 
-A pie draws a legend naming each slice. Hide it or move it in the [**Legend**](/docs/explore-analyze/charts/configuration/color-and-stacking#legend) section of the Style tab.
+- **Category**, **Value** and **Percent** pick what each label shows, in any
+  combination. **Category** and **Value** are on by default. **Percent** is each
+  slice's share of the whole chart. Turn all three off to hide the labels.
+- The pickers next to **Value** and **Percent** set the number format of each
+  part. See [Number formatting][ref-number-formatting].
+- The number box sets the font size, 12 px by default.
+- **Inside** places labels on the slices, the default. **Outside** places them
+  around the circle.
+- With rings, **Outer ring** labels only the outer ring, and **All rings**
+  labels every ring, the default.
+
+**Reset** puts every label setting back to its default.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d49175c-45f7-423e-ab6d-0c1e068a39d2/-/format/auto/-/quality/smart/pie-data-labels-light.png" alt="Two-ring pie chart with category and percent labels outside the outer ring, beside the Style tab with Category, Percent, Outside and Outer ring selected" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f1428367-4aaa-44aa-b602-dcf9bd1696e3/-/format/auto/-/quality/smart/pie-data-labels-dark.png" alt="Two-ring pie chart with category and percent labels outside the outer ring, beside the Style tab with Category, Percent, Outside and Outer ring selected" />
+</Frame>
+
+## Color
+
+Slices take their colors from the palette picked in **Palette** on the **Style**
+tab, in palette order and in the order of your query results. To change which
+slice comes first, change the sort of the query. See
+[Color & stacking][ref-color] for the palettes and how to add your own.
+
+## Legend
+
+A pie draws a legend that names each slice of the inner ring. Hide it or move it
+with the buttons in the **Legend** section of the **Style** tab. See
+[Color & stacking][ref-color].
+
+## Tooltips
+
+Hovering a slice shows the columns checked in **Tooltips** on the **Fields**
+tab. All columns of the query are checked by default. See
+[Tooltips][ref-tooltips].
+
+## Drill down
+
+Click a slice to open the [value menu][ref-value-menu], with the actions
+available for that slice, such as **Drill down** into the rows behind it. A
+grouped slice covers several categories, so it offers only **Copy value**.
+
+[ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
+[ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking
+[ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
+[ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value

@@ -3,78 +3,97 @@ title: Funnel
 description: Show how a value narrows from stage to stage, such as signup → activation → purchase.
 ---
 
-Funnel charts draw one bar per stage, centered on a shared midline, with a connector between each adjacent pair of stages. Each bar's width is proportional to its stage's value, so the figure narrows wherever values drop. Best for stage-to-stage conversion: how many users, orders, or events survive each step of a process.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/u2T8kWcfLOQ"
-  title="Funnel charts for in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+A funnel chart draws one bar per stage, centered on a shared midline, with a
+connector between each pair of adjacent stages. Each bar's width follows its
+stage's value, so the figure narrows wherever values drop. Use it for
+stage-to-stage conversion: how many users, orders or events make it through each
+step of a process.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/funnel-light.png" alt="Funnel chart of order count by status, with stage names and values on the bars and the percent of the first stage on the connectors" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/funnel-dark.png" alt="Funnel chart of order count by status, with stage names and values on the bars and the percent of the first stage on the connectors" />
 </Frame>
 
+This video shows how to build a funnel chart:
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/u2T8kWcfLOQ"
+  title="Funnel charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
 ## Fields
 
-A funnel needs exactly two fields, picked on the Fields tab:
+A funnel takes two fields, picked at the top of the **Fields** tab. The pickers
+have no labels; when empty, they read **Select stage field** and **Select value
+field**:
 
-- **Stage** — a dimension (a time dimension works too, bucketed by its grain). Each distinct value becomes one stage.
-- **Value** — a measure. It is rolled up per stage, so a result with extra columns still draws one bar per stage.
+- The stage is a dimension. Each distinct value becomes one stage. A time
+  dimension works too, one stage per period of its granularity.
+- The value is a measure. It's added up per stage, so a result with extra
+  columns still draws one bar per stage.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/fields-light.png" alt="Fields tab of a funnel chart with Status as the stage and Count as the value" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/fields-dark.png" alt="Fields tab of a funnel chart with Status as the stage and Count as the value" />
 </Frame>
 
-Stages keep the order your query returned them in. To reorder stages, adjust the sort in the results table — a stage that grows partway down is real data (re-entry, late-arriving events), so the chart never sorts it away for you.
-
-A stage whose value is zero still draws, as a thin line in its stage color, so a gap in the data reads as a zero rather than as a missing stage.
+Stages keep the order of your query results. To reorder them, change the sort
+of the query. The chart doesn't sort stages by value, because a stage that grows
+partway down is real data, such as customers who come back.
 
 ## Direction
 
-The **Direction** row at the top of the Style tab decides which way the stages progress:
+Pick which way the stages run under **Direction** on the **Style** tab:
 
-- **Vertical** — stages run top to bottom, each bar spanning the width. The default.
-- **Horizontal** — stages run left to right, each bar spanning the height. Useful when stage names are long, or alongside other left-to-right charts.
-
-The taper, the connectors and every label carry over unchanged; only the axes swap.
-
-Direction is greyed out until the chart has both a stage field and a value field.
+- **Vertical** runs stages top to bottom, the default.
+- **Horizontal** runs them left to right. Use it when stage names are long, or
+  next to other left-to-right charts.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/horizontal-light.png" alt="Horizontal funnel chart beside the Style tab with Direction set to Horizontal" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/horizontal-dark.png" alt="Horizontal funnel chart beside the Style tab with Direction set to Horizontal" />
 </Frame>
 
-## Conversion percentages
+## Data labels
 
-The connectors between stages carry the funnel's percentages. Two independent toggles in the **Data labels** section of the Style tab control them:
+Labels name each stage and show its value and conversion, so readers see the
+drop-off without hovering. You set them in the **Data labels** section of the
+**Style** tab:
 
-- **First** — each stage as a share of the first stage, drawn as `36% of first`. On by default.
-- **Prev** — each stage as a share of the stage before it, drawn as `20% of previous`.
+- **Category** shows the stage name on each bar, and **Value** shows its value.
+  Both are on by default. The picker next to **Value** sets its number format.
+  See [Number formatting][ref-number-formatting].
+- **First** and **Prev** show conversion percentages on the connectors.
+- The number box sets the font size of every label, on the bars and on the
+  connectors. It's 12 px by default.
 
-Turning both on stacks the two lines on each connector; turning both off leaves the connectors unlabeled. Whichever you select also appears in the tooltip, alongside the stage and value.
+### Conversion percentages
+
+The connectors between stages carry the funnel's percentages:
+
+- **First** shows each stage as a share of the first stage, such as
+  `36% of first`. It's on by default.
+- **Prev** shows each stage as a share of the stage before it, such as
+  `20% of previous`.
+
+With both on, each connector shows two lines. With both off, the connectors have
+no labels.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/percentages-light.png" alt="Funnel chart with percent of first and percent of previous on each connector, beside the Style tab with the First and Prev toggles on" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/percentages-dark.png" alt="Funnel chart with percent of first and percent of previous on each connector, beside the Style tab with the First and Prev toggles on" />
 </Frame>
 
-## Data labels
-
-Each bar carries its stage name and value, both on by default and toggled in the **Data labels** section of the Style tab. The value's number format has its own picker, and one font size governs every label the funnel draws — the bar labels and the connector percentages alike.
-
-Labels always sit at the bar's center. When a bar is too narrow to hold its label, the text switches from white to a dark color so it stays readable against the page background.
-
 ## Color
 
-Each stage takes its own color from the palette selected in the **Palette** dropdown on the Style tab, in palette order. See [Palettes](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes) for the built-in palettes and how to define a custom one.
+Each stage takes its own color from the palette picked in **Palette** on the
+**Style** tab, in palette order. See [Color & stacking][ref-color] for the
+palettes and how to add your own.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/palette-light.png" alt="Style tab of a funnel chart with the Palette dropdown open on the built-in palettes" />
@@ -83,4 +102,24 @@ Each stage takes its own color from the palette selected in the **Palette** drop
 
 ## Legend
 
-A funnel draws no legend by default — every bar already carries its stage name, so a legend would repeat it. Turn one on in the [**Legend**](/docs/explore-analyze/charts/configuration/color-and-stacking#legend) section of the Style tab, which also sets its placement. It names each stage in its palette color.
+A funnel has no legend by default, because every bar already carries its stage
+name. To add one that names each stage in its color, turn it on in the
+**Legend** section of the **Style** tab and pick where it goes. See
+[Color & stacking][ref-color].
+
+## Tooltips
+
+Hovering a bar shows the stage, the value and the conversion percentages turned
+on under [Data labels](#data-labels). The **Tooltips** picker on the **Fields**
+tab chooses which of the stage and value columns to show. It offers only these
+two, even when the query has more columns. See [Tooltips][ref-tooltips].
+
+## Drill down
+
+Click a bar to open the [value menu][ref-value-menu], with the actions
+available for that stage, such as **Drill down** into the rows behind it.
+
+[ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
+[ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking
+[ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
+[ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
