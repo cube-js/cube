@@ -6,7 +6,6 @@ mod has_expression_or_calculated_members;
 mod has_multi_stage_members;
 mod join_hints_collector;
 mod member_childs_collector;
-mod multi_stage_leaf_measures;
 mod multiplied_measures_collector;
 mod sub_query_dimensions;
 
@@ -25,7 +24,6 @@ pub use join_hints_collector::{
     collect_join_hints, collect_join_hints_for_measures, JoinHintsCollector,
 };
 pub use member_childs_collector::{member_childs, MemberChildsCollector};
-pub use multi_stage_leaf_measures::collect_multi_stage_leaf_measures;
 pub use multiplied_measures_collector::{
     collect_measure_leaves, collect_multiplied_measures, LeafCubes, MeasureLeaf,
 };

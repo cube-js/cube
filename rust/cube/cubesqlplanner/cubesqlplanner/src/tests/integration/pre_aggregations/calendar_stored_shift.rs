@@ -664,8 +664,8 @@ async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
     }
 }
 
-/// Rollups this query was served by before the shifted measure's leaves were
-/// considered: they are compared over the dimensions' own join first.
+/// A rollup whose join matches the dimensions' own join serves the query,
+/// even where the join of the shifted measure's leaf would not match it.
 #[test]
 fn stored_prior_year_alone_keeps_rollups_matched_over_the_dimensions_join() {
     let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml");
@@ -684,6 +684,23 @@ fn stored_prior_year_alone_keeps_rollups_matched_over_the_dimensions_join() {
             sql
         );
     }
+}
+
+/// A rollup that reaches the calendar from another cube matches neither the
+/// dimensions' own join nor the leaf's, so the query falls back.
+#[test]
+fn stored_prior_year_alone_falls_back_from_a_rollup_joined_from_another_cube() {
+    let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml")
+        .only_pre_aggregations(&["promo_count_and_ly_by_week"]);
+    let ctx = TestContext::new(schema).unwrap();
+    let (sql, usages) = ctx
+        .build_sql_with_used_pre_aggregations(LY_ALONE_BY_WEEK)
+        .unwrap();
+    assert!(
+        usages.is_empty(),
+        "expected the query to fall back to the source; SQL:\n{}",
+        sql
+    );
 }
 
 /// Control: storing only the unshifted measure leaves the shift to be applied

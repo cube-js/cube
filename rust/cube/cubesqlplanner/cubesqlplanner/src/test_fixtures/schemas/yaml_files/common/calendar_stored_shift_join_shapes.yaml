@@ -27,6 +27,11 @@ cubes:
   - name: promo
     sql_table: cal_ss_promo
 
+    joins:
+      - name: retail_calendar
+        sql: "{CUBE}.starts_on = {retail_calendar.date_val}"
+        relationship: many_to_one
+
     dimensions:
       - name: id
         sql: id
@@ -91,5 +96,14 @@ cubes:
         measures:
           - amount_ly
           - amount_per_promo
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+      # `promo.count` roots its join at `promo`, which joins the calendar.
+      - name: promo_count_and_ly_by_week
+        type: rollup
+        measures:
+          - promo.count
+          - amount_ly
         time_dimension: retail_calendar.retail_date
         granularity: week

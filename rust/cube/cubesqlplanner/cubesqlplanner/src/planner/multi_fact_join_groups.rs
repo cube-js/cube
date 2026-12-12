@@ -1,6 +1,6 @@
 use crate::planner::collectors::{
-    collect_join_hints, collect_multi_stage_leaf_measures, collect_multiplied_measures,
-    has_expression_or_calculated_members, has_multi_stage_members,
+    collect_join_hints, collect_multiplied_measures, has_expression_or_calculated_members,
+    has_multi_stage_members,
 };
 use crate::planner::filter::FilterItem;
 use crate::planner::join_hints::{JoinHint, JoinHints};
@@ -63,24 +63,24 @@ impl MeasuresJoinHintsBuilder {
         MeasuresJoinHints::from_base_hints(base_hints, member_paths, measures, None)
     }
 
-    /// Like `build`, with the hints of the measures' leaf measures appended
-    /// as a plain measure's own hints would be. `None` unless every measure is
-    /// multi-stage and the leaves share one cube, which joins them all.
+    /// Like `build`, with the hints of the measures that the time-shift
+    /// proxies among `measures` read, appended as a plain measure's own would
+    /// be. `None` unless every measure is such a proxy and they read one cube.
     pub fn build_joined_from_leaves(
         self,
         measures: &[Rc<MemberSymbol>],
     ) -> Result<Option<MeasuresJoinHints>, CubeError> {
-        let all_multi_stage = !measures.is_empty()
-            && measures
-                .iter()
-                .try_fold(true, |acc, m| -> Result<bool, CubeError> {
-                    Ok(acc && has_multi_stage_members(m, true)?)
-                })?;
-        if !all_multi_stage {
+        if measures.is_empty() {
             return Ok(None);
         }
-        let leaves = collect_multi_stage_leaf_measures(measures)?;
-        if leaves.is_empty() || !leaves.iter().map(|leaf| leaf.cube_id()).all_equal() {
+        let mut leaves = Vec::new();
+        for measure in measures {
+            match time_shift_proxy_leaf(measure)? {
+                Some(leaf) => leaves.push(leaf),
+                None => return Ok(None),
+            }
+        }
+        if !leaves.iter().map(|leaf| leaf.cube_id()).all_equal() {
             return Ok(None);
         }
         let mut hints = self.build(measures)?;
@@ -91,6 +91,24 @@ impl MeasuresJoinHintsBuilder {
         }
         Ok(Some(hints))
     }
+}
+
+/// The measure a time-shift proxy, or a chain of them, reads; `None` for any
+/// other multi-stage measure and for a measure with no multi-stage member.
+fn time_shift_proxy_leaf(
+    measure: &Rc<MemberSymbol>,
+) -> Result<Option<Rc<MemberSymbol>>, CubeError> {
+    let mut current = measure.peel_refs();
+    let mut is_proxy = false;
+    while has_multi_stage_members(&current, true)? {
+        let target = current.as_measure().ok();
+        let Some(target) = target.and_then(|m| m.time_shift_proxy_target()) else {
+            return Ok(None);
+        };
+        current = target;
+        is_proxy = true;
+    }
+    Ok(is_proxy.then_some(current))
 }
 
 /// Join-hint context of a query split into:
