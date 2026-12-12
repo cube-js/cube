@@ -120,10 +120,9 @@ They combine, and **Clear** resets them all.
 | **Data model compilation** | **Yes** for requests that waited for the data model to compile, **No** for the others | **Any** |
 | **Query** | Requests of one query, set from **Top queries** | None |
 
-**Data model compilation** helps when first queries for a tenant are slow. If
-many requests waited for compilation, review how your
-[multitenancy][ref-multitenancy] setup compiles data models, or make
-[auto-suspension][ref-auto-suspension] less aggressive.
+**Data model compilation** shows which requests waited while an API instance
+compiled the data model. If many did, see how to [reduce waits for data model
+compilation][ref-perf-compilation].
 
 The **Source** filter shows the product that sent the query:
 
@@ -154,7 +153,7 @@ cache type. Tiles under the header sum up the request:
 
 | Tile | Shows |
 | --- | --- |
-| **Request time** | When the request was made. Hover for how long ago |
+| **Request time** | When the request was made |
 | **Refresh time** | When the data in the result was last refreshed, if Cube reported it |
 | **Duration** | How long the request took |
 | **Type** | **Query**, or **Subscription** for a WebSocket subscription |
@@ -201,7 +200,8 @@ A failed request has an **Error** tab with the error message.
 ### Generated SQL
 
 The **Generated SQL** tab shows the SQL that Cube ran for the request: in Cube
-Store when a pre-aggregation served it, otherwise in your data source. A request
+Store when a pre-aggregation in Cube Store served it, otherwise in your data
+source. A request
 served from the in-memory cache ran no SQL. When the SQL ran in your data source,
 click its query key to open it on the [Database](#inspecting-database-queries) tab.
 
@@ -383,7 +383,7 @@ returns `400`, and a request older than it returns `404`.
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-multitenancy]: /embedding/multitenancy
 [ref-scalability]: /admin/deployment/scalability
-[ref-auto-suspension]: /admin/deployment/auto-suspension
+[ref-perf-compilation]: /admin/monitoring/performance#data-model-compilation
 [ref-apis]: /reference
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-embedding]: /embedding
