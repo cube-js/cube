@@ -50,7 +50,7 @@ paths:
   /chat/stream-chat-state:
     post:
       description: >-
-        Real-time streaming conversation with Cube's AI agents for analytics and data exploration.
+        Sends a user's message to the agent and streams back its answer, tool calls and charts.
 
 
         The response is streamed as newline-delimited JSON (each line is a standalone JSON object
@@ -77,13 +77,22 @@ paths:
         - `__cutoff__` — initial marker emitted before new content; also carries the thread `chatId`
         and `isStreaming` under `state`.
 
-        - `__state__` — thread snapshot emitted near the end, carrying the full `{ messages: [...] }`
-        state.
+        - `__state__` — the run's internal state, emitted many times per turn. Clients can ignore it.
+
+        - `__queued__` — sent instead of a new turn when the thread's turn is still running: the
+        message is queued under `queuedMessage`, and the agent answers it when the running turn
+        ends, or after its next tool call.
 
         - `__aborted__` — terminal marker emitted when the run was stopped via the abort endpoint.
 
         - `__suspended__` — terminal marker emitted when a server restart suspended the run before
         it finished; resend the same request to resume it.
+
+        - `__summary__` — sent only when the request sets `streamShortAnswer: true`: a one-line
+        answer of about 40 characters under `summary`, right before `__usage__`.
+
+        - `__interrupted__` — recorded when the server running the turn failed. The turn's content
+        is partial and can't be resumed; send a new message to continue.
 
         - `__status__` — sent only when the request sets `streamRunStatus: true`: the setup phase of
         the turn under `status`. `waiting_for_deployment` until the Cube deployment answers,
@@ -115,9 +124,9 @@ paths:
         request returns the thread as it stands, with the partial turn, without rerunning it.
 
 
-        Finding the final answer: filter assistant messages where `graphPath[0] === "final"` and
-
-        `graphPath.length <= 2`; the last such message is the final answer.
+        Finding the final answer: after the turn's `__cutoff__` frame, take the last assistant
+        message that has `content`, no `toolCall` and `isStructuredResponse: false`, from its
+        frame with `isInProcess: false`.
 
 
         Idempotency: provide a client-generated `messageId` in the format `<timestamp>-message` (a
@@ -152,6 +161,8 @@ paths:
                     content: ''
                     graphPath:
                       - cube_data_analyst_agent
+                      - cube_analytics_agent
+                      - ChatAnthropic
                     id: cdfe1a84-08d7-40b9-8b1c-e7e3a698647e
                     isDelta: true
                     isInProcess: true
@@ -178,7 +189,7 @@ paths:
                     role: assistant
                     sort: 10
                     state:
-                      messages: []
+                      cubeSqlApiQueries: []
                 runStatus:
                   summary: Setup phase (__status__)
                   value:
@@ -201,12 +212,13 @@ paths:
                   value:
                     graphPath:
                       - cube_data_analyst_agent
+                      - cube_analytics_agent
                       - tools
                     id: 4849adb2-b55d-4afe-946b-fc117bcadaf5
                     isInProcess: true
                     role: assistant
                     toolCall:
-                      input: '{"searchQuery":"revenue trends"}'
+                      input: '{"searchQueries":["revenue trends"]}'
                       name: cubeMeta
                 usage:
                   summary: Usage (__usage__, always the last frame)
@@ -235,10 +247,11 @@ paths:
                   code:
                     description: >-
                       Machine-readable reason the run ended early. Present only on the
-                      `__aborted__` and `__suspended__` frames.
+                      `__aborted__`, `__suspended__` and `__interrupted__` frames.
                     enum:
                       - chat_aborted
                       - chat_suspended
+                      - chat_run_interrupted
                     type: string
                   content:
                     description: >-
@@ -248,10 +261,13 @@ paths:
                   error:
                     description: >-
                       Present on error lines (`{ "error": "<message>" }`), which carry no message
-                      fields, and on the `__aborted__` and `__suspended__` frames.
+                      fields, and on the `__aborted__`, `__suspended__` and `__interrupted__` frames.
                     type: string
                   graphPath:
-                    description: Agent graph node path, e.g. `["cube_data_analyst_agent"]` or `["final"]`.
+                    description: >-
+                      The agent graph node that produced the message. Tool calls have `tools` as
+                      the last item. The last item of a model message names the model class, so
+                      don't use it to find the final answer.
                     items:
                       type: string
                     type: array
@@ -260,9 +276,12 @@ paths:
                       Unique message identifier. Sentinel values: `__cutoff__` (initial marker,
                       carries the chatId under `state`), `__state__` (thread state snapshot),
                       `__aborted__` (run stopped via the abort endpoint), `__suspended__` (run
-                      suspended by a server restart; resend to resume), `__status__` (the setup
-                      phase of the turn, under `status`), and `__usage__` (always the
-                      last frame, carries model/token counts under `usage`).
+                      suspended by a server restart; resend to resume), `__interrupted__` (run
+                      stopped by a server failure), `__queued__` (message queued while a turn
+                      runs, under `queuedMessage`), `__summary__` (one-line answer, under
+                      `summary`), `__status__` (the setup phase of the turn, under `status`), and
+                      `__usage__` (always the last frame, carries model/token counts under
+                      `usage`).
                       Absent on error lines.
                     type: string
                   isDelta:
@@ -273,6 +292,11 @@ paths:
                   isInProcess:
                     description: Whether the message is still being generated.
                     type: boolean
+                  queuedMessage:
+                    description: >-
+                      Present only on the `__queued__` frame: the queued message's `id`, `content`
+                      and `createdAt`.
+                    type: object
                   messageId:
                     description: >-
                       Present only on the `__suspended__` frame: the `messageId` of the suspended
@@ -284,20 +308,23 @@ paths:
                       request resumes the run.
                     type: boolean
                   role:
-                    description: Absent on error lines and on the `__status__` and `__usage__` frames.
+                    description: >-
+                      Absent on error lines and on the `__status__`, `__queued__`, `__summary__`,
+                      `__aborted__`, `__suspended__` and `__usage__` frames.
                     enum:
                       - user
                       - assistant
                     type: string
                   sort:
                     description: >-
-                      Message ordering sequence. Absent on the `__status__` and `__usage__` frames.
+                      Message ordering sequence. Absent on the `__status__`, `__queued__`,
+                      `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames.
                     type: number
                   state:
                     description: >-
                       Streaming state. Carries `{ isStreaming, chatId }` (plus
-                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message
-                      and `{ messages: [...] }` on the `__state__` message.
+                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message,
+                      and the run's internal state, which clients can ignore, on the `__state__` message.
                     type: object
                   status:
                     description: >-
@@ -308,8 +335,13 @@ paths:
                       - initializing
                       - running
                     type: string
+                  summary:
+                    description: >-
+                      Present only on the `__summary__` frame: a one-line answer of about 40
+                      characters.
+                    type: string
                   thinking:
-                    description: Agent's internal reasoning. Only present in development mode.
+                    description: The model's reasoning before it answers. Empty when the model doesn't reason.
                     type: string
                   toolCall:
                     description: Present when the message represents a tool invocation or its result.
@@ -328,13 +360,15 @@ paths:
                     type: object
                   type:
                     description: >-
-                      Present only on the `__status__` (`status`), `__aborted__` (`abort`),
-                      `__suspended__` (`suspend`) and `__usage__` (`usage`) frames. Absent on
-                      every other message.
+                      Present only on the `__status__` (`status`), `__queued__` (`queued`),
+                      `__summary__` (`summary`), `__aborted__` (`abort`), `__suspended__`
+                      (`suspend`) and `__usage__` (`usage`) frames. Absent on every other message.
                     enum:
                       - abort
+                      - queued
                       - suspend
                       - status
+                      - summary
                       - usage
                     type: string
                   usage:
@@ -389,10 +423,10 @@ paths:
         `/abort`.
 
 
-        A successful cancellation is indicated solely by the `204 No Content` status — the
-        response has no body. Note that the aborted `stream-chat-state` request itself does not
-        fail with an HTTP error: the streaming response already returned `200 OK` when the stream
-        opened, so treat this endpoint's `204` as the confirmation that the stream was aborted.
+        The endpoint answers `204 No Content`, with no body, as soon as it has sent the abort, and
+        also when the turn has already finished or was already aborted. The aborted
+        `stream-chat-state` request doesn't fail with an HTTP error, because it already returned
+        `200 OK`: its stream sends an `__aborted__` frame instead.
       operationId: abortChat
       requestBody:
         content:
@@ -404,10 +438,8 @@ paths:
       responses:
         '204':
           description: Chat streaming was aborted successfully. The response has no body.
-        '403':
-          description: The authenticated user does not own the specified chat thread.
-        '404':
-          description: The specified `chatId` does not exist.
+        '400':
+          description: The request body has no `chatId`.
       security:
         - apiKey: []
         - cubeToken: []
@@ -448,7 +480,7 @@ components:
     ChatRequest:
       properties:
         activeBranchName:
-          description: Development branch name to run queries against. Uses the main branch if omitted.
+          description: Branch of the deployment to run the agent's queries against. Uses production if omitted.
           type: string
         chatId:
           description: >-
@@ -465,7 +497,9 @@ components:
             `chatId`.
           type: string
         isDefaultBranch:
-          description: Whether `activeBranchName` is the default branch. Defaults to `true` when not set.
+          description: >-
+            Whether `activeBranchName` is the production branch. Defaults to `false` when
+            `activeBranchName` is set, and to `true` when it isn't.
           type: boolean
         messageId:
           description: >-
@@ -475,6 +509,11 @@ components:
           type: string
         sessionSettings:
           $ref: '#/components/schemas/SessionSettingsDto'
+        streamShortAnswer:
+          description: >-
+            End a finished turn with a one-line answer of about 40 characters in a `__summary__`
+            object, right before `__usage__`. Defaults to `false`.
+          type: boolean
         streamRunStatus:
           description: >-
             Stream the setup phase of the turn as `__status__` objects (`waiting_for_deployment`,
