@@ -243,7 +243,9 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 ```
 
-The first command prints the token. The second lists the tokens you created. See the [CLI reference][ref-cli].
+The first command prints the token. The second lists the tokens you created.
+Pass the token in the `Authorization` header of requests to the environment's
+REST (JSON) API endpoint from the list. See the [CLI reference][ref-cli].
 
 </Tab>
 <Tab title="API">
@@ -256,7 +258,9 @@ curl -X POST \
   "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
 ```
 
-The token is in `data.token`. See [Create deployment environment
+The token is in `data.token`. Pass it in the `Authorization` header of requests
+to the environment's REST (JSON) API endpoint from the list. See [Create
+deployment environment
 token][ref-api-create-token] and [Get deployment environment
 tokens][ref-api-list-tokens] in the API reference.
 
@@ -290,9 +294,10 @@ upgrade offer on their tabs instead.
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
   days**, the endpoint carries a short-lived token instead; see
-  [Authentication][ref-dax-auth]. To see the endpoint, turn on **Enable DAX API
-  and MDX API** under **Settings → Configuration**. With personal credentials
-  activated for your account, it also has a **Connect Power BI Desktop** panel;
+  [Authentication][ref-dax-auth]. To see the endpoint, turn on **Enable SQL API**
+  and **Enable DAX API and MDX API** under **Settings → Configuration**. With
+  personal credentials activated for your account, it also has a **Connect Power
+  BI Desktop** panel;
   see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
   [DAX API][ref-dax-api].
 
@@ -319,8 +324,9 @@ time. For a development environment, enter development mode on the branch again.
 
 ### The DAX API or MDX API tab shows no endpoint
 
-The SQL API is off. The DAX API and MDX API connect through it, so turn on
-**Enable SQL API** under **Settings → Configuration**.
+**Enable DAX API and MDX API** or **Enable SQL API** is off. The DAX API and MDX
+API connect through the SQL API, so turn on both under **Settings →
+Configuration**.
 
 ### The SQL API tab shows no credentials
 

@@ -79,7 +79,8 @@ as you on every computer that saved the secret.
 When Power BI Desktop can't sign in, it shows one of these messages:
 
 * `This computer isn't set up for Power BI. In Cube Cloud, open Integrations → DAX API → Connect Power BI Desktop, then click Retry.`
-  No secret was found for this computer: run the command from the panel.
+  No secret was found for this computer: run the command from the **Connect Power BI
+  Desktop** panel on the **DAX API** tab of **Settings → API credentials**.
 * `The Power BI secret saved on this computer is out of date. Copy the command from Cube Cloud → Integrations → DAX API again, then click Retry.`
   The secret was rotated or revoked: copy and run the command again.
 * `The clock on this computer is more than 5 minutes off. Set the correct time, then click Retry.`
@@ -106,11 +107,11 @@ credentials](#verifying-the-credentials).
 
 In the following example, Power BI Desktop is launched under the `cube` user:
 
-```bash
-# Run Power BI Desktop as the `cube` user
+```bat
+REM Run Power BI Desktop as the `cube` user
 runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe"
 
-# Run a specific report in Power BI Desktop as the `cube` user 
+REM Run a specific report in Power BI Desktop as the `cube` user
 runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe \"C:\Users\Administrator\Desktop\Dashboard.pbix\""
 ```
 
