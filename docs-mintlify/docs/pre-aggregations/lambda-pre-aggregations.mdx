@@ -60,9 +60,9 @@ To set it up, define two pre-aggregations in the cube:
    source data begins.
 2. A pre-aggregation of type [`rollup_lambda`][ref-rollup-lambda] with
    [`union_with_source_data: true`][ref-union-with-source-data] and the batch
-   rollup in `rollups`. Define it before the batch rollup: Cube uses the first
-   pre-aggregation that matches a query, and the batch rollup matches the same
-   queries, but without the fresh data.
+   rollup in `rollups`. Define it first in the cube: Cube uses the first
+   pre-aggregation that matches a query, and the batch rollup, like any other
+   rollup that matches the same queries, has none of the fresh data.
 
 <CodeGroup>
 
@@ -297,8 +297,8 @@ flowchart TB
 ```
 
 The batch rollup is defined in a cube on your data warehouse, and the
-streaming rollup in a cube on [ksqlDB][ref-ksqldb]. The `rollup_lambda` goes in
-the batch cube, before the batch rollup. The rollups follow the rules in
+streaming rollup in a cube on [ksqlDB][ref-ksqldb]. The `rollup_lambda` goes
+first in the batch cube. The rollups follow the rules in
 [Refresh recent data more often](#batch-and-recent-data), so give the members
 the same names in both cubes, as `count`, `status` and `created_at` below.
 
