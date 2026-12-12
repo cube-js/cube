@@ -97,6 +97,11 @@ The MDX API works only with [views][ref-views], not cubes.
 
 </Info>
 
+To connect, go to the **Data** tab of the ribbon in Excel, click **Get Data**, and
+select **From Database → From Analysis Services**. As the server name, enter the full
+MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
+**MDX API** tab of **Integrations → API credentials**.
+
 The following section describes Excel-specific configuration options.
 
 ### Dimension hierarchies
@@ -228,7 +233,7 @@ The **Connect Power BI Desktop** panel is also on the **MDX API** tab of **Integ
 API credentials**. Both options are in preview: reach out to the [Cube support
 team](/admin/account-billing/support) to activate them for your account.
 
-[ref-excel]: /admin/connect-to-data/visualization-tools/excel
+[ref-excel]: https://www.microsoft.com/en-us/microsoft-365/excel
 [ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
 [ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions

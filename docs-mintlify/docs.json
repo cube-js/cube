@@ -167,6 +167,7 @@
                 ]
               },
               "docs/data-modeling/joins",
+              "docs/data-modeling/concepts/data-blending",
               "docs/data-modeling/measures",
               "docs/data-modeling/dimensions",
               "docs/data-modeling/concepts/calendar-cubes",
@@ -221,23 +222,12 @@
             "group": "Integrations",
             "pages": [
               "docs/integrations/slack",
-              "docs/integrations/tableau",
-              "docs/integrations/power-bi/index",
               "docs/integrations/microsoft-excel",
               "docs/integrations/google-sheets",
               "docs/integrations/snowflake-semantic-views",
               "docs/integrations/databricks-metric-views",
               "docs/integrations/apache-ossie",
               "docs/integrations/dbt",
-              {
-                "group": "Semantic Layer Sync",
-                "root": "docs/integrations/semantic-layer-sync/index",
-                "pages": [
-                  "docs/integrations/semantic-layer-sync/superset",
-                  "docs/integrations/semantic-layer-sync/preset",
-                  "docs/integrations/semantic-layer-sync/tableau"
-                ]
-              },
               "docs/integrations/mcp-server",
               "docs/integrations/agent-skills"
             ]
@@ -306,6 +296,7 @@
               "admin/sso/google-workspace",
               {
                 "group": "Microsoft Entra ID",
+                "root": "admin/sso/microsoft-entra-id/index",
                 "pages": [
                   "admin/sso/microsoft-entra-id/saml",
                   "admin/sso/microsoft-entra-id/scim"
@@ -329,7 +320,6 @@
               "admin/deployment/continuous-deployment",
               "admin/deployment/custom-domains",
               "admin/deployment/warm-up",
-              "admin/deployment/auto-suspension",
               "admin/deployment/scalability",
               "admin/deployment/encryption-keys",
               "admin/deployment/limits",
@@ -430,6 +420,7 @@
               "admin/time-zones",
               "admin/account-billing/pricing",
               "admin/account-billing/ai-tokens",
+              "admin/account-billing/budgets",
               "admin/account-billing/api-keys",
               "admin/account-billing/billing-faq",
               "admin/account-billing/support"
@@ -513,6 +504,7 @@
           },
           {
             "group": "Configuration",
+            "root": "admin/index",
             "pages": [
               "reference/configuration/environment-variables",
               "reference/configuration/config"
@@ -548,16 +540,7 @@
                   "reference/core-data-apis/graphql-api/reference"
                 ]
               },
-              {
-                "group": "DAX API",
-                "root": "reference/core-data-apis/dax-api/index",
-                "pages": [
-                  "reference/core-data-apis/dax-api/cross-view-filter",
-                  "reference/core-data-apis/dax-api/kerberos",
-                  "reference/core-data-apis/dax-api/ntlm",
-                  "reference/core-data-apis/dax-api/reference"
-                ]
-              }
+              "reference/core-data-apis/mdx-api"
             ]
           },
           {
@@ -618,7 +601,7 @@
         ]
       },
       {
-        "tab": "Cube Core",
+        "tab": "Self-hosting",
         "groups": [
           {
             "group": "Getting Started",
@@ -628,13 +611,15 @@
               "cube-core/getting-started/create-a-project",
               "cube-core/getting-started/query-data",
               "cube-core/getting-started/add-a-pre-aggregation",
-              "cube-core/getting-started/learn-more"
+              "cube-core/getting-started/learn-more",
+              "docs/explore-analyze/playground"
             ]
           },
           {
             "group": "Deployment",
             "pages": [
               "cube-core/architecture",
+              "admin/account-billing/distribution",
               "cube-core/deployment",
               "cube-core/verifying-images",
               "cube-core/running-in-production"
@@ -689,7 +674,6 @@
                     ]
                   },
                   "recipes/data-modeling/style-guide",
-                  "recipes/data-modeling/designing-metrics",
                   "recipes/data-modeling/entity-attribute-value",
                   "recipes/data-modeling/dbt",
                   "recipes/data-modeling/dbt-cli",
@@ -752,7 +736,8 @@
             "group": "Getting Started",
             "pages": [
               "api-reference/introduction",
-              "api-reference/authentication"
+              "api-reference/authentication",
+              "api-reference/changelog"
             ]
           },
           {
@@ -1694,6 +1679,38 @@
     {
       "source": "/recipes/data-modeling/non-additivity",
       "destination": "/recipes/pre-aggregations/non-additivity"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/excel",
+      "destination": "/docs/integrations/microsoft-excel"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/google-sheets",
+      "destination": "/docs/integrations/google-sheets"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/powerbi",
+      "destination": "/docs/integrations/power-bi"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/tableau",
+      "destination": "/docs/integrations/tableau"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/superset",
+      "destination": "/docs/integrations/semantic-layer-sync/superset"
+    },
+    {
+      "source": "/configuration/overview",
+      "destination": "/admin"
+    },
+    {
+      "source": "/configuration/data-sources",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/cube-core/migrate-from-core",
+      "destination": "/docs/getting-started/migrate-from-core/upload-with-cli"
     }
   ]
 }
