@@ -143,9 +143,9 @@ The `builder` slot renders once the metadata has loaded, and gets:
 | `addFilters` | Adds a filter: `addFilters({ member: "orders.status", operator: "equals", values: ["completed"] })`. |
 | `setMeasures`, `setDimensions`, `setSegments`, `setTimeDimensions`, `setFilters` | Replace all members of a kind, with names or with objects shaped like the ones the `add` functions take. |
 | `updateMeasures`, `updateDimensions`, `updateSegments` | Replace one member with another: `updateMeasures("orders.count", "orders.total_amount")`. |
-| `updateFilters` | Replaces a filter with another: `updateFilters(filter, { member, operator, values })`, where `filter` is an item of `filters`. See [Limitations](#limitations). |
+| `updateFilters` | Replaces the last filter with a new one: `updateFilters(filter, { member, operator, values })`, whichever filter you pass as `filter`. To change a specific filter, call `setFilters` with the filters you keep. See [Limitations](#limitations). |
 | `updateTimeDimensions` | Changes a time dimension: `updateTimeDimensions({ dimension: "orders.created_at" }, { dimension: "orders.created_at", granularity: "week" })`. |
-| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove a member by name: `removeMeasures("orders.count")`. `removeFilters` takes an item of `filters`. See [Limitations](#limitations). |
+| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove the last member of their kind: `removeMeasures("orders.count")` removes the last measure, or nothing if `orders.count` isn't in `availableMeasures`. `removeFilters` takes an item of `filters` and always removes the last filter. To remove a specific member, call the matching `set` function with the members you keep. See [Limitations](#limitations). |
 | `limit`, `setLimit`, `removeLimit` | The row limit, and functions to change it. Default: `10000`. |
 | `offset`, `setOffset`, `removeOffset` | The number of rows to skip, for pagination, and functions to change it. |
 | `order`, `orderMembers`, `setOrder`, `updateOrder` | The order, the members you can sort by, a function that sets the whole order, and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |

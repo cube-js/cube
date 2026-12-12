@@ -36,6 +36,11 @@ export const appConfig: ApplicationConfig = {
 }
 ```
 
+In the example, `environment.cubeApiToken` is your [API token][ref-auth] and
+`environment.cubeApiUrl` is the REST (JSON) API URL, such as
+`http://localhost:4000/cubejs-api/v1`. Run `ng generate environments` to add
+the `environments` folder to your project.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | `token` | `string` | The [API token][ref-auth]. |
@@ -117,10 +122,10 @@ onStatusPicked(status: string) {
 }
 ```
 
-If you passed an `Observable` to `forRoot`, `load`, `meta`, `sql` and `dryRun`
-throw until the `Observable` emits its first value, and `watch` ends with an
-error. `ready$`, a `BehaviorSubject<boolean>`, becomes `true` at that point:
-wait for it before you load data.
+If you pass an `Observable` to `forRoot`, then until it emits its first value,
+`load`, `meta`, `sql` and `dryRun` throw, and `watch` ends with an error. Wait
+for `ready$`, a `BehaviorSubject<boolean>`, to become `true` before you load
+data.
 
 ## `QueryBuilderService`
 
