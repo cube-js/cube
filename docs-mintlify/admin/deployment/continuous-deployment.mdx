@@ -74,8 +74,10 @@ See [Update a deployment][ref-api-update-deployment] in the API reference.
 
 ## Connect a GitHub repository {#deploy-with-github}
 
-If your organization uses SAML SSO for GitHub, start an active SAML session
-before you connect your GitHub account from Cube.
+Connect a GitHub repository so Cube syncs its branches through a webhook it
+manages and, in **Deploy with Git** mode, builds production from its production
+branch. If your organization uses SAML SSO for GitHub, start an active SAML
+session first.
 
 <Warning>
 
@@ -200,7 +202,9 @@ replaces the data model in Cube with the repository's, so push any changes you
 want to keep to the repository first.
 
 Click **Connect to other GIT repo** in the **Git repository** card and enter
-the repository's URL. In **Default branch**, enter the production branch, or
+the repository's URL. For Bitbucket Cloud, use the `git@ssh.bitbucket.org:`
+form of the SSH URL, not the `git@bitbucket.org:` one its **Clone** dialog
+shows. In **Default branch**, enter the production branch, or
 leave it empty to use the repository's default branch. For a monorepo, set
 **Project directory** as described in [Project directory](#project-directory).
 For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
@@ -291,6 +295,32 @@ directory** starts a production build.
 | **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it only by merging or publishing, which **Allow merging to this branch** controls. |
 | **Allow merging to this branch** | On by default. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
 
+To change these settings from a script, set `deployBranchName`, `deployProjectRoot`,
+`deployBranchReadOnly` or `deployBranchMergeAllowed`. `deployBranchReadOnly` is
+the opposite of **Allow direct commits to this branch**:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID \
+  -d '{"deployBranchMergeAllowed": false, "deployBranchReadOnly": true}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT "https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"deployBranchMergeAllowed": false, "deployBranchReadOnly": true}'
+```
+
+See [Update a deployment][ref-api-update-deployment] in the API reference.
+
+</Tab>
+</Tabs>
+
 ### Set up the webhook {#set-up-the-webhook}
 
 The Git host calls a webhook on each push, so Cube can sync the branch and, in
@@ -341,7 +371,10 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
     For SSH or HTTP, you can leave it empty to use the repository's default
     branch. Check the
     **Project directory**: on a deployment in **Deploy with CLI** mode,
-    disconnecting clears it.
+    disconnecting clears it. For SSH, make sure the deployment's key, which
+    Cube shows again, is on the repository you connect with write access: a key
+    added to one repository, such as a GitLab deploy key, doesn't reach another.
+    For HTTP, enter the username and a token with access to that repository.
   </Step>
   <Step title="Replace the webhook">
     For SSH or HTTP, the new connection has a new **Cube Git webhook URL**. Add
@@ -357,7 +390,8 @@ What reconnecting keeps and what it resets:
   this branch** and **Allow merging to this branch**. Deployment settings
   outside the **Build & deploy** page don't change either.
 - **SSH key:** Cube keeps the deployment's key and shows it again when you
-  connect. If it's still on the repository, you don't need to add it again.
+  connect. If you reconnect the same repository and the key is still on it, you
+  don't need to add it again.
 - **HTTP credentials:** enter the username and personal access token again.
 - **Branches:** Cube keeps only the production branch. Add the others again
   from the [branch switcher][ref-ide-branches].
@@ -369,9 +403,7 @@ What reconnecting keeps and what it resets:
 Cube syncs each branch already added to it when the Git host's webhook reports
 a push. Users who can edit the data model can add another branch of the
 repository by selecting it in the [branch switcher][ref-ide-branches] in the top bar of
-the IDE; no new push is needed.
-Select the intended branch before you compare the IDE or **Cubes & Views** in
-Explore with the repository. In development mode, use [pull from
+the IDE; no new push is needed. In development mode, use [pull from
 remote][ref-dev-mode-pull] to bring changes pushed to the repository into your
 personal working copy. Syncing a branch doesn't activate its environment: see
 [deployment environments][ref-environments] for when staging and development
@@ -379,8 +411,9 @@ environments are available and how suspension works.
 
 If a pushed change doesn't appear:
 
-- Check the repository, branch and project directory on the **Build & deploy**
-  page, and the deploy mode.
+- Check that the IDE or **Cubes & Views** in Explore shows the intended
+  branch, then check the repository, branch and project directory on the
+  **Build & deploy** page, and the deploy mode.
 - Open **Most recent webhook requests** and check the outcome of the push. If
   the push isn't there, check the webhook on the Git host (on GitHub, the
   repository's **Settings → Webhooks**), fix any access or delivery error, and

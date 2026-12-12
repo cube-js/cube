@@ -56,42 +56,9 @@ click **Connect**. Cube connects to the repository and shows its webhook URL:
 </Frame>
 
 Copy the **Cube Git webhook URL** and add it to the repository's webhooks for
-push events. Back in Cube, click **Connect** to go on to the database
-connection.
-
-### Webhook format
-
-Cube recognizes the push webhooks of GitHub, GitLab, Bitbucket and Azure
-DevOps, so you can add the webhook URL to their native webhook settings as is.
-
-If your Git host does not send one of these formats (for example, AWS
-CodeCommit), or you want to trigger a sync from a CI/CD pipeline or manually,
-send a `POST` request to the webhook URL with the `x-git-event: push` header:
-
-```bash
-curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
-  -H "x-git-event: push" \
-  -H "Content-Type: application/json" \
-  --data '{"ref": "refs/heads/main"}'
-```
-
-- Use the full webhook URL exactly as shown in the UI — it includes the
-  `token` query parameter that authenticates the request.
-- The `x-git-event: push` header is required. Requests that do not carry a
-  recognized Git event are ignored: Cube responds with `204`, does not pull
-  the repository, and the request is not shown under recent webhook requests.
-- `ref` is optional and names the branch to sync (in the `refs/heads/<branch>`
-  form). If omitted, the production branch configured for the deployment is
-  used.
-
-Response status codes:
-
-| Status | Meaning                                                                                   |
-| ------ | ----------------------------------------------------------------------------------------- |
-| `201`  | The event was accepted and a build was triggered                                           |
-| `204`  | The event was ignored — no recognized Git event in the request, or nothing new to build    |
-| `403`  | The `token` query parameter is missing or invalid                                          |
-| `429`  | Rate limited — there is a short per-branch cooldown between webhook calls; retry in ~30 s  |
+push events. If your Git host isn't GitHub, GitLab, Bitbucket or Azure DevOps,
+see [Webhook format](#webhook-format). Back in Cube, click **Connect** to go on
+to the database connection.
 
 ## Step 4: Connect your database
 
@@ -144,5 +111,39 @@ and the activity log:
 
 Run your queries in [Playground](/docs/explore-analyze/playground), or connect
 your application to Cube's APIs.
+
+## Webhook format
+
+Cube recognizes the push webhooks of GitHub, GitLab, Bitbucket and Azure
+DevOps, so you can add the webhook URL to their native webhook settings as is.
+
+If your Git host does not send one of these formats (for example, AWS
+CodeCommit), or you want to trigger a sync from a CI/CD pipeline or manually,
+send a `POST` request to the webhook URL with the `x-git-event: push` header:
+
+```bash
+curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
+  -H "x-git-event: push" \
+  -H "Content-Type: application/json" \
+  --data '{"ref": "refs/heads/main"}'
+```
+
+- Use the full webhook URL exactly as shown in the UI — it includes the
+  `token` query parameter that authenticates the request.
+- The `x-git-event: push` header is required. Requests that do not carry a
+  recognized Git event are ignored: Cube responds with `204`, does not pull
+  the repository, and the request is not shown under recent webhook requests.
+- `ref` is optional and names the branch to sync (in the `refs/heads/<branch>`
+  form). If omitted, the production branch configured for the deployment is
+  used.
+
+Response status codes:
+
+| Status | Meaning                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------- |
+| `201`  | The event was accepted and a build was triggered                                           |
+| `204`  | The event was ignored — no recognized Git event in the request, or nothing new to build    |
+| `403`  | The `token` query parameter is missing or invalid                                          |
+| `429`  | Rate limited — there is a short per-branch cooldown between webhook calls; retry in ~30 s  |
 
 [link-connecting-to-databases]: /admin/connect-to-data/data-sources
