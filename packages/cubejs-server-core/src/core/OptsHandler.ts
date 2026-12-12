@@ -143,7 +143,7 @@ export class OptsHandler {
       getEnv('preAggregationsBuilder')
     ) {
       throw new Error(
-        'CreateOptions.orchestratorOptions.rollupOnlyMode cannot be trusly ' +
+        'CreateOptions.orchestratorOptions.rollupOnlyMode cannot be true ' +
         'for API instance if CUBEJS_PRE_AGGREGATIONS_BUILDER is set to true'
       );
     }
