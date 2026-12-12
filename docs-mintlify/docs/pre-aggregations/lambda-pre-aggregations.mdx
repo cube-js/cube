@@ -413,9 +413,8 @@ The `batch` build range query runs in the data warehouse and the `stream` ones
 in Cube Store, so they can use different clocks and time zones. An overlap of a
 day or more covers a difference of a few hours.
 
-The [ksqlDB page][ref-ksqldb-modeling] shows the other options a streaming
-rollup takes. It also covers Kafka streams mode, where Cube Store reads the
-stream's Kafka topic directly instead of through ksqlDB.
+To have Cube Store read the stream's Kafka topic directly instead of through
+ksqlDB, see [Kafka streams mode][ref-ksqldb-kafka] on the ksqlDB page.
 
 ## Overlap build ranges {#overlapping-build-ranges}
 
@@ -456,5 +455,5 @@ the next rollup has to start before that partition begins. For example, with
 [ref-max-source-row-limit]: /reference/configuration/environment-variables#cubejs_max_source_row_limit
 [ref-streaming-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations
 [ref-ksqldb]: /admin/connect-to-data/data-sources/ksqldb
-[ref-ksqldb-modeling]: /admin/connect-to-data/data-sources/ksqldb#data-modeling
+[ref-ksqldb-kafka]: /admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
