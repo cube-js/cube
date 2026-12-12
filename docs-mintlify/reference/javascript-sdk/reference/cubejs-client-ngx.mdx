@@ -37,9 +37,16 @@ export const appConfig: ApplicationConfig = {
 }
 ```
 
-The example reads two fields of the `environment` object. To add them, run
-`ng generate environments`, then set them in
-`src/environments/environment.ts`:
+The example reads two fields of the `environment` object. To add them, first
+create the environment files:
+
+```bash
+ng generate environments
+```
+
+This creates `src/environments/environment.ts` for production builds and
+`src/environments/environment.development.ts` for `ng serve`. Set both fields
+in both files:
 
 ```typescript
 export const environment = {
