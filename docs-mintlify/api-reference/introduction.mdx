@@ -91,6 +91,12 @@ Resources by entity:
 | [Dashboard Exports](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf) | `/api/v1/deployments/{deploymentId}/dashboard-exports` | v1 |
 | [Notifications](/api-reference/notifications/list-scheduled-notifications) | `/api/v1/deployments/{deploymentId}/notifications` | v1 |
 | [Email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups) | `/api/v1/email` | v1 |
+| [Automations](/api-reference/automations/list-automation-runs) | `/api/v1/deployments/{deploymentId}/*` | v1 |
+| [Automation Capabilities](/api-reference/automation-capabilities/get-automation-run-capabilities) | `/api/v1/deployments/{deploymentId}/automation-capabilities` | v1 |
+| [Automation Run Files](/api-reference/automation-run-files/list-an-automation-runs-files) | `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files` | v1 |
+| [Automation Settings](/api-reference/automation-settings/get-automation-settings) | `/api/v1/automation-settings` | v1 |
+| [Change Requests](/api-reference/change-requests/list-change-requests) | `/api/v1/deployments/{deploymentId}/change-requests` | v1 |
+| [Change Request Merging](/api-reference/change-request-merging/approve-and-merge-a-change-request) | `/build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/*` | v1 |
 | [Scheduled Tasks](/api-reference/scheduled-tasks/list-scheduled-tasks) | `/api/v1/deployments/{deploymentId}/scheduled-tasks` | v1 |
 | [Workspace](/api-reference/workspace/list-shared-workspace-items) | `/api/v1/deployments/{deploymentId}/*` | v1 |
 | [Agents](/api-reference/agents/get-agent-defaults) | `/api/v1/deployments/{deploymentId}/*` | v1 |

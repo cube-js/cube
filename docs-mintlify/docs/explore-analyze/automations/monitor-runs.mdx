@@ -12,8 +12,8 @@ or deliver files when those actions are configured. For webhook runs,
 
 Open a run from **Runs** to see what started it, its status, elapsed time,
 and cost where applicable. **View all automations** gives you access to the
-run history. To open a run and see what it did, you must own the automation
-or have **Manage all automations**. Agent runs show the conversation and
+run history and files. To see full run details for another owner’s automation,
+you need **Manage all automations**. Agent runs show the conversation and
 the work the agent performed. A run can also include files or a
 [change request](/docs/explore-analyze/automations/review-changes), depending
 on what the automation does. Automations that perform a fixed action without
@@ -24,12 +24,12 @@ AI, such as a Google Sheets delivery, show the result in the run.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
 </Frame>
 
-Use **Ask about this run** to start a follow-up on a finished agent run
-you own. For example, ask which data the agent used to reach a conclusion.
+On a finished agent run you own, use **Ask about this run** to ask a follow-up
+question, such as which data the agent used to reach a conclusion. Through the API, the owner, admins, and users with **Manage all automations**
+can [start a follow-up](/api-reference/automations/start-a-new-chat-about-a-completed-automation-run).
+The caller needs **Access AI agents**.
 
 ## Recover from a failed run
-
-{/* TODO: screenshot — automation editor with failure notifications and run limits */}
 
 Open the failed run and use its error to decide what to fix. If your
 Google Sheets connection expired, reconnect it. If the destination tab
@@ -38,8 +38,12 @@ For agent runs that stop at a limit, review **Run time** and **AI usage per run*
 in the automation's **Settings**. You can also narrow the instructions so
 the run has less work to do.
 
-Use **Pause** to stop automatic runs while you investigate. A paused
-automation can still be run by hand when **Run now** is available. Resume
+Use **Pause** to stop automatic runs while you investigate. In Cube, use
+**Run now** to start a run while paused. The
+[Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` while the automation is paused. Resume
 automatic runs after you confirm the fix. Use **If it fails** in the editor
 to configure failure notifications and pause the automation after a number
 of consecutive failures.
+
+{/* TODO: screenshot — automation editor with failure notifications and run limits */}
