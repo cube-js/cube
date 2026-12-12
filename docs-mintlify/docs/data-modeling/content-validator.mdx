@@ -5,15 +5,14 @@ description: Find workbook reports and scheduled tasks that reference data model
 
 The Content Validator finds workbook reports whose queries reference data model
 members — individual fields or whole views — that no longer exist in your
-current data model. It also finds [scheduled tasks][ref-scheduled-tasks] whose
+current data model. It also finds [scheduled tasks](/docs/explore-analyze/automations#existing-scheduled-tasks) whose
 conditions reference such members. Use it to catch and fix broken content
 while you are changing the model, before the change ships and breaks live
 [dashboards][ref-dashboards] or scheduled tasks.
 
 ## Opening the Content Validator
 
-In Cube Cloud, navigate to the **Data model** module and select the
-**Content Validator** tab.
+Open **Data model** and select the **Content Validator** tab.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-light.png" alt="Content Validator tab with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
@@ -33,12 +32,11 @@ uses, so a reference flagged here is exactly the broken reference a viewer
 would hit when opening that report.
 
 The Content Validator also checks the
-[conditions][ref-conditional-tasks] of scheduled tasks. A task is flagged when
+conditions of scheduled tasks. A task is flagged when
 its condition's **Measure** or **Time dimension** is no longer a measure or a
 dimension of its view in the data model. Scheduled tasks are checked only when
-AI is available in your session, and only the tasks you can see (see
-[Managing tasks][ref-managing-tasks]). If the tasks can't be loaded, the page
-says so, and the tasks aren't checked.
+AI is available in your session, and only the tasks you can see. If the
+tasks can't be loaded, the page says so, and the tasks aren't checked.
 
 Validation is branch-aware: reports and scheduled tasks are checked against
 the data model of whatever context you are currently in — your
@@ -114,10 +112,14 @@ published dashboard snapshot, or a scheduled task:
   their dashboard is republished. Published findings offer only an **Open**
   action; to fix one, update the draft report in its workbook and republish
   the dashboard.
-- **Scheduled tasks** offer only an **Open** action. To fix one, open the task
-  and pick an existing measure or time dimension in its condition, or, for a
-  **May be affected** row, update its instructions. Only the task's creator, an
-  admin, or a role granting **Manage all scheduled tasks** can edit it.
+- **Scheduled tasks** offer only an **Open** action. Open the task to see its
+  measure, time dimension, or instructions. The task’s settings are read-only.
+  To keep monitoring a metric, add a chart with a valid measure and time
+  dimension to a dashboard, then [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
+  If the task also runs agent instructions, create an automation with
+  instructions to check the measure and act when it meets your rule.
+  [Pause the original task](/docs/explore-analyze/automations#check-a-task-that-still-runs)
+  before creating its replacement.
 
 ### Open
 
@@ -182,7 +184,4 @@ before anything is deleted, and validation re-runs afterwards.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-cube-public]: /reference/data-modeling/cube#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
-[ref-conditional-tasks]: /docs/explore-analyze/scheduled-tasks#conditional-tasks
-[ref-managing-tasks]: /docs/explore-analyze/scheduled-tasks#managing-tasks
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries

@@ -5,6 +5,16 @@ description: Refresh a published dashboard on a schedule, send it to people by e
 
 <Info>
 
+Use **Refresh a dashboard** or **Deliver a dashboard** to set up a new
+[automation](/docs/explore-analyze/automations/create).
+Manage jobs created from those templates from **Automations**. This guide
+covers existing schedules in the dashboard sidebar. The legacy creation
+instructions describe retired controls.
+
+</Info>
+
+<Info>
+
 Refreshes, dashboard deliveries and alerts are available on [Premium and
 Enterprise plans](https://cube.dev/pricing).
 <br/ >Users need at least the [Explorer][ref-roles] role and Edit or Manage permission
@@ -51,8 +61,7 @@ use [live refresh][ref-auto-refresh] instead.
 
 From the **Builder** tab, click the calendar icon in the toolbar to open the
 sidebar. Its tooltip and the sidebar's title read **Refreshes, deliveries and
-alerts**. From this sidebar, you can create new schedules, change existing ones,
-or remove schedules you no longer need.
+alerts**. Use it to inspect existing schedules and remove those you no longer need.
 
 <Frame>
   <img
@@ -92,7 +101,9 @@ The dashboard must be published before schedules can be created.
 
 </Warning>
 
-## Creating a schedule
+## Legacy schedule setup reference {#creating-a-schedule}
+
+The steps and screenshots below describe the original setup for existing schedules.
 
 Click **Create schedule** in the sidebar footer. A dialog opens with the
 following configuration options. Its title names the kind of schedule you are
@@ -695,7 +706,7 @@ The sidebar shows the schedules of one dashboard. To see every refresh,
 dashboard delivery, and alert in the deployment, open **Scheduled** in the
 deployment sidebar and select the **Refreshes, deliveries and alerts** tab. The
 tab has its own URL, so you can bookmark it or reload it and land on the same
-tab. The page's other tabs list [Scheduled Tasks][ref-scheduled-tasks] and
+tab. The **Tasks** tab on the same page lists [scheduled tasks](/docs/explore-analyze/automations#existing-scheduled-tasks) and
 [report deliveries][ref-report-deliveries]; if you can use only one of them,
 the page shows it without tabs.
 
@@ -939,7 +950,6 @@ an alert skips the check and runs every step.
 [ref-print-version]: /docs/explore-analyze/dashboards#print-version
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field
 [ref-sharing]: /docs/organize-content/sharing#permission-inheritance
 [ref-user-groups]: /admin/users-and-permissions/user-groups

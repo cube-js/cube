@@ -150,7 +150,7 @@ Global permissions are org-wide. Check any number of them on the **Global permis
 | AI                                   | Send email to yourself              | Have the agent send email to the address on your Cube account only. |
 | AI                                   | Send email to workspace members     | Have the agent send email to yourself, to other active members of the workspace, and to user groups. |
 
-The email permissions decide who the agent can email, in chats and in [scheduled runs][ref-scheduled-tasks-agent], and who you can email with [`POST /api/v1/email`][ref-email-api] in the Platform API. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
+The email permissions decide who the agent can email, in chats and in scheduled runs, and who you can email with [`POST /api/v1/email`][ref-email-api] in the Platform API. The email tool must also be enabled for the workspace: while it is off, nobody can send email, admins included. Admins can email any active workspace member. A new custom role sends no email until you check one of the permissions.
 
 **Send email to workspace members** also reaches [user groups][ref-user-groups], named by name. Each active member of a group gets their own copy, and a person named twice or in several groups gets one copy. An unknown or ambiguous group name, or an address that isn't an active workspace member, fails the request, and nothing is sent.
 
@@ -215,11 +215,11 @@ Either grant **Full access** (a shortcut that enables every current and future d
 | Data model  | Edit data model on dev branches     | Edit the data model only on non-default branches. Blocks any write that targets the main/deploy branch (including merging to main).                                       |
 | Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks, dashboard widgets based on them, the agent's SQL queries against data sources, and the legacy SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat, and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE, and dashboards.                                                                                                      |
-| AI          | Create scheduled tasks              | Create [scheduled tasks][ref-scheduled-tasks] in the deployment, from the **Scheduled** page, by asking the agent, or with the Platform API. Editing, pausing, running, and deleting a task stay with its creator, an admin, or a role with **Manage all scheduled tasks**. |
+| AI          | Create scheduled tasks              | Legacy role action for creating scheduled tasks. Task creation has moved to Automations. Grant **Create automations** to let users set up new recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
-| AI          | Manage all scheduled tasks          | Edit, pause, run, delete, and share any scheduled task or report delivery in the deployment, and transfer a delivery to another owner. Each keeps running as its owner. |
+| AI          | Manage all scheduled tasks          | Run, check, pause, and delete [existing scheduled tasks](/docs/explore-analyze/automations#existing-scheduled-tasks) across the deployment. Also manage [report deliveries](/docs/explore-analyze/report-deliveries#manage-deliveries), including transferring their ownership. Each runs with its owner’s access. |
 | AI          | Create automations                  | Create automations in the deployment, from a template or from scratch. Without it, a user still sees and manages the automations they already own. |
-| AI          | View all automations                | See every automation in the deployment, whoever owns it, with its runs and change requests. Without it, a user sees only their own. |
+| AI          | View all automations                | See every automation in the deployment, with its run history and change requests. To open another owner’s run and see its details, use **Manage all automations**. |
 | AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete, and take over any of them and manage its webhook. Only the owner can edit an automation, and it always runs with the owner's data access. |
 | Monitoring  | Access query history                | View deployment query history, performance, and traces.                                                                                                                   |
 | Monitoring  | Access chat history                 | View other users' chat conversations for the deployment, including Analytics Chat and the Excel/Google Sheets add-in panes (**Monitoring → Chat history**). |
@@ -250,12 +250,11 @@ A custom role saved before **Create scheduled tasks** existed holds it on every 
 
 <Note>
 
-A custom role saved before the automation actions existed holds none of them, so its holders can't create automations. To grant them, check them and save the role. The role editor shows these actions whether or not automations are on for your account.
+A custom role saved before the automation actions existed holds none of them, so its holders can't create automations. To grant them, check them and save the role.
 
 </Note>
 
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-pre-aggregations-page]: /admin/monitoring/pre-aggregations
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server#pre-aggregations
@@ -263,7 +262,6 @@ A custom role saved before the automation actions existed holds none of them, so
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
-[ref-scheduled-tasks-agent]: /docs/explore-analyze/scheduled-tasks#what-the-agent-can-do-in-a-scheduled-run
 [ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 
@@ -284,7 +282,7 @@ A common pattern: someone who consumes dashboards and chats but never edits anyt
     Select **Viewer**.
   </Step>
   <Step title="Add a deployment policy">
-    Click **Add deployment policy**, leave **Scope** on **All deployments**, and check **Access deployment** under General and **Download data** under Data export. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI if the user should chat with the agent, schedule tasks and set up automations. The Base Role carries none of these, and all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays a Viewer.
+    Click **Add deployment policy**, leave **Scope** on **All deployments**, and check **Access deployment** under General and **Download data** under Data export. Under AI, check **Access AI agents** to grant chat access and **Create automations** to let the user set up recurring work. Also check **Create scheduled tasks** to match the built-in Viewer’s legacy task permission. The Base Role carries none of these actions, and all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays a Viewer.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -305,7 +303,7 @@ For an analyst who works in one deployment.
     Add a deployment policy, switch **Scope** to **Specific deployments**, and pick the relevant deployment(s) from the picker.
   </Step>
   <Step title="Pick actions">
-    Check **Access deployment** so the user can open the deployment, and **Download data** if they should be able to export query results. Check **Access AI agents**, **Create scheduled tasks** and **Create automations** under AI if they should chat with the agent, schedule tasks and set up automations — all five are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays an Explorer. **Access query history** is not: checking it forces the Base Role to Developer.
+    Check **Access deployment** so the user can open the deployment, and **Download data** if they should be able to export query results. Check **Access AI agents** if the analyst uses chat and **Create automations** if they set up recurring work. To carry over access to create legacy scheduled tasks, check **Create scheduled tasks**. All five actions are [exempt from the auto-bump](#auto-bump-to-developer), so the role stays an Explorer. **Access query history** is not: checking it forces the Base Role to Developer.
   </Step>
   <Step title="Save">
     Click **Create**.
