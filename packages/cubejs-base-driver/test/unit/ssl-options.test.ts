@@ -91,7 +91,9 @@ describe('BaseDriver.getSslOptions with an invalid value', () => {
     process.env.CUBEJS_DB_SSL = 'true';
     process.env.CUBEJS_DB_SSL_KEY = pem('PRIVATE KEY');
 
-    expect(errorOf('default').message).not.toContain('no file exists');
+    expect(errorOf('default').message).toBe(
+      "CUBEJS_DB_SSL_KEY is not a valid SSL key: the PEM contents are in a form Cube doesn't support."
+    );
   });
 
   test('still reads a key from an existing file', () => {

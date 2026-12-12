@@ -250,7 +250,8 @@ export abstract class BaseDriver implements DriverInterface {
             }
 
             // PEM contents that failed validation are not a path, even though they contain `/`
-            if (canBeFile && !value.includes('-----BEGIN') && isFilePath(value)) {
+            const isPem = /^-----BEGIN /m.test(value);
+            if (canBeFile && !isPem && isFilePath(value)) {
               // Never echo the value: it may still be key contents in a form we don't recognize
               if (!fs.existsSync(value)) {
                 throw new Error(
@@ -272,7 +273,9 @@ export abstract class BaseDriver implements DriverInterface {
             }
 
             throw new Error(
-              `${envKey} is not a valid SSL ${name}. If it's a path, please specify it correctly`,
+              isPem
+                ? `${envKey} is not a valid SSL ${name}: the PEM contents are in a form Cube doesn't support.`
+                : `${envKey} is not a valid SSL ${name}. If it's a path, please specify it correctly`,
             );
           }
 
