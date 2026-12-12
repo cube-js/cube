@@ -1,0 +1,26 @@
+name: Docs
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - docs-mintlify/**
+      - .github/workflows/docs.yml
+  pull_request:
+    paths:
+      - docs-mintlify/**
+      - .github/workflows/docs.yml
+
+permissions:
+  contents: read
+
+jobs:
+  media-hosts:
+    name: Media is hosted on Cube's media CDN
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Check media hosts
+        run: python3 docs-mintlify/scripts/check_media_hosts.py docs-mintlify
