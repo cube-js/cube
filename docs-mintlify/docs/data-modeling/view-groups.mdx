@@ -146,7 +146,8 @@ view groups.
 ## Read view groups through the API
 
 The [`/v1/meta`][ref-meta-endpoint] response of the REST (JSON) API has a
-top-level `viewGroups` array next to `cubes`. It lists the top-level groups.
+top-level `viewGroups` array next to `cubes`, unless the request sets
+`extended`. It lists the top-level groups.
 Each group has its `name`, `title` and `description`, and two arrays:
 
 - `views` holds the names of the views it lists directly.
