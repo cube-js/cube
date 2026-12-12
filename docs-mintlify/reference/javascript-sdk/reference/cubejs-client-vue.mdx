@@ -19,7 +19,8 @@ In the examples on this page, `CUBE_API_TOKEN` stands for your
 ## `QueryRenderer`
 
 Runs a [query][ref-query-format] and passes the result to its slots. It runs the
-query again whenever the `query` prop changes.
+query again whenever `query`, `queries` or `cubeApi` changes, including a change
+made in place to the query object.
 
 ```html
 <script setup>
@@ -55,8 +56,8 @@ const query = {
 | --- | --- | --- |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Required. |
 | `query` | `Query` \| `Query[]` | The query to run. |
-| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. See [Limitations](#limitations). |
-| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. See [Limitations](#limitations). |
+| `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. Nothing loads until every named query has members to run. |
+| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] of `query` into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query: the `default` slot gets `sqlQuery`, and `resultSet` is `null`. Doesn't apply to `queries`. |
 
 | Slot | Props | Renders |
 | --- | --- | --- |
@@ -159,11 +160,6 @@ from no grouping (no `name`) to `year`. Use it to fill a granularity picker.
 
 ## Limitations
 
-- `queries` doesn't load when the component mounts, only when the prop changes.
-  Pass `null` at first and set the queries in `onMounted`.
-- With `loadSql="only"`, the `default` slot doesn't render if you also give an
-  `empty` or `error` slot, so `sqlQuery` never reaches your template. Give only
-  the `default` slot, and use its `loading` and `error` props.
 - The `remove` functions, such as `removeMeasures`, remove the last member of
   their kind, not the one you name. Except for `removeFilters`, they remove
   nothing if the name isn't in the matching `available...` list.
