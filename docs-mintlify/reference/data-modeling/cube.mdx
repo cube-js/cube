@@ -143,7 +143,7 @@ all member names including pre-aggregation table names.
 ### `extends`
 
 You can use the `extends` parameter to [extend cubes][ref-extension] to reuse
-all declared members of a cube.
+all declared members of a cube. The parent must be a cube, not a view.
 
 In the example below, `extended_order_facts` reuses the table and the `count`
 measure of `order_facts`:

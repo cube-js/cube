@@ -143,7 +143,8 @@ gets the members of both `product_purchases` and `base_events`. The parent and
 the child can be in different files and use different syntaxes, YAML or
 JavaScript.
 
-Extend cubes from cubes and views from views. A view can't extend a cube.
+A cube can extend only a cube, and a view can extend only a view. Otherwise,
+the data model fails to compile.
 
 ## What a child cube inherits {#what-a-child-cube-inherits}
 
