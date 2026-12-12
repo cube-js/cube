@@ -4,14 +4,12 @@ description: Look up dimension parameters, their values and defaults — types, 
 ---
 
 You can use the `dimensions` parameter within [cubes][ref-ref-cubes] to define dimensions.
-You can think about a dimension as an attribute related to a measure, e.g. the measure `user_count`
-can have dimensions like `country`, `age`, `occupation`, etc.
 
 Every dimension needs a [`name`](#name) and a [`type`](#type). It also needs
 [`sql`](#sql), except one that uses [`case`](#case) or has the `switch` or `geo`
 type.
 
-Dimensions can be also organized into [hierarchies][ref-ref-hierarchies].
+Dimensions can also be organized into [hierarchies][ref-ref-hierarchies].
 
 ## Parameters
 
@@ -191,7 +189,7 @@ cube(`products`, {
 ### `description`
 
 This parameter provides a human-readable description of a dimension.
-When applicable, it will be displayed in the dimension's tooltip in
+It is shown in the dimension's tooltip in
 [workbooks and Explore][ref-member-tooltip] and in [Playground][ref-playground],
 and exposed to data consumers via [APIs and integrations][ref-apis].
 
@@ -697,7 +695,7 @@ cube(`products`, {
 ### `order`
 
 The `order` parameter specifies the default sort order for a dimension. Valid
-values are `asc` (ascending) and `desc` (descending). This parameter is optional.
+values are `asc` (ascending) and `desc` (descending).
 
 When set, the dimension's default sort order is exposed via
 [APIs and integrations][ref-apis]. Consuming applications, such as BI tools
