@@ -1059,6 +1059,23 @@ Set the visibility from the **Visibility** dropdown when editing the control. **
 To keep a Hidden control's value out of a downloaded file, download it with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
 
+## Controls while scrolling {#controls-while-scrolling}
+
+Controls stay within reach on a long dashboard. When a control scrolls past the top of the dashboard, it moves into a strip pinned across the top, together with any other control the strip would cover. Controls further down stay where they are until they reach it, and once you scroll back up until no control is past the top, the strip goes away. The strip lies over the top of the dashboard, so no widget moves when it appears or goes. There is nothing to set up: every control works this way, filters, time granularity switchers, field switchers, parent controls and the [Dynamic controls](#dynamic-controls) widget alike.
+
+{/* TODO: screenshot — published dashboard scrolled down, with two filters in the strip pinned across the top */}
+
+A control in the strip is the same control as on the dashboard: a value picked in one shows in the other, and applies to the charts as it would from the dashboard. That includes a value the [dashboard agent][ref-dashboard-agent] applies.
+
+- **Full while they fit on one line.** The controls in the strip show in full, each at the width it has on the dashboard, in the order you read the dashboard: top to bottom, then left to right.
+- **A Filters button once they don't.** When the controls in the strip no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the strip shows a single **Filters** button instead. It opens a popover headed **Filters** that lists the controls in the same order, each in full; on a narrow screen, such as a phone, they open in a tray at the bottom of the screen.
+  {/* TODO: screenshot — the strip's Filters button with its popover open, listing the controls in the strip */}
+- **Only controls the dashboard shows.** A **Hidden** control never moves into the strip on the published dashboard, and a **Disabled** one moves in disabled ([Visibility](#visibility)). A control in a tab joins only while its tab is the one showing, so switching tabs swaps which controls the strip can hold ([Controls in a tab](#controls-in-a-tab)).
+
+The strip shows on the published dashboard, on **Pause** in [presentation mode][ref-presentation], and in [embedded dashboards][ref-embedding], where it sits at the top of the embedded dashboard, inside its frame. It is never drawn in a PNG or PDF download, a scheduled delivery, the [print version][ref-print-version] or a presentation slide.
+
+In the dashboard builder, the canvas has the same strip. Since the builder shows **Hidden** controls, they move into the strip there too. A control in the builder's strip takes values but can't be edited: it has no gear menu and no delete button, and its icons open no editor. Edit the control on the canvas.
+
 ## Interaction with charts
 
 This section applies to filters, time granularity switchers and field switchers. A [parent control](#parent) has no member of its own and never applies to a chart itself, so it doesn't appear in any chart's [Controls mapping](#controls-mapping) — it acts only through the children it drives, and it's those children that show up here.
@@ -1256,3 +1273,5 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-cross-filters-combine]: /docs/explore-analyze/dashboards/cross-filtering#how-cross-filters-combine
 [ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
 [ref-auto-refresh]: /docs/explore-analyze/dashboards#auto-refresh
+[ref-presentation]: /docs/explore-analyze/dashboards#presentation
+[ref-embedding]: /embedding/iframe/dashboards
