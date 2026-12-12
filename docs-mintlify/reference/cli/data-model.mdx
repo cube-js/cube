@@ -1,0 +1,330 @@
+---
+title: Data model commands
+description: Edit, validate, branch and merge a deployment's data model from a terminal or a CI job.
+---
+
+The `data-model` commands read and edit a deployment's data model files and run its
+Git workflow: branches, development mode, commits and merges. You can use them to
+change the data model from a script without touching production until you merge.
+`cube validate` compiles a branch and exits non-zero on errors, so it works as a CI
+gate. For how branches and development mode work, see
+[Development mode](/docs/data-modeling/dev-mode).
+
+## Validate the data model
+
+`cube validate` compiles a deployment's data model and prints the compiler's errors:
+
+```bash
+cube validate DEPLOYMENT_ID                      # the deploy branch (production)
+cube validate DEPLOYMENT_ID --branch my-branch   # a shared branch
+cube validate DEPLOYMENT_ID --dev-mode           # your dev-mode branch, uncommitted changes included
+```
+
+The model compiles in the environment that serves the branch, so it's checked against
+that environment's environment variables and drivers. With `--dev-mode`, you can check
+your changes before you commit them.
+
+When the model doesn't compile, the command lists each error with the file it was
+reported against and exits non-zero:
+
+```text
+✗ Data model on dev-alice-1a2b3c4d failed to compile:
+  cubes/broken.yml: broken cube: (value = [object Object]) must contain at least one of [sql, sqlTable]
+error: data model on dev-alice-1a2b3c4d has 1 compilation error(s)
+```
+
+With `--json`, the command prints `valid`, `cubesCount` and `errors`, each error with
+its `fileName`. The exit code is the same either way.
+
+## Change the data model on a branch {#data-model-git-workflow}
+
+You can write files only to a personal `dev-…` branch. `data-model dev-mode` forks
+one from a shared branch and prints its name. This script adds a cube on a new branch
+and merges it into production:
+
+```bash
+set -euo pipefail
+
+cube data-model create-branch DEPLOYMENT_ID add-line-items
+DEV=$(cube data-model dev-mode DEPLOYMENT_ID add-line-items --json | jq -er .branchName)
+cube data-model put DEPLOYMENT_ID model/cubes/line_items.yml --file line_items.yml --branch "$DEV"
+cube validate DEPLOYMENT_ID --dev-mode
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add line_items cube"
+cube data-model exit-dev-mode DEPLOYMENT_ID
+cube data-model delete-branch DEPLOYMENT_ID "$DEV"
+cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add line_items cube"
+```
+
+1. `create-branch` creates the shared branch `add-line-items` off the deploy branch.
+2. `dev-mode` forks your `dev-…` branch from it. `set -o pipefail` and `jq -e` stop the
+   script if `dev-mode` fails, so no later command runs with an empty `$DEV`.
+3. `put` writes the file, and `validate --dev-mode` compiles your uncommitted changes.
+4. `commit` commits your changes to `add-line-items`.
+5. `exit-dev-mode` and `delete-branch` release your session and remove the fork. Your
+   dev-mode session belongs to your credential, not to this script. While it's open,
+   `put`, `delete`, `rename`, `commit` and the merge commands that omit `--branch` act
+   on your `dev-…` branch.
+6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
+   production and deletes `add-line-items`. On a deployment that
+   [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
+   production changes only when you run `cube deploy`.
+
+To review the changes in the Cube UI before they reach production, stop after
+`commit` and merge from [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+
+### Keep a branch queryable for tests {#keeping-a-branch-queryable-with-enable-branch}
+
+`enable-branch` keeps a shared branch's
+[staging environment](/admin/deployment/environments#staging-environments) always
+active, so it stays queryable while no one views the branch in the Cube UI. You can use
+it to run tests against a branch from CI. `disable-branch` reverts to the default,
+where the environment is active only while someone views the branch.
+
+```bash
+cube data-model enable-branch DEPLOYMENT_ID my-branch
+cube data-model disable-branch DEPLOYMENT_ID my-branch
+```
+
+Tests send queries to `DEPLOYMENT_URL/dev-mode/BRANCH/cubejs-api/v1`, where
+`DEPLOYMENT_URL` is the `deploymentUrl` that `cube deployments get DEPLOYMENT_ID --json`
+prints. `cube environments list DEPLOYMENT_ID --type staging --json` prints this URL and
+the SQL API credentials of each enabled branch. The **ENABLED** column of
+`cube data-model branches DEPLOYMENT_ID` shows which branches are enabled.
+
+## Commands
+
+Every command takes the deployment id as its first argument.
+
+### `validate`
+
+Compiles a branch's data model and exits non-zero on compilation errors. See
+[Validate the data model](#validate-the-data-model).
+
+```bash
+cube validate DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to compile. Defaults to the deploy branch. |
+| `--dev-mode` | Compile your active dev-mode branch, including changes you haven't committed. Can't be combined with `--branch`. |
+
+### `data-model list`
+
+Lists the files and folders of the data model, folders with a trailing `/`.
+
+```bash
+cube data-model list DEPLOYMENT_ID --branch my-branch
+cube data-model list DEPLOYMENT_ID --content > model.json
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. Defaults to the deploy branch, also while you're in dev mode. |
+| `--content` | Include each file's content. The output is then the JSON file tree, with or without `--json`. |
+
+### `data-model get`
+
+Prints a single file's content.
+
+```bash
+cube data-model get DEPLOYMENT_ID model/cubes/orders.yml --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. Defaults to the deploy branch. |
+
+### `data-model put`
+
+Creates a file or overwrites it on a `dev-…` branch. Writes to any other branch are
+rejected.
+
+```bash
+cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--file PATH` | Read the content from a local file. |
+| `--content TEXT` | Content to write. Pass `-` to read it from standard input. Can't be combined with `--file`. |
+| `--branch BRANCH` | `dev-…` branch to write to, as printed by `dev-mode`. Defaults to your active dev-mode branch. |
+
+### `data-model delete`
+
+Deletes one or more files from a `dev-…` branch.
+
+```bash
+cube data-model delete DEPLOYMENT_ID model/cubes/old_orders.yml model/views/old_view.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | `dev-…` branch to write to. Defaults to your active dev-mode branch. |
+
+### `data-model rename`
+
+Renames or moves a file on a `dev-…` branch.
+
+```bash
+cube data-model rename DEPLOYMENT_ID model/cubes/orders.yml model/cubes/sales/orders.yml --branch "$DEV"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | `dev-…` branch to write to. Defaults to your active dev-mode branch. |
+
+### `data-model branches`
+
+Lists the deployment's branches with their parent branch and whether their staging
+environment is enabled.
+
+```bash
+cube data-model branches DEPLOYMENT_ID --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the branches. |
+
+### `data-model create-branch`
+
+Creates a shared branch off the deploy branch.
+
+```bash
+cube data-model create-branch DEPLOYMENT_ID my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--dev-mode` | Also point your dev-mode session at the new branch. Writes to the new branch are still rejected: run `dev-mode` on it to get a `dev-…` branch you can write to. |
+
+### `data-model enable-branch`, `data-model disable-branch` {#data-model-enable-branch}
+
+Keep a shared branch's staging environment always active, or make it active only while
+someone views the branch. See
+[Keep a branch queryable for tests](#keeping-a-branch-queryable-with-enable-branch).
+A `dev-…` branch can't have a staging environment, so enabling one is rejected.
+
+```bash
+cube data-model enable-branch DEPLOYMENT_ID my-branch
+cube data-model disable-branch DEPLOYMENT_ID my-branch
+```
+
+### `data-model delete-branch` {#data-model-delete-branch}
+
+Deletes a branch from the deployment. Use it to remove the `dev-…` branches you're done
+with and the branches that dbt syncs create.
+
+```bash
+cube data-model delete-branch DEPLOYMENT_ID my-branch --remove-on-upstream
+```
+
+| Option | Description |
+| --- | --- |
+| `--remove-on-upstream` | Also delete the branch on the connected Git provider, such as GitHub or GitLab. Off by default. |
+
+### `data-model dev-mode`, `data-model exit-dev-mode` {#data-model-dev-mode}
+
+`dev-mode` enters development mode on a shared branch: it forks your personal `dev-…`
+branch from it and prints that branch's name, which file writes must target. Running it
+again on the same branch prints the same `dev-…` branch until you delete it.
+`exit-dev-mode` leaves development mode.
+
+```bash
+cube data-model dev-mode DEPLOYMENT_ID my-branch
+cube data-model exit-dev-mode DEPLOYMENT_ID
+```
+
+```text
+✓ Entered dev mode on dev-alice-1a2b3c4d (forked from my-branch)
+Data-model writes target it: pass --branch 'dev-alice-1a2b3c4d' (or omit --branch to use your active dev-mode branch).
+```
+
+With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBranch` and
+`active`.
+
+### `data-model commit`
+
+Commits a `dev-…` branch's changes to the shared branch it was forked from.
+
+```bash
+cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add orders cube"
+```
+
+| Option | Description |
+| --- | --- |
+| `-m`, `--message TEXT` | Commit message. Optional. |
+| `--branch BRANCH` | Branch to commit. Defaults to your active dev-mode branch. |
+
+### `data-model file-hashes`
+
+Prints, as JSON, the files on a branch keyed by path, each with the hash that
+`cube deploy` compares local files against to upload only what changed.
+
+```bash
+cube data-model file-hashes DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to read. |
+
+### `data-model pull`
+
+Updates a branch from its remote and rebuilds it if it changed.
+
+```bash
+cube data-model pull DEPLOYMENT_ID --branch my-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to update. |
+
+### `data-model merge`
+
+Merges a shared branch into the branch it was created from: the deploy branch, for a
+branch that `create-branch` made. Cube writes the merge commit's message from the
+changes, as in [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+
+```bash
+cube data-model merge DEPLOYMENT_ID --branch my-branch --squash --delete-branch
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Shared branch to merge. Always pass it: the default, your active dev-mode branch, merges its uncommitted changes into the deploy branch (see [Limitations](#limitations)). |
+| `--squash` | Squash the branch's commits into one. |
+| `--switch-to-parent` | Switch your dev-mode session to the parent branch after merging. |
+| `--delete-branch` | Delete the merged branch. |
+
+### `data-model merge-to-default`
+
+Merges a branch into the deploy branch, rebuilds production and deletes the merged
+branch. On a deployment that
+[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it
+doesn't rebuild production: production changes only when you run `cube deploy`.
+Without `-m`, Cube writes the commit message from the changes.
+
+```bash
+cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders cube"
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
+| `-m`, `--message TEXT` | Commit message. Optional. |
+| `--keep-branch` | Ask to keep the merged branch. The branch is still deleted: see [Limitations](#limitations). |
+
+## Limitations
+
+- `data-model merge` on a `dev-…` branch, which is the default when you omit
+  `--branch`, merges its uncommitted changes into the deploy branch rather than into
+  the branch it was forked from. Pass the shared branch with `--branch`, and `commit`
+  your `dev-…` branch first.
+- `data-model merge-to-default --keep-branch` still deletes the merged branch.
+- `data-model pull` without `--branch` is rejected. Pass the branch to update.
+- After `data-model rename`, `validate --dev-mode` and your development environment
+  stop picking up file changes. Run `data-model dev-mode` on the same shared branch
+  again: it reuses your `dev-…` branch and picks up the current files.

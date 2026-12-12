@@ -4,7 +4,7 @@ description: Copy-paste Cube CLI pipelines for dbt pull — several dbt projects
 ---
 
 [dbt pull](/docs/integrations/dbt) converts dbt models into cubes. The
-[Cube CLI](/reference/cli#dbt-sync) drives it from any pipeline: it uploads the
+[Cube CLI](/reference/cli/dbt#dbt-sync) drives it from any pipeline: it uploads the
 `target/manifest.json` your dbt job produced, so Cube needs no access to your dbt
 repository. These recipes cover the common setups.
 
@@ -141,7 +141,7 @@ fi
 ```
 
 Clearing the folder first is what makes this catch a cube left behind by a deleted dbt
-model. [`generate --check`](/reference/cli#generate-cubes-without-committing-them)
+model. [`generate --check`](/reference/cli/dbt#generate-cubes-without-committing-them)
 writes nothing, but it only compares the files the run generated, so it misses those.
 
 Neither `generate` recipe sends a "dbt sync is ready for review" email, so both can run
@@ -150,7 +150,7 @@ on every pull request.
 ## CLI-mode deployments
 
 A deployment in CLI deploy mode takes its data model from
-[`cube deploy`](/reference/cli#deploy-a-project) rather than from Git. Regenerate the
+[`cube deploy`](/reference/cli/deployments#deploy-a-project) rather than from Git. Regenerate the
 cubes in your project directory, then deploy it:
 
 ```bash
@@ -210,4 +210,4 @@ runs sharing a key can re-point each other's session. The key needs `SchemaUpdat
 </Warning>
 
 To compile **and query** the generated cubes before merging, see [dbt sync as a CI
-test gate](/reference/cli#dbt-sync-as-a-ci-test-gate).
+test gate](/reference/cli/dbt#dbt-sync-as-a-ci-test-gate).
