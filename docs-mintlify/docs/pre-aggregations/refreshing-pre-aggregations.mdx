@@ -8,9 +8,10 @@ rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes. By
 default, API instances only read the pre-aggregations it has built. Running it
 as a separate instance keeps builds from slowing down queries.
 
-In Cube, a deployment runs its own refresh worker, except on [deployment
-types][ref-deployment-types] that build pre-aggregations only on demand. When
-you run Cube Core yourself, you start the refresh worker yourself.
+In Cube, Dedicated and Multi-cluster [deployments][ref-deployment-types] run
+their own refresh worker. Shared deployments don't, and build pre-aggregations
+only on demand. When you run Cube Core yourself, you start the refresh worker
+yourself.
 
 ## Run a refresh worker
 
@@ -58,7 +59,7 @@ the refresh worker:
 | Environment variable | What it controls | Default |
 | --- | --- | --- |
 | [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) | How many pre-aggregation build queries run against a data source at once. | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) |
-| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | Derived from the concurrency |
+| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | The lowest pre-aggregation queue concurrency (`CUBEJS_REFRESH_WORKER_CONCURRENCY`) |
 | [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) | The time zones to build pre-aggregations for. A pre-aggregation serves only queries in the time zone it was built for. | `UTC` |
 | [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema) | The schema that holds pre-aggregation tables. | `dev_pre_aggregations` in development mode, `prod_pre_aggregations` otherwise |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query to the data source, including a build query, can run. | `10m` |

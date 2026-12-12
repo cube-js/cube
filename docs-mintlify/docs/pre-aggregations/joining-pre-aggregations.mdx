@@ -262,7 +262,7 @@ Max number of joined partitions per batch limit is hit. Max limit is <limit>. Qu
 ```
 
 The joined rollup has more Cube Store partitions than a batch can hold. To fix
-it, make the joined rollup smaller or split into fewer partitions: leave out
+it, make the joined rollup smaller or split it into fewer partitions: leave out
 `partition_granularity` on it, keep only the dimensions the join needs, or let
 filters skip its partitions with an [index](#indexing-the-joined-rollup-for-partition-pruning).
 When you run Cube Store yourself, you can raise the limit with

@@ -250,8 +250,8 @@ SELECT * FROM information_schema.tables;
 ```
 
 During development, the Cube Store that Cube starts for you listens on port
-`13306` and keeps its tables as Parquet files in the `.cubestore/` folder of
-your project. In Cube, you can query Cube Store from a Source SQL tab
+`13306`, so add `-P 13306` to the command, and keeps its tables as Parquet
+files in the `.cubestore/` folder of your project. In Cube, you can query Cube Store from a Source SQL tab
 instead. [Cube Store SQL
 commands][ref-cubestore-sql-commands] covers connecting, both ways, and every
 command.
@@ -295,7 +295,8 @@ The page of each [data source][ref-config-db] lists the strategies it supports,
 its default, and which ones work with a read-only database user. Some data
 sources first write the pre-aggregation to a temporary table in the data
 source, so their user needs permission to create tables. Amazon Redshift and
-Google BigQuery do this by default, and Presto does it with an export bucket.
+Google BigQuery do this by default, and Presto and Trino do it with an export
+bucket.
 
 Build pre-aggregations on a [refresh worker][ref-refreshing], so that builds
 don't slow down queries on API instances.
@@ -440,10 +441,10 @@ To fit under the limit, store less:
   full copy of the pre-aggregation.
 - Use a coarser `granularity`, such as `day` instead of `hour`, so the
   pre-aggregation has fewer rows.
-- Remove pre-aggregations that you no longer need from the data model. With
-  [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch),
-  on by default, the refresh worker drops their tables once it hasn't touched
-  them for a day, by default.
+- Remove pre-aggregations that you no longer need from the data model. The
+  refresh worker then drops their tables once it hasn't touched them for a day
+  ([`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch),
+  on by default).
 
 The space comes free once Cube has rebuilt the changed pre-aggregations and
 dropped their old versions; Cube Store notices it within a few minutes. When
