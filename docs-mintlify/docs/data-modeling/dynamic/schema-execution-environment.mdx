@@ -124,10 +124,10 @@ references, such as the measures, dimensions and time dimension of a
 pre-aggregation.
 
 It only applies to code written inside a `cube()` or `view()` call. A
-definition you build outside of one, such as a shared object or a definition
-generated from fetched data, is used as written, and a template literal with
-`${CUBE}` fails with `CUBE is not defined`. Write the function yourself instead,
-with `CUBE` and the members as its parameters:
+definition you build outside of one, such as a shared object or a helper that
+builds members, is used as written: a string `sql` fails validation, and a
+template literal with `${CUBE}` fails with `CUBE is not defined`. Write the
+function yourself instead, with `CUBE` and the members as its parameters:
 
 ```javascript
 const ratio = {

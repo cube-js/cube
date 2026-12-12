@@ -78,12 +78,19 @@ The data model now has a `products` cube with the `color` dimension and the
 
 ### Reference members in generated definitions
 
-Strings in a generated definition are used as written, so `${CUBE}` or a member
-name in a string isn't resolved. To reference the cube or its members, pass a
+Cube turns `sql`, `sql_table` and `drill_members` values into functions only in
+the object you write inside the `cube()` call, as in the example above. If you
+build a member definition outside the call, for example in a variable or a
+helper, Cube uses it as written: a string `sql` fails validation, and `${CUBE}`
+in a template literal fails with `CUBE is not defined`. `${CUBE}` in text from
+the fetched data, such as `"${CUBE}.price"`, isn't resolved either, because
+it's plain text.
+
+To reference the cube or its members wherever you build the definition, pass a
 function that takes `CUBE`, and reach the members through it:
 
 ```javascript
-measures: {
+const measures = {
   total_price: {
     sql: (CUBE) => `${CUBE}.price`,
     type: "sum"
@@ -95,12 +102,12 @@ measures: {
 }
 ```
 
-For `drill_members`, list full member names:
+For `drill_members`, return full member names from a function:
 
 ```javascript
 count: {
   type: "count",
-  drill_members: [`${item.name}.id`, `${item.name}.color`]
+  drill_members: () => [`${item.name}.color`]
 }
 ```
 
