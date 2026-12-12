@@ -154,11 +154,12 @@ const drillDownResultSet = await cubeApi.load(drillDownQuery)
 
 `yValues` identifies the clicked series: one value per member of the chart's
 `y` axis, in the same order, with the measure name in place of `measures`.
-With the default layout, that is just the measure name.
-[`resultSet.seriesNames()`][ref-series-names] returns `yValues` for each
-series. If you pass a [`pivotConfig`][ref-pivot-config] to lay out the chart,
-pass the same one to `drillDown()` as its second argument. `drillDown()`
-returns `null` when the measure has no drill members.
+For the query above, that is just the measure name. If the query also has
+dimensions, the default layout puts them on the `y` axis too, before
+`measures`. [`resultSet.seriesNames()`][ref-series-names] returns `yValues`
+for each series. If you pass a [`pivotConfig`][ref-pivot-config] to lay out
+the chart, pass the same one to `drillDown()` as its second argument.
+`drillDown()` returns `null` when the measure has no drill members.
 
 ### Offer several drilldowns on one measure
 

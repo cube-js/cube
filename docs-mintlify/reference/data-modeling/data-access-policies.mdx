@@ -244,14 +244,14 @@ for the policy to take effect:
 conditions:
   - if: "{ not userAttributes.is_blocked }"
   - if: "{ userAttributes.is_admin or userAttributes.is_EMEA_based }"
-  - if: "{ userAttributes.groups.includes('admins') }"
+  - if: "{ groups.includes('admins') }"
 ```
 
 ```javascript title="JavaScript"
 conditions: [
   { if: !userAttributes.is_blocked },
   { if: userAttributes.is_admin || userAttributes.is_EMEA_based },
-  { if: userAttributes.groups.includes(`admins`) }
+  { if: groups.includes(`admins`) }
 ]
 ```
 
@@ -281,7 +281,7 @@ access][ref-dap-mls] for a policy by specifying allowed or disallowed members.
 
 You can either provide a list of allowed members with the `includes` parameter,
 or a list of disallowed members with the `excludes` parameter. There's also the
-_all members_ shorthand for both of these paramaters: `includes: "*"`, `excludes: "*"`.
+_all members_ shorthand for both of these parameters: `includes: "*"`, `excludes: "*"`.
 
 <Warning>
 
@@ -435,7 +435,7 @@ The optional `row_level` parameter, when present, configures [row-level
 access][ref-dap-rls] for a policy by specifying `filters` that should apply to result set rows.
 
 In the following example, users in the `manager` group are allowed to access only
-rows that have the `state` dimension matching the state from the [security context][ref-sec-ctx].
+rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
 All other users are disallowed from accessing any rows at all.
 
 <CodeGroup>
@@ -586,8 +586,8 @@ cube(`orders`, {
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-views]: /reference/data-modeling/view
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-dap-mls]: /docs/data-modeling/data-access-policies#member_level-access
-[ref-dap-rls]: /docs/data-modeling/data-access-policies#row_level-access
+[ref-dap-mls]: /docs/data-modeling/data-access-policies#member-level-access
+[ref-dap-rls]: /docs/data-modeling/data-access-policies#row-level-access
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
