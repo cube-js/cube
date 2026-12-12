@@ -140,6 +140,13 @@ cubes:
         type: sum
         sql: visits
 
+      - name: visits_ly
+        type: number
+        multi_stage: true
+        sql: "{visits}"
+        time_shift:
+          - name: prior_year_mapped
+
 views:
   - name: mf_view
     cubes:

@@ -602,22 +602,7 @@ const LY_ALONE_BY_WEEK: &str = indoc! {r#"
           - id: retail_calendar.retail_date
 "#};
 
-/// With only shifted measures and only calendar members, the query names no
-/// member of the fact. The stored values were still joined from the fact, so
-/// the rollup serves the query whatever else it stores.
-#[tokio::test(flavor = "multi_thread")]
-async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
-    for pre_agg in [
-        "sales_ly_only_by_week",
-        "sales_ly_only_by_week_and_store",
-        "sales_and_ly_by_week",
-        "sales_ly_by_week",
-    ] {
-        if let Some((rollup, source)) = served_vs_source(LY_ALONE_BY_WEEK, pre_agg).await {
-            assert_eq!(rollup, source, "{}", pre_agg);
-        }
-    }
-    let named = indoc! {r#"
+const NAMED_LY_ALONE_BY_WEEK: &str = indoc! {r#"
         measures:
           - sales.amount_ly_named
         time_dimensions:
@@ -625,11 +610,9 @@ async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
             granularity: week
         order:
           - id: retail_calendar.retail_date
-    "#};
-    if let Some((rollup, source)) = served_vs_source(named, "sales_ly_named_by_week").await {
-        assert_eq!(rollup, source);
-    }
-    let filtered_by_store = indoc! {r#"
+"#};
+
+const LY_ALONE_BY_WEEK_FOR_NORTH: &str = indoc! {r#"
         measures:
           - sales.amount_ly
         time_dimensions:
@@ -642,11 +625,27 @@ async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
               - north
         order:
           - id: retail_calendar.retail_date
-    "#};
-    if let Some((rollup, source)) =
-        served_vs_source(filtered_by_store, "sales_ly_only_by_week_and_store").await
-    {
-        assert_eq!(rollup, source);
+"#};
+
+/// With only shifted measures and only calendar members, the query names no
+/// member of the fact. The stored values were still joined from the fact, so
+/// the rollup serves the query whatever else it stores.
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
+    for (query, pre_agg) in [
+        (LY_ALONE_BY_WEEK, "sales_ly_only_by_week"),
+        (LY_ALONE_BY_WEEK, "sales_ly_only_by_week_and_store"),
+        (LY_ALONE_BY_WEEK, "sales_and_ly_by_week"),
+        (LY_ALONE_BY_WEEK, "sales_ly_by_week"),
+        (NAMED_LY_ALONE_BY_WEEK, "sales_ly_named_by_week"),
+        (
+            LY_ALONE_BY_WEEK_FOR_NORTH,
+            "sales_ly_only_by_week_and_store",
+        ),
+    ] {
+        if let Some((rollup, source)) = served_vs_source(query, pre_agg).await {
+            assert_eq!(rollup, source, "{}", pre_agg);
+        }
     }
 }
 
@@ -655,22 +654,13 @@ async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
 /// whose build also shifted a time member the query doesn't read.
 #[tokio::test(flavor = "multi_thread")]
 async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
-    if let Some((rollup, source)) = fallback_vs_source(LY_ALONE_BY_WEEK, "sales_by_week").await {
-        assert_eq!(rollup, source);
-    }
-    let named = indoc! {r#"
-        measures:
-          - sales.amount_ly_named
-        time_dimensions:
-          - dimension: retail_calendar.retail_date
-            granularity: week
-        order:
-          - id: retail_calendar.retail_date
-    "#};
-    if let Some((rollup, source)) =
-        fallback_vs_source(named, "sales_ly_named_by_week_with_alt").await
-    {
-        assert_eq!(rollup, source);
+    for (query, pre_agg) in [
+        (LY_ALONE_BY_WEEK, "sales_by_week"),
+        (NAMED_LY_ALONE_BY_WEEK, "sales_ly_named_by_week_with_alt"),
+    ] {
+        if let Some((rollup, source)) = fallback_vs_source(query, pre_agg).await {
+            assert_eq!(rollup, source, "{}", pre_agg);
+        }
     }
 }
 
