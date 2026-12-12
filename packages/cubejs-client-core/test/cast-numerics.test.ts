@@ -49,36 +49,34 @@ const query = DescriptiveQueryRequest as Query;
 const formats: ResponseFormat[] = ['default', 'compact', 'columnar'];
 
 const cases = formats.flatMap((format) => [
-  { format, on: 'client' },
-  { format, on: 'call' },
+  { format, on: 'client', clientCast: true, callOptions: {} },
+  { format, on: 'call', clientCast: false, callOptions: { castNumerics: true } },
 ]);
 
-const makeApi = (on: string) => new CubeApi({
+const makeApi = (castNumerics: boolean) => new CubeApi({
   transport: stubTransport(),
   apiUrl: 'http://localhost:4000/cubejs-api/v1',
-  castNumerics: on === 'client',
+  castNumerics,
 });
 
-const callOptions = (on: string) => (on === 'call' ? { castNumerics: true } : {});
-
 describe('castNumerics', () => {
-  test.each(cases)('load: $format format, castNumerics on the $on', async ({ format, on }) => {
-    const resultSet = await makeApi(on).load(query, callOptions(on), undefined, format);
+  test.each(cases)('load: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
+    const resultSet = await makeApi(clientCast).load(query, callOptions, undefined, format);
 
     expect(resultSet.rawData()).toEqual(NumericCastedData);
   });
 
-  test.each(cases)('load with 2 queries: $format format, castNumerics on the $on', async ({ format, on }) => {
-    const resultSet = await makeApi(on).load([query, query], callOptions(on), undefined, format);
+  test.each(cases)('load with 2 queries: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
+    const resultSet = await makeApi(clientCast).load([query, query], callOptions, undefined, format);
 
     const results = resultSet.decompose();
     expect(results).toHaveLength(2);
     results.forEach((result) => expect(result.rawData()).toEqual(NumericCastedData));
   });
 
-  test.each(cases)('subscribe: $format format, castNumerics on the $on', async ({ format, on }) => {
+  test.each(cases)('subscribe: $format format, castNumerics on the $on', async ({ format, clientCast, callOptions }) => {
     const resultSet = await new Promise<ResultSet<any>>((resolve, reject) => {
-      makeApi(on).subscribe(query, callOptions(on), (error, result) => {
+      makeApi(clientCast).subscribe(query, callOptions, (error, result) => {
         if (error) {
           reject(error);
         } else {
@@ -92,7 +90,7 @@ describe('castNumerics', () => {
   });
 
   test.each(formats)('load without castNumerics: %s format keeps the strings', async (format) => {
-    const resultSet = await makeApi('none').load(query, {}, undefined, format);
+    const resultSet = await makeApi(false).load(query, {}, undefined, format);
 
     expect(resultSet.rawData()).toEqual(rows);
   });
