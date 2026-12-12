@@ -368,9 +368,6 @@ Decide from evidence, not from how old a way looks. A way is legacy when:
   spellings of one parameter are not legacy);
 - the team decided so, in the PR that added its replacement or in an issue.
 
-For example, `view_group` and `view_groups` on a view are legacy: the compiler
-calls them discouraged, and the docs show the group's `includes` instead.
-
 An audit of what the docs cover lists each legacy way it leaves out, with its
 evidence, not as missing. Ask only when you find no evidence either way, or
 when the evidence disagrees.
