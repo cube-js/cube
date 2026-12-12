@@ -754,6 +754,7 @@ export class PreAggregations {
     }));
     // A key's list never changes, so only a key the store no longer lists leaves the cache
     const listed = new Set(keys);
+
     for (const key of [...this.refreshGroupTablesCache.keys()]) {
       if (!listed.has(key)) {
         this.refreshGroupTablesCache.delete(key);
@@ -848,6 +849,7 @@ export class PreAggregations {
           preAggregations: Object.fromEntries(resolved.map(({ preAggregation, partitions }) => {
             // Indexed once: a member can have thousands of partitions
             const previousByPartition = new Map<string, string>();
+
             for (const table of existing?.preAggregations[preAggregation.tableName]?.tables ?? []) {
               const partition = partitionTableNameOf(table);
               if (!previousByPartition.has(partition)) {
