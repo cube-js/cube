@@ -16,9 +16,7 @@ multi-stage process:
 2.  Cube will execute a query against the pre-aggregated tables instead of the
     raw data.
 
-Pre-aggregations is a powerful way to speed up your Cube queries. There are many
-configuration options to consider. Please make sure to check the
-[configuration reference][ref-schema-ref-preaggs].
+See the [configuration reference][ref-schema-ref-preaggs] for all options.
 
 ## Matching queries
 
@@ -31,26 +29,33 @@ source instead, unless the [rollup-only mode](#rollup-only-mode) is enabled.
 ## Rollup-only mode
 
 In the rollup-only mode, Cube will **only** fulfill queries using
-pre-aggregations. To enable the rollup-only mode, use the
-[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) environment variable.
+pre-aggregations. Use it to keep end-user queries off your data source, e.g.,
+when your data warehouse only builds pre-aggregations and stays suspended the
+rest of the time.
 
-It can be useful to prevent queries from your end users from ever hitting the
-upstream data source, e.g., if you prefer to use your data warehouse only to
-build and refresh pre-aggregations and keep it suspended the rest of the time.
+To enable the rollup-only mode in Cube, turn on **Rollup Only mode** in
+**Settings → Configuration**, under **Configuration flags**:
+
+{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
+
+In Cube Core, set
+[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) to `true`.
+
+Cube then rejects every query that no pre-aggregation matches, with the
+`No pre-aggregation table has been built for this query yet` error. When a matching
+pre-aggregation isn't built yet, an instance that builds pre-aggregations, such as one
+in development mode, builds it first and then serves the query. Whether or not this
+mode is on, an instance that doesn't build pre-aggregations, such as an API instance
+in production, fails that query with `No pre-aggregation partitions were built yet
+for the pre-aggregation serving this query`.
+A [refresh worker][ref-deploy-refresh-wrkr] keeps building and refreshing
+pre-aggregations in the background. In Cube Core, [run one][ref-prod-list-refresh]:
+without it, nothing builds pre-aggregations in production, and every query fails.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations in Cube
 Store, so in the rollup-only mode they fail unless a pre-aggregation stored in the data
 source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode] for queries that
 are not streamed.
-
-<Warning>
-
-When the rollup-only mode is used with a single-node deployment (where the API
-instance also serves as a [refresh worker][ref-deploy-refresh-wrkr]), queries
-that can't be fulfilled with pre-aggregations will result in an error.
-Scheduled refreshes will continue to work in the background.
-
-</Warning>
 
 ## Refresh strategy
 
@@ -102,7 +107,8 @@ cube(`orders`, {
 </CodeGroup>
 
 Or by providing a [`sql` property][ref-schema-ref-preaggs-refresh-key-sql]
-instead, and leaving `every` unchanged from its default value:
+instead. Cube then runs that query on a fixed interval and refreshes the
+pre-aggregation when the result changes:
 
 <CodeGroup>
 
@@ -118,7 +124,8 @@ cubes:
         time_dimension: created_at
         granularity: month
         refresh_key:
-          # every will default to `10 seconds` here
+          # without `every`, Cube checks every 10 seconds or, on some
+          # data sources, every 2 minutes
           sql: SELECT MAX(created_at) FROM orders
 ```
 
@@ -132,7 +139,8 @@ cube(`orders`, {
       time_dimension: created_at,
       granularity: `month`,
       refresh_key: {
-        // every will default to `10 seconds` here
+        // without `every`, Cube checks every 10 seconds or, on some
+        // data sources, every 2 minutes
         sql: `SELECT MAX(created_at) FROM orders`
       }
     }
@@ -141,6 +149,9 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+The check runs every 2 minutes on Snowflake, BigQuery, Databricks, Athena, Presto,
+Trino, Hive, Firebolt and Pinot, and every 10 seconds on other data sources.
 
 Or both `every` and `sql` can be defined together:
 
