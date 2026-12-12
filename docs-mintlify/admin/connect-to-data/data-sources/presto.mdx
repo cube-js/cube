@@ -264,8 +264,8 @@ Presto writes it to cloud storage as CSV files, and Cube Store loads them from
 there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
 'CSV')` in the pre-aggregation schema of the catalog from
 `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. Presto writes the
-files with the catalog's own storage credentials; Cube's credentials below only
-need to list and read them.
+files with the catalog's own storage credentials; Cube's credentials below
+need to list and read them and, on GCS, to sign URLs for them.
 
 Before the first build, make sure that:
 
@@ -308,8 +308,13 @@ CUBEJS_DB_EXPORT_BUCKET=my-bucket-on-gcs
 CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
 ```
 
-Without `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`, Cube uses Google Cloud's application
-default credentials.
+Cube Store reads each exported file through a signed URL that Cube creates.
+With `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`, the service account key signs them.
+Without it, Cube uses Google Cloud's application default credentials, and these
+must belong to a service account that can sign blobs, such as one with the
+Service Account Token Creator role on itself. User credentials, such as those
+from `gcloud auth application-default login`, can't sign URLs, so the build
+fails with `Cannot sign data without client_email`.
 
 ## SSL
 
@@ -324,9 +329,10 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
 
 - Cube sets the `X-Presto-User`, `X-Presto-Source`, `X-Presto-Catalog`,
   `X-Presto-Schema`, `X-Presto-Trace-Token` and `User-Agent` headers itself,
-  and `Authorization` when a password or token is set. Its values replace the
-  ones you pass in `headers`, so Presto always sees `nodejs-client` as the
-  source.
+  `Authorization` when a password or token is set, and `X-Presto-Session` when
+  it streams results, such as during a pre-aggregation build with the simple
+  strategy. Its values replace the ones you pass in `headers`, so Presto
+  always sees `nodejs-client` as the source.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
