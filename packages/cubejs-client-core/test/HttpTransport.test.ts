@@ -1,4 +1,4 @@
-import { vi, MockedFunction } from 'vitest';
+import { vi, MockedFunction, expectTypeOf } from 'vitest';
 import HttpTransport, { TransportOptions } from '../src/HttpTransport.js';
 
 const mockedFetch = vi.fn() as MockedFunction<typeof fetch>;
@@ -132,11 +132,7 @@ describe('HttpTransport', () => {
   });
 
   test('it accepts only GET and POST as the method', () => {
-    // @ts-expect-error Cube serves no PUT routes
-    const put: TransportOptions['method'] = 'PUT';
-    // @ts-expect-error Cube serves no PATCH routes
-    const patch: TransportOptions['method'] = 'PATCH';
-    expect([put, patch]).toHaveLength(2);
+    expectTypeOf<'GET' | 'POST' | undefined>().toEqualTypeOf<TransportOptions['method']>();
   });
 
   test('it serializes the query object and sends it in the body', async () => {

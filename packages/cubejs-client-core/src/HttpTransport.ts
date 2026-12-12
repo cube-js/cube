@@ -140,8 +140,6 @@ export class HttpTransport implements ITransport<Response> {
         ? AbortSignal.timeout(effectiveFetchTimeout)
         : undefined);
 
-    // Currently, all methods make GET requests. If a method makes a request with a body payload,
-    // remember to add {'Content-Type': 'application/json'} to the header.
     const runRequest = () => fetch(url, {
       method: requestMethod,
       headers: {
