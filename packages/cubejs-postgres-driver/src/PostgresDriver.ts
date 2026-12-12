@@ -12,10 +12,10 @@ import {
   BaseDriver,
   DownloadQueryResultsOptions, DownloadTableMemoryData, DriverInterface,
   GenericDataBaseType, IndexesSQL, TableStructure, StreamOptions,
-  StreamTableDataWithTypes, QueryOptions, DownloadQueryResultsResult, DriverCapabilities, TableColumn, createPoolName,
+  StreamTableDataWithTypes, QueryOptions, ColumnarBatch, DownloadQueryResultsResult, DriverCapabilities, TableColumn, createPoolName,
 } from '@cubejs-backend/base-driver';
 import { QueryStream } from './QueryStream';
-import { PgClient, PgClientConfig } from './PgClient';
+import { PgClient, PgClientConfig, PgQueryResult } from './PgClient';
 import { ConnectionError, PostgresError } from './errors';
 import { dateTypeParser, timestampTypeParser, timestampTzTypeParser } from './type-parsers';
 
@@ -439,20 +439,25 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     }
   }
 
-  protected async queryResponse(query: string, values: unknown[]) {
+  protected async queryResponse(query: string, values: unknown[], rowMode?: 'array'): Promise<PgQueryResult<any>> {
     PostgresDriver.checkValuesLimit(values);
 
     return this.withConnection(async (conn) => {
       await this.prepareConnection(conn);
 
-      const res = await conn.query({
+      const config = {
         text: query,
         values: values || [],
         types: {
           getTypeParser: this.getTypeParser,
         },
-      });
-      return res;
+      };
+
+      if (rowMode) {
+        return conn.query({ ...config, rowMode });
+      }
+
+      return conn.query(config);
     });
   }
 
@@ -464,10 +469,45 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     return super.createTable(quotedTableName, columns);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  public async query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): Promise<R[]> {
+  public async query<R extends object = Record<string, unknown>>(query: string, values: unknown[], options: QueryOptions & { columnar: true }): Promise<ColumnarBatch<R>>;
+
+  public async query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): Promise<R[]>;
+
+  public async query(query: string, values: unknown[], options?: QueryOptions): Promise<unknown[] | ColumnarBatch> {
+    if (options?.columnar) {
+      return this.queryColumnar(query, values);
+    }
+
     const result = await this.queryResponse(query, values);
     return result.rows;
+  }
+
+  /**
+   * Reads rows as arrays of values, so no object is built per row on the way to the columns.
+   */
+  protected async queryColumnar(query: string, values: unknown[]): Promise<ColumnarBatch> {
+    const result = await this.queryResponse(query, values, 'array');
+    const rows: unknown[][] = result.rows;
+
+    const members: string[] = [];
+    const columns: unknown[][] = [];
+    // A row object keeps the last of the columns sharing a name, and so does the batch
+    const lastIndexByName = new Map<string, number>(
+      result.fields.map((field: FieldDef, index: number) => [field.name, index])
+    );
+
+    for (const [name, index] of lastIndexByName) {
+      const column = new Array(rows.length);
+
+      for (let i = 0; i < rows.length; i++) {
+        column[i] = rows[i][index];
+      }
+
+      members.push(name);
+      columns.push(column);
+    }
+
+    return new ColumnarBatch(members, columns, rows.length);
   }
 
   public async downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): Promise<DownloadQueryResultsResult> {

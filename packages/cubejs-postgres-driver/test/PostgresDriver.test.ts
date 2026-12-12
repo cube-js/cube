@@ -1,5 +1,6 @@
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import { StartedTestContainer } from 'testcontainers';
+import { ColumnarBatch } from '@cubejs-backend/base-driver';
 import { PostgresDriver } from '../src';
 
 const streamToArray = require('stream-to-array');
@@ -28,6 +29,47 @@ describe('PostgresDriver', () => {
 
   afterAll(async () => {
     await container.stop();
+  });
+
+  test('query with the columnar option returns a ColumnarBatch', async () => {
+    const sql = `
+      SELECT
+        n AS id,
+        CAST('2020-01-01 00:00:00' AS TIMESTAMP) AS created_at,
+        CAST(n AS DECIMAL(10,2)) AS amount,
+        CASE WHEN n = 2 THEN NULL ELSE 'name' END AS name
+      FROM generate_series(1, 3) AS n
+      ORDER BY 1
+    `;
+
+    const batch = await driver.query(sql, [], { columnar: true });
+
+    expect(ColumnarBatch.isColumnarBatch(batch)).toBe(true);
+    expect(batch.members).toEqual(['id', 'created_at', 'amount', 'name']);
+    expect(batch.columns).toEqual([
+      [1, 2, 3],
+      ['2020-01-01T00:00:00.000', '2020-01-01T00:00:00.000', '2020-01-01T00:00:00.000'],
+      ['1.00', '2.00', '3.00'],
+      ['name', null, 'name'],
+    ]);
+    // The same values the row form gives
+    expect(batch.toRows()).toEqual(await driver.query(sql, []));
+  });
+
+  test('a columnar batch keeps the last of the columns sharing a name, as a row does', async () => {
+    const sql = 'SELECT 1 AS a, 2 AS b, 3 AS a';
+    const batch = await driver.query(sql, [], { columnar: true });
+
+    expect(batch.toRows()).toEqual(await driver.query(sql, []));
+    expect(batch.toRows()).toEqual([{ a: 3, b: 2 }]);
+  });
+
+  test('an empty columnar batch still names its columns', async () => {
+    const batch = await driver.query('SELECT 1 AS a WHERE false', [], { columnar: true });
+
+    expect(batch.members).toEqual(['a']);
+    expect(batch.rowCount).toBe(0);
+    expect(batch.toRows()).toEqual([]);
   });
 
   test('type coercion', async () => {
