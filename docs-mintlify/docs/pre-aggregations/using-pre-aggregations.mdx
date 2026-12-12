@@ -16,9 +16,7 @@ multi-stage process:
 2.  Cube will execute a query against the pre-aggregated tables instead of the
     raw data.
 
-Pre-aggregations is a powerful way to speed up your Cube queries. There are many
-configuration options to consider. Please make sure to check the
-[configuration reference][ref-schema-ref-preaggs].
+See the [configuration reference][ref-schema-ref-preaggs] for all options.
 
 ## Matching queries
 
@@ -31,27 +29,26 @@ source instead, unless the [rollup-only mode](#rollup-only-mode) is enabled.
 ## Rollup-only mode
 
 In the rollup-only mode, Cube will **only** fulfill queries using
-pre-aggregations. To enable the rollup-only mode in Cube, turn on **Rollup Only
-mode** in **Settings → Configuration**. In Cube Core, set
+pre-aggregations. Use it to keep end-user queries off your data source, e.g.,
+when your data warehouse only builds pre-aggregations and stays suspended the
+rest of the time.
+
+To enable the rollup-only mode in Cube, turn on **Rollup Only mode** in
+**Settings → Configuration**, under **Configuration flags**:
+
+{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
+
+In Cube Core, set
 [`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) to `true`.
 
-It can be useful to prevent queries from your end users from ever hitting the
-upstream data source, e.g., if you prefer to use your data warehouse only to
-build and refresh pre-aggregations and keep it suspended the rest of the time.
+Cube then rejects every query that no built pre-aggregation serves, with the
+`No pre-aggregation table has been built for this query yet` error.
+Pre-aggregations keep refreshing in the background.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations in Cube
 Store, so in the rollup-only mode they fail unless a pre-aggregation stored in the data
 source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode] for queries that
 are not streamed.
-
-<Warning>
-
-When the rollup-only mode is used with a single-node deployment (where the API
-instance also serves as a [refresh worker][ref-deploy-refresh-wrkr]), queries
-that can't be fulfilled with pre-aggregations will result in an error.
-Scheduled refreshes will continue to work in the background.
-
-</Warning>
 
 ## Refresh strategy
 
@@ -1295,7 +1292,6 @@ or a decimal type, depending on the nature of your data.
 [ref-schema-ref-preaggs-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-schema-ref-preaggs-refresh-key-every]: /reference/data-modeling/pre-aggregations#every
 [ref-schema-ref-preaggs-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
-[ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
 [ref-prod-list-refresh]: /cube-core/deployment#set-up-refresh-worker
 [ref-original-sql]: /reference/data-modeling/pre-aggregations#original_sql
 [self-batching]: #batching
