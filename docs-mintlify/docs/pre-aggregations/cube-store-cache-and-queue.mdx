@@ -253,10 +253,8 @@ flowchart TB
   OQ -.-> K
 ```
 
-Any instance can remove these items, so recovery doesn't depend on the
-failed instance coming back. An instance
-that is still running a removed item notices it on its next heartbeat and
-cancels the query in the data source.
+An instance that is still running a removed item notices it on its next
+heartbeat and cancels the query in the data source.
 
 ## Queue size limit
 

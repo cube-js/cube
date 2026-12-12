@@ -39,8 +39,9 @@ A Cube Store cluster has one router and any number of workers:
   worker, picked by a hash of the partition's key range and index, modulo the
   number of workers in
   [`CUBESTORE_WORKERS`](/reference/configuration/environment-variables#cubestore_workers).
-  Every node computes the same assignment on its own, and workers never talk
-  to each other while they scan.
+  Every node computes the same assignment on its own. Each worker scans only
+  its own partitions and sends the results to the query's coordinator (see
+  [Distributed execution](#distributed-execution)).
 - **Data files** live in an object store, such as S3 or GCS. Workers keep
   local copies, downloaded in the background when a partition becomes active
   and when the worker starts. A query that needs a file that isn't downloaded
@@ -288,8 +289,9 @@ flowchart TB
 ```
 
 Compaction runs the same merge and deletes the old versions, so a query only
-pays for the updates that arrived since the last compaction. So, for a fast
-query on a streaming table, filter on its unique key columns.
+pays for the updates that arrived since the last compaction. Only filters on
+unique key columns apply before the merge, so filter on them for a fast query
+on a streaming table.
 
 ## Storage limits {#storage-limits}
 
@@ -380,8 +382,8 @@ For each table, Cube Store picks one index, the default index included:
    columns, after any columns that the query filters with `=`. An aggregating index qualifies only if it has every
    column the query selects or filters on, and every aggregate the query
    needs.
-2. **Preference.** Indexes whose sort key starts with the columns the query
-   groups by or filters with `=` are ranked first. If none does, every
+2. **Preference.** Indexes whose sort key starts with all the columns the
+   query filters with `=` and groups by, in any order, are ranked first. If none does, every
    eligible index is ranked.
 3. **Ranking.** An aggregating index beats a regular one, and among
    aggregating indexes the one with the shorter sort key wins. Then the index
