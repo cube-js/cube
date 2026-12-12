@@ -258,7 +258,7 @@ cubes:
       # ...
 
       - name: paying_percentage
-        sql: "1.0 * {paying_count} / {count}"
+        sql: "1.0 * {paying_count} / NULLIF({count}, 0)"
         type: number
         format: percent
 ```
@@ -271,7 +271,7 @@ cube(`users`, {
     // ...
 
     paying_percentage: {
-      sql: `1.0 * ${paying_count} / ${count}`,
+      sql: `1.0 * ${paying_count} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `percent`
     }
@@ -282,13 +282,15 @@ cube(`users`, {
 </CodeGroup>
 
 Some databases, such as Postgres, drop the remainder when they divide
-integers. Multiplying by `1.0` makes the result a decimal.
+integers. Multiplying by `1.0` makes the result a decimal. `NULLIF` returns
+`NULL` instead of failing with a division-by-zero error when a filter matches
+no users.
 
 `format: percent` shows the ratio as a percentage, such as 60% for the example
 data. Cube puts the SQL of both measures into the expression:
 
 ```sql
-SELECT 1.0 * count(CASE WHEN ("users".paying = true) THEN "users".id END) / count("users".id) "users__paying_percentage"
+SELECT 1.0 * count(CASE WHEN ("users".paying = true) THEN "users".id END) / NULLIF(count("users".id), 0) "users__paying_percentage"
 FROM users AS "users"
 ```
 
