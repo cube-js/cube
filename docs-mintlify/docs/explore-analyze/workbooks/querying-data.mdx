@@ -70,7 +70,7 @@ any time.
 An admin can also turn auto-run off by default for every tab in the
 deployment, from **Model configuration**. Per-view and per-tab settings still
 take precedence over this deployment-wide default. See
-[Auto-run][ref-configuration-auto-run] in the Model Configuration reference.
+[Auto-run queries][ref-configuration-auto-run] in Model configuration.
 
 When a cell's value is too long for its column, it is truncated with an
 ellipsis. Hover over a truncated cell to see its full value in a tooltip.
@@ -348,21 +348,15 @@ also enabled, the pinned totals row shows a grand total for each pivot group.
 ## Limiting
 
 Each query in a workbook fetches at most a fixed number of rows at a
-time. By default, queries are limited to **5,000 rows**, and you can adjust
-the limit up to **50,000 rows** from the query controls. In the **Results**
-tab and in a [paged table chart][ref-table-pagination], you can [page past
-the limit](#paging-past-the-row-limit).
+time. A new query starts with its **Row limit** set to the deployment's
+**Default row limit**, 10,000 rows unless it's changed. You can change it in
+the query controls, up to the deployment's **Maximum row limit**, 50,000 rows
+unless it's changed. A larger number is reduced to the maximum. Both are set
+in the deployment's [Model configuration][ref-configuration], so changing them
+there changes what every workbook in the deployment can request.
 
-The default and maximum values available in the workbook are governed by
-the deployment's [Model Configuration][ref-configuration]:
-
-- **Default row limit** is applied when a query doesn't specify one
-  explicitly.
-- **Maximum row limit** is the upper bound — any value you pick in the
-  workbook is capped at this number.
-
-Updating those settings at the deployment level changes what every
-workbook in the deployment can request.
+In the **Results** tab and in a [paged table chart][ref-table-pagination], you
+can [page past the limit](#paging-past-the-row-limit).
 
 ### Paging past the row limit
 

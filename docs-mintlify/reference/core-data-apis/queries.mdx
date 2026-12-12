@@ -31,16 +31,16 @@ By default, a [REST (JSON) API][ref-rest-api] or [GraphQL API][ref-graphql-api]
 query that doesn't set a row limit returns no more than 10,000 rows. To change
 it, set **Default row limit** in [Model configuration][ref-model-config] in
 Cube, or the [`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_default_limit)
-environment variable in Cube Core. The default limit guards against data
-scraping and denial-of-service (DoS) attacks if Cube is exposed to untrusted
-environments.
+environment variable in Cube Core.
 
 The maximum row limit is 50,000 rows. To change it, set **Maximum row limit** in
 [Model configuration][ref-model-config] in Cube, or the
 [`CUBEJS_DB_QUERY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_limit)
 environment variable in Cube Core. A REST (JSON) API or GraphQL API query that
 asks for more rows fails. To fetch more rows than the maximum, use
-[pagination][ref-pagination-recipe].
+[pagination][ref-pagination-recipe]. The maximum row limit guards against data
+scraping and denial-of-service (DoS) attacks if Cube is exposed to untrusted
+environments.
 
 The [SQL API][ref-sql-api] doesn't use the default row limit. It caps a query
 at the maximum row limit, or at
@@ -55,10 +55,8 @@ pre-aggregations in Cube Store.
 
 ### Time zone
 
-All time-based calculations performed by Cube are time zone-aware.
-
 By default, Cube assumes that time values in your queries (e.g., in date range
-filters) are in the [UTC time zone][wiki-utc-time-zone]. Similarly, it will use
+filters) are in the [UTC time zone][wiki-utc-time-zone]. It uses
 the same time zone for time dimension values in result sets. To change it, set
 **Default time zone** in [Model configuration][ref-model-config] in Cube, or the
 [`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
@@ -186,7 +184,7 @@ Cube generates the SQL for the *regular query* part and runs it in an upstream
 *post-processing*, in its own SQL engine.
 Learn more in the [SQL API documentation][ref-sql-api-qpp].
 
-Queries with post-processing, since they include regular queries, benefit from
+Queries with post-processing benefit from
 [in-memory cache and pre-aggregations][ref-caching]. They can also be modified
 before execution with [`query_rewrite`][ref-query-rewrite].
 
@@ -246,8 +244,8 @@ pre_aggregations:
     granularity: day
 ```
 
-Cube will use this pre-aggregation, run the following SQL in Cube Store for
-the regular query, and then do post-processing to produce the result set:
+Cube uses this pre-aggregation, runs the following SQL in Cube Store for
+the regular query, and then does post-processing to produce the result set:
 
 ```sql
 SELECT
@@ -277,7 +275,7 @@ have arbitrary structure and contain most SQL functions and operators.
 
 Queries with pushdown are not reducible to [regular
 queries](#regular-query) and post-processing on top of them. To execute a query
-with pushdown, Cube will need to transform it and generate the SQL for an
+with pushdown, Cube transforms it and generates the SQL for an
 upstream [data source][ref-data-sources].
 Learn more in the [SQL API documentation][ref-sql-api-qpd].
 
@@ -293,7 +291,7 @@ additional filters is supported.
 
 See an example of a query with pushdown. In this query, the filter in `WHERE`
 references a subquery. So, it can't be executed as a query with post-processing.
-It will be executed as a query with pushdown instead:
+It runs as a query with pushdown instead:
 
 ```sql
 SELECT
@@ -367,14 +365,12 @@ API][ref-rest-api-query-format-options].
 
 ### Ungrouped query
 
-Similarly to [regular queries](#regular-query), ungrouped queries include
-lists of dimensions and measures, filters, etc. and return a result set.
-
-However, unlike for regular queries, Cube will not add the
-`GROUP BY` statement when generating the SQL for an upstream data source.
-Instead, raw results after filtering and joining will be returned without any
-grouping. Measures will be rendered as their `sql` without any aggregation.
-Time dimensions will be truncated by granularity as usual, however, not grouped by.
+An ungrouped query is a [regular query](#regular-query) without `GROUP BY`: it
+includes lists of dimensions and measures, filters, etc., and returns a result
+set, but the SQL that Cube generates for an upstream data source has no
+grouping. It returns raw rows after filtering and joining, without grouping.
+Measures are rendered as their `sql` without aggregation. Time dimensions are
+truncated by granularity as usual, but not grouped by.
 
 You can make a regular query ungrouped by using the `ungrouped` option with
 [REST (JSON) API][ref-rest-api-query-format-options] or [GraphQL API][ref-ref-graphql-api-args].

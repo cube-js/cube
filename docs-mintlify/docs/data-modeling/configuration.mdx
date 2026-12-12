@@ -50,7 +50,8 @@ Environment variable: [`CUBEJS_DEFAULT_TIMEZONE`][ref-env-default-timezone].
 The most rows a [REST (JSON) API][ref-rest-api] or [GraphQL
 API][ref-graphql-api] query returns when it doesn't set a row limit. A
 workbook's [Source SQL tab][ref-source-sql-tabs] with an empty **Row limit**
-uses it too. Lower it to keep accidental "select everything" queries small.
+uses it too, and a new semantic query in a [workbook][ref-workbooks-limiting]
+starts with this value as its **Row limit**. Lower it to keep accidental "select everything" queries small.
 Raise it if readers often get cut-off results from queries that don't set a
 limit.
 
@@ -74,10 +75,10 @@ The value is a positive whole number. The default is `50000`.
 
 What happens to a query that asks for more rows depends on where it runs. A
 REST (JSON) API or GraphQL API query that asks for more rows fails with the
-error `The query limit has been exceeded.` In a Source SQL tab, a larger
-**Row limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is
-reduced to the maximum (or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`, if
-it's lower), unless the query runs in streaming mode.
+error `The query limit has been exceeded.` In a workbook, a larger **Row
+limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is reduced
+to the maximum, or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT` if that is
+lower. In streaming mode, it isn't reduced.
 
 To let clients get more rows in one query, raise the maximum. Or fetch rows in
 pages with [pagination][ref-pagination].
@@ -137,8 +138,8 @@ environment][ref-environments-dev] of the branch you have open.
   the [Environment variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
   credentials][ref-pre-aggregations-credentials], a build is cancelled at the
-  query timeout. With most drivers, it's also cancelled at
-  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` if that is lower. For a named data
+  query timeout. With most drivers, a lower
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
   It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
   both: the variable on the [Environment variables][ref-env-vars-page] page,
@@ -164,6 +165,7 @@ environment][ref-environments-dev] of the branch you have open.
 [ref-heavy-pre-aggregations]: /docs/pre-aggregations/running-in-production#heavy-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks/querying-data
+[ref-workbooks-limiting]: /docs/explore-analyze/workbooks/querying-data#limiting
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
 [ref-environments-prod]: /admin/deployment/environments#production-environment

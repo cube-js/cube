@@ -46,7 +46,7 @@ PGPASSWORD=password \
   -U cube awesome-ecom
 ```
 
-Then, you can run queries in the Postgres dialect, just like the following one:
+Then, run queries in the Postgres dialect:
 
 ```sql
 SELECT
@@ -96,13 +96,10 @@ See the [`/v1/cubesql` endpoint][ref-rest-api-cubesql] reference for more detail
 
 In the SQL API, each cube or view from the [data model][ref-data-model-concepts]
 is represented as a table. Measures, dimensions, and segments are represented as
-columns in these tables. SQL API can execute [regular queries][ref-regular-queries],
-[queries with post-processing][ref-queries-wpp], and [queries with
-pushdown][ref-queries-wpd] that can reference these tables and columns.
+columns in these tables.
 
 Under the hood, the SQL API uses [Apache DataFusion][link-datafusion] as
-its query engine. It's responsible for query planning and execution.
-As part of query planning, the SQL API also uses [egg][link-egg] (an [e-graph term
+its query engine. As part of query planning, the SQL API also uses [egg][link-egg] (an [e-graph term
 rewriting][link-egraphs] library) to analyze incoming SQL queries and find the best
 query plan out of a wide variety of possible plans to execute.
 
@@ -197,8 +194,9 @@ variables in **Settings → Environment variables**.
 
 ### Streaming
 
-By default, query results are loaded in a single batch. For large result sets,
-use *streaming mode*, which sends results in a series of batches. To turn it on,
+By default, the SQL API loads a query's whole result before it sends it. For
+large result sets, use *streaming mode*, which sends rows while the data source
+returns them. To turn it on,
 set the
 [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
 environment variable to `true`.
@@ -206,8 +204,7 @@ environment variable to `true`.
 <Info>
 
 When the streaming mode is enabled, the maximum [row limit][ref-queries-row-limit]
-does not apply to SQL API queries with an explicit `LIMIT` clause. This means
-you can use a very large `LIMIT` value to retrieve large result sets.
+does not apply to SQL API queries with an explicit `LIMIT` clause.
 
 A streamed query without a `LIMIT` clause isn't capped and returns every row.
 
