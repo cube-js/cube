@@ -1,44 +1,82 @@
 ---
 title: Performance Insights
-description: Use Performance Insights charts in Cube Cloud to interpret API load, queues, and resource behavior when tuning a deployment.
+description: Use the Performance Insights charts to size API instances and Cube Store workers, tune auto-suspension, and find requests that miss the cache or wait for data model compilation.
 ---
-
-The&nbsp;**Performance** page in Cube Cloud displays charts that help
-analyze the performance of your deployment and fine-tune its configuration.
-It's recommended to review Performance Insights when the workload changes
-or if you face any performance-related issues with your deployment.
 
 <Note>
 
 Available on [Premium and above plans](https://cube.dev/pricing).
-You can also choose a [Query History tier](/admin/account-billing/pricing#query-history-tiers).
 
 </Note>
 
-## Charts
+Performance Insights shows how your deployment handles its load over time: how many
+API instances served requests, which cache served them, how long they waited for the
+data model to compile, and how busy the Cube Store workers were. You can use it to
+tune the deployment's configuration when the workload changes or when queries get
+slow.
+
+## Open Performance Insights
+
+In a deployment, open **Monitoring** → **Performance**. You need the **Access query
+history** permission (see [custom roles][ref-custom-roles]).
+
+The page has three sections of charts:
+
+- **Deployment:** the [API instances](#api-instances) chart.
+- **Queries:** charts for the [cache type](#cache-type) and the [data model
+  compilation](#data-model-compilation) of API requests.
+- **Cube Store:** charts for the load and wait time of [Cube Store
+  workers](#cube-store).
+
+When you hover over a chart, every chart on the page shows its values at that
+moment, so you can compare charts at the same point in time.
+
+{/* TODO: screenshot — Performance page with the time range picker and the Deployment, Queries and Cube Store sections */}
+
+## Choose the time range
+
+The page opens on the last 24 hours in live mode: the charts keep updating as new
+requests come in. To look at another period, such as the hour when queries got slow,
+open the time range picker at the top of the page:
+
+- To look at the latest data, pick a preset, from **Last 15 minutes** to **Last 24
+  hours**. This turns live mode on.
+- To look at a past period, drag the range on the picker's timeline. The range can be
+  15 minutes to 24 hours long and fall anywhere in the last 30 days. To reach earlier
+  days, use the arrows at the ends of the timeline. This turns live mode off.
+
+{/* TODO: screenshot — Performance page with the time range picker open: the timeline, the presets, and the Move back, Pause live mode and Move forward buttons */}
+
+To step to the previous period of the same length, click the back arrow button next
+to the picker (**Move back**). This turns live mode off, and the forward arrow button
+(**Move forward**) then steps to the next period. To keep the charts on the current
+period, click **Pause live mode** (⏸). To return to the last 24 hours in live mode,
+click **Play live mode** (▶).
+
+How far back the charts go depends on the deployment's [Query History
+tier][ref-query-history-tiers]. If the period starts earlier than the tier keeps
+data, the page hides the charts and shows **Retention period exceeded**. Pick a
+later period or upgrade the tier.
+
+## Tune the deployment
 
 {/*
-  Don't retake the API instances, Avg. response time by cache type, Wait time for data model
-  compilation and Cube Store charts: each shows a production pattern the text describes (e.g. 4–6 API
-  instances, saturated Cube Store workers) that a staging deployment can't reproduce. The Requests by
-  cache type and Requests by data model compilation charts were retaken from generated traffic.
+  Don't retake the API instances, Average response time by cache type, Average time for data model
+  compilation and Cube Store charts on staging: each shows a production pattern the text describes
+  (e.g. 4–6 API instances, Cube Store workers at full load) that a staging deployment can't reproduce.
+  Retake them from a production deployment. The Requests by cache type and Requests by data model
+  compilation charts were retaken from generated traffic.
 */}
-
-Charts provide insights into different aspects of your deployment.
 
 ### API instances
 
-The&nbsp;**API instances** chart shows the number of API instances
-that served queries to the deployment.
+Use the **API instances** chart to tune the [auto-scaling][ref-scalability-api] of a
+Dedicated deployment and its [auto-suspension][ref-auto-sus]. The chart shows how
+many API instances served requests. Red dashed lines mark the deployment's minimum and
+maximum auto-scaling limits.
 
-You can use this chart to **fine-tune the
-[auto-scaling][ref-scalability-api] configuration of API instances**, e.g.,
-increase the minimum and maximum number of API instances.
-
-For example, the following chart shows a deployment with sane auto-scaling
-limits that don't need adjusting. It looks like the deployment needs to
-sustain just a few infrequent load bursts per day and auto-scaling to 3 API
-instances does the job just fine:
+In this deployment, the limits fit the load. It handles a few short bursts a day, and
+auto-scaling to 3 API instances covers them:
 
 <Frame>
   <img
@@ -47,31 +85,24 @@ instances does the job just fine:
   />
 </Frame>
 
-The next chart shows a deployment with auto-scaling limits that definitely
-need an adjustment. It looks like the load is so high that most of the time
-this deployment has to use at least 4-6 API instances. So, it would be wise
-to increase the minimum auto-scaling limit to 6 API instances:
+In the next deployment, the load keeps 4 or more API instances busy most of the day
+and often reaches the maximum of 10. So, raise the minimum auto-scaling limit to 6 API instances:
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/admin/monitoring/performance/e5c074b0.png"
-    alt="API instances chart that swings between the minimum auto-scaling limit of 2 and the maximum of 10 all day"
+    alt="API instances chart that stays at 4 instances or more most of the day, often reaches the maximum auto-scaling limit of 10, and seldom drops to the minimum of 2"
   />
 </Frame>
 
-When in doubt, consider using a higher minimum auto-scaling limit: when an
-additional API instance starts, it needs some time to compile the data model
-before it would be able to serve the requests. So, over-provisioning API
-instances with a higher minimum auto-scaling limit would allow to decrease
-the number of requests that had to wait for the [data model
-compilation](#data-model-compilation).
+When in doubt, set a higher minimum. A new API instance compiles the data model
+before it can serve requests, so requests that reach it wait for the [data model
+compilation](#data-model-compilation). Each additional API instance consumes
+CCUs, so weigh the shorter waits against the cost.
 
-Also, you can use this chart to **fine-tune the
-[auto-suspension][ref-auto-sus] configuration**, e.g., by turning
-auto-suspension off or increasing the auto-suspension threshold.
-For example, the following chart shows a [Shared
-deployment][ref-dev-instance] that is only accessed a few times
-a day and automatically suspends after a short period of inactivity:
+The chart also shows when the deployment suspends: the line drops to 0. This [Shared
+deployment][ref-shared] gets requests a few times a day and suspends in between,
+which is expected:
 
 <Frame>
   <img
@@ -80,9 +111,9 @@ a day and automatically suspends after a short period of inactivity:
   />
 </Frame>
 
-The next chart shows a misconfigured [Dedicated
-deployment][ref-prod-cluster] that serves the requests throughout the whole
-day but was configured to auto-suspend with a tiny threshold:
+This [Dedicated deployment][ref-dedicated] serves requests all day, but its
+auto-suspension threshold is so short that it suspends several times a day. So, raise
+the threshold or turn auto-suspension off:
 
 <Frame>
   <img
@@ -93,22 +124,24 @@ day but was configured to auto-suspend with a tiny threshold:
 
 ### Cache type
 
-The&nbsp;**Requests by cache type** chart shows the number of API
-requests that were fulfilled by specific [cache types][ref-cache-types],
-e.g., pre-aggregations, in-memory cache, no cache, etc. For example, the
-following chart shows a deployment that fulfills about 50% of requests by
-using pre-aggregations:
+Use the cache type charts to find out whether more requests should be served by
+[pre-aggregations][ref-pre-aggregations]. Each request has one [cache
+type][ref-cache-types]: **No cache**, **In-memory cache**, **Pre-aggregations in the
+data source**, **Pre-aggregations in Cube Store** or **Pre-aggregations in Cube
+Store, suboptimal**.
+
+The **Requests by cache type** chart shows how many requests each cache type served.
+In this deployment, pre-aggregations in Cube Store serve about half of the requests,
+and the other half has no cache:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-light.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-cache-type-dark.png" alt="Requests by cache type chart with each burst of requests split about evenly between no cache and pre-aggregations in Cube Store" />
 </Frame>
 
-The&nbsp;**Avg. response time by cache type** shows the difference
-in the response time for requests that hit pre-aggregations, in-memory cache,
-or no cache (i.e., the upstream data source). The next chart shows that
-pre-aggregations usually provide sub-second response times while queries to
-the data source take much longer:
+The **Average response time by cache type** chart shows how fast each cache type
+answers. In this deployment, pre-aggregations in Cube Store usually answer within a
+second or two, while requests with no cache take up to 25 seconds:
 
 <Frame>
   <img
@@ -117,84 +150,96 @@ the data source take much longer:
   />
 </Frame>
 
-You can use these charts to see if you'd like to have more queries that hit
-the cache and have lower response time. In that case, **consider adding more
-[pre-aggregations][ref-pre-aggregations] in Cube Store** or fine-tune the
-existing ones, e.g., by **[using indexes][ref-indexes] to speed up 
-pre-aggregations with suboptimal query plans**.
+If many requests have no cache and take long, add
+[pre-aggregations][ref-pre-aggregations] that match them. If requests show up as
+**Pre-aggregations in Cube Store, suboptimal**, add [indexes][ref-indexes] to the
+pre-aggregations they use. To see the cache type of each request, use [Query
+History][ref-query-history].
 
 ### Data model compilation
 
-The&nbsp;**Requests by data model compilation** chart shows the
-number of API requests that had or had not to wait for the data model
-compilation. For example, the following chart shows a deployment that
-only has a tiny fraction of requests that require the data model to be
-compiled:
+Use the data model compilation charts to find requests that wait while an API
+instance compiles the data model.
+
+The **Requests by data model compilation** chart shows how many requests had to wait
+for the compilation (**Data model compiled**) and how many reused a compiled data
+model (**Data model reused**). In this deployment, almost every request reuses the
+compiled data model:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-light.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/performance/requests-by-compilation-dark.png" alt="Requests by data model compilation chart where almost every request reuses the compiled data model" />
 </Frame>
 
-The&nbsp;**Wait time for data model compilation** chart
-shows the total time requests had to wait for the data model compilation.
-The next chart shows that at certain points of time requests had to wait
-dozens of seconds while the data model was being compiled:
+The **Average time for data model compilation** chart shows how long requests waited
+for the compilation, on average. Spikes show when an API instance compiled the data
+model while requests came in:
+
+{/* TODO: screenshot — retake from a production deployment with the current chart, Average time for data model compilation; this image shows the older chart, which plotted the total wait time */}
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/admin/monitoring/performance/520d7e4b.png"
-    alt="Wait time for data model compilation chart with spikes of 10 to 50 seconds"
+    alt="Data model compilation wait time chart with a dozen spikes over the day"
   />
 </Frame>
 
-You can use these charts to **fine-tune the [auto-suspension][ref-auto-sus]
-configuration** (e.g., turn it off or increase the threshold so that API
-instances suspend less frequently), **identify [multitenancy][ref-multitenancy]
-misconfiguration** (e.g., suboptimal bucketing via
-[`context_to_app_id`][ref-context-to-app-id]), or
-**consider using a [Multi-cluster deployment][ref-multi-cluster]** to
-distribute requests to different tenants over a number of Dedicated
-deployments.
+If many requests wait for the compilation:
+
+- Raise the minimum auto-scaling limit of [API instances](#api-instances), so that
+  fewer new API instances start and compile the data model.
+- Raise the [auto-suspension][ref-auto-sus] threshold or turn auto-suspension off, so
+  that API instances keep their compiled data model.
+- With [multitenancy][ref-multitenancy], check that
+  [`context_to_app_id`][ref-context-to-app-id] doesn't create more data model versions
+  than you need.
+- Use a [Multi-cluster deployment][ref-multi-cluster] to spread requests from
+  different tenants across several Dedicated deployments.
 
 ### Cube Store
 
-The&nbsp;**Saturation for queries by Cube Store workers** chart
-shows if Cube Store workers are overloaded with serving **queries**.
-High saturation for queries prevents Cube Store workers from fulfilling
-requests and results in wait time displayed at the&nbsp;**Wait time for
-queries by Cube Store workers** chart.
+Use the Cube Store charts to choose the [number of Cube Store
+workers][ref-scalability-cube-store]. If the load of the workers stays at 100% and
+work waits for them, add workers until the wait time drops to zero.
 
-For example, the following chart shows a deployment that uses 4 Cube Store
-workers and almost never lets them come to saturation, resulting in no wait
-time for queries: 
+Each line or area on these charts is one worker, numbered from 0. Cube Store workers
+do two kinds of work:
+
+- **Queries:** serving requests from pre-aggregations.
+- **Jobs:** building pre-aggregations and internal tasks such as compacting their
+  data.
+
+The **Load for queries by Cube Store workers** and **Load for jobs by Cube Store
+workers** charts show how busy each worker was, from 0% to 100%. When a worker is
+fully loaded, new work waits. The **Wait time for queries by Cube Store workers** and
+**Wait time for jobs by Cube Store workers** charts show the total time that work
+waited for each worker, stacked.
+
+This deployment has 4 workers, and their load for queries stays mostly under 40%, so
+queries rarely wait:
+
+{/* TODO: screenshot — retake from a production deployment with the current chart title, Load for queries by Cube Store workers; this image shows the older title */}
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/admin/monitoring/performance/9f33377e.png"
-    alt="Saturation for queries by Cube Store workers chart for 4 workers, mostly under 40% with a few short peaks"
+    alt="Cube Store load for queries chart for 4 workers, mostly under 40% with a few short peaks"
   />
 </Frame>
 
-Similarly, the&nbsp;**Saturation for jobs by Cube Store workers**
-and **Wait time for jobs by Cube Store workers** charts show if
-Cube Store Workers are overloaded with serving **jobs**, i.e., building
-pre-aggregations or performing internal tasks such as data compaction.
+In another deployment, the 8 workers' load for jobs stays at 100% for hours:
 
-For example, the following chart shows a misconfigured deployment that uses
-8 Cube Store workers and keeps them at full saturation during prolonged
-intervals, resulting in huge wait time and, in case of jobs, delayed refresh
-of pre-aggregations:
+{/* TODO: screenshot — retake from a production deployment with the current chart title, Load for jobs by Cube Store workers; this image shows the older title */}
 
 <Frame>
   <img
     src="https://static.cube.dev/docs/admin/monitoring/performance/eb3f8897.png"
-    alt="Saturation for jobs by Cube Store workers chart for 8 workers, at 100% for long intervals"
+    alt="Cube Store load for jobs chart for 8 workers, at 100% for long intervals"
   />
 </Frame>
 
-The next chart shows that oversaturated Cube Store workers might yield
-hours of wait time for queries and jobs:
+As a result, jobs wait for more than an hour and a half in total at peak, and
+pre-aggregations refresh late:
 
 <Frame>
   <img
@@ -203,17 +248,14 @@ hours of wait time for queries and jobs:
   />
 </Frame>
 
-You can use these charts to **fine-tune the [number of Cube Store
-workers][ref-scalability-cube-store]** used by your deployment, e.g.,
-increase it until you see that there's no saturation and no wait time
-for queries and jobs.
-
-
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
+[ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
 [ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
 [ref-auto-sus]: /admin/deployment/auto-suspension
-[ref-dev-instance]: /admin/deployment/deployment-types#shared
-[ref-prod-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-shared]: /admin/deployment/deployment-types#shared
+[ref-dedicated]: /admin/deployment/deployment-types#dedicated
 [ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-multitenancy]: /embedding/multitenancy
