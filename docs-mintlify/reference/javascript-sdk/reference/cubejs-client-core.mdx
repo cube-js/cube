@@ -224,7 +224,7 @@ array of rows. When Cube can't run the query, you get `{ type: 'error', error }`
 transport: with `WebSocketTransport`, it throws an error. It also throws when
 Cube responds with an HTTP error, such as `HTTP 403: Forbidden`, and when you
 abort its `signal`, so wrap the loop in `try`. It takes no callback, and it
-ignores `baseRequestId`.
+ignores `baseRequestId`, `mutexObj`, `mutexKey` and `progressCallback`.
 
 ### `cubeSqlParams`
 
@@ -253,7 +253,7 @@ methods.
 | Option | Type | Description |
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so the values come as strings by default. |
-| `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. |
+| `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
 | `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to show progress on a slow query. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
@@ -362,7 +362,9 @@ resultSet.chartPivot()
 ```
 
 In a data blending query, a measure that more than one query has gets the index
-of its series as a prefix, such as `0,orders.count` and `2,orders.count`. Set
+of its series among all series as a prefix. For example, with the queries
+`[orders.count, orders.amount]` and `[orders.count]`, the keys are
+`0,orders.count` and `2,orders.count`. Set
 `aliasSeries` in [`PivotConfig`](#pivotconfig) to use your own prefixes.
 
 ### `series`
