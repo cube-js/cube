@@ -334,6 +334,23 @@ cubes:
       expect(query.watermarkQueries(params)).toEqual({ 'orders.etl': { query: groupKeyQuery, version: description.refreshGroups[0].version } });
     });
 
+    it('renders as the param of the cube\'s group in a query of a view', async () => {
+      const compilers = prepareYamlCompiler(`${watermarkYaml}
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: '*'
+`);
+      await compilers.compiler.compile();
+
+      const query = compilers.createQuery(PostgresQuery, { measures: ['orders_view.count'], dimensions: ['orders_view.created_at'], timezone: 'UTC' });
+      const [sql, params] = query.buildSqlAndParams();
+
+      expect(sql).toMatch(/FOR TIMESTAMP AS OF \$1/);
+      expect(params).toEqual(['__cube_watermark__:orders.etl']);
+    });
+
     it('renders in the SQL and refresh keys of a pre-aggregation, which is in the cube\'s group', async () => {
       const compilers = prepareYamlCompiler(watermarkYaml);
       await compilers.compiler.compile();
