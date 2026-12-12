@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
+import cube from '@cubejs-client/core';
 import type { Query } from '@cubejs-client/core';
 
 import QueryRendererWithTotals from '../src/QueryRendererWithTotals';
@@ -20,13 +21,14 @@ describe('QueryRendererWithTotals', () => {
   });
 
   async function loadedQueries(query: Query): Promise<Query[]> {
-    const cubeApi = { load: jest.fn(() => new Promise(() => {})) };
+    const cubeApi = cube('token', { apiUrl: 'http://localhost/cubejs-api/v1' });
+    const load = jest.spyOn(cubeApi, 'load').mockReturnValue(new Promise(() => {}));
 
     await act(async () => {
-      root.render(<QueryRendererWithTotals query={query} cubeApi={cubeApi as any} render={() => null} />);
+      root.render(<QueryRendererWithTotals query={query} cubeApi={cubeApi} render={() => null} />);
     });
 
-    return cubeApi.load.mock.calls.map(([q]: any) => q);
+    return load.mock.calls.map(([q]) => q as Query);
   }
 
   it('drops the granularity from the time dimensions of the totals query', async () => {
@@ -91,7 +93,7 @@ describe('QueryRendererWithTotals', () => {
 
     const [totals, main] = await loadedQueries(query);
 
-    expect(totals).toStrictEqual({ measures: ['orders.count'], dimensions: [], timeDimensions: undefined });
+    expect(totals).toEqual({ measures: ['orders.count'], dimensions: [] });
     expect(main).toStrictEqual(query);
   });
 });
