@@ -32,10 +32,15 @@ page. Pick **Druid** and fill in these fields:
   as `https://my.druid.host:8282`.
 - **Username** and **Password**: the credentials of a Druid user.
 
-The form requires all three fields. If your cluster has no authentication, set
+The form requires all three fields. If your cluster has no authentication, add
 the variables from [Cube Core](#cube-core), without `CUBEJS_DB_USER` and
-`CUBEJS_DB_PASS`, on the deployment's
+`CUBEJS_DB_PASS`, to the **Data source configuration** list on the deployment's
 [**Settings → Environment variables**][ref-deployment-env-vars] page instead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 If your cluster accepts connections only from known addresses, add Cube's IPs,
 listed under **Allow queries from these IPs**, to its allowlist.

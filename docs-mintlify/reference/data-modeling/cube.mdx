@@ -477,8 +477,8 @@ The `every` parameter guarantees that the refresh key runs at least once during
 the interval, not that it runs at most once.
 
 Use `every` with `sql` to cut the load of the refresh key query, not the
-number of refreshes. Write the SQL so that its result changes only when the
-data does.
+number of refreshes. Cube runs your SQL once per `every` interval. Write the SQL
+so that its result changes only when the data does.
 
 `every` takes an interval in `second`, `minute`, `hour`, `day` or `week`
 units. Without `sql`, it can also take a cron string, and you can set the
@@ -517,13 +517,11 @@ ranges and lists aren't supported. Cube supports the standard cron format and
 an advanced format with seconds, shown under
 [Supported cron formats](#supported-cron-formats).
 
-When you set `every`, Cube converts it to a SQL query whose value changes at
-least once per interval. Cube checks it about ten times per interval, but not
-more often than once per second and not less often than once every 5 minutes.
-So setting the default interval yourself makes Cube check more often than the
-default does: `every: '2 minutes'` is checked every 12 seconds.
-For example, Cube checks a `10 minute` refresh key every 60 seconds, and its SQL
-on Postgres is:
+When you set `every` without `sql`, Cube converts it to a SQL query whose value
+changes at least once per interval. Cube checks it about ten times per interval,
+but not more often than once per second and not less often than once every 5
+minutes. For example, Cube checks a `10 minute` refresh key every 60 seconds,
+and its SQL on Postgres is:
 
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 600)
@@ -535,6 +533,9 @@ SQL is:
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 ```
+
+So setting the default interval yourself makes Cube check more often than the
+default does: `every: '2 minutes'` is checked every 12 seconds.
 
 #### Supported cron formats
 
