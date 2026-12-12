@@ -10,8 +10,9 @@ the stored values give the same result as the source would. Knowing the rules
 lets you design rollups that your queries hit, and find out why a query misses
 one.
 
-If no rollup matches, Cube queries the data source, unless the [rollup-only
-mode][ref-rollup-only-mode] is on.
+If no rollup matches, Cube queries the data source, or an
+[`original_sql` pre-aggregation](#eligible-pre-aggregations) in place of the
+cube's table, unless the [rollup-only mode][ref-rollup-only-mode] is on.
 
 ## Eligible pre-aggregations
 
@@ -182,9 +183,10 @@ These rules decide whether a rollup's time dimension serves a query:
   rollup also lists the time dimension in `dimensions`, which stores a row per
   distinct timestamp. In the REST (JSON) API, pass the date range in
   [`timeDimensions`][ref-time-dimensions-format] instead.
-- **Time dimension without a granularity.** A query that reads the time
-  dimension as a plain dimension, with its raw values, matches only a rollup
-  that lists it in `dimensions`.
+- **Raw time dimension values.** A query that groups by the time dimension's
+  raw values, not by a granularity, matches only a rollup that lists it in
+  `dimensions`. A date range in `timeDimensions` without a `granularity` only
+  filters, so the rules above apply to it.
 - **Time zone.** Period boundaries depend on the time zone, so Cube builds a
   separate copy of a rollup for each time zone. The refresh worker builds
   copies for the time zones in
