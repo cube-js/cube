@@ -102,13 +102,13 @@ results are outdated or the last run failed.
   allowFullScreen
 />
 
-A data model author can set whether a view's tabs start with auto-run on or
-off, with the [`meta.auto_run`][ref-auto-run] parameter. Turning it off suits
-views that are expensive to query. An admin can turn auto-run off for every
-tab in the deployment, under [Auto-run queries][ref-configuration-auto-run] in
-**Model configuration**. The view's setting and the auto-run button on a tab
-take precedence over the deployment's default. If auto-run is off for either
-reason, turn it on for a tab with the auto-run button.
+A data model author can set whether a view's tabs start with auto-run on or off,
+with the [`meta.auto_run`][ref-auto-run] parameter. An admin can turn auto-run
+off for every tab in the deployment, under [Auto-run
+queries][ref-configuration-auto-run] in **Model configuration**. The view's
+setting and the auto-run button on a tab take precedence over the deployment's
+default. If auto-run is off for either reason, turn it on for a tab with the
+auto-run button.
 
 ## Filtering
 
@@ -169,12 +169,12 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
 
 ### Values
 
-- **is** and **is not** take several values and match any of them. On a string
-  member, the value picker lists the member's own values and searches them on
-  the server, so you pick from what the data contains. When the member has null
-  rows, the list ends with **(null)**: with **is**, it also matches the null
-  rows, and with **is not**, it excludes them. **is not** without **(null)**
-  keeps null rows.
+- **is** and **is not** take several values: **is** keeps the rows that match
+  any of them, and **is not** drops those rows. On a string member, the value
+  picker lists the member's own values and searches them on the server, so you
+  pick from what the data contains. When the member has null rows, the list ends
+  with **(null)**: with **is**, it also matches the null rows, and with
+  **is not**, it excludes them. **is not** without **(null)** keeps null rows.
 
   <Frame>
     <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-light.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
@@ -324,8 +324,9 @@ and on **Presets** otherwise, such as for `["start of 1 month ago", "this
 month"]` (last month). A range that isn't a preset is listed above the presets.
 
 **Reset the report** clears the default filters with the rest of the query. To
-add them back, pick the same view again. Switching to another view replaces
-them with the new view's default filters.
+add them back, click the view's name at the top of the data pane and pick the
+same view. Switching to another view replaces them with the new view's default
+filters.
 
 ## Sorting
 
@@ -585,7 +586,7 @@ header to select it, then click **Format** above the results.
   **Percent**, and set **Thousands separator**, **Abbreviate** (such as `1.2K`),
   **Decimal places** (**Significant digits** when abbreviated) and **Trim
   trailing zeros**. On **Custom**, enter a [d3 number
-  format](https://github.com/d3/d3-format#locale_format), such as `$,.2f`.
+  format](https://d3js.org/d3-format#locale_format), such as `$,.2f`.
 - **Date format:** on **Preset**, pick a format such as **Year and month**
   (`2023-12`) or **Date & time**. On **Custom**, enter a [d3 time
   format](https://d3js.org/d3-time-format#locale_format), such as `%b %d %Y`.
@@ -788,7 +789,7 @@ queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries).
 
 ## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
-Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The button is disabled until the report has rows to write.
+Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The button is disabled until the report has rows to write. The **Download** button shows only to users who may [download data][ref-data-download-controls], for every format.
 
 With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows, as the file will have them.
 
@@ -821,8 +822,6 @@ On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout*
 
 Cube renders PNG and PDF files on the server. A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. If the print version's PDF file would exceed the size limit, a notice asks you to lower the report's [row limit](#limiting) and try again.
 
-The **Download** button shows only to users who may [download data][ref-data-download-controls], for every format.
-
 ## Applying a security context
 
 To see the data a given end user would see, developers and admins can apply a
@@ -844,8 +843,9 @@ the claims from your session when it creates the token for your queries.
 Use it to check [access control][ref-access-control] and multitenancy without
 leaving Cube, or when a query fails or returns no rows because the data model
 expects values your session lacks. The [agent][ref-analytics-chat] runs its
-queries under the same context, in the workbook and in the IDE, so you can
-check that it sees what the end user would.
+queries under the same context, in the workbook and in the IDE, unless you [ask
+it for another one](#asking-the-agent-for-a-security-context) for a single
+query. That lets you check that it sees what the end user would.
 
 <video
   autoPlay
@@ -895,10 +895,10 @@ on such a card, because Explore doesn't carry the context over.
 
 {/* TODO: screenshot — chat query card with the Security context: tenant_id = 45 label and Load all */}
 
-The agent can set any claim, such as `tenant_id`, as well as Cube groups and
-user attributes, under the same access rules as the dialog. If it can't use the
-context you asked for, it reports an error and never runs the query under
-another context. It can't use a security context:
+The agent can set claims such as `tenant_id`, Cube groups and user attributes,
+under the same access rules as the dialog, except for the claims listed below.
+If it can't use the context you asked for, it reports an error and never runs
+the query under another context. It can't use a security context:
 
 - to save a report: a saved report always runs under each viewer's own context;
 - in [embedded chat][ref-embedding] or with [Cube token
