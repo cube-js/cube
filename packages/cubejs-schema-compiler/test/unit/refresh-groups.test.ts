@@ -524,27 +524,36 @@ ${customersRefreshGroups}    dimensions:
       ]);
     });
 
+    const originalSql = `    pre_aggregations:
+      - name: source
+        type: original_sql
+`;
+    const error = "Pre-aggregation 'customers.by_region' is built with the watermark of refresh group 'orders.etl': add it to its refresh_group";
     it.each([
-      ['sync', "Pre-aggregation 'customers.by_region' is built with the watermark of refresh group 'orders.etl': add it to its refresh_group"],
-      ['[sync, orders.etl]', null],
-    ])('is an error in a rollup of another group built with a watermark it isn\'t gated by (refresh_group: %s)', async (refreshGroup, error) => {
-      const compilers = prepareYamlCompiler(joinedYaml(`    refresh_groups:
+      ['sync', false, error],
+      ['[sync, orders.etl]', false, null],
+      // Its SQL reads the table of orders' original_sql, built with the watermark
+      ['sync', true, error],
+      ['[sync, orders.etl]', true, null],
+    ])('is an error in a rollup of another group built with a watermark it isn\'t gated by (refresh_group: %s, use_original_sql_pre_aggregations: %s)', async (refreshGroup, useOriginalSql, expectedError) => {
+      const yaml = joinedYaml(`    refresh_groups:
       - name: sync
         watermark:
           sql: SELECT MAX(synced_at) FROM syncs
 `).replace('          sql: SELECT MAX(updated_at) FROM customers\n', `          sql: SELECT MAX(updated_at) FROM customers
         refresh_group: ${refreshGroup}
-`));
+${useOriginalSql ? '        use_original_sql_pre_aggregations: true\n' : ''}`);
+      const compilers = prepareYamlCompiler(useOriginalSql ? yaml.replace('    pre_aggregations:\n', originalSql) : yaml);
       await compilers.compiler.compile();
 
       const describe = () => compilers.createQuery(PostgresQuery, {
         measures: ['orders.count'],
         dimensions: ['customers.region'],
         timezone: 'UTC',
-      }).preAggregations!.preAggregationsDescription()[0];
+      }).preAggregations!.preAggregationsDescription().find(d => d.preAggregationId === 'customers.by_region')!;
 
-      if (error) {
-        expect(describe).toThrow(error);
+      if (expectedError) {
+        expect(describe).toThrow(expectedError);
       } else {
         expect(describe().refreshGroups!.map(({ id }: { id: string }) => id)).toEqual(['customers.sync', 'orders.etl']);
       }

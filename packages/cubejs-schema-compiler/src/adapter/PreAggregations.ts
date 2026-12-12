@@ -385,10 +385,29 @@ export class PreAggregations {
     const builtWithWatermarks = this.query.watermarkQueries(
       ...dependencies.flatMap(d => [d.loadSql, d.sql].map(sqlAndParams => (sqlAndParams as unknown[] | undefined)?.[1] as unknown[] | undefined))
     );
+    this.assertGatedByGroupsOf(description.preAggregationId, description.refreshGroups, builtWithWatermarks);
     const missing = Object.values(builtWithWatermarks || {})
       .map(({ query }) => query)
       .filter(watermarkQuery => !description.invalidateKeyQueries.some((q: unknown) => R.equals(q, watermarkQuery)));
     return missing.length ? { ...description, invalidateKeyQueries: description.invalidateKeyQueries.concat(missing) } : description;
+  }
+
+  /**
+   * Each group's snapshot gates only its members: a member built with another group's watermark
+   * would be served mixed across that one's values.
+   */
+  protected assertGatedByGroupsOf(
+    preAggregationId: string,
+    refreshGroups: { id: string }[] | undefined,
+    builtWithWatermarks: Record<string, unknown> | null | undefined,
+  ) {
+    const ids = (refreshGroups || []).map(({ id }) => id);
+    const otherGroup = ids.length && Object.keys(builtWithWatermarks || {}).find(id => !ids.includes(id));
+    if (otherGroup) {
+      throw new UserError(
+        `Pre-aggregation '${preAggregationId}' is built with the watermark of refresh group '${otherGroup}': add it to its refresh_group`
+      );
+    }
   }
 
   protected queryForSqlEvaluation(cube: string, foundPreAggregation: PreAggregationForDescription): BaseQuery {
@@ -641,14 +660,7 @@ export class PreAggregations {
       (description.loadSql as unknown[])?.[1] as unknown[] | undefined,
       (description.sql as unknown[])?.[1] as unknown[] | undefined,
     );
-    // Each group's snapshot gates only its members: a member built with another group's watermark
-    // would be served mixed across that one's values
-    const otherGroup = refreshGroupIds.length && Object.keys(builtWithWatermarks || {}).find(id => !refreshGroupIds.includes(id));
-    if (otherGroup) {
-      throw new UserError(
-        `Pre-aggregation '${cube}.${preAggregationName}' is built with the watermark of refresh group '${otherGroup}': add it to its refresh_group`
-      );
-    }
+    this.assertGatedByGroupsOf(`${cube}.${preAggregationName}`, description.refreshGroups, builtWithWatermarks);
     return {
       ...description,
       invalidateKeyQueries: invalidateKeyQueries.concat(Object.values(builtWithWatermarks || {}).map(({ query }) => query)),
