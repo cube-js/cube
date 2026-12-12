@@ -107,7 +107,7 @@ use these:
 | `and a b`, `or a b` | Whether both, or either, of `a` and `b` are true. |
 | `concat a b ...` | Its arguments joined into one string. |
 | `get object "path"` | The value at a dotted path, such as `{{get data.[0] "count"}}`. |
-| `entries object` | The object's key and value pairs, for `#each`. |
+| `entries object` | The object's key and value pairs, for `#each`. Each pair has a `key` and a `value`: `{{#each (entries data.[0])}}{{this.key}}: {{this.value}} {{/each}}` lists the first row's values. |
 | `json value indent` | The value as JSON, indented by `indent` spaces. |
 
 When a helper argument ends with a row index, put the index in brackets: `{{json data.[0] 2}}`.
