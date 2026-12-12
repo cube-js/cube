@@ -60,23 +60,37 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The policy doesn't depend on where the request comes from. Cube matches `group`
-against `cubeCloud.groups` in the security context, and `userAttributes` reads
-`cubeCloud.userAttributes`.
+The policy doesn't depend on where the request comes from. `userAttributes`
+reads `cubeCloud.userAttributes` in the security context. On the Cube cloud
+platform, Cube also matches `group` against `cubeCloud.groups`. In Cube Core,
+nothing does, so a request has no groups until you map them. Define
+[`context_to_groups`][ref-context-to-groups] and return the groups from it:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_groups')
+def context_to_groups(ctx: dict) -> list[str]:
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToGroups: ({ securityContext }) => {
+    return securityContext?.cubeCloud?.groups ?? []
+  }
+}
+```
+
+</CodeGroup>
 
 ## Query
 
 Sign a [JWT][ref-jwt] with the deployment's API secret, and put the user's
 groups and attributes under `cubeCloud`:
-
-<Warning>
-
-Cube trusts every claim in a token signed with the API secret. Anyone who has
-the secret can claim any group or attribute, or set `cubeCloud.username` to act
-as any user. Sign tokens only on your backend, and protect the API secret like
-your users' credentials.
-
-</Warning>
 
 ```json
 {
@@ -94,11 +108,21 @@ your users' credentials.
 - `userAttributes` is an object. Its keys are the attribute names your
   policies read, such as `country`.
 
+<Warning>
+
+Cube trusts every claim in a token signed with the API secret. Anyone who has
+the secret can claim any group or attribute, or set `cubeCloud.username` to act
+as any user. Sign tokens only on your backend, and protect the API secret like
+your users' credentials.
+
+</Warning>
+
 The following Node.js script signs such a token and sends a query to the
 [`/v1/cubesql`][ref-cubesql] endpoint, which runs SQL API queries over HTTP.
 Replace the URL with your deployment's REST (JSON) API
 [endpoint][ref-api-endpoints], and the secret with the value of its
-[`CUBEJS_API_SECRET`][ref-api-secret] environment variable.
+[`CUBEJS_API_SECRET`][ref-api-secret] environment variable. In Cube Core, the
+endpoint is `http://localhost:4000/cubejs-api/v1` by default.
 
 ```javascript
 import jwt from "jsonwebtoken"
@@ -175,13 +199,15 @@ The request reaches Cube with no groups. Check how it authenticates:
   runs with an empty security context, so it has no groups and no user
   attributes. Sign in as a Cube user instead (see
   [Query as a Cube user](#query-as-a-cube-user)).
+- **Cube Core without `context_to_groups`.** Requests have no groups until you
+  map them (see [Data modeling](#data-modeling)).
 - **A JWT without `cubeCloud.groups`.** Groups at the top level of the payload,
   such as `{ "groups": ["marketing"] }`, don't match policies. Move them under
   `cubeCloud`.
-- **A custom `context_to_groups`.** When your configuration defines
-  [`context_to_groups`][ref-context-to-groups], Cube takes groups from it and
-  not from `cubeCloud.groups`. Return `securityContext.cubeCloud.groups` from
-  it, or remove it.
+- **A custom `context_to_groups` on the Cube cloud platform.** When your
+  configuration defines [`context_to_groups`][ref-context-to-groups], Cube takes
+  groups from it and not from `cubeCloud.groups`. Return
+  `securityContext.cubeCloud.groups` from it, or remove it.
 
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes

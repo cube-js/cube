@@ -104,7 +104,8 @@ accepts connections on any path, unless you set one with
 In the [JavaScript SDK][ref-js-sdk], pass a `WebSocketTransport` from
 [`@cubejs-client/ws-transport`][ref-ws-transport] to the client. Then call
 [`subscribe()`][ref-subscribe] instead of `load()`: it calls your callback with
-the first result and again with each update.
+the first result and again with each update. `CUBE_TOKEN` is a [JSON Web
+Token][ref-jwt] signed with your deployment's API secret.
 
 ```javascript
 import cube from "@cubejs-client/core"
@@ -117,17 +118,19 @@ const cubeApi = cube({
   })
 })
 
+const query = {
+  measures: ["orders.count"],
+  timeDimensions: [
+    {
+      dimension: "orders.created_at",
+      granularity: "minute",
+      dateRange: "last 24 hours"
+    }
+  ]
+}
+
 const subscription = cubeApi.subscribe(
-  {
-    measures: ["orders.count"],
-    timeDimensions: [
-      {
-        dimension: "orders.created_at",
-        granularity: "minute",
-        dateRange: "last 24 hours"
-      }
-    ]
-  },
+  query,
   {},
   (error, resultSet) => {
     if (!error) {
@@ -141,7 +144,8 @@ subscription.unsubscribe()
 ```
 
 In React, pass `subscribe: true` to [`useCubeQuery`][ref-use-cube-query]. The
-hook unsubscribes when the component unmounts:
+hook unsubscribes when the component unmounts. This example uses `cubeApi` and
+`query` from the one above, and `LineChart` stands for your chart component:
 
 ```javascript
 import { CubeProvider, useCubeQuery } from "@cubejs-client/react"
@@ -200,6 +204,7 @@ they finish.
 [ref-process-subscriptions-interval]: /reference/configuration/config#process_subscriptions_interval
 [ref-cube-api-options]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions
 [ref-js-sdk]: /reference/javascript-sdk
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
 [ref-use-cube-query]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
