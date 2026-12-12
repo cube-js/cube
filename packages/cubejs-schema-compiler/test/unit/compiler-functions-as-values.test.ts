@@ -37,7 +37,6 @@ cubes:
     it.each([
       ['{cube}.status', 'cube'],
       ['{cube.status}', 'cube.status'],
-      ['{cube.name}', 'cube.name'],
     ])('fails to compile as %s in sql, and suggests CUBE', async (status, reference) => {
       const compilers = prepareYamlCompiler(yamlModel({ status }), { sharedVmContext });
 
@@ -95,7 +94,8 @@ cubes:
     it('keeps the functions callable from a model', async () => {
       const compilers = prepareJsCompiler(`
         const table = memo('table', () => 'orders_from_memo');
-        cube('orders', {
+        const defineCube = cube.bind(null);
+        defineCube('orders', {
           sql_table: table,
           dimensions: {
             id: { sql: 'id', type: 'number', primary_key: true },

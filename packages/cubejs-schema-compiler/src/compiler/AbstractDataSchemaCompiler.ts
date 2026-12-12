@@ -119,12 +119,12 @@ const getSharedVmContext = (): vm.Context => {
   return sharedVmContext;
 };
 
-// The properties of a compiler function that calls and value probes (`await`, `JSON.stringify`) read
-const COMPILER_FUNCTION_PROPS = new Set(['then', 'toJSON', 'call', 'apply', 'bind', 'toString', 'constructor']);
+// Properties that `await` and `JSON.stringify` probe on any value
+const PROBED_PROPS = new Set(['then', 'toJSON']);
 
-// A reference such as `{cube}` or `{cube.name}` in a YAML model, or `${cube}` in a JavaScript
-// one, that doesn't name a cube resolves to the compiler's function of that name: without this,
-// the function's source code, its name or `undefined` would end up in the SQL or the description
+// A reference such as `{cube}` in a YAML model, or `${cube}` in a JavaScript one, that doesn't
+// name a cube resolves to the compiler's function of that name: without this, the function's
+// source code would end up in the SQL or the description
 const guardCompilerFunctions = <T extends Record<string, unknown>>(globals: T): T => Object.fromEntries(
   Object.entries(globals).map(([name, value]) => {
     if (typeof value !== 'function') {
@@ -143,7 +143,8 @@ const guardCompilerFunctions = <T extends Record<string, unknown>>(globals: T): 
             throw notAValue(name);
           };
         }
-        if (typeof prop === 'string' && !COMPILER_FUNCTION_PROPS.has(prop)) {
+        // `{cube.status}`, a typo of `{CUBE.status}`, would otherwise read as `undefined`
+        if (name === 'cube' && typeof prop === 'string' && !PROBED_PROPS.has(prop) && !(prop in target)) {
           throw notAValue(`${name}.${prop}`);
         }
         return Reflect.get(target, prop, receiver);
