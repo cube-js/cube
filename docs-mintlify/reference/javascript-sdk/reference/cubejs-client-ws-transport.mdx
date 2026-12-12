@@ -1,97 +1,93 @@
 ---
 title: "`@cubejs-client/ws-transport`"
-description: WebSocket transport for Cube client
+description: "Reference for the WebSocket transport that sends JavaScript SDK requests over WebSocket and lets the server push subscription updates."
 ---
+
+`@cubejs-client/ws-transport` sends the requests of a `CubeApi` instance over a
+WebSocket connection instead of HTTP. Use it for [real-time
+updates][ref-real-time] of a query with [`subscribe`][ref-core-cubeapi] or the
+`subscribe` option of [`useCubeQuery`][ref-react-usecubequery]: over WebSocket,
+the server pushes each update, while over HTTP the client polls the API.
+
+The Cube API accepts WebSocket connections when
+[`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets] is `true`.
+
+```bash
+npm install @cubejs-client/core @cubejs-client/ws-transport
+```
 
 ## `WebSocketTransport`
 
-### constructor
+Create a transport and pass it to `cube` as the `transport` option. The
+transport sends the token, so you don't pass one to `cube`:
 
->  **new WebSocketTransport**(**__namedParameters**: object): *[WebSocketTransport](#websockettransport)*
+```javascript
+import cube from "@cubejs-client/core"
+import WebSocketTransport from "@cubejs-client/ws-transport"
 
-### `apiUrl`
+const transport = new WebSocketTransport({
+  apiUrl: "ws://localhost:4000/",
+  authorization: CUBE_API_TOKEN
+})
 
-> **apiUrl**: *string*
+const cubeApi = cube({ transport })
 
-### `hearBeatInterval`
+const subscription = cubeApi.subscribe(
+  { measures: ["orders.count"], dimensions: ["orders.status"] },
+  {},
+  (error, resultSet) => {
+    if (!error) {
+      renderChart(resultSet.chartPivot())
+    }
+  }
+)
 
-> **hearBeatInterval**: *number*
+// When the chart is gone
+await subscription.unsubscribe()
+```
 
-### `messageCounter`
+All other `CubeApi` methods, such as `load` and `meta`, also go over the
+WebSocket connection.
 
-> **messageCounter**: *number*
-
-### `messageIdToSubscription`
-
-> **messageIdToSubscription**: *Record‹number, [Subscription](#subscription)›*
-
-### `messageQueue`
-
-> **messageQueue**: *[Message](#message)[]*
-
-### `token`
-
-> **token**: *string*
-
-### `ws`
-
-> **ws**: *any*
+| Option | Type | Description |
+| --- | --- | --- |
+| `apiUrl` | `string` | The WebSocket URL of the Cube API, such as `ws://localhost:4000/`, or `wss://` for an API served over HTTPS. Required. |
+| `authorization` | `string` | The [API token][ref-auth]. A connection with an invalid token gets `Not authorized` errors. |
+| `heartBeatInterval` | `number` | How often, in seconds, the transport checks the connection. If it receives no message for four intervals, it closes the connection. It opens a new one right away if a subscription is active, and otherwise on the next request. Default: `60`. |
 
 ### `authorization`
 
-### `initSocket`
+Set it to a new token, for example after the old one is refreshed:
 
->  **initSocket**(): *any*
+```javascript
+transport.authorization = newToken
+```
 
-### `request`
+The transport closes its connection. It opens a new one with the new token right away if a subscription is active, and otherwise on the next request.
 
->  **request**(**method**: string, **__namedParameters**: object): *object*
+### `close`
 
-### `sendMessage`
+Closes the connection, for example when the user signs out. Unsubscribe from
+every subscription first: while a subscription is active, the transport opens a
+new connection right away. A request after `close` also opens a new connection.
 
-> `protected` **sendMessage**(**message**: any): *void*
+```javascript
+await subscription.unsubscribe()
+// Let the transport send the queued unsubscribe message (see Limitations)
+await new Promise((resolve) => setTimeout(resolve, 150))
+await transport.close()
+```
 
-## `WebSocketTransportResult`
+## Limitations
 
-### constructor
+- `close` doesn't hold if you call it within about 100 ms of a request or an
+  `unsubscribe`: the transport opens a new connection to send the messages it
+  has queued. Wait for 150 ms after the last request before you call `close`,
+  as in the example above.
 
->  **new WebSocketTransportResult**(**__namedParameters**: object): *[WebSocketTransportResult](#result)*
 
-### `result`
-
-> **result**: *unknown*
-
-### `status`
-
-> **status**: *unknown*
-
-### `json`
-
->  **json**(): *Promise‹unknown›*
-
-## Types
-
-### `Message`
-
-Name | Type |
------- | ------ |
-messageId | number |
-method | string |
-params | string |
-requestId | any |
-
-### `Subscription`
-
-Name | Type |
------- | ------ |
-callback |  (**result**: [WebSocketTransportResult](#result)) => *void* |
-message | [Message](#message) |
-
-### `WebSocketTransportOptions`
-
-Name | Type |
------- | ------ |
-apiUrl | string |
-authorization | string |
-hearBeatInterval? | number |
-heartBeatInterval? | number |
+[ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-react-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
+[ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
+[ref-auth]: /reference/core-data-apis/rest-api#authentication

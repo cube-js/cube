@@ -1,103 +1,216 @@
 ---
 title: "`@cubejs-client/ngx`"
-description: "@cubejs-client/ngx provides Angular Module for easy integration Cube into an Angular app."
+description: "Reference for the Angular module and services that load Cube data into an Angular app and build query builders."
 ---
 
-## Installation
-
-`@cubejs-client/ngx` requires Angular 20 or later (`@angular/core` 20.0.0 or later).
-
-First, install `@cubejs-client/ngx` using npm or yarn:
+`@cubejs-client/ngx` lets you load data from Cube into an Angular app as RxJS
+observables, and build an interactive query builder. It wraps a `CubeApi`
+instance from [`@cubejs-client/core`][ref-core-cubeapi]. For a walkthrough, see
+[Angular][ref-angular-guide].
 
 ```bash
-npm install --save @cubejs-client/ngx
-# or
-yarn add @cubejs-client/ngx
+npm install @cubejs-client/core @cubejs-client/ngx
 ```
 
-Now you can add `CubeClientModule` to your **app.module.ts** file:
+The package requires Angular 20 or later and RxJS 6.6 or later.
+
+## `CubeClientModule`
+
+Provides [`CubeClient`](#api) to your app. Call `forRoot` with the API token and
+the `CubeApi` options, and add the result to your app's providers:
 
 ```typescript
-import { CubeClientModule } from '@cubejs-client/ngx';
-import { environment } from '../../environments/environment';
+import { ApplicationConfig, importProvidersFrom } from "@angular/core"
+import { CubeClientModule } from "@cubejs-client/ngx"
+import { environment } from "./environments/environment"
 
-const cubeOptions = {
-  token: environment.CUBE_API_TOKEN,
-  options: { apiUrl: environment.CUBE_API_URL }
-};
+export const appConfig: ApplicationConfig = {
+  providers: [
+    importProvidersFrom(
+      CubeClientModule.forRoot({
+        token: environment.cubeApiToken,
+        options: { apiUrl: environment.cubeApiUrl }
+      })
+    )
+  ]
+}
+```
 
-@NgModule({
-  declarations: [
-    ...
-  ],
-  imports: [
-    ...,
-    CubeClientModule.forRoot(cubeOptions)
-  ],
-  providers: [...],
-  bootstrap: [...]
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | `string` | The [API token][ref-auth]. |
+| `options` | `CubeApiOptions` | The options of [`CubeApi`][ref-core-cubeapi], such as `apiUrl`. |
+
+Instead of an object, you can pass an `Observable` of it. `CubeClient` then
+uses the latest value it emits, so you can switch the token, for example after
+it's refreshed.
+
+## `CubeClient` {#api}
+
+Loads data from Cube. Inject it into a component or a service. Its methods take
+the same arguments as the [`CubeApi`][ref-core-cubeapi] methods of the same
+name, and return an `Observable` instead of a `Promise`:
+
+| Method | Emits |
+| --- | --- |
+| `load(query, options?)` | The [`ResultSet`][ref-core-resultset] of a [query][ref-query-format]. |
+| `meta(options?)` | The data model's metadata, with its cubes, views and members. |
+| `sql(query, options?)` | The SQL that Cube generates for the query. Call `sql()` on the value for the text. |
+| `dryRun(query, options?)` | How Cube normalizes the query, without running it. |
+| `watch(query$, options?)` | A `ResultSet` each time `query$`, an `Observable` of queries, emits a query. See [Limitations](#limitations). |
+
+```typescript
+import { Component, OnInit } from "@angular/core"
+import { CubeClient } from "@cubejs-client/ngx"
+
+@Component({
+  selector: "app-orders",
+  template: `<div *ngFor="let row of rows">{{ row["orders.status"] }}: {{ row["orders.count"] }}</div>`
 })
-export class AppModule { }
-```
+export class OrdersComponent implements OnInit {
+  rows: any[] = []
 
-The `options` object is passed directly to
-[`@cubejs-client/core`](/reference/javascript-sdk/reference/cubejs-client-core).
-
-`CubeClientModule` provides `CubeClient`, which you can inject into your
-components or services:
-
-```typescript
-import { CubeClient } from "@cubejs-client/ngx";
-
-export class AppComponent {
   constructor(private cube: CubeClient) {}
 
   ngOnInit() {
     this.cube
-      .load({
-        measures: ["some_measure"],
+      .load({ measures: ["orders.count"], dimensions: ["orders.status"] })
+      .subscribe((resultSet) => {
+        this.rows = resultSet.tablePivot()
       })
-      .subscribe(
-        (resultSet) => {
-          this.data = resultSet.chartPivot();
-        },
-        (err) => console.log("HTTP Error", err)
-      );
   }
 }
 ```
 
-## API
-
-`CubeClient` provides the same API methods as
-[`@cubejs-client/core`](/reference/javascript-sdk/reference/cubejs-client-core#cubeapi). The
-difference is that instead of Promise it returns an
-[Observable](http://reactivex.io/rxjs/class/es6/Observable.js~Observable.html),
-which passes [`resultSet`](/reference/javascript-sdk/reference/cubejs-client-core#resultset) into the
-callback function.
-
-Also you can use [RxJS Subject](https://rxjs-dev.firebaseapp.com/guide/subject)
-with a query using `watch` method:
+To run a query again each time the user changes it, keep the query in a
+`Subject`, and load each query with `switchMap`. It drops the result of a query
+the user has already changed, and `catchError` keeps a failed query from ending
+the stream:
 
 ```typescript
-private query;
+query$ = new Subject<Query>()
 
 ngOnInit() {
-  this.query = new Subject();
-  this.cube.watch(this.query).subscribe(
-    resultSet => {
-      console.log(resultSet.chartPivot()[0].x);
-      console.log(resultSet.seriesNames()[0]);
-    },
-    err => console.log('HTTP Error', err)
-  );
+  this.query$
+    .pipe(
+      switchMap((query) =>
+        this.cube.load(query).pipe(catchError(() => EMPTY))
+      )
+    )
+    .subscribe((resultSet) => {
+      this.rows = resultSet.tablePivot()
+    })
 }
 
-button1ClickHandler() {
-  this.query.next({ query_1 });
-}
-
-button2ClickHandler() {
-  this.query.next({ query_2 });
+onStatusPicked(status: string) {
+  this.query$.next({
+    measures: ["orders.count"],
+    filters: [{ member: "orders.status", operator: "equals", values: [status] }]
+  })
 }
 ```
+
+If you passed an `Observable` to `forRoot`, a method throws until it emits the
+first value. `ready$`, a `BehaviorSubject<boolean>`, becomes `true` at that
+point: wait for it before you load data.
+
+## `QueryBuilderService`
+
+Keeps the state of an interactive query builder: the query, chart type and
+pivot configuration. It loads the data model's metadata. After each change to
+the query, it runs a dry run of the query and updates the pivot configuration
+from the response. A failed dry run is only logged to the console. You build
+the controls yourself.
+
+The module doesn't provide this service: add it to a component's `providers`,
+and pass it a `CubeClient` with `setCubeClient`:
+
+```typescript
+import { Component, OnInit } from "@angular/core"
+import { isQueryPresent } from "@cubejs-client/core"
+import { CubeClient, QueryBuilderService } from "@cubejs-client/ngx"
+import { filter, switchMap } from "rxjs/operators"
+
+@Component({
+  selector: "app-explorer",
+  providers: [QueryBuilderService],
+  template: `...`
+})
+export class ExplorerComponent implements OnInit {
+  constructor(
+    public queryBuilder: QueryBuilderService,
+    private cube: CubeClient
+  ) {
+    queryBuilder.setCubeClient(cube)
+  }
+
+  async ngOnInit() {
+    const query = await this.queryBuilder.query
+
+    query.measures.add("orders.count")
+    query.timeDimensions.add("orders.created_at")
+    query.timeDimensions.setGranularity("orders.created_at", "month")
+
+    this.queryBuilder.state
+      .pipe(
+        filter((state) => isQueryPresent(state.query)),
+        switchMap((state) => this.cube.load(state.query))
+      )
+      .subscribe((resultSet) => {
+        // Render the chart
+      })
+  }
+}
+```
+
+| Member | Description |
+| --- | --- |
+| `setCubeClient(cubeClient)` | Starts the service with a `CubeClient`. |
+| `query` | A `Promise` of the [`Query`](#query) you change. |
+| `builderMeta` | A `Promise` of the [`BuilderMeta`](#buildermeta) with the members you can add. |
+| `state` | A `BehaviorSubject` of `{ query, chartType, pivotConfig }` that emits after each change. Save it to restore the builder later. |
+| `deserialize(state)` | Restores a saved `state`. |
+| `chartType` | The chart type: `get()`, `set(chartType)`, and `subject` to subscribe to. One of `line`, `area`, `bar`, `number`, `table`, `pie`. Default: `line`. |
+| `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. |
+| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the dry runs and pivot configuration updates. See [Limitations](#limitations). |
+
+### `Query`
+
+The query the builder holds. Each field changes one part of it:
+
+| Member | Methods |
+| --- | --- |
+| `measures`, `dimensions`, `segments` | `add(name)`, `remove(nameOrIndex)`, `replace(name, newName)`, `set(names)`, and `asArray()` for the members with their metadata. |
+| `timeDimensions` | `add(name)` replaces the time dimensions with this one. `setGranularity(nameOrIndex, granularity)`, `setDateRange(nameOrIndex, dateRange)`, `remove(name)`, `set(timeDimensions)`, `asArray()`. |
+| `filters` | `add({ member, operator, values })`, `update(memberOrIndex, fields)`, `remove(memberOrIndex)`, `replace(member, newMember)`, `set(filters)`, `asArray()`. |
+| `order` | `setMemberOrder(name, "asc" \| "desc" \| "none")`, `reorder(fromIndex, toIndex)`, `set(order)`, `of(name)`, `asObject()`, `asArray()`, and `orderMembers`, a `BehaviorSubject` of the members you can sort by. |
+
+The query itself has `setQuery(query)`, `setPartialQuery(fields)`,
+`setLimit(limit)`, `asCubeQuery()` for the query object to pass to
+`CubeClient.load`, `isPresent()` to check that it has a member to run, and
+`subject`, a `BehaviorSubject` of the query.
+
+### `BuilderMeta`
+
+The members a user can add to the query, from the data model's metadata:
+`measures`, `dimensions` (without time dimensions), `timeDimensions`,
+`segments`, and `filters` (all dimensions and measures, each with the
+`operators` it supports). `meta` holds the full metadata.
+
+
+## Limitations
+
+- `watch` doesn't cancel the load of a previous query, so a slow earlier result
+  can arrive after a later one. One failed query also ends the stream. Use
+  `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
+- `enableHeuristics` doesn't start dry runs on a `QueryBuilderService` that was
+  started with `setCubeClient` after `disableHeuristics`. To turn them off for a
+  while, call `disableHeuristics` after `setCubeClient`.
+
+
+[ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
+[ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-angular-guide]: /reference/javascript-sdk/angular
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-auth]: /reference/core-data-apis/rest-api#authentication
