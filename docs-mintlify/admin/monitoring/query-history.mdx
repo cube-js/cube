@@ -149,9 +149,10 @@ token have no Cube user, so they show only under **Any**.
 
 ## Inspect an API request {#inspecting-api-queries}
 
-Click a request to open its page. The header shows its span ID, which you can
-pass to `--search` in the [CLI](#reading-query-history-programmatically) to find
-the request again, and its cache type. Tiles under it sum up the request:
+Click a request to open its page. The header shows the request's span ID and
+cache type. To find the request again from a script, pass the span ID to
+`--search` in the [CLI](#reading-query-history-programmatically). Tiles under
+the header sum up the request:
 
 | Tile | Shows |
 | --- | --- |
