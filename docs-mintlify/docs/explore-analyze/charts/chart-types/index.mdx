@@ -69,7 +69,7 @@ yourself, in the chart settings. You can find these variants:
 | Horizontal funnel | [Funnel](/docs/explore-analyze/charts/chart-types/funnel) | Set **Direction** to **Horizontal** |
 | Sparkline | [Table](/docs/explore-analyze/charts/chart-types/table), [KPI](/docs/explore-analyze/charts/chart-types/kpi) | The **Sparkline** column display of a table, or a **Sparkline** block of a KPI |
 | Data bar | [Table](/docs/explore-analyze/charts/chart-types/table) | The **Bars** column display |
-| Conditional formatting | [Table](/docs/explore-analyze/charts/chart-types/table) | Color-scale rules |
+| Conditional formatting | [Table](/docs/explore-analyze/charts/chart-types/table#conditional-formatting) | A rule on the **Formatting** tab, with **Type** set to **Conditional** or **Scale** |
 | Single record | [Table](/docs/explore-analyze/charts/chart-types/table) | The **Vertical records** preset under **Pivot** |
 | Donut | [Pie & donut](/docs/explore-analyze/charts/chart-types/pie) | The **Donut** shape |
 | Sunburst | [Pie & donut](/docs/explore-analyze/charts/chart-types/pie) | A second dimension in the query |
@@ -80,9 +80,8 @@ yourself, in the chart settings. You can find these variants:
 
 ### Charts Cube doesn't have
 
-For a chart that isn't a chart type in Cube, the search offers the closest
-chart type and tells you what the alternative loses. A bullet chart is one of
-them: you build it from a bar chart.
+For a chart that Cube doesn't have, the search suggests one of these
+alternatives.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/58beb4e2-ac30-4283-8dad-050e7c08e031/-/format/auto/-/quality/smart/chart-type-search-alternative-light.png" alt="Chart type search for waterfall, with a stacked Bar under Not in Cube — closest alternative" />
@@ -156,7 +155,7 @@ Otherwise Cube checks these in order and takes the first that matches:
 | **KPI** | One measure, no dimensions, and a single row |
 | **Line** | A measure over a time dimension, optionally split by one category of up to 10 values |
 | **Scatter** | Two or more measures with no time dimension, across one category or several rows: the shape for correlating them |
-| **Bar (stacked)** | One measure split by two categories, the first up to 12 values and the second up to 10 |
+| **Bar (side by side)** | One measure split by two categories, the first up to 12 values and the second up to 10 |
 | **Heatmap** | One measure split by two categories, the first past 12 values and the second past 10, whose combinations fill at least half the grid |
 | **Pie** | One count or sum measure across one category of 2 to 6 values, with no negative values |
 | **Bar** | One measure across up to 12 categories whose labels average 16 characters or fewer |

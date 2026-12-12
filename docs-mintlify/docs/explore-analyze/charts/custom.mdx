@@ -24,10 +24,11 @@ dialog, then click **Save changes**.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/custom/edit-vega-spec-dark.png" alt="Edit Vega Lite spec dialog with the chart spec as JSON and the Save changes button" />
 </Frame>
 
-The spec reads the query result from the data source named `table`, with a
-field for each result column, such as `status` or `count`. For example, this
-spec draws the order count by status as bars, with a dashed line at the
-average count:
+The spec reads the query result from the data source named `table`. Each
+result column is a field named after its member, such as `status` or `count`.
+To find the names for your query, read the `encoding` of the spec that the
+chart settings wrote before you edit it. For example, this spec draws the
+order count by status as bars, with a dashed line at the average count:
 
 ```json
 {
@@ -63,8 +64,9 @@ reference.
 When a spec uses features that the chart settings can't represent, the chart
 settings show the **Advanced chart spec** notice instead of their controls. That
 happens, for example, with a transform inside a layer, such as the
-`joinaggregate` in the average line above, or with more than two layers other
-than text and rule layers, such as data labels and reference lines. Specs like this come from your own edits or from the
+`joinaggregate` in the average line above, or with more than two layers, not
+counting the text and rule layers that data labels and reference lines add.
+Specs like this come from your own edits or from the
 [workbook agent](/docs/explore-analyze/workbooks/workbook-agent).
 
 <Frame>
