@@ -133,3 +133,102 @@ describe('BaseDriver', () => {
     });
   });
 });
+
+class SslOptionsDriver extends BaseDriverImplementedMock {
+  public getSslOptions(dataSource: string, preAggregations?: boolean) {
+    return super.getSslOptions(dataSource, preAggregations);
+  }
+}
+
+describe('BaseDriver.getSslOptions', () => {
+  const sslEnvKeys = [
+    'CUBEJS_DATASOURCES',
+    'CUBEJS_DB_SSL',
+    'CUBEJS_DB_SSL_CA',
+    'CUBEJS_DB_SSL_CIPHERS',
+    'CUBEJS_DB_SSL_PASSPHRASE',
+    'CUBEJS_DB_SSL_SERVERNAME',
+    'CUBEJS_DS_ANALYTICS_DB_SSL',
+    'CUBEJS_DS_ANALYTICS_DB_SSL_CIPHERS',
+    'CUBEJS_DS_ANALYTICS_DB_SSL_PASSPHRASE',
+    'CUBEJS_DS_ANALYTICS_DB_SSL_SERVERNAME',
+  ];
+
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    sslEnvKeys.forEach((key) => {
+      savedEnv[key] = process.env[key];
+      delete process.env[key];
+    });
+  });
+
+  afterEach(() => {
+    sslEnvKeys.forEach((key) => {
+      if (savedEnv[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = savedEnv[key];
+      }
+    });
+  });
+
+  test('passes ciphers, passphrase and servername through to the TLS options', () => {
+    process.env.CUBEJS_DB_SSL = 'true';
+    process.env.CUBEJS_DB_SSL_CIPHERS = 'ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384';
+    process.env.CUBEJS_DB_SSL_PASSPHRASE = 'secret passphrase';
+    process.env.CUBEJS_DB_SSL_SERVERNAME = 'db.example.com';
+
+    expect(new SslOptionsDriver([]).getSslOptions('default')).toEqual({
+      ciphers: 'ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384',
+      passphrase: 'secret passphrase',
+      servername: 'db.example.com',
+      rejectUnauthorized: false,
+    });
+  });
+
+  test.each([
+    ['ciphers', 'CUBEJS_DB_SSL_CIPHERS', 'HIGH:!aNULL'],
+    ['passphrase', 'CUBEJS_DB_SSL_PASSPHRASE', 'secret'],
+    ['servername', 'CUBEJS_DB_SSL_SERVERNAME', 'db.example.com'],
+  ])('passes %s through on its own', (name, envKey, value) => {
+    process.env.CUBEJS_DB_SSL = 'true';
+    process.env[envKey] = value;
+
+    expect(new SslOptionsDriver([]).getSslOptions('default')).toEqual({
+      [name]: value,
+      rejectUnauthorized: false,
+    });
+  });
+
+  test('passes the options of an additional data source through', () => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics';
+    process.env.CUBEJS_DS_ANALYTICS_DB_SSL = 'true';
+    process.env.CUBEJS_DS_ANALYTICS_DB_SSL_CIPHERS = 'HIGH:!aNULL';
+    process.env.CUBEJS_DS_ANALYTICS_DB_SSL_PASSPHRASE = 'secret';
+    process.env.CUBEJS_DS_ANALYTICS_DB_SSL_SERVERNAME = 'analytics.example.com';
+    process.env.CUBEJS_DB_SSL_SERVERNAME = 'default.example.com';
+
+    expect(new SslOptionsDriver([]).getSslOptions('analytics')).toEqual({
+      ciphers: 'HIGH:!aNULL',
+      passphrase: 'secret',
+      servername: 'analytics.example.com',
+      rejectUnauthorized: false,
+    });
+  });
+
+  test('still rejects a CA that is neither a certificate nor a path', () => {
+    process.env.CUBEJS_DB_SSL = 'true';
+    process.env.CUBEJS_DB_SSL_CA = 'not-a-certificate';
+
+    expect(() => new SslOptionsDriver([]).getSslOptions('default')).toThrow(
+      'CUBEJS_DB_SSL_CA is not a valid SSL ca'
+    );
+  });
+
+  test('returns undefined when SSL is off', () => {
+    process.env.CUBEJS_DB_SSL_SERVERNAME = 'db.example.com';
+
+    expect(new SslOptionsDriver([]).getSslOptions('default')).toBeUndefined();
+  });
+});
