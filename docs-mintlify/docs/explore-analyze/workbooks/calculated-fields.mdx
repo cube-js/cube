@@ -106,7 +106,8 @@ To bucket a dimension without writing SQL, such as ages into age bands or
 statuses into *Open* and *Closed*, open its menu in the data pane. Choose
 **Create bins…** on a number dimension, or **Group values…** on a string or
 boolean one. To rename a boolean's `true` and `false`, group its values.
-Calculated fields, durations included, offer neither.
+Calculated fields, durations included, offer neither **Create bins…** nor
+**Group values…**.
 
 #### Bins
 
@@ -129,7 +130,9 @@ to define the bins:
   open-ended bin at each edge, so `0, 18, 25` gives `Under 0`,
   `0 to under 18`, `18 to under 25` and `25 or more`.
 - **Bin count:** split a range into 2 to 100 bins of equal width. The first and
-  last bins are open-ended and count toward the number.
+  last bins are open-ended and count toward the number, so 5 bins over 0 to 100
+  gives `Under 20`, `20 to under 40`, `40 to under 60`, `60 to under 80` and
+  `80 or more`.
 - **Bin size:** split a range into bins of a fixed width.
 
 <Frame>
@@ -328,9 +331,9 @@ To change the unit or the dates later, choose **Edit** in the field's menu and
 ### Using the expression editor {#writing-an-expression}
 
 The expression editor, in the **Calculated field** panel and in the
-[**Save calculated field** and **Update calculated field**
-dialogs](#promoting-to-a-workbook-field), completes the expression as you
-type:
+[**Save calculated field**](#promoting-to-a-workbook-field) and [**Update
+calculated field**](#editing-a-calculated-field) dialogs, completes the
+expression as you type.
 
 <iframe
   width="100%"
@@ -341,6 +344,8 @@ type:
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+Completion offers:
 
 - **Functions,** each with its signature, a short description and a link to its
   category in the [SQL API reference][ref-sql-functions]. Picking one inserts
@@ -471,9 +476,11 @@ The agent doesn't merge to the main branch and doesn't change the workbook.
 - You can [edit the data model][ref-deployment-permissions], on the main
   branch or on development branches.
 
-Once the new member is merged and deployed, reports keep using the workbook
-field. To move a report to the data model member, replace the field in the
-report. Then delete the workbook field if no report uses it.
+To deploy the new member, review the development branch the agent named and
+[merge it into production][ref-merge-to-production] in the IDE. Reports keep
+using the workbook field after that. To move a report to the data model member,
+replace the field in the report. Then delete the workbook field if no report
+uses it.
 
 ## Using calculated fields on dashboards
 
@@ -524,6 +531,7 @@ until you update them. See [After a field is deleted][ref-field-deleted].
 [ref-type-change]: /docs/explore-analyze/dashboards/widgets/controls#calculated-dimension-type-change
 [ref-field-deleted]: /docs/explore-analyze/dashboards/widgets/controls#calculated-dimension-deleted
 [ref-model-agent]: /docs/getting-started/develop-in-ide#ai-assisted-development
+[ref-merge-to-production]: /docs/getting-started/develop-in-ide#commit-and-push-to-production
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n

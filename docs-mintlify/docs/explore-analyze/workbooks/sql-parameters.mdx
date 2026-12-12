@@ -150,9 +150,8 @@ A relative default is resolved again on every run, so a report that opens on
 ### SQL expression parameters
 
 A **SQL expression** parameter stands for a piece of SQL instead of a literal
-value: a condition, a calculation or a function call. Cube puts the expression
-in place of `:name`, wrapped in parentheses. With the `finished_orders`
-parameter below, `WHERE :finished_orders` runs as
+value: a condition, a calculation or a function call. With the
+`finished_orders` parameter below, `WHERE :finished_orders` runs as
 `WHERE (status IN ('completed', 'shipped'))`.
 
 <iframe
