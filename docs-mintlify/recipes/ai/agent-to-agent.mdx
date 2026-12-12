@@ -35,12 +35,12 @@ text.
 ## Prerequisites
 
 - The Chat API, available on [Premium and above plans](https://cube.dev/pricing).
-- The **Chat API URL** of the agent. Copy it from the agent's settings in
+- The **Chat API URL** of the Cube agent. Copy it from its settings in
   **Admin → Agents**.
 
   {/* TODO: screenshot — agent settings in Admin → Agents with the Chat API URL field */}
 - An [API key][ref-api-keys] of an admin user, scoped to all deployments or to
-  the agent's deployment. The Chat API acts on behalf of other users, so a
+  the Cube agent's deployment. The Chat API acts on behalf of other users, so a
   non-admin user's key is rejected.
 - A `region` user attribute in **Admin → Attributes**, and an
   [access policy][ref-user-attributes] that filters on it. The example sends
@@ -116,8 +116,8 @@ function reads it like this:
 - **Earlier turns come first.** When you continue a chat, the stream replays
   its earlier messages before the `__cutoff__` line. The `__cutoff__` line
   carries the chat ID, and the current turn follows it.
-- **The last complete reply is the answer.** The agent replies several times
-  in one turn, for example before and after it runs a query. Each reply
+- **The last complete reply is the answer.** The Cube agent replies several
+  times in one turn, for example before and after it runs a query. Each reply
   arrives in pieces (`isDelta: true`) and then once in full. The function
   keeps the last full reply.
 - **Failures arrive in the stream.** The response status is `200` even when
@@ -235,7 +235,8 @@ Chat API URL in **Admin → Agents**, and the request is the same for all of
 them. Multiple agents usually serve different audiences, such as store managers
 and the analytics team. Your application knows which audience a user belongs
 to, so pick the URL in code from the user's context instead of letting the
-model choose:
+model choose. Map each audience to its agent's URL, and replace the `User`
+class with one that carries the user's audience:
 
 ```python
 CUBE_AGENT_URLS = {
@@ -262,22 +263,31 @@ answer, chat_id = query_cube_agent(
 )
 ```
 
+When you invoke your agent, pass the user's audience in `context`:
+
+```python
+context=User(
+    id="jane.doe@example.com",
+    audience="store-managers",
+    attributes={"region": "EMEA"},
+),
+```
+
 Each Cube agent answers with the rules and certified queries of its
 [space][ref-spaces], so your agent doesn't need to know them.
 
 ## Result
 
-Every call to `ask_cube` gives your agent a tool message in this shape, with
-the Cube agent's answer in Markdown:
+When the Cube agent answers, `ask_cube` gives your agent a tool message in
+this shape, with the answer in Markdown:
 
 ```json
 {"answer": "<the Cube agent's answer>", "chat_id": "<chat ID>"}
 ```
 
-Your agent can call `ask_cube` several times for one request, passing the
-`chat_id` back when a question builds on an earlier answer. The last message
-in `result["messages"]` is your agent's own reply, which the example prints.
-The answers carry only the data the user may see, here the EMEA region.
+When the call fails, the tool message is the error text instead, so your agent
+can tell the user. The answers carry only the data the user may see, here the
+EMEA region.
 
 
 [ref-chat-api]: /reference/embed-apis/chat-api
