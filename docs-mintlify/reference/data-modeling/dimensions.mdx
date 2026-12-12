@@ -7,7 +7,9 @@ You can use the `dimensions` parameter within [cubes][ref-ref-cubes] to define d
 You can think about a dimension as an attribute related to a measure, e.g. the measure `user_count`
 can have dimensions like `country`, `age`, `occupation`, etc.
 
-Any dimension should have the following parameters: [`name`](#name), [`sql`](#sql), and [`type`](#type).
+Every dimension needs a [`name`](#name) and a [`type`](#type). It also needs
+[`sql`](#sql), except one that uses [`case`](#case) or has the `switch` or `geo`
+type.
 
 Dimensions can be also organized into [hierarchies][ref-ref-hierarchies].
 
@@ -225,10 +227,9 @@ cube(`products`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a dimension. Valid
-values for `public` are `true` and `false`. When set to `false`, this dimension
-**cannot** be queried through the API. Defaults to `true`, except on a
-[primary key](#primary_key), where it defaults to `false`.
+The `public` parameter is used to manage the visibility of a dimension. When set
+to `false`, this dimension cannot be queried through the API. Defaults to
+`true`, except on a [primary key](#primary_key), where it defaults to `false`.
 
 <CodeGroup>
 
@@ -404,8 +405,8 @@ Common time format examples:
 ### `currency`
 
 The optional `currency` parameter specifies the [ISO 4217][link-iso-4217]
-currency code for a `number`-type dimension. Use it alongside
-`format: currency` to indicate which currency the values represent.
+currency code for a `number`-type dimension. Other types fail validation. Use it
+alongside `format: currency` to indicate which currency the values represent.
 
 The value is a 3-letter currency code (e.g., `USD`, `EUR`, `GBP`) and is
 case-insensitive.
@@ -442,13 +443,6 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Info>
-
-The `currency` parameter can only be used with dimensions of type `number`.
-Using it with other dimension types will result in a validation error.
-
-</Info>
-
 ### `links`
 
 The `links` parameter lets viewers open a web page or another dashboard from the
@@ -473,9 +467,10 @@ Each link has either a `url` or a `dashboard`, never both:
   deployment. The link's address is `/dashboard/<dashboard>`, with
   [`params`](#params) as its query string.
 
-Each reference in `url` and `params` must have a single value for each value of
-the dimension with the link. Otherwise, a table shows that value in several
-rows, one per address, and divides its measures among them.
+Build `url` and `params` only from columns that have a single value for each
+value of the dimension with the link. Otherwise, a table splits each value of
+the dimension into several rows, one per address, and divides its measures among
+them.
 
 `icon` is the name of a [Tabler icon][link-tabler] to show next to the label, in
 kebab-case without a prefix, such as `brand-google`, `external-link`,
@@ -754,7 +749,8 @@ cube(`orders`, {
 Specify if a dimension is a primary key for a cube. The default value is
 `false`.
 
-A primary key is used to make [joins][ref-schema-ref-joins] work properly.
+When a [join][ref-schema-ref-joins] repeats the cube's rows, Cube uses the
+primary key to count each row once.
 
 A primary key isn't [public](#public) unless you set `public: true`.
 
@@ -873,9 +869,10 @@ an error.
 
 ### `sql`
 
-`sql` is a required parameter. It can take any valid SQL expression depending on
-the `type` of the dimension. See [`type`](#type) for what `sql` takes for each
-type.
+`sql` is the SQL expression of the dimension. Every dimension needs it, except
+one that uses [`case`](#case) or has the `switch` or `geo` [type](#type). It can
+take any valid SQL expression depending on the `type` of the dimension. See
+[`type`](#type) for what `sql` takes for each type.
 
 <CodeGroup>
 
@@ -1117,7 +1114,7 @@ examples.
 
 Custom granularities are supported for the following [data sources][ref-data-sources]:
 Amazon Athena, Amazon Redshift, DuckDB, Databricks, Google BigQuery, ClickHouse, Microsoft SQL Server, MySQL, Postgres, and Snowflake.
-Please [file an issue](https://github.com/cube-js/cube/issues) if you need support for another data source.
+[File an issue](https://github.com/cube-js/cube/issues) if you need support for another data source.
 
 Custom granularities can be queried by name via the [REST (JSON) API][ref-rest-api].
 However, neither the [SQL API][ref-sql-api] nor the [GraphQL

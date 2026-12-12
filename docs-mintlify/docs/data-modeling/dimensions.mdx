@@ -527,18 +527,17 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The `search` link reads its address from a hidden `search_url` dimension,
-because in YAML a link's `url` can only reference a dimension (see
+The `search` link reads its address from the hidden `search_url` dimension (see
 [Limitations](#limitations)). The [`links` reference][ref-links]
 lists every parameter of a link. How links work:
 
 - **Each row gets its own address.** Cube compiles each link to a link dimension
   named `<dimension>___link_<name>_url`. A table adds it to its query without
   showing it as a column, so the address is computed for every row. A row whose
-  address is `NULL` doesn't show that link. Build the address only from values
-  that have one value for each value of the dimension. Otherwise, a table shows
-  that value in several rows, one per address, and divides its measures among
-  them.
+  address is `NULL` doesn't show that link. Build the address only from columns
+  that have a single value for each value of the dimension. Otherwise, a table
+  splits each value of the dimension into several rows, one per address, and
+  divides its measures among them.
 - **Secure each link dimension with the dimension that has the link.**
   [Member-level security][ref-access-policies] treats a link dimension as a
   member of its own, and its address can contain the dimension's value. So list
