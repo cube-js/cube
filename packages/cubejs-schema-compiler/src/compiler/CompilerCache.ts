@@ -1,5 +1,6 @@
 import { LRUCache } from 'lru-cache';
 import { QueryCache } from '../adapter/QueryCache';
+import type { ContextRead } from '../adapter/ContextReads';
 
 export class CompilerCache extends QueryCache {
   protected readonly queryCache: LRUCache<string, QueryCache>;
@@ -13,7 +14,7 @@ export class CompilerCache extends QueryCache {
   protected readonly refreshGroupVersionsCache: LRUCache<string, string>;
 
   // The sets of context values each refresh group's rendering read, which key the two caches above
-  protected readonly refreshGroupContextReadsCache: LRUCache<string, string[][][]>;
+  protected readonly refreshGroupContextReadsCache: LRUCache<string, ContextRead[][]>;
 
   // Cubes patched with the visibility of one set of applicable access policies. An entry copies
   // the member arrays and the members it hides; the count bound caps it at 64 such copies
@@ -72,7 +73,7 @@ export class CompilerCache extends QueryCache {
     return this.refreshGroupVersionsCache;
   }
 
-  public getRefreshGroupContextReadsCacheInstance(): LRUCache<string, string[][][]> {
+  public getRefreshGroupContextReadsCacheInstance(): LRUCache<string, ContextRead[][]> {
     return this.refreshGroupContextReadsCache;
   }
 

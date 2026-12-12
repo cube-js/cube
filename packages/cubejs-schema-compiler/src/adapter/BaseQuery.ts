@@ -33,7 +33,7 @@ import {
 } from '@cubejs-backend/shared';
 
 import type { LRUCache } from 'lru-cache';
-import { ContextReads, ContextPath } from './ContextReads';
+import { ContextReads, ContextRead } from './ContextReads';
 import type { CompilerCache } from '../compiler/CompilerCache';
 import type {
   CaseLabel,
@@ -5792,7 +5792,7 @@ export class BaseQuery {
     ]);
     const readsCache = this.compilerCache.getRefreshGroupContextReadsCacheInstance();
     const readSets = readsCache.get(baseKey) || [];
-    const keyFor = (paths: ContextPath[]) => {
+    const keyFor = (paths: ContextRead[]) => {
       const valuesKey = ContextReads.valuesKey(contextSymbols, paths);
       return valuesKey === undefined ? undefined : JSON.stringify([baseKey, paths, valuesKey]);
     };

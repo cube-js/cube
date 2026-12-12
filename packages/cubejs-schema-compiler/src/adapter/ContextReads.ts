@@ -5,8 +5,11 @@
  */
 export type ContextPath = string[];
 
+// `typeOnly`: only whether the value is an object, an array or neither was read, as by passing it on
+export type ContextRead = { path: ContextPath, typeOnly?: true };
+
 export class ContextReads {
-  protected readonly paths = new Map<string, ContextPath>();
+  protected readonly paths = new Map<string, ContextRead>();
 
   protected readonly proxies = new Map<string, object>();
 
@@ -27,7 +30,7 @@ export class ContextReads {
     return this.wrap(this.contextSymbols, [], true) as Record<string, unknown>;
   }
 
-  public readPaths(): ContextPath[] {
+  public readPaths(): ContextRead[] {
     return [...this.paths.values()].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
   }
 
@@ -39,12 +42,22 @@ export class ContextReads {
    * The values `contextSymbols` has at `paths`, as a key. `undefined` is kept apart from `null`.
    * None when a value doesn't serialise to JSON one to one, such as a `Map`: it can't be keyed.
    */
-  public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextPath[]): string | undefined {
-    const values = paths.map(path => ContextReads.valueAt(contextSymbols, path));
+  public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextRead[]): string | undefined {
+    const values = paths.map(({ path, typeOnly }) => {
+      const value = ContextReads.valueAt(contextSymbols, path);
+      return typeOnly && value !== undefined ? ContextReads.typeOf(value) : value;
+    });
     if (!values.every(value => value === undefined || ContextReads.isJsonFaithful(value))) {
       return undefined;
     }
     return JSON.stringify(values.map(value => (value === undefined ? [] : [value])));
+  }
+
+  protected static typeOf(value: unknown): string {
+    if (Array.isArray(value)) {
+      return 'array';
+    }
+    return ContextReads.isPlain(value) ? 'object' : `other:${value === null ? 'null' : typeof value}`;
   }
 
   protected static isJsonFaithful(value: unknown): boolean {
@@ -83,8 +96,9 @@ export class ContextReads {
     return Array.isArray(value) || proto === Object.prototype || proto === null;
   }
 
-  protected record(path: ContextPath) {
-    this.paths.set(JSON.stringify(path), path);
+  protected record(path: ContextPath, typeOnly = false) {
+    const read: ContextRead = typeOnly ? { path, typeOnly } : { path };
+    this.paths.set(JSON.stringify(read), read);
   }
 
   protected wrap(target: object, path: ContextPath, root = false): object {
@@ -110,6 +124,8 @@ export class ContextReads {
         const propPath = [...path, prop];
         const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
         if (ContextReads.isPlain(value) && !(descriptor && !descriptor.configurable && !descriptor.writable)) {
+          // A render can branch on it being there without reading into it
+          this.record(propPath, true);
           return this.wrap(value, propPath);
         }
         this.record(propPath);
