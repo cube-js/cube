@@ -136,6 +136,40 @@ A folder you can't access shows as **…** in a result's location, for example
   allowFullScreen
 />
 
+Search ignores the **Owner** filter and always looks through the whole
+workspace.
+
+## Showing only your items
+
+To list only the folders, workbooks, dashboards, and explorations you own, set
+the **Owner** filter in the Workspace page toolbar to **Owned by me**. The
+filter applies to every folder you open, and it's kept in the page URL, so you
+can bookmark or share the filtered view. To see everyone's items again, set it
+back to **All owners**, or click **Show all owners** when nothing you own is in
+the folder.
+
+To find your old workbooks, also click the **Last viewed by you** column
+header to sort by it, then clean them up with the
+[bulk actions](#working-with-several-items).
+
+## Working with several items
+
+Tick the checkbox at the start of a row to select it. You can select only items
+you have **Full access** to, and the checkbox in the table header selects all of
+them. A bar at the bottom of the page shows how many items are selected and the
+actions you can apply to all of them at once:
+
+- **Share** grants access to every selected item. See
+  [Sharing several items at once][ref-sharing-several].
+- **Move** moves every selected item into one folder, or to the workspace root.
+- **Delete** deletes every selected item. A selected dashboard takes its whole
+  workbook to the [Trash][ref-trash]. See [Deleting folders](#deleting-folders)
+  for what goes to the Trash and what is deleted permanently.
+
+Click **✕** in the bar to clear the selection. If an action fails on some of
+the items, a message names them, and the rest are still shared, moved, or
+deleted.
+
 ## Moving content into folders
 
 To move a workbook, dashboard, or exploration into a folder, open the
@@ -257,5 +291,6 @@ folders — see [Share content][ref-sharing].
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
+[ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-presentation]: /docs/explore-analyze/dashboards#presentation
 [ref-certification]: /docs/organize-content/certification
