@@ -111,7 +111,7 @@ variable names, e.g., `CUBEJS_DS_ANALYTICS_DB_SSL` and
 
 | Variable | What it does | Values |
 | --- | --- | --- |
-| [`CUBEJS_DB_SSL`][ref-env-ssl] | Encrypts the connection | `true`, `false` (default) |
+| [`CUBEJS_DB_SSL`][ref-env-ssl] | Encrypts the connection | `true`, `false` (default, except for Materialize) |
 | `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | Rejects a database certificate that isn't signed by a trusted CA, and enables SSL | `true`, `false` (default) |
 | [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA bundle to verify the database's certificate with, in PEM format | Contents or a path |
 | [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, in PEM format | Contents or a path |
