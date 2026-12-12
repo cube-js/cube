@@ -10,10 +10,9 @@ some deployments or to some endpoints, so a leaked key reaches only what its job
 needs. See [Authentication](/api-reference/authentication) for how to send a key
 with a request.
 
-Admins manage keys on the **API keys** page in **Admin**, and other users,
-when [allowed](#personal-api-keys), under **Account**. The table lists each key
-with its owner, the last characters of the key, what it's limited to, and when
-it was last used, so you can find keys that nobody uses anymore.
+The **API keys** page lists each key with its owner, the last characters of
+the key, what it's limited to, and when it was last used, so you can find keys
+that nobody uses anymore.
 
 <Frame>
   <img
@@ -54,8 +53,8 @@ it was last used, so you can find keys that nobody uses anymore.
 Cube shows the key only this once. If you lose it, delete the key and create a
 new one.
 
-A key has its owner's permissions, so a key created by an admin has admin
-access. A key stops working when its owner is deactivated.
+A key created by an admin has admin access, and a key stops working when its
+owner is deactivated.
 
 Admins can also create keys from the CLI or the API. Only there can you set a
 key to expire, with `ttlHours`; a key created in the app never expires.
@@ -144,9 +143,9 @@ deployment IDs, which `cube deployments list` shows.
 A key works with every endpoint by default (**All endpoints**). To limit it,
 pick **Specific endpoints** under **Endpoints**, then check the endpoints the
 key may call. For example, a SIEM tool that pulls the [audit
-log](/admin/monitoring/audit-log#exporting-events-via-api) needs only the
-**AuditLogPublicController** group, and a key with **All deployments**, which
-exporting the audit log [requires](#deployment-scope).
+log](/admin/monitoring/audit-log#exporting-events-via-api) needs only **Export
+the audit log**, and a key with **All deployments**, which exporting the audit
+log [requires](#deployment-scope).
 
 Endpoints are grouped by API area, and you can search them by name, path or
 method. When you check every endpoint in a group, the key covers the whole
@@ -280,3 +279,8 @@ user](/docs/integrations/mcp-server#act-as-another-user).
 - You can't rename a key. Create a key with the new name and delete the old one.
 - The CLI and the API can't change an existing key's scope. Use **Edit scope** in
   the app, or create a new key with the scope you need.
+- **Export the audit log** is the only endpoint in its group, so checking it in
+  the app covers the whole **AuditLogPublicController** group, including
+  endpoints added to it later. To limit a key to this one endpoint, create it
+  from the CLI or the API with
+  `"allowedEndpoints": ["AuditLogPublicController.exportAuditLog"]`.
