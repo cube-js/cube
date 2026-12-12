@@ -517,9 +517,11 @@ ranges and lists aren't supported. Cube supports the standard cron format and
 an advanced format with seconds, shown under
 [Supported cron formats](#supported-cron-formats).
 
-Cube converts an `every` refresh key to a SQL query whose value changes at
+When you set `every`, Cube converts it to a SQL query whose value changes at
 least once per interval. Cube checks it about ten times per interval, but not
 more often than once per second and not less often than once every 5 minutes.
+So setting the default interval yourself makes Cube check more often than the
+default does: `every: '2 minutes'` is checked every 12 seconds.
 For example, Cube checks a `10 minute` refresh key every 60 seconds, and its SQL
 on Postgres is:
 

@@ -22,7 +22,13 @@ top of Pinot tables and query them through Cube's APIs.
 
 Pinot isn't in the list of data sources in Cube's connection form. To connect a
 Cube deployment to Pinot, add the variables from the [Cube Core](#cube-core)
-example on the deployment's **Settings → Environment variables** page.
+example to the **Data source configuration** list on the deployment's
+[**Settings → Environment variables**][ref-deployment-env-vars] page.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 ### Cube Core
 
@@ -44,7 +50,7 @@ For StarTree, set `CUBEJS_DB_PINOT_AUTH_TOKEN` and `CUBEJS_DB_NAME` instead of
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the Pinot broker. It can start with `http://` or `https://`, which then decides whether Cube uses HTTP or HTTPS. | A valid host name or URL | ✅ |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the Pinot broker. It can start with `http://` or `https://`. | A valid host name or URL | ✅ |
 | [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Pinot broker. | A valid port number | ✅ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects to the broker over HTTPS. Ignored when `CUBEJS_DB_HOST` starts with a scheme. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name for HTTP basic authentication. | A valid user name | ❌ |
@@ -138,16 +144,15 @@ here][ref-caching-using-preaggs-build-strats].
 | Batching      |             ✅             |      ✅     |
 | Export bucket |             -              |      -      |
 
-Pinot uses [batching][self-preaggs-batching] to build pre-aggregations.
-
 ### Batching
 
 Batching needs no extra configuration. Cube reads the results page by page
 through [Pinot cursors][link-pinot-cursors].
 
-Pinot keeps a cursor on the broker that ran the query. When several brokers
-share one address, Cube sends the follow-up requests that miss the cursor to
-the host and port that this broker reports.
+Pinot keeps a cursor on the broker that ran the query, and Cube remembers that
+broker's host and port. When several brokers share one address and a follow-up
+request lands on another broker, Cube resends it to the broker that ran the
+query.
 
 ### Export bucket
 
@@ -184,4 +189,5 @@ Cube connects to the broker over HTTP by default. To use HTTPS, set
 [link-pinot-app-quota]: https://docs.pinot.apache.org/build-with-pinot/querying-and-sql/query-execution-controls/query-quotas
 [link-pinot-workload]: https://docs.pinot.apache.org/operate-pinot/tuning/workload-query-isolation
 [ref-config-driver-factory]: /reference/configuration/config#driver_factory
+[ref-deployment-env-vars]: /admin/deployment#environment-variables
 [link-startree]: https://startree.ai

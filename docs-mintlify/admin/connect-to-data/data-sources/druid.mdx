@@ -29,13 +29,13 @@ database connection** step and on the deployment's **Settings → Data sources**
 page. Pick **Druid** and fill in these fields:
 
 - **URL**: the URL of the Druid Router or Broker, with the scheme and port, such
-  as `https://my.druid.host:8082`.
+  as `https://my.druid.host:8282`.
 - **Username** and **Password**: the credentials of a Druid user.
 
 The form requires all three fields. If your cluster has no authentication, set
 the variables from [Cube Core](#cube-core), without `CUBEJS_DB_USER` and
-`CUBEJS_DB_PASS`, on the deployment's **Settings → Environment variables** page
-instead.
+`CUBEJS_DB_PASS`, on the deployment's
+[**Settings → Environment variables**][ref-deployment-env-vars] page instead.
 
 If your cluster accepts connections only from known addresses, add Cube's IPs,
 listed under **Allow queries from these IPs**, to its allowlist.
@@ -48,7 +48,7 @@ Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=druid
-CUBEJS_DB_URL=https://my.druid.host:8082
+CUBEJS_DB_URL=https://my.druid.host:8282
 CUBEJS_DB_USER=druid
 CUBEJS_DB_PASS=**********
 ```
@@ -57,7 +57,7 @@ CUBEJS_DB_PASS=**********
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The URL of the Druid Router or Broker, with the scheme and port. The scheme decides whether Cube uses HTTP or HTTPS. | A valid URL | ✅ unless `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT` are set |
+| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The URL of the Druid Router or Broker, with the scheme and port. | A valid URL | ✅ unless `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT` are set |
 | [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the Druid Router or Broker, without a scheme. Used only when `CUBEJS_DB_URL` isn't set. | A valid host name | ❌ |
 | [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Druid Router or Broker. Used only when `CUBEJS_DB_URL` isn't set. | A valid port number | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS when it builds the URL from `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. Default: `false`. | `true`, `false` | ❌ |
@@ -80,3 +80,4 @@ To connect over HTTPS, start `CUBEJS_DB_URL` with `https://`. If you set
 
 [druid]: https://druid.apache.org/
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-deployment-env-vars]: /admin/deployment#environment-variables
