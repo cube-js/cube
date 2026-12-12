@@ -1,111 +1,130 @@
 ---
 title: Microsoft Fabric
-description: "Microsoft Fabric is an all-in-one analytics solution for enterprises. It offers a comprehensive suite of services, including a data warehouse."
+description: Connect Cube to a Microsoft Fabric warehouse with a Microsoft Entra user or service principal.
 ---
-
-[Microsoft Fabric][link-fabric] is an all-in-one analytics solution for
-enterprises. It offers a comprehensive suite of services, including a
-data warehouse.
 
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
-[Contact us](https://cube.dev/contact) for details.
 
 </Note>
 
+[Microsoft Fabric][link-fabric] is Microsoft's analytics platform, which
+includes a data warehouse. Cube connects to a Fabric warehouse over JDBC, so
+you can build a data model on its tables and query them through Cube. The
+Microsoft Fabric driver is available in Cube, not in Cube Core.
+
+## Prerequisites
+
+- A Fabric warehouse, its SQL connection string and its name (see [Find the
+  SQL connection string and warehouse name](#server-and-database-name)).
+- A Microsoft Entra user or service principal with access to the warehouse.
+  Fabric doesn't support SQL authentication.
+
 ## Setup
 
-When creating a new deployment in Cube Cloud, at the **Set up a database
-connection** step, choose **Microsoft Fabric**.
+### Connection form
+
+In Cube, the Microsoft Fabric form is the same in the deployment wizard's
+**Set up a database connection** step and on **Settings → Data sources**.
+Choose **Microsoft Fabric** and fill in these fields:
+
+- **JDBC URL**: the JDBC URL of the warehouse, in this format:
+
+  ```text
+  jdbc:sqlserver://;serverName=<SQL_CONNECTION_STRING>;database=<WAREHOUSE_NAME>;encrypt=true;Authentication=<AUTH_TYPE>;UserName=<USER_NAME>;Password=<PASSWORD>
+  ```
+
+- **Database** (optional): a warehouse to connect to instead of the one in the
+  JDBC URL. Cube writes it to the URL's `database` parameter.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/microsoftfabric-connection-light.png" alt="Set up a database connection step of the deployment wizard with the Microsoft Fabric form: JDBC URL and database" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/microsoftfabric-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the Microsoft Fabric form: JDBC URL and database" />
 </Frame>
 
-Then, provide the **JDBC URL** connection string in the following
-format. See below for tips on filling in `<SERVER_NAME>`, `<DATABASE_NAME>`,
-`<AUTH_TYPE>`, `<USER_NAME>`, and `<PASSWORD>`.
+#### Find the SQL connection string and warehouse name {#server-and-database-name}
 
-```text
-jdbc:sqlserver://;serverName=<SERVER_NAME>.datawarehouse.pbidedicated.windows.net;database=<DATABASE_NAME>;encrypt=true;Authentication=<AUTH_TYPE>;UserName=<USER_NAME>;Password=<PASSWORD>
-```
-
-Optionally, fill in **Database** if you'd like to override the database
-name from the JDBC URL.
-
-### Server and database name
-
-To obtain your data warehouse server name and database name, navigate to your
-data warehouse in Microsoft Fabric and click on the cog icon to open
-**Settings**:
+You can find both values in the warehouse settings. In Microsoft Fabric, open
+the warehouse and click the cog icon to open **Settings**:
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/ms-fabric/ed1b2916.png" alt="Microsoft Fabric warehouse with the Settings button on the Home toolbar" />
 </Frame>
 
-On the **About** page, you can find the database name (`<DATABASE_NAME>`)
-under **Name** and the server name (`<SERVER_NAME>`) under
-**SQL connection string**:
+On the **About** page, copy the warehouse name (`<WAREHOUSE_NAME>`) from
+**Name** and `<SQL_CONNECTION_STRING>` from **SQL connection string**:
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/ms-fabric/7818f783.png" alt="About page of the Microsoft Fabric warehouse settings with the Name field and the SQL connection string" />
 </Frame>
 
-### Authentication
+#### Authentication
 
-Microsoft Fabric supports two [authentication types][link-fabric-auth]:
+Cube connects to Fabric as a Microsoft Entra user or as a service principal.
+Pick the [authentication type][link-fabric-auth] in the `Authentication`
+parameter of the JDBC URL:
 
-* Use `ActiveDirectoryPassword` as `<AUTH_TYPE>` to connect using a
-Microsoft Entra principal name and password. Provide principal name as
-`<USER_NAME>` and password as `<PASSWORD>`. 
-* Use `ActiveDirectoryServicePrincipal` as `<AUTH_TYPE>` to connect
-using the client ID and secret of a service principal identity. Provide
-client ID as `<USER_NAME>` and secet as `<PASSWORD>`.
+| Identity | `<AUTH_TYPE>` | `<USER_NAME>` | `<PASSWORD>` |
+| --- | --- | --- | --- |
+| Microsoft Entra user | `ActiveDirectoryPassword` | The user principal name | The user's password |
+| Service principal | `ActiveDirectoryServicePrincipal` | The client ID | The client secret |
 
-## Pre-Aggregation Feature Support
+## Environment variables
+
+The connection form saves the connection to `CUBEJS_JDBC_URL`, including the
+**Database** value. You can also set these variables on a deployment's
+**Environment variables** page, with `CUBEJS_DB_TYPE` set to `microsoftfabric`.
+
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| `CUBEJS_JDBC_URL` | The JDBC URL of the warehouse, in the format above. | A valid JDBC URL | ✅ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_JDBC_BATCH_SIZE`](/reference/configuration/environment-variables#cubejs_jdbc_batch_size) | The number of rows read from a result set in one batch. Default: `1024`. | A power of two between `16` and `32768` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
+
+## Pre-aggregation feature support
 
 ### count_distinct_approx
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using Microsoft Fabric as a source
-database.
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+can't be used in pre-aggregations with Microsoft Fabric.
 
-## Pre-Aggregation Build Strategies
+## Pre-aggregation build strategies
 
-<Info>
-
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
+Cube connects to Microsoft Fabric in read-only mode and builds pre-aggregations
+with the simple strategy, which needs no configuration. To learn how the
+strategies differ, see [Pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
 
 | Feature       | Works with read-only mode? | Is default? |
 | ------------- | :------------------------: | :---------: |
 | Simple        |             ✅             |     ✅      |
 | Batching      |             -              |      -      |
-| Export Bucket |             -              |      -      |
-
-By default, Microsoft Fabric uses a [simple][self-preaggs-simple] strategy
-to build pre-aggregations.
-
-### Simple
-
-No extra configuration is required to configure simple pre-aggregation builds
-for Microsoft Fabric.
+| Export bucket |             -              |      -      |
 
 ### Batching
 
-Microsoft Fabric does not support batching.
+Microsoft Fabric doesn't support batching.
 
-### Export Bucket
+### Export bucket
 
-Microsoft Fabric does not support export buckets.
+Microsoft Fabric doesn't support export buckets.
+
+## SSL
+
+`encrypt=true` in the JDBC URL encrypts the connection to Fabric. Cube reads
+no SSL environment variables for Microsoft Fabric.
+
+## Limitations
+
+- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
+  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
+  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
 
 [link-fabric]: https://www.microsoft.com/en-us/microsoft-fabric/
-[link-fabric-auth]: https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16#properties
+[link-fabric-auth]: https://learn.microsoft.com/en-us/sql/connect/jdbc/connecting-using-azure-active-directory-authentication
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-simple]: #simple
