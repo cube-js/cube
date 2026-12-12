@@ -44,7 +44,7 @@ subsecond latency. To get there:
 [rollup-only mode][ref-rollup-only-mode] to disallow queries that go directly to the
 upstream data source.
 - If some queries still go to the upstream data source, it needs to respond with
-subsecond latency too.
+subsecond latency too. Tune the [querying concurrency][ref-concurrency] to get there.
 
 ### Date hierarchies
 
@@ -74,7 +74,7 @@ You can set the `CUBE_MDX_CREATE_DATE_HIERARCHIES` environment variable to `fals
 ### Measure format
 
 The MDX API respects the [`format` parameter][ref-measure-format] of measures so that the
-values are displayed accordingly in Excel, i.e., `percent` formats values as percentages
+values are displayed accordingly in Excel, e.g., `percent` formats values as percentages
 and `currency` formats values as monetary values.
 
 Currency formatting is locale-aware and responds to the language configuration set via
@@ -97,7 +97,7 @@ MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
 
 Then, under **Log on credentials**, enter the user name and password from the same
 **MDX API** tab, or choose **Use Windows Authentication** if your deployment uses
-[Kerberos][ref-kerberos] or [NTLM][ref-ntlm].
+[Kerberos][ref-kerberos].
 
 The rest of this section describes the data model options that control how members
 appear in Excel. Define hierarchies and measure groups on a view, and dimension keys,
@@ -248,4 +248,5 @@ team](/admin/account-billing/support) to activate them for your account.
 [ref-deployment]: /admin/deployment
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
+[ref-concurrency]: /admin/connect-to-data/concurrency
 [ref-measure-format]: /reference/data-modeling/measures#format
