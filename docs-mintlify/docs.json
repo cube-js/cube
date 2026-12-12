@@ -596,8 +596,17 @@
           },
           {
             "group": "CLI",
+            "root": "reference/cli",
             "pages": [
-              "reference/cli"
+              "reference/cli/deployments",
+              "reference/cli/data-model",
+              "reference/cli/dbt",
+              "reference/cli/agents",
+              "reference/cli/ossie",
+              "reference/cli/databricks-metric-views",
+              "reference/cli/workspace",
+              "reference/cli/users-and-access",
+              "reference/cli/administration"
             ]
           },
           {

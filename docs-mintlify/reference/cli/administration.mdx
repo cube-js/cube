@@ -1,0 +1,373 @@
+---
+title: Administration commands
+description: Manage account settings, per-user OAuth apps, OIDC token configs, signed embedding and the app configuration from the command line.
+---
+
+These commands configure your Cube account as a whole: its settings, the OAuth
+apps users connect their data source accounts through, the OIDC tokens Cube
+issues to your cloud accounts, and signed embedding. Use them to script an
+account's setup, or to check it from CI. Most of them need an admin.
+
+The `tenant`, `integrations`, `oidc` and `embed tenant` commands need an API
+key that isn't scoped to specific deployments: a scoped key gets `403`.
+
+## Account settings
+
+Account settings switch account-wide features on and off, such as the [audit
+log](/admin/monitoring/audit-log) and the [OIDC
+issuer](/admin/deployment/oidc#enabling-oidc-for-your-tenant).
+
+### `tenant settings`
+
+Show the account's settings.
+
+```bash
+cube tenant settings
+```
+
+```text
+{
+  "aiTokensAutoPurchaseEnabled": false,
+  "aiTokensAutoPurchaseThreshold": 5,
+  "auditLogEnabledCurrent": false,
+  "hasSupportAccess": true,
+  "maintenanceWindowEnabled": false,
+  "oidcEnabled": true
+}
+```
+
+### `tenant update`
+
+Change account settings. Admins only. The body is the request body of [Update
+tenant settings](/api-reference/tenant-settings/update-tenant-settings);
+settings you leave out keep their values.
+
+```bash
+cube tenant update --data '{"oidcEnabled": true}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The settings to change. |
+
+## OAuth integrations
+
+An OAuth integration, called an OAuth app in the UI, lets each user query a
+data source under their own account instead of a shared service account. See
+[Set up per-user OAuth](/admin/connect-to-data/oauth-authentication) for the
+whole setup, including the data source configuration that uses the tokens.
+
+<Note>
+
+Per-user OAuth is in beta. Reach out to your account manager to have it
+enabled for your account.
+
+</Note>
+
+### `integrations list`
+
+List the OAuth apps with their IDs, names, types and client IDs.
+
+```bash
+cube integrations list
+```
+
+### `integrations get`
+
+Show an OAuth app's endpoints, scopes, client ID and redirect URI. The client
+secret is never shown.
+
+```bash
+cube integrations get INTEGRATION_ID
+```
+
+### `integrations create`
+
+Register an OAuth app. The body needs `name`, `type` (`oauth`), `authUrl`,
+`tokenUrl`, `clientId`, `clientSecret` and `redirectUri`; `scopes` is
+optional. For `redirectUri`, copy the **Redirect URI** shown in the **Create
+OAuth app** form under **Admin → Integrations → OAuth apps**. Run `cube spec "oauth-integrations" --json` for the full
+schema.
+
+```bash
+cube integrations create --data '{
+  "name": "databricks",
+  "type": "oauth",
+  "authUrl": "https://WORKSPACE.cloud.databricks.com/oidc/v1/authorize",
+  "tokenUrl": "https://WORKSPACE.cloud.databricks.com/oidc/v1/token",
+  "clientId": "CLIENT_ID",
+  "clientSecret": "CLIENT_SECRET",
+  "redirectUri": "REDIRECT_URI",
+  "scopes": ["all-apis", "offline_access"]
+}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The OAuth app to create. |
+
+### `integrations update`
+
+Change an OAuth app. The body takes the same fields as `integrations create`,
+and every one of them is required except `clientSecret` and `scopes`.
+
+```bash
+cube integrations update INTEGRATION_ID --data @databricks-oauth-app.json
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The full OAuth app. |
+
+### `integrations delete`
+
+Delete an OAuth app.
+
+```bash
+cube integrations delete INTEGRATION_ID
+```
+
+### `integrations tokens list`
+
+List your own OAuth tokens, one per OAuth app you've authorized, with their
+status and expiry. These are the accounts on your **Connected accounts** page.
+
+```bash
+cube integrations tokens list
+```
+
+### `integrations tokens get`, `integrations tokens revoke`
+
+Show your token for an OAuth app, or revoke it to disconnect your account.
+`tokens get` prints `null` when you haven't authorized the app.
+
+```bash
+cube integrations tokens get INTEGRATION_ID
+cube integrations tokens revoke INTEGRATION_ID
+```
+
+### `integrations tokens initiate`
+
+Start authorizing an OAuth app for your own account. The command prints a
+`url`: open it in a browser and sign in to the data source to connect your
+account.
+
+```bash
+cube integrations tokens initiate INTEGRATION_ID
+```
+
+## OIDC token configs
+
+An OIDC token config tells Cube which audience to issue a short-lived token
+for, so your deployments can reach a cloud account or a data source such as
+Snowflake without a stored secret. See [OIDC workload
+identity](/admin/deployment/oidc#token-configs) for the fields and how the
+other side trusts the token. Managing token configs needs an admin.
+
+### `oidc list`
+
+List the token configs with their IDs, names, audiences, whether they're
+enabled, and their target environment variables.
+
+```bash
+cube oidc list
+```
+
+### `oidc get`
+
+Show a token config.
+
+```bash
+cube oidc get CONFIG_ID
+```
+
+### `oidc create`
+
+Create a token config. The body is the request body of [Create OIDC token
+config](/api-reference/oidc-token-configs/create-oidc-token-config). This one
+is the Snowflake config from [Snowflake](/admin/connect-to-data/data-sources/snowflake):
+
+```bash
+cube oidc create --data '{
+  "audienceType": "custom",
+  "name": "snowflake",
+  "customAudience": "https://ACCOUNT_IDENTIFIER.snowflakecomputing.com",
+  "customClaims": {"scp": "session:role-any"},
+  "targetEnvVar": "CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH"
+}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The token config to create. |
+
+### `oidc update`
+
+Change a token config. The body is the request body of [Update OIDC token
+config](/api-reference/oidc-token-configs/update-oidc-token-config); fields
+you leave out keep their values.
+
+```bash
+cube oidc update CONFIG_ID --data '{"subFormat": "cube:deployment:{deployment_id}:region:{region}"}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The fields to change. |
+
+### `oidc delete`
+
+Delete a token config.
+
+```bash
+cube oidc delete CONFIG_ID
+```
+
+## Embedding
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+These commands support [signed embedding](/embedding/iframe/auth/signed):
+they mint sessions for your users, control which dashboards can be embedded,
+and manage the embed tenants that [Creator
+Mode](/embedding/iframe/creator-mode#embed-tenant-scoping) keeps each
+customer's content in.
+
+### `embed generate-session`
+
+Create a one-time embed session for a user of your application and print its
+ID. It needs an admin's credentials, and a key scoped to specific deployments
+must cover `deploymentId`. The body is the request body of [Generate
+Session](/reference/embed-apis/generate-session). A session is single-use and
+must be exchanged within 5 minutes: pass it as the `session` parameter of the
+embed URL, such as
+`https://TENANT.cubecloud.dev/embed/dashboard/PUBLIC_ID?session=SESSION_ID`
+(see [Dashboards](/embedding/iframe/dashboards#embed-with-signed-embedding)).
+
+```bash
+SESSION_ID=$(cube embed generate-session --data '{
+  "deploymentId": DEPLOYMENT_ID,
+  "externalId": "alice",
+  "email": "alice@example.com",
+  "embedTenantName": "acme-corp"
+}')
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The session to create. |
+
+### `embed token`
+
+Exchange a session for the signed embed token, as an embedded iframe does when
+it loads, and print the token. Use it to call [Embed
+APIs](/reference/embed-apis) as that user from your own code, or to run
+`embed dashboard` as that user.
+
+```bash
+cube embed token --session-id "$SESSION_ID"
+```
+
+| Option | Description |
+| --- | --- |
+| `--session-id ID` | Required. The session ID that `embed generate-session` printed. |
+
+### `embed dashboard`
+
+Show a published dashboard as an embedded view loads it for a user, including
+its widgets. To see it as an embed user, pass the output of `embed token` as
+`--token`. While signed embedding isn't allowed on the dashboard, the command
+answers `403`, unless the dashboard is shared with all embed users in Creator
+Mode.
+
+```bash
+cube embed dashboard PUBLIC_ID --token "$(cube embed token --session-id "$SESSION_ID")"
+```
+
+### `embed enable-dashboard`, `embed disable-dashboard`
+
+Allow or stop signed embedding of a dashboard, as **Allow signed embedding**
+in its **Share → Embed** dialog does. Admins only. `PUBLIC_ID` is the
+`publicId` that `cube workbooks publish` prints. See
+[Dashboards](/embedding/iframe/dashboards#embed-with-signed-embedding) for the
+rest of the setup.
+
+```bash
+cube embed enable-dashboard PUBLIC_ID
+cube embed disable-dashboard PUBLIC_ID
+```
+
+### `embed tenant delete`
+
+Delete an embed tenant. Admins only. The name must match exactly, in
+lowercase. Deleting a name that has no tenant also succeeds, so check the name
+first with [List embed tenants](/api-reference/embed-tenants/list-embed-tenants):
+`cube api GET /api/v1/embed-tenants`.
+
+<Warning>
+
+Deleting an embed tenant deletes everything in it: its users, groups,
+memberships, user attributes, sharing policies and content, such as the
+workbooks and dashboards its users created. It can't be undone.
+
+</Warning>
+
+```bash
+cube embed tenant delete acme-corp
+```
+
+### `embed tenant groups`
+
+List an embed tenant's own groups, with their IDs and member counts. These are
+the groups that Creator Mode sessions define and reference.
+
+```bash
+cube embed tenant groups acme-corp --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the groups. |
+
+### `embed tenant delete-group`
+
+Delete one of an embed tenant's groups. A group that still has members can't
+be deleted.
+
+```bash
+cube embed tenant delete-group acme-corp GROUP_ID
+```
+
+## App configuration
+
+These commands show how the Cube app looks and behaves for your account, so a
+script can check the theme and embedding defaults without opening **Admin**.
+
+### `app config`
+
+Show the account's app-level configuration: the [app
+theme](/admin/customization/app-theme), the embedding defaults from **Embed →
+Settings**, and which features are on.
+
+```bash
+cube app config
+```
+
+### `app theme`
+
+Show the [app theme](/admin/customization/app-theme): its colors and logo for
+light and dark mode, and whether it applies across the whole console.
+
+```bash
+cube app theme
+```
+
+## Limitations
+
+- `embed tenant groups` and `embed tenant delete-group` create an empty embed
+  tenant when no tenant has the name you pass, so a typo leaves a stray
+  tenant behind. Remove it with `embed tenant delete`.

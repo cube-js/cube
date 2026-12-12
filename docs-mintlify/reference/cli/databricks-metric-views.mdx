@@ -1,0 +1,215 @@
+---
+title: Databricks Metric View commands
+description: Publish Cube views as Databricks Metric Views from the command line or CI, and promote a build you tested in staging to production.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your account.
+
+</Warning>
+
+With these commands you can publish Cube views as
+[Databricks Metric Views](/docs/integrations/databricks-metric-views), for example from CI after
+a deployment, and promote a build you tested in a staging schema to production.
+
+Every command takes the deployment id and the data source name, such as `default`. `--target`
+picks a [publication target](/docs/integrations/databricks-metric-views#publish-to-staging-then-production),
+such as `staging` or `production`. It defaults to `default`, except on `target delete`, where it's
+required. `dbx-mv run` and `dbx-mv cancel` find a run by its id, so they take no `--target`.
+
+## Prerequisites
+
+- A Databricks data source and a Databricks catalog and schema to publish into; see
+  [Before you start](/docs/integrations/databricks-metric-views#before-you-start).
+- In CI, an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
+  [access](/admin/users-and-permissions/custom-roles).
+
+## Set up staging and production targets
+
+Create a staging and a production target, each publishing to its own schema:
+
+```bash
+cube dbx-mv target set DEPLOYMENT_ID default --target staging \
+  --enabled --catalog main --schema metrics_staging --selection-mode all
+cube dbx-mv target set DEPLOYMENT_ID default --target production \
+  --enabled --catalog main --schema metrics --selection-mode all
+```
+
+Leave `--sync-on-deploy` off for production, so that no deployment publishes there untested.
+
+## Publish to staging, then promote to production
+
+Publish to staging, run your own checks there, then publish the same build to production:
+
+```bash
+set -euo pipefail
+cube dbx-mv sync DEPLOYMENT_ID default --target staging --wait --json > staging.json
+# Check the staging Metric Views here; Cube doesn't know whether your checks passed.
+cube dbx-mv sync DEPLOYMENT_ID default --target production \
+  --promote-from "$(jq -r .runId staging.json)" --wait
+```
+
+`--wait` prints each view's outcome, with the Databricks error class and statement ID a failed
+view ended on. With `--json`, it prints the run as the API returns it. The command exits non-zero
+unless the run is `COMPLETED` with an `incompleteViewCount` of 0: every view in scope published
+with all its measures. Promoting a run requires the same.
+
+The CLI doesn't retry a start that Cube refuses with `409`. It prints Cube's reason, which tells
+you what to do:
+
+- Another run of the target is active, or the deployment is rolling out a new build: run the
+  command again later.
+- For a promotion, a newer build has succeeded, or the model files changed: publish the newest
+  build to staging, check it, and promote that run.
+
+The [CI recipe](/docs/integrations/databricks-metric-views#trigger-publication-from-ci) calls the
+API directly and retries a `409` for you. It also checks that the run published the build you
+expected, that the target had views in scope, and that every view's outcome is a success. Use it
+when your CI needs these checks.
+
+## Retire a target
+
+Turn a target off, then delete it:
+
+```bash
+cube dbx-mv target set DEPLOYMENT_ID default --target staging --enabled=false
+cube dbx-mv target delete DEPLOYMENT_ID default --target staging
+```
+
+Turning a target off drops nothing. It keeps its Metric Views, so another target that publishes
+to the same names is blocked with `ownership-conflict`. If the target's last run ended `CANCELLED`
+or `FAILED` less than 10 minutes ago, wait before you delete it. Once you delete the target, its Metric
+Views stay in Databricks, managed by no target, and `target delete` lists them. Drop them, or
+[take them over](/docs/integrations/databricks-metric-views#take-over-an-existing-metric-view)
+from the target that publishes there next.
+
+## Commands
+
+### `dbx-mv targets` {#dbx-mv-targets}
+
+Lists a data source's publication targets, each with its catalog and schema, whether it's enabled
+and publishes after each deployment, its access policy mode, configuration version and newest run.
+
+```bash
+cube dbx-mv targets DEPLOYMENT_ID default
+```
+
+### `dbx-mv target get` {#dbx-mv-target-get}
+
+Shows a publication target's settings as JSON, with the deployment's newest successful build and
+the build last published. Use it to tell when
+[Databricks lags the deployed model](/docs/integrations/databricks-metric-views#databricks-behind-the-deployed-model).
+
+```bash
+cube dbx-mv target get DEPLOYMENT_ID default --target staging
+```
+
+| Option | Description |
+| --- | --- |
+| `--target NAME` | Publication target to show. Default: `default`. |
+
+### `dbx-mv target set` {#dbx-mv-target-set}
+
+Creates a publication target, or changes its settings. The command reads the target first and
+saves with the configuration version it read, so a save that races another one fails with `409`.
+The flags change only the settings they name. The exception is `--selection-mode`: it drops the
+saved views or name pattern, so pass `--views` or `--view-name-regex` with it.
+
+```bash
+cube dbx-mv target set DEPLOYMENT_ID default --target production \
+  --selection-mode selected --views orders,customers --deletion-policy delete-managed
+```
+
+| Option | Description |
+| --- | --- |
+| `--target NAME` | Publication target to save; created when it doesn't exist. Default: `default`. |
+| `--enabled[=BOOL]` | Publish to this target: `--enabled` or `--enabled=false`. |
+| `--sync-on-deploy[=BOOL]` | Start a run after each successful build of the deployment: `--sync-on-deploy` or `--sync-on-deploy=false`. |
+| `--catalog NAME` | Databricks catalog to publish into. |
+| `--schema NAME` | Databricks schema to publish into. |
+| `--selection-mode MODE` | Which Cube views to publish: `all`, `selected` (with `--views`) or `pattern` (with `--view-name-regex`). Replaces the saved views and name pattern. |
+| `--views LIST` | Cube views to publish with `--selection-mode selected`, comma-separated. |
+| `--view-name-regex REGEX` | Name pattern of the Cube views to publish with `--selection-mode pattern`. |
+| `--deletion-policy POLICY` | What a run does with a Metric View whose Cube view left the scope: `retain` keeps it, and `delete-managed` drops it. See [Removed views](/docs/integrations/databricks-metric-views#removed-views). |
+| `--access-policy-mode MODE` | `ignore` publishes [views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies) without the policies, and `refuse` withholds them. Only an admin can change it. |
+| `-d`, `--data JSON` | All the settings, as the [request body](/reference/cli#request-bodies) of [Create or update Databricks Metric View publication settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings). They replace the saved settings, and the flags win over the same key. The body can carry the target's own [`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace), and an `expectedConfigurationVersion`, which the CLI sends as given. |
+
+### `dbx-mv target delete` {#dbx-mv-target-delete}
+
+Deletes a publication target; see [Retire a target](#retire-a-target). The deleted target's runs
+stay readable with [`dbx-mv run`](#dbx-mv-run), but none of them can be cancelled or promoted.
+
+Cube refuses to delete these, and the command prints its reason:
+
+- the `default` target;
+- an enabled target;
+- a target with an active run, or with a run that ended `CANCELLED` or `FAILED` in the last 10
+  minutes;
+- a target whose settings changed after the command read them.
+
+```bash
+cube dbx-mv target delete DEPLOYMENT_ID default --target staging
+```
+
+| Option | Description |
+| --- | --- |
+| `--target NAME` | Publication target to delete. Required. |
+
+### `dbx-mv sync` {#dbx-mv-sync}
+
+Starts a publication run of a target, or promotes a completed run of another target; see
+[Publish to staging, then promote to production](#publish-to-staging-then-promote-to-production).
+Without `--wait`, the command prints the run id and the `dbx-mv run` command that follows it.
+
+```bash
+cube dbx-mv sync DEPLOYMENT_ID default --target staging \
+  --idempotency-key 3f6c1e2a-8b4d-4c1e-9a7f-2d5b6c8e9f01 --wait --timeout 1h
+```
+
+| Option | Description |
+| --- | --- |
+| `--target NAME` | Publication target to publish to. Default: `default`. |
+| `--promote-from RUN_ID` | Publish the build that this completed run of another target published, such as a staging run you have tested. |
+| `--idempotency-key UUID` | A UUID unique to this publication attempt: a repeated start with the same key returns the first run instead of publishing twice. |
+| `--wait` | Wait for the run, and exit non-zero unless it completes with no measures withheld. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait (default `30m`) and how often to check (default `5s`). |
+
+### `dbx-mv runs` {#dbx-mv-runs}
+
+Lists a publication target's runs, newest first, with each run's status, trigger, build, the run
+it was promoted from, and how many views it published without some measures.
+
+```bash
+cube dbx-mv runs DEPLOYMENT_ID default --target staging --status FAILED
+```
+
+| Option | Description |
+| --- | --- |
+| `--target NAME` | Publication target whose runs to list. Default: `default`. |
+| `--status STATUS` | Only runs with this status: `QUEUED`, `RUNNING`, `CANCELLING`, `COMPLETED`, `PARTIAL`, `FAILED` or `CANCELLED`. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the runs: 25 per page by default, at most 100. |
+
+### `dbx-mv run` {#dbx-mv-run}
+
+Shows a publication run, the build it published, and each view's outcome, destination and
+withheld members. With `--wait`, it waits for the run and exits like `dbx-mv sync --wait`. Use it
+to follow a run that `sync` started without `--wait`.
+
+```bash
+cube dbx-mv run DEPLOYMENT_ID default RUN_ID --wait --timeout 1h
+```
+
+| Option | Description |
+| --- | --- |
+| `--wait` | Wait for the run, and exit non-zero unless it completes with no measures withheld. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait (default `30m`) and how often to check (default `5s`). |
+
+### `dbx-mv cancel` {#dbx-mv-cancel}
+
+Cancels an active publication run. The Metric Views the run already wrote stay in Databricks.
+
+```bash
+cube dbx-mv cancel DEPLOYMENT_ID default RUN_ID
+```

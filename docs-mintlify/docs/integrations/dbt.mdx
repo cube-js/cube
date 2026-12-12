@@ -81,7 +81,7 @@ including several dbt projects in one deployment, are collected in
   type, the pull dialog will tell you it's unsupported.
 - **A source for dbt metadata:** either a Git repository Cube can reach over HTTPS or
   SSH, with a PAT or read-only deploy key; or a CI job that can produce and upload
-  `target/manifest.json` with the [Cube CLI](/reference/cli#dbt-sync). GitHub, GitLab,
+  `target/manifest.json` with the [Cube CLI](/reference/cli/dbt#dbt-sync). GitHub, GitLab,
   Bitbucket, Azure DevOps, and self-hosted Git servers all work for the Git source.
 - For the generated cubes to return data, the dbt models must already be **built into
   your warehouse** by your normal production `dbt run`. dbt pull generates cube
@@ -572,7 +572,7 @@ pipeline calls the API directly.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-dark.png" alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button" />
 </Frame>
 
-The [Cube CLI](/reference/cli#dbt-sync) parses and uploads the manifest, then can
+The [Cube CLI](/reference/cli/dbt#dbt-sync) parses and uploads the manifest, then can
 **wait** for the sync to finish:
 
 ```bash
@@ -594,7 +594,7 @@ cube dbt sync DEPLOYMENT_ID --ref "$GITHUB_HEAD_REF" --wait
 
 `--ref` syncs the branch being reviewed rather than the one saved on the integration.
 It can't be combined with `--manifest`. See [dbt sync as a CI test
-gate](/reference/cli#dbt-sync-as-a-ci-test-gate) for a complete manifest-based pipeline,
+gate](/reference/cli/dbt#dbt-sync-as-a-ci-test-gate) for a complete manifest-based pipeline,
 including the compile and query steps.
 
 Each sync creates a fresh review branch named `dbt-sync/…` off your deploy branch.
@@ -619,19 +619,19 @@ jq -n --arg source manifest --slurpfile manifest target/manifest.json \
 Build the body with `jq` (or an equivalent JSON tool) rather than interpolating the
 file into a shell string — a real `manifest.json` is routinely tens of megabytes,
 past what a shell accepts as a single argument, and `--data-binary @-` streams it
-to `curl` instead of holding it in argv. The request body is capped at 50 MB.
+to `curl` instead of holding it in argv. The request body is capped at 50 MiB.
 
 This is useful when your platform policy won't issue Cube a repository credential
-(a PAT, deploy key, or GitHub App install), or simply to skip the clone, dependency
+(a PAT, deploy key, or GitHub App install), or to skip the clone, dependency
 install, and `dbt parse` steps for a faster per-merge CI gate — Cube converts the
 manifest you already validated, with no re-parse of a branch tip that may have
-moved on. `source` defaults to `git`, so calls that omit it are unaffected.
+moved on. `source` defaults to `git`.
 
 ### Generate into your own repository
 
 `sync` hands the generated cubes to Cube, which commits them to a review branch.
 `generate` hands them back to you: Cube converts your manifest and the
-[Cube CLI](/reference/cli#generate-cubes-without-committing-them) writes the files into
+[Cube CLI](/reference/cli/dbt#generate-cubes-without-committing-them) writes the files into
 your working copy, creating no branch and writing nothing to the Cube data model.
 
 ```bash
@@ -844,7 +844,7 @@ failed sync, and the duration of each step.
 
 To read the same history from the command line, run `cube dbt history DEPLOYMENT_ID`.
 To see the details of one sync, run `cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID`. See
-[sync history and logs](/reference/cli#sync-history-and-logs) in the CLI reference.
+[sync history and logs](/reference/cli/dbt#sync-history-and-logs) in the CLI reference.
 
 ## Multiple dbt projects
 

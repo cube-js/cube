@@ -1,12 +1,13 @@
 ---
 title: Cube CLI
-description: Command-line interface for managing Cube deployments, data models, and workspace resources.
+description: Install the Cube CLI, log in, and manage Cube from a terminal, a CI pipeline or a coding agent.
 ---
 
-The Cube CLI (`cube`) is a single-binary command-line interface for the Cube
-platform. Use it to create and manage deployments, deploy data model code,
-work with the data model Git workflow, connect GitHub repositories, tail
-deployment logs, and automate workspace administration from scripts and CI.
+The Cube CLI (`cube`) lets you do from a terminal what you do in the Cube UI:
+create deployments and deploy data models, work on data model branches, run dbt
+syncs and agent evals, and manage workbooks, users and roles. Use it in CI
+pipelines and scripts, and give it to coding agents so they can set up and change
+your Cube account for you. You don't need it to run Cube Core.
 
 <iframe
   width="100%"
@@ -18,1103 +19,298 @@ deployment logs, and automate workspace administration from scripts and CI.
   allowFullScreen
 />
 
-<Info>
-
-The Cube CLI works with the Cube cloud platform. It is not required for
-running Cube Core locally.
-
-</Info>
-
 ## Installation
 
-Linux / macOS:
+On Linux and macOS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
 ```
 
-Windows (PowerShell):
+On Windows, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/cube-js/cube/master/install-cli.ps1 | iex
 ```
 
-The installer downloads the binary of the newest release that ships one for
-your platform and adds it to your `PATH`. Set `CUBE_VERSION` to pin a release
-tag, or `CUBE_INSTALL_DIR` to change the install location. In CI, set
-`GITHUB_TOKEN` to avoid GitHub's rate limit on release lookups.
+The installer downloads the newest release that has a binary for your platform.
+On Linux and macOS, it installs to `/usr/local/bin` if you can write there, and to
+`~/.local/bin` otherwise; if that directory isn't on your `PATH`, it prints the line
+to add. On Windows, it installs to `%LOCALAPPDATA%\cube\bin` and adds it to your
+`PATH`. To pin a release or pick the directory, set the installer's
+[environment variables](#environment-variables) for `sh`:
 
-The CLI checks for new releases in the background and prints a notice when
-one is available. Update in place at any time:
+```bash
+curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | CUBE_VERSION=v1.8.39 sh
+```
+
+On shared CI runners, also set `GITHUB_TOKEN`, so that the installer isn't held
+up by GitHub's rate limit for anonymous requests.
+
+### Updating
 
 ```bash
 cube update          # install the newest release for your platform
-cube update --check  # only report what's available
+cube update --check  # only report whether a newer release is out
 ```
 
-Running `cube` with no arguments prints the installed version above the help
-text.
+When a newer release is out, commands you run in a terminal print a notice. Run
+`cube --version` to see the installed version.
 
-## Authentication
+## Log in
 
-Sign in with the browser device flow — the CLI prints a URL and a short
-code, opens your browser, and waits for approval:
+Log in to your Cube account with your browser:
 
 ```bash
 cube login --url https://TENANT.cubecloud.dev
 ```
 
-Credentials are saved to `~/.config/cube/config.toml` (Linux/macOS) or
-`%APPDATA%\cube\config.toml` (Windows). Multiple accounts are supported as
-named contexts (`--name` on login, `--context` on any command), and expired
-access tokens refresh automatically.
+The CLI prints a URL and a code and opens your browser. Check that the code
+matches and click **Approve**.
 
-For CI and scripts, use an [API key][ref-api-keys] instead:
+{/* TODO: screenshot — device login approval page with the code and the Approve button */}
+
+The CLI saves the credentials to
+`~/.config/cube/config.toml` (Linux and macOS) or `%APPDATA%\cube\config.toml`
+(Windows) and refreshes them while you work. Check which user you're logged in
+as:
+
+```bash
+cube whoami
+```
+
+In CI and scripts, use an [API key][ref-api-keys] instead. Save it with `login`,
+or pass the tenant URL and the key as environment variables, with no config file:
 
 ```bash
 cube login --api-key sk-YOUR_API_KEY --url https://TENANT.cubecloud.dev
-# or, without a config file:
+
 CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY cube deployments list
 ```
 
+To remove the saved credentials of the default context, or of the one you name
+with `--name`:
+
+```bash
+cube logout
+```
+
+### Work with several accounts
+
+Each login is saved as a named context. Log in under another name to work with a
+second tenant or account; the new context becomes the default:
+
+```bash
+cube login --url https://OTHER-TENANT.cubecloud.dev --name other
+cube context list          # the default context is marked with *
+cube context use default   # switch the default back
+cube deployments list --context other
+```
+
+`--context` picks a context for one command. `cube logout --name other` removes it.
+
+## Global options
+
+Every command takes these options:
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the API's JSON response instead of a table, for scripts and `jq` |
+| `--api-url URL` | Tenant URL, such as `https://TENANT.cubecloud.dev`. Overrides the context's URL. Environment variable: `CUBE_API_URL` |
+| `--token TOKEN` | API key or access token. Overrides the context's credentials. Environment variable: `CUBE_API_KEY` |
+| `--context NAME` | Saved context to use instead of the default one |
+
+Commands print tables by default. Commands that act on a deployment take its id
+as the first argument; `cube deployments list` shows the ids.
+
+### Request bodies
+
+Many commands that create or update something take `-d` or `--data` with a
+JSON request body, as the matching [API endpoint][ref-api] expects it. A
+command's reference lists it among its options when it does. Pass the JSON
+inline, as `@file` to read it from a file, or as `-` to read it from standard
+input:
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"name":"analytics"}'
+cube tenant update -d @tenant-settings.json
+jq -n '{name: "analytics"}' | cube deployments update DEPLOYMENT_ID -d -
+```
+
+When a command also has flags for some fields, its reference says whether a flag
+or `--data` wins for the same field.
+
+### Pagination
+
+List commands return one page of results. `--first` sets the page size. To get
+the next page, pass the `endCursor` from the `pageInfo` of the `--json` output
+to `--after`; with `--json`, the page's results are under `items`:
+
+```bash
+cube regions --first 10 --json > page1.json
+cube regions --first 10 --after "$(jq -r .pageInfo.endCursor page1.json)"
+```
+
+`pageInfo.hasNextPage` is `false` on the last page.
+
+### Waiting for a result
+
+Commands that start a long-running job, such as a build, a dbt sync or an eval
+run, return right away. Pass `--wait` to wait until the job finishes; the command
+then exits non-zero if the job failed, which makes it a CI gate:
+
+```bash
+cube deployments build-status DEPLOYMENT_ID --wait --timeout 20m --poll 10s
+```
+
+`--timeout` sets how long to wait before giving up with an error, and `--poll`
+how often to check. Both take a number of seconds or a duration such as `30s`,
+`15m` or `1h`. Each command's reference lists its defaults.
+
 ## Onboarding
 
-`cube onboarding` prints the full setup sequence — log in, create an empty
-data model deployment, connect a data source, add a data model, build, and
-connect AI tools — with the commands for each step. It is written for coding agents as
-much as for people: point your agent at it to have it configure your Cube
-account for you.
+`cube onboarding` prints the steps to set up a Cube account from scratch: log
+in, create a deployment, connect a data source, add a data model, build, and
+connect AI tools, with the command for each step. Point a coding agent at it to
+have the agent set up your account:
 
 ```bash
 cube onboarding
 ```
 
-When the tenant URL is known (a saved login, `--api-url` or `CUBE_API_URL`), the
-guide fills it in. Pass `--json` to get it as `{ "url", "guide" }`.
-
-## Deploy a project
-
-The core workflow — create a deployment, connect a database, upload your
-data model, and query it:
-
-<Steps>
-
-<Step title="Create a deployment">
-
-```bash
-cube deployments create --name my-deployment --region aws-us-east-1-2
-cube regions  # list available regions
-```
-
-</Step>
-
-<Step title="Connect a database">
-
-```bash
-cube variables set DEPLOYMENT_ID \
-  CUBEJS_DB_TYPE=postgres \
-  CUBEJS_DB_HOST=db.example.com \
-  CUBEJS_DB_NAME=mydb \
-  CUBEJS_DB_USER=user \
-  CUBEJS_DB_PASS=secret
-```
-
-</Step>
-
-<Step title="Deploy your project">
-
-```bash
-cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
-cube deploy DEPLOYMENT_ID --directory ./my-cube-project -m "initial deploy"
-```
-
-`cube deploy` hashes local files, uploads only what changed, removes remote
-files deleted locally (`--keep-missing` opts out), and triggers a single
-build of the deploy branch. Pass `--branch` to upload onto another existing data
-model branch instead — for example the `dev-…` branch that
-[`cube data-model dev-mode`](#data-model-git-workflow) prints — and review the
-change there before merging it. That upload is committed to the branch without a
-build, leaves production untouched, and doesn't need CLI deploy mode; a branch
-name the deployment doesn't have is refused.
-
-</Step>
-
-<Step title="Watch the build and query">
-
-```bash
-cube deployments build-status DEPLOYMENT_ID
-cube deployments token DEPLOYMENT_ID  # mints a Core Data APIs token
-```
-
-Use the token against the deployment's [REST (JSON) API][ref-rest-api] endpoint.
-
-</Step>
-
-</Steps>
-
-## Import from GitHub
-
-Connect a deployment to a GitHub repository instead of uploading files:
-
-```bash
-cube github status                       # link state of your GitHub account
-cube github installations                # your GitHub App installations
-cube github repos INSTALLATION_ID        # repositories in an installation
-cube github branches OWNER/REPO --installation INSTALLATION_ID
-cube deployments create --name from-repo --region aws-us-east-1-2 \
-  -d '{"creationMethod":"github"}'
-cube github connect DEPLOYMENT_ID REPO --installation INSTALLATION_ID --branch main
-```
-
-Connecting clones the repository into the deployment and triggers the first
-build.
-
-## Validate the data model
-
-`cube validate` compiles a deployment's data model and reports the compiler's
-errors, exiting non-zero when there are any — so it works as a CI gate:
-
-```bash
-cube validate DEPLOYMENT_ID                      # the deploy branch (production)
-cube validate DEPLOYMENT_ID --branch my-branch   # a specific branch
-cube validate DEPLOYMENT_ID --dev-mode           # your active dev-mode branch
-```
-
-The compile runs where the model runs: the command asks the branch's own Cube
-API for its metadata, the same call the Cube UI makes. So the model is
-checked against that environment's real variables and drivers, and a branch is
-validated by the environment serving it — with `--dev-mode`, against your
-uncommitted working copy, before you commit it.
-
-```
-✓ Data model on master is valid (12 cubes)
-```
-
-Pass `--json` for a machine-readable report (`valid`, `errors[]` with the file
-each was reported against, `cubesCount`); the exit code is the same either way.
-
-## Command reference
-
-Run `cube <command> --help` for the full options of any command.
-
-| Command | Description |
-| --- | --- |
-| `login`, `logout`, `whoami`, `context` | Authentication and saved contexts — see [Authentication commands](#authentication-commands) |
-| `onboarding` | Step-by-step setup instructions — see [Onboarding](#onboarding) |
-| `deployments` | List, get, create, update and delete deployments — see [Deployment commands](#deployment-commands) |
-| `deploy` | Upload a local project directory and build it (`--directory`, `--keep-missing`, `-m`); `--branch` uploads onto a data model branch instead |
-| `validate` | Compile a deployment's data model and report compilation errors (`--branch`, `--dev-mode`) |
-| `logs` | Tail deployment pod logs (`--pod`, `-c/--container`, `--source production\|dev`) |
-| `query-history` (`qh`) | A deployment's Query History — see [Query History commands](#query-history-commands) |
-| `regions` | List available deployment regions |
-| `github` (`gh`) | GitHub integration — see [GitHub commands](#github-commands) |
-| `data-model` | Data model files and Git workflow — see [Data model commands](#data-model-commands) |
-| `dbt` | dbt sync and cube generation — see [dbt commands](#dbt-commands) |
-| `evals` | Agent evals — see [Agent eval commands](#agent-eval-commands) |
-| `ossie` | [Apache Ossie](#apache-ossie) conversion — see [Apache Ossie commands](#apache-ossie-commands) |
-| `dbx-mv` | [Databricks Metric Views](#databricks-metric-views) publication — see [Databricks Metric View commands](#databricks-metric-view-commands) |
-| `environments` | Deployment environments and environment tokens — see [Deployment commands](#deployment-commands) |
-| `variables` | Deployment environment variables — see [Deployment commands](#deployment-commands) |
-| `folders`, `workbooks`, `reports`, `workspace` | Workspace content management — see [Workspace content commands](#workspace-content-commands) |
-| `roles` (`role`) | Custom roles — see [Role commands](#role-commands) |
-| `users`, `groups`, `attributes`, `policies` | Users, groups, and access control — see [User and access control commands](#user-and-access-control-commands) |
-| `tenant`, `notifications`, `integrations`, `oidc`, `api-keys` | Account administration — see [Administration commands](#administration-commands) |
-| `embed` | Embed sessions, tokens, dashboards and embed tenants — see [Embedding commands](#embedding-commands) |
-| `agents`, `app`, `meta`, `scim` | Agents, app config, model metadata, SCIM v2 — see [Agent and app commands](#agent-and-app-commands) |
-| `spec` | Show the API's OpenAPI specification — see [Discovering the API](#discovering-the-api) |
-| `api` | Raw authenticated API request (escape hatch): `cube api GET /api/v1/... -q key=value -d '{...}'` |
-| `update` | Update the CLI to the latest release |
-| `completion` | Generate shell completions |
-
-List commands print tables by default; pass `--json` anywhere for raw JSON
-output, suitable for piping to `jq`.
-
-The commands below take subcommands. Every subcommand that acts on a deployment
-takes its id as the first argument.
-
-### Authentication commands
-
-| Command | Description |
-| --- | --- |
-| `context list` | List saved contexts |
-| `context use` | Switch the default context |
-
-### Deployment commands
-
-| Command | Description |
-| --- | --- |
-| `deployments list`, `get` | List deployments, or show a single one |
-| `deployments create`, `update`, `delete` | Create, rename (or update via `--data`) and delete a deployment |
-| `deployments settings` | Show every setting of a deployment |
-| `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
-| `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch: its build number (`buildJobId`), commit (`lastHash`) and the Cube version it runs |
-| `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
-| `environments list` | List a deployment's environments |
-| `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
-| `variables list` | List environment variables — the API masks secret values |
-| `variables set` | Upsert environment variables; omitted variables keep their values |
-
-### Query History commands
-
-| Command | Description |
-| --- | --- |
-| `query-history list` | List a deployment's API requests, newest first: production requests that queried data. Filter with `--from`, `--to`, `--status`, `--api-type` (repeatable), `--min-duration-ms` and `--search`; page with `--first` and `--after`, which keeps the first page's filters |
-| `query-history get` | Show one request, by the id `list` prints, with the SQL it generated and its params |
-
-### GitHub commands
-
-| Command | Description |
-| --- | --- |
-| `github status` | Show GitHub link/install state and the browser URLs to finish setup |
-| `github installations` | List your GitHub App installations |
-| `github repos` | List repositories available to an installation |
-| `github branches` | List branches of a repository |
-| `github connect` | Connect a deployment to a repo, cloning it in and triggering the first build |
-
-### Data model commands
-
-| Command | Description |
-| --- | --- |
-| `data-model list`, `get` | List the data model source tree, or print a single file |
-| `data-model put`, `delete`, `rename` | Create, overwrite, delete or move a file — writes require a dev-mode branch |
-| `data-model file-hashes` | List the server's content hashes, to compare against local files |
-| `data-model branches` | List branches and their staging environment state |
-| `data-model create-branch` | Create a branch, optionally entering dev mode |
-| `data-model delete-branch` | Delete a branch and its Cube-side Git ref |
-| `data-model enable-branch` | Keep the branch's staging environment always active — see [Keeping a branch queryable](#keeping-a-branch-queryable-with-enable-branch) |
-| `data-model disable-branch` | Revert to an environment that is active only while the branch is viewed |
-| `data-model dev-mode`, `exit-dev-mode` | Enter dev mode on a branch, printing the personal `dev-…` branch that writes must target — or leave it |
-| `data-model commit` | Commit and push a branch to the shared branch it was forked from |
-| `data-model pull` | Sync a branch from its remote and rebuild if it moved |
-| `data-model merge` | Merge a branch into its parent branch |
-| `data-model merge-to-default` | Merge a branch straight into the deploy branch (production) |
-
-The workflow these fit into is described under
-[Data model Git workflow](#data-model-git-workflow).
-
-### dbt commands
-
-| Command | Description |
-| --- | --- |
-| `dbt sync` | Start a dbt sync (`--ref` or `--manifest`, `--branch`, `--output-path`, `--name-prefix`, `--wait`) |
-| `dbt generate` | Generate cubes from a dbt manifest and write them locally, committing nothing (`--manifest`, `--out`, `--output-path`, `--name-prefix`, `--check`) — see [Generate cubes without committing them](#generate-cubes-without-committing-them) |
-| `dbt status` | Show the status of a dbt sync |
-| `dbt result` | Show what a completed dbt sync generated |
-| `dbt logs` | Show a sync's phase timeline, including the text a failed phase produced |
-| `dbt history` | List a deployment's recent dbt syncs (`--status`, `--trigger`) |
-| `dbt cancel` | Cancel a running dbt sync |
-
-Worked examples, including a CI gate, are under [dbt sync](#dbt-sync); see also
-[dbt pull with the Cube CLI](/recipes/data-modeling/dbt-cli).
-
-### Agent eval commands
-
-| Command | Description |
-| --- | --- |
-| `evals run` | Run an agent's eval questions against a branch (`--branch`, `--agent`, `--file`, `--security-context`, `--wait`) |
-| `evals list` | List a deployment's eval runs, newest first (`--first`, `--after`) |
-| `evals status` | Show the status of an eval run (`--wait`) |
-| `evals results` | Show an eval run's per-question results (`--first`, `--after`) |
-
-Usage, including running evals as a CI gate, is under [Agent evals](#agent-evals).
-
-### Apache Ossie commands
-
-| Command | Description |
-| --- | --- |
-| `ossie export` | Convert the deployed data model, or a local project, to an Ossie model (`--view`, `--strict-fanout`, `--from-dir`, `--wait`, `--out`) |
-| `ossie import` | Convert an Ossie model to Cube data model files (`--file`, `--dialect`, `--base-cube`, `--out`, `--check`) |
-| `ossie status` | Show the status of a conversion (`--wait`) |
-| `ossie result` | Show a finished conversion's counts and issues; `--out` also writes the converted files |
-| `ossie cancel` | Cancel a running conversion |
-
-Usage is under [Apache Ossie](#apache-ossie).
-
-### Databricks Metric View commands
-
-| Command | Description |
-| --- | --- |
-| `dbx-mv targets` | List a data source's publication targets, each with its access policy mode and newest run |
-| `dbx-mv target get` | Show a publication target's settings (`--target`) |
-| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--access-policy-mode`, `--data`) |
-| `dbx-mv target delete` | Delete a publication target; its Metric Views stay in Databricks (`--target`) |
-| `dbx-mv sync` | Start a publication run, or promote a run of another target (`--target`, `--promote-from`, `--idempotency-key`, `--wait`) |
-| `dbx-mv runs` | List a publication target's runs, newest first (`--target`, `--status`, `--first`, `--after`) |
-| `dbx-mv run` | Show a run and each view's outcome (`--wait`) |
-| `dbx-mv cancel` | Cancel an active run |
-
-Usage is under [Databricks Metric Views](#databricks-metric-views).
-
-### Workspace content commands
-
-| Command | Description |
-| --- | --- |
-| `folders list`, `create`, `update`, `delete` | Manage workspace folders — a folder must have no sub-folders to be deleted, and its content moves to the root |
-| `folders ancestors` | Show a folder's ancestor chain (breadcrumb) |
-| `workbooks list`, `get`, `create`, `update`, `delete` | Manage workbooks and dashboards |
-| `workbooks duplicate` | Clone a workbook, including its reports and published dashboard |
-| `workbooks publish`, `dashboard` | Publish a workbook's dashboard, or update its draft |
-| `workbooks ai-thread` | Attach an Analysis widget's thread to a published dashboard |
-| `reports list`, `get`, `create`, `update`, `delete` | Manage reports |
-| `reports refresh` | Re-run a report's query |
-| `reports connect-workbook` | Link a report to a spreadsheet placement |
-| `reports folders` | List report folders |
-| `workspace list`, `shared` | List workspace items, or those shared with embed users |
-| `workspace move` | Move a workbook, report or folder into a folder |
-
-### Role commands
-
-| Command | Description |
-| --- | --- |
-| `roles list`, `get` | List custom roles, or show a single one |
-| `roles create` | Create a custom role (`--name`, `--tier`, `--deployment`, `--action`) — see [Scoping a role to a deployment](#scoping-a-role-to-a-deployment) |
-| `roles update`, `delete` | Update or delete a custom role |
-| `roles assign`, `unassign` | Assign a role to a user, or remove it — these also take [built-in role IDs](/admin/users-and-permissions/roles-and-permissions#built-in-role-ids) |
-
-### User and access control commands
-
-| Command | Description |
-| --- | --- |
-| `users list`, `me` | List users, or show the current one |
-| `users create`, `update`, `delete` | Manage users (admin only) |
-| `users embed-theme` | Show the embed theme for the current user |
-| `groups list`, `delete` | List and delete user groups |
-| `attributes list`, `create`, `update`, `delete` | Manage user attribute definitions |
-| `attributes values get`, `set` | Read or upsert a user's attribute values |
-| `policies get` | Show user and group policies for a resource |
-| `policies set-user`, `set-group` | Set or clear a user's or group's policy on a resource |
-
-### Administration commands
-
-| Command | Description |
-| --- | --- |
-| `tenant settings`, `update` | Show or update tenant settings |
-| `notifications list`, `get`, `create`, `update`, `delete` | Manage scheduled notifications (admin only); deleting one removes its recipients |
-| `notifications recipients list`, `add`, `remove` | Subscribe and unsubscribe a notification's recipients |
-| `integrations list`, `get`, `create`, `update`, `delete` | Manage OAuth integrations |
-| `integrations tokens list`, `get`, `revoke`, `initiate` | Manage the current user's OAuth tokens, or start the OAuth flow |
-| `oidc list`, `get`, `create`, `update`, `delete` | Manage OIDC token configs |
-| `api-keys list`, `get`, `create`, `delete` | Manage [API keys][ref-api-keys] — a new key's secret is returned only once |
-
-### Embedding commands
-
-| Command | Description |
-| --- | --- |
-| `embed generate-session` | Generate a one-time embed session (admin only) |
-| `embed token` | Exchange a session id for a signed embed JWT |
-| `embed dashboard` | Fetch an embeddable dashboard by public id |
-| `embed enable-dashboard`, `disable-dashboard` | Turn signed embedding on or off for a dashboard (admin only) |
-| `embed tenant delete`, `groups`, `delete-group` | Manage embed tenants and their groups |
-
-### Agent and app commands
-
-| Command | Description |
-| --- | --- |
-| `agents list`, `skills` | List a deployment's agents, or its agent skills |
-| `app config`, `theme` | Show app-level configuration (theme, creator mode, embedding) or the app theme |
-| `meta` | Fetch data model metadata — takes no subcommand |
-| `scim users`, `scim groups` | SCIM v2 provisioning: `list`, `get`, `create`, `patch`, `replace`, `delete` |
-| `scim resource-types`, `schemas`, `service-provider-config` | Show the SCIM resource types, schemas and service provider config |
-
-## Scoping a role to a deployment
-
-A deployment and the access to it can be provisioned in one run: `deployments
-create` returns the new deployment, and `roles create` takes its id as the
-resource a policy is scoped to.
-
-```bash
-DEPLOYMENT=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
-
-ROLE=$(cube roles create \
-  --name "Analytics team" \
-  --tier develop \
-  --deployment "$DEPLOYMENT" \
-  --action DeploymentRead \
-  --action SchemaRead | jq -r '.id')
-
-cube roles assign "$ROLE" 42
-```
-
-`--tier` is the [Base Role](/admin/users-and-permissions/custom-roles#base-role)
-— it sets the license tier, and a role created without one leaves its holders
-unable to use the product, with nothing saying so until they sign in. Pick a
-tier that covers the actions you grant: `view`, `explore`, or `develop`.
-
-`--deployment` and `--action` build one `Deployment` policy together, so each
-needs the other — neither is defaulted, because guessing one would grant
-something you did not ask for. Repeat either flag for several values, and pass
-`--deployment All` for every deployment in the account.
-
-For a policy the flags do not cover — several resource types at once, or global
-actions beyond the tier — pass the full `policies` array with `--data`; the
-policies the flags build are appended to it.
-
-<Warning>
-
-`roles update` sends `policies` whenever it is given `--tier`, `--deployment` or
-a `--data` carrying a `policies` key, and the API replaces the role's policies
-outright rather than merging. Adding a second deployment with `--deployment`
-alone therefore drops the tier and every other scope — read the role first and
-pass the full set with `--data`, or re-state the flags you want kept.
-
-A `--data` without a `policies` key does not send the field at all, so editing
-just the name or description leaves the role's grants untouched.
-
-</Warning>
-
-## Changing the Cube version
-
-`cube deployments versions` lists the Cube versions a deployment can switch to
-— the head of each [update channel][ref-update-channels], plus the older
-versions your account has run before:
-
-```bash
-cube deployments versions DEPLOYMENT_ID
-```
-
-```
-VERSION  CHANNEL  LATEST  CURRENT  PASS AS
-1.7.20   latest   true    true     cubejs/cube:v1.7.20
-1.6.69   latest   false   false    cubejs/cube:v1.6.69
-```
-
-Apply one with `update`. Any of `1.7.20`, `v1.7.20` or `cubejs/cube:v1.7.20` is
-accepted; a version that is not on the list is rejected. The container image is
-resolved from the version, so there is nothing else to set:
-
-```bash
-cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
-cube deployments update DEPLOYMENT_ID --release-channel release  # move to a channel's latest
-```
-
-`cube deployments settings DEPLOYMENT_ID` reads back every setting, including
-the version and channel currently in effect.
-
-Dev-mode branches don't take this setting: they run the head of the update
-channel, so a branch can run a newer Cube version than production. `cubeVersion`
-in `build-status` is the version a branch runs, in the same form as the
-deployment's `cubeImageVersion` (`v1.7.33`); it is `null` when the version is
-unknown, for example while the branch has no dev-mode worker. To fail a CI job
-when a branch runs a different version than the deploy branch (`main` here):
-
-```bash
-PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
-BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
-[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
-```
-
-## Discovering the API
-
-`cube spec` prints the OpenAPI specification of the API you are logged into, so
-neither you nor an AI agent has to guess an endpoint's parameters. It reads
-`/api/v1/spec` from the deployment itself, which means the contract you get is
-the one that build actually serves.
-
-With no arguments it lists every operation:
+When you're logged in, or pass `--api-url`, the steps use your tenant's URL.
+With `--json`, the output is a `{ "url", "guide" }` object.
+
+## Find and call API endpoints
+
+`cube spec` prints the OpenAPI specification of the API you're logged in to, as
+your tenant serves it. Use it to look up an endpoint's parameters, or give it to
+an agent so it can build correct requests. With no arguments, it lists every
+operation:
 
 ```bash
 cube spec
 ```
 
-```
-METHOD  PATH                                            SUMMARY
-GET     /api/v1/deployments                             Get deployments
-PUT     /api/v1/deployments/{deploymentId}              Update a deployment
+```text
+METHOD  PATH                                SUMMARY
+GET     /api/v1/deployments/                Get deployments
+GET     /api/v1/deployments/{deploymentId}  Get deployment
+PUT     /api/v1/deployments/{deploymentId}  Update a deployment
 ...
 ```
 
-Pass a pattern to narrow it down. The match is case-insensitive and covers the
-method, path, summary, and operation id:
+Pass a pattern to list the operations whose method, path, summary or operation
+id contains it, ignoring case. Add `--json` to get an OpenAPI document with just
+those operations and every schema they use, so an endpoint's request body is
+spelled out in full:
 
 ```bash
 cube spec settings
-```
-
-Add `--json` to get OpenAPI instead of a table. Unfiltered, that is the entire
-document — pipe it into a code generator or a validator. Filtered, it is a
-smaller but still valid document containing just the matching operations plus
-every schema they reference, transitively:
-
-```bash
 cube spec updateDeployment --json
 ```
 
-That last form is the one to reach for when you want an endpoint's full
-parameter list: the request body's schema is included rather than left as a
-`$ref` pointing into a document you would then have to fetch in full.
-
-<Tip>
-
-Point an agent at `cube spec <topic> --json` and it can construct a correct
-request without any hardcoded knowledge of the API.
-
-</Tip>
-
-## Data model Git workflow
-
-The subcommands are listed under [Data model commands](#data-model-commands).
-
-Edit the data model through branches without touching production:
+For an endpoint without a command, send an authenticated request with `cube api`.
+It takes the HTTP method and the path, `-q key=value` for each query parameter,
+and a [request body](#request-bodies) with `-d`:
 
 ```bash
-cube data-model create-branch DEPLOYMENT_ID my-branch
-DEV=$(cube data-model dev-mode DEPLOYMENT_ID my-branch --json | jq -r .branchName)
-cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml --branch "$DEV"
-cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "add orders cube"
-cube data-model exit-dev-mode DEPLOYMENT_ID
-cube data-model delete-branch DEPLOYMENT_ID "$DEV"
-cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "add orders cube"
+cube api GET /api/v1/regions -q first=10
+cube api PUT /api/v1/deployments/DEPLOYMENT_ID -d '{"name":"analytics"}'
 ```
 
-`commit` pushes the dev branch's edits to the shared branch it was forked from, and
-`merge-to-default` merges that branch into the deploy branch, rebuilds production, and
-**deletes the branch it merged** — pass `--keep-branch` to keep it.
-`data-model merge`, which merges a branch into its parent, takes no message: the agent
-writes the merge commit's message, as in
-[Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
-`merge-to-default` needs `-m`.
+## Shell completion
 
-<Warning>
+`cube completion SHELL` prints a completion script for `bash`, `zsh`, `fish`,
+`powershell` or `elvish`. Save it where your shell loads completions, then open
+a new shell:
 
-Check that `$DEV` is set before `put` and `commit` use it. An interactive shell has no
-`pipefail`, so a failed `dev-mode` leaves it empty and `jq` still exits 0 — and `put` and
-`commit` accept an empty `--branch`, sending an empty field rather than stopping. They
-would then act on whatever your dev-mode session currently points at. `delete-branch`,
-the third line taking `$DEV`, does refuse it, so the sequence fails eventually — but only
-after `commit` has already pushed. In a script, `set -o pipefail` and a `[ -n "$DEV" ]`
-guard cover it.
-
-</Warning>
-
-That accounts for `my-branch`; `exit-dev-mode` and `delete-branch` account for what
-you'd otherwise leave behind. Dev mode is per-credential state, so while a session stays open every
-command that omits `--branch` targets that dev branch instead of the deploy branch, and
-each pass through this workflow forks another `dev-…` branch. Releasing and pruning
-before the merge also keeps the fork's parent around until the fork is gone.
-
-<Info>
-
-File writes (`put`, `delete`, `rename`) only land on a personal **`dev-…` branch**,
-which is what `dev-mode` forks and prints. Pass that name via `--branch`, or omit
-`--branch` to use your active dev-mode branch. Writes to any other branch are
-rejected by the API.
-
-`create-branch --dev-mode` is not a shortcut for this: it points your session at the
-new branch without forking, so writes to the name you gave it are rejected with
-*"Branch … is not a dev-mode branch"* even though `build-status` reports that branch
-as `dev_mode`. Run `dev-mode` on it to get a name you can write to.
-
-</Info>
-
-### Keeping a branch queryable with enable-branch
-
-`enable-branch` keeps a shared branch's [staging environment][ref-staging-env]
-always active, so it stays queryable without anyone viewing the branch in the
-UI — useful for running tests against a branch from CI. `disable-branch` reverts
-to the default, where the environment is only active while viewed.
-`cube data-model branches DEPLOYMENT_ID` shows the current state per branch, and
-`cube environments list DEPLOYMENT_ID --type staging` lists the enabled ones with
-their API credentials.
+<Tabs>
+<Tab title="zsh">
 
 ```bash
-cube data-model enable-branch DEPLOYMENT_ID my-branch
-cube data-model disable-branch DEPLOYMENT_ID my-branch
+mkdir -p ~/.zfunc
+cube completion zsh > ~/.zfunc/_cube
 ```
 
-## Agent evals
-
-Run an agent's benchmark questions against a branch:
+Then add these lines to `~/.zshrc`, above any existing `compinit`:
 
 ```bash
-cube evals run DEPLOYMENT_ID --branch my-branch --agent auto --wait
+fpath=(~/.zfunc $fpath)
+autoload -U compinit && compinit
 ```
 
-Omit `--agent` to use the auto agent. Pass
-`--file eval_questions/revenue.yml` to run only that question file. Pass
-`--security-context` with a JSON object (inline, `@file`, or `-` for stdin) to
-evaluate under that security context; see
-[Run evals from CI](/admin/ai/evals#run-evals-from-ci) for which queries it
-applies to and the access it requires. Without `--wait`, the command returns
-immediately; use the returned id to inspect the run later, or find it with
-`cube evals list`, which lists the deployment's eval runs newest first:
+</Tab>
+<Tab title="bash">
 
 ```bash
-cube evals list DEPLOYMENT_ID
-cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait
-cube evals results DEPLOYMENT_ID EVAL_RUN_ID
+mkdir -p ~/.local/share/bash-completion/completions
+cube completion bash > ~/.local/share/bash-completion/completions/cube
 ```
 
-Both waiting commands exit non-zero when the run fails, when no question
-results are returned, or when any question has a verdict other than `pass`.
-They also fail closed if the API does not return a complete result set. This
-makes the eval suite usable as a CI gate. With `--json`, the waiting commands
-print the terminal eval run and its per-question results as one JSON document
-when the result set is complete, before returning the same exit code. Each
-result carries its grading details, such as `scoreReasons`, `analysis`,
-`agentSql`, and `groundTruthSql`; see
-[Reading the results](/admin/ai/evals#reading-the-results).
+This needs the `bash-completion` package.
 
-`--timeout` bounds the run-status wait. If the run finishes at that deadline,
-the CLI allows up to five additional seconds to fetch its terminal results.
-
-To record which build of the data model a run tested, read it from
-`build-status`. `buildJobId` is the number the Cube UI shows as **Build #N**,
-and `lastHash` is the commit that build ran from:
+</Tab>
+<Tab title="fish">
 
 ```bash
-set -o pipefail
-BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
-  | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
-  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
-echo "$BUILD" > eval-build.json
-cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+cube completion fish > ~/.config/fish/completions/cube.fish
 ```
 
-`build-status` reports the newest build of the branch, so name the branch with
-`--branch`. Without it, the command reports the credential's active dev-mode
-branch if one is open, else the deploy branch. `--wait` stops when the build
-finishes. If the build failed or was cancelled, it exits non-zero with the
-build's error, and `pipefail` carries that exit code through `jq`. A finished
-build serves queries once its `deploymentStatus` is `Deployed`. Until then it
-is still rolling out, `jq` finds no match, and the step fails rather than
-record a build the run didn't test; retry it a little later. Only the deploy
-branch reports `deploymentStatus`, so point the recipe at the deploy branch.
+</Tab>
+<Tab title="PowerShell">
 
-See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
-Actions recipes using either the CLI or the public Platform API.
-
-## dbt sync
-
-Pull a dbt project's models in as cubes. By default, Cube clones the repository
-configured on the deployment's dbt integration and runs dbt to produce a
-manifest, so a Git-based sync needs only the deployment:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --wait
+```powershell
+cube completion powershell | Out-String | Invoke-Expression
 ```
 
-In CI, upload the manifest the dbt job already produced instead:
-
-```bash
-dbt parse
-cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json --wait
-```
-
-`--manifest` parses the file as JSON and uploads it with the sync request. Cube
-converts that exact artifact without cloning the dbt repository, using a repository
-credential, provisioning a sandbox, or running dbt. This makes the sync faster and
-also works when the deployment has no dbt Git integration. Any dbt command that
-parses the project can produce `target/manifest.json`, including `dbt parse`, `dbt
-compile`, `dbt run`, and `dbt build`. Use `--manifest -` to read it from standard
-input. Manifest upload requests must be no larger than 50 MiB; use the Git-based sync
-path for larger projects.
-After starting the sync, the CLI reads its history row to confirm the tenant honored
-the `manifest` source instead of silently falling back to Git, so `--manifest` requires
-both `SchemaUpdate` and `SchemaRead` access.
-
-The server validates that the upload is a supported dbt manifest, rather than another
-dbt artifact such as `catalog.json` or `run_results.json`. Saved conversion settings
-are still applied when the deployment has them; otherwise their defaults are used.
-Settings that require Cube to execute dbt, such as the model selector and catalog type
-inference, apply only to Git-based syncs.
-
-Each sync creates a **new branch** for the generated cubes and prints its name —
-`dbt-sync/…` unless you name it with `--branch`, which must name a branch that
-doesn't exist yet.
-`--wait` polls until the sync finishes, reporting each stage, then prints the
-generated files; it exits non-zero if the sync fails. Without `--wait` it returns
-a `syncJobId` you can follow yourself:
-
-```bash
-cube dbt status DEPLOYMENT_ID SYNC_JOB_ID --wait
-cube dbt result DEPLOYMENT_ID SYNC_JOB_ID
-cube dbt cancel DEPLOYMENT_ID SYNC_JOB_ID
-```
-
-For a Git-based sync, `--ref` syncs a specific branch or tag of the dbt repository
-instead of the one saved on the integration:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --ref feature/orders-model --wait
-```
-
-<Note>
-
-`--ref` takes a branch or tag, not a commit SHA, and can't be combined with
-`--manifest`: the uploaded manifest already identifies the exact dbt state to convert.
-Git-based syncs provision a sandbox and parse the project, so prefer one per push over
-one per commit. Manifest syncs skip those phases.
-
-</Note>
-
-### Several dbt projects in one deployment
-
-`--output-path` and `--name-prefix` override the deployment's saved **Output path**
-and **Name prefix** for one run. Give each dbt project its own folder and prefix,
-and the projects' pulls leave each other's cubes alone:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --manifest sales/target/manifest.json \
-  --output-path model/cubes/dbt/sales --name-prefix sales_ --wait
-cube dbt sync DEPLOYMENT_ID --manifest finance/target/manifest.json \
-  --output-path model/cubes/dbt/finance --name-prefix finance_ --wait
-```
-
-Both flags work the same way on `generate`; `--name-prefix ''` means no prefix. See
-[Multiple dbt projects](/docs/integrations/dbt#multiple-dbt-projects) for the rules
-behind them.
-
-### Generate cubes without committing them
-
-`sync` commits the generated cubes to a Cube branch for review. `generate` does
-the opposite: it converts your manifest and writes the files to your working
-copy, committing nothing and creating no branch, so your own pipeline commits
-them through its normal review.
-
-```bash
-dbt parse
-cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out .
-```
-
-`--out` is the **root of your data model project**, not the cube folder: the
-generated paths are project-relative (`model/cubes/dbt/…`) and are written
-beneath it as they come, so the output path configured on your dbt integration
-keeps deciding where the cubes live. `--out` defaults to the current directory.
-To choose the cube folder for one run, pass `--output-path` instead:
-
-```bash
-cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . \
-  --output-path model/cubes/dbt/sales --name-prefix sales_
-```
-
-Cube never touches git on this path — no branch is created, nothing is written to
-the Cube data model, and the "dbt sync is ready for review" notification does not
-fire. That last one matters when the command runs on every pull request.
-
-`--check` compares the generated cubes against what is already on disk and exits
-non-zero if any of them is missing or differs, without writing. It walks the files
-the run generated, so it detects a cube that is out of date or absent — but not a
-cube left behind by a dbt model that was deleted, which neither `--check` nor the
-write path removes. Use it to fail a PR whose committed cubes no longer match the
-models its dbt project still has:
-
-```bash
-cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . --check
-```
-
-<Note>
-
-`generate` needs a deployment and an API key, because the conversion runs in Cube
-using that deployment's saved pull options — which is what keeps its output
-identical to the managed pull's. It does **not** need access to your dbt
-repository.
-
-</Note>
-
-### Sync history and logs
-
-`history` lists a deployment's recent syncs — how each one was triggered, whether its
-source was `git` or `manifest`, how it ended, and how long it took — and `logs` prints
-one sync's phase timeline, including the text a failed phase produced:
-
-```bash
-cube dbt history DEPLOYMENT_ID
-cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
-```
-
-`history` narrows with `--status` (`RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`,
-`UNKNOWN`) and `--trigger` (`manual`, `api`, `webhook`, `agent`, `unknown`) — both
-case-sensitive as spelled here — and pages with `--first`/`--after`, taking the cursor
-from `pageInfo.endCursor` in `--json` output. A page holds at most 100 runs, so a
-larger `--first` returns 100 with `pageInfo.hasNextPage` set. `logs` takes no paging
-flags — one sync's timeline is one page, and each line carries the phase it belongs
-to and how long that phase took.
-
-With [Skip unchanged webhook syncs](/docs/integrations/dbt#skip-unchanged-webhook-syncs)
-on (the default), webhook runs that produce no changes appear in `history` as `COMPLETED`,
-with an empty `BRANCH` column.
-
-Both need only `SchemaRead`. Durations are the server's own single-clock figure, so
-they never disagree with the run they describe. `--json` carries the rest of each
-record — the dbt ref that was synced, the phase that failed, per-phase timings and
-manifest counts. When the manifest provides them, `stats.dbtVersion` and
-`stats.manifestGeneratedAt` identify the dbt version and when the artifact itself was
-generated.
-
-`logs` is what turns a red CI step into something self-explaining: a failed
-`--wait` reports the reason, and the timeline says which phase produced it.
-
-```bash
-cube dbt sync "$DEPLOYMENT_ID" --ref "$GITHUB_HEAD_REF" --wait --json > sync.json || {
-  SYNC_JOB_ID=$(jq -r '.syncJobId // empty' sync.json)
-  [ -n "$SYNC_JOB_ID" ] && cube dbt logs "$DEPLOYMENT_ID" "$SYNC_JOB_ID"
-  exit 1
-}
-```
-
-A failed `--wait --json` still writes its document before exiting non-zero, which
-is what leaves the `syncJobId` there to follow up on.
-
-<Note>
-
-A cancelled sync is listed as `CANCELLED` by `history`, but reported as a failure by
-`status` and by `sync --wait` — a gate polling for a terminal answer needs one, and the
-reason it prints says the sync was cancelled.
-
-</Note>
-
-### dbt sync as a CI test gate
-
-Parse the dbt project under review, upload that exact manifest, compile the generated
-Cube model, query it, and fail the job if any step breaks — without touching
-production or granting Cube access to the dbt repository:
-
-```yaml
-# Dev mode is per credential, so two runs of this gate on one deployment would
-# re-point each other's session. Serialise them, and don't cancel a run in flight:
-# a cancelled run skips its prune step and leaves a branch and a live session behind.
-concurrency:
-  group: cube-dbt-gate-${{ vars.CUBE_DEPLOYMENT_ID }}
-  cancel-in-progress: false
-
-env:
-  CUBE_API_URL: ${{ secrets.CUBE_API_URL }}
-  CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
-  DEPLOYMENT_ID: ${{ vars.CUBE_DEPLOYMENT_ID }}
-
-steps:
-  # If an earlier step already ran dbt compile, run, or build, reuse the
-  # target/manifest.json it produced and omit this step.
-  - name: Parse the dbt project under review
-    run: dbt parse
-
-  - name: Upload the dbt manifest
-    shell: bash
-    run: |
-      cube dbt sync "$DEPLOYMENT_ID" --manifest target/manifest.json --wait --json > sync.json
-      BRANCH=$(jq -er '.branchName | select(length > 0)' sync.json)
-      echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
-
-  - name: Compile and query the generated model
-    shell: bash   # for -o pipefail: a failed `cube … | jq` must not yield an empty variable
-    run: |
-      DEV_BRANCH=$(cube data-model dev-mode "$DEPLOYMENT_ID" "$BRANCH" --json | jq -r .branchName)
-      echo "DEV_BRANCH=$DEV_BRANCH" >> "$GITHUB_ENV"
-      cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait
-      API=$(cube deployments get "$DEPLOYMENT_ID" --json | jq -r .deploymentUrl)
-      TOKEN=$(cube deployments token "$DEPLOYMENT_ID")
-      OK=
-      for _ in $(seq 20); do
-        rm -f res.json
-        CODE=$(curl -sSG -o res.json -w '%{http_code}' --max-time 95 \
-          "$API/dev-mode/$DEV_BRANCH/cubejs-api/v1/load" \
-          -H "Authorization: $TOKEN" \
-          --data-urlencode 'query={"measures":["dbt_fct_orders.count"]}') || CODE=curl-$?
-        if [ "$CODE" = 200 ] && jq -e '.data' res.json; then OK=1; break; fi
-        if jq -e '.error == "Continue wait"' res.json >/dev/null 2>&1; then sleep 5; continue; fi
-        if jq -e '.error' res.json >/dev/null 2>&1; then cat res.json; exit 1; fi
-        echo "no answer from the API ($CODE), retrying"; sleep 5
-      done
-      [ -n "$OK" ] || { echo "query never returned data (last status $CODE):"
-                        cat res.json 2>/dev/null; exit 1; }
-
-  - name: Release the dev-mode session
-    if: always()
-    continue-on-error: true
-    run: cube data-model exit-dev-mode "$DEPLOYMENT_ID"
-
-  - name: Prune the branches the gate created
-    run: |
-      rc=0
-      cube data-model delete-branch "$DEPLOYMENT_ID" "$DEV_BRANCH" || rc=$?
-      cube data-model delete-branch "$DEPLOYMENT_ID" "$BRANCH" || rc=$?
-      exit $rc
-```
-
-With `--wait --json`, the sync returns the generated branch and terminal result in one
-document. Uploading the artifact produced in the preceding dbt step ensures Cube
-converts the same project state the job validated, even if the remote branch moves
-while the job is running. The query must use the deployment's `deploymentUrl`, and the
-loop must retry [`Continue wait`][ref-rest-api-continue-wait] responses until data
-arrives. Replace `dbt_fct_orders.count` with a measure generated by the sync.
-
-<Warning>
-
-Give the gate its own API key. Dev mode is per credential, so concurrent runs sharing a
-key can re-point each other's session. The concurrency group serializes them, and the
-release step runs even after a failure.
-
-</Warning>
-
-<Warning>
-
-Compile the personal `dev-…` branch returned by `data-model dev-mode`, not the shared
-branch created by the sync. The shared branch has no active runtime by default.
-
-</Warning>
-
-Keep `shell: bash` on the piped step so a failed `cube` command cannot be hidden by a
-successful `jq` process.
-
-New dbt inputs such as `dbt sync --ref` reject an empty value, as do required branch
-arguments such as `data-model dev-mode` and `delete-branch`. Existing optional flags keep
-their previous behavior: `deployments build-status --branch ''` is still accepted for a
-one-shot status request, but is rejected with the new `--wait` gate.
-
-Other existing optional `--branch` flags may accept an empty value for compatibility;
-omit them when you want the documented default.
-
-The API key needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches`, and
-`DeploymentRead` for this deployment. See [API keys][ref-api-keys] and [custom
-roles][ref-custom-roles].
-
-<Info>
-
-A successful gate prunes both branches it creates: the sync branch and its personal
-`dev-…` fork. Failed runs keep them for inspection. Add `--remove-on-upstream` to the
-cleanup commands if the connected Git provider branch should also be deleted.
-
-</Info>
-
-## Apache Ossie
-
-Convert a Cube data model to and from [Apache Ossie](/docs/integrations/apache-ossie).
-Conversion runs in Cube and changes nothing in the deployment.
-
-Export the YAML data model of the deployment's latest successful build to `ossie.yaml`:
-
-```bash
-cube ossie export DEPLOYMENT_ID --wait
-```
-
-`--view NAME` exports one view, `--out FILE` picks the output file (`-` for standard
-output), and `--from-dir .` converts your local project instead of the deployed model.
-`--from-dir` uploads only the YAML files with a top-level `cubes:` or `views:`, so
-the paths match the deployed ones when you pass the project root. `--strict-fanout`
-fails on a measure whose value a join fan-out could change instead of converting it with
-a warning; a view export does so by default, and `--strict-fanout=false` turns it off.
-
-Import an Ossie model as Cube data model files:
-
-```bash
-cube ossie import DEPLOYMENT_ID --file ossie.yaml --out .
-```
-
-Like [`dbt generate`](#generate-cubes-without-committing-them), `--out` is the root of
-your data model project, since the generated paths are project-relative
-(`model/cubes/…`). `--file -` reads the model from standard input, and `--dialect`
-picks the warehouse SQL to take from it, defaulting to the dialect of the deployment's
-data source. `--base-cube NAME` roots the generated view at that cube when the Ossie
-relationships don't determine one. `--check` compares the files with what is on disk
-instead of writing them. An import writes files in the converter's form, without comments, so
-`--check` reports hand-written files as different until your project holds imported files.
-
-Both commands print the conversion's counts and issues. They exit non-zero when the
-conversion fails, has an `ERROR` issue, or, with `--check`, finds a missing or different
-file. With `--json`, they print one document with `conversionId`, `status`, `error`,
-`outcome`, `counts`, `issues`, and `outputPath` for an export or `files` (and `differing`
-with `--check`) for an import.
-
-Without `--wait`, `export` returns a `conversionId` you can follow yourself:
-
-```bash
-cube ossie status DEPLOYMENT_ID CONVERSION_ID --wait
-cube ossie result DEPLOYMENT_ID CONVERSION_ID --out ossie.yaml
-cube ossie cancel DEPLOYMENT_ID CONVERSION_ID
-```
-
-## Databricks Metric Views
-
-Publish Cube views as [Databricks Metric Views](/docs/integrations/databricks-metric-views) (in
-preview), for example from CI. Each command takes the deployment id and the data source name, and
-`--target` picks a publication target such as `staging` or `production` (default: `default`).
-In CI, authenticate with an [API key][ref-api-keys] that has deployment `SchemaUpdate` access.
-
-Create a staging and a production target, each publishing to its own schema:
-
-```bash
-cube dbx-mv target set DEPLOYMENT_ID default --target staging \
-  --enabled --catalog main --schema metrics_staging --selection-mode all
-cube dbx-mv target set DEPLOYMENT_ID default --target production \
-  --enabled --catalog main --schema metrics --selection-mode all
-```
-
-Leave `--sync-on-deploy` off for production, so that no deployment publishes there untested.
-`target set` creates a target that doesn't exist. It reads the target first and saves with the
-configuration version it read, so a save that races another fails with `409`. The flags change
-only what they name. `--data` (inline JSON, `@file`, or `-` for standard input) replaces all
-settings instead, with the flags winning over the same key; it can also carry the target's own
-[`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace) and an
-`expectedConfigurationVersion` to send as given. `--access-policy-mode ignore` publishes
-[views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies)
-without them, and `refuse` blocks them again; only an admin can change it. `--access-policy-mode`
-needs Cube CLI v1.8.37 or later.
-
-Publish to staging, run your own checks there, then publish the same build to production:
-
-```bash
-cube dbx-mv sync DEPLOYMENT_ID default --target staging --wait --json > staging.json
-# Check the staging Metric Views here; Cube doesn't know whether your checks passed.
-cube dbx-mv sync DEPLOYMENT_ID default --target production \
-  --promote-from "$(jq -r .runId staging.json)" --wait
-```
-
-`--wait` prints each view's outcome, with the Databricks error class and statement ID a failed
-view ended on, or the run as the API returns it with `--json`. It exits
-non-zero unless the run is `COMPLETED` with an `incompleteViewCount` of 0: every view in scope
-published with all its measures, which is also what promoting the run requires. It doesn't apply
-the other checks of the [CI recipe](/docs/integrations/databricks-metric-views#trigger-publication-from-ci),
-and a start refused with `409` isn't retried. Every refusal prints the API's reason, which tells a
-temporary `409`, such as while another run of the target is active or during a rollout, from one
-a retry won't clear, such as a promotion after a newer build has succeeded or the model files
-changed. Without `--wait`, `sync` prints the run id to follow with
-`cube dbx-mv run DEPLOYMENT_ID default RUN_ID --wait`. `--idempotency-key UUID` makes a retried
-start return the first run instead of publishing twice.
-
-List targets and runs, cancel a run, or turn a target off and delete it:
-
-```bash
-cube dbx-mv targets DEPLOYMENT_ID default
-cube dbx-mv runs DEPLOYMENT_ID default --target staging
-cube dbx-mv cancel DEPLOYMENT_ID default RUN_ID
-cube dbx-mv target set DEPLOYMENT_ID default --target staging --enabled=false
-cube dbx-mv target delete DEPLOYMENT_ID default --target staging
-```
-
-Turning a target off drops nothing, and it keeps its Metric Views: another target that publishes to
-the same names is blocked with `ownership-conflict`. A target must be turned off before it can be
-deleted, and `default` can't be; a refusal prints the API's reason. A deleted target's Metric
-Views stay in Databricks, managed by no target, and `target delete` lists them: drop them, or
-[take them over](/docs/integrations/databricks-metric-views#take-over-an-existing-metric-view)
-from the target that publishes there next. Its runs stay readable with `run`, but none can be
-cancelled or promoted.
+Add this line to your `$PROFILE` to load the completions in every session.
+
+</Tab>
+</Tabs>
+
+## Commands
+
+Run `cube COMMAND --help` for a command's options. Each page covers the commands
+in its area, with an example and their options:
+
+| Page | Commands |
+| --- | --- |
+| [Deployments](/reference/cli/deployments) | `deployments`, `deploy`, `regions`, `github`, `environments`, `variables`, `logs`, `query-history` |
+| [Data model](/reference/cli/data-model) | `data-model`, `validate` |
+| [dbt](/reference/cli/dbt) | `dbt` |
+| [Agents and evals](/reference/cli/agents) | `agents`, `evals`, `meta` |
+| [Apache Ossie](/reference/cli/ossie) | `ossie` |
+| [Databricks Metric Views](/reference/cli/databricks-metric-views) | `dbx-mv` |
+| [Workspace content](/reference/cli/workspace) | `folders`, `workbooks`, `reports`, `workspace`, `notifications` |
+| [Users and access](/reference/cli/users-and-access) | `users`, `groups`, `attributes`, `roles`, `policies`, `api-keys`, `scim` |
+| [Administration](/reference/cli/administration) | `tenant`, `integrations`, `oidc`, `embed`, `app` |
+
+This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
+`spec`, `api`, `update` and `completion`.
 
 ## Environment variables
 
 | Variable | Description |
 | --- | --- |
-| `CUBE_API_URL` | Tenant URL, e.g. `https://TENANT.cubecloud.dev` (alternative to a saved context) |
-| `CUBE_API_KEY` | Credential: an API key or token (alternative to `cube login`) |
-| `CUBE_AUTH_SCHEME` | Force the `Authorization` scheme: `bearer` or `api-key` (auto-detected by default) |
-| `CUBE_NO_UPDATE_CHECK` | Disable the background update check |
-| `CUBE_NO_TELEMETRY` | Disable anonymous usage telemetry (also disabled when `CI` is set) |
-| `CUBEJS_TELEMETRY=false` | Legacy alias for `CUBE_NO_TELEMETRY`, kept for compatibility with the previous `cubejs` CLI |
-| `CUBE_VERSION` | Installer only: release tag to install |
-| `CUBE_INSTALL_DIR` | Installer only: install directory |
-| `CUBE_RELEASES_URL` | Installer only: GitHub releases API endpoint to pick the release from (for mirrors and tests) |
-| `GITHUB_TOKEN` | Installer only: sent to `api.github.com` (never to a `CUBE_RELEASES_URL` mirror) to avoid its unauthenticated rate limit |
+| `CUBE_API_URL` | Tenant URL, such as `https://TENANT.cubecloud.dev`. Same as `--api-url` |
+| `CUBE_API_KEY` | API key or access token. Same as `--token` |
+| `CUBE_AUTH_SCHEME` | How to send the credential: `api-key` or `bearer`. By default, a credential that starts with `sk-` is sent as an API key, and any other as a bearer token |
+| `CUBE_NO_UPDATE_CHECK` | Set to any value to turn off the check for newer releases |
+| `CUBE_UPDATE_API` | GitHub API URL that `cube update` and the update check read releases from, for a GitHub Enterprise mirror. Default: `https://api.github.com` |
+| `CUBE_NO_TELEMETRY` | Set to any value to turn off [telemetry](#telemetry) |
+| `CUBE_VERSION` | Installer only: release tag to install, such as `v1.8.39` |
+| `CUBE_INSTALL_DIR` | Installer only: directory to install to |
+| `CUBE_RELEASES_URL` | Installer only: GitHub releases API URL to pick the release from, for a mirror |
+| `GITHUB_TOKEN` | Installer only: GitHub token, sent only to `api.github.com`, so that shared CI runners don't hit its rate limit for anonymous requests |
 
 ## Telemetry
 
-The CLI sends anonymous usage events (command group, success/failure,
-version, platform). No personal data is collected; the anonymous identifier
-is a hash of the OS machine id. Telemetry is disabled automatically in CI,
-or explicitly with `CUBE_NO_TELEMETRY=1` (or the legacy `CUBEJS_TELEMETRY=false`).
+The CLI sends anonymous usage events: the command you ran, whether it succeeded,
+the error message when it failed, the CLI version and your platform. The
+anonymous id is a hash of your machine's id. Telemetry is off when the `CI`
+environment variable is set, as it is in most CI systems, or when you set
+`CUBE_NO_TELEMETRY`.
 
+[ref-api]: /api-reference/introduction
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-rest-api-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
-[ref-staging-env]: /admin/deployment/environments#staging-environments
-[ref-update-channels]: /admin/deployment#update-channels

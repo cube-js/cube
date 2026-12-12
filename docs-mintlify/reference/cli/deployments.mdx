@@ -1,0 +1,628 @@
+---
+title: Deployment commands
+description: Create and configure deployments, deploy a project or connect a GitHub repository, and read builds, logs and Query History from the command line or CI.
+---
+
+With these commands you can set up a [deployment](/admin/deployment) from a script, ship your
+data model to it from CI, and see what it runs: its builds, its logs and the queries it served.
+
+## Deploy a project
+
+Create a deployment, connect it to your database, upload your data model and query it:
+
+<Steps>
+
+<Step title="Create a deployment">
+
+```bash
+cube regions
+cube deployments create --name my-deployment --region aws-us-east-1-2
+```
+
+`cube regions` lists the region names you can pass to `--region`. The new deployment starts with an
+empty starter project and builds it. Note the `id` that `create` prints.
+
+</Step>
+
+<Step title="Connect a database">
+
+```bash
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_DB_TYPE=postgres \
+  CUBEJS_DB_HOST=db.example.com \
+  CUBEJS_DB_NAME=mydb \
+  CUBEJS_DB_USER=user \
+  CUBEJS_DB_PASS=secret
+```
+
+See [Data sources](/admin/connect-to-data/data-sources) for the variables each database takes.
+`cube deploy` doesn't upload your `.env` file, so set the connection here.
+
+</Step>
+
+<Step title="Deploy your project">
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+cube deploy DEPLOYMENT_ID --directory ./my-cube-project -m "Initial deploy"
+```
+
+The first command switches the deployment to [deploy with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
+so that production builds come only from `cube deploy`. `cube deploy` uploads the files that
+changed, removes the deployment's files that your directory doesn't have, and starts one build.
+
+</Step>
+
+<Step title="Wait for the build and query">
+
+```bash
+cube deployments build-status DEPLOYMENT_ID --wait
+cube deployments token DEPLOYMENT_ID
+```
+
+`--wait` returns when the build finishes and exits non-zero if it fails. The deployment then rolls
+the build out, and queries can reach the previous build until `deploymentStatus` in
+[`build-status`](#deployments-build-status) is `Deployed`. Use the token with the deployment's
+[REST (JSON) API](/reference/core-data-apis/rest-api).
+
+</Step>
+
+</Steps>
+
+In CI, run only `cube deploy` and `build-status --wait`, authenticated with an
+[API key](/admin/account-billing/api-keys) (see [Log in](/reference/cli#log-in)).
+
+## Import a project from GitHub
+
+Connect a deployment to a GitHub repository instead of uploading files. First link your GitHub
+account and install the Cube GitHub App: `cube github status` prints the URLs to open in your
+browser. Then find the installation, the repository and the branch, and connect them:
+
+```bash
+cube github status
+cube github installations
+cube github repos INSTALLATION_ID
+cube github branches acme/analytics --installation INSTALLATION_ID
+cube deployments create --name from-repo --region aws-us-east-1-2 \
+  -d '{"creationMethod":"github"}'
+cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
+cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID -d '{"deployBranchName":"main"}'
+cube deployments advance-step DEPLOYMENT_ID ready
+cube deployments build-status DEPLOYMENT_ID --wait
+```
+
+With `"creationMethod":"github"`, the deployment starts with no project, and nothing builds until
+you connect a repository. Connecting clones the repository into the deployment and starts the first
+build.
+
+`advance-step DEPLOYMENT_ID ready` finishes the deployment's setup, which the last step of the
+deployment wizard does in the Cube UI. Until then, the deployment answers API requests with `404`
+`Deployment not ready`. See [Creation steps](#creation-steps).
+
+How pushes to the repository reach the deployment is described in
+[Deploy with GitHub](/admin/deployment/continuous-deployment#deploy-with-github).
+
+## Change the Cube version
+
+List the Cube versions a deployment can switch to: the latest version of each
+[update channel](/admin/deployment#update-channels), plus the older versions your account's
+deployments used during the last 6 months:
+
+```bash
+cube deployments versions DEPLOYMENT_ID
+```
+
+```text
+VERSION  CHANNEL  LATEST  CURRENT  PASS AS
+1.8.38   latest   true    true     cubejs/cube:v1.8.38
+1.6.78   release  true    false    cubejs/cube:v1.6.78
+```
+
+`latest` is the **Regular** channel and `release` is the **LTS** channel. Pick a version with
+`update`, as `1.8.38`, `v1.8.38` or `cubejs/cube:v1.8.38`:
+
+```bash
+cube deployments update DEPLOYMENT_ID --release-channel-version 1.8.38
+cube deployments update DEPLOYMENT_ID --release-channel release --release-channel-version 1.6.78
+```
+
+The version must be on the deployment's channel, so pass `--release-channel` too when you switch
+channels. A version that `versions` doesn't list is refused. `cube deployments settings
+DEPLOYMENT_ID` shows the channel and version in effect.
+
+Cube redeploys the current build on the new version (see
+[Changing the version](/admin/deployment#changing-the-version)). A switch across Cube v1.7.0, in
+either direction, also starts a new build; `build-status --wait` waits for it.
+
+Picking a version that isn't the latest of its channel pins it: Cube turns auto-upgrade off by
+setting `releaseChannelVersionHold` to `true`. Picking the latest version later doesn't turn it back
+on. To do that, run `cube deployments update DEPLOYMENT_ID -d '{"releaseChannelVersionHold":false}'`.
+
+## Fail CI when a branch runs another Cube version
+
+A branch in [development mode](/docs/data-modeling/dev-mode) runs in a development environment,
+which runs the latest version of the deployment's update channel. So a branch can run a newer Cube
+version than production. To fail a CI job when a branch runs a different version than the deploy
+branch (`main` here), compare their `cubeVersion`:
+
+```bash
+PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
+BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
+[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+```
+
+`DEV_BRANCH` is the `dev-…` branch that [`cube data-model dev-mode`](/reference/cli/data-model)
+prints.
+
+## Creation steps
+
+A deployment created in the Cube UI goes through the deployment wizard: set up the project,
+connect a database, and, for some projects, generate the data model. The deployment's creation step
+records where it is in the wizard. Until the step is `ready`, the deployment doesn't serve API
+requests, and opening it in the Cube UI shows the wizard at that step.
+
+A deployment that `cube deployments create` starts from the starter project is `ready` right away.
+You need the steps for a deployment you set up in parts, such as one
+[imported from GitHub](#import-a-project-from-github). The steps are:
+
+| Step | Wizard screen |
+| --- | --- |
+| `project` | Set up the Cube project: choose where its data model comes from |
+| `upload`, `github`, `ssh` | Set up the Cube project from an upload, GitHub or another Git repository |
+| `databases` | Set up a database connection |
+| `schema` | Generate the data model from the database's tables |
+| `ready` | Setup is finished |
+
+A `ready` deployment keeps that step: `advance-step` and `reset-step` refuse to change it.
+
+## Commands
+
+### `deployments list` {#deployments-list}
+
+Lists the deployments you can access, newest first, with their ids, names, URLs and creation
+steps.
+
+```bash
+cube deployments list --creation-step project --creation-step databases
+```
+
+| Option | Description |
+| --- | --- |
+| `--creation-step STEP` | Only deployments at this [creation step](#creation-steps). Repeat it for several steps; the example lists deployments stopped at the project or database step. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `deployments get` {#deployments-get}
+
+Shows a deployment's id, name, URL and creation step. Use [`deployments settings`](#deployments-settings)
+for everything else.
+
+```bash
+cube deployments get DEPLOYMENT_ID
+```
+
+### `deployments create` {#deployments-create}
+
+Creates a deployment with an empty starter project and starts its first build. It prints the new
+deployment, including its `id`.
+
+```bash
+cube deployments create --name my-deployment --region aws-us-east-1-2
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | Deployment name, unique in the account. Required, here or in `--data`. |
+| `--region REGION` | Region name from [`cube regions`](#regions). Required, here or in `--data`. |
+| `--cloud-provider PROVIDER` | `cubecloud` (default). Cube refuses `aws` and `gcp` with `403`. |
+| `--target-platform PLATFORM` | `aws` (default), `gcp` or another platform. It has no effect in a Cube region: Cube takes the platform from the region's name, so a `gcp-…` region runs on `gcp`. |
+| `--unmanaged` | Create a deployment that Cube doesn't run. It gets no URL and serves no requests. |
+| `--creation-step STEP` | The [creation step](#creation-steps) to start at. Default: `project`. A deployment that starts from the starter project becomes `ready` whatever you pass. |
+| `-d`, `--data JSON` | The request body of [Create a deployment](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build), for fields the options don't cover, such as `creationMethod` (`github` to [import from GitHub](#import-a-project-from-github)), `template` (the [deployment type](/admin/deployment/deployment-types)) and `starterProject`. A key in `--data` wins over the option for the same field. |
+
+### `deployments update` {#deployments-update}
+
+Renames a deployment, changes its [Cube version](#change-the-cube-version), or changes any setting
+the Cube UI's deployment settings change.
+
+```bash
+cube deployments update DEPLOYMENT_ID --name analytics-prod
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | New deployment name. |
+| `--release-channel CHANNEL` | [Update channel](/admin/deployment#update-channels): `latest` (Regular) or `release` (LTS). |
+| `--release-channel-version VERSION` | Cube version to run, from [`deployments versions`](#deployments-versions). It must be on the deployment's channel. |
+| `-d`, `--data JSON` | The request body of [Update a deployment](/api-reference/deployments/update-a-deployment), for any other setting, such as `deployMode` (`cli` or `git`). An option wins over the same key in `--data`. |
+
+### `deployments settings` {#deployments-settings}
+
+Shows every setting of a deployment as JSON, including its deploy mode, deploy branch
+(`deployBranchName`), update channel and Cube version.
+
+```bash
+cube deployments settings DEPLOYMENT_ID
+```
+
+### `deployments versions` {#deployments-versions}
+
+Lists the Cube versions a deployment can switch to. See
+[Change the Cube version](#change-the-cube-version).
+
+```bash
+cube deployments versions DEPLOYMENT_ID
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `deployments delete` {#deployments-delete}
+
+Deletes a deployment, with its settings, environment variables, builds and data model.
+
+```bash
+cube deployments delete DEPLOYMENT_ID
+```
+
+<Warning>
+
+The command doesn't ask you to confirm, and you can't restore a deleted deployment.
+
+</Warning>
+
+### `deployments token` {#deployments-token}
+
+Prints a token for the deployment's [REST (JSON) API](/reference/core-data-apis/rest-api) and other
+Core Data APIs. The token runs queries as you, and it's valid for 24 hours. To set the security
+context or a shorter lifetime, use [`environments create-token`](#environments-create-token).
+
+```bash
+TOKEN=$(cube deployments token DEPLOYMENT_ID)
+```
+
+### `deployments build-status` {#deployments-build-status}
+
+Shows the newest build of a branch and the Cube version the branch runs. With `--wait`, it waits
+for the build to finish, so you can gate a CI job on it.
+
+```bash
+cube deployments build-status DEPLOYMENT_ID --branch main --wait --timeout 20m
+```
+
+```json
+{
+  "branchName": "main",
+  "buildJobId": 1878,
+  "cubeVersion": "v1.8.38",
+  "deploymentId": 42,
+  "deploymentStatus": null,
+  "errorText": null,
+  "lastHash": "0a343bef10eddebabaeca10a198b18d9ebab3d9f",
+  "mode": "production_build",
+  "status": "built",
+  "updatedAt": "2026-12-12T14:58:19.361Z"
+}
+```
+
+- `mode`: `production_build` for the deploy branch, which builds for production, or `dev_mode`
+  for a branch in development mode, which runs in a development environment.
+- `status`:
+  - `built`: the build finished, or the branch's development environment is running.
+  - `building`: the build is queued or running, or the development environment is starting.
+  - `warmup`: the build is in [warm-up](/admin/deployment/warm-up).
+  - `failed`, `cancelled`: the build failed or was cancelled.
+  - `stopped`: the branch's development environment stopped.
+  - `none`: the branch has no build, or no development environment.
+- `buildJobId`: the number the Cube UI shows as **Build #N**.
+- `lastHash`: the commit the build ran from. It's `null` for a build of a `cube deploy` upload.
+- `cubeVersion`: the Cube version the branch runs, such as `v1.8.38`. It's `null` when the
+  version is unknown, for example while a branch has no development environment.
+- `deploymentStatus`: `Deployed` once the build serves queries, and `null` until then. Only the
+  deploy branch reports it.
+- `errorText`: why the build failed, or why a branch isn't building.
+
+`--wait` exits non-zero when the build fails or is cancelled, and prints the build's error. It
+also stops early on a branch that will never build, such as one that doesn't exist, and says what
+to do.
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | The branch to report on. Default: the branch you're on in development mode, otherwise the deploy branch. With `--wait`, it can't be empty. |
+| [`--wait`](/reference/cli#waiting-for-a-result) | Wait for the build to finish, or for a development-mode branch's development environment to start. |
+| [`--timeout DURATION`](/reference/cli#waiting-for-a-result) | How long to wait. Default: `15m`. Needs `--wait`. |
+| [`--poll DURATION`](/reference/cli#waiting-for-a-result) | How often to check. Default: `5s`. Needs `--wait`. |
+
+### `deployments advance-step` {#deployments-advance-step}
+
+Moves a deployment to a [creation step](#creation-steps). Move it to `ready` to finish a deployment
+you set up from the CLI, such as one [imported from GitHub](#import-a-project-from-github).
+
+```bash
+cube deployments advance-step DEPLOYMENT_ID ready
+```
+
+### `deployments reset-step` {#deployments-reset-step}
+
+Moves a deployment whose setup isn't finished back to the first [creation step](#creation-steps),
+`project`, so that the deployment wizard in the Cube UI starts over.
+
+```bash
+cube deployments reset-step DEPLOYMENT_ID
+```
+
+### `deploy` {#deploy}
+
+Uploads a local project to a deployment and builds it. See [Deploy a project](#deploy-a-project).
+The deployment must [deploy with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli).
+
+```bash
+cube deploy DEPLOYMENT_ID --directory . -m "Release 2026-12"
+```
+
+`cube deploy` compares your files with the deployment's and uploads only the ones that changed. It
+removes the deployment's files that your directory doesn't have, then starts one build. It skips
+`node_modules`, `dashboard-app`, and hidden files and folders such as `.env` and `.git`. It does
+upload `.gitignore`.
+
+With `--branch`, it uploads onto an existing data model branch instead, such as the `dev-…` branch
+that [`cube data-model dev-mode`](/reference/cli/data-model) prints, so that you can review the
+change there before merging it. The upload is committed to that branch without a build and leaves
+production as it is. It doesn't need the CLI deploy mode. A branch the deployment doesn't have is
+refused.
+
+```bash
+cube deploy DEPLOYMENT_ID --directory . --branch "$DEV_BRANCH" -m "Add orders cube"
+```
+
+| Option | Description |
+| --- | --- |
+| `--directory DIR` | The project directory to upload. Default: the current directory. |
+| `--branch BRANCH` | Upload onto this data model branch instead of deploying. Naming the deploy branch deploys. |
+| `--keep-missing` | Keep the deployment's files that your directory doesn't have. |
+| `-m`, `--message MESSAGE` | The commit message. |
+
+### `regions` {#regions}
+
+Lists the regions you can create a deployment in. Pass a region's `NAME` to
+`deployments create --region`.
+
+```bash
+cube regions
+```
+
+```text
+ID   NAME                 TITLE                     PROVIDER
+28   aws-us-west-2-2      US West (Oregon)          aws
+63   gcp-europe-west3-a   europe-west3 (Frankfurt)  gcp
+29   aws-us-east-1-2      US East (N. Virginia)     aws
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `github status` {#github-status}
+
+Shows whether your GitHub account is linked to Cube. Its `linkUrl` links your account and its
+`settingsUrl` installs the Cube GitHub App; open them in your browser to finish the setup.
+
+```bash
+cube github status
+```
+
+### `github installations` {#github-installations}
+
+Lists the GitHub accounts and organizations where you installed the Cube GitHub App, with their
+installation ids.
+
+```bash
+cube github installations
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `github repos` {#github-repos}
+
+Lists the repositories an installation can access.
+
+```bash
+cube github repos INSTALLATION_ID
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `github branches` {#github-branches}
+
+Lists a repository's branches and shows which one is the default. Name the repository as
+`owner/repo`.
+
+```bash
+cube github branches acme/analytics --installation INSTALLATION_ID
+```
+
+| Option | Description |
+| --- | --- |
+| `--installation ID` | The installation the repository belongs to. Required. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `github connect` {#github-connect}
+
+Connects a deployment to a repository: Cube clones it into the deployment and starts the first
+build. Name the repository as `repo`; `owner/repo` also works, since the installation sets the
+owner. See [Import a project from GitHub](#import-a-project-from-github).
+
+```bash
+cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID \
+  -d '{"deployBranchName":"main","deployProjectRoot":"cube"}'
+```
+
+| Option | Description |
+| --- | --- |
+| `--installation ID` | The installation the repository belongs to. Required. |
+| `--branch BRANCH` | Has no effect; see [Limitations](#limitations). |
+| `-d`, `--data JSON` | More fields of the request body of [Connect a deployment to a GitHub repository](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build), such as `deployBranchName`, the branch to import, and `deployProjectRoot`, the [project directory](/admin/deployment/continuous-deployment#project-directory) inside the repository. A key in `--data` wins over the option for the same field. |
+
+### `environments list` {#environments-list}
+
+Lists a deployment's [environments](/admin/deployment/environments): production, staging and
+development. With `--json`, each environment has the URLs and hosts of its APIs
+(`api_credentials`). Use an environment's id with `environments tokens` and `create-token`.
+
+```bash
+cube environments list DEPLOYMENT_ID --type staging
+```
+
+| Option | Description |
+| --- | --- |
+| `--type TYPE` | Only environments of this type: `production`, `staging` or `development`. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `environments tokens` {#environments-tokens}
+
+Lists the tokens issued for an environment, with when each was created and when it expires.
+
+```bash
+cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `environments create-token` {#environments-create-token}
+
+Creates a token for an environment's Core Data APIs with the
+[security context](/docs/data-modeling/access-control/context) you give it, and prints the token.
+Use it to query the data as a given user or tenant sees it.
+
+```bash
+cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --security-context '{"tenant_id":42}' --expires-in 600
+```
+
+| Option | Description |
+| --- | --- |
+| `--security-context JSON` | The security context, as a JSON object: inline, `@file`, or `-` for standard input. Required; pass `'{}'` for none. |
+| `--expires-in SECONDS` | How long the token is valid, from 1 to 3600 seconds. Default: 3600. |
+| `--scope SCOPE` | Add a scope to the token: `meta` or `sql-runner`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
+| `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
+
+### `variables list` {#variables-list}
+
+Lists a deployment's [environment variables](/admin/deployment#environment-variables). Secret
+values show as `[ENCRYPTED]`.
+
+```bash
+cube variables list DEPLOYMENT_ID
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
+
+### `variables set` {#variables-set}
+
+Sets environment variables, given as `KEY=VALUE` pairs. Variables you don't name keep their values.
+
+```bash
+cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
+```
+
+### `logs` {#logs}
+
+Prints a deployment's recent log lines, with the time and the instance (pod) of each. It prints
+them once and returns; run it again for newer lines. Without `--source`, you get the logs of the
+production instances and of the development environments together, in time order.
+
+```bash
+cube logs DEPLOYMENT_ID --source dev
+```
+
+```text
+2026-12-12T15:00:05.801Z [dev] 🔗 Cube SQL (pg) is listening on 0.0.0.0:20038
+2026-12-12T15:00:05.804Z [dev] 🚀 Cube API server (1.8.38) is listening on 14076
+```
+
+| Option | Description |
+| --- | --- |
+| `--source SOURCE` | `production` for the production instances, or `dev` for the development environments. |
+| `--pod POD` | Only this production instance, by the name in brackets. Default: all of them. |
+| `-c`, `--container CONTAINER` | The container within a production instance, such as `cubejs-server` (default), `vector` or `api-proxy`. |
+
+### `query-history list` {#query-history-list}
+
+Lists the requests in a deployment's [Query History](/admin/monitoring/query-history), newest
+first. It covers the production requests that queried data over the REST (JSON), GraphQL, SQL and
+WebSocket APIs; requests to development branches and metadata requests aren't listed.
+
+```bash
+cube query-history list DEPLOYMENT_ID --api-type rest --api-type sql --min-duration-ms 100 \
+  --from 2026-12-12 --to 2026-12-12
+```
+
+```text
+ID                                                  TIME                      STATUS   API   MS   CACHE  QUERY
+1797088008725-42452ee9-dd97-4b0e-beda-7166f093384a  2026-12-12T15:06:48.725Z  success  rest  406  none   {"cacheMode":"stale-if-slow","measures":["orders.count"],"timezone":"UTC"}
+1797087621272-b077cba7-dbd0-45e3-94b0-9e9eeb3d7e8c  2026-12-12T15:00:21.272Z  success  rest  878  none   {"cacheMode":"stale-if-slow","measures":["orders.count"],"timezone":"UTC"}
+```
+
+When there are more results, the command ends with a `Next page: --after '…'` line: run it again
+with that option to get them.
+
+| Option | Description |
+| --- | --- |
+| `--from TIME` | Start of the window, as an ISO 8601 date or date-time, UTC unless it names a zone. Default: 24 hours before `--to`. A window that starts before the deployment's Query History retention is refused. |
+| `--to TIME` | End of the window. A date alone includes that whole day. Default: now. |
+| `--status STATUS` | Only requests with this status: `success`, `error`, `running` (no response yet), or `no-response` (no response, and silent for five minutes). |
+| `--api-type API` | Only requests on this API: `rest`, `graphql`, `sql` or `ws`. Repeat it for several. |
+| `--min-duration-ms MS` | Only requests that took at least this many milliseconds. |
+| `--search TEXT` | Only requests whose query, security context, request id or span id contains this text. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results, at most 200 per page, 100 by default. `--after` keeps the first page's filters, so it can't be combined with the options above. |
+
+### `query-history get` {#query-history-get}
+
+Shows one request, by the id that `list` prints: its query, security context, and each SQL query
+it ran on the data source or Cube Store, with how long it waited and ran.
+
+```bash
+cube query-history get DEPLOYMENT_ID 1797088008725-42452ee9-dd97-4b0e-beda-7166f093384a
+```
+
+```text
+ID         1797088008725-42452ee9-dd97-4b0e-beda-7166f093384a
+Time       2026-12-12T15:06:48.725Z
+Status     success
+API        rest
+Duration   406
+Cache      none
+Query      {"cacheMode":"stale-if-slow","measures":["orders.count"],"timezone":"UTC"}
+Context    {"cubeCloud":{"groups":[],"meta":{},"roles":[],"userAttributes":{"email":"alice@example.com"},"userCredentials":{},"username":"alice@example.com"},"exp":1797091607,"iss":"cubecloud"}
+
+SQL queries: 3
+
+[cubeStore], 6 ms
+SELECT FLOOR((UNIX_TIMESTAMP()) / 10) as refresh_key
+
+[dataSource], 41 ms, queued 12 ms
+SELECT count("orders".id) "orders__count"
+FROM  (SELECT 1 AS id, 'completed' AS status UNION ALL SELECT 2 AS id, 'shipped' AS status
+)  AS "orders"
+LIMIT 10000
+
+[dataSource], 131 ms, queued 10 ms
+SELECT count("orders".id) "orders__count"
+FROM  (SELECT 1 AS id, 'completed' AS status UNION ALL SELECT 2 AS id, 'shipped' AS status
+)  AS "orders"
+LIMIT 10000
+```
+
+## Limitations
+
+- Cube ignores the branch that `github connect --branch` sends, so it imports the repository's
+  default branch. To import another branch, pass it as `deployBranchName` in `--data`.

@@ -1,0 +1,233 @@
+---
+title: Agent and eval commands
+description: List a deployment's agents and skills, run agent evals on a branch from the command line or CI, and fetch data model metadata.
+---
+
+<Warning>
+
+Running evals with the `evals` commands is currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your account.
+
+</Warning>
+
+With these commands you can find a deployment's agents and [skills](/admin/ai/skills), and run
+[evals](/admin/ai/evals) to benchmark the agent on a branch, for example as a CI gate before you
+merge a data model change. `meta` fetches a deployment's data model metadata.
+
+## Run evals on a branch
+
+Run the agent's eval questions against a branch and wait for the verdict:
+
+```bash
+cube evals run DEPLOYMENT_ID --branch my-branch --wait
+```
+
+The command prints each question's verdict. It exits non-zero when the eval run fails, when it
+returns no question results, or when any question's verdict isn't `pass`, so you can use it as a
+CI gate. It also fails when Cube doesn't return the complete set of results, rather than pass on
+part of them. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
+Actions recipes and the access an API key needs.
+
+With `--json`, the command prints one document with the eval run (`evalRun`) and its per-question
+results (`results`), also when a question fails. Each result holds its grading details, such as
+`verdict`, `scoreReasons`, `analysis`, `agentSql` and `groundTruthSql`; see
+[Reading the results](/admin/ai/evals#reading-the-results).
+
+Without `--wait`, the command starts the run and prints its id. Follow the run later, or find its
+id with `evals list`:
+
+```bash
+cube evals list DEPLOYMENT_ID
+cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait
+cube evals results DEPLOYMENT_ID EVAL_RUN_ID
+```
+
+## Record the build an eval run tested
+
+To record which build of the data model an eval run tested, read it from
+[`cube deployments build-status`](/reference/cli/deployments#deployments-build-status) before the run. `buildJobId` is the number the Cube UI shows as
+**Build #N**, and `lastHash` is the commit that build ran from:
+
+```bash
+set -o pipefail
+BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
+  | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
+  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
+echo "$BUILD" > eval-build.json
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+```
+
+`build-status` reports the newest build of a branch, so name the branch with `--branch`. With
+`--wait`, it waits for the build to finish. If the build failed or was cancelled, it exits non-zero
+with the build's error, and `pipefail` carries that exit code through `jq`.
+
+A finished build serves queries once its `deploymentStatus` is `Deployed`. Until then it is still
+rolling out, `jq` finds no match, and the step fails rather than record a build the run didn't
+test; run it again a little later. Only the deploy branch reports `deploymentStatus`, so point this
+recipe at the deploy branch.
+
+## Commands
+
+### `agents list` {#agents-list}
+
+Lists a deployment's agents with their ids, names, config names and spaces. Use it to find the id
+of an agent to call through the [Chat API](/reference/embed-apis/chat-api).
+
+```bash
+cube agents list DEPLOYMENT_ID
+```
+
+```text
+ID   NAME           CONFIG         SPACE
+12   Sales agent    sales-agent    Sales (my-deployment)
+```
+
+| Option | Description |
+| --- | --- |
+| `--allow-embedding BOOL` | `true` lists only the agents whose **Enable Chat API** setting is on, and `false` only those where it's off. Without it, the command lists every agent. |
+
+### `agents skills` {#agents-skills}
+
+Lists the skills the agent offers in a space: the deployment's own [skills](/admin/ai/skills),
+then Cube's built-in ones, each with its `name`, `title`, `description` and `source` (`deployment`
+or `system`). Use it to check that a skill you added on a development branch is picked up before
+you merge it.
+
+```bash
+cube agents skills DEPLOYMENT_ID --space sales-analytics --branch my-branch --json
+```
+
+| Option | Description |
+| --- | --- |
+| `--space NAME` | [Space](/admin/ai/multi-agent#spaces) whose skills to list, by its `name` in `agents/config.yml`. Default: `auto`, the space of a single-agent setup. A space that doesn't exist lists only Cube's built-in skills. |
+| `--branch NAME` | Branch whose agent configuration to read, such as your development branch. Default: the deploy branch. A branch that doesn't exist lists only Cube's built-in skills. |
+
+### `evals run` {#evals-run}
+
+Starts an eval run of the agent's questions on a branch. With `--wait`, it waits for the verdict
+and sets the exit code; see [Run evals on a branch](#run-evals-on-a-branch).
+
+```bash
+cube evals run DEPLOYMENT_ID --branch my-branch --agent sales \
+  --file eval_questions/revenue.yml --wait --timeout 45m
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch whose data model and agent configuration to evaluate. Required. |
+| `--agent NAME` | Agent to evaluate, by its name in `agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent)). Default: the `auto` agent. |
+| `--file PATH` | Run only the questions in this file, relative to `agents/`, such as `eval_questions/revenue.yml`. Default: all questions. |
+| `--security-context JSON` | [Security context](/docs/data-modeling/access-control/context) to evaluate under, as a JSON object inline, `@file`, or `-` for standard input. It's merged over your own. The `auto` agent runs its queries under your own context, so only the ground truth runs under this one; pass `--agent` to apply it to both. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for the access it requires. |
+| `--wait` | Wait for the run, and exit non-zero unless every question passes. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait for the run (default `30m`) and how often to check it (default `5s`). Fetching the results of a run that finishes at the deadline can take up to 5 seconds more. |
+
+### `evals list` {#evals-list}
+
+Lists a deployment's eval runs, newest first, with each run's id, status, branch, agent and start
+time. Use it to find the id of an earlier run.
+
+```bash
+cube evals list DEPLOYMENT_ID --first 20
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the runs: 100 per page by default, at most 200. |
+
+### `evals status` {#evals-status}
+
+Shows an eval run's status, branch and agent. With `--wait`, it waits for the run, prints its
+results, and exits non-zero unless every question passes, like `evals run --wait`.
+
+```bash
+cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait --timeout 45m
+```
+
+| Option | Description |
+| --- | --- |
+| `--wait` | Wait for the run, and exit non-zero unless every question passes. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait for the run (default `30m`) and how often to check it (default `5s`). Fetching the results of a run that finishes at the deadline can take up to 5 seconds more. |
+
+### `evals results` {#evals-results}
+
+Shows an eval run's per-question results: each question's verdict and score. Add `--json` for each
+result's grading details.
+
+```bash
+cube evals results DEPLOYMENT_ID EVAL_RUN_ID --json
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. Without `--first`, the command returns all of them; with it, at most 200 per page. |
+
+### `meta` {#meta}
+
+Fetches data model metadata of one or more deployments as one JSON document. For each deployment,
+it holds the SQL API host and port, the data sources, and the cubes and views of the deploy branch.
+Each cube and view lists its members, and each member lists the members and source columns it
+references.
+
+Select each deployment with `{"type": "cube", "deploymentId": ID}`, where `ID` is the deployment
+id. `--selectors` takes the JSON array inline, as `@file`, or `-` for standard input:
+
+```bash
+cube meta --selectors '[{"type": "cube", "deploymentId": 123}]'
+```
+
+```json
+{
+  "account": { "name": "my-account" },
+  "deployments": [
+    {
+      "id": 123,
+      "name": "my-deployment",
+      "credentials": [
+        {
+          "type": "sql",
+          "host": "my-deployment.sql.aws-us-east-1.cubecloudapp.dev",
+          "port": 5432,
+          "database": "my-deployment"
+        }
+      ],
+      "environments": [
+        {
+          "type": "production",
+          "branch_name": "main",
+          "data_sources": [{ "name": "default", "type": "default", "database": "default" }],
+          "views": [
+            {
+              "name": "orders",
+              "title": "Orders",
+              "description": "",
+              "cube_references": [{ "type": "upstream", "cube_name": "base_orders" }],
+              "table_references": [],
+              "measures": [
+                {
+                  "name": "orders_count",
+                  "title": "Orders Count",
+                  "description": "",
+                  "type": "number",
+                  "member_references": [{ "cube_name": "base_orders", "member_name": "count" }],
+                  "column_references": []
+                }
+              ],
+              "dimensions": [],
+              "segments": []
+            }
+          ],
+          "cubes": []
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Option | Description |
+| --- | --- |
+| `--selectors JSON` | The deployments to read, as a JSON array of selectors. Required. |
+
+## Limitations
+
+- Without `--json`, `agents skills` prints an empty table. Add `--json` to read the skills.

@@ -1,0 +1,594 @@
+---
+title: User and access commands
+description: Manage users, groups, user attributes, custom roles, sharing, API keys and SCIM provisioning from the command line.
+---
+
+These commands manage who can use your Cube account and what they can reach.
+Use them to provision users and their roles from a script, grant access to a
+new deployment in the same pipeline that creates it, set the user attributes
+that drive row-level security, and issue API keys. For the concepts, see
+[Manage users](/admin/users-and-permissions/manage-users),
+[Custom roles](/admin/users-and-permissions/custom-roles) and
+[User attributes](/admin/users-and-permissions/user-attributes).
+
+The `users`, `groups`, `attributes`, `roles` and `api-keys` commands, except
+`users me` and `users embed-theme`, need an API key that isn't scoped to
+specific deployments: a scoped key gets `403`.
+
+## Scoping a role to a deployment
+
+You can provision a deployment and the access to it in one script:
+`deployments create` returns the new deployment, and `roles create` scopes a
+role to its ID.
+
+```bash
+DEPLOYMENT_ID=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
+
+ROLE_ID=$(cube roles create \
+  --name "Analytics team" \
+  --tier develop \
+  --deployment "$DEPLOYMENT_ID" \
+  --action DeploymentRead \
+  --action SchemaRead \
+  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}' \
+  | jq -r '.id')
+
+cube roles assign "$ROLE_ID" USER_ID
+```
+
+`--tier` sets the role's [Base Role](/admin/users-and-permissions/custom-roles#base-role),
+its license tier. A role without `--tier` confers no tier, and a user's tier is
+the highest across their roles. So give the role a tier unless another of its
+holders' roles supplies one. A user with no tier can't use the product, and
+nothing says so until they sign in. Pick a tier that covers the actions you
+grant: `view`, `explore` or `develop`.
+
+`--tier` doesn't grant [Sign in to the console](/admin/users-and-permissions/custom-roles#console-access),
+so the example adds the `SignIn` action in `--data`. Leave it out for a role
+whose holders should reach Cube only through the API, such as a service
+account's.
+
+`--deployment` and `--action` build one `Deployment` policy together, so each
+needs the other: neither has a default, because a guessed one would grant
+something you didn't ask for. Repeat either flag for several values, and pass
+`--deployment All` for every deployment in the account.
+
+For a policy the flags don't cover, such as one over several resource types or
+with more global actions, pass it in the `policies` array of `--data`. The
+policies the flags build are appended to that array. See [Deployment-scoped
+actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)
+for the actions you can grant.
+
+## Adding a deployment to a role
+
+To add a scope to a role and keep the policies it has, read the role and
+write back its policies with the new one appended:
+
+```bash
+cube roles get ROLE_ID \
+  | jq '{policies: (.policies + [{resourceType: "Deployment", actions: ["DeploymentRead"], resources: ["DEPLOYMENT_ID"]}])}' \
+  | cube roles update ROLE_ID --data -
+```
+
+<Warning>
+
+`roles update` replaces all of a role's policies when you pass `--tier`,
+`--deployment`, or a `--data` that has a `policies` key. So
+`roles update ROLE_ID --deployment DEPLOYMENT_ID --action DeploymentRead`
+leaves the role with that one policy: its tier, `SignIn` and every other scope
+are dropped, and its holders lose that access. Read the role first, as above,
+and pass every policy you want to keep.
+
+</Warning>
+
+Without those flags and that key, `roles update` leaves the policies alone,
+so you can change a role's name or description safely.
+
+## Users
+
+Users are the people who sign in to your account. See [Manage
+users](/admin/users-and-permissions/manage-users) for invitations,
+deactivation and roles.
+
+### `users list`
+
+List the users in your account, newest first, with their IDs, emails and first
+names.
+
+```bash
+cube users list --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the users. |
+
+### `users me`
+
+Show the user you're signed in as, including your ID and whether you're an
+admin.
+
+```bash
+cube users me
+```
+
+### `users create`
+
+Add a user to your account. Admins only. The body is the request body of
+[Create user](/api-reference/users-admin/create-user); `email` and `username`
+are required.
+
+```bash
+cube users create --data '{"email": "alice@example.com", "username": "alice@example.com", "firstName": "Alice"}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The user to create. |
+
+### `users update`
+
+Change a user's profile or account flags. Admins only. The body is the request
+body of [Update user](/api-reference/users-admin/update-user); fields you leave
+out keep their values. To make a user an admin, set `isAdmin`.
+
+```bash
+cube users update USER_ID --data '{"firstName": "Alice", "title": "Analyst"}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The fields to change. |
+
+### `users delete`
+
+Delete a user from your account. Admins only. Deleting a user is permanent,
+and you can't delete yourself.
+
+```bash
+cube users delete USER_ID
+```
+
+### `users embed-theme`
+
+Show the embed theme that the latest [embed session](/embedding/iframe/customization)
+set for the user you're signed in as. Prints `{}` when there is none.
+
+```bash
+cube users embed-theme
+```
+
+## Groups
+
+[User groups](/admin/users-and-permissions/user-groups) let you share content
+and assign access to many users at once. Create them in **Admin → User Groups**
+or through [SCIM](#scim).
+
+### `groups list`
+
+List user groups with their IDs, member counts and descriptions. The list also
+holds a `system:tenant:NAME` group for each [embed
+tenant](/embedding/iframe/creator-mode#embed-tenant-scoping).
+
+```bash
+cube groups list --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the groups. |
+
+### `groups delete`
+
+Delete a user group.
+
+```bash
+cube groups delete GROUP_ID
+```
+
+## User attributes
+
+[User attributes](/admin/users-and-permissions/user-attributes) hold
+per-user values, such as a region, that access policies use for row-level
+security.
+
+### `attributes list`
+
+List the attribute definitions, with their names, types, display names and
+default values.
+
+```bash
+cube attributes list --type string
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | Show only the attribute with this exact name. Case-sensitive. |
+| `--type TYPE` | Show only attributes of this type: `string`, `number`, `boolean`, `string_array` or `number_array`. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the attributes. |
+
+### `attributes create`
+
+Define a new attribute. You can't change its name or type later.
+
+```bash
+cube attributes create \
+  --name region \
+  --type string \
+  --display-name "Region" \
+  --description "Sales region the user belongs to" \
+  --default-value EMEA
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | Required. The name that access policies refer to. |
+| `--type TYPE` | Required. `string`, `number`, `boolean`, `string_array` or `number_array`. |
+| `--display-name TEXT` | The name shown in the UI. |
+| `--description TEXT` | What the attribute is for. |
+| `--default-value VALUE` | The value of every user who has no value of their own. |
+
+### `attributes update`
+
+Change an attribute's display name, description or default value. Options you
+leave out keep their values.
+
+```bash
+cube attributes update ATTRIBUTE_ID --display-name "Sales region" --default-value AMER
+```
+
+| Option | Description |
+| --- | --- |
+| `--display-name TEXT` | The name shown in the UI. |
+| `--description TEXT` | What the attribute is for. |
+| `--default-value VALUE` | The value of every user who has no value of their own. |
+
+### `attributes delete`
+
+Delete an attribute definition.
+
+```bash
+cube attributes delete ATTRIBUTE_ID
+```
+
+### `attributes values get`
+
+Show a user's value for every attribute. An attribute the user has no value
+for shows its default value.
+
+```bash
+cube attributes values get USER_ID
+```
+
+### `attributes values set`
+
+Set a user's value for an attribute. This command can't set a value yet: use
+the workaround under [Limitations](#limitations).
+
+```bash
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID
+```
+
+| Option | Description |
+| --- | --- |
+| `--user USER_ID` | Required. The user. |
+| `--attribute ATTRIBUTE_ID` | Required. The attribute. |
+
+## Roles
+
+[Custom roles](/admin/users-and-permissions/custom-roles) grant a tailored set
+of permissions on top of the built-in Admin, Developer, Explorer and Viewer
+roles. Managing roles needs an admin.
+
+### `roles list`
+
+List your custom roles with their IDs and descriptions. Built-in roles aren't
+listed: their IDs are in [Built-in role
+IDs](/admin/users-and-permissions/roles-and-permissions#built-in-role-ids).
+
+```bash
+cube roles list
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the roles. |
+
+### `roles create`
+
+Create a custom role, optionally scoped to deployments, and print it with its
+`id`. See [Scoping a role to a deployment](#scoping-a-role-to-a-deployment) for
+how the flags combine.
+
+```bash
+cube roles create \
+  --name "Analytics viewers" \
+  --description "View dashboards on the analytics deployment" \
+  --tier view \
+  --deployment DEPLOYMENT_ID \
+  --action DeploymentRead \
+  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}'
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | Required. The role's name, unique in the account. A built-in role's name, such as `Admin`, is rejected. |
+| `--description TEXT` | What the role is for. |
+| `--tier TIER` | The [Base Role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Without it, the role confers no tier. |
+| `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. |
+| `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Create a custom role](/api-reference/roles/create-a-custom-role). `--name` and `--description` win over the same keys. The policies that `--tier`, `--deployment` and `--action` build are appended to its `policies`. |
+
+### `roles get`
+
+Show a custom role with its policies.
+
+```bash
+cube roles get ROLE_ID
+```
+
+### `roles update`
+
+Change a custom role. Fields you don't pass keep their values. To change its
+policies safely, see [Adding a deployment to a role](#adding-a-deployment-to-a-role).
+
+```bash
+cube roles update ROLE_ID --name "Analytics readers" --description "Read-only access to analytics"
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | The new name. |
+| `--description TEXT` | The new description. |
+| `--tier TIER` | The [Base Role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. |
+| `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. Like `--tier` and `policies` in `--data`, it replaces every policy of the role. |
+| `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Update a custom role](/api-reference/roles/update-a-custom-role). `--name` and `--description` win over the same keys. The policies the flags build are appended to its `policies`. |
+
+### `roles delete`
+
+Delete a custom role. Everyone who holds it, directly or through a group, loses
+what it granted.
+
+```bash
+cube roles delete ROLE_ID
+```
+
+### `roles assign`, `roles unassign`
+
+Give a role to a user, or take it away. Both take [built-in role
+IDs](/admin/users-and-permissions/roles-and-permissions#built-in-role-ids) as
+well as custom ones, except Admin's. Both are idempotent, so a script can run
+them again after a failure.
+
+```bash
+cube roles assign ROLE_ID USER_ID
+cube roles unassign -4 USER_ID
+```
+
+Here, `-4` is the built-in Explorer role.
+
+To check which roles a user holds, call [List a user's
+roles](/api-reference/users-admin/list-a-users-roles):
+
+```bash
+cube api GET /api/v1/users/USER_ID/roles
+```
+
+## Sharing policies
+
+Sharing policies decide who can view, edit or manage a folder, workbook or
+report, as the **Share** dialog does. See
+[Sharing](/docs/organize-content/sharing) for the access levels and how
+folders pass access down. You need full access to the resource to change who
+it's shared with.
+
+### `policies get`
+
+Show who has access to a resource: the users and groups it's shared with, and
+the access they inherit from its folders.
+
+```bash
+cube policies get --resource-type Workbook --resource-id WORKBOOK_ID
+```
+
+| Option | Description |
+| --- | --- |
+| `--resource-type TYPE` | Required. `Folder`, `Workbook` or `Report`. |
+| `--resource-id ID` | Required. The resource's ID. |
+
+### `policies set-user`, `policies set-group`
+
+Share a resource with a user or a group at an access level, or stop sharing it
+by leaving out `--action`.
+
+```bash
+cube policies set-user --resource-type Workbook --resource-id WORKBOOK_ID --user USER_ID --action WorkbookEdit
+cube policies set-group --resource-type Folder --resource-id FOLDER_ID --group GROUP_ID --action FolderRead
+cube policies set-user --resource-type Workbook --resource-id WORKBOOK_ID --user USER_ID
+```
+
+| Option | Description |
+| --- | --- |
+| `--resource-type TYPE` | Required. `Folder`, `Workbook` or `Report`. |
+| `--resource-id ID` | Required. The resource's ID. |
+| `--user USER_ID` | Required in practice: see [Limitations](#limitations). The user to share with (`set-user`). |
+| `--group GROUP_ID` | Required. The group to share with (`set-group`). |
+| `--action ACTION` | The access to grant, such as `WorkbookRead`, `WorkbookEdit` or `WorkbookManage` for a workbook, and `FolderRead`, `FolderEdit` or `FolderManage` for a folder. Leave it out to remove the user's or group's access. |
+
+## API keys
+
+[API keys](/admin/account-billing/api-keys) authenticate scripts, CI jobs and
+integrations. Use one with the CLI through `--token` or `CUBE_API_KEY` (see
+[Log in](/reference/cli#log-in)).
+
+### `api-keys list`
+
+List the API keys you can see, with their IDs and names. An admin sees every
+key in the account.
+
+```bash
+cube api-keys list
+```
+
+### `api-keys create`
+
+Create an API key and print it. Copy `token` from the output: it's the key's
+secret, and it's shown only this once.
+
+```bash
+cube api-keys create --name ci-analytics \
+  --data '{"deploymentIds": [DEPLOYMENT_ID], "ttlHours": 720}'
+```
+
+| Option | Description |
+| --- | --- |
+| `--name NAME` | Required, here or in `--data`. The key's name. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Create API key](/api-reference/api-keys/create-api-key): `deploymentIds` for its [deployment scope](/admin/account-billing/api-keys#deployment-scope), `allowedEndpoints` for its [endpoint scope](/admin/account-billing/api-keys#endpoint-scope), and `ttlHours` for when it expires. `--name` wins over `name`. |
+
+### `api-keys get`, `api-keys delete`
+
+Show a key's name, scope, expiry and last use, or revoke it. A revoked key
+stops working immediately.
+
+```bash
+cube api-keys get API_KEY_ID
+cube api-keys delete API_KEY_ID
+```
+
+## SCIM
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+SCIM lets an identity provider such as [Okta](/admin/sso/okta/scim) or
+[Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim) create, update and
+remove users and groups in Cube. Use these commands to check what the
+provider sees, or to script the same changes.
+
+SCIM commands authenticate with an API key, not with a `cube login` session:
+pass the key with `--token` or `CUBE_API_KEY`. SCIM provisioning must be on in
+**Admin → Settings**.
+
+```bash
+export CUBE_API_KEY=YOUR_API_KEY
+cube scim users list --filter 'userName eq "alice@example.com"'
+```
+
+### `scim users list`, `scim groups list`
+
+List users or groups as a SCIM list response.
+
+```bash
+cube scim users list --filter 'userName eq "alice@example.com"'
+cube scim groups list --start-index 101 --count 100
+```
+
+| Option | Description |
+| --- | --- |
+| `--filter EXPRESSION` | A SCIM filter, such as `userName eq "alice@example.com"`. |
+| `--start-index N` | The 1-based position of the first result. Defaults to `1`. |
+| `--count N` | The most results to return. |
+
+### `scim users get`, `scim groups get`
+
+Show a user or a group by its SCIM `id`.
+
+```bash
+cube scim users get SCIM_USER_ID
+cube scim groups get SCIM_GROUP_ID
+```
+
+### `scim users create`, `scim groups create`
+
+Provision a user or a group. The body is the request body of [Create
+user](/api-reference/scim-users/create-user) or [Create
+group](/api-reference/scim-groups/create-group).
+
+```bash
+cube scim users create --data '{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "userName": "alice@example.com",
+  "name": {"givenName": "Alice", "familyName": "Smith"},
+  "emails": [{"value": "alice@example.com", "primary": true}],
+  "active": true
+}'
+cube scim groups create --data '{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "Analysts"}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The user or group to create. |
+
+### `scim users patch`, `scim groups patch`
+
+Change some attributes of a user or a group with a SCIM `PatchOp` body: see
+[Patch user](/api-reference/scim-users/patch-user) and [Patch
+group](/api-reference/scim-groups/patch-group). Setting `active` to `false`
+deactivates a user.
+
+```bash
+cube scim users patch SCIM_USER_ID --data '{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [{"op": "replace", "path": "active", "value": false}]
+}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The `PatchOp` body. |
+
+### `scim users replace`, `scim groups replace`
+
+Replace every attribute of a user or a group with the body: see [Replace
+user](/api-reference/scim-users/replace-user) and [Replace
+group](/api-reference/scim-groups/replace-group).
+
+```bash
+cube scim groups replace SCIM_GROUP_ID --data '{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+  "displayName": "Analysts",
+  "members": [{"value": "SCIM_USER_ID"}]
+}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The full user or group. |
+
+### `scim users delete`, `scim groups delete`
+
+Deprovision a user or delete a group.
+
+```bash
+cube scim users delete SCIM_USER_ID
+cube scim groups delete SCIM_GROUP_ID
+```
+
+### `scim resource-types`, `scim schemas`, `scim service-provider-config`
+
+Show the SCIM discovery documents that identity providers read: the resource
+types Cube serves, the attributes of each, and the SCIM features it supports.
+
+```bash
+cube scim resource-types
+cube scim schemas
+cube scim service-provider-config
+```
+
+## Limitations
+
+- `attributes values set` can't set a value: it sends none, and the request is
+  rejected. Set the value with [Upsert user attribute
+  value](/api-reference/user-attribute-values/upsert-user-attribute-value)
+  through `cube api`, with numeric IDs:
+
+  ```bash
+  cube api POST /api/v1/user-attribute-values --data '{"userId": 42, "userAttributeId": 7, "value": "APAC"}'
+  ```
+
+- `policies set-user` without `--user` fails with a server error. Always pass
+  `--user`.
