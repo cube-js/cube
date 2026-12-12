@@ -128,8 +128,10 @@ source][ref-recipe-enable-ssl].
 
 - Measures of type
   [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
-  don't work with MySQL: a query that uses one fails with `Approximate distinct
-  count is not supported by this DB`. Use `count_distinct` instead.
+  don't work with MySQL. A query that uses one fails with `Approximate
+  distinct count is not supported by this DB`, and a pre-aggregation that
+  includes one fails to build with `Distributed approximate distinct count is
+  not supported by this DB`. Use `count_distinct` instead.
 - Without a [`driver_factory`](/reference/configuration/config#driver_factory), or with one
   that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the sum
   of the query and pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize`

@@ -76,9 +76,9 @@ reset it, open the **Access** tab of the workspace.
 ## Environment variables
 
 The connection form sets `CUBEJS_DB_HOST`, `CUBEJS_DB_PORT`, `CUBEJS_DB_NAME`,
-`CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_SSL`. Set the others on the
-deployment's **Environment variables** page. To set them all there instead of
-in the form, also set `CUBEJS_DB_TYPE` to `singlestore`.
+`CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_SSL`. To set them all on the
+deployment's **Environment variables** page instead of in the form, also set
+`CUBEJS_DB_TYPE` to `singlestore`.
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
@@ -125,8 +125,10 @@ source][ref-recipe-enable-ssl].
 
 - Measures of type
   [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
-  don't work with SingleStore: a query that uses one fails with `Approximate
-  distinct count is not supported by this DB`. Use `count_distinct` instead.
+  don't work with SingleStore. A query that uses one fails with `Approximate
+  distinct count is not supported by this DB`, and a pre-aggregation that
+  includes one fails to build with `Distributed approximate distinct count is
+  not supported by this DB`. Use `count_distinct` instead.
 - Without a [`driver_factory`](/reference/configuration/config#driver_factory), or with one
   that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the sum
   of the query and pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize`
