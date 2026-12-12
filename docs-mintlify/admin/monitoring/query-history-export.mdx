@@ -260,10 +260,11 @@ ORDER BY 5 DESC;
 
 ## Result
 
-The query returns one row per API, cache type and status, slowest first. Rows
-with the `no_cache` cache type and a high count point to queries that a
-[pre-aggregation][ref-preaggs] could speed up. Group by `user_email` or
-`request_source` instead to see who sends the requests.
+The query returns one row per API, cache type and status, slowest first. A high
+count in a `no_cache` row means many requests reached your data source. To see
+which queries they were, filter on `cache_type = 'no_cache'` and group by
+`api_query`, then add [pre-aggregations][ref-preaggs] for the most frequent ones.
+Group by `user_email` or `request_source` instead to see who sends the requests.
 
 To join an exported request to your data source's own query history, turn on
 [query tracing][ref-query-tracing]: Cube then attaches the request's `trace_id`
