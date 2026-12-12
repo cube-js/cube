@@ -541,7 +541,7 @@ learn more about policy evaluation.
 
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object is only available in Cube Cloud platform. If you are using Cube Core or authenticating against [Core Data APIs][ref-core-data-apis] directly, you won't have access to `userAttributes`. Instead, you need to use `securityContext` directly when referencing user attributes in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-sec-ctx] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -592,6 +592,7 @@ cube(`orders`, {
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-core-data-apis]: /reference/core-data-apis
+[ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-rest-query-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
