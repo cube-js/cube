@@ -331,7 +331,9 @@ split (see [Structure](#structure)), and say in the PR which you chose.
 ### Show what the reader works with
 
 Everything customers can use is in the docs: every screen and control, every
-CLI command and every API endpoint. Show each one the way the reader meets it:
+CLI command and every API endpoint, except the legacy ways in
+[Leave out legacy ways](#leave-out-legacy-ways). Show each one the way the
+reader meets it:
 
 - **A screen or control:** a screenshot under the text about it (see
   [Images and screenshots](#images-and-screenshots)). The text says what you
@@ -361,15 +363,15 @@ that maps them to the current way.
 
 Decide from evidence, not from how old a way looks. A way is legacy when:
 
-- the code says so: a deprecation warning or error, or a comment that calls it
+- the code says so: a deprecation warning, or a comment that calls it
   deprecated, legacy or discouraged;
 - the code keeps it as an older name for the current one (YAML and JavaScript
   spellings of one parameter are not legacy);
 - the team decided so, in the PR that added its replacement or in an issue.
 
-An audit of what the docs cover lists each legacy way it leaves out, with its
-evidence, not as missing. Ask only when you find no evidence either way, or
-when the evidence disagrees.
+When you check what the docs cover, list the legacy ways you leave out apart
+from the gaps, each with its evidence. Ask only when you find no evidence
+either way, or when the evidence disagrees.
 
 ### Common mistakes
 
