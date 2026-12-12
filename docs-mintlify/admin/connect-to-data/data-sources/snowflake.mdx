@@ -63,8 +63,7 @@ Fill in:
 - The authentication method, with its fields: **Key-pair authentication**
   (the default), **User/password authentication**, or **OIDC (Snowflake
   External OAuth)**. With a key pair, Cube stores the private key instead of
-  the user's password. With OIDC, Cube stores no secret at all. Each method
-  is described below.
+  the user's password. With OIDC, Cube stores no secret at all.
 - **Role** (optional): the role Cube uses. Default: the user's default role.
 - **Warehouse** (optional): the warehouse that runs Cube's queries. Default:
   the user's default warehouse.
@@ -357,11 +356,6 @@ strategies][ref-caching-using-preaggs-build-strats].
 | Batching      |             ✅             |     ✅      |
 | Export bucket |             ✅             |     ❌      |
 
-Neither strategy creates tables in Snowflake: Cube reads the pre-aggregation
-query's results directly. So batching needs only the read-only grants in
-[Prerequisites](#prerequisites), and an export bucket adds only access to the
-bucket.
-
 ### Batching
 
 Batching needs no extra configuration.
@@ -385,7 +379,7 @@ With a [storage integration][snowflake-docs-aws-integration], the role needs
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key that goes with the key ID | An AWS secret access key | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the bucket | An AWS region, such as `us-east-1` | ✅<sup>2</sup> |
 | [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the files with, encoded in Base64 | A Base64-encoded JSON key | ✅<sup>3</sup> |
-| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌<sup>5</sup> |
 | `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set | A SAS token | ✅<sup>4</sup> |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_client_id) | The client ID of the Microsoft Entra app that Cube reads the files as, with Kubernetes workload identity | A client ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_tenant_id) | The Microsoft Entra tenant ID of that app | A tenant ID | ❌ |
@@ -400,6 +394,8 @@ Azure, set it or `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 <sup>3</sup> Required for Google Cloud Storage.
 
 <sup>4</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
+
+<sup>5</sup> Required with `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 
 #### Amazon S3
 
@@ -449,11 +445,12 @@ CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
 
 Snowflake writes to the container through a [storage
 integration][snowflake-docs-azure] or with a SAS token. Cube reads with the
-storage account's [access key][azure-bs-docs-get-key]. Without a key, Cube
-uses the default Azure credentials of its environment: on Kubernetes, set
-`CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`,
+storage account's [access key][azure-bs-docs-get-key]. With a storage
+integration and no key, Cube uses the default Azure credentials of its
+environment: on Kubernetes, set `CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`,
 `CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID` and
 `CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE` for workload identity.
+With a SAS token, the access key is required.
 
 With a storage integration:
 
@@ -480,8 +477,8 @@ Cube builds the host name from the account identifier by adding
 the identifier:
 
 - Leave out `https://` and `.snowflakecomputing.com`.
-- An account locator needs its region and cloud, as in [format
-  2][snowflake-format-2]: `xy12345.us-east-2.aws`, not `xy12345`. Or use the
+- An account locator needs the suffix that [format 2][snowflake-format-2]
+  lists for its region and cloud, such as `xy12345.us-east-2.aws`. Or use the
   `myorg-myaccount` format.
 
 ### This session does not have a current database
