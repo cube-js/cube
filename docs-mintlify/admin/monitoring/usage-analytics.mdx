@@ -1,38 +1,36 @@
 ---
 title: Usage Analytics
-description: Use built-in Usage Analytics dashboards to understand how your deployments are used — query activity, performance, user adoption, and AI usage.
+description: Track how your deployments are used — query activity and performance, user adoption, dashboard views, and AI usage and cost — with built-in dashboards, your own dashboards, or the API.
 ---
 
-The **Usage Analytics** page provides a set of pre-built dashboards that show
-how your deployments are used: how many queries run and how fast they return,
-how effectively the cache serves them, how actively users engage with the
-platform, and how much AI activity and token consumption your account generates.
+Usage Analytics is a set of pre-built dashboards on how your deployments are
+used: how many queries run and how fast they return, how well the cache serves
+them, how actively people use Cube, which dashboards they view, and how much AI
+activity and spend your account generates. Use it to track adoption, find slow
+or failing queries, and see where your usage and AI costs come from.
+Only account administrators can open Usage Analytics.
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+## Open Usage Analytics
+
+In the sidebar, click **Admin**, then **Usage Analytics**.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/f2JWhbzWL40"
-  title="Usage Analytics in Cube Cloud — pre-built dashboards for your account"
+  title="Usage Analytics in Cube — pre-built dashboards for your account"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-Usage Analytics is itself a Cube application: your account's usage telemetry
-is modeled as a curated set of views, and the pre-built dashboards are regular
-Cube dashboards on top of them. You can use the same views to
-[build your own dashboards](#build-your-own-dashboards).
-
-<Note>
-
-Available on [Premium and above plans](https://cube.dev/pricing).
-Usage Analytics is only available to account administrators.
-
-</Note>
-
 ## Pre-built dashboards
-
-Each dashboard answers a different question about your account's usage.
 
 <Frame>
   <img
@@ -49,26 +47,32 @@ Each dashboard answers a different question about your account's usage.
 
 | Dashboard | Description |
 | --- | --- |
-| **AI Cost Breakdown** | The cost of every LLM call the AI assistant made: cost over time, by model, by billing line item, and by conversation, embedded end user, and embed tenant. |
+| **AI Cost Breakdown** | The cost of every LLM call the agent made: cost over time, by model, by billing line item, and by conversation, embedded end user, and embed tenant. |
 | **AI & Token Usage** | AI messages and conversations by surface, AI adoption, token consumption with estimated cost, and latency. |
 | **Billing and Usage** | Metered usage and what it cost: spend over time by charge source, and charges by usage dimension and deployment. |
 | **Content Usage** | Which dashboards people view and for how long, who views them, who changes them, and which dashboards nobody has viewed in the last 7 days. |
 | **Overview** | High-level health and adoption at a glance: requests, error rate, cache hit rate, response time, and AI activity. |
 | **Query Activity & Performance** | Query volume by API type, latency percentiles, execution-stage breakdown, slowest queries, errors, and activity heatmap. |
-| **Users & Adoption** | Active users over time, new vs. returning users, engagement frequency, seat utilization, and dormant accounts. |
+| **Users & Adoption** | Active users over time, new vs. returning users, engagement frequency, seat utilization, and dormant users. |
+
+To share numbers outside Cube, download a dashboard as PNG or PDF, or a chart
+as CSV, PNG or PDF, the same way as any other
+[dashboard][ref-dashboard-download].
 
 ### Content Usage
 
-Content Usage shows views of your dashboards in Cube and in embedded apps.
-Here, a view is one open of a dashboard: loading it in Cube or in an
-embedded app, including reloading the browser tab. Refreshing its data from
-the dashboard, live refresh, filter changes, edits, exports, scheduled
-refreshes and dashboard deliveries don't add views. **Viewers** counts the
-people who opened a dashboard at least once. Hover a column header in the
-dashboard's tables to see how that column is counted.
+Content Usage shows which dashboards people open in Cube and in embedded apps,
+and which ones nobody uses, so you can tell what to improve and what to clean
+up. A view is one open of a dashboard: loading it in Cube or in an embedded
+app, including reloading the browser tab. Refreshing its data from the
+dashboard, live refresh, filter changes, edits, exports and
+[schedules][ref-schedules] don't add views. **Viewers** counts the people who
+opened a dashboard at least once. Hover a column header in the dashboard's
+tables to see how that column is counted.
 
 **Top viewers** groups people who view a dashboard in an embedded app by their
-embed tenant.
+embed tenant. **Unused dashboards** lists the dashboards with no views in the
+last 7 days, whatever the **Date range** and **Viewed in** filters.
 
 {/* TODO: video — the Content Usage dashboard: views, viewers, authors and unused dashboards (GTM-368) */}
 
@@ -76,31 +80,21 @@ embed tenant.
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-light.png"
-    alt="Content Usage dashboard with the date range, time grain, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+    alt="Content Usage dashboard with the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/admin/monitoring/usage-analytics/content-usage-dark.png"
-    alt="Content Usage dashboard with the date range, time grain, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
+    alt="Content Usage dashboard with the date range, time granularity, dashboard owner, viewed in and dashboard filters and the viewers, views, dashboards viewed and unused dashboards KPIs"
   />
 </Frame>
 
-Content Usage has these limits:
-
-- Dashboard usage history starts on August 4, 2026. A dashboard with no views
-  since then shows "Never" under **Last viewed**.
-- **Unused dashboards** lists the dashboards with no views in the last 7 days.
-  It ignores the **Date range** and **Viewed in** filters.
-- Time per view is tracked in Cube only, not in embedded apps.
-- If you delete a workbook, its dashboards don't show as deleted in
-  **Dashboard changes** and **Top authors**.
-
 ## Build your own dashboards
 
-Usage Analytics runs the full Cube application in
-[Creator Mode](/embedding/iframe/creator-mode), embedded inside Cube. Beyond
-the pre-built dashboards, you get the complete authoring experience: explore
-the usage data, create workbooks, and assemble your own dashboards from it.
+To answer a question the pre-built dashboards don't, explore the usage data and
+build your own workbooks and dashboards from it, the same way as in your own
+deployments. Your account's usage data is modeled as a set of views, and the
+pre-built dashboards are regular Cube dashboards on top of them.
 
 <Frame>
   <img
@@ -120,10 +114,10 @@ private unless you share it.
 
 | View | What it contains |
 | --- | --- |
-| **API Requests** | Every query hitting your deployments' data APIs, with timing, caching, and errors. `tenant_id` here is your own Cube account, not an embed tenant — row-level security pins every query to it, so this view can't be used to compare your embed tenants against each other. For per-request detail on one deployment, see [Query History](/admin/monitoring/query-history) instead. |
+| **API Requests** | Every query to your deployments' data APIs, with timing, caching, and errors. `tenant_id` is your Cube account, not an embed tenant, so you can't compare embed tenants with this view. For per-request detail on one deployment, use [Query History](/admin/monitoring/query-history). |
 | **AI Usage** | AI messages grouped into conversations and sessions, with context, token consumption, estimated cost, and latency. |
 | **AI Calls & Cost** | Token consumption and cost of every individual LLM call — finer-grained than AI Usage's per-message rows — broken down by conversation, embedded end user, model, and billing line item. Calls served by a model you bring yourself ([BYOM](/admin/ai/bring-your-own-model)) appear with their token counts but no cost, since Cube doesn't bill for those. |
-| **Users & Adoption** | Users and their engagement: sign-ups, active users, activity frequency, seat utilization, and dormant accounts. |
+| **Users & Adoption** | Users and their engagement: sign-ups, active users, activity frequency, seat utilization, and dormant users. |
 | **Dashboard Usage** | Every dashboard in your account — opens, viewers, surface, and when it was last touched — including ones nobody has opened yet. |
 | **Dashboard Engagement** | One row per view session: dwell time and whether the viewer did anything at all. |
 | **Dashboard Interactions** | In-dashboard actions: filter changes, refreshes, exports, drill-ins, chat opens. |
@@ -133,30 +127,37 @@ private unless you share it.
 | **Billing Spend** | What your usage cost per day and deployment, and which bucket absorbed it: plan allowance, credit package, or billed overage. |
 | **Invoices** | Your issued invoices, with amount, status, and due and payment dates. |
 
-If you embed Cube for multiple customers, Dashboard Usage carries
-`viewer_embed_tenant` — which of your embed customers' users did the looking.
-Dashboard Usage, Authoring, and Inventory all carry `embed_tenant_name` — which
-embed tenant the content itself belongs to. The two can disagree, since a viewer
-from one customer can open a dashboard that lives in another partition. Dashboard
-Engagement and Dashboard Interactions are collected client-side in Cube only.
-Embedded apps don't send these events, so the two views carry no embed-tenant
-breakdown. For a dashboard viewed only in embedded apps they return nothing:
-the data isn't collected, which doesn't mean nobody used the dashboard.
+If you embed Cube for several customers, two columns tell them apart:
+
+- `viewer_embed_tenant`, in Dashboard Usage, is the embed tenant of the person
+  who viewed the dashboard.
+- `embed_tenant_name`, in Dashboard Usage, Dashboard Authoring and Dashboard
+  Inventory, is the embed tenant the dashboard belongs to.
+
+The two can differ, since a viewer from one embed tenant can open a dashboard
+that belongs to another.
+
+Dashboard Engagement and Dashboard Interactions are collected in Cube only, not
+in embedded apps, so they have no embed tenant columns. For a dashboard viewed
+only in embedded apps, they return no rows. That doesn't mean nobody used the
+dashboard.
 
 ## Query programmatically
 
-Beyond the embedded dashboards, account administrators can mint a short-lived
-Cube API token to query the same usage and billing data directly — from the
-[REST API](/reference/core-data-apis/rest-api), a BI
-tool, or a script — instead of only viewing it in-app.
+To query the same usage and billing data from a script, a BI tool or the
+[REST (JSON) API](/reference/core-data-apis/rest-api), get a short-lived Cube
+API token with the [Issue a Cube API token for Usage Analytics][ref-api-token]
+endpoint. You need the [API key](/admin/account-billing/api-keys) of an account
+administrator. If Usage Analytics isn't available on your account, for example
+on a plan below Premium, the endpoint returns `404`.
 
 ```bash
-curl -X POST https://your-account.cubecloud.dev/api/v1/usage-analytics/token \
-  -H "Authorization: Bearer <api-token>"
+curl -X POST https://your-tenant.cubecloud.dev/api/v1/usage-analytics/token \
+  -H "Authorization: Bearer <api-key>"
 ```
 
-The response includes a `token`, the `apiUrl` to send it to, and an
-`expiresAt` timestamp:
+The response includes the `token`, the `apiUrl` of the REST (JSON) API to send
+it to, and an `expiresAt` timestamp:
 
 ```json
 {
@@ -167,18 +168,29 @@ The response includes a `token`, the `apiUrl` to send it to, and an
 }
 ```
 
-The token is scoped to your account, the same way the embedded page is, so
-queries only ever see your own data. It expires after **1 hour** — issue a
-fresh one for each session or scheduled refresh rather than caching it.
-Requires an API key belonging to an account administrator, and Usage
-Analytics enabled for the account.
+Send the token as `Authorization: Bearer <token>` to the REST (JSON) API
+endpoints under `apiUrl`, such as `<apiUrl>/load`. The token is scoped to your
+account, the same way the Usage Analytics page is, so queries see only your own
+data. It expires after 1 hour, so issue a new one each time your script runs
+instead of caching it.
 
 ## Data freshness and isolation
 
-Usage Analytics data is available on a slight delay compared to live activity.
-For real-time inspection of individual queries, use
-[Query History](/admin/monitoring/query-history).
+Usage Analytics data arrives with a delay. To inspect
+individual queries as they run, use [Query History](/admin/monitoring/query-history).
 
-Usage Analytics content is isolated from your own deployments' content: the
-views and dashboards described above don't appear in your data model, and your
-end users can't access them.
+Usage Analytics views don't appear in your data model.
+
+## Limitations
+
+In the Content Usage dashboard:
+
+- Dashboard usage history starts on August 4, 2026. A dashboard with no views
+  since then shows "Never" under **Last viewed**.
+- Time per view is tracked in Cube only, not in embedded apps.
+- If you delete a workbook, its dashboards don't show as deleted in
+  **Dashboard changes** and **Top authors**.
+
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-dashboard-download]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
+[ref-api-token]: /api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics

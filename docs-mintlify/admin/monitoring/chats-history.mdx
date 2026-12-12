@@ -1,38 +1,12 @@
 ---
 title: Chat history
-description: Review users' chat conversations for a deployment under Monitoring → Chat history.
+description: Review every user's chats with the agent in a deployment, to debug answers and see how people use AI.
 ---
 
-Admins, and users with the [**Access chat history**][ref-custom-roles] custom
-role permission, can view every user's chat conversations for a deployment. To
-open them, go to **Monitoring → Chat history** in the deployment's sidebar.
-
-It's possible to search specific chats by the first message content or chat UUID.
-You can also filter the list by user type, creation date, and source — **Web**
-(including Analytics Chat and the Excel/Google Sheets add-in panes), **MCP**,
-**Slack**, **Scheduled**, or **API**.
-
-Open a thread to read the conversation. Next to its **User** and **Created**
-time, the thread shows its **Context window** usage, for example "34% of 200K
-context", the same way the chat shows [context usage][ref-context-usage]. Use
-it to debug slow or degraded answers. Threads with no reported usage, such as
-older ones, don't show it.
-
-A chat started in a [published][ref-publish] or [embedded][ref-embedding]
-dashboard's agent panel also shows its **Dashboard**. Admins see the
-dashboard's title. Other users with **Access chat history** see its public id,
-and so do admins when the dashboard was deleted or belongs to another
-deployment. Older chats, started before Cube recorded the dashboard, don't
-show it.
-
-The [Chat History API][ref-chat-history-api], which only admins can call,
-returns the same information as `dashboard` (`publicId`, `title`) on each
-thread; `title` is `null` when the dashboard isn't in the deployment. To list one dashboard's chats, filter
-`GET /api/v1/deployments/{deploymentId}/chat-history/threads` by
-`dashboardPublicId`. You can repeat the parameter up to 100 times.
-
-To send chat turns to your own monitoring tools, use [chat history
-export][ref-chat-history-export].
+Chat history lists every user's chats with the agent in a deployment, from
+Cube and embedded Cube, Slack, MCP clients, scheduled tasks and the Chat API. Use it to
+find out why the agent gave a slow or wrong answer, and to see what people ask
+it.
 
 {/* TODO: video — re-record the Chat history page: search, filters, thread facts (GTM-322) */}
 
@@ -45,25 +19,103 @@ export][ref-chat-history-export].
   src="https://static.cube.dev/docs/admin/monitoring/chats-history/c0a5f8ac.mp4"
 ></video>
 
-## Linking to a thread
+## Prerequisites
 
-To link to a thread from another tool, such as an alert built on [chat history
+- You're an admin, or your [custom role][ref-custom-roles] has the **Access
+  chat history** permission.
+- AI features are turned on for your account. Without them, **Chat history**
+  isn't in the sidebar. If you're an on-demand customer, an admin turns them on
+  by clicking **Enable AI features** on the **AI features are not enabled**
+  notice, such as the one in Analytics Chat. If you're a contract customer, ask
+  your Cube account team.
+
+## Find a chat
+
+Go to **Monitoring → Chat history** in the deployment's sidebar. The list shows
+the most recently active chats first, and loads more as you scroll. Click
+**Refresh** to load chats that started after you opened the page.
+
+{/* TODO: screenshot — Chat history list with the search box, the User, User type, Source, Agent and date range filters, and Refresh */}
+
+To find a chat, type a part of its title or its chat UUID in the search box, or
+narrow the list down with these filters:
+
+- **User**: chats of one member of your account. Search by name or email.
+- **User type**: **Internal** for members of your account, **External** for
+  users who chat through [embedded Cube][ref-embedding-overview].
+- **Source**: where the chat started. **Web** is any chat started in Cube or
+  in embedded Cube, such as Analytics Chat, a dashboard's agent panel and the
+  Excel and Google Sheets add-in panes. The other sources are **MCP**,
+  **Slack**, **Scheduled** and **API**. A chat started in Slack and continued in
+  Cube still counts as **Slack**.
+- **Agent**: chats with one of the deployment's [agents][ref-multi-agent], or
+  with [Auto][ref-auto]. This filter appears when the deployment has agents
+  besides Auto.
+- **Created date range**: chats started within the dates you pick.
+
+## Read a chat
+
+Click a chat to read the conversation. You can't post to it.
+
+{/* TODO: screenshot — a chat in Chat history with the User, Created, Dashboard and Context window facts under the title */}
+
+Under the chat's title, you see:
+
+- **User** and **Created**: who started the chat, and when.
+- **Context window**: how much of the model's context the chat uses, for
+  example "34% of 200K context", the same as the [context
+  usage][ref-context-usage] in the chat. A nearly full context window can make
+  answers slow or degraded.
+- **Dashboard**: the [published][ref-publish] or [embedded][ref-embedding]
+  dashboard whose agent panel the chat started in. Admins see its title, and
+  other users see its public id. A dashboard that was deleted or belongs to
+  another deployment shows its public id to everyone.
+
+## Link to a chat {#linking-to-a-thread}
+
+To link to a chat from another tool, such as an alert built on [chat history
 export][ref-chat-history-export], put its chat UUID in the URL:
 
 ```text
 https://your-tenant.cubecloud.dev/d/<deployment_id>/chat-history/<chat_uuid>
 ```
 
-`<chat_uuid>` is the `chatId` of an exported record or of a thread in the [Chat
-History API][ref-chat-history-api], the same UUID as in the chat's own
+`<chat_uuid>` is the `chatId` of an exported record or of a thread in the
+[Chat History API][ref-chat-history-api], the same UUID as in the chat's own
 `/chat/<chat_uuid>` URL. An exported record also carries the `deploymentId`.
+Opening the link requires the same access as **Monitoring → Chat history**.
 
-The link opens the thread with its **Context window** usage. Opening it
-requires the same access as **Monitoring → Chat history**.
+## Read chat history through the API
+
+To read chats from a script, use the Chat History API. Only admins can call
+it. The API returns `404` until [chat history export][ref-chat-history-export],
+which is in preview, is turned on for your account. Ask the [Cube support team][ref-support] to turn it on.
+
+- To find chats, use [List chat threads][ref-chat-history-api]. To list the
+  chats of one dashboard, filter it by `dashboardPublicId`. You can repeat the
+  parameter up to 100 times.
+- To read one chat, use [Get a chat thread][ref-chat-thread-api] with its
+  `chatId`. It returns every turn of the chat: the prompt, the answer, and each
+  query the agent ran, with its SQL.
+
+To send every chat turn to your own monitoring tools as it happens, use [chat
+history export][ref-chat-history-export].
+
+## Limitations
+
+- Chats with no recorded context usage, such as older chats, don't show
+  **Context window**.
+- Chats started before Cube began recording the dashboard don't show
+  **Dashboard**.
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles#actions
 [ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export
 [ref-context-usage]: /docs/explore-analyze/analytics-chat#context-usage
 [ref-publish]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-embedding]: /embedding/iframe/dashboards
+[ref-embedding-overview]: /embedding
+[ref-multi-agent]: /admin/ai/multi-agent
+[ref-auto]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
+[ref-chat-thread-api]: /api-reference/chat-history/get-a-chat-thread
+[ref-support]: /admin/account-billing/support
