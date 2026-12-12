@@ -128,13 +128,6 @@ Keeps the state of an interactive query builder: the query, chart type and
 pivot configuration. It loads the data model's metadata. You build the controls
 yourself.
 
-By default, the service adjusts the query and chart type as members change.
-Adding the first measure replaces the time dimensions with that measure's
-default time dimension and sets the chart type to `line`, or to `number` if the
-measure has no default time dimension. Adding the first dimension removes the
-granularity and sets the chart type to `table`. In both cases, it also sorts the
-query the default way.
-
 After each change to the query, the service runs a dry run of the query and
 updates the pivot configuration from the response. A failed dry run is only
 logged to the console.
@@ -189,7 +182,7 @@ export class ExplorerComponent implements OnInit {
 | `deserialize(state)` | Restores a saved `state`. |
 | `chartType` | The chart type: `get()`, `set(chartType)`, and `subject` to subscribe to. One of `line`, `area`, `bar`, `number`, `table`, `pie`. Default: `line`. |
 | `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. |
-| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the adjustments to the query and chart type, the dry runs and the pivot configuration updates. While they are stopped, the service applies changes as they are. See [Limitations](#limitations). |
+| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the dry runs and the pivot configuration updates that follow each change to the query. See [Limitations](#limitations). |
 
 ### `Query`
 
@@ -220,6 +213,10 @@ The members a user can add to the query, from the data model's metadata:
 - `watch` doesn't cancel the load of a previous query, so a slow earlier result
   can arrive after a later one. One failed query also ends the stream. Use
   `switchMap` with `load` and `catchError`, as shown under [`CubeClient`](#api).
+- Unlike [`QueryBuilder`][ref-react-querybuilder] in React, the service doesn't
+  adjust the query or the chart type as members change. Adding the first
+  measure doesn't add its default time dimension or set the chart type. Set
+  them yourself, with `query.timeDimensions.add` and `chartType.set`.
 - `enableHeuristics` doesn't start dry runs on a `QueryBuilderService` that was
   started with `setCubeClient` after `disableHeuristics`. To turn them off for a
   while, call `disableHeuristics` after `setCubeClient`.
@@ -228,6 +225,7 @@ The members a user can add to the query, from the data model's metadata:
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
 [ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-react-querybuilder]: /reference/javascript-sdk/reference/cubejs-client-react#querybuilder
 [ref-angular-guide]: /reference/javascript-sdk/angular
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-auth]: /reference/core-data-apis/rest-api#authentication
