@@ -69,11 +69,11 @@ flowchart TB
 
 See the details for each step:
 
-- **Is query leaf-measure additive?** Cube checks that all [leaf
-measures][ref-leaf-measures] in the query are [additive][ref-measure-additivity].
-If the query contains [calculated measures][ref-calculated-measures] (e.g.,
-measures defined as `{sum} / {count}`), then referenced leaf measures will be
-checked for additivity.
+- **Is query leaf-measure additive?** Cube checks that all leaf measures in the
+query are [additive][ref-measure-additivity]. Leaf measures are the query's
+measures, except for [calculated measures][ref-calculated-measures] (e.g.,
+measures defined as `{sum} / {count}`): for them, Cube checks the measures
+they reference.
 - **Does every member of the query exist in the pre-aggregation?** Cube checks
 that the pre-aggregation contains all dimensions, filter dimensions, and leaf
 measures from the query. [`switch` dimensions](#matching-switch-dimensions) are
@@ -95,21 +95,18 @@ query's measures, or all of their leaf measures.
 There are extra considerations that apply to matching time dimensions.
 
 - **Time dimension and granularity in the query together act as a dimension.**
-If the date range isn't aligned with granularity, a common granularity is used.
-This common granularity is selected using the [greatest common divisor][wiki-gcd]
-across both the query and pre-aggregation. For example, the common granularity
-between `hour` and `day` is `hour` because both `hour` and `day` can be divided
-by `hour`.
-- **The query's granularity's date range must match the start date and end date
-from time dimensions.** For example, when using a granularity of `month`,
-the values should be the start and end days of the month, i.e.,
-`['2020-01-01T00:00:00.000', '2020-01-31T23:59:59.999']`; when the granularity
-is `day`, the values should be the start and end hours of the day, i.e.,
-`['2020-01-01T00:00:00.000', '2020-01-01T23:59:59.999']`. Date ranges are
-inclusive, and the minimum granularity is `second`. By default, this is ensured
-via the [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match]
-parameter of pre-aggregations: it allows to match _non-strict date ranges_ and is
-set to `true` by default.
+By default, a query matches a rollup at its own granularity, even when its date
+range isn't aligned with that granularity. With
+[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] set to
+`false`, a date range that doesn't start and end on the boundaries of the
+query's granularity needs a finer one: Cube uses the
+[greatest common divisor][wiki-gcd] of the query's granularity and the coarsest
+granularity the range's bounds fall on, e.g., `hour` for a `day` query whose
+range ends at `2020-01-01T11:59:59.999`. The rollup must be at that granularity
+or a finer one. Aligned ranges look like
+`['2020-01-01T00:00:00.000', '2020-01-31T23:59:59.999']` for `month` and
+`['2020-01-01T00:00:00.000', '2020-01-01T23:59:59.999']` for `day`. Date ranges
+are inclusive, and the minimum granularity is `second`.
 - **The time zone in the query must match the time zone of a pre-aggregation.**
 You can configure a list of time zones that pre-aggregations will be built for
 using the [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]
@@ -117,7 +114,7 @@ configuration option.
 
 If a query specifies a [custom granularity][ref-custom-granularity] for its time
 dimension, then a matching pre-aggregation with the same custom granularity will
-be used even if there is also an matching pre-aggregation with a default
+be used even if there is also a matching pre-aggregation with a default
 granularity (e.g., `day` or `month`).
 
 <Note>
@@ -196,14 +193,6 @@ a query returns more rows than expected, that's a modeling concern — see
 [`case` measures][ref-case] — and pre-aggregations accelerate that result rather
 than preventing it.
 
-<Warning>
-
-`switch` dimensions and `case` measures are powered by Tesseract, the
-[next-generation data modeling engine][link-tesseract]. In versions before
-v1.7.0, it was not enabled by default.
-
-</Warning>
-
 ## Matching multi-fact and multi-stage queries
 
 A query can decompose into multiple subqueries — for example, a query over a
@@ -220,13 +209,6 @@ keyed on its own cube's time dimension while the query groups by another cube's 
 the two are equal by the join condition, but matching only considers members the
 pre-aggregation stores. Key every pre-aggregation on the time dimension the query
 groups by. Results stay correct either way; only the acceleration is lost.
-
-<Warning>
-
-Matching separate pre-aggregations to multi-fact and multi-stage subqueries is
-powered by Tesseract, the [next-generation data modeling engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
 
 ### Matching time-shift measures
 
@@ -291,7 +273,7 @@ all of these conditions:
 - Its type is `number`, `string`, `time`, `boolean`, `sum`, `min`, `max`, or
 `avg`.
 - It has no `grain`, `filter`, `filters`, `case`, or `rolling_window`
-parameters, and no `group_by`, `reduce_by`, or `add_group_by` parameters.
+parameters.
 - The measure that it references is [additive][ref-measure-additivity] and has
 no `rolling_window` parameter. That measure can also be another time-shift
 measure that meets these conditions.
@@ -327,7 +309,7 @@ pitfalls](#common-pitfalls) to understand why that part was an issue.
 
   </Note>
 
-- If a query uses any time zone other than `UTC`, please check the section on
+- If a query uses any time zone other than `UTC`, check the section on
 [matching time dimensions](#matching-time-dimensions) and the
 [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]
 configuration option.
@@ -336,9 +318,8 @@ configuration option.
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [wiki-gcd]: https://en.wikipedia.org/wiki/Greatest_common_divisor
-[ref-measure-additivity]: /reference/data-modeling/measures#type
-[ref-leaf-measures]: /reference/data-modeling/measures#type
-[ref-calculated-measures]: /docs/data-modeling/overview#4-using-calculated-measures
+[ref-measure-additivity]: /docs/data-modeling/measures#additivity
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
@@ -347,11 +328,10 @@ configuration option.
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
 [ref-views]: /docs/data-modeling/views
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
-[ref-multi-stage]: /docs/data-modeling/measures#multi_stage
+[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-switch]: /reference/data-modeling/dimensions#type
 [ref-case]: /reference/data-modeling/measures#case
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
-[link-tesseract]: https://cube.dev/blog/introducing-tesseract
