@@ -254,8 +254,7 @@ export type ResponseFormat = 'compact' | 'columnar' | 'default' | undefined;
 
 export type CubeApiOptions = {
   /**
-   * URL of your Cube Backend. By default, in the development environment it is `http://localhost:4000/cubejs-api/v1`.
-   * Required unless a `transport` is set.
+   * URL of the REST API, such as `http://localhost:4000/cubejs-api/v1`. Required unless a `transport` is set.
    */
   apiUrl?: string;
   /**
@@ -283,7 +282,7 @@ export type CubeApiOptions = {
   // `apiUrl` is optional above so that it can be read from either member below
 } & ({ transport: ITransport<any> } | { apiUrl: string });
 
-type CubeApiToken = string | (() => Promise<string>) | undefined;
+export type CubeApiToken = string | (() => Promise<string>) | undefined;
 
 /**
  * Main class for accessing Cube API
@@ -1090,8 +1089,9 @@ class CubeApi {
   }
 }
 
-function cube(apiToken: CubeApiToken, options: CubeApiOptions): CubeApi;
+// The two-argument form goes last, so that `Parameters<typeof cube>` is `[apiToken, options]`.
 function cube(options: CubeApiOptions): CubeApi;
+function cube(apiToken: CubeApiToken, options: CubeApiOptions): CubeApi;
 function cube(...args: [CubeApiToken, CubeApiOptions] | [CubeApiOptions]): CubeApi {
   return args.length === 1 ? new CubeApi(args[0]) : new CubeApi(args[0], args[1]);
 }
