@@ -1100,7 +1100,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
       // If the hierarchy is included all members from it should be included as well
       // Extend `includes` with members from hierarchies that should be auto-included
-      const cubes = type === 'dimensions' ? cubesWithExcludes.map((it) => {
+      const cubes = type === 'dimensions' ? cubesWithExcludes.map((it, index) => {
         const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true });
         const split = fullPath.split('.');
         const cubeRef = this.resolveJoinPathTarget(split);
@@ -1123,7 +1123,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
         // Auto-include synthetic link dimensions for included dimensions that have links
         const syntheticLinkMembers: string[] = [];
-        const membersObj = this.symbols[cubeRef]?.cubeObj()?.dimensions || {};
+        const membersObj = includedCubeObjs![index].dimensions || {};
 
         for (const include of (it.includes as (string | ViewCubeIncludeMember)[])) {
           const memberName = typeof include === 'object' ? include.name : include;

@@ -545,17 +545,21 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
-  /** A policy's member list, with the synthetic members of each listed member. */
-  private withSyntheticMembers(cube: any, specifier: string | string[]): string[] {
+  /**
+   * A policy's member list, with the synthetic members of each listed member. For `excludes`,
+   * pass the matching `includes`: a synthetic member listed there stays included.
+   */
+  protected withSyntheticMembers(cube: any, specifier: string | string[], includes?: string | string[]): string[] {
     const members = this.allMembersOrList(cube, specifier);
     if (specifier === '*') {
       return members;
     }
 
-    const synthetic = members.flatMap((member) => syntheticMemberNames(
-      cube,
-      member.startsWith(`${cube.name}.`) ? member.slice(cube.name.length + 1) : member
-    ));
+    const shortName = (member: string) => (member.startsWith(`${cube.name}.`) ? member.slice(cube.name.length + 1) : member);
+    const included = new Set(Array.isArray(includes) ? includes.map(shortName) : []);
+    const synthetic = members
+      .flatMap((member) => syntheticMemberNames(cube, shortName(member)))
+      .filter((name) => !included.has(name));
     return members.concat(synthetic);
   }
 
@@ -603,7 +607,8 @@ export class CubeEvaluator extends CubeSymbols {
         ).map(memberMapper('an includes member'));
         policy.memberLevel.excludesMembers = R.uniq(this.withSyntheticMembers(
           cube,
-          policy.memberLevel.excludes || []
+          policy.memberLevel.excludes || [],
+          policy.memberLevel.includes
         ).map(memberMapper('an excludes member')));
       }
 
@@ -620,7 +625,8 @@ export class CubeEvaluator extends CubeSymbols {
         ).map(memberMapper('a masking includes member')));
         policy.memberMasking.excludesMembers = R.uniq(this.withSyntheticMembers(
           cube,
-          policy.memberMasking.excludes || []
+          policy.memberMasking.excludes || [],
+          policy.memberMasking.includes
         ).map(memberMapper('a masking excludes member')));
       }
     }

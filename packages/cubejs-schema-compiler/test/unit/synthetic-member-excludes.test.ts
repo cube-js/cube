@@ -204,6 +204,26 @@ ${policy}
       }
     });
 
+    it('keeps a synthetic member listed in the includes', async () => {
+      const compilers = await compile(withPolicy(`
+      - group: "*"
+        member_level:
+          includes:
+            - status___link_docs_url
+            - count
+          excludes:
+            - status
+`));
+
+      for (const name of ['orders', 'orders_view']) {
+        const [policy] = compilers.cubeEvaluator.cubeFromPath(name).accessPolicy!;
+        expect(policy.memberLevel!.excludesMembers!.slice().sort()).toEqual([
+          `${name}.status`,
+          `${name}.status___link_search_url`,
+        ]);
+      }
+    });
+
     it('keeps the member level includes as listed', async () => {
       const compilers = await compile(withPolicy(`
       - group: "*"
