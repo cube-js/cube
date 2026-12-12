@@ -74,6 +74,8 @@ pub struct MockBaseQueryOptions {
     #[builder(default)]
     multi_stage_scan_sharing: Option<bool>,
     #[builder(default)]
+    join_path_instances: Option<bool>,
+    #[builder(default)]
     cubestore_union_full_key_aggregate: Option<bool>,
     #[builder(default)]
     union_full_key_aggregate: Option<bool>,
@@ -116,6 +118,7 @@ impl_static_data!(
     cubestore_support_multistage,
     multi_stage_leaf_merge,
     multi_stage_scan_sharing,
+    join_path_instances,
     cubestore_union_full_key_aggregate,
     union_full_key_aggregate,
     max_multi_stage_depth,

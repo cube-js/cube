@@ -562,6 +562,13 @@ const variables: Record<string, (...args: any) => any> = {
   tesseractMultiStageScanSharing: () => get('CUBEJS_TESSERACT_MULTI_STAGE_SCAN_SHARING')
     .default('true')
     .asBoolStrict(),
+  /**
+   * Each join path a member reference spells out (`a.b.c.name`) joins its own
+   * copy of the cube, as if every join along the path had an alias.
+   */
+  tesseractJoinPathInstances: () => get('CUBEJS_TESSERACT_JOIN_PATH_INSTANCES')
+    .default('false')
+    .asBoolStrict(),
   tesseractCubeStoreUnionFullKeyAggregate: () => get('CUBEJS_TESSERACT_CUBESTORE_UNION_FULL_KEY_AGGREGATE')
     .default('true')
     .asBoolStrict(),

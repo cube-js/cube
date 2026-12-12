@@ -834,6 +834,16 @@ the cube's members through it. Join aliases require Tesseract.
 
 </Warning>
 
+With Tesseract, you can instead set
+[`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] to `true`.
+Then a reference in member `sql` or a view's `join_path` that names two or more
+cubes, such as `{a.b.c.name}` or `{b.c.name}` inside `a`, joins a copy of the cube
+for that path, as if each join along it had an alias. A reference that names a
+single cube, such as `{c.name}`, still means the cube itself, and so does a
+reference in which a cube is not joined directly to the one before it. A pre-aggregation
+serves members of such a copy only when it names them by the same path, e.g.,
+`b.c.name` in a pre-aggregation of `a`.
+
 
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-restapi-query-filter-op-set]: /reference/core-data-apis/rest-api/query-format#set
@@ -843,6 +853,7 @@ the cube's members through it. Join aliases require Tesseract.
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-calendar-cubes-several-dates]: /docs/data-modeling/concepts/calendar-cubes#joining-on-several-date-columns
 [ref-views]: /reference/data-modeling/view
+[ref-env-join-path-instances]: /reference/configuration/environment-variables#cubejs_tesseract_join_path_instances
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations

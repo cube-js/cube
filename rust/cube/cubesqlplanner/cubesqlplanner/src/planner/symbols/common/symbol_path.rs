@@ -48,7 +48,7 @@ impl SymbolPath {
     /// Parses a dotted path string by walking the data model.
     pub fn parse(cubes: &ModelCubes, path: &str) -> Result<Self, CubeError> {
         let parts: Vec<String> = path.split('.').map(|s| s.to_string()).collect();
-        Self::parse_parts(cubes, None, &parts)
+        Self::resolve(cubes, None, None, &parts)
     }
 
     /// Parses pre-split path segments resolved relative to
@@ -59,7 +59,7 @@ impl SymbolPath {
         current_cube: Option<&CubeId>,
         parts: &[String],
     ) -> Result<Self, CubeError> {
-        Self::resolve_parts(cubes, current_cube, None, parts, vec![])
+        Self::resolve(cubes, current_cube, None, parts)
     }
 
     /// Like `parse_parts`, inside the ON sql of the join `joined` is reached
@@ -70,7 +70,38 @@ impl SymbolPath {
         joined: Option<&CubeId>,
         parts: &[String],
     ) -> Result<Self, CubeError> {
-        Self::resolve_parts(cubes, current_cube, joined, parts, vec![])
+        Self::resolve(cubes, current_cube, joined, parts)
+    }
+
+    // With join path instances on, a reference naming two or more cubes walks
+    // their joins as if each had an alias; a single cube name keeps the cube,
+    // and so does a path with a hop that isn't a direct join.
+    fn resolve(
+        cubes: &ModelCubes,
+        current_cube: Option<&CubeId>,
+        joined: Option<&CubeId>,
+        parts: &[String],
+    ) -> Result<Self, CubeError> {
+        let result = Self::resolve_parts(cubes, current_cube, joined, parts, vec![], false)?;
+        if cubes.join_path_instances() && result.named_cubes_count(parts) >= 2 {
+            if let Ok(instance) =
+                Self::resolve_parts(cubes, current_cube, joined, parts, vec![], true)
+            {
+                return Ok(instance);
+            }
+        }
+        Ok(result)
+    }
+
+    // `CUBE` and `TABLE` stand for the current cube, which the reference
+    // doesn't name.
+    fn named_cubes_count(&self, parts: &[String]) -> usize {
+        let current_cube_token = parts
+            .first()
+            .is_some_and(|part| matches!(part.as_str(), "CUBE" | "TABLE"));
+        self.path
+            .len()
+            .saturating_sub(usize::from(current_cube_token))
     }
 
     fn resolve_parts(
@@ -79,6 +110,7 @@ impl SymbolPath {
         joined: Option<&CubeId>,
         parts: &[String],
         path: Vec<CubeId>,
+        join_path_instance: bool,
     ) -> Result<Self, CubeError> {
         if parts.is_empty() {
             return Err(CubeError::user("Empty path".to_string()));
@@ -95,7 +127,8 @@ impl SymbolPath {
         }
 
         // Step 2: Try resolving parts[0] as cube reference
-        let resolved = Self::resolve_cube_name(cubes, current_cube, joined, parts)?;
+        let resolved =
+            Self::resolve_cube_name(cubes, current_cube, joined, parts, join_path_instance)?;
 
         if let Some(cube_id) = resolved {
             let mut new_path = path;
@@ -119,7 +152,14 @@ impl SymbolPath {
                     None,
                 ));
             }
-            return Self::resolve_parts(cubes, Some(&cube_id), None, &parts[1..], new_path);
+            return Self::resolve_parts(
+                cubes,
+                Some(&cube_id),
+                None,
+                &parts[1..],
+                new_path,
+                join_path_instance,
+            );
         }
 
         Err(CubeError::user(format!("Cannot resolve: {}", parts[0])))
@@ -194,6 +234,7 @@ impl SymbolPath {
         current_cube: Option<&CubeId>,
         joined: Option<&CubeId>,
         parts: &[String],
+        join_path_instance: bool,
     ) -> Result<Option<CubeId>, CubeError> {
         let name = parts[0].as_str();
         if matches!(name, "CUBE" | "TABLE") {
@@ -208,7 +249,8 @@ impl SymbolPath {
                 return Ok(Some(current.clone()));
             }
             if let Some(join) = cubes.find_join(current.target(), name)? {
-                if join.alias().is_some() || current.is_joined() {
+                let path_step = join_path_instance && !own_name;
+                if join.alias().is_some() || current.is_joined() || path_step {
                     return Ok(Some(CubeId::joined(
                         current.clone(),
                         name,
@@ -349,10 +391,14 @@ mod tests {
                     sql: amount
         "})
         .unwrap();
-        ModelCubes::new(Rc::new(MockCubeEvaluator::new(schema)))
+        ModelCubes::new(Rc::new(MockCubeEvaluator::new(schema)), false)
     }
 
     fn create_aliases_evaluator() -> Rc<ModelCubes> {
+        aliases_model(false)
+    }
+
+    fn aliases_model(join_path_instances: bool) -> Rc<ModelCubes> {
         let schema = MockSchema::from_yaml(indoc! {r#"
             cubes:
               - name: orders
@@ -400,7 +446,7 @@ mod tests {
                     sql: name
         "#})
         .unwrap();
-        ModelCubes::new(Rc::new(MockCubeEvaluator::new(schema)))
+        ModelCubes::new(Rc::new(MockCubeEvaluator::new(schema)), join_path_instances)
     }
 
     fn parts(path: &str) -> Vec<String> {
@@ -516,6 +562,54 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result.cube_id(), &orders);
+    }
+
+    #[test]
+    fn test_join_path_instances_walk_unaliased_joins() {
+        let cubes = aliases_model(true);
+        let orders = CubeId::cube("orders");
+        let products = CubeId::joined(orders.clone(), "products", "products");
+
+        let result = SymbolPath::parse(&cubes, "orders.products.name").unwrap();
+        assert_eq!(result.cube_id(), &products);
+        assert_eq!(result.path(), &vec![orders.clone(), products.clone()]);
+        assert_eq!(result.full_name(), "orders.products.name");
+
+        let result =
+            SymbolPath::parse_parts(&cubes, Some(&orders), &parts("orders.products.name")).unwrap();
+        assert_eq!(result.cube_id(), &products);
+
+        let manager = CubeId::joined(orders.clone(), "manager", "users");
+        let result = SymbolPath::parse(&cubes, "orders.manager.departments.name").unwrap();
+        assert_eq!(
+            result.cube_id(),
+            &CubeId::joined(manager, "departments", "departments")
+        );
+    }
+
+    #[test]
+    fn test_join_path_instances_keep_a_single_cube_name() {
+        let cubes = aliases_model(true);
+        let orders = CubeId::cube("orders");
+        for path in ["products.name", "CUBE.products.name"] {
+            let result = SymbolPath::parse_parts(&cubes, Some(&orders), &parts(path)).unwrap();
+            assert_eq!(result.cube_id(), &CubeId::cube("products"), "{path}");
+        }
+        let result = SymbolPath::parse(&cubes, "products.name").unwrap();
+        assert_eq!(result.cube_id(), &CubeId::cube("products"));
+    }
+
+    #[test]
+    fn test_join_path_instances_keep_a_path_with_an_indirect_hop() {
+        let cubes = aliases_model(true);
+        let result = SymbolPath::parse(&cubes, "orders.products.departments.name").unwrap();
+        assert_eq!(result.cube_id(), &CubeId::cube("departments"));
+
+        let orders = CubeId::cube("orders");
+        let result =
+            SymbolPath::parse_parts(&cubes, Some(&orders), &parts("products.departments.name"))
+                .unwrap();
+        assert_eq!(result.cube_id(), &CubeId::cube("departments"));
     }
 
     #[test]
