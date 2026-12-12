@@ -188,6 +188,19 @@ describe('QueryBuilder updaters', () => {
     expect(props.query.measures).toEqual(['Orders.total', 'Orders.amount']);
   });
 
+  it('tells apart members with one dimension in an array rewritten earlier in the same handler', async () => {
+    const day = { dimension: 'Orders.createdAt', granularity: 'day' };
+    const month = { dimension: 'Orders.createdAt', granularity: 'month' };
+    await renderBuilder({ defaultQuery: { measures: ['Orders.count'], timeDimensions: [day, month] } });
+
+    await act(async () => {
+      props.updateQuery({ timeDimensions: [month, day] });
+      props.updateTimeDimensions.remove(props.timeDimensions[0]);
+    });
+
+    expect(props.query.timeDimensions).toEqual([month]);
+  });
+
   it('can remove a member after a custom heuristic vetoed its removal', async () => {
     let veto = true;
     await renderBuilder({
@@ -321,6 +334,18 @@ describe('QueryBuilder updaters', () => {
     });
 
     expect(props.query.order).toEqual([['Orders.status', 'asc'], ['Orders.amount', 'desc']]);
+  });
+
+  it('moves the pivot item a render passed after an earlier call reshaped the axes', async () => {
+    await renderBuilder({ defaultQuery: { measures: ['Orders.count'], dimensions: ['Orders.status', 'Orders.city'] } });
+    expect(props.pivotConfig).toEqual(expect.objectContaining({ x: ['Orders.status', 'Orders.city'], y: ['measures'] }));
+
+    await act(async () => {
+      props.updateDimensions.remove(props.dimensions[0]);
+      props.updatePivotConfig.moveItem({ sourceIndex: 1, sourceAxis: 'x', destinationIndex: 0, destinationAxis: 'y' });
+    });
+
+    expect(props.pivotConfig).toEqual(expect.objectContaining({ x: [], y: ['Orders.city', 'measures'] }));
   });
 
   it('keeps the order from the dry run when a newer update supersedes it', async () => {

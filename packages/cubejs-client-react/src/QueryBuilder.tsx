@@ -71,18 +71,27 @@ const MEMBER_ARRAYS = ['measures', 'dimensions', 'segments', 'timeDimensions', '
 
 type MemberArrayType = typeof MEMBER_ARRAYS[number];
 
-// What identifies a member of a query array, so that a rewritten array can still be searched
+// What a member of a query array is about: heuristics may change a time dimension's
+// granularity, but not its dimension
 const memberKey = (member: unknown): string => {
   if (typeof member === 'string') {
     return member;
   }
 
   const { dimension, member: name, operator } = (member || {}) as Record<string, unknown>;
-  return `${dimension || name}:${operator || ''}`;
+  return dimension || name ? `${dimension || name}:${operator || ''}` : JSON.stringify(member);
 };
 
-const haveSameMembers = (a: unknown[], b: unknown[]) => a.length === b.length
-  && a.every((member, i) => memberKey(member) === memberKey(b[i]));
+// Finds `member` in a rewritten array: an equal member, or else the only one with its key
+const findMember = (members: unknown[], member: unknown): number => {
+  const equal = members.findIndex((m) => equals(m, member));
+  if (equal !== -1) {
+    return equal;
+  }
+
+  const sameKey = members.flatMap((m, i) => (memberKey(m) === memberKey(member) ? [i] : []));
+  return sameKey.length === 1 ? sameKey[0] : -1;
+};
 
 const granularities: GranularityOption[] = [
   { name: undefined, title: 'w/o grouping' },
@@ -326,7 +335,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
   // Counts `updateVizState` calls, so that a superseded call can drop its dry run
   protected vizStateVersion = 0;
 
-  // Whether a dry run is in flight
+  // Set while the latest update's dry run runs. Superseded updates leave it to the latest one.
   protected isDryRunInFlight = false;
 
   fetchMeta = async () => {
@@ -423,9 +432,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
     if (positions === 'byKey') {
       const rendered = (this.state.query[memberType] || []) as unknown[];
       const latest = (this.latestState().query[memberType] || []) as unknown[];
-      const position = index in rendered
-        ? latest.findIndex((member) => memberKey(member) === memberKey(rendered[index]))
-        : -1;
+      const position = index in rendered ? findMember(latest, rendered[index]) : -1;
 
       return position === -1 ? null : position;
     }
@@ -434,16 +441,13 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
   }
 
   // Keeps `memberPositions` in line with what an update did to each member array
-  protected trackMemberPositions(previousQuery: Query, nextQuery: Query) {
-    const change = this.memberChange;
-    this.memberChange = null;
-
+  protected trackMemberPositions(change: typeof this.memberChange, previousQuery: Query, nextQuery: Query) {
     MEMBER_ARRAYS.forEach((memberType) => {
       const previous = (previousQuery[memberType] || []) as unknown[];
       const next = (nextQuery[memberType] || []) as unknown[];
       const positions = this.memberPositionsOf(memberType);
 
-      if (change?.memberType === memberType && haveSameMembers(next, change.members)) {
+      if (change?.memberType === memberType && equals(next, change.members)) {
         const { removed } = change;
         if (removed !== undefined && positions !== 'byKey') {
           this.memberPositions.byType[memberType] = positions.map((position) => {
@@ -453,7 +457,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
             return position > removed ? position - 1 : position;
           });
         }
-      } else if (!haveSameMembers(previous, next)) {
+      } else if (!equals(previous, next)) {
         this.memberPositions.byType[memberType] = 'byKey';
       }
     });
@@ -728,10 +732,21 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
       pivotConfig,
       updatePivotConfig: {
         moveItem: ({ sourceIndex, destinationIndex, sourceAxis, destinationAxis }: PivotConfigUpdaterArgs) => {
+          // The indexes point into the rendered axes, which earlier calls may have changed
+          const latestPivotConfig = this.latestState().pivotConfig as PivotConfig;
+          const renderedAxis = (axis: 'x' | 'y') => pivotConfig?.[axis] || [];
+          const latestAxis = (axis: 'x' | 'y') => latestPivotConfig?.[axis] || [];
+
+          const from = latestAxis(sourceAxis).indexOf(renderedAxis(sourceAxis)[sourceIndex]);
+          const to = destinationIndex < renderedAxis(destinationAxis).length
+            ? latestAxis(destinationAxis).indexOf(renderedAxis(destinationAxis)[destinationIndex])
+            : latestAxis(destinationAxis).length;
+          if (from === -1 || to === -1) {
+            return;
+          }
+
           this.updateVizState({
-            pivotConfig: movePivotItem(
-              this.latestState().pivotConfig as PivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis
-            ),
+            pivotConfig: movePivotItem(latestPivotConfig, from, to, sourceAxis, destinationAxis),
           });
         },
         update: (config) => {
@@ -769,6 +784,8 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
   async updateVizState(state: QueryBuilderStateUpdate) {
     const { setQuery, setVizState } = this.props;
     const { query: stateQuery, pivotConfig: statePivotConfig, chartType, meta } = this.latestState();
+    const { memberChange } = this;
+    this.memberChange = null;
     this.vizStateVersion += 1;
     const version = this.vizStateVersion;
 
@@ -801,7 +818,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
       }
     };
 
-    this.trackMemberPositions(stateQuery, finalState.query);
+    this.trackMemberPositions(memberChange, stateQuery, finalState.query);
 
     if (finalState.shouldApplyHeuristicOrder) {
       finalState.query.order = defaultOrder(finalState.query);
@@ -873,7 +890,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
 
         const requestError = error as RequestError;
 
-        this.setState({
+        this.setPendingState({
           queryError: new Error(requestError.response?.plainError || requestError.message),
           richQueryError: new Error(requestError.message || requestError.toString())
         });
