@@ -1,214 +1,276 @@
 ---
 title: AWS Redshift
-description: Authenticate Cube to Amazon Redshift with database passwords or IAM roles and ensure network reachability from your deployment.
+description: Connect Cube to an Amazon Redshift cluster with a database password or IAM credentials, and build pre-aggregations from it.
 ---
+
+[Amazon Redshift][aws-redshift] is the data warehouse service of AWS. Connect
+a Redshift cluster to Cube to model and query its data and to build
+pre-aggregations from it.
 
 ## Prerequisites
 
-- The [hostname][aws-redshift-docs-connection-string] for the [AWS
-  Redshift][aws-redshift] cluster
-- The [username/password][aws-redshift-docs-users] for the [AWS
-  Redshift][aws-redshift] cluster **or** IAM credentials with
-  `redshift:GetClusterCredentialsWithIAM` and `redshift:DescribeClusters`
-  permissions
-- The name of the database to use within the [AWS Redshift][aws-redshift]
-  cluster
-
-<Info>
-
-If the cluster is configured within a [VPC][aws-vpc], then Cube **must** have a
-network route to the cluster.
-
-</Info>
+- The [endpoint][aws-redshift-docs-connection-string] of the cluster: its host
+  name and port.
+- The name of the database in the cluster.
+- A way to sign in, one of:
+  - a [database user][aws-redshift-docs-users] and its password;
+  - for [IAM authentication](#iam-authentication), the cluster identifier, its
+    AWS region, and an IAM identity that is allowed to call
+    `redshift:GetClusterCredentialsWithIAM`.
+- A network route from Cube to the cluster. If the cluster is in a
+  [VPC][aws-vpc] and isn't publicly accessible, see the [VPC connectivity
+  guide][ref-cloud-conf-vpc] for deployments on [single-tenant
+  infrastructure][ref-dedicated-infra].
 
 ## Setup
 
-### Manual
+### Connection form
 
-Add the following to a `.env` file in your Cube project:
+In Cube, the deployment wizard's **Set up a database connection** step and
+**Settings → Data sources** show the same form. Pick **AWS Redshift** and fill
+in these fields:
 
-#### Password Authentication
+- **Hostname**: the host name of the cluster endpoint, such as
+  `examplecluster.abc123xyz789.us-west-2.redshift.amazonaws.com`. Leave out the
+  `:5439/dev` part that the Redshift console shows after it.
+- **Port**: `5439` unless you changed the cluster's port. The form fills it in.
+- **Database**: the database to query.
+- The fields of the authentication method, below.
+- **SSL**: check it to connect over SSL. See [SSL](#ssl).
 
-```dotenv
-CUBEJS_DB_TYPE=redshift
-CUBEJS_DB_HOST=my-redshift-cluster.cfbs3dkw1io8.eu-west-1.redshift.amazonaws.com
-CUBEJS_DB_NAME=my_redshift_database
-CUBEJS_DB_USER=<REDSHIFT_USER>
-CUBEJS_DB_PASS=<REDSHIFT_PASSWORD>
-```
-
-#### IAM Authentication
-
-For enhanced security, you can configure Cube to use IAM authentication
-instead of username and password. When running in AWS (EC2, ECS, EKS with
-IRSA), the driver can use the instance's IAM role to obtain temporary
-database credentials automatically.
-
-Omit [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) and [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) to enable IAM authentication:
-
-```dotenv
-CUBEJS_DB_TYPE=redshift
-CUBEJS_DB_HOST=my-redshift-cluster.xxx.eu-west-1.redshift.amazonaws.com
-CUBEJS_DB_NAME=my_redshift_database
-CUBEJS_DB_SSL=true
-CUBEJS_DB_REDSHIFT_AWS_REGION=eu-west-1
-CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-redshift-cluster
-```
-
-The driver uses the AWS SDK's default credential chain (IAM instance profile,
-EKS IRSA, etc.) to obtain temporary database credentials via the
-`redshift:GetClusterCredentialsWithIAM` API.
-
-#### IAM Role Assumption
-
-For cross-account access or enhanced security, you can configure Cube to assume
-an IAM role:
-
-```dotenv
-CUBEJS_DB_REDSHIFT_AWS_REGION=eu-west-1
-CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-redshift-cluster
-CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN=arn:aws:iam::123456789012:role/RedshiftAccessRole
-CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID=unique-external-id
-```
-
-### Cube Cloud
-
-<Info>
-
-In some cases you'll need to allow connections from your Cube Cloud deployment
-IP address to your database. You can copy the IP address from either the
-Database Setup step in deployment creation, or from **Settings →
-Configuration** in your deployment. See
-[Egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses)
-for which addresses apply to your infrastructure.
-
-</Info>
-
-The following fields are required when creating an AWS Redshift connection:
+Every field except **SSL** is required.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
 </Frame>
 
-#### OIDC workload identity
+If the cluster's security group accepts connections only from known
+addresses, add Cube's IP addresses to it. On **Settings → Data sources**, they
+are under **Allow queries from these IPs**, and the wizard step lists them
+too. [Egress IP addresses][ref-egress-ips] explains which addresses
+apply to your infrastructure.
 
-Instead of a database password, Cube Cloud deployments can authenticate to
-Redshift with [OIDC workload identity][ref-oidc-aws-redshift]: an IAM role
-in your account trusts Cube's OIDC issuer, and the driver uses it to obtain
-temporary database credentials via [IAM authentication](#iam-authentication).
-Set `AWS_ROLE_ARN` alongside the IAM authentication variables and omit
-`CUBEJS_DB_USER` / `CUBEJS_DB_PASS`:
+#### Username/password authentication
+
+Enter the **Username** and **Password** of a database user. If OIDC isn't
+enabled for your account, the form shows these two fields with no choice of
+method.
+
+#### OIDC workload identity federation
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+With this method, Cube stores no database password. It assumes an IAM role in
+your AWS account through [OIDC workload identity][ref-oidc] and uses that role
+to get short-lived database credentials, as in [IAM
+authentication](#iam-authentication). The form offers this method once OIDC is
+[enabled for your account][ref-oidc-enable].
+
+- **Cluster identifier**: the cluster's name in the Redshift console, such as
+  `my-redshift-cluster`.
+- **AWS region**: the region of the cluster, such as `us-east-1`.
+- **IAM role ARN**: the role that trusts Cube's OIDC issuer and is allowed to
+  call `redshift:GetClusterCredentialsWithIAM`. The [AWS OIDC
+  guide][ref-oidc-aws-redshift] shows how to create it.
+
+Cube saves **IAM role ARN** as the deployment's `AWS_ROLE_ARN` variable. Every
+data source in the deployment that uses the AWS SDK's default credentials uses
+that role, because the variable has no data source prefix.
+
+### Cube Core
+
+Add the following to the `.env` file of your Cube project to sign in with a
+database user and password:
 
 ```dotenv
 CUBEJS_DB_TYPE=redshift
-AWS_ROLE_ARN=arn:aws:iam::123456789012:role/cube-deployment-acme
-CUBEJS_DB_HOST=my-redshift-cluster.xxx.eu-west-1.redshift.amazonaws.com
+CUBEJS_DB_HOST=examplecluster.abc123xyz789.us-west-2.redshift.amazonaws.com
+CUBEJS_DB_PORT=5439
 CUBEJS_DB_NAME=my_redshift_database
+CUBEJS_DB_USER=<REDSHIFT_USER>
+CUBEJS_DB_PASS=<REDSHIFT_PASSWORD>
 CUBEJS_DB_SSL=true
-CUBEJS_DB_REDSHIFT_AWS_REGION=eu-west-1
-CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-redshift-cluster
 ```
 
-See the [AWS OIDC guide][ref-oidc-aws-redshift] for the IAM role, trust
-policy, and permissions setup.
+To sign in with IAM credentials instead, see [IAM
+authentication](#iam-authentication). In Cube, you can set the same variables
+on a deployment's [Environment variables][ref-env-vars-page] page.
 
-Cube Cloud also supports connecting to data sources within private VPCs
-if [single-tenant infrastructure][ref-dedicated-infra] is used. Check out the
-[VPC connectivity guide][ref-cloud-conf-vpc] for details.
+## Environment variables
 
-[ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
-[ref-cloud-conf-vpc]: /admin/deployment/dedicated
-## Environment Variables
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the cluster endpoint | A valid host name | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the cluster. Set it to `5439`, the Redshift default, unless you changed the cluster's port. If unset, Cube uses `5432`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The database user. Ignored with IAM authentication. | A valid database user name | ✅<sup>1</sup> |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password of the database user. Leave it unset for IAM authentication. | A valid password | ✅<sup>1</sup> |
+| [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](/reference/configuration/environment-variables#cubejs_db_redshift_cluster_identifier) | The cluster identifier. With `CUBEJS_DB_PASS` unset, it turns on [IAM authentication](#iam-authentication). | A valid cluster identifier | ❌<sup>2</sup> |
+| [`CUBEJS_DB_REDSHIFT_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_redshift_aws_region) | The AWS region of the cluster | [A valid AWS region][aws-docs-regions] | ❌<sup>2</sup> |
+| [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`](/reference/configuration/environment-variables#cubejs_db_redshift_assume_role_arn) | An IAM role to assume before getting database credentials. See [Assuming an IAM role](#assuming-an-iam-role). | A valid IAM role ARN | ❌ |
+| [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID`](/reference/configuration/environment-variables#cubejs_db_redshift_assume_role_external_id) | The external ID that the trust policy of the assumed role requires | A string | ❌ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, connects over SSL. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, verifies the server certificate. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The certificate authority to verify the server certificate against, as PEM content or a path to a PEM file | A PEM certificate or a file path | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, as PEM content or a path to a PEM file | A PEM certificate or a file path | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, as PEM content or a path to a PEM file | A PEM key or a file path | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query can run before Redshift cancels it. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Applies only when `driver_factory` returns options besides `type`; see [Limitations](#limitations). Default: `8`. | A valid number | ❌ |
+| `CUBEJS_DB_MIN_POOL` | The minimum number of connections in the pool. Default: `0`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
-| Environment Variable                        | Description                                                                         | Possible Values           | Required |
-| ------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)                            | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)                            | The port for the database connection                                                | A valid port number       |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)                            | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)                            | The username used to connect to the database                                        | A valid database username | ✅<sup>1</sup> |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)                            | The password used to connect to the database                                        | A valid database password | ✅<sup>1</sup> |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)                             | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`           |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)                        | The maximum number of concurrent database connections to pool. Default is `16`      | A valid number            |    ❌    |
-| [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](/reference/configuration/environment-variables#cubejs_db_redshift_cluster_identifier)     | The Redshift cluster identifier. Required for IAM authentication                    | A valid cluster identifier |    ❌    |
-| [`CUBEJS_DB_REDSHIFT_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_redshift_aws_region)             | The AWS region of the Redshift cluster. Required for IAM authentication             | [A valid AWS region][aws-docs-regions] |    ❌    |
-| [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`](/reference/configuration/environment-variables#cubejs_db_redshift_assume_role_arn)        | The ARN of the IAM role to assume for cross-account access                          | A valid IAM role ARN      |    ❌    |
-| [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID`](/reference/configuration/environment-variables#cubejs_db_redshift_assume_role_external_id)| The external ID for the assumed role's trust policy                                 | A string                  |    ❌    |
-| [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`](/reference/configuration/environment-variables#cubejs_db_export_bucket_redshift_arn)      |                                                                                     |                           |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)                        | The number of [concurrent queries][ref-data-source-concurrency] to the data source  | A valid number            |    ❌    |
+<sup>1</sup> Required with a password. Leave out with IAM authentication.
 
-<sup>1</sup> Required when using password-based authentication. When using IAM authentication, omit these and set [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](/reference/configuration/environment-variables#cubejs_db_redshift_cluster_identifier) and [`CUBEJS_DB_REDSHIFT_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_redshift_aws_region) instead. The driver uses the AWS SDK's default credential chain (IAM instance profile, EKS IRSA, or [OIDC workload identity][ref-oidc-aws-redshift] in Cube Cloud) to obtain temporary database credentials.
+<sup>2</sup> Required for IAM authentication.
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
+The export bucket variables, including `CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`, are in [Export bucket](#export-bucket).
+
+## IAM authentication
+
+With IAM authentication, Cube doesn't use a stored password. It gets temporary
+database credentials from AWS, so you control access with IAM policies. This
+works for provisioned clusters (see [Limitations](#limitations)).
+
+Set `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER` and
+`CUBEJS_DB_REDSHIFT_AWS_REGION`, and leave `CUBEJS_DB_PASS` unset:
+
+```dotenv
+CUBEJS_DB_TYPE=redshift
+CUBEJS_DB_HOST=examplecluster.abc123xyz789.us-west-2.redshift.amazonaws.com
+CUBEJS_DB_PORT=5439
+CUBEJS_DB_NAME=my_redshift_database
+CUBEJS_DB_SSL=true
+CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=examplecluster
+CUBEJS_DB_REDSHIFT_AWS_REGION=us-west-2
+```
+
+Cube calls `redshift:GetClusterCredentialsWithIAM` for the cluster and the
+database in `CUBEJS_DB_NAME`, and connects with the credentials it gets back.
+Cube gets new credentials before they expire. It signs the call with the AWS SDK's default credentials: environment
+variables, an EC2 instance profile, or an EKS service account role. In Cube,
+the [OIDC workload identity federation](#oidc-workload-identity-federation)
+option sets all of this up for you.
+
+Redshift maps the IAM identity to a database user named after it, such as
+`IAMR:my-role` for a role. Grant that user access to the schemas Cube reads
+and to the [pre-aggregations schema](#batching).
+
+### Assuming an IAM role
+
+To reach a cluster in another AWS account, or to keep the database permission
+on a separate role, have Cube assume an IAM role first. Add the role's ARN and,
+if its trust policy requires one, an external ID:
+
+```dotenv
+CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN=arn:aws:iam::123456789012:role/RedshiftAccessRole
+CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID=unique-external-id
+```
+
+Cube assumes this role with its default credentials and then calls
+`redshift:GetClusterCredentialsWithIAM` as the role. With OIDC, Cube assumes
+this role from the `AWS_ROLE_ARN` role, so this role's trust policy must trust
+the `AWS_ROLE_ARN` role.
+
+## Pre-aggregation feature support
 
 ### count_distinct_approx
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using AWS Redshift as a source database.
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+can't be used in pre-aggregations when Redshift is the source database.
 
-## Pre-Aggregation Build Strategies
+## Pre-aggregation build strategies
 
 <Info>
 
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
+To learn more about pre-aggregation build strategies, see
+[Using pre-aggregations][ref-caching-using-preaggs-build-strats].
 
 </Info>
 
 | Feature       | Works with read-only mode? | Is default? |
 | ------------- | :------------------------: | :---------: |
 | Batching      |             ❌             |     ✅      |
-| Export Bucket |             ❌             |     ❌      |
-
-By default, AWS Redshift uses [batching][self-preaggs-batching] to build
-pre-aggregations.
+| Export bucket |             ❌             |     ❌      |
 
 ### Batching
 
-Cube requires the Redshift user to have ownership of a schema in Redshift to
-support pre-aggregations. By default, the schema name is `prod_pre_aggregations`.
-It can be set using the [`pre_aggregations_schema` configration
-option][ref-conf-preaggs-schema].
-
-No extra configuration is required to configure batching for AWS Redshift.
+Batching needs no configuration. Cube writes pre-aggregation tables to the
+`prod_pre_aggregations` schema in Redshift (`dev_pre_aggregations` in
+development mode), or to the schema set by the
+[`pre_aggregations_schema`][ref-conf-preaggs-schema] option. Cube creates the
+schema if it doesn't exist. So the database user needs permission to create
+the schema, or, if the schema exists, to create tables in it.
 
 ### Export bucket
 
-<Warning>
+For [large pre-aggregations][ref-caching-large-preaggs], have Redshift
+`UNLOAD` the data to an S3 bucket, and Cube Store loads it from there.
 
-AWS Redshift **only** supports using AWS S3 for export buckets.
+Set the bucket, its region, and credentials for Redshift to write the files
+and for Cube to read them:
 
-</Warning>
+- **An IAM role** in `CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`. Redshift assumes
+  this role to write the files, so the role needs write access to the bucket,
+  and the cluster must be allowed to assume it. Cube lists and reads the files
+  with the AWS SDK's default credentials. In Cube, those come from the
+  deployment's `AWS_ROLE_ARN`, which [OIDC workload identity
+  federation](#oidc-workload-identity-federation) sets. The [AWS OIDC
+  guide][ref-oidc-aws-s3] shows the bucket permissions.
+- **An AWS key pair** in `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and
+  `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`, with read and write access to the
+  bucket. Redshift writes the files with it, and Cube reads them with it.
 
-#### AWS S3
-
-For [improved pre-aggregation performance with large
-datasets][ref-caching-large-preaggs], enable export bucket functionality by
-configuring Cube with the following environment variables:
-
-<Info>
-
-Ensure the AWS credentials are correctly configured in IAM to allow reads and
-writes to the export bucket in S3.
-
-</Info>
+If you set both, Redshift writes with the role and Cube reads with the key
+pair. In Cube without OIDC, Cube has no credentials of its own to read the
+files, so set the key pair, alone or with the role.
 
 ```dotenv
 CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
-CUBEJS_DB_EXPORT_BUCKET=my.bucket.on.s3
-CUBEJS_DB_EXPORT_BUCKET_AWS_KEY=<AWS_KEY>
-CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET=<AWS_SECRET>
-CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=<AWS_REGION>
+CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
+CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=us-west-2
+CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN=arn:aws:iam::123456789012:role/RedshiftUnloadRole
 ```
+
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The type of the export bucket | `s3` | ✅ |
+| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the S3 bucket | A valid bucket name | ✅ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The region of the bucket | [A valid AWS region][aws-docs-regions] | ✅ |
+| [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`](/reference/configuration/environment-variables#cubejs_db_export_bucket_redshift_arn) | The IAM role that Redshift assumes to write the files | A valid IAM role ARN | ❌<sup>1</sup> |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_key) | The AWS access key ID for the bucket | A valid access key ID | ❌<sup>1</sup> |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key for the bucket | A valid secret access key | ❌<sup>1</sup> |
+
+<sup>1</sup> Set the IAM role, or both the key and the secret.
 
 ## SSL
 
-To enable SSL-encrypted connections between Cube and AWS Redshift, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+To encrypt the connection, set `CUBEJS_DB_SSL` to `true` or check **SSL** in
+the connection form. Cube then doesn't verify the server certificate until you
+set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. To verify it against a
+certificate authority, or to present a client certificate, see [Using SSL
+connections to a data source][ref-recipe-enable-ssl].
+
+## Limitations
+
+- IAM authentication works only with provisioned clusters, because Cube gets
+  credentials with `GetClusterCredentialsWithIAM`. For Redshift Serverless,
+  use a database user and password.
+- Redshift accepts at most 32,767 parameter values in a query. A query that
+  passes more, such as a filter with more values than that, fails.
+- Redshift table names are limited to 127 characters. If a pre-aggregation
+  table name is longer, set a shorter [`sql_alias`][ref-cube-sql-alias] on the
+  cube.
+- With the default [`driver_factory`][ref-driver-factory], or one that returns
+  only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the
+  sum of the query and pre-aggregation queue concurrency, which is `20` with the
+  default concurrency. To set the pool size, return `maxPoolSize` from
+  `driver_factory`.
 
 [aws-redshift-docs-connection-string]:
   https://docs.aws.amazon.com/redshift/latest/mgmt/configuring-connections.html#connecting-drivers
@@ -220,8 +282,17 @@ Database][ref-recipe-enable-ssl].
   https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-available-regions
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-cloud-conf-vpc]: /admin/deployment/dedicated
+[ref-conf-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-cube-sql-alias]: /reference/data-modeling/cube#sql_alias
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-oidc]: /admin/deployment/oidc
 [ref-oidc-aws-redshift]: /admin/deployment/oidc/aws#redshift
+[ref-oidc-aws-s3]: /admin/deployment/oidc/aws#s3-export-bucket
+[ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-batching]: #batching
-[ref-conf-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
