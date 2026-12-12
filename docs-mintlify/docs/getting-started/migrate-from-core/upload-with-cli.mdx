@@ -1,114 +1,267 @@
 ---
-title: Import a local project to Cube Cloud with CLI
-description: This guide walks you through creating a Cube deployment, connecting it to your database, and uploading an existing Cube project from your local machine with the Cube CLI.
+title: Upload a local project with the CLI
+description: "Move a Cube Core project from your machine to a Cube deployment with the Cube CLI, and redeploy it with one command."
 ---
 
-## Step 1: Create a deployment
+Use this path when your Cube Core project isn't in a repository that Cube can
+pull from, or when you want to decide when production changes. You upload the
+project from your machine with the [Cube CLI][ref-cli], and Cube builds the
+deployment from the upload. The deployment changes only when you run
+`cube deploy` again, by hand or from a CI/CD pipeline. For a project in a
+repository, see [Import a GitHub repository][ref-import-github], [Import a
+GitLab repository][ref-import-gitlab], [Import a Bitbucket
+repository][ref-import-bitbucket] or [Import a Git repository][ref-import-git].
 
-Click **Create deployment**. Then give it a name and select the cloud
-provider and region of your choice.
+## Prerequisites
+
+- A Cube account. If you don't have one, [sign up][link-sign-up].
+- A Cube Core project on your machine, with the data model in the `model`
+  folder.
+- The credentials of the database your data model queries.
+- The Cube CLI. On Linux or macOS, install it with the command below. For
+  Windows, see [Installation][ref-cli-install].
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
+  ```
+
+## What carries over from Cube Core
+
+`cube deploy` uploads the project directory: the data model, the `cube.js` or
+`cube.py` configuration file, and the other files in it. It skips
+`node_modules`, `dashboard-app`, and the files and folders whose names start
+with a dot, such as `.env`, except `.gitignore`. Cube installs the packages listed in `requirements.txt` and
+`package.json`, so you don't need a custom Docker image for them (see
+[Runtimes and dependencies][ref-dependencies]).
+
+The deployment runs the Cube version that its update channel selects, not the
+image version you pinned. See [Cube version][ref-cube-version].
+
+Environment variables don't come from the upload. Cube takes them from the
+deployment's settings, not from a `.env` file or your Docker settings:
+
+- Connecting your database below sets the `CUBEJS_DB_*` variables.
+- Cube generates a new `CUBEJS_API_SECRET`. If your applications sign tokens
+  with the secret of your Cube Core project, set it to that value.
+- Add any other variables your project uses.
+
+Set variables in **Settings → Environment variables** (see [Environment
+variables][ref-env-vars]) or with `cube variables set`.
+
+## Log in with the CLI
+
+Log in to your Cube account. `TENANT` is the subdomain of the Cube URL you
+open in the browser.
+
+```bash
+cube login --url https://TENANT.cubecloud.dev
+```
+
+The CLI prints a code and opens your browser, where you confirm it.
+
+## Set up the deployment
+
+Create a deployment, connect it to your database, and switch it to the
+**Deploy with CLI** mode. You can do this in the Cube UI or with the CLI.
+
+### In the Cube UI
+
+<Steps>
+
+<Step title="Create a deployment">
+
+Click **Create deployment** in the top-right corner of your list of
+deployments. Give the deployment a name, and select the cloud provider and
+region to run it in.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
-<Note>
+</Step>
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
-[Contact us](https://cube.dev/contact) for details.
+<Step title="Create a starter project">
 
-</Note>
-
-## Step 2: Set up a Cube project
-
-Click **Create**. You'll replace the new project with your own one in Step 5.
+Click **Create**. Cube creates a starter project, which your upload replaces.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-## Step 3: Connect your database
+</Step>
 
-Select your database and enter its credentials. Check the [connecting to
-databases][ref-cloud-connecting-to-databases] guide for more details.
+<Step title="Connect your database">
+
+Select your database:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the grid of data sources" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step of the deployment wizard with the grid of data sources" />
 </Frame>
 
-<Info>
-
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube:
-
-<br />
-
-| Field    | Value              |
-| -------- | ------------------ |
-| Host     | `demo-db.cube.dev` |
-| Port     | `5432`             |
-| Database | `ecom`             |
-| Username | `cube`             |
-| Password | `12345`            |
-
-</Info>
+Enter the credentials, and click **Apply** to test the connection. See [Data
+sources][ref-data-sources] for the fields of each database.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
 </Frame>
 
-Click **Apply**. You'll upload your own data model in Step 5, so on the next step
-click **Skip & deploy** instead of selecting tables.
+If the test fails because your database firewall blocks Cube, add the IPs
+listed under **Allow connections to database from Cube IPs** to the
+firewall's allowlist. See [Egress IP addresses][ref-egress-ips] for the IPs of
+each region.
+
+Your upload brings its own data model, so on the next step click **Skip &
+deploy** instead of selecting tables.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-light.png" alt="Select tables for AI generation step with the Skip & deploy and Generate buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-dark.png" alt="Select tables for AI generation step with the Skip & deploy and Generate buttons" />
 </Frame>
 
-On the onboarding screen that follows, click **Skip** and confirm.
+If an onboarding chat opens after the build, click **Skip** and confirm.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f1149ced-394f-42de-918d-90d78057962e/-/format/auto/-/quality/smart/onboarding-skip-light.png" alt="Onboarding chat asking What brings you to Cube?, with the Skip button at the bottom" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/76a92aed-6234-450e-af35-1562a791219d/-/format/auto/-/quality/smart/onboarding-skip-dark.png" alt="Onboarding chat asking What brings you to Cube?, with the Skip button at the bottom" />
 </Frame>
 
-## Step 4: Switch the deployment to CLI deploys
+</Step>
+
+<Step title="Switch to Deploy with CLI">
 
 Go to **Settings → Build & deploy**, select **Deploy with CLI**, and click
-**Apply**.
+**Apply**. From now on, only `cube deploy` changes production (see [Deploy
+with CLI][ref-deploy-with-cli]).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/build-deploy-cli-light.png" alt="Deploy with section of the Build & deploy page with Deploy with CLI selected" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/build-deploy-cli-dark.png" alt="Deploy with section of the Build & deploy page with Deploy with CLI selected" />
 </Frame>
 
-## Step 5: Upload your Cube project
+</Step>
 
-Use the [Cube CLI][ref-cli] to upload your project. Run the following commands
-from your Cube project directory:
+</Steps>
+
+### With the CLI
+
+Create the deployment. Pass a value from the `NAME` column of `cube regions`
+to `--region`.
 
 ```bash
-cube login --url https://TENANT.cubecloud.dev
-cube deployments list  # find the deployment ID
-cube deploy <DEPLOYMENT_ID> --directory .
+cube regions
+cube deployments create --name my-deployment --region aws-us-east-1-2
 ```
 
-## Step 6: Try out Cube
+The command prints the new deployment as JSON. Its `id` is the deployment ID
+that the next commands take.
 
-The **Status** page shows the build and the deployment's resources:
+Connect your database by setting its environment variables. See [Data
+sources][ref-data-sources] for the variables of each database.
+
+```bash
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_DB_TYPE=postgres \
+  CUBEJS_DB_HOST=db.example.com \
+  CUBEJS_DB_NAME=mydb \
+  CUBEJS_DB_USER=user \
+  CUBEJS_DB_PASS=secret
+```
+
+If your database firewall blocks Cube, add your region's [egress IP
+addresses][ref-egress-ips] to its allowlist.
+
+Switch the deployment to the **Deploy with CLI** mode. From now on, only
+`cube deploy` changes production (see [Deploy with CLI][ref-deploy-with-cli]).
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+```
+
+## Upload your project
+
+Find the ID of your deployment in the `ID` column:
+
+```bash
+cube deployments list
+```
+
+```text
+ID   NAME           URL                                                     STEP
+412  my-deployment  https://my-deployment.aws-us-east-1-2.cubecloudapp.dev  ready
+```
+
+Run `cube deploy` from your Cube project directory, with that ID:
+
+```bash
+cube deploy DEPLOYMENT_ID --directory .
+```
+
+The CLI uploads the files that changed, removes the files that aren't in your
+project directory, such as the starter project's, and starts a build:
+
+```text
+✓ Deployed 14 file(s) (14 uploaded). Check progress with `cube deployments build-status 412`
+```
+
+## Check the deployment
+
+To wait for the build to finish, run:
+
+```bash
+cube deployments build-status DEPLOYMENT_ID --wait
+```
+
+The command prints the build's status once the build ends. If the build fails,
+the command exits with an error that includes the build's error message.
+
+You can also follow the build in the Cube UI: open **Monitoring → Status** and
+check the **Activity log**. A build you deployed with the CLI shows **Deployed
+using CLI** in place of a commit.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-Now you can navigate to [the Playground][ref-cloud-playground] to try out your
-queries or connect your application to the Cube API.
+Once the build succeeds, you can:
 
-[ref-cloud-connecting-to-databases]: /admin/connect-to-data/data-sources
-[ref-cloud-playground]: /docs/explore-analyze/playground
+- run queries against the data model in [Playground][ref-playground];
+- connect your application to the [Core Data APIs][ref-core-data-apis].
+
+To update the deployment, run `cube deploy` again. To deploy from a CI/CD
+pipeline, authenticate the CLI with an API key (see [Deploy with
+CLI][ref-deploy-with-cli]).
+
+## Troubleshooting
+
+### `Deployment deploy mode is not CLI`
+
+`cube deploy` fails with this error when the deployment is still in the
+**Deploy with Git** mode. Switch it to **Deploy with CLI** in **Settings →
+Build & deploy**, or with the CLI:
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+```
+
+Then run `cube deploy` again.
+
+[link-sign-up]: https://cubecloud.dev/auth/signup
 [ref-cli]: /reference/cli
+[ref-cli-install]: /reference/cli#installation
+[ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
+[ref-import-gitlab]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh
+[ref-import-bitbucket]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh
+[ref-import-git]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
+[ref-dependencies]: /admin#runtimes-and-dependencies
+[ref-cube-version]: /admin/deployment#cube-version
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
+[ref-playground]: /docs/explore-analyze/playground
+[ref-core-data-apis]: /reference/core-data-apis
