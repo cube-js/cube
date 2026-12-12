@@ -1,9 +1,11 @@
 ---
 title: Small multiples
-description: Split a chart into a grid of panels, one per value of a dimension, for side-by-side comparison across segments.
+description: Split a chart into a grid of panels, one per value of a dimension, to compare segments side by side.
 ---
 
-**Small multiples** repeat one chart once per value of a dimension, laying the copies out in a grid. Instead of a single plot with a dozen overlapping series, you get a dozen small panels that can be read and compared at a glance.
+**Small multiples** draw a bar, line, area or scatter chart once for each value of a dimension, in
+a grid of panels. Instead of one plot with a dozen overlapping series, you get a dozen small panels
+that you can compare at a glance, for example monthly orders with one panel per region.
 
 <iframe
   width="100%"
@@ -15,7 +17,15 @@ description: Split a chart into a grid of panels, one per value of a dimension, 
   allowFullScreen
 />
 
-It is a setting on an existing chart, not a chart type of its own: a bar, line, area, or scatter chart stays that chart and simply gets drawn per panel.
+## Split a chart into panels
+
+1. On the **Fields** tab of the chart settings, click the grid button in the **Small multiples**
+   section. The chart splits by the first dimension of the query that isn't already on an axis,
+   one panel per value.
+2. To split by another dimension, pick it in the first picker.
+3. To make a grid of two dimensions, pick one in **Second dimension**. The first dimension runs
+   across the columns and the second down the rows, so each panel is one pair of values, such as
+   *us-ca · completed*.
 
 <Frame>
   <img
@@ -30,58 +40,57 @@ It is a setting on an existing chart, not a chart type of its own: a bar, line, 
   />
 </Frame>
 
-## Splitting a chart into panels
+Only dimensions can split a chart, and the grid button is unavailable while the query has none. The
+second picker doesn't offer the dimension the first one uses. Clear **Second dimension** with its
+cross to return to one dimension. Click the grid button again to return to a single chart: that clears
+both dimensions.
 
-The **Small multiples** section appears in the Fields tab for bar, line, area, and scatter charts.
+You can also ask [Analytics Chat](/docs/explore-analyze/analytics-chat) for panels, for example
+*"show monthly revenue with one panel per region"*, or *"one column per region and one row per
+channel"* for a grid. The agent splits a chart only when you ask for panels, small multiples or
+a facet.
 
-Pick a dimension in **Split by** and the chart is replaced by one panel per value of that dimension. The toggle beside the picker switches the split off again and returns the chart to a single plot, taking both split dimensions with it.
+## Panel settings
 
-Pick a second dimension in **and by** and the panels become a grid: the first dimension runs across the columns, the second down the rows, and each panel is one intersection of the two. Clearing the second picker returns the chart to a single split dimension, keeping everything else configured. Only this picker has a cross: the first one is switched off with the toggle rather than cleared. A dimension already used on one axis is not offered on the other.
+These settings appear under the pickers once the split is on. Hover a button to see its name.
 
-Only dimensions are offered. Splitting by a measure is not supported — a measure has no discrete values to make panels from.
-
-You can also ask [Analytics Chat](/docs/explore-analyze/analytics-chat) for panels — for example, _"show monthly revenue with one panel per region"_, or _"one row per region and one column per channel"_ for a grid. The agent splits a chart only when you ask for panels, small multiples, or a facet. The result opens in the Fields tab with the split turned on, the same as a split you make yourself.
-
-## Options
-
-These options appear once a **Split by** dimension is chosen.
-
-| Option | What it does |
+| Setting | Description |
 |---|---|
-| **Grid** | Columns × rows, up to 5 × 5. With one split dimension the two numbers shape the grid and their product bounds it; with two, each number caps its own axis. Both are preselected from the number of distinct values in the **Split by** dimension, so a four-value dimension opens as a 2 × 2 grid. |
-| **Axis scales** | Whether every panel is drawn against the same scale (**Shared**) or each scales to its own data (**Independent**). |
-| **Sort panels by** | Orders the panels by the dimension's own values (**Value**) or by a measure (**Measure**). With two split dimensions it orders the columns; the rows are always ordered by their own values, ascending. |
-| **Sort order** | **Ascending** or **Descending**. With two split dimensions it applies to the columns only. |
+| Columns × rows | The most columns and rows the grid draws, from 1 to 5 each. When you turn on the split, they're set from the number of values, so four values open as a 2 × 2 grid. See [How many panels are drawn](#how-many-panels-are-drawn). |
+| **Sort panels by** | **Value** orders the panels by the dimension's own values. **Measure** orders them by the first measure of the query. With two dimensions, this orders the columns, and the rows stay in ascending order of their values. |
+| **Sort order** | **Ascending** or **Descending**. With two dimensions, this applies to the columns only. |
+| **Axis scales** | **Shared** (default) draws every panel against the same scale. **Independent** scales each panel to its own data. |
 
-### Shared vs. independent axis scales
+### Shared or independent scales
 
-Every panel is labeled with its own X and Y axes either way. What the setting changes is the scale those axes are drawn against.
+Every panel has its own axes either way: the setting changes the scale they're drawn against.
 
-**Shared** is the default, and it is usually what makes small multiples worth using: every panel is drawn against the same scale, so the panels are directly comparable and a taller bar really does mean a bigger number.
-
-Switch to **Independent** when the question is about the *shape* of each series rather than its magnitude — "what does each warehouse's weekly pattern look like", where one high-volume warehouse would otherwise flatten every other panel to a straight line.
+Keep **Shared** when you compare magnitudes: the panels are directly comparable, and a taller bar
+means a bigger number. Switch to **Independent** when you compare the shape of each series, for
+example each warehouse's weekly pattern, where one high-volume warehouse would otherwise flatten
+every other panel to a straight line.
 
 ### How many panels are drawn
 
-The grid bounds the render: a chart split into 3 × 2 draws at most six panels, so a high-cardinality dimension can never produce hundreds of unreadable ones. The largest grid is 5 × 5, or twenty-five panels.
+The grid caps the panels, so a dimension with many values never draws hundreds of unreadable
+ones. With one dimension, the two numbers shape the grid and their product is the cap: a 3 × 2 grid
+draws at most six panels, and the largest grid, 5 × 5, draws 25. With two
+dimensions, each number caps its own dimension: a five-value and a forty-value dimension at 5 × 5
+draw 25 panels, not 200.
 
-With two split dimensions each number caps its own axis, so the bound holds however wide the dimensions are: splitting by a five-value dimension and a forty-value one at 5 × 5 draws twenty-five panels, not two hundred.
+When a dimension has more values than the grid has room for, the chart draws the first ones in
+the current sort order. The query is unchanged: a bigger grid shows more of it. To keep the top
+panels by a measure, sort the panels by **Measure** in **Descending** order.
 
-When a dimension has more values than its axis has room for — the whole grid with one split dimension, that axis's own number with two — the chart draws the first ones in the current sort order. The underlying query is unaffected, so no data is lost — a bigger grid simply shows more of it.
+## Other chart settings
 
-Sorting interacts with this: with **Sort panels by** set to a measure and a descending order, the grid keeps the top panels by that measure, which is usually more useful than the first ones alphabetically. With two split dimensions this applies to the columns; the rows keep their first values in their own ascending order.
-
-## Interaction with other settings
-
-Chart settings apply to all panels at once — axis titles and formats, colors and palettes, data labels, reference lines, and tooltips are configured once and take effect in every panel. A reference line is drawn once inside each panel, against that panel's own scale when the scales are independent.
-
-Data labels and reference lines have to be switched on *after* the split, not before — see the limitations below.
-
-A legend is shared across the grid rather than repeated per panel. A legend click applies to every panel: clicking an entry shows only that series in every panel, and <kbd>⌘</kbd>/<kbd>Ctrl</kbd>-clicking it shows or hides just that series. See [Legend](/docs/explore-analyze/charts/configuration/color-and-stacking#legend).
+Settings on the Style tab, such as axis titles and formats, colors, data labels and reference
+lines, apply to every panel. A reference line is drawn in each panel, against that panel's scale
+when the scales are independent. Clicking an entry in the
+[legend](/docs/explore-analyze/charts/configuration/color-and-stacking) shows only that series in
+every panel.
 
 ## Limitations
 
-- **At most two split dimensions.** One across the columns and one down the rows. A third split axis is not supported.
-- **Cartesian charts only.** Bar, line, area, and scatter. Pie, sankey, table, KPI, heatmap, boxplot, map, and HTML charts cannot be split.
-- **Panel labels are not configurable.** Each panel is labeled with its dimension value; the font, size, and color are fixed.
-- **The split is enabled on a single-view chart.** A chart that already carries data labels, a reference line, or a second Y axis series cannot be split — turn the split on first. The order is the only constraint: once a chart is split, data labels and reference lines can be added freely and are drawn in every panel.
+- A chart splits by at most two dimensions, one across the columns and one down the rows.
+- Panel labels show the dimension values. Their font, size and color can't be changed.
