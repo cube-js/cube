@@ -1,145 +1,126 @@
 ---
 title: Trino
-description: Map Cube to Trino with host credentials plus catalog, schema, SSL, and optional bearer-token variables on the shared Presto driver.
+description: Connect Cube to a Trino or Starburst cluster to query its catalogs, authenticate with a password or a token, and build pre-aggregations through an S3 or Google Cloud Storage export bucket.
 ---
+
+[Trino][trino] is a distributed SQL query engine that queries data where it
+lives, through catalogs. Connect Cube to a Trino coordinator to build your data
+model on its tables. Starburst clusters connect the same
+way, as described on this page.
 
 ## Prerequisites
 
-- The hostname for the [Trino][trino] database server
-- The username/password for the [Trino][trino] database server
-- The name of the database to use within the [Trino][trino] database server
+- The host name and port of the Trino coordinator, reachable from Cube
+- A Trino user name, and its password or an [authentication
+  token](#token-authentication)
+- The catalog and the schema to query
 
 ## Setup
 
-### Manual
+### Connection form
+
+In Cube, the connection form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. Pick **Trino**, or
+**Starburst** for a Starburst cluster: both open the same form. Fill in these
+fields:
+
+- **Hostname:** the host name or IP address of the Trino coordinator.
+- **Port:** the coordinator's HTTP port. The form fills in `8080`.
+- **Username** and **Password:** the Trino user and its password. To connect
+  with a token instead, see [Token authentication](#token-authentication).
+- **Catalog:** the Trino catalog to query.
+- **Schema:** the schema within that catalog.
+- **SSL:** select it to connect over HTTPS (see [SSL](#ssl)).
+
+{/* TODO: screenshot — Trino connection form with Hostname, Port, Username, Password, Catalog, Schema and the SSL checkbox */}
+
+If your coordinator accepts connections only from known addresses, allow the IP
+addresses that Cube lists next to the form, under **Allow queries from these
+IPs**.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=trino
 CUBEJS_DB_HOST=my.trino.host
+CUBEJS_DB_PORT=8080
 CUBEJS_DB_USER=trino_user
 CUBEJS_DB_PASS=**********
 CUBEJS_DB_PRESTO_CATALOG=my_trino_catalog
 CUBEJS_DB_NAME=my_trino_schema
 ```
 
-## Environment Variables
+For a Starburst cluster, use the same variables with `CUBEJS_DB_TYPE=trino`.
 
-| Environment Variable       | Description                                                                         | Possible Values                               | Required |
-| -------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)           | The host URL for a database                                                         | A valid database host URL                     |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)           | The port for the database connection                                                | A valid port number                           |    ❌    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)           | The username used to connect to the database                                        | A valid database username                     |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)           | The password used to connect to the database                                        | A valid database password                     |    ✅    |
-| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog within Presto to connect to                                             | A valid catalog name within a Presto database |    ✅    |
-| [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | The authentication token to use when connecting to Presto/Trino. It will be sent in the `Authorization` header. | A valid authentication token |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)             | The schema within the database to connect to                                        | A valid schema name within a Presto database  |    ✅    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)            | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`                               |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)       | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number                                |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
-| [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The export bucket type for pre-aggregations | `s3`, `gcs` | ❌ |
-| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The export bucket to connect to | A valid bucket URL | ❌ |
-| [`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_key) | The AWS Access Key ID to use for export bucket writes | A valid AWS Access Key ID | ❌ |
-| [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS Secret Access Key to use for export bucket writes | A valid AWS Secret Access Key | ❌ |
-| [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region to use for export bucket writes | A valid AWS region | ❌ |
-| [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | A Base64 encoded JSON key file for connecting to Google Cloud Storage | A valid Google Cloud JSON key file, encoded as a Base64 string | ❌ |
+## Environment variables
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the Trino coordinator | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTP port, such as `8080`. Set it unless `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` is `true` (see [Limitations](#limitations)). | A valid port number | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The Trino user that runs the queries | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
+| [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
+| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query | A valid catalog name | ✅ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. Default: `default`. | A valid schema name | ❌ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate | A PEM key or a path to one | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query. When the time runs out, Cube cancels the query on the coordinator and returns an error. In Cube, you can also set it with [**Query timeout**][ref-query-timeout]. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
+| `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/info` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The type of the [export bucket](#export-bucket) | `s3`, `gcs` | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the [export bucket](#export-bucket) | A valid bucket name | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_key) | The AWS access key ID that Cube reads the S3 export bucket with | A valid AWS access key ID | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key for that key ID | A valid AWS secret access key | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the S3 export bucket | A valid AWS region | ❌ |
+| [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the GCS export bucket with, encoded in Base64 | A Base64-encoded JSON key file | ❌ |
 
-### count_distinct_approx
+## Token authentication
 
-Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-be used in pre-aggregations when using Trino as a source database. To learn more
-about Trino support for approximate aggregate functions, [click
-here][trino-docs-approx-agg-fns].
-
-## Pre-Aggregation Build Strategies
-
-<Info>
-
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Simple        |             ✅             |     ✅      |
-| Export Bucket |             ❌             |     ❌      |
-
-By default, Trino uses a [simple][self-preaggs-simple] strategy to
-build pre-aggregations.
-
-### Simple
-
-No extra configuration is required to configure simple pre-aggregation builds
-for Trino.
-
-### Export Bucket
-
-Trino supports using both [AWS S3][aws-s3] and [Google Cloud Storage][google-cloud-storage] for export bucket functionality.
-
-#### AWS S3
-
-<Info>
-
-Ensure the AWS credentials are correctly configured in IAM to allow reads and
-writes to the export bucket in S3.
-
-</Info>
+You can authenticate with a token, such as a JWT or an OAuth access token,
+instead of a password. Set `CUBEJS_DB_PRESTO_AUTH_TOKEN` to the token, without
+the `Bearer` prefix, and keep `CUBEJS_DB_USER`:
 
 ```dotenv
-CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
-CUBEJS_DB_EXPORT_BUCKET=my.bucket.on.s3
-CUBEJS_DB_EXPORT_BUCKET_AWS_KEY=<AWS_KEY>
-CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET=<AWS_SECRET>
-CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=<AWS_REGION>
+CUBEJS_DB_USER=trino_user
+CUBEJS_DB_PRESTO_AUTH_TOKEN=<TOKEN>
 ```
 
-#### Google Cloud Storage
+Cube sends the token in the `Authorization: Bearer <TOKEN>` header of every
+request. Leave `CUBEJS_DB_PASS` unset: with both set, the connection fails with
+`Both user/password and auth token are set`.
 
-<Info>
-
-When using an export bucket, remember to assign the **Storage Object Admin**
-role to your Google Cloud credentials ([`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials)).
-
-</Info>
-
-```dotenv
-CUBEJS_DB_EXPORT_BUCKET=gs://trino-export-bucket
-CUBEJS_DB_EXPORT_BUCKET_TYPE=gcs
-CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
-```
-
-## SSL
-
-To enable SSL-encrypted connections between Cube and Trino, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+In Cube, the connection form has no token field. Set the token and the other
+variables from the [table](#environment-variables) on the deployment's
+[**Environment variables**][ref-env-vars-page] page, and delete `CUBEJS_DB_PASS`
+there.
 
 ## Query attribution
 
-Cube sends the identifier shown for the query in Query History as the
-`X-Trino-Trace-Token` header of every statement it runs, so all statements of one Cube
-query share it. Trino records it as the session's trace token, returned as
-`session.traceToken` by the query info endpoint (`GET /v1/query/<query-id>`).
-It is also passed to [event listeners][trino-docs-event-listener] as the query context's
-`traceToken`.
+You can match a query in Trino to the Cube query that ran it. Cube sends the
+identifier shown for the query in [Query History][ref-query-history] as the
+`X-Trino-Trace-Token` header of every statement it runs, so all statements of
+one Cube query share it. Trino records it as the session's trace token, returned
+as `session.traceToken` by the query info endpoint (`GET /v1/query/<query-id>`).
+It is also passed to [event listeners][trino-docs-event-listener] as the query
+context's `traceToken`. In Cube Core, the identifier is the request ID that Cube
+logs for the query, without its `-span-<n>` suffix.
 
 ## Custom headers
 
-The Trino driver supports forwarding custom HTTP headers (e.g., `X-Trino-Source`,
-`X-Trino-Routing-Group`, `X-Trino-Client-Tags`, or any other custom header) on
-every request to the Trino coordinator. See the [Trino client
-protocol][trino-docs-client-protocol] for the list of headers accepted by Trino.
-
-Custom headers can't be configured via environment variables. Instead, use the
-[`driver_factory`](/reference/configuration/config#driver_factory) configuration
-option to pass a `headers` object to the driver:
+You can send your own HTTP headers on every request to the Trino coordinator,
+such as `X-Trino-Client-Tags`, or a header that a proxy in front of the
+coordinator expects, such as Trino Gateway's `X-Trino-Routing-Group`. The [Trino
+client protocol][trino-docs-client-protocol] lists the headers that Trino
+accepts. Environment variables can't set them: return a `headers` object from
+the [`driver_factory`](/reference/configuration/config#driver_factory)
+configuration option. Cube still reads the other settings from the environment
+variables:
 
 <CodeGroup>
 
@@ -151,7 +132,6 @@ def driver_factory(ctx: dict) -> dict:
   return {
     'type': 'trino',
     'headers': {
-      'X-Trino-Source': 'cube',
       'X-Trino-Routing-Group': 'etl',
       'X-Trino-Client-Tags': 'user=alice@example.com'
     }
@@ -163,7 +143,6 @@ module.exports = {
   driverFactory: ({ dataSource }) => ({
     type: "trino",
     headers: {
-      "X-Trino-Source": "cube",
       "X-Trino-Routing-Group": "etl",
       "X-Trino-Client-Tags": "user=alice@example.com"
     }
@@ -173,34 +152,42 @@ module.exports = {
 
 </CodeGroup>
 
-In multitenant deployments, you can use the [security
-context](/docs/data-modeling/access-control/context) to pass per-tenant headers, for example
-to forward a user token from the API request down to Trino:
+To send different headers per tenant, build them from the [security
+context](/docs/data-modeling/access-control/context), for example to tag each
+query with its tenant. Cube calls `driver_factory` once per data source for each
+[orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
+So also return the tenant from `context_to_orchestrator_id`, and set
+`pre_aggregations_schema` per tenant, as its reference says. Headers built from
+per-user values, such as a user's token, need an orchestrator ID per user:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
 
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
-  security_context = ctx['securityContext']
   return {
     'type': 'trino',
     'headers': {
-      'X-Trino-Client-Tags': f"user={security_context['user_id']}",
-      'X-Custom-User-Token': security_context['token']
+      'X-Trino-Client-Tags': f"tenant={ctx['securityContext']['tenant_id']}"
     }
   }
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToOrchestratorId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`,
+
   driverFactory: ({ securityContext }) => ({
     type: "trino",
     headers: {
-      "X-Trino-Client-Tags": `user=${securityContext.user_id}`,
-      "X-Custom-User-Token": securityContext.token
+      "X-Trino-Client-Tags": `tenant=${securityContext.tenant_id}`
     }
   })
 };
@@ -208,15 +195,99 @@ module.exports = {
 
 </CodeGroup>
 
-[trino-docs-client-protocol]: https://trino.io/docs/current/develop/client-protocol.html
+## Pre-aggregation feature support
 
-[aws-s3]: https://aws.amazon.com/s3/
-[google-cloud-storage]: https://cloud.google.com/storage
+### count_distinct_approx
+
+You can use measures of type
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] in
+pre-aggregations with Trino. Cube builds them with Trino's [approximate
+aggregate functions][trino-docs-approx-agg-fns].
+
+## Pre-aggregation build strategies
+
+Trino can build [pre-aggregations][ref-caching-using-preaggs-build-strats] with
+these strategies:
+
+| Feature | Works with read-only mode? | Is default? |
+| --- | :---: | :---: |
+| Simple | ✅ | ✅ |
+| Export bucket | ❌ | ❌ |
+
+The simple strategy needs no configuration: Cube reads the pre-aggregation data
+through its connection to Trino. For large pre-aggregations, use an export bucket.
+
+### Export bucket
+
+With an export bucket, the pre-aggregation data doesn't pass through Cube: Trino
+writes it to cloud storage as CSV files, and Cube Store loads them from there.
+Cube runs `CREATE TABLE ... WITH (external_location = ..., format = 'CSV')` in
+the catalog from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So the catalog must support
+external tables, as the Hive connector does, and the Trino user needs the right
+to create and drop tables. Trino writes the files with the catalog's own storage
+credentials; Cube's credentials below only need to list and read them. In
+Cube, set these variables on the deployment's [**Environment
+variables**][ref-env-vars-page] page.
+
+Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
+`gs://` itself.
+
+#### AWS S3
+
+```dotenv
+CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
+CUBEJS_DB_EXPORT_BUCKET=my-bucket-on-s3
+CUBEJS_DB_EXPORT_BUCKET_AWS_KEY=<AWS_KEY>
+CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET=<AWS_SECRET>
+CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=<AWS_REGION>
+```
+
+Without the key and secret, Cube uses the default AWS credential chain, such as
+an IAM role. The external location uses the `s3://` scheme. If your catalog's
+file system needs `s3a://`, return `exportBucketS3AdvancedFS: true` from
+[`driver_factory`](/reference/configuration/config#driver_factory).
+
+#### Google Cloud Storage
+
+```dotenv
+CUBEJS_DB_EXPORT_BUCKET_TYPE=gcs
+CUBEJS_DB_EXPORT_BUCKET=my-bucket-on-gcs
+CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
+```
+
+Without `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`, Cube uses Google Cloud's application
+default credentials.
+
+## SSL
+
+To encrypt the connection between Cube and Trino, select **SSL** in the
+connection form or set `CUBEJS_DB_SSL` to `true`. Cube then connects over HTTPS
+but accepts any certificate. To verify the coordinator's certificate, also set
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`; in Cube, on the deployment's
+[**Environment variables**][ref-env-vars-page] page. To use your own CA or a client
+certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
+
+## Limitations
+
+- Without `CUBEJS_DB_PORT`, Cube can't connect: the connection check that runs
+  before the first query fails with `Invalid URL`. Set `CUBEJS_DB_PORT`, even
+  when the coordinator uses the default port `8080`, or set
+  `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` to `true`. The connection form always
+  sets the port.
+- Cube sets the `X-Trino-User`, `X-Trino-Source`, `X-Trino-Catalog`,
+  `X-Trino-Schema`, `X-Trino-Time-Zone` and `User-Agent` headers itself, and
+  `Authorization` when a password or token is set. Its values replace the ones
+  you pass in `headers`, so Trino always sees `nodejs-client` as the source.
+
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
-[self-preaggs-simple]: #simple
-[trino]: https://trino.io/
-[trino-docs-approx-agg-fns]:
-  https://trino.io/docs/current/functions/aggregate.html#approximate-aggregate-functions
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-query-history]: /admin/monitoring/query-history
+[ref-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
+[trino]: https://trino.io/
+[trino-docs-approx-agg-fns]: https://trino.io/docs/current/functions/aggregate.html#approximate-aggregate-functions
+[trino-docs-client-protocol]: https://trino.io/docs/current/develop/client-protocol.html
 [trino-docs-event-listener]: https://trino.io/docs/current/develop/event-listener.html
