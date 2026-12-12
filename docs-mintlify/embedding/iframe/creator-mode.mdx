@@ -9,61 +9,93 @@ description: Embed the full Cube application so users can build and modify their
 
 Creator Mode embeds the full Cube application instead of an individual dashboard or chat. Users can create and modify workbooks, dashboards, and reports inside the iframe.
 
-To enable it, pass `creatorMode: true` to the [Generate Session API][ref-generate-session]. Add `branchName` alongside it to have everything authored in the session query a staging or development branch's data model rather than production.
+To enable it, pass `creatorMode: true` to the [Generate Session API][ref-generate-session]. Add `branchName` to run the session's queries against a staging or development branch's data model instead of production. Saved content isn't tied to the branch.
 
 <Note>
   Creator Mode requires [Signed embedding](/embedding/iframe/auth/signed). Private embedding is not supported.
 </Note>
 
-## Hiding features
+## Embed the app {#example}
 
-Creator Mode ships the full authoring experience, and most of it can be taken
-back out for a given customer or a given placement:
+On your backend, generate a session with your API key:
 
-- **Per session**, via `settings` on the [Generate Session API][ref-generate-session]:
-  `showWorkbookShare` (the Share button and row actions), `showDashboardSettings`
-  (the dashboard gear and its sidebar), `showMemberNames` and `showGroupByCube`
-  (the data pane's more-actions items), `showWorkbookChat` and `showAiWidgets`
-  (AI entry points), `allowChatWorkspaceAuthoring` (whether the agent may author
-  workbooks, explorations, and dashboards at all), and `allowAi` (AI entirely).
-- **Per iframe**, via URL parameters: `showWorkbookBackButton=false` on the
-  workbook header, and the [dashboard header
-  controls](/embedding/iframe/dashboards#show-or-hide-header-controls) on a
-  dashboard opened in Creator Mode.
-- **Account-wide**, under **Embed → Settings**: the workspace header title and
-  whether it shows at all, and whether embed users may see Semantic SQL and
-  Generated SQL.
+```javascript
+const session = await fetch(
+  "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Api-Key ${API_KEY}`,
+    },
+    body: JSON.stringify({
+      deploymentId: 32,
+      externalId: "user@example.com",
+      embedTenantName: "acme-corp",
+      creatorMode: true,
+    }),
+  },
+);
+
+const { sessionId } = await session.json();
+```
+
+Then embed the app in your page with the returned session ID:
+
+```html
+<iframe
+  title="Cube App"
+  src="https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}"
+  width="100%"
+  height="800"
+  allow="microphone; fullscreen"
+></iframe>
+```
+
+`fullscreen` in the `allow` attribute lets users present an app's [slide
+deck](/docs/explore-analyze/apps#present-a-slide-deck) full screen. Without it,
+the deck shows no **Full screen** button. For `microphone`, see [Control AI in
+the workspace](#ai).
+
+For a complete working example, see the [cube-embedding-demo](https://github.com/cubedevinc/cube-embedding-demo) repository.
+
+## Hide features for a customer
+
+Creator Mode shows the full authoring experience: sharing, dashboard settings,
+the AI chat and the rest. You can hide most of it in three layers:
+
+- **For one customer**, with `settings` on the [Generate Session
+  API][ref-generate-session]. They're signed into the session, so the viewer
+  can't turn them back on.
+- **For one placement**, with URL parameters on the iframe `src`, such as
+  `showWorkbookBackButton=false`.
+- **For every embed in your account**, under **Embed → Settings**.
+
+Export works the other way: it stays hidden until you pass `allowExport=true` in
+the iframe URL. [Show and hide features](/embedding/iframe/feature-visibility)
+lists every switch in each layer and explains which layer to use.
+
+The workbook below shows the controls you are most likely to hide: the back
+button and **Share** in the header, and the chat side panel.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-light.png" alt="Creator Mode workbook with the back button, Publish changes and Share in the header, the data pane, and the chat side panel" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/creator-mode-workbook-dark.png" alt="Creator Mode workbook with the back button, Publish changes and Share in the header, the data pane, and the chat side panel" />
 </Frame>
 
-Export works the other way: it's hidden by default, and the iframe URL parameter
-`allowExport=true` grants it, adding the **Download** button in the report
-builder, which downloads a report as CSV, PNG or PDF (see [Downloading results
-as CSV, PNG, or
-PDF](/docs/explore-analyze/workbooks/querying-data#download-as-csv)), alongside
-the dashboard download actions it already controls. In a sandboxed
-iframe, add `allow-downloads` — see [Sandboxed iframes](#sandboxed-iframes).
+## Control AI in the workspace {#ai}
 
-[Show and hide features](/embedding/iframe/feature-visibility) documents all of
-them, and the rule for which layer to use.
-
-The comment panel on published dashboards is account-wide too, and off by
-default. The setting hides the panel rather than closing the comment API.
-[Dashboard Comments](/reference/embed-apis/dashboard-comments) documents it.
-That page does not cover commenting inside a Creator Mode workbook:
-that is the Cube app's own surface, with its own separate setting.
-
-## AI
-
-Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's "Ask Cube Agent" button, "Fix in chat" on a failed report, and Analysis widgets — unless you turn them off.
+Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's **Ask Cube Agent** button, **Fix in chat** on a failed report, and Analysis widgets — unless you turn them off.
 
 Three account-wide switches in the **AI chat** section under **Embed → Settings** control this, each overridable per session via [Generate Session][ref-generate-session]:
 
 - **Allow AI features in embeds** (`allowAi`) is the master switch. Turning it off is enforced server-side — a denied session can't obtain AI credentials at all, so it can't spend AI tokens, and it overrides the toggles below.
-- **Show AI chat in the embedded workspace** (`showWorkbookChat`) and **Allow AI summary widgets in embeds** (`showAiWidgets`) hide those specific entry points without disabling AI as a whole. While the master switch is off, these are disabled rather than cleared, so turning AI back on restores their configured state.
+- **Show AI chat in the embedded workspace** (`showWorkbookChat`) hides the chat entry points without turning AI off as a whole.
+- **Allow AI summary widgets in embeds** (`showAiWidgets`) stops Analysis widgets from being run or refreshed. Analyses that already ran stay on the dashboard.
+
+While the master switch is off, the other two are disabled rather than cleared, so turning AI back on restores them.
+
+To turn AI off for one customer only, pass `allowAi: false` in `settings` when you generate that customer's sessions.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
@@ -74,43 +106,73 @@ The agent creates and modifies workbooks, explorations, and dashboards only in C
 
 See [Session settings][ref-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for headless chat integrations that shouldn't let the agent create or modify workbooks, explorations, or dashboards.
 
-To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the chat side panel, include `microphone` in the iframe's `allow` attribute, as in the [example below](#example). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
+To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the chat side panel, include `microphone` in the iframe's `allow` attribute, as in the [example above](#example). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
 
-To let users present an app's [slide deck](/docs/explore-analyze/apps#present-a-slide-deck) full screen, include `fullscreen` in the iframe's `allow` attribute, as in the [example below](#example). Without it, the deck shows no **Full screen** button.
+## Set the workspace title and SQL visibility {#workspace-appearance-and-sql-visibility}
 
-## Workspace appearance and SQL visibility
-
-Four account-wide switches under **Embed → Settings**, in the **Creator Mode** section, control the embedded workspace's chrome and how much of the underlying query embed users can see. Each auto-saves.
+Four account-wide settings under **Embed → Settings**, in the **Creator Mode** section, control the embedded workspace's header and how much of the underlying query embed users can see.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-creator-mode-light.png" alt="Creator Mode section under Embed → Settings with Show workspace title, Workspace title with Edit titles, Show Semantic SQL and Show generated SQL" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-creator-mode-dark.png" alt="Creator Mode section under Embed → Settings with Show workspace title, Workspace title with Edit titles, Show Semantic SQL and Show generated SQL" />
 </Frame>
 
-- **Show workspace title** (`showWorkspaceTitle`, boolean, default `true`) — whether the header row at the embedded workspace root renders at all.
-- **Workspace title** (`workspaceTitle`, string, default `Workspace`) — the header's text; breadcrumbs reuse it as the root label. **Edit titles** opens per-language overrides (`localizedTitles`, up to 50 entries), picked from [Cube's list of supported languages][ref-localization-supported-languages] — the same list the account-wide UI language is set from.
-- **Show Semantic SQL** (`showSemanticSql`, boolean, default `true`) — lets embed users view the semantic (Cube) query behind reports and chat results.
-- **Show generated SQL** (`showGeneratedSql`, boolean, default `false`) — lets embed users view the generated SQL, the physical data-source query. It defaults to hidden, the opposite polarity of the switch above, because generated SQL reveals table and schema names from your data source.
+- **Show workspace title** (on by default) — whether the header row at the embedded workspace root shows at all.
+- **Workspace title** (default `Workspace`) — the header's text; breadcrumbs reuse it as the root label. A blank title shows `Workspace`. **Edit titles** sets a different title for any of [Cube's supported languages][ref-localization-supported-languages].
+- **Show Semantic SQL** (on by default) — lets embed users view the semantic (Cube) query behind reports and chat results.
+- **Show generated SQL** (off by default) — lets embed users view the generated SQL, the query Cube runs on your data source. It's off by default because generated SQL shows the table and schema names in your data source.
 
-The workspace title resolves against the same UI language the embed has already resolved (see [Localization][ref-localization]): an exact locale override, then a same-language override, then this default. A blank or all-whitespace title falls back to `Workspace` rather than rendering an empty header — use **Show workspace title** to hide the header instead.
+The workspace title resolves against the same UI language the embed has already resolved (see [Localization][ref-localization]): an exact locale override, then a same-language override, then this default.
 
-These are account-wide only — there's no per-session `settings` key or URL parameter for any of them. Turning on **Show generated SQL** doesn't expose source tables: the workbook launchpad's Source tables tab and the data pane's source-schema explorer stay hidden in every embed regardless of this switch.
+These are account-wide only — there's no per-session `settings` key or URL parameter for any of them. The workbook launchpad's **Source tables** tab and the data pane's source-schema explorer stay hidden in every embed, whatever these settings say.
 
-## Embed tenant scoping
+## Give each customer their own workspace {#embed-tenant-scoping}
 
-In Creator Mode, content (workbooks, dashboards) and the groups/user attributes referenced by the session are scoped to an **embed tenant**. Pass `embedTenantName` to isolate content per customer; omit it to use the current tenant.
+In Creator Mode, workbooks, dashboards and tenant groups belong to an **embed
+tenant**. Pass `embedTenantName` to give each of your customers their own embed
+tenant, so their users see and share only their own content. Omit it, and every
+embed user in your account shares one scope.
 
-`embedTenantName` must be lowercase, 5–36 chars, start with a letter, end with a letter or digit, and contain only `a-z`, `0-9`, or `-`.
+`embedTenantName` is 2–36 characters long and contains only lowercase letters,
+digits and hyphens. It starts with a letter and ends with a letter or digit.
 
-## Provisioning groups and user attributes
+## Assign groups and user attributes
 
-In Creator Mode, `groups` and `userAttributes` resolve against the embed tenant's scoped catalog (separate from the tenant-wide one used by read-only embedding). To define those entries from your backend in the same call, pass `groupDefinitions` and `userAttributeDefinitions` — they are idempotent and validated before memberships and values are applied.
+A Creator Mode session can put the embed user into two kinds of groups:
 
-See [Generate Session → Creator mode bootstrap][ref-bootstrap] for the input shape, value types, and the immutable-`type` rule on attribute definitions.
+- **`groups`** are your account's [user groups][ref-user-groups]. Use them to
+  control data access: your [data access policies][ref-data-access-policies]
+  refer to them. They must already exist in your account, as the session never
+  creates them.
+- **`tenantGroups`** are groups inside the user's embed tenant. Use them to
+  share content: they are the only groups embed users see when they share a
+  workbook, dashboard or folder. List them in `tenantGroupDefinitions` in the
+  same call, and Cube creates or updates each one before it assigns the user.
+  `tenantGroups` and `tenantGroupDefinitions` need `creatorMode: true` and
+  `embedTenantName`.
 
-## Default dashboards
+```json
+{
+  "deploymentId": 32,
+  "externalId": "user@example.com",
+  "embedTenantName": "acme-corp",
+  "creatorMode": true,
+  "groups": ["customers"],
+  "tenantGroups": ["finance"],
+  "tenantGroupDefinitions": [
+    { "name": "finance", "description": "Acme finance team" }
+  ]
+}
+```
 
-You can pre-populate every embed user's workspace with ready-made content so they see useful dashboards the first time they open the embedded app, instead of an empty workspace. This is a good way to ship templates or starter explorations that your users can open.
+`userAttributes` set values for user attributes that already exist in your
+account, as in any other session. The [Generate an embed
+session][ref-generate-session-api] API reference lists the fields and their
+types.
+
+## Give every embed user starter dashboards {#default-dashboards}
+
+You can pre-populate every embed user's workspace with ready-made content so they see useful dashboards the first time they open the embedded app, instead of an empty workspace.
 
 <iframe
   width="100%"
@@ -122,29 +184,27 @@ You can pre-populate every embed user's workspace with ready-made content so the
   allowFullScreen
 />
 
-Default dashboards are shared from your **main workspace** with the **All embed users** (`all_embed_users`) group — a system group that Cube creates automatically once Creator Mode is enabled. Sharing is read-only: embed users can open and explore the shared content but can't edit it.
+Default dashboards are shared from your **main workspace** with the **All embed users** group, a system group that Cube creates once embedding is enabled for your account.
 
 To set up default dashboards:
 
-1. Build the workbooks, dashboards, folders, and explorations you want everyone to see in your main workspace.
+1. Build the workbooks, explorations, and folders you want everyone to see in your main workspace.
 2. Open the share dialog for a workbook, exploration, or folder and share it with **All embed users**. The only available access level is **Can view**.
 3. Embed users in Creator Mode now see the shared items at the root of their workspace as soon as they open the app.
 
 <Note>
-  **All embed users** is a system group: it can't be renamed or deleted, and it can only be granted read-only (**Can view**) access. It appears automatically in **Admin → User Groups** and in the share dialog once Creator Mode is enabled for your workspace.
+  **All embed users** can't be renamed or deleted. You can find it in **Admin → User Groups** as well as in the share dialog.
 </Note>
-
-Keep the following behavior in mind:
 
 - **Sharing a folder** shares everything inside it — all nested folders, workbooks, and explorations become available to embed users.
 - **Sharing a single workbook or exploration** exposes that item plus the folders above it (so users can navigate to it), but not the other contents of those folders.
 - All embed users see the **same** default dashboards, regardless of their [groups](/admin/users-and-permissions/user-groups) or user attributes. The shared set applies across every embed tenant that belongs to your account.
-- Embed users can't edit content shared from the main workspace. Opening a shared workbook shows its published dashboard, so a workbook must have a published dashboard for users to open it.
+- Opening a shared workbook shows its published dashboard, so a workbook must have a published dashboard for users to open it.
 - Removing the share from the **All embed users** group removes those items from embed users' workspaces immediately.
 
 ## Sharing workbooks, explorations, dashboards, and folders
 
-Embed users in Creator Mode can share the workbooks, explorations, dashboards, and folders they build with other users, the same way they would in the full Cube app. Sharing a folder shares everything inside it, and follows the same access levels — **Full access**, **Can edit**, **Can view** — as sharing a workbook.
+Embed users in Creator Mode can share the workbooks, explorations, dashboards, and folders they build with other users, with the same access levels as in the full Cube app: **Full access**, **Can edit** and **Can view**.
 
 <iframe
   width="100%"
@@ -164,7 +224,7 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 Embed users in Creator Mode can create, rename, and delete folders in their own workspace — gated by the same permissions as the full Cube app, and disabled inside a folder shared in from the main workspace. Opening a workbook's actions menu from its header (click the workbook name, or its chevron) offers **Rename**, **Duplicate**, and **Delete**, permission-gated the same way as the full app, plus **View all** and **Create workbook** for navigating between workbooks.
 
-## Sandboxed iframes
+## Embed in a sandboxed iframe {#sandboxed-iframes}
 
 Your page needs no extra configuration unless it sandboxes the iframe. A
 `sandbox` attribute, or a `Content-Security-Policy: sandbox …` response header
@@ -198,45 +258,10 @@ whether form submissions and downloads are allowed. Allow form submissions, and
 also downloads if you pass `allowExport=true`. Otherwise saving or export fails
 as described above.
 
-## Example
-
-```javascript
-const session = await fetch(
-  "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
-  {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Api-Key ${API_KEY}`,
-    },
-    body: JSON.stringify({
-      deploymentId: 32,
-      externalId: "user@example.com",
-      embedTenantName: "acme-corp",
-      creatorMode: true,
-    }),
-  },
-);
-
-const { sessionId } = await session.json();
-```
-
-Embed the app with the returned session ID:
-
-```html
-<iframe
-  title="Cube App"
-  src="https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}"
-  width="100%"
-  height="800"
-  allow="microphone; fullscreen"
-></iframe>
-```
-
-For a complete working example, see the [cube-embedding-demo](https://github.com/cubedevinc/cube-embedding-demo) repository.
-
 [ref-generate-session]: /reference/embed-apis/generate-session
-[ref-bootstrap]: /reference/embed-apis/generate-session#creator-mode-bootstrapping-groups-and-user-attributes
+[ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-data-access-policies]: /docs/data-modeling/data-access-policies
 [ref-session-settings]: /reference/embed-apis/generate-session#session-settings
 [ref-localization]: /embedding/iframe/localization
 [ref-localization-supported-languages]: /embedding/iframe/localization#supported-languages
