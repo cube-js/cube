@@ -88,9 +88,9 @@ names start with `cube_`, such as `cube_cpu_usage_ratio` and
 
 ### `Client request was forbidden`
 
-Vector logs this error when `site` doesn't match the Datadog site of your
-account. Set `site` to your account's [site][datadog-docs-sites] and commit
-`vector.toml` again.
+The [Vector agent's logs][ref-vector-logs] show this error when `site` doesn't
+match the Datadog site of your account. Set `site` to your account's
+[site][datadog-docs-sites] and commit `vector.toml` again.
 
 
 [datadog]: https://www.datadoghq.com
@@ -104,3 +104,4 @@ account. Set `site` to your account's [site][datadog-docs-sites] and commit
 [ref-datadog-attributes]: /admin/monitoring/monitoring-integrations#datadog-attributes
 [ref-metrics]: /admin/monitoring/monitoring-integrations#inputs-for-metrics
 [ref-inputs]: /admin/monitoring/monitoring-integrations#inputs-for-logs
+[ref-vector-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs

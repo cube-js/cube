@@ -53,9 +53,10 @@ flowchart LR
 - A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
   Monitoring integrations aren't available on Shared deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
-- If the **Monitoring integrations** page shows _This feature is available only
-  for deployments with dedicated infrastructure_, your account needs
-  single-tenant infrastructure; see
+- On some accounts, monitoring integrations work only on deployments that run on
+  [single-tenant infrastructure][ref-infrastructure]. On other deployments, the
+  **Monitoring integrations** page shows _This feature is available only for
+  deployments with dedicated infrastructure_; see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -192,6 +193,15 @@ see [Limits][ref-limits-export]. If the deployment exports more than its tier
 allows, choose a larger tier or contact the [Cube support team][ref-support].
 
 {/* TODO: screenshot — Usage card on the Monitoring integrations page with the bytes exported this month and in the last 30 days */}
+
+### Read the Vector agent's logs {#vector-agent-logs}
+
+The Vector agent's logs show the errors that a sink gets from its destination,
+such as a rejected API key or a wrong region. They also hold the records that a
+`console` sink writes, as in the samples on this page, so you can check what an
+export sends before you point it at your tool. To read them, open the
+[**Status** page][ref-status] of the deployment and click **Vector Agent** in
+**Resources & logs**.
 
 ## Export logs
 
@@ -457,7 +467,7 @@ choose the tier on the **Monitoring integrations** page, ask your Cube contact o
 the [Cube support team][ref-support] to set it.
 
 To set up Query History export, add the `query-history` input to a sink. This sink
-writes Query History to the standard output of the Vector agent:
+writes Query History to the [Vector agent's logs](#vector-agent-logs):
 
 ```toml
 [sinks.my_console]
@@ -723,6 +733,13 @@ Check the following:
 - For Query History, chat history, and pre-aggregation builds, the tier is
   **Medium (Up to 50 GB/mo)**.
 - The deployment isn't [auto-suspended][ref-autosuspend].
+- For logs and metrics, you are checking the production environment. Query
+  History, chat history, and pre-aggregation build records cover every
+  environment.
+- A sink that uses `credentials_base64` has a name with only lowercase letters,
+  numbers, and dashes, and its variable holds a Base64-encoded JSON key. See
+  [Nothing arrives in the bucket][ref-gcs-troubleshooting].
+- The [Vector agent's logs](#vector-agent-logs) show no error from the sink.
 
 ## Limitations
 
@@ -761,6 +778,7 @@ Check the following:
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-switch-deployment-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-infrastructure]: /admin/deployment/infrastructure
+[ref-status]: /admin/deployment#deployment-status
 [ref-env-log-level]: /reference/configuration/environment-variables#cubejs_log_level
 [ref-env-log-redaction]: /reference/configuration/environment-variables#cubejs_log_redaction
 [ref-preagg-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up

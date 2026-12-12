@@ -60,8 +60,8 @@ Keyless authentication doesn't cover the `warmup-job` input, so remove it from
 
 ### Bucket region mismatch
 
-Vector logs the following error when the `region` of the sink differs from the
-region of the bucket:
+The [Vector agent's logs][ref-vector-logs] show the following error when the
+`region` of the sink differs from the region of the bucket:
 
 ```text
 The bucket you are attempting to access must be addressed using the specified
@@ -74,3 +74,4 @@ Set `region` to the region of the bucket and commit `vector.toml` again.
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
+[ref-vector-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
