@@ -158,6 +158,23 @@ Example response:
 }
 ```
 
+### `/api/v1/deployments/{deployment_id}/environments/{environment_id}/tokens`
+
+Send a `POST` request to create a JWT token for querying an environment through
+its [REST (JSON) API][ref-rest-api], e.g., a branch's staging environment
+from CI. Take the environment's `id` from
+[`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments).
+The request body takes the `security_context` to embed in the token (required),
+`expires_in` in seconds (up to `3600`), and optional `scopes`. The token is in
+`data.token` of the response. Send a `GET` request to list the tokens you
+created.
+
+See [Create deployment environment token][ref-api-create-token] and [Get
+deployment environment tokens][ref-api-list-tokens] in the API reference, and
+[Find an environment's endpoints][ref-environments-endpoints] for who can set
+the security context. The same operations are available in the [CLI][ref-cli]
+as `cube environments create-token` and `cube environments tokens`.
+
 ### `/api/v1/deployments/{deployment_id}/environments/{environment_id}/tokens-for-meta-sync` {#apiv1deploymentsdeployment_idenvironmentsenvironment_idtokens-for-meta-sync}
 
 Send a `POST` request to create a JWT token for accessing the
@@ -243,14 +260,13 @@ Example response:
 
 ### `/build/api/v1/deployments/{deployment_id}/branches/staging-environment`
 
-Send a `PUT` request to enable or disable a branch, i.e. to control whether its
-[staging environment][ref-environments-staging] stays queryable at any time.
-Disabled (the default), a staging environment is only active while someone has
-the branch selected in the Cube UI; enabled, it answers queries regardless of
-user activity, still suspending after 10 minutes without requests and resuming
-on the next one, and it is reported by
+Send a `PUT` request to enable or disable a branch's
+[staging environment][ref-environments-staging]. By default, a staging
+environment is active only while someone has the branch selected in Cube. An
+enabled one answers queries at any time, but still suspends after 10 minutes
+without requests and resumes on the next one.
 [`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments)
-as a `staging` environment.
+lists every enabled staging environment as `staging`.
 
 Only shared branches can be enabled — personal development branches and the
 deploy branch are rejected.
@@ -494,6 +510,9 @@ reference][ref-api-reference] for the full request and response schema.
 [ref-deployments]: /admin/deployment
 [ref-environments]: /admin/deployment/environments
 [ref-environments-staging]: /admin/deployment/environments#staging-environments
+[ref-environments-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
+[ref-api-list-tokens]: /api-reference/environments/get-deployment-environment-tokens
 [ref-cli]: /reference/cli
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
