@@ -1,22 +1,22 @@
-import type { DryRunResponse, Query, SqlQuery } from '@cubejs-client/core';
+import type { Query, SqlQuery } from '@cubejs-client/core';
 
 import { useCubeFetch } from './cube-fetch';
-import type { UseCubeFetchOptions, UseCubeFetchResult } from '../types';
+import type { UseCubeFetchOptions, UseCubeSqlResult } from '../types';
 
 /**
- * The hook resolves with a `SqlQuery`, while its `response` stays declared as a
- * dry-run response for backwards compatibility — `UseCubeSqlResult` spells the
- * real shape. `refetch` is declared, as it is on `useDryRun` and `useCubeMeta`,
- * because all three return the same object.
+ * Loads the SQL that Cube generates for a query. `response` is an `SqlQuery`:
+ * call `sql()` on it for the SQL text. For a query that Cube splits into
+ * several (an array of queries, `compareDateRange`), it is an array of them,
+ * as with `CubeApi.sql()`, which declares a single `SqlQuery`.
  *
  * @hidden
  */
 export function useCubeSql(
   query: Query | Query[],
   options: UseCubeFetchOptions = {}
-): UseCubeFetchResult<DryRunResponse> {
+): UseCubeSqlResult {
   return useCubeFetch<SqlQuery>('sql', {
     ...options,
     query
-  }) as unknown as UseCubeFetchResult<DryRunResponse>;
+  });
 }
