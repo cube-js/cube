@@ -163,10 +163,8 @@ To use them, install them in a [custom Docker image][ref-custom-docker-image].
 
 If you have specified npm packages in the `package.json` file, make sure
 to install them by running `npm install` inside the Docker container.
-Alternatively, you can run `npm install` on your local machine and mount
-the `node_modules` folder under `/cube/conf` in the Docker container;
-however, if your dependencies contain native extensions, they might not work
-when provided this way.
+You can also run `npm install` on your machine and mount `node_modules` under
+`/cube/conf`. Packages with native extensions may not work this way.
 
 A [custom Docker image][ref-custom-docker-image] can install npm packages
 too.

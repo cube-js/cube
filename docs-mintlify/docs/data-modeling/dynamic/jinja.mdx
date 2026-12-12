@@ -205,7 +205,8 @@ cubes:
 ## Insert strings without quotes {#escaping-unsafe-strings}
 
 Apply the [`safe`][jinja-docs-filters-safe] filter to every string that is part
-of a longer value, such as `{{ name | safe }}_daily`:
+of a longer value, such as `{{ name | safe }}_daily`, and to every string in a
+block scalar (`|` or `|-`):
 
 ```yaml
 {%- set name = "revenue" -%}
@@ -223,11 +224,13 @@ values set in the template. Numbers are inserted as they are. A
 macro's output is inserted as it is, so a macro call needs no `safe`; only the
 strings inside the macro do.
 
-When a string is the whole YAML value, the quotes are harmless:
-`type: {{ type }}` renders as `type: "sum"`. At the start of a longer value, they
-break the YAML: `{{ name }}_daily` renders as `"revenue"_daily`, and the model
-fails with `bad indentation of a mapping entry`. Further along the line, they
-stay in the text: `Daily {{ name }}` renders as `Daily "revenue"`.
+When a string is the whole value on a `key: value` line, YAML removes the
+quotes: `type: {{ type }}` renders as `type: "sum"`. In a block scalar, they
+stay in the text even when the string is alone on its line. At the start of a
+longer value, they break the YAML: `{{ name }}_daily` renders as
+`"revenue"_daily`, and the model fails with `bad indentation of a mapping
+entry`. Further along the line, they stay in the text: `Daily {{ name }}`
+renders as `Daily "revenue"`.
 
 A Python function can mark its result as safe instead, by returning a
 `SafeString` from the [`cube` package][ref-safe-string]. Then templates can

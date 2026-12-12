@@ -59,8 +59,9 @@ With [`context_to_app_id`][ref-context-to-app-id], Cube keeps one compiled
 model per app ID it returns, compiled with the
 [`COMPILE_CONTEXT`][ref-compile-context] of the first request that maps to that
 app ID. So tenants with different app IDs can get different models. Recompiling
-reuses that context, so put in `COMPILE_CONTEXT` only values that are the same
-for every request with that app ID.
+reuses that context, so read from `COMPILE_CONTEXT` only values that are the
+same for every request mapped to that app ID, such as the tenant ID that
+`context_to_app_id` uses.
 Without `context_to_app_id`, all requests share one model, and
 `COMPILE_CONTEXT` isn't available to it.
 

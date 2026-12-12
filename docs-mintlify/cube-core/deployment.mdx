@@ -355,8 +355,10 @@ Then start the build process by running the following command:
 docker build -t <YOUR-USERNAME>/cube-custom-image .
 ```
 
-Finally, update your `docker-compose.yml` to use your newly-built image, and
-mount individual files instead of the whole folder:
+Finally, update the `cube_api` and `cube_refresh_worker` services in your
+`docker-compose.yml` to use your newly-built image, and mount individual files
+instead of the whole folder. The refresh worker compiles the same data model, so
+it needs the same packages:
 
 ```yaml
 services:
@@ -375,6 +377,16 @@ services:
       - cubestore_router
       - cube_refresh_worker
       # Other container dependencies
+
+  cube_refresh_worker:
+    image: <YOUR-USERNAME>/cube-custom-image
+    environment:
+      - CUBEJS_REFRESH_WORKER=true
+      # Other environment variables
+    volumes:
+      - ./model:/cube/conf/model
+      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js
+      # Other necessary files
 ```
 
 Mounting the whole folder (`.:/cube/conf`) hides the `node_modules` folder that

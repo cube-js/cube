@@ -50,7 +50,7 @@ a rich [set of APIs][ref-apis].
 ```yaml title="YAML"
 cubes:
   - name: orders
-  - sql_table: my_dbt_schema.my_dbt_orders_model
+    sql_table: my_dbt_schema.my_dbt_orders_model
 
     dimensions: []
     measures: []
@@ -167,7 +167,7 @@ dbt = Dbt.from_url(manifest_url)
 ```
 
 Actually, you can obtain the contents of the `manifest.json` file in any way
-that works for you. parse the JSON into a dictionary, and load it directly.
+that works for you. Parse the JSON into a dictionary, and load it directly.
 This is particularly useful when loading `manifest.json` from non-public
 remote storage using packages like [`smart-open`][link-smart-open] or
 [`boto3`][link-boto3].
@@ -285,10 +285,10 @@ cubes:
 
     dimensions:
       {% for column in model.columns %}
-      - name: "{{ column.name }}"
-        sql: "{{ column.sql }}"
-        type: "{{ column.type }}"
-        description: "{{ column.description }}"
+      - name: {{ column.name }}
+        sql: {{ column.sql }}
+        type: {{ column.type }}
+        description: {{ column.description }}
         meta:
           source: dbt
       {% endfor %}
@@ -298,6 +298,10 @@ cubes:
         type: count
   {% endfor %}
 ```
+
+Don't wrap `{{ column.name }}` and the like in quotes: Cube already
+[inserts every string][ref-jinja-escaping] as a quoted JSON string, so extra
+quotes break the YAML.
 
 However, in a real-world scenario, iterating over all dbt models and
 rendering them in a single YAML file is inconvenient since it would be
@@ -344,7 +348,7 @@ cubes:
 
 You can easily customize measures, joins, and pre-aggregation that apply
 to this very cube, mapped to the `orders` dbt model, and have it
-side-by-side with other cubes, even of they don't come from dbt.
+side-by-side with other cubes, even if they don't come from dbt.
 
 To inspect rendered cubes, you can use [Visual Model][ref-visual-model],
 [Playground][ref-playground], or the [`meta` endpoint][ref-rest-api-meta]
@@ -368,6 +372,7 @@ of the REST (JSON) API.
 [ref-pre-aggs-refresh-keys]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
+[ref-jinja-escaping]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
 [ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube
 [ref-cube-dbt-as-dimensions]: /reference/data-modeling/cube_dbt#modelas_dimensions
