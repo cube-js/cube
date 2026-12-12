@@ -152,6 +152,10 @@ fn test_rows_that_are_not_multiplied_need_no_primary_key() {
         "measures: [orders.count]\ndimensions: [customers.age]",
     ] {
         let sql = ctx.build_sql(query).unwrap();
-        assert!(!sql.contains("1 = 1"), "{query}\n{sql}");
+        // No join-back: neither a keys subquery nor an always-true join
+        assert!(
+            !sql.contains("AS \"keys\"") && !sql.contains("1 = 1"),
+            "{query}\n{sql}"
+        );
     }
 }
