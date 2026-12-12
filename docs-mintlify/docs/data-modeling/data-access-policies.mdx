@@ -90,7 +90,7 @@ a policy with no `row_level` (or with `row_level: { allow_all: true }`) spans
 empty `member_level` block is rejected — write `includes: "*"` to say that
 explicitly).
 `member_masking` adds members that are outside `member_level` to the region as
-**visible but masked**.
+visible but masked.
 
 A user usually matches more than one policy (for example, through multiple
 [groups](#custom-mapping)), so their effective access is the combination of
@@ -112,7 +112,7 @@ every region granted by every matching policy:
   for measures,
   [Conditional masking on measures](#conditional-masking-on-measures).
 - **Access is denied** (an empty result) when a queried member is granted by
-  **no** matching policy. A query can also return no rows when its members' row
+  no matching policy. A query can also return no rows when its members' row
   filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
@@ -349,11 +349,12 @@ members. See
 [Conditional masking on measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
-policy for the same users with no `row_level` and
+policy for the same group with no `row_level` and
 `member_level: { includes: [] }`. Its `member_masking` lists every member the
-first policy lists in `member_level` or `member_masking`. Don't use
-`member_masking: { includes: "*" }` there: it also returns the members the first
-policy denies, in masked form. The second policy also masks the measures the
+first policy lists in `member_level` or `member_masking`. If that is every
+member, write `member_masking: { includes: "*" }`. Otherwise, list them, because
+`"*"` would also return the members the first policy denies, in masked form. The
+second policy also masks the measures the
 first policy lists only in `member_level`, so they too can show only their mask
 value when the query doesn't group by the filter's members.
 
