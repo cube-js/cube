@@ -898,8 +898,10 @@ Setting this option to `true`, or to a number without
 `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`, turns the refresh worker on in
 every instance that loads this configuration, API instances included. Refresh
 workers on API instances race each other and can run out of memory. If API
-instances share this file, set `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY` to
-`true` on every instance, or derive the value from the instance's environment.
+instances share this file, set the option to a number, not `true`, and set
+[`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
+to `true` on every instance.
+Otherwise, derive the value from the instance's environment.
 
 </Warning>
 
@@ -907,10 +909,6 @@ Outside production (`NODE_ENV` other than `production`), Cube runs the refresh
 worker by default. In production, set
 [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
 to `true` on the instance that should refresh pre-aggregations.
-
-Set [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
-to `true` to make a numeric value only set the interval: the refresh worker then
-runs only when `CUBEJS_REFRESH_WORKER` is explicitly `true`.
 
 <CodeGroup>
 

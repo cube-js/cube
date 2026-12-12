@@ -266,8 +266,8 @@ follows:
   tables recorded for its previous value until every partition is current for
   the new one.
 
-Choose a `watermark` that changes less often than it takes to rebuild every
-partition that reads it. Otherwise, queries never switch to the newer tables.
+Choose a `watermark` whose value changes less often than once per full rebuild
+of the partitions that read it. Otherwise, queries never switch to the newer tables.
 
 A pre-aggregation can be in several groups. Each group records its tables apart,
 and rebuilds them for its own `watermark` only when their SQL reads it.
@@ -281,9 +281,9 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
   deployment, which runs no refresh worker, that happens only through
   Orchestration API build jobs;
 - after you add, remove or change a pre-aggregation of the group (see below).
-  `WATERMARKS` reads the last `watermark` value that every partition of the
-  group was current for until the next check, then the group's current
-  `watermark`;
+  Until the next check, `WATERMARKS` reads the last `watermark` value that
+  every partition of the group was current for. After that check, it reads the
+  group's current `watermark`;
 - after you change the `sql` or `every` of the `watermark`: the whole group
   reads its latest tables at once, until every partition of the group is
   current for the same `watermark` value again;
@@ -295,7 +295,7 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
 - while the groups of a pre-aggregation in several groups record different
   tables for it. `WATERMARKS` reads the `watermark` in each group's own record.
 
-In the other cases, `WATERMARKS` reads the group's current `watermark`.
+In the first, third and fourth cases, `WATERMARKS` reads the group's current `watermark`.
 
 When you add a pre-aggregation to the group, or change a pre-aggregation's
 measures, dimensions, SQL or indexes, only that pre-aggregation reads its latest
