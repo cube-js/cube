@@ -34,8 +34,6 @@ const LOOSER_THAN_CORE: Record<string, string> = {
     'Core gives an empty pre-aggregation no default type and rejects it; the schema does not model that',
   'packages/cubejs-model-schema/test/fixtures/empty-pre-aggregation.yml > view orders_view':
     'Core gives an empty pre-aggregation no default type and rejects it; the schema does not model that',
-  'packages/cubejs-model-schema/test/fixtures/code-field-objects-not-compiled.yml > view nested_folder_join_path':
-    'the YAML compiler turns a join_path into code only one folder level deep',
   'packages/cubejs-model-schema/test/fixtures/code-field-objects-not-compiled.yml > view group nested_group_includes':
     'the YAML compiler drops a nested group\'s includes unless it is a list',
 };
@@ -47,7 +45,9 @@ const NOT_VALIDATED: Record<string, string> = {
   [`${PLANNER}/common/dimension_kind_tests.yaml > cube test_dims`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/common/integration_view_members.yaml > cube customers`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/common/integration_view_members.yaml > cube orders`]: 'planner-only syntax: CUBE is not defined',
+  [`${PLANNER}/common/integration_view_members.yaml > view customers_alias_view`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/common/integration_view_members.yaml > view customers_view`]: 'planner-only syntax: CUBE is not defined',
+  [`${PLANNER}/common/integration_view_members.yaml > view orders_alias_view`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/common/integration_view_members.yaml > view orders_view`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/compilation_tests/ownership_test.yaml > cube orders`]: 'planner-only syntax: CUBE is not defined',
   [`${PLANNER}/compilation_tests/ownership_test.yaml > cube users`]: 'planner-only syntax: CUBE is not defined',

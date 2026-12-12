@@ -3,6 +3,36 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.39](https://github.com/cube-js/cube/compare/v1.8.38...v1.8.39) (2026-12-11)
+
+**Note:** Version bump only for package @cubejs-backend/shared
+
+## [1.8.38](https://github.com/cube-js/cube/compare/v1.8.37...v1.8.38) (2026-12-09)
+
+### Bug Fixes
+
+- **backend-shared:** Return an empty time series for reversed date ranges ([#13263](https://github.com/cube-js/cube/issues/13263)) ([520b26f](https://github.com/cube-js/cube/commit/520b26fade2850c2955f71f722339084f186a21f))
+
+### Features
+
+- **server-core:** Add cubeStorePreAggregationsSchema to keep Cube Store tables in their own schema ([#13311](https://github.com/cube-js/cube/issues/13311)) ([596edea](https://github.com/cube-js/cube/commit/596edeab491ad53b5950fc38f568d444cbde48a0))
+
+## [1.8.37](https://github.com/cube-js/cube/compare/v1.8.36...v1.8.37) (2026-12-02)
+
+### Bug Fixes
+
+- **cubestore-driver:** Format queries with Cube Store lexing rules ([#13182](https://github.com/cube-js/cube/issues/13182)) ([c3ee9be](https://github.com/cube-js/cube/commit/c3ee9bef64f74bb743d7f3b752e7a703ca5dd175))
+
+## [1.8.36](https://github.com/cube-js/cube/compare/v1.8.35...v1.8.36) (2026-12-01)
+
+### Features
+
+- Remove cubejs-cli package ([#13072](https://github.com/cube-js/cube/issues/13072)) ([f91fd33](https://github.com/cube-js/cube/commit/f91fd33f153f6f4dd5534c9e555bbbf26d95b5d0))
+
+## [1.8.35](https://github.com/cube-js/cube/compare/v1.8.34...v1.8.35) (2026-11-27)
+
+**Note:** Version bump only for package @cubejs-backend/shared
+
 ## [1.8.34](https://github.com/cube-js/cube/compare/v1.8.33...v1.8.34) (2026-11-24)
 
 **Note:** Version bump only for package @cubejs-backend/shared

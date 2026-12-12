@@ -512,7 +512,11 @@ Response
   - `type` - Type can be "cube" or "view"
   - `title` - Human-readable cube/view name
   - `meta` - Custom metadata
-  - `measures` - Array of measures in this cube/view
+  - `measures` - Array of measures in this cube/view. A measure with [drill queries][ref-drill-queries] lists them in `drillQueries`, here and in the `annotation` of the load response. Each drill query has:
+    - `name`, and `title`, which defaults to the humanized name
+    - `description` and `icon`, when set
+    - `members` - Qualified names of the members to show, and `membersGrouped` - the same split into `dimensions` and `measures`
+    - `order`, `limit` and `filters`, when set, in the query format
   - `dimensions` - Array of dimensions in this cube/view. A [`switch` dimension][ref-dimension-type] is reported with `type: string` and its declared values, in declaration order, under `values`
   - `hierarchies` - Array of hierarchies in this cube
   - `segments` - Array of segments in this cube/view
@@ -583,7 +587,7 @@ This endpoint is part of the [SQL API][ref-sql-api].
 
 | Parameter | Description | Required |
 | --- | --- | --- |
-| `query` | The SQL query to run | ✅ Yes |
+| `query` | The SQL query to run, written in the [Postgres dialect](/reference/core-data-apis/sql-api/query-format#sql-dialect) | ✅ Yes |
 | `timezone` | The [time zone][ref-time-zone] for this query in the [TZ Database Name][link-tzdb] format, e.g., `America/Los_Angeles` | ❌ No |
 | `cache` | See [cache control][ref-cache-control]. `stale-if-slow` by default | ❌ No |
 | `responseFormat` | Layout of each `data` chunk: `default` (one array per row) or `columnar` (one array per column, in `schema` order). `default` by default. Unlike [`/v1/load`](#base_path/v1/load), rows are arrays of values in both layouts, never objects, and `compact` is not accepted | ❌ No |
@@ -1658,6 +1662,7 @@ Keep-Alive: timeout=5
 [ref-measures-meta]: /reference/data-modeling/measures#meta
 [ref-dimensions-meta]: /reference/data-modeling/dimensions#meta
 [ref-dimension-type]: /reference/data-modeling/dimensions#type
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-joins]: /reference/data-modeling/joins
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token

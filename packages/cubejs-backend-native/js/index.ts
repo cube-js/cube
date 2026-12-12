@@ -45,10 +45,15 @@ export interface ContextToApiScopesPayload {
 
 export type ContextToApiScopesResponse = string[];
 
-export interface CheckAuthPayloadRequestMeta extends BaseMeta {}
+// What the native gateway sends, as serialized from GatewayCheckAuthRequest
+export interface CheckAuthPayloadRequest {
+  protocol: string,
+  // Client's address, named like Express's req.ip; omitted when the transport doesn't know it
+  ip?: string,
+}
 
 export interface CheckAuthPayload {
-  request: Request<CheckAuthPayloadRequestMeta>,
+  request: CheckAuthPayloadRequest,
   token: string,
 }
 

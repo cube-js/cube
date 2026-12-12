@@ -11,27 +11,30 @@ HTML charts let you render any layout that Vega-Lite cannot produce — custom s
 
 A free-form HTML document with Handlebars expressions. Write any markup and bind query result data directly in the template.
 
-{/* Screenshot: HTML chart with a custom branded scorecard layout. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/html/scorecard-light.png" alt="HTML chart with a card per order status showing its order count and line item revenue, beside the HTML editor" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/html/scorecard-dark.png" alt="HTML chart with a card per order status showing its order count and line item revenue, beside the HTML editor" />
+</Frame>
 
 ## Template structure
 
-Query results are available in the template context under `result`.
+Query results are available in the template context as `data`, one entry per row. Member names contain a dot, so wrap them in brackets: `[order_items.status]`.
 
-**Access the first row** with `result._first`:
+**Access a row** by its index, such as `data.0` for the first row:
 
 ```html
 <div class="scorecard">
-  <h2>{{result._first.order_items.status}}</h2>
-  <p>{{result._first.order_items.count}} orders</p>
+  <h2>{{data.0.[order_items.status]}}</h2>
+  <p>{{data.0.[order_items.count]}} orders</p>
 </div>
 ```
 
-**Iterate over all rows** with `{{#each result.data}}`:
+**Iterate over all rows** with `{{#each data}}`:
 
 ```html
 <ul>
-  {{#each result.data}}
-    <li>{{this.order_items.status}}: {{this.order_items.count}}</li>
+  {{#each data}}
+    <li>{{this.[order_items.status]}}: {{this.[order_items.count]}}</li>
   {{/each}}
 </ul>
 ```
@@ -44,8 +47,8 @@ Standard `<script>` tags are supported, enabling the use of charting libraries (
 <canvas id="myChart"></canvas>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-  const labels = [{{#each result.data}}"{{this.order_items.status}}"{{#unless @last}},{{/unless}}{{/each}}];
-  const data = [{{#each result.data}}{{this.order_items.count}}{{#unless @last}},{{/unless}}{{/each}}];
+  const labels = [{{#each data}}"{{this.[order_items.status]}}"{{#unless @last}},{{/unless}}{{/each}}];
+  const data = [{{#each data}}{{this.[order_items.count]}}{{#unless @last}},{{/unless}}{{/each}}];
   new Chart(document.getElementById('myChart'), {
     type: 'bar',
     data: { labels, datasets: [{ data }] }

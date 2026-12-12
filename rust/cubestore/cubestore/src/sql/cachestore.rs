@@ -1,5 +1,6 @@
 use crate::cachestore::{
-    CacheItem, CacheStore, EvictionResult, QueueAddAndRetrievePayload, QueueAddPayload, QueueItem,
+    CacheItem, CacheRemoveKey, CacheStore, EvictionResult, QueueAddAndRetrievePayload,
+    QueueAddPayload, QueueItem,
 };
 use crate::metastore::{Column, ColumnType};
 
@@ -261,10 +262,20 @@ impl CacheStoreSqlService {
                     true,
                 )
             }
-            CacheCommand::Remove { key } => {
-                self.cachestore.cache_delete(key.value).await?;
+            CacheCommand::Remove { identifier } => {
+                let by_prefix = matches!(identifier, CacheRemoveKey::ByPrefix(_));
+                let deleted = self.cachestore.cache_delete(identifier).await?;
 
-                (Arc::new(DataFrame::new(vec![], vec![])), None, true)
+                let data_frame = if by_prefix {
+                    DataFrame::new(
+                        vec![Column::new("count".to_string(), ColumnType::Int, 0)],
+                        vec![Row::new(vec![TableValue::Int(deleted as i64)])],
+                    )
+                } else {
+                    DataFrame::new(vec![], vec![])
+                };
+
+                (Arc::new(data_frame), None, true)
             }
             CacheCommand::Clear {} => {
                 self.cachestore.cache_clear().await?;

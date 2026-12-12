@@ -1,4 +1,5 @@
 import { SchemaFileRepository } from '@cubejs-backend/shared';
+import { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import { BaseQuery, MysqlQuery, PostgresQuery } from '@cubejs-backend/schema-compiler';
 import type { Compilers, QueryFactory } from '@cubejs-backend/schema-compiler';
 import { CompilerApi } from '../../src/core/CompilerApi';
@@ -14,12 +15,20 @@ class CompilerApiTestable extends CompilerApi {
     return this.queryFactory;
   }
 
-  public leafFilterImplies(queryLeaf: any, targetLeaf: any): boolean {
-    return super.leafFilterImplies(queryLeaf, targetLeaf);
+  public leafFilterImplies(
+    queryLeaf: any,
+    targetLeaf: any,
+    isNumberDimension: (member: string) => boolean = () => true,
+  ): boolean {
+    return super.leafFilterImplies(queryLeaf, targetLeaf, isNumberDimension);
   }
 
-  public queryFiltersImplyFilter(queryFilters: any[], maskFilter: any): boolean {
-    return super.queryFiltersImplyFilter(queryFilters, maskFilter);
+  public queryFiltersImplyFilter(
+    queryFilters: any[],
+    maskFilter: any,
+    isNumberDimension: (member: string) => boolean = () => true,
+  ): boolean {
+    return super.queryFiltersImplyFilter(queryFilters, maskFilter, isNumberDimension);
   }
 }
 
@@ -307,11 +316,19 @@ views:
     });
   });
 
-  describe('metaConfig visibility by access policy', () => {
+  describe('access policy', () => {
     const model = `
 cubes:
   - name: orders
     sql: SELECT * FROM orders
+    joins:
+      - name: customers
+        sql: "{CUBE}.customer_id = {customers.id}"
+        relationship: many_to_one
+      - name: users
+        alias: customer
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customer.id}"
     dimensions:
       - name: id
         sql: id
@@ -320,12 +337,25 @@ cubes:
       - name: status
         sql: status
         type: string
+      - name: status_copy
+        sql: "{status}"
+        type: string
       - name: region
         sql: region
         type: string
     measures:
       - name: count
         type: count
+        drill_queries:
+          - name: by_status
+            members: [status, count]
+          - name: by_region
+            members: [region, count]
+          - name: filtered_by_status
+            members: [region, count]
+            filters: [{ member: status, operator: equals, values: [completed] }]
+          - name: by_customer_city
+            members: [customer.city, count]
     access_policy:
       - group: admin
         member_level:
@@ -335,6 +365,108 @@ cubes:
           includes:
             - region
             - count
+      - group: mixed
+        member_level:
+          includes: [region, status_copy]
+        row_level:
+          allow_all: true
+      - group: join_view
+        member_level:
+          includes: []
+        row_level:
+          filters:
+            - member: "{CUBE}.id"
+              operator: equals
+              values: ["1"]
+      - group: mixed
+        member_level:
+          includes: [status]
+        row_level:
+          filters:
+            - member: "{CUBE}.id"
+              operator: equals
+              values: ["1"]
+
+  - name: customers
+    sql_table: customers
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+      - name: email
+        sql: email
+        type: string
+    access_policy:
+      - group: join_view
+        member_level:
+          includes: []
+        row_level:
+          filters:
+            - member: "{CUBE}.city"
+              operator: equals
+              values: [Berlin]
+      - group: mixed
+        member_level:
+          includes: [id, city]
+        row_level:
+          allow_all: true
+      - group: mixed
+        member_level:
+          includes: [email]
+        row_level:
+          filters:
+            - member: "{CUBE}.city"
+              operator: equals
+              values: [Berlin]
+
+  - name: users
+    sql: SELECT * FROM users
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: city
+        sql: city
+        type: string
+    access_policy:
+      - group: admin
+        member_level:
+          includes: "*"
+      - group: basic
+        member_level:
+          includes:
+            - id
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: [region, status, id, count]
+      - join_path: orders.customers
+        prefix: true
+        includes: [city]
+  - name: regional_orders_view
+    cubes:
+      - join_path: orders
+        includes: [region, status]
+    access_policy:
+      - group: mixed
+        member_level:
+          includes: [region]
+        row_level:
+          filters:
+            - member: "{CUBE}.region"
+              operator: equals
+              values: [EU]
+  - name: outer_orders_view
+    cubes:
+      - join_path: regional_orders_view
+        includes: [region, status]
 `;
 
     let compilerApi: CompilerApi;
@@ -420,9 +552,138 @@ cubes:
     test('patches another set of applicable policies on its own', async () => {
       const basic = await meta('request-1', ['basic']);
       const admin = await meta('request-2', ['admin']);
-      expect(visible(admin)).toEqual(['orders.status', 'orders.region']);
+      expect(visible(admin)).toEqual(['orders.status', 'orders.status_copy', 'orders.region']);
       expect(visible(basic)).toEqual(['orders.region']);
       expect(admin.compilerId).not.toBe(basic.compilerId);
+    });
+
+    describe('row grants for joins through views', () => {
+      const applyRls = async (members: Partial<NormalizedQuery>, groups = ['join_view']) => {
+        const query: NormalizedQuery = { measures: [], dimensions: [], filters: [], timezone: 'UTC', ...members };
+        return compilerApi.applyRowLevelSecurity(query, query, { securityContext: { groups }, requestId: 'test' });
+      };
+
+      test('allows a view over private cubes while retaining both cubes row filters', async () => {
+        const { query, denied } = await applyRls({
+          measures: ['orders_view.count'], dimensions: ['orders_view.customers_city'],
+        });
+        expect(denied).toBe(false);
+        expect(JSON.stringify(query.filters)).toContain('"member":"orders.id","operator":"equals","values":["1"]');
+        expect(JSON.stringify(query.filters)).toContain('"member":"customers.city","operator":"equals","values":["Berlin"]');
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".customer_id = "customers".id');
+        expect(sql[1]).toEqual(['1', 'Berlin']);
+      });
+
+      test('does not grant direct access to a private join key', async () => {
+        const { denied } = await applyRls({
+          measures: ['orders_view.count'], dimensions: ['orders_view.customers_city', 'customers.id'],
+        });
+        expect(denied).toBe(true);
+      });
+
+      test('retains a direct member row filter when the same cube is joined through a view', async () => {
+        const { query, denied } = await applyRls({
+          dimensions: ['orders_view.region', 'orders_view.customers_city', 'customers.email'],
+        }, ['mixed']);
+        expect(denied).toBe(false);
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"customers".city = $1');
+        expect(sql[1]).toEqual(['Berlin']);
+      });
+
+      test('does not reuse the view exemption for a later query reading a join key directly', async () => {
+        const members = { measures: ['orders_view.count'], dimensions: ['orders_view.customers_city'] };
+        expect((await applyRls(members)).denied).toBe(false);
+        expect((await applyRls({ ...members, dimensions: [...members.dimensions, 'customers.id'] })).denied).toBe(true);
+      });
+    });
+
+    describe('row grants for mixed view and base members', () => {
+      const context = { securityContext: { groups: ['mixed'] }, requestId: 'test' };
+      const rowFilter = { member: 'orders.id', operator: 'equals', values: ['1'] };
+
+      const applyRls = async (dimensions: string[], filters: any[] = []) => {
+        const query: NormalizedQuery = { measures: [], dimensions, filters, timezone: 'UTC' };
+        return compilerApi.applyRowLevelSecurity(query, query, context);
+      };
+
+      test.each([
+        ['orders.status'],
+        ['orders.status', 'orders.region'],
+        ['orders.status', 'orders_view.region'],
+        ['orders_view.region', 'orders.status'],
+        ['orders_view.status', 'orders.status'],
+        ['orders.status_copy', 'orders_view.region'],
+      ].map(dimensions => ({ dimensions })))('retains the row filter for $dimensions', async ({ dimensions }) => {
+        const { query, denied } = await applyRls(dimensions);
+        expect(denied).toBe(false);
+        expect(JSON.stringify(query.filters)).toContain(JSON.stringify(rowFilter));
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".id = $1');
+        expect(sql[1]).toEqual(['1']);
+      });
+
+      test('enforces a direct member used only in a nested filter', async () => {
+        const { query, denied } = await applyRls(['orders_view.region'], [{
+          or: [{ member: 'orders.status', operator: 'contains', values: ['completed'] }],
+        }]);
+        expect(denied).toBe(false);
+        expect(JSON.stringify(query.filters)).toContain(JSON.stringify(rowFilter));
+      });
+
+      test('does not grant a hidden direct member because a view exposes it', async () => {
+        const { denied } = await applyRls(['orders_view.id', 'orders.id']);
+        expect(denied).toBe(true);
+      });
+
+      test('preserves member access through a view', async () => {
+        const { query, denied } = await applyRls(['orders_view.id']);
+        expect(denied).toBe(false);
+        expect(query.filters).toEqual([]);
+      });
+
+      test('intersects the view policy with the directly accessed member policy', async () => {
+        const { query, denied } = await applyRls(['regional_orders_view.region', 'orders.status']);
+        expect(denied).toBe(false);
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".region = $1');
+        expect(sql[0]).toContain('"orders".id = $2');
+        expect(sql[1]).toEqual(['EU', '1']);
+      });
+
+      test('a view-only query does not change the grants of a later mixed query', async () => {
+        expect((await applyRls(['orders_view.status'])).query.filters).toEqual([]);
+        const { query, denied } = await applyRls(['orders_view.status', 'orders.status']);
+        expect(denied).toBe(false);
+        expect(JSON.stringify(query.filters)).toContain(JSON.stringify(rowFilter));
+      });
+
+      test('applies the inner view row filter when reading through an outer view', async () => {
+        const { query, denied } = await applyRls(['outer_orders_view.region']);
+        expect(denied).toBe(false);
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".region = $1');
+        expect(sql[1]).toEqual(['EU']);
+      });
+
+      test('exposes a member the outer view includes, with the inner view row filter', async () => {
+        const { query, denied } = await applyRls(['outer_orders_view.status']);
+        expect(denied).toBe(false);
+        const { sql } = await compilerApi.getSql(query);
+        expect(sql[0]).toContain('"orders".region = $1');
+        expect(sql[1]).toEqual(['EU']);
+      });
+    });
+
+    test('offers only the drill queries whose members the user can access', async () => {
+      const drillQueryNames = (result: any) => result.cubes[0].config.measures[0].drillQueries
+        .map((q: any) => q.name);
+
+      // `orders.customer.city` goes through a join alias and is checked as `users.city`
+      expect(drillQueryNames(await meta('request-1', ['admin'])))
+        .toEqual(['by_status', 'by_region', 'filtered_by_status', 'by_customer_city']);
+      expect(drillQueryNames(await meta('request-2', ['basic']))).toEqual(['by_region']);
     });
   });
 
@@ -1110,6 +1371,113 @@ describe('CompilerApi leafFilterImplies', () => {
     )).toBe(false);
   });
 
+  test('numeric bounds only compare plain decimals', () => {
+    const loose = ['0x100', '0b1111111', '0o777', '', ' ', 'Infinity', '1e3', ' 200', '+200'];
+
+    for (const value of loose) {
+      expect(compilerApi.leafFilterImplies(leaf('gt', [value]), leaf('gt', ['100']))).toBe(false);
+    }
+    expect(compilerApi.leafFilterImplies(
+      leaf('gt', ['9007199254740992']),
+      leaf('gt', ['9007199254740993']),
+    )).toBe(false);
+
+    expect(compilerApi.leafFilterImplies(leaf('gt', ['200']), leaf('gt', ['100']))).toBe(true);
+    expect(compilerApi.leafFilterImplies(leaf('gt', ['100.5']), leaf('gte', ['100']))).toBe(true);
+    expect(compilerApi.leafFilterImplies(leaf('lt', ['-3']), leaf('lt', ['-2.5']))).toBe(true);
+    expect(compilerApi.leafFilterImplies(leaf('gt', ['50']), leaf('gt', ['100']))).toBe(false);
+  });
+
+  test.each<[string, string, boolean[]]>([
+    ['gt', 'gt', [false, true, true]],
+    ['gt', 'gte', [false, true, true]],
+    ['gte', 'gt', [false, false, false]],
+    ['gte', 'gte', [false, true, true]],
+    ['lt', 'lt', [true, true, false]],
+    ['lt', 'lte', [true, true, false]],
+    ['lte', 'lt', [false, false, false]],
+    ['lte', 'lte', [true, true, false]],
+    ['gt', 'lt', [false, false, false]],
+    ['gt', 'lte', [false, false, false]],
+    ['gte', 'lt', [false, false, false]],
+    ['gte', 'lte', [false, false, false]],
+    ['lt', 'gt', [false, false, false]],
+    ['lt', 'gte', [false, false, false]],
+    ['lte', 'gt', [false, false, false]],
+    ['lte', 'gte', [false, false, false]],
+  ])('query %s versus policy %s at lower, equal and higher bounds', (queryOperator, policyOperator, expected) => {
+    const actual = ['10', '20', '30'].map(value => compilerApi.leafFilterImplies(
+      leaf(queryOperator, [value]), leaf(policyOperator, ['20']),
+    ));
+    expect(actual).toEqual(expected);
+  });
+
+  test.each<[string, string, boolean, boolean]>([
+    ['1', '-1', true, false],
+    ['-1', '1', false, true],
+    ['0', '-0.1', true, false],
+    ['0', '0.1', false, true],
+    ['-0.1', '0', false, true],
+    ['0.1', '-0', true, false],
+  ])('compares query bound %s with policy bound %s across zero', (queryBound, policyBound, lower, upper) => {
+    for (const [operator, expected] of [['gt', lower], ['gte', lower], ['lt', upper], ['lte', upper]] as const) {
+      expect(compilerApi.leafFilterImplies(
+        leaf(operator, [queryBound]), leaf(operator, [policyBound]),
+      )).toBe(expected);
+    }
+  });
+
+  test('numeric bounds compare as numbers of any length', () => {
+    const implies = (qOp: string, q: string, tOp: string, t: string) => compilerApi.leafFilterImplies(leaf(qOp, [q]), leaf(tOp, [t]));
+
+    // Number() reads both of these as 9007199254740992.
+    expect(implies('gt', '9007199254740993', 'gt', '9007199254740992')).toBe(true);
+    expect(implies('lt', '9007199254740992', 'lt', '9007199254740993')).toBe(true);
+    expect(implies('lt', '9007199254740993', 'lt', '9007199254740992')).toBe(false);
+    expect(implies('gte', '12345678901234567890.123456789013', 'gte', '12345678901234567890.123456789012')).toBe(true);
+    expect(implies('gte', '12345678901234567890.123456789011', 'gte', '12345678901234567890.123456789012')).toBe(false);
+    expect(implies('lte', '-12345678901234567890.5', 'lte', '-12345678901234567890.4')).toBe(true);
+    expect(implies('gt', '-12345678901234567890.5', 'gt', '-12345678901234567890.4')).toBe(false);
+
+    expect(implies('gt', '100', 'gt', '99.999')).toBe(true);
+    expect(implies('gt', '0100.50', 'gte', '100.5')).toBe(true);
+    expect(implies('gt', '9', 'gt', '10')).toBe(false);
+    expect(implies('gt', '-0', 'gt', '0.0')).toBe(true);
+    expect(implies('lt', '-9', 'lt', '-10')).toBe(false);
+    expect(implies('lt', '-10', 'lt', '-9')).toBe(true);
+    expect(implies('gt', '-1', 'gt', '1')).toBe(false);
+  });
+
+  test('an inclusive query bound never implies an exclusive policy bound', () => {
+    const implies = (qOp: string, q: string, tOp: string, t: string) => compilerApi.leafFilterImplies(leaf(qOp, [q]), leaf(tOp, [t]));
+
+    // The bound is sent untyped and takes the column type: a `real` column runs
+    // `amount >= 1.00000001` as `amount >= 1`, which returns the `amount = 1` row.
+    expect(implies('gte', '1.00000001', 'gt', '1')).toBe(false);
+    expect(implies('lte', '0.99999999', 'lt', '1')).toBe(false);
+    expect(implies('gte', '100.004', 'gt', '100')).toBe(false);
+    expect(implies('gte', '9007199254740993', 'gt', '9007199254740992')).toBe(false);
+    expect(implies('lte', '9007199254740992', 'lt', '9007199254740993')).toBe(false);
+    expect(implies('gte', '100.5', 'gt', '100')).toBe(false);
+    expect(implies('gte', '200', 'gt', '100')).toBe(false);
+    expect(implies('lte', '-3', 'lt', '-2.5')).toBe(false);
+    expect(implies('gte', '100', 'gt', '100')).toBe(false);
+    expect(implies('lte', '100', 'lt', '100')).toBe(false);
+
+    // Rounding keeps the order of the bounds, so the other pairs still hold.
+    expect(implies('gt', '1.00000001', 'gt', '1')).toBe(true);
+    expect(implies('gte', '1.00000001', 'gte', '1')).toBe(true);
+    expect(implies('gt', '1', 'gte', '1')).toBe(true);
+    expect(implies('lt', '1', 'lte', '1')).toBe(true);
+  });
+
+  test('numeric bounds only compare on number dimensions', () => {
+    // As text '1000' passes `gt '100'` and fails `gt '20'`.
+    expect(compilerApi.leafFilterImplies(leaf('gt', ['100']), leaf('gt', ['20']), () => false)).toBe(false);
+    expect(compilerApi.leafFilterImplies(leaf('lt', ['-3']), leaf('lt', ['-2.5']), () => false)).toBe(false);
+    expect(compilerApi.leafFilterImplies(leaf('gt', ['20']), leaf('gt', ['20']), () => false)).toBe(true);
+  });
+
   test('an empty policy group does not unmask', () => {
     const queryFilters = [leaf('equals', ['a'])];
     expect(compilerApi.queryFiltersImplyFilter(queryFilters, { and: [] })).toBe(false);
@@ -1117,6 +1485,59 @@ describe('CompilerApi leafFilterImplies', () => {
     expect(compilerApi.queryFiltersImplyFilter(queryFilters, {})).toBe(false);
     expect(compilerApi.queryFiltersImplyFilter([{ or: queryFilters }], leaf('equals', ['a']))).toBe(false);
     expect(compilerApi.queryFiltersImplyFilter([{ and: queryFilters }], leaf('equals', ['a']))).toBe(true);
+  });
+
+  test('an AND policy requires every condition, including nested conditions on other members', () => {
+    const amount = leaf('gt', ['20']);
+    const status = { member: 'statements.status', operator: 'equals', values: ['paid'] };
+    const country = { member: 'statements.country', operator: 'equals', values: ['NL'] };
+    const policy = { and: [amount, { and: [status, country] }] };
+    const narrower = leaf('gt', ['100']);
+
+    expect(compilerApi.queryFiltersImplyFilter([narrower], policy)).toBe(false);
+    expect(compilerApi.queryFiltersImplyFilter([narrower, status], policy)).toBe(false);
+    expect(compilerApi.queryFiltersImplyFilter([{ and: [narrower, { and: [status, country] }] }], policy)).toBe(true);
+  });
+
+  test('an OR policy requires one complete branch', () => {
+    const status = { member: 'statements.status', operator: 'equals', values: ['paid'] };
+    const policy = { or: [{ and: [leaf('gt', ['20']), status] }, leaf('lt', ['-20'])] };
+
+    expect(compilerApi.queryFiltersImplyFilter([leaf('gt', ['100'])], policy)).toBe(false);
+    expect(compilerApi.queryFiltersImplyFilter([leaf('gt', ['100']), status], policy)).toBe(true);
+    expect(compilerApi.queryFiltersImplyFilter([leaf('lt', ['-100'])], policy)).toBe(true);
+    expect(compilerApi.queryFiltersImplyFilter([leaf('equals', ['0'])], policy)).toBe(false);
+  });
+
+  test.each(['and', 'or'])('a nested %s policy preserves each member type', (operator) => {
+    const numericPolicy = leaf('gt', ['20']);
+    const numericQuery = leaf('gt', ['100']);
+    const stringPolicy = { ...numericPolicy, member: 'statements.code' };
+    const stringQuery = { ...numericQuery, member: 'statements.code' };
+    const isNumberDimension = (member: string) => member === 'statements.booked';
+
+    expect(compilerApi.queryFiltersImplyFilter(
+      [numericQuery, stringQuery],
+      { [operator]: [{ and: [numericPolicy, stringPolicy] }] },
+      isNumberDimension,
+    )).toBe(false);
+    expect(compilerApi.queryFiltersImplyFilter(
+      [numericQuery, stringPolicy],
+      { [operator]: [{ and: [numericPolicy, stringPolicy] }] },
+      isNumberDimension,
+    )).toBe(true);
+    expect(compilerApi.queryFiltersImplyFilter(
+      [stringQuery], { [operator]: [stringPolicy] }, isNumberDimension,
+    )).toBe(false);
+  });
+
+  test('conditions inside query OR groups cannot prove a policy, even inside AND groups', () => {
+    const policy = leaf('gt', ['20']);
+    const alternatives = { or: [leaf('gt', ['100']), leaf('lt', ['0'])] };
+    const status = { member: 'statements.status', operator: 'equals', values: ['paid'] };
+
+    expect(compilerApi.queryFiltersImplyFilter([{ and: [status, alternatives] }], policy)).toBe(false);
+    expect(compilerApi.queryFiltersImplyFilter([{ and: [policy, alternatives] }], policy)).toBe(true);
   });
 
   test('set operators still match regardless of value order', () => {
@@ -1267,6 +1688,12 @@ cubes:
         filter:
           keep_only:
             - orders.id
+      - name: code
+        sql: code
+        type: string
+      - name: amount
+        sql: amount
+        type: number
     measures:
       - name: total
         sql: amount
@@ -1346,6 +1773,22 @@ cubes:
             - member: created_at_ref
               operator: inDateRange
               values: ["2025-02-01", "2025-03-31"]
+      - group: codes
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: code
+              operator: gt
+              values: ["20"]
+      - group: amounts
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: amount
+              operator: gt
+              values: ["20"]
 `;
   const repository: SchemaFileRepository = {
     localPath: () => '/mock/path',
@@ -1417,5 +1860,20 @@ cubes:
 
   test('a filter directive that only adds filters does not keep the mask', async () => {
     expect(await maskedMembers('dates', 'total_from_march', policyRange)).toEqual([]);
+  });
+
+  test('a narrower bound unmasks on a number dimension only', async () => {
+    const narrower = (member: string) => ({ member: `orders.${member}`, operator: 'gt', values: ['100'] });
+
+    expect(await maskedMembers('amounts', 'total', narrower('amount'))).toEqual([]);
+    expect(await maskedMembers('codes', 'total', narrower('code'))).toContain('orders.total');
+  });
+
+  test('an inclusive bound above an exclusive policy bound keeps the mask', async () => {
+    const amount = (operator: string, value: string) => ({ member: 'orders.amount', operator, values: [value] });
+
+    expect(await maskedMembers('amounts', 'total', amount('gte', '20.0000001'))).toContain('orders.total');
+    expect(await maskedMembers('amounts', 'total', amount('gte', '100'))).toContain('orders.total');
+    expect(await maskedMembers('amounts', 'total', amount('gt', '20.0000001'))).toEqual([]);
   });
 });

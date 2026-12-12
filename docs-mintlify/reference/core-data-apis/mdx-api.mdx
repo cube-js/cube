@@ -1,7 +1,22 @@
 ---
 title: MDX API
-description: XMLA/MDX connectivity for Windows Excel PivotTables against Cube Cloud, with preview availability and Enterprise hosting requirements.
+description: Connect Excel's native PivotTable on Windows to Cube views through the MDX API.
 ---
+
+<Warning>
+
+The MDX API is currently in preview, and its behavior may still change. Reach out
+to the [Cube support team](/admin/account-billing/support) to activate it for your
+account.
+
+</Warning>
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+Also requires the Performance M [deployment tier](/admin/account-billing/pricing#deployment-tiers).
+
+</Note>
 
 The MDX API enables Cube to connect to [Microsoft Excel][ref-excel]. It derives
 its name from [multidimensional data expressions][link-mdx], a query language
@@ -11,49 +26,25 @@ Unlike [Cube for Excel][ref-cube-cloud-for-excel], it only works with Excel
 on Microsoft Windows. However, it allows using the data from the MDX API with the
 native [PivotTable][link-pivottable] in Excel.
 
-<Note>
-
-Available on [Enterprise plan](https://cube.dev/pricing).
-Also requires the Performance M [deployment tier](/admin/account-billing/pricing#deployment-tiers).
-
-</Note>
-
-<Warning>
-
-The MDX API is currently in preview.
-
-</Warning>
-
-Key features:
-
-- <b>Direct connectivity:</b> Connect Excel directly to Cube Cloud using standard XMLA protocols.
-- <b>Advanced analytical functions:</b> Utilize the power of MDX to execute sophisticated queries that include slicing, dicing, drilling down, and rolling up of data.
-- <b>Real-time access:</b> Fetch live data from Cube Cloud, ensuring that your analyses and reports always reflect the most current information.
-
 ## Configuration
 
-<Warning>
+Once the MDX API is activated for your account, you can turn it on or off for a
+specific deployment: go to **Settings** in the sidebar, then
+**Configuration**, and toggle the **Enable MDX API** option.
 
-While the MDX API is in preview, your Cube account team will enable and configure it for you.
-
-</Warning>
-
-To enable or disable the MDX API on a specific deployment, go to **Settings**
-in the Cube Cloud sidebar, then **Configuration**, and then toggle the
-**Enable MDX API** option.
+{/* TODO: screenshot — Enable MDX API toggle under Settings → Configuration */}
 
 ### Performance considerations
 
-To ensure the best user experience in Excel, the MDX API should be able to respond to
-requests with a subsecond latency. Consider the following recommendations:
+For Excel to stay responsive, the MDX API needs to respond to requests with
+subsecond latency. To get there:
 
-- The [deployment][ref-deployment] should be collocated with users, so deploy it a region
-that is closest to your users.
-- Queries should hit [pre-aggregations][ref-pre-aggregations] whenever possible. Consider
-turning on the [rollup-only mode][ref-rollup-only-mode] to disallow queries that go
-directly to the upstream data source.
-- If some queries still go to the upstream data source, it should respond with a
-subsecond latency. Consider tuning the concurrency and quotas to achieve that.
+- Create the [deployment][ref-deployment] in the region closest to your users.
+- Serve queries from [pre-aggregations][ref-pre-aggregations]. Turn on the
+[rollup-only mode][ref-rollup-only-mode] to disallow queries that go directly to the
+upstream data source.
+- If some queries still go to the upstream data source, it needs to respond with
+subsecond latency too. Tune the [querying concurrency][ref-concurrency] to get there.
 
 ### Date hierarchies
 
@@ -83,7 +74,7 @@ You can set the `CUBE_MDX_CREATE_DATE_HIERARCHIES` environment variable to `fals
 ### Measure format
 
 The MDX API respects the [`format` parameter][ref-measure-format] of measures so that the
-values are displayed accordingly in Excel, i.e., `percent` formats values as percentages
+values are displayed accordingly in Excel, e.g., `percent` formats values as percentages
 and `currency` formats values as monetary values.
 
 Currency formatting is locale-aware and responds to the language configuration set via
@@ -97,7 +88,22 @@ The MDX API works only with [views][ref-views], not cubes.
 
 </Info>
 
-The following section describes Excel-specific configuration options.
+To connect, go to the **Data** tab of the ribbon in Excel, click **Get Data**, and
+select **From Database → From Analysis Services**. As the server name, enter the full
+MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
+**MDX API** tab of **Integrations → API credentials**.
+
+{/* TODO: screenshot — MDX API tab of Integrations → API credentials with the server URL */}
+
+Then, under **Log on credentials**, enter the user name and password from the same
+**MDX API** tab. Do this on a deployment that uses NTLM too: NTLM checks connections
+against the shared XMLA service account, not your own Windows credentials. On a
+deployment that uses [Kerberos][ref-kerberos], you can choose **Use Windows
+Authentication** instead.
+
+The rest of this section describes Excel-specific data model options. Define
+hierarchies and measure groups on a view, and dimension keys, labels and custom
+properties on a dimension of a cube that the view includes.
 
 ### Dimension hierarchies
 
@@ -119,9 +125,8 @@ views:
 
 <Info>
 
-For historical reasons, the syntax shown above differ from how
-[hierarchies][ref-hierarchies] are supposed to be defined in the data model.
-This is going to be harmonized in the future.
+The syntax shown above differs from how [hierarchies][ref-hierarchies] are defined in the
+data model.
 
 </Info>
 
@@ -210,19 +215,31 @@ views:
 
 <Info>
 
-For historical reasons, the syntax shown above differ from how
-[folders][ref-folders] are supposed to be defined in the data model.
-This is going to be harmonized in the future.
+The syntax shown above differs from how [folders][ref-folders] are defined in the
+data model.
 
 </Info>
 
 ## Authentication and authorization
 
-The MDX API supports Kerberos and NTLM authentication, as well as user name and
-password authentication. Configuration is done on the **Settings → Power BI** page of
-your deployment, which manages the XMLA service account, SPN, and keytab setup.
+The MDX API supports user name and password, Kerberos, and NTLM authentication. You
+set up Kerberos and NTLM on the **Settings → Power BI** page of your deployment. See
+[Kerberos][ref-kerberos] and [NTLM][ref-ntlm] for the service account, SPN and keytab
+steps.
 
-[ref-excel]: /admin/connect-to-data/visualization-tools/excel
+{/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
+
+To connect Power BI Desktop as yourself, with your own Cube permissions, save a [personal
+credential in Windows][ref-ntlm-desktop] or use a [personal connection URL][ref-personal-urls].
+The **Connect Power BI Desktop** panel is also on the **MDX API** tab of **Integrations →
+API credentials**. Both options are in preview: reach out to the [Cube support
+team](/admin/account-billing/support) to activate them for your account.
+
+[ref-excel]: https://www.microsoft.com/en-us/microsoft-365/excel
+[ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
+[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
+[ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
+[ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
 [link-mdx]: https://learn.microsoft.com/en-us/analysis-services/multidimensional-models/mdx/multidimensional-model-data-access-analysis-services-multidimensional-data?view=asallproducts-allversions#bkmk_querylang
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
@@ -233,4 +250,5 @@ your deployment, which manages the XMLA service account, SPN, and keytab setup.
 [ref-deployment]: /admin/deployment
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
+[ref-concurrency]: /admin/connect-to-data/concurrency
 [ref-measure-format]: /reference/data-modeling/measures#format

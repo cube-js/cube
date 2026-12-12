@@ -3,7 +3,8 @@ import {
   FROM_PARTITION_RANGE,
   TO_PARTITION_RANGE,
   BUILD_RANGE_START_LOCAL,
-  BUILD_RANGE_END_LOCAL
+  BUILD_RANGE_END_LOCAL,
+  QueryDateRange
 } from '@cubejs-backend/shared';
 
 import { BaseFilter } from './BaseFilter';
@@ -284,7 +285,34 @@ export class BaseTimeDimension extends BaseFilter {
       return [[this.dateFromFormatted(), this.dateToFormatted()]];
     }
 
-    return this.granularityObj.timeSeriesForInterval([this.dateFromFormatted(), this.dateToFormatted()], { timestampPrecision: this.query.timestampPrecision() });
+    const series = this.granularitySeries();
+    if (series.length === 0) {
+      // An empty VALUES list is invalid SQL; dateSeriesSql() filters this bucket out, as Tesseract does
+      return [[this.formatFromDate(this.dateRange[1]), this.formatToDate(this.dateRange[1])]];
+    }
+
+    return series;
+  }
+
+  public isEmptyTimeSeries(): boolean {
+    if (!this.dateRange || !this.granularityObj) {
+      return false;
+    }
+
+    return this.granularitySeries().length === 0;
+  }
+
+  protected granularitySeriesValue: QueryDateRange[] | null = null;
+
+  protected granularitySeries(): QueryDateRange[] {
+    if (!this.granularitySeriesValue) {
+      this.granularitySeriesValue = this.granularityObj!.timeSeriesForInterval(
+        [this.dateFromFormatted(), this.dateToFormatted()],
+        { timestampPrecision: this.query.timestampPrecision() }
+      );
+    }
+
+    return this.granularitySeriesValue;
   }
 
   public resolvedGranularity() {

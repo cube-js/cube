@@ -3,26 +3,23 @@ title: Querying data APIs
 description: Cross-cutting query behavior in Cube—default ordering and limits, query kinds, and how REST (JSON), GraphQL, and SQL APIs interpret them.
 ---
 
-After creating a [data model][ref-data-model], you would like to *ask questions
-to it*, i.e., run queries against this data model. This page describes the common
-concepts of querying Cube through its [data APIs][ref-apis].
-
-All queries share the same [query defaults](#query-defaults) and each query fall
-into one of [query types](#query-types).
+Use this page to find out what order, row limit and time zone a query to your
+[data model][ref-data-model] gets when it doesn't set them, and which [query
+types](#query-types) each of Cube's [data APIs][ref-apis] runs.
 
 ## Query defaults
 
-The following defaults apply to all queries run by Cube.
+These defaults apply to a query that doesn't set its order, row limit or time
+zone. SQL API queries don't get the default row limit, and get the default
+order only if you opt in.
 
 ### Order
 
-By default, for [REST (JSON) API][ref-rest-api] and [GraphQL API][ref-graphql-api]
-queries, Cube will apply ordering to [any query](#query-types) that does not
-set it explicitly. The default heuristics are to sort the result set by a time
-dimension, if any; otherwise, sort it by the first measure, if any; otherwise,
-sort it by the first dimension, if any. These heuristics provide a result set
-that works great for most data visualization purposes. You can opt out from
-default ordering by passing an empty array (`[]`) object as `order`.
+By default, Cube orders a [REST (JSON) API][ref-rest-api] or
+[GraphQL API][ref-graphql-api] query that doesn't set `order`. Cube sorts by the first time dimension with a granularity,
+ascending. Otherwise, if the query has both measures and dimensions, it sorts by
+the first measure, descending. Otherwise, it sorts by the first dimension,
+ascending. You can opt out from default ordering by passing `[]` as `order`.
 
 [SQL API][ref-sql-api] queries do not get a default ordering in case there's no
 `ORDER BY` clause in the query. You can opt in for default ordering for SQL API
@@ -31,38 +28,47 @@ queries (except for [ungrouped](#ungrouped-query) ones) by setting
 
 ### Row limit
 
-By default, [any query](#query-types) that does not explicitly specify the row
-limit, will return no more than 10,000 rows in the result set. You can use the
-[`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_default_limit) environment variable to override it. This serves
-as a safeguard against data scraping and denial-of-service (DoS) attacks if Cube
-is exposed to untrusted environments.
+By default, a [REST (JSON) API][ref-rest-api] or [GraphQL API][ref-graphql-api]
+query that doesn't set a row limit returns no more than 10,000 rows. To change
+it, set **Default row limit** in [Model configuration][ref-model-config] in
+Cube, or the [`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_default_limit)
+environment variable in Cube Core.
 
-The maximum allowed limit is 50,000 rows. You can use the [`CUBEJS_DB_QUERY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_limit)
-environment variable to override it. You can also implement
-[pagination][ref-pagination-recipe] to fetch more rows than the maximum limit.
+The maximum row limit is 50,000 rows. To change it, set **Maximum row limit** in
+[Model configuration][ref-model-config] in Cube, or the
+[`CUBEJS_DB_QUERY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_limit)
+environment variable in Cube Core. A REST (JSON) API or GraphQL API query that
+asks for more rows fails. To fetch more rows than the maximum, use
+[pagination][ref-pagination-recipe]. The maximum row limit guards against data
+scraping and denial-of-service (DoS) attacks if Cube is exposed to untrusted
+environments.
 
-If you're using the [SQL API][ref-sql-api], you can enable
-[streaming mode][ref-sql-api-streaming] to bypass the maximum row limit for
-queries with an explicit `LIMIT` clause. Without an explicit `LIMIT`,
-`CUBEJS_DB_QUERY_DEFAULT_LIMIT` still applies even in streaming mode. SQL API
-queries that are not streamed can also be capped separately with
-[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](/reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit).
+The [SQL API][ref-sql-api] doesn't use the default row limit. It caps a query
+at the maximum row limit, or at
+[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](/reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit)
+if it's lower. A SQL API query without a `LIMIT`, or with a `LIMIT` above that
+cap, returns up to the cap.
+
+In [streaming mode][ref-sql-api-streaming], the SQL API streams a query whose
+`LIMIT` is above that cap, and returns up to its `LIMIT`. It also streams a
+query without a `LIMIT`, and returns every row. Streamed queries don't read
+pre-aggregations in Cube Store.
 
 ### Time zone
 
-All time-based calculations performed by Cube are time zone-aware.
-
 By default, Cube assumes that time values in your queries (e.g., in date range
-filters) are in the [UTC time zone][wiki-utc-time-zone]. Similarly, it will use
-the same time zone for time dimension values in result sets. You can use the
-[`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone) environment variable to override it.
+filters) are in the [UTC time zone][wiki-utc-time-zone]. It uses
+the same time zone for time dimension values in result sets. To change it, set
+**Default time zone** in [Model configuration][ref-model-config] in Cube, or the
+[`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
+environment variable in Cube Core.
 
 You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
 or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
 Also, you can use the [`SQL_UTILS` context variable][ref-sql-utils] to apply the
 time zone conversion to dimensions that are not used as time dimensions in a query.
 
-Additionally, note that time zones have impact on [pre-aggregation
+Time zones affect [pre-aggregation
 matching][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
@@ -71,8 +77,10 @@ can resolve a time zone per account, per user, or per dashboard — see
 
 ## Query types
 
-Most commonly, you will run [regular queries](#regular-query). See the table
-and the sections below for details on each query type.
+Most queries are [regular queries](#regular-query). In the REST (JSON) API and
+the GraphQL API, the query's options set its type. In the SQL API, Cube picks
+the type from the shape of the SQL query. The table shows which APIs support
+each type.
 
 | Query type | Supported by [APIs][ref-apis] | Supported in [Playground][ref-playground] |
 | --- | --- | --- |
@@ -85,7 +93,7 @@ and the sections below for details on each query type.
 
 ### Regular query
 
-**This is the most common type of queries.** Regular queries include:
+Regular queries include:
 - Lists of dimensions and measures that you'd like to see in the result set.
 - Optionally, filters to apply before returning the result set.
 - Optionally, a [row limit](#row-limit) and an offset for the result set.
@@ -95,7 +103,7 @@ sources][ref-data-sources] that always includes all dimensions in the `GROUP BY`
 statement. See [ungrouped queries](#ungrouped-query) if you'd like to override
 this behavior.
 
-Regular queries immensely benefit from [in-memory cache and
+Regular queries can use the [in-memory cache and
 pre-aggregations][ref-caching]. They can also be modified before execution with
 [`query_rewrite`][ref-query-rewrite].
 
@@ -149,9 +157,9 @@ The same query using the REST (JSON) API syntax looks as follows:
 
 ### Query with post-processing
 
-**Queries with post-processing are specific to the [SQL API][ref-sql-api].**
-Generally, they are structured in such a way that a [regular query](#regular-query) is
-part of a `FROM` clause or a common table expression (CTE):
+Only the [SQL API][ref-sql-api] runs queries with post-processing. Usually, a
+[regular query](#regular-query) is part of a `FROM` clause or a common table
+expression (CTE):
 
 ```sql
 -- Regular query in FROM
@@ -172,17 +180,17 @@ GROUP BY ...
 ORDER BY ...
 ```
 
-To execute the *regular query* part, Cube will generate the SQL for an upstream
-[data source][ref-data-sources]. Then, Cube will do *post-processing* by
-executing the rest of the query using an internal SQL execution engine.
+Cube generates the SQL for the *regular query* part and runs it in an upstream
+[data source][ref-data-sources]. Then it runs the rest of the query, the
+*post-processing*, in its own SQL engine.
 Learn more in the [SQL API documentation][ref-sql-api-qpp].
 
-Queries with post-processing, since they include regular queries, benefit from
+Queries with post-processing benefit from
 [in-memory cache and pre-aggregations][ref-caching]. They can also be modified
 before execution with [`query_rewrite`][ref-query-rewrite].
 
-However, the trade-off is that queries with post-processing support only a
-limited set of SQL functions and operators.
+Queries with post-processing support only a limited set of SQL functions and
+operators.
 
 #### Example
 
@@ -192,11 +200,11 @@ The simplest example of a query with post-processing:
 SELECT VERSION();
 ```
 
-This query invokes a function that is implemented by the SQL API and executed without
-querying the upstream data source.
+This query has no regular query part: it calls a function that the SQL API
+runs without querying the upstream data source.
 
-Now, see a more complex example of a query with post-processing. In this query, we derive
-new dimensions, post-aggregate measures, and perform additional filtering:
+A more complex query with post-processing derives new dimensions,
+post-aggregates measures, and filters the result:
 
 ```sql
 SELECT
@@ -222,8 +230,7 @@ GROUP BY 1, 2, 3
 HAVING city_name_length > 10;
 ```
 
-Let's assume that we run the query above and the following pre-aggregation
-is defined:
+Suppose the data model defines this pre-aggregation:
 
 ```yaml
 pre_aggregations:
@@ -238,8 +245,8 @@ pre_aggregations:
     granularity: day
 ```
 
-Cube will use this pre-aggregation, run the following SQL in Cube Store for
-the regular query, and then do post-processing to produce the result set:
+Cube uses this pre-aggregation, runs the following SQL in Cube Store for
+the regular query, and then does post-processing to produce the result set:
 
 ```sql
 SELECT
@@ -259,19 +266,17 @@ WHERE
     AND `orders__created_at_day` <= to_timestamp('2021-01-01T23:59:59.999')
   )
 GROUP BY 1, 2, 3
-ORDER BY 4 DESC
 LIMIT 10;
 ```
 
 ### Query with pushdown
 
-**Queries with pushdown are specific to the [SQL API][ref-sql-api].**
-Unlike [queries with post-processing](#query-with-post-processing), they can
-have arbitrary structure and contain pretty much any SQL functions and operators.
+Only the [SQL API][ref-sql-api] runs queries with pushdown. Unlike [queries with post-processing](#query-with-post-processing), they can
+have arbitrary structure and contain most SQL functions and operators.
 
-Thus, queries with pushdown are not reducible to [regular
+Queries with pushdown are not reducible to [regular
 queries](#regular-query) and post-processing on top of them. To execute a query
-with pushdown, Cube will need to transform it and generate the SQL for an
+with pushdown, Cube transforms it and generates the SQL for an
 upstream [data source][ref-data-sources].
 Learn more in the [SQL API documentation][ref-sql-api-qpd].
 
@@ -287,7 +292,7 @@ additional filters is supported.
 
 See an example of a query with pushdown. In this query, the filter in `WHERE`
 references a subquery. So, it can't be executed as a query with post-processing.
-It will be executed as a query with pushdown instead:
+It runs as a query with pushdown instead:
 
 ```sql
 SELECT
@@ -304,12 +309,8 @@ GROUP BY 1, 2;
 
 ### Compare date range query
 
-**Compare date range queries are special cases of regular queries.**
-Similarly to [regular queries](#regular-query), they include lists of
-dimensions and measures, filters, etc. and return a result set.
-
-However, unlike regular queries, they provide a convenient way to retrieve
-measure values for *more than one date range* for a time dimension.
+A compare date range query is a [regular query](#regular-query) that returns
+measure values for *more than one date range* of a time dimension.
 
 You can make a compare date range query by using the `compareDateRange`
 option with the [REST (JSON) API][ref-rest-api-query-format-options-tdf]. Note that
@@ -334,9 +335,9 @@ endpoint][ref-rest-api-load] to `multi`.
     "compareDateRange": [
       ["2024-01-01", "2024-12-31"],
       ["2023-01-01", "2023-12-31"],
-      ["2022-01-01", "2022-12-31"],
+      ["2022-01-01", "2022-12-31"]
     ],
-    "granularity": "year",
+    "granularity": "year"
   }],
   "limit": 100
 }
@@ -348,29 +349,21 @@ For the SQL API, you can write an equivalent query using the `UNION ALL` stateme
 
 ### Total query
 
-**Total queries are special cases of regular queries.**
-Similarly to [regular queries](#regular-query), they include lists of
-dimensions and measures, filters, etc. and return a result set.
-
-In addition to that, they provide a convenient way to retrieve the total number
-of rows in the result set as if no [row limit](#row-limit) or offset are set in
-the query. This is useful for creating user interfaces with
+A total query is a [regular query](#regular-query) that also returns the total number of rows in the result set as if no [row
+limit](#row-limit) or offset were set in the query. This is useful for creating user interfaces with
 [pagination][ref-pagination-recipe].
 
-You can make a total query by using the `total` option with the [REST
-API][ref-rest-api-query-format-options]. For the SQL API, you can write an
-equivalent query using the `UNION ALL` statement.
+You can make a total query by using the `total` option with the [REST (JSON)
+API][ref-rest-api-query-format-options].
 
 ### Ungrouped query
 
-Similarly to [regular queries](#regular-query), ungrouped queries include
-lists of dimensions and measures, filters, etc. and return a result set.
-
-However, unlike for regular queries, Cube will not add the
-`GROUP BY` statement when generating the SQL for an upstream data source.
-Instead, raw results after filtering and joining will be returned without any
-grouping. Measures will be rendered as their `sql` without any aggregation.
-Time dimensions will be truncated by granularity as usual, however, not grouped by.
+An ungrouped query is a [regular query](#regular-query) without `GROUP BY`: it
+includes lists of dimensions and measures, filters, etc., but the SQL that Cube
+generates for an upstream data source has no grouping. It returns raw rows
+after filtering and joining.
+Measures are rendered as their `sql` without aggregation. Time dimensions are
+truncated by granularity as usual, but not grouped by.
 
 You can make a regular query ungrouped by using the `ungrouped` option with
 [REST (JSON) API][ref-rest-api-query-format-options] or [GraphQL API][ref-ref-graphql-api-args].
@@ -379,10 +372,10 @@ SQL API query.
 
 By default, for security purposes, ungrouped queries require [primary
 keys][ref-primary-key] of all cubes involved in a query to be added as
-dimensions. You can use the [`allow_ungrouped_without_primary_key` configration
+dimensions. You can use the [`allow_ungrouped_without_primary_key` configuration
 option][ref-conf-allow-ungrouped] to override this.
 
-Additionally, note that ungrouped queries have additional requirements for
+Ungrouped queries have extra requirements for
 [pre-aggregation matching][ref-matching-preaggs-ungrouped].
 
 ## Troubleshooting
@@ -397,8 +390,19 @@ have no measure called `count`. Some BI tools are known to generate such queries
 Failed to deserialize: invalid type: unit value, expected struct JoinDefinitionStatic
 ```
 
-The rrot cause is that Cube needs to know how to calculate `COUNT(1)` and it expects a measure
-called `count` to be defined in the cube or view. Please add one to resolve this issue.
+The root cause is that Cube needs to know how to calculate `COUNT(1)` and it expects a measure
+called `count` to be defined in the cube or view. Add one to resolve this issue.
+
+## Limitations
+
+- In a [query with post-processing](#query-with-post-processing), a regular
+  query inside it without a `LIMIT`, or with a `LIMIT` above the SQL API's
+  [row limit](#row-limit), returns only up to that limit. A sum or a sort on top
+  of it then reads only some of the rows. To read every row, turn on
+  [streaming mode][ref-sql-api-streaming]. To get an error instead of a partial
+  result, set
+  [`CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`](/reference/configuration/environment-variables#cubesql_fail_on_limitless_post_processing)
+  to `true`.
 
 
 [wiki-utc-time-zone]: https://en.wikipedia.org/wiki/Coordinated_Universal_Time
@@ -426,3 +430,4 @@ called `count` to be defined in the cube or view. Please add one to resolve this
 [ref-push-down-pre-aggs]: /reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations
 [blog-compare-date-range]: https://cube.dev/blog/comparing-data-over-different-time-periods
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-model-config]: /docs/data-modeling/configuration

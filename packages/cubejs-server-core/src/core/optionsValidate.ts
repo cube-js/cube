@@ -99,6 +99,10 @@ const schemaOptions = Joi.object().keys({
     Joi.string(),
     Joi.func()
   ),
+  cubeStorePreAggregationsSchema: Joi.alternatives().try(
+    Joi.string(),
+    Joi.func()
+  ),
   schemaVersion: Joi.func(),
   extendContext: Joi.func(),
   // Scheduled refresh

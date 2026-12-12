@@ -36,7 +36,8 @@ export const transpiledFieldsPatterns: Array<RegExp> = [
   /^excludes$/,
   /^hierarchies\.[_a-zA-Z][_a-zA-Z0-9]*\.levels$/,
   /^cubes\.[0-9]+\.(joinPath|join_path)$/,
-  /^folders\.[0-9]+\.includes\.[0-9]+\.(joinPath|join_path)$/,
+  // A folder's `includes` may hold nested folders, so `join_path` resolves at any depth
+  /^folders\.[0-9]+\.(includes\.[0-9]+\.)+(joinPath|join_path)$/,
   /^(accessPolicy|access_policy)\.[0-9]+\.(rowLevel|row_level)\.filters\.[0-9]+.*\.member$/,
   /^(accessPolicy|access_policy)\.[0-9]+\.(rowLevel|row_level)\.filters\.[0-9]+.*\.values$/,
   /^(accessPolicy|access_policy)\.[0-9]+\.conditions.[0-9]+\.if$/,
@@ -46,7 +47,23 @@ export const transpiledFieldsPatterns: Array<RegExp> = [
   /^(measures|dimensions)\.[_a-zA-Z][_a-zA-Z0-9]*\.mask\.sql$/,
   /^dimensions\.[_a-zA-Z][_a-zA-Z0-9]*\.links\.[0-9]+\.url$/,
   /^dimensions\.[_a-zA-Z][_a-zA-Z0-9]*\.links\.[0-9]+\.params\.[0-9]+\.value$/,
+  /^measures\.[_a-zA-Z][_a-zA-Z0-9]*\.format\.sql$/,
 ];
+
+/**
+ * Drill query and member set names can be member sets or join paths, not symbols: every
+ * identifier becomes an argument, resolved to a name when the drill query compiles. JS only.
+ */
+export const drillReferenceFieldsPatterns: Array<RegExp> = [
+  /^measures\.[_a-zA-Z][_a-zA-Z0-9]*\.(drillQueries|drill_queries)\.[0-9]+\.(members|order)$/,
+  /^cubes\.[0-9]+\.includes\.[0-9]+\.(drillQueries|drill_queries)\.[0-9]+\.(members|order)$/,
+  // Only a filter's `member`, so that JS values in `values` stay as written
+  /^measures\.[_a-zA-Z][_a-zA-Z0-9]*\.(drillQueries|drill_queries)\.[0-9]+\.filters\.[0-9]+(\.(and|or)\.[0-9]+)*\.member$/,
+  /^cubes\.[0-9]+\.includes\.[0-9]+\.(drillQueries|drill_queries)\.[0-9]+\.filters\.[0-9]+(\.(and|or)\.[0-9]+)*\.member$/,
+  /^(memberSets|member_sets)\.[0-9]+\.members$/,
+];
+
+const NON_REFERENCE_IDENTIFIERS = new Set(['undefined', 'NaN', 'Infinity']);
 
 export const transpiledFields: Set<String> = new Set<String>();
 
@@ -200,6 +217,20 @@ export class CubePropContextTranspiler implements TranspilerInterface {
           const fullPath = CubePropContextTranspiler.fullPath(path);
           if (fullPath === 'joins') {
             this.convertJoinsObjectToArray(path);
+          }
+        }
+
+        const key = path.node.key.type === 'Identifier' && path.node.key.name ||
+          path.node.key.type === 'StringLiteral' && path.node.key.value;
+        if (key === 'members' || key === 'order' || key === 'member') {
+          const fullPath = CubePropContextTranspiler.fullPath(path);
+          if (drillReferenceFieldsPatterns.some(p => p.test(fullPath))) {
+            // A name the file declares (a shared member list, say) stays as written
+            this.transformObjectProperty(
+              path,
+              (n: string) => !NON_REFERENCE_IDENTIFIERS.has(n) && !path.scope.hasBinding(n)
+            );
+            return;
           }
         }
 

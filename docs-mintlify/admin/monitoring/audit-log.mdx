@@ -32,6 +32,18 @@ Audit Log displays events in a table with the following information for each eve
 - Event name (see [event types](#event-types) for the full list).
 - Deployment name, if applicable to a particular event.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-v2-light.png"
+    alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-v2-dark.png"
+    alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
+  />
+</Frame>
 
 ### Extended view
 
@@ -39,15 +51,39 @@ You can click on any event to view extended information:
 - IP address from which an event was initiated.
 - Event-specific attributes.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v3-light.png"
+    alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v3-dark.png"
+    alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
+  />
+</Frame>
 
 #### Sanitization
 
 Audit Log uses heuristics to detect sensitive values (e.g., passwords and tokens)
-and sanitize them, i.e., replace them with `[HIDDEN]` in event-specific
-attributes. You can see that a password was sanitized on the screenshot above.
+in event-specific attributes and sanitize them, i.e., hide or mask them as described
+below. On the screenshot above, the value of `CUBEJS_API_SECRET` is shown as
+`[HIDDEN]`, and the value of another environment variable as `[REDACTED]`.
 
-If you'd like your custom environment variable to be sanitized, include one of
-the following substrings in its name: `PASS`, `SECRET`, `TOKEN`, `KEY`.
+Values of environment variables and encryption keys are never stored in Audit Log,
+whatever their names. They are shown as `[REDACTED]`, or as `[HIDDEN]` when the
+name of the variable or key includes one of the substrings listed below.
+
+For other event-specific attributes, a value is replaced with `[HIDDEN]` when the
+attribute's name includes one of the following substrings: `PASS`, `SECRET`, `TOKEN`,
+`KEY`. So is a value that is a token as a whole, e.g., a JSON Web Token.
+
+A secret embedded in a longer value, e.g., a token pasted into a data model file, is
+replaced with `[MASKED]`, and the rest of the value stays readable. This covers JSON
+Web Tokens, `Bearer` tokens, passwords in URLs, API keys of known providers, and long
+random strings. The placeholder can also name the kind of secret it replaced, e.g.,
+`[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 
 ### Filters
 
@@ -56,11 +92,23 @@ You can also customize the table view with filters on the top and in the right s
 - Date range filter.
 - Filters to narrow the view down to a specific user, event, or deployment.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-light.png"
+    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-dark.png"
+    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+  />
+</Frame>
+
 ## Downloading events
 
-You can use the **↓ CSV** button to download a CSV file with all events in the
-current view:
-
+You can use the **CSV** button at the top of the page to download a CSV file with
+all events in the current view.
 
 ## Exporting events via API
 
@@ -71,20 +119,42 @@ with external log aggregation or SIEM tools.
 
 ## Event types
 
+Changes to the following, made through the [Platform API][ref-platform-api] with an
+API key or an OAuth access token, are recorded under the same event types as changes
+made in the UI:
+
+- Users, custom roles, and account settings
+- OIDC token configs and OAuth integrations
+- Deployments and their environment variables
+- Git branches and dev mode
+- Data model commits, pulls, and file uploads
+- GitHub connections
+
+Comments that embed users post, edit, delete, and resolve through the
+[Dashboard Comments API][ref-embed-comments] are recorded under the same event types
+as comments in the UI, too. Their event-specific attributes include `embedTenantName`,
+the [embed tenant][ref-embed-tenant] the commenting user belongs to.
+
 Audit Log collects the following types of events:
 
 | Category | Event type |
 | --- | --- |
-| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password` |
+| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Applied bulk user action` |
 | SCIM provisioning | `Created user via SCIM`<br/>`Updated user via SCIM`<br/>`Deleted user via SCIM`<br/>`Created group via SCIM`<br/>`Updated group via SCIM`<br/>`Deleted group via SCIM` |
 | [Custom roles](/admin/users-and-permissions/custom-roles) | `Created role`<br/>`Deleted role`<br/>`Updated role`<br/>`Assigned role to user`<br/>`Assigned roles to user`<br/>`Removed role from user` |
 | Authentication | `Logged in`<br/>`Logged out`<br/>`Redirected to SAML provider for login`<br/>`Logged in via SAML` |
 | Account and [single sign-on](/admin/sso) | `Updated account settings`<br/>`Updated account authentication configuration`<br/>`Updated account SAML configuration`<br/>`Uploaded identity provider metadata file` |
-| [Deployments](/admin/deployment) | `Created deployment`<br/>`Deleted deployment`<br/>`Updated deployment configuration`<br/>`Enabled SQL API for deployment`<br/>`Generated data model` |
+| [Deployments](/admin/deployment) | `Created deployment`<br/>`Deleted deployment`<br/>`Updated deployment configuration`<br/>`Enabled SQL API for deployment`<br/>`Generated data model`<br/>`Updated deployment environment variables` |
+| [Encryption keys](/admin/deployment/encryption-keys) | `Created encryption key`<br/>`Deleted encryption key` |
+| [OIDC](/admin/deployment/oidc) | `Created OIDC token config`<br/>`Updated OIDC token config`<br/>`Deleted OIDC token config`<br/>`Issued OIDC token` |
+| [OAuth integrations](/admin/connect-to-data/oauth-authentication) | `Created OAuth integration`<br/>`Updated OAuth integration`<br/>`Deleted OAuth integration` |
 | Branches and [dev mode](/docs/data-modeling/dev-mode) | `Created Git branch`<br/>`Deleted Git branch`<br/>`Entered dev mode`<br/>`Exited dev mode`<br/>`Pulled changes to data model`<br/>`Committed and merged changes to data model`<br/>`Merged changes to data model`<br/>`Reverted changes to data model in branch` |
 | [Continuous deployment](/admin/deployment/continuous-deployment) | `Requested connection of GitHub account`<br/>`Connected deployment to GitHub repository`<br/>`Generated SSH key for deployment`<br/>`Connected deployment to Git upstream`<br/>`Generated Git credentials for Cube Cloud repository`<br/>`Generated webhook token for Git repository`<br/>`Received a Git hook`<br/>`Started uploading files`<br/>`Finished uploading files`<br/>`Triggered new build` |
 | [Budgets](/admin/account-billing/budgets) | `Created budget`<br/>`Deleted budget`<br/>`Updated budget` |
 | [Dashboard comments](/docs/explore-analyze/dashboards/comments) | `Posted a dashboard comment`<br/>`Edited a dashboard comment`<br/>`Deleted a dashboard comment`<br/>`Resolved or re-opened a dashboard comment thread` |
 
 [ref-control-plane-api]: /reference/control-plane-api
+[ref-platform-api]: /api-reference/introduction#platform-api
+[ref-embed-comments]: /reference/embed-apis/dashboard-comments
+[ref-embed-tenant]: /reference/embed-apis/dashboard-comments#a-conversation-lives-inside-a-single-embed-tenant
 [ref-audit-log-api]: /reference/control-plane-api#%2Fapi%2Fv1%2Faudit-logs%2Fexport

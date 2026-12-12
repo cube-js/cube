@@ -5,6 +5,7 @@ import { CompilerInterface } from './PrepareCompiler';
 export interface ContextInput {
   name: string;
   contextMembers: any;
+  fileName?: string;
 }
 
 export interface CompiledContext {
@@ -31,7 +32,7 @@ export class ContextEvaluator implements CompilerInterface {
 
     for (const context of contexts) {
       if (errorReporter && this.contextDefinitions.has(context.name)) {
-        errorReporter.error(`Context "${context.name}" already exists!`);
+        errorReporter.error(`Context "${context.name}" already exists!`, context.fileName);
       } else {
         this.contextDefinitions.set(context.name, this.compileContext(context));
       }

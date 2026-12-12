@@ -15,7 +15,10 @@ Sankey diagrams draw one node per distinct endpoint and one ribbon per flow, wit
   allowFullScreen
 />
 
-{/* Screenshot: sankey chart — order counts flowing from four statuses on the left to years on the right, with node labels on both sides. Place directly below this paragraph, full width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/sankey-light.png" alt="Sankey chart of order count flowing from four statuses on the left to years on the right" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/sankey-dark.png" alt="Sankey chart of order count flowing from four statuses on the left to years on the right" />
+</Frame>
 
 ## Fields
 
@@ -27,7 +30,10 @@ A sankey needs exactly three fields, picked on the Fields tab:
 
 Each result row is read as one flow, so a query grouped by two dimensions with one measure draws directly. **Swap** exchanges the source and target, which reverses every ribbon's direction.
 
-{/* Screenshot: Fields tab with the Source, Target and Value selectors bound, and the Swap button below them. Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/fields-light.png" alt="Fields tab of a sankey chart with Status as the source, Created at (Year) as the target, Count as the value, and the Swap button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/fields-dark.png" alt="Fields tab of a sankey chart with Status as the source, Created at (Year) as the target, Count as the value, and the Swap button" />
+</Frame>
 
 Stages come from shared node names rather than from a stage field: rows `A → B` and `B → C` draw as a three-stage diagram, because `B` appears as both a target and a source. Two dimensions that share no values always draw two stages.
 
@@ -46,11 +52,14 @@ A wide breakdown can return more flows than a diagram can carry, and the small o
 
 The two sides fold independently, each against its own total, because a node that is small as a target may be large as a source. The bucket's name is yours to set; leave it blank for **Other**. When both sides fold at once, the two buckets are named apart — **Other (source)** and **Other (target)** — so one is not read as the other.
 
-{/* Screenshot: Node grouping section with Minimal share selected and a threshold entered. Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/node-grouping-light.png" alt="Sankey chart with an Other node, beside the Fields tab with Node grouping set to Minimal share at 20%" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/node-grouping-dark.png" alt="Sankey chart with an Other node, beside the Fields tab with Node grouping set to Minimal share at 20%" />
+</Frame>
 
 A single node is never folded on its own — replacing one named node with a same-sized **Other** would say less than leaving it alone. A node whose own value already matches the bucket's name is also left out of the bucket, so a real category called "Other" is never merged into it.
 
-The bucket stands for a set of members rather than one, so it has no query behind it: clicking a ribbon that touches it does not drill down.
+The bucket stands for a set of members rather than one, so it has no query behind it: clicking a ribbon that touches it offers only **Copy value**, with no **Drill down**.
 
 ## Truncation
 
@@ -74,16 +83,19 @@ The **Flows** control sets where a ribbon takes its color from:
 - **Neutral** — one muted color for every ribbon, leaving the nodes to carry the palette.
 - **Target** — the color of the node the ribbon enters.
 
-{/* Screenshot: Style tab Color section with the Palette dropdown and the Flows buttons. Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/color-light.png" alt="Sankey chart with ribbons colored by target, beside the Style tab with the Palette dropdown and Flows set to Target" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/sankey/color-dark.png" alt="Sankey chart with ribbons colored by target, beside the Style tab with the Palette dropdown and Flows set to Target" />
+</Frame>
 
 A sankey draws no legend, and has no setting for one: every node is labeled in the diagram itself.
 
 ## Tooltips
 
-Hovering a ribbon shows the result columns named in **Tooltip fields** on the Fields tab, which starts as every column in the query except the three the diagram already draws — source, target and value. Add them back like any other field if you want them repeated. Hovering a node shows its name and value.
+Hovering a ribbon shows the result columns checked in the **Tooltips** row on the Fields tab, which starts as every column in the query except the three the diagram already draws — source, target and value. Check them in the list if you want them repeated. Hovering a node shows its name and value.
 
-See [Tooltips](/docs/explore-analyze/charts/configuration/tooltips) for adding, removing and reordering fields.
+See [Tooltips](/docs/explore-analyze/charts/configuration/tooltips) for adding and removing fields.
 
 ## Drill down
 
-Clicking a ribbon drills into the row behind that flow. Ribbons touching a grouped **Other** node are not clickable, since that node covers several members at once.
+Clicking a ribbon opens the [value menu](/docs/explore-analyze/charts#clicking-a-value). Choose **Drill down** there to open the row behind that flow. A ribbon touching a grouped **Other** node offers only **Copy value**, since that node covers several members at once.

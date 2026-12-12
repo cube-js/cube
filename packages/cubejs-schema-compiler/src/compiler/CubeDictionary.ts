@@ -23,9 +23,9 @@ export class CubeDictionary implements TranspilerCubeResolver, CompilerInterface
         const existingType = existing.isView ? 'view' : 'cube';
         const newType = cube.isView ? 'view' : 'cube';
         if (existingType === newType) {
-          errorReporter.error(`Found duplicate ${newType} name '${cube.name}'.`);
+          errorReporter.error(`Found duplicate ${newType} name '${cube.name}'.`, cube.fileName);
         } else {
-          errorReporter.error(`Found conflicting cube and view name '${cube.name}'.`);
+          errorReporter.error(`Found conflicting cube and view name '${cube.name}'.`, cube.fileName);
         }
       }
       this.byId.set(cube.name, cube);

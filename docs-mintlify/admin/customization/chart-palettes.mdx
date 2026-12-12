@@ -24,7 +24,20 @@ Go to **Admin → Customization → Chart palettes** to see every palette availa
 - **Built-in palettes** shipped with Cube — these can be used in charts but cannot be edited or deleted.
 - **Custom palettes** created in your account — these can be edited, renamed, and deleted.
 
-Each row shows the palette name and a preview of its colors.
+Each row shows the palette name, a preview of its colors, and how many colors it has.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/palette-list-v2-light.png"
+    alt="Chart palettes page with the Create chart palette button and the list of palettes with their colors and color counts"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/palette-list-v2-dark.png"
+    alt="Chart palettes page with the Create chart palette button and the list of palettes with their colors and color counts"
+  />
+</Frame>
 
 ## Create a custom palette
 
@@ -33,12 +46,25 @@ Each row shows the palette name and a preview of its colors.
 3. Give the palette a **Name** and provide its colors as a comma-separated list of hex codes (for example, `#1F77B4, #FF7F0E, #2CA02C`).
 4. Click **Create**.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/create-palette-dialog-light.png"
+    alt="Create chart palette dialog with the Name field, the Colors list of hex codes, a preview of the colors, and the Create button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/create-palette-dialog-dark.png"
+    alt="Create chart palette dialog with the Name field, the Colors list of hex codes, a preview of the colors, and the Create button"
+  />
+</Frame>
+
 The new palette appears in the list immediately and becomes selectable in the chart styling controls.
 
 ## Edit a custom palette
 
 1. Go to **Admin → Customization → Chart palettes**.
-2. Click the row action on the palette you want to change and select **Edit**.
+2. Open the menu on the row of the palette you want to change and select **Edit**.
 3. Update the name or colors and click **Save**.
 
 Existing charts that use the palette pick up the new colors automatically.
@@ -46,7 +72,7 @@ Existing charts that use the palette pick up the new colors automatically.
 ## Delete a custom palette
 
 1. Go to **Admin → Customization → Chart palettes**.
-2. Click the row action on the palette you want to remove and select **Delete**.
+2. Open the menu on the row of the palette you want to remove and select **Delete**.
 
 Charts that were using the deleted palette fall back to the [default palette](#set-a-default-palette).
 
@@ -55,17 +81,30 @@ Charts that were using the deleted palette fall back to the [default palette](#s
 Charts that don't pick a palette use the account's default palette. Out of the box, it is the built-in **Default** palette. To use a custom palette instead:
 
 1. Go to **Admin → Customization → Chart palettes**.
-2. Click the row action on a custom palette and select **Set as default**.
+2. Open the menu on a custom palette's row and select **Set as default**.
 
-A star marks the default palette in the list. It also sets the chart colors of [apps](/admin/customization/app-theme#apps). To go back to the built-in **Default** palette, select **Clear default** on the current default. You can't delete the default palette.
+A star marks the default palette in the list. It also sets the chart colors of [apps](/admin/customization/app-theme#apps). To go back to the built-in **Default** palette, select **Clear default** in the menu on the current default's row. You can't delete the default palette.
 
 ## Apply a palette to a chart
 
 Palettes are applied per chart from the chart's styling controls:
 
 1. Open a workbook and select a chart.
-2. Open the **Style** panel for the chart.
+2. Click **Design** in the chart toolbar, then open the **Style** tab.
 3. Use the **Palette** dropdown to pick a built-in or custom palette.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/palette-dropdown-v2-light.png"
+    alt="Style tab of the chart design panel with the Palette dropdown open on the built-in palettes"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/customization/chart-palettes/palette-dropdown-v2-dark.png"
+    alt="Style tab of the chart design panel with the Palette dropdown open on the built-in palettes"
+  />
+</Frame>
 
 The dropdown shows palettes that match the chart's color encoding:
 

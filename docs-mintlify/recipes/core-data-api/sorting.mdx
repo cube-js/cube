@@ -1,28 +1,27 @@
 ---
-title: Implementing custom sorting
-description: "In this recipe, you will learn how to sort the result set of a query by your custom criteria."
+title: Sorting NULL values first or last
+description: Put NULL values at the top or the bottom of a sorted result set, on any data source, by sorting on a dimension that marks them.
 ---
 
 ## Use case
 
-While [data APIs][ref-data-apis] provide built-in ways to sort the result set by
-dimensions and measures in ascending or descending order, sometimes you may need
-more flexibility.
+When a query sorts by a dimension that has `NULL` values, the data source
+decides where they go. Cube sends a plain `ASC` or `DESC`, and databases
+differ: Postgres puts `NULL` values last in ascending order and first in
+descending order, while DuckDB puts them last in both. The REST (JSON) API
+has no option for `NULL` placement, and the SQL API ignores `NULLS FIRST` and
+`NULLS LAST` in most queries (see [Limitations](#limitations)). To place `NULL`
+values where your report needs them on every data source and in every API,
+sort by a dimension that marks them.
 
-For example, if a measure or a dimension contains `NULL` values, they will always
-appear last last when sorting in the ascending order. This recipe shows how to
-work around this behavior for all data APIs.
-
-<Note>
-
-Currently, the SQL API does not support `ORDER BY ... NULLS FIRST/LAST`.
-Please [track this issue](https://github.com/cube-js/cube/issues/8464).
-
-</Note>
+For a business-defined order of values, such as pipeline stages, see
+[Custom ordering for categorical values][ref-custom-order].
 
 ## Data modeling
 
-Consider the following data model:
+The `value` dimension has a `NULL` value. The `value_is_null` dimension is `1`
+for a `NULL` value and `0` for any other value, so every data source sorts it
+the same way:
 
 <CodeGroup>
 
@@ -39,8 +38,8 @@ cubes:
         sql: value
         type: number
 
-      - name: value_for_sorting
-        sql: "COALESCE({value}, 0)"
+      - name: value_is_null
+        sql: "CASE WHEN {value} IS NULL THEN 1 ELSE 0 END"
         type: number
 ```
 
@@ -58,8 +57,8 @@ cube(`sort_nulls`, {
       type: `number`
     },
 
-    value_for_sorting: {
-      sql: `COALESCE(${value}, 0)`,
+    value_is_null: {
+      sql: `CASE WHEN ${value} IS NULL THEN 1 ELSE 0 END`,
       type: `number`
     }
   }
@@ -68,36 +67,29 @@ cube(`sort_nulls`, {
 
 </CodeGroup>
 
-You can see that the `value` dimension contains `NULL` values while the
-`value_for_sorting` dimension never has `NULL` values. It means that sorting by
-the latter dimension will always strictly follow the ascending or descending
-order.
-
-Moreover, note that this additional dimension that acts as a *sorting key* may
-reference more than one other dimension, allowing to move your complex sorting
-logic from the querying layer to your data model. 
-
-
 ## Query
 
-Let's query the `value` dimension and sort the result set by that dimension in
-the ascending order:
+Sort by `value_is_null` first and by `value` second. Sorting `value_is_null`
+in descending order puts `NULL` values first. In the REST (JSON) API, send the
+query to the [`/v1/load` endpoint][ref-load]:
 
 <CodeGroup>
 
 ```sql title="SQL"
-SELECT value
+SELECT value, value_is_null
 FROM sort_nulls
-GROUP BY 1
-ORDER BY 1 ASC;
+GROUP BY 1, 2
+ORDER BY 2 DESC, 1 ASC;
 ```
 
 ```json title="JSON"
 {
   "dimensions": [
-    "sort_nulls.value"
+    "sort_nulls.value",
+    "sort_nulls.value_is_null"
   ],
   "order": {
+    "sort_nulls.value_is_null": "desc",
     "sort_nulls.value": "asc"
   }
 }
@@ -105,52 +97,34 @@ ORDER BY 1 ASC;
 
 </CodeGroup>
 
-We'll get the following result set:
+Select `value_is_null` along with `value`: the SQL API can sort only by a
+dimension that is in `GROUP BY`, and the REST (JSON) API skips the sort
+otherwise (see [Limitations](#limitations)). To put `NULL` values last
+instead, sort `value_is_null` in ascending order.
 
-| value  | 
-| ------ |
-| 1234   |
-| 5678   |
-| `NULL` |
+## Result
 
+`NULL` comes first, and the other values follow in ascending order:
 
-Now, let's query the `value` dimension but sort the result set by the
-`value_for_sorting` dimension in the ascending order:
+| value  | value_is_null |
+| ------ | ------------- |
+| `NULL` | 1             |
+| 1234   | 0             |
+| 5678   | 0             |
 
-<CodeGroup>
+## Limitations
 
-```sql title="SQL"
-SELECT value, value_for_sorting
-FROM sort_nulls
-GROUP BY 1, 2
-ORDER BY 2 ASC;
-```
+- The SQL API ignores `ORDER BY ... NULLS FIRST` and `NULLS LAST` in a
+  [regular query][ref-regular-query], one that selects and sorts dimensions
+  and measures as they are, so the data source places `NULL` values. A
+  [query with pushdown][ref-query-with-pushdown], such as one with an
+  expression over a dimension, applies them. Sort by a dimension like
+  `value_is_null` instead
+  ([#8464](https://github.com/cube-js/cube/issues/8464)).
+- The REST (JSON) API ignores an `order` entry for a dimension that the query
+  doesn't select, with no error.
 
-```json title="JSON"
-{
-  "dimensions": [
-    "sort_nulls.value",
-    "sort_nulls.value_for_sorting"
-  ],
-  "order": {
-    "sort_nulls.value_for_sorting": "asc"
-  }
-}
-```
-
-</CodeGroup>
-
-We'll get the following result set:
-
-| value  | value_for_sorting | 
-| ------ | ----------------- |
-| `NULL` |                 0 |
-| 1234   |              1234 |
-| 5678   |              5678 |
-
-As you can see, now `NULL` values of the `value` dimension appear first in the
-result set.
-
-
-[ref-queries]: /reference/core-data-apis/queries
-[ref-data-apis]: /reference#data-apis
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-custom-order]: /recipes/data-modeling/custom-order
+[ref-regular-query]: /reference/core-data-apis/queries#regular-query
+[ref-query-with-pushdown]: /reference/core-data-apis/queries#query-with-pushdown

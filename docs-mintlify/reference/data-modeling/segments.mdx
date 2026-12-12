@@ -3,10 +3,11 @@ title: Segments
 description: Segments are predefined, reusable filters that package common SQL predicates for use in queries and tooling.
 ---
 
-You can use the `segments` parameter within [cubes][ref-ref-cubes] to define segments.
-Segments are predefined filters. You can use segments to define complex filtering logic in SQL.
+Segments are predefined filters that you define in a [cube][ref-ref-cubes] and
+apply to a query by name. Use them for complex filters in SQL that many queries
+reuse, such as cross-column `OR` conditions.
 
-For example, users for one particular city can be treated as a segment:
+The simplest segment filters on one column:
 
 <CodeGroup>
 
@@ -33,7 +34,16 @@ cube(`users`, {
 
 </CodeGroup>
 
-Or use segments to implement cross-column `OR` logic:
+To apply a segment, pass it in the [query object][ref-backend-query]:
+
+```json
+{
+  "measures": ["users.count"],
+  "segments": ["users.sf_users"]
+}
+```
+
+A segment can implement cross-column `OR` logic:
 
 <CodeGroup>
 
@@ -43,7 +53,7 @@ cubes:
     # ...
 
     segments:
-      - name: sf_users
+      - name: sf_or_ca_users
         sql: |
           {CUBE}.location = 'San Francisco' OR {CUBE}.state = 'CA'
 ```
@@ -53,7 +63,7 @@ cube(`users`, {
   // ...
 
   segments: {
-    sf_users: {
+    sf_or_ca_users: {
       sql: `
         ${CUBE}.location = 'San Francisco' OR
         ${CUBE}.state = 'CA'
@@ -70,8 +80,8 @@ As with other cube member definitions, segments can be
 
 ```javascript
 const userSegments = {
-  sf_users: ["San Francisco", "CA"],
-  ny_users: ["New York City", "NY"]
+  sf_or_ca_users: ["San Francisco", "CA"],
+  nyc_or_ny_users: ["New York City", "NY"]
 }
 
 cube(`users`, {
@@ -87,15 +97,6 @@ cube(`users`, {
       .reduce((a, b) => ({ ...a, ...b }))
   }
 })
-```
-
-After defining a segment, you can pass it in [query object][ref-backend-query]:
-
-```json
-{
-  "measures": ["users.count"],
-  "segments": ["users.sf_users"]
-}
 ```
 
 ## Parameters
@@ -125,6 +126,39 @@ cube(`users`, {
   segments: {
     sf_users: {
       sql: `${CUBE}.location = 'San Francisco'`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `title`
+
+Use the `title` parameter to change a segment's display name. By default, Cube
+humanizes the segment's name: `sf_users` becomes `Sf Users`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    segments:
+      - name: sf_users
+        sql: "{CUBE}.location = 'San Francisco'"
+        title: San Francisco users
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  segments: {
+    sf_users: {
+      sql: `${CUBE}.location = 'San Francisco'`,
+      title: `San Francisco users`
     }
   }
 })
@@ -166,11 +200,49 @@ cube(`users`, {
 
 </CodeGroup>
 
+### `meta`
+
+Custom metadata. Can be used to pass any information to the frontend.
+
+You can also use the `ai_context` key to provide context to the
+[agent][ref-ai-context] without exposing it in the user interface.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    segments:
+      - name: sf_users
+        sql: "{CUBE}.location = 'San Francisco'"
+        meta:
+          ai_context: Use when users ask about SF users.
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  segments: {
+    sf_users: {
+      sql: `${CUBE}.location = 'San Francisco'`,
+      meta: {
+        ai_context: `Use when users ask about SF users.`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
 ### `public`
 
 The `public` parameter is used to manage the visibility of a segment. Valid
 values for `public` are `true` and `false`. When set to `false`, this segment
-**cannot** be queried through the API. Defaults to `true`.
+cannot be queried through the API. Defaults to `true`.
 
 <CodeGroup>
 
@@ -227,12 +299,12 @@ cube(`users`, {
 
 </CodeGroup>
 
-## Segments vs Dimension Filters
+## Segments vs. dimension filters {#segments-vs-dimension-filters}
 
-As segments are simply predefined filters, it can be difficult to determine when
-to use segments instead of filters on dimensions.
+Use a segment for a complex filter that many queries reuse. For a value that
+users change often, filter on a dimension instead.
 
-Let's consider an example:
+With the following data model:
 
 <CodeGroup>
 
@@ -272,7 +344,7 @@ cube(`users`, {
 
 </CodeGroup>
 
-In this case following queries are equivalent:
+These two queries return the same result:
 
 ```json
 {
@@ -296,12 +368,12 @@ and
 }
 ```
 
-This case is a bad candidate for segment usage and a filter on a dimension works
-better here. `users.location` filter value can change a lot for user queries and
-`users.sf_users` segment won't be used much in this case.
+Here, the filter on `users.location` is the better choice: users change the
+location from query to query, and the `users.sf_users` segment covers only one
+city.
 
-A good candidate case for a segment is when you have a complex filtering
-expression which can be reused for a lot of user queries. For example:
+A segment suits a filter that queries reuse as a whole, such as this one,
+which combines two locations:
 
 <CodeGroup>
 
@@ -340,3 +412,4 @@ cube(`users`, {
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-apis]: /reference
+[ref-ai-context]: /docs/data-modeling/ai-context

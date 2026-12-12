@@ -20,6 +20,7 @@ import {
   QueryPlan,
   QueryPlanner,
   TransformedQuery,
+  UserError,
   ViewIncludedMember,
 } from '@cubejs-backend/schema-compiler';
 import { GraphQLSchema } from 'graphql';
@@ -39,6 +40,8 @@ export interface CompilerApiOptions {
   dialectClass?: DialectClassFn;
   logger?: LoggerFn;
   preAggregationsSchema?: string;
+  /** Schema of the tables Cube Store holds; unset means `preAggregationsSchema` */
+  cubeStorePreAggregationsSchema?: string;
   allowUngroupedWithoutPrimaryKey?: boolean;
   convertTzForRawTimeDimension?: boolean;
   localRefreshKey?: boolean;
@@ -101,6 +104,8 @@ export interface DataSourceInfo {
   driverCapabilities?: DriverCapabilities;
 }
 
+type FilterNumber = { negative: boolean, int: string, frac: string };
+
 export class CompilerApi {
   protected readonly repository: SchemaFileRepository;
 
@@ -115,6 +120,8 @@ export class CompilerApi {
   protected readonly logger: (msg: string, params: any) => void;
 
   protected readonly preAggregationsSchema?: string;
+
+  protected readonly cubeStorePreAggregationsSchema?: string;
 
   protected readonly allowUngroupedWithoutPrimaryKey?: boolean;
 
@@ -180,6 +187,7 @@ export class CompilerApi {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     this.logger = this.options.logger || (() => {});
     this.preAggregationsSchema = this.options.preAggregationsSchema;
+    this.cubeStorePreAggregationsSchema = this.options.cubeStorePreAggregationsSchema;
     this.allowUngroupedWithoutPrimaryKey = this.options.allowUngroupedWithoutPrimaryKey;
     this.convertTzForRawTimeDimension = this.options.convertTzForRawTimeDimension;
     this.localRefreshKey = this.options.localRefreshKey;
@@ -495,18 +503,27 @@ export class CompilerApi {
    * query without rendering its SQL, and kept across requests.
    */
   public async getQueryMemberNames(query: NormalizedQuery, requestId?: string): Promise<string[]> {
+    return this.getQueryMembers(query, requestId, 'memberNames', sqlGenerator => sqlGenerator.collectAllMemberNames());
+  }
+
+  protected async getQueryMembers<T>(
+    query: NormalizedQuery,
+    requestId: string | undefined,
+    cacheKey: string,
+    collect: (sqlGenerator: BaseQuery) => T
+  ): Promise<T> {
     const compilers = await this.getCompilers({ requestId: requestId ?? query.requestId });
-    const getMemberNames = async () => {
+    const collectMembers = async () => {
       const sqlGenerator = await this.createSqlGenerator(compilers, query);
-      return compilers.compiler.withQuery(sqlGenerator, () => sqlGenerator.collectAllMemberNames());
+      return compilers.compiler.withQuery(sqlGenerator, () => collect(sqlGenerator));
     };
 
     if (!this.sqlCache) {
-      return getMemberNames();
+      return collectMembers();
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { requestId: queryRequestId, ...keyQuery } = query;
-    return compilers.compilerCache.getQueryCache({ query: keyQuery }).cache(['memberNames'], getMemberNames);
+    return compilers.compilerCache.getQueryCache({ query: keyQuery }).cache([cacheKey], collectMembers);
   }
 
   protected async getGroupsFromContext(context: Context): Promise<Set<string>> {
@@ -606,15 +623,76 @@ export class CompilerApi {
     return result;
   }
 
+  // Masks and row filters of another cube instance aren't enforced per leg, so such remaps are rejected.
+  protected async rejectSharedDimensionsUnderPolicies(
+    queryMemberNames: Set<string>,
+    cubeEvaluator: any,
+    context: Context,
+    compilers: Compilers,
+  ) {
+    const members = [...queryMemberNames].map(memberName => {
+      const [viewName, name, ...rest] = memberName.split('.');
+      const view = rest.length ? undefined : cubeEvaluator.cubeFromPath(viewName);
+      return { memberName, viewName, name, view: view?.isView ? view : undefined };
+    });
+    const hasMeasures = members.some(({ view, name }) => view?.measures?.[name]);
+
+    const remapping = members.filter(({ view, name }) => view && (view.measures?.[name] || !hasMeasures));
+    for (const { memberName, viewName, name, view } of remapping) {
+      const type = view.measures?.[name] ? 'measures' : 'dimensions';
+      const remap: Record<string, string> = view[type]?.[name]?.dimensionRemap || {};
+      const used = Object.entries(remap)
+        .filter(([dimension]) => queryMemberNames.has(`${viewName}.${dimension}`));
+
+      for (const [dimension, target] of used) {
+        const ownCube = (view.includedMembers || [])
+          .find((m: ViewIncludedMember) => m.type === type && m.name === name)?.memberPath.split('.')[0];
+        const resolvedTarget = cubeEvaluator.resolveMemberPath(target);
+        const cubeName = resolvedTarget?.targetCube;
+        // A cube instance reached through an alias is other rows than the
+        // member's own, even when it is the same cube
+        if (cubeName && await this.policiesConflictWithRemap(
+          cubeEvaluator.cubeFromPath(cubeName),
+          !resolvedTarget.aliased && cubeName === ownCube,
+          context,
+          compilers,
+        )) {
+          throw new UserError(
+            `'${memberName}' remaps '${viewName}.${dimension}' to a cube that restricts rows or masks members by access policies, which shared dimensions don't support yet`
+          );
+        }
+      }
+    }
+  }
+
+  // No policy applying to the user leaves the cube unreadable, which the
+  // remapped legs would not enforce either.
+  protected async policiesConflictWithRemap(
+    cube: any,
+    ownRows: boolean,
+    context: Context,
+    compilers: Compilers,
+  ): Promise<boolean> {
+    if (!compilers.cubeEvaluator.isRbacEnabledForCube(cube)) {
+      return false;
+    }
+    const policies = await this.getApplicablePolicies(cube, context, compilers);
+    const filtersRows = (policy: any) => !!(
+      policy.rowLevel && !policy.rowLevel.allowAll && policy.rowLevel.filters?.length > 0
+    );
+    return policies.length === 0 ||
+      policies.some((policy: any) => !!policy.memberMasking || (!ownRows && filtersRows(policy)));
+  }
+
   /**
    * This method rewrites the query according to RBAC row level security policies.
    *
    * If RBAC is enabled, it looks at all the Cubes from the query with accessPolicy defined.
    * It extracts all policies applicable to for the current user context (contextToGroups() + conditions).
    * It then generates a rls filter by
-   * - combining all filters for the same group with AND
-   * - combining all filters for different groups with OR
-   * - combining cube and view filters with AND
+   * - combining each granting policy's filters with AND
+   * - combining granting policies for each member and access path with OR
+   * - combining constraints across members, access paths, cubes and views with AND
   */
   public async applyRowLevelSecurity(
     query: NormalizedQuery,
@@ -628,15 +706,20 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
-    const memberNames = await this.getQueryMemberNames(evaluatedQuery, context?.requestId);
-    const queryMemberNames = new Set(memberNames);
-    const queryCubes = new Set(memberNames.map(memberName => memberName.split('.')[0]));
+    const memberAccesses = await this.getQueryMembers(
+      evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
+    );
+    if (cubeEvaluator.hasSharedDimensions()) {
+      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
+      await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
+    }
 
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
     // instance alone. Every other member belongs to the cube it names.
-    const instances = new Map<string, { cubeName: string, members: { name: string, policyName: string }[] }>();
-    for (const memberName of queryMemberNames) {
+    const instances = new Map<string, { cubeName: string, members: { name: string, policyName: string, viaView: boolean }[] }>();
+
+    for (const { name: memberName, viaView } of memberAccesses) {
       const resolved = cubeEvaluator.resolveMemberPath(memberName);
       // A path through joins that resolves to no cube instance can't be held
       // to the policies of the cube it reads, so it is denied
@@ -655,24 +738,7 @@ export class CompilerApi {
       if (!instances.has(instancePath)) {
         instances.set(instancePath, { cubeName, members: [] });
       }
-      instances.get(instancePath)!.members.push({ name: memberName, policyName });
-    }
-
-    // Identify cubes that are accessed through views.
-    // Similar to PostgreSQL views: views act as a security boundary for member access.
-    // When a cube is accessed via a view, we skip the cube's member-level restrictions
-    // and only apply row-level filters. The view controls what members are exposed.
-    const cubesAccessedViaView = new Set<string>();
-
-    for (const cubeName of queryCubes) {
-      const cube = cubeEvaluator.cubeFromPath(cubeName);
-      if (cube.isView) {
-        // Track which underlying cubes are accessed through this view
-        const underlyingCubes = new Set(
-          (cube.includedMembers || []).map((m: any) => m.memberPath.split('.')[0])
-        );
-        underlyingCubes.forEach(c => cubesAccessedViaView.add(c));
-      }
+      instances.get(instancePath)!.members.push({ name: memberName, policyName, viaView });
     }
 
     // Per-cube row-level constraints, AND-ed together to form the final RLS
@@ -786,14 +852,13 @@ export class CompilerApi {
         //         Disjoint row ranges (R1 ∩ R2 = ∅) → empty result
         //
 
-        // A policy "grants" a member if it exposes it through memberLevel (full
-        // access) or memberMasking (masked access). Policies without memberLevel
-        // and memberMasking expose everything, as do cubes reached through a view.
-        const policyGrantsMember = (policy: any, memberName: string): boolean => {
+        // A view controls member access only for reads through that view;
+        // direct reads of the same member still need their own grant.
+        const policyGrantsMember = (policy: any, memberName: string, viaView: boolean): boolean => {
           if (!policy.memberLevel && !policy.memberMasking) {
             return true;
           }
-          if (cubesAccessedViaView.has(cubeName)) {
+          if (viaView) {
             return true;
           }
           const hasFullAccess = !policy.memberLevel ||
@@ -844,9 +909,9 @@ export class CompilerApi {
         const seenRowConstraints = new Set<string>();
         let cubeAccessDenied = false;
 
-        for (const { name: queryMemberName, policyName: memberName } of instanceMembers) {
+        for (const { name: queryMemberName, policyName: memberName, viaView } of instanceMembers) {
           const grantingPolicies = userPolicies.filter(
-            (policy: any) => policyGrantsMember(policy, memberName)
+            (policy: any) => policyGrantsMember(policy, memberName, viaView)
           );
 
           if (grantingPolicies.length === 0) {
@@ -937,9 +1002,14 @@ export class CompilerApi {
     // (instead of being fully masked) when the query is already scoped to the
     // filter's rows.
     const targetPath = (member: string) => cubeEvaluator.resolveMemberPath(member)?.targetPath || member;
+    const isNumberDimension = (member: string) => {
+      const path = targetPath(member);
+      return cubeEvaluator.isDimension(path) && cubeEvaluator.dimensionByPath(path).type === 'number';
+    };
     // Query filters prove nothing about rows read outside them: time shifts move them,
     // and any exclude / keepOnly directive drops them — whatever it lists, since filters
     // on members that only reference a listed member are dropped too.
+    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
     const readsRowsOutsideFilters = memberNames.some((member) => {
       const path = targetPath(member);
       if (cubeEvaluator.isMeasure(path)) {
@@ -956,7 +1026,7 @@ export class CompilerApi {
     if (!readsRowsOutsideFilters) {
       for (const member of Array.from(maskedMembersSet)) {
         const maskFilter = memberMaskFiltersMap[member];
-        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter)) {
+        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter, isNumberDimension)) {
           maskedMembersSet.delete(member);
           delete memberMaskFiltersMap[member];
         }
@@ -1033,13 +1103,49 @@ export class CompilerApi {
   }
 
   /**
+   * Splits a numeric bound into its digits, or null for hex, exponents and blanks, which
+   * the database reads differently. The digits stay text: a number can be any length.
+   */
+  protected parseFilterNumber(value: string): FilterNumber | null {
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+    if (!match) {
+      return null;
+    }
+    const int = match[2].replace(/^0+/, '');
+    const frac = (match[3] || '').replace(/0+$/, '');
+
+    return { negative: match[1] === '-' && int + frac !== '', int, frac };
+  }
+
+  protected compareFilterNumbers(a: FilterNumber, b: FilterNumber): number {
+    if (a.negative !== b.negative) {
+      return a.negative ? -1 : 1;
+    }
+    const sign = a.negative ? -1 : 1;
+    if (a.int.length !== b.int.length) {
+      return a.int.length < b.int.length ? -sign : sign;
+    }
+    const width = Math.max(a.frac.length, b.frac.length);
+    const left = a.int + a.frac.padEnd(width, '0');
+    const right = b.int + b.frac.padEnd(width, '0');
+    if (left === right) {
+      return 0;
+    }
+    return left < right ? -sign : sign;
+  }
+
+  /**
    * Returns true when a query leaf condition is at least as restrictive as a
    * target leaf condition on the same member (i.e. the rows allowed by the query
    * condition are guaranteed to be a subset of the rows allowed by the target).
    * Intentionally conservative: when implication can't be proven soundly, returns
    * false so masking is preserved.
    */
-  protected leafFilterImplies(queryLeaf: any, targetLeaf: any): boolean {
+  protected leafFilterImplies(
+    queryLeaf: any,
+    targetLeaf: any,
+    isNumberDimension: (member: string) => boolean,
+  ): boolean {
     const member = this.filterMemberName(queryLeaf);
     if (!member || member !== this.filterMemberName(targetLeaf)) {
       return false;
@@ -1068,47 +1174,50 @@ export class CompilerApi {
       return qVals.length > 0 && qVals.every(v => tVals.includes(v));
     }
 
-    // Numeric range bounds in the same direction.
-    if (qVals.length === 1 && tVals.length === 1) {
-      const q = Number(qVals[0]);
-      const t = Number(tVals[0]);
-      if (!Number.isNaN(q) && !Number.isNaN(t)) {
-        // Lower bounds: x > / >= value.
-        if ((qOp === 'gt' || qOp === 'gte') && (tOp === 'gt' || tOp === 'gte')) {
-          // target `x > t`: a `gt q` query needs q >= t, a `gte q` query needs q > t.
-          // target `x >= t`: q >= t for both query operators.
-          if (tOp === 'gt') {
-            return qOp === 'gt' ? q >= t : q > t;
-          }
-          return q >= t;
-        }
-        // Upper bounds: x < / <= value.
-        if ((qOp === 'lt' || qOp === 'lte') && (tOp === 'lt' || tOp === 'lte')) {
-          if (tOp === 'lt') {
-            return qOp === 'lt' ? q <= t : q < t;
-          }
-          return q <= t;
-        }
-      }
+    // Numeric range bounds in the same direction. The database orders the bounds of
+    // any other member type as text, where '1000' sorts below '20'.
+    const lowerBounds = (qOp === 'gt' || qOp === 'gte') && (tOp === 'gt' || tOp === 'gte');
+    const upperBounds = (qOp === 'lt' || qOp === 'lte') && (tOp === 'lt' || tOp === 'lte');
+    const sameDirection = lowerBounds || upperBounds;
+    const singleValues = qVals.length === 1 && tVals.length === 1;
+    if (!sameDirection || !singleValues || !isNumberDimension(member)) {
+      return false;
     }
-
-    return false;
+    const q = this.parseFilterNumber(qVals[0]);
+    const t = this.parseFilterNumber(tVals[0]);
+    if (q === null || t === null) {
+      return false;
+    }
+    // `x >= q` implies `x > t` only for q > t, and the column type (`real`, fixed-scale
+    // decimal) can round two distinct bounds to one value, so such a pair is never proven.
+    const needsStrictlyTighter = (qOp === 'gte' && tOp === 'gt') || (qOp === 'lte' && tOp === 'lt');
+    if (needsStrictlyTighter) {
+      return false;
+    }
+    // Rounding keeps the order of the bounds, so every other pair holds, equal
+    // bounds included.
+    const order = this.compareFilterNumbers(q, t);
+    return lowerBounds ? order >= 0 : order <= 0;
   }
 
-  protected filterConditionImplied(guaranteedLeaves: any[], condition: any): boolean {
+  protected filterConditionImplied(
+    guaranteedLeaves: any[],
+    condition: any,
+    isNumberDimension: (member: string) => boolean,
+  ): boolean {
     if (!condition) {
       return false;
     }
     if (condition.and) {
       // An empty group proves nothing; `every` on it would unmask unconditionally.
       return condition.and.length > 0 &&
-        condition.and.every((c: any) => this.filterConditionImplied(guaranteedLeaves, c));
+        condition.and.every((c: any) => this.filterConditionImplied(guaranteedLeaves, c, isNumberDimension));
     }
     if (condition.or) {
-      return condition.or.some((c: any) => this.filterConditionImplied(guaranteedLeaves, c));
+      return condition.or.some((c: any) => this.filterConditionImplied(guaranteedLeaves, c, isNumberDimension));
     }
     if (this.filterMemberName(condition) && condition.operator) {
-      return guaranteedLeaves.some(leaf => this.leafFilterImplies(leaf, condition));
+      return guaranteedLeaves.some(leaf => this.leafFilterImplies(leaf, condition, isNumberDimension));
     }
     return false;
   }
@@ -1118,12 +1227,16 @@ export class CompilerApi {
    * subset of the rows allowed by `maskFilter` — i.e. the query is already at
    * least as restrictive as the (row-security) mask filter.
    */
-  protected queryFiltersImplyFilter(queryFilters: any[], maskFilter: any): boolean {
+  protected queryFiltersImplyFilter(
+    queryFilters: any[],
+    maskFilter: any,
+    isNumberDimension: (member: string) => boolean,
+  ): boolean {
     const guaranteedLeaves = this.collectGuaranteedFilterLeaves(queryFilters);
     if (guaranteedLeaves.length === 0) {
       return false;
     }
-    return this.filterConditionImplied(guaranteedLeaves, maskFilter);
+    return this.filterConditionImplied(guaranteedLeaves, maskFilter, isNumberDimension);
   }
 
   protected removeEmptyFilters(filter: any): any {
@@ -1297,6 +1410,7 @@ export class CompilerApi {
         externalDialectClass: this.options.externalDialectClass,
         externalDbType: this.options.externalDbType,
         preAggregationsSchema: this.preAggregationsSchema,
+        cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchema,
         allowUngroupedWithoutPrimaryKey: this.allowUngroupedWithoutPrimaryKey,
         convertTzForRawTimeDimension: this.convertTzForRawTimeDimension,
         localRefreshKey: this.localRefreshKey,
@@ -1416,6 +1530,35 @@ export class CompilerApi {
       };
     };
 
+    // A drill query is offered only when the user can see every member it names
+    const drillQueryNames = (query: any): string[] => {
+      const fromFilters = (filters: any[]): string[] => filters.flatMap((f: any) => {
+        if (f.and || f.or) {
+          return fromFilters(f.and || f.or);
+        }
+        return [f.member];
+      });
+      return [...query.members, ...Object.keys(query.order || {}), ...fromFilters(query.filters || [])];
+    };
+    const drillQueriesPatcher = (item: any) => {
+      if (!item.drillQueries) {
+        return item;
+      }
+      // A member reached through a join alias (`orders.customer.city`) is checked as the
+      // joined cube's member (`users.city`)
+      const isVisible = (name: string) => isMemberVisibleInContext[
+        name.split('.').length > 2 ? (cubeEvaluator.resolveMemberPath(name)?.targetPath ?? name) : name
+      ] !== false;
+      const drillQueries = item.drillQueries.filter(
+        (query: any) => drillQueryNames(query).every(isVisible)
+      );
+      if (drillQueries.length === item.drillQueries.length) {
+        return item;
+      }
+      const { drillQueries: _omitted, ...rest } = item;
+      return drillQueries.length ? { ...rest, drillQueries } : rest;
+    };
+
     const visibilityMask = JSON.stringify(isMemberVisibleInContext, Object.keys(isMemberVisibleInContext).sort());
     // This hash will be returned along the modified meta config and can be used
     // to distinguish between different "schema versions" after DAP visibility is applied
@@ -1426,7 +1569,7 @@ export class CompilerApi {
         .map((cube) => ({
           config: {
             ...cube.config,
-            measures: cube.config.measures?.map(visibilityPatcherForCube(cube)),
+            measures: cube.config.measures?.map(visibilityPatcherForCube(cube)).map(drillQueriesPatcher),
             dimensions: cube.config.dimensions?.map(visibilityPatcherForCube(cube)),
             segments: cube.config.segments?.map(visibilityPatcherForCube(cube)),
             hierarchies: cube.config.hierarchies?.map(visibilityPatcherForCube(cube)),

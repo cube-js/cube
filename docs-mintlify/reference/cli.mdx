@@ -248,7 +248,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch |
+| `deployments build-status` | Show the latest build status for a branch: its build number (`buildJobId`), commit (`lastHash`) and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -335,9 +335,9 @@ Usage is under [Apache Ossie](#apache-ossie).
 
 | Command | Description |
 | --- | --- |
-| `dbx-mv targets` | List a data source's publication targets, each with its newest run |
+| `dbx-mv targets` | List a data source's publication targets, each with its access policy mode and newest run |
 | `dbx-mv target get` | Show a publication target's settings (`--target`) |
-| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--data`) |
+| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--access-policy-mode`, `--data`) |
 | `dbx-mv target delete` | Delete a publication target; its Metric Views stay in Databricks (`--target`) |
 | `dbx-mv sync` | Start a publication run, or promote a run of another target (`--target`, `--promote-from`, `--idempotency-key`, `--wait`) |
 | `dbx-mv runs` | List a publication target's runs, newest first (`--target`, `--status`, `--first`, `--after`) |
@@ -490,6 +490,19 @@ cube deployments update DEPLOYMENT_ID --release-channel release  # move to a cha
 
 `cube deployments settings DEPLOYMENT_ID` reads back every setting, including
 the version and channel currently in effect.
+
+Dev-mode branches don't take this setting: they run the head of the update
+channel, so a branch can run a newer Cube version than production. `cubeVersion`
+in `build-status` is the version a branch runs, in the same form as the
+deployment's `cubeImageVersion` (`v1.7.33`); it is `null` when the version is
+unknown, for example while the branch has no dev-mode worker. To fail a CI job
+when a branch runs a different version than the deploy branch (`main` here):
+
+```bash
+PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
+BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
+[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+```
 
 ## Discovering the API
 
@@ -645,6 +658,29 @@ result carries its grading details, such as `scoreReasons`, `analysis`,
 `--timeout` bounds the run-status wait. If the run finishes at that deadline,
 the CLI allows up to five additional seconds to fetch its terminal results.
 
+To record which build of the data model a run tested, read it from
+`build-status`. `buildJobId` is the number the Cube UI shows as **Build #N**,
+and `lastHash` is the commit that build ran from:
+
+```bash
+set -o pipefail
+BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
+  | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
+  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
+echo "$BUILD" > eval-build.json
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+```
+
+`build-status` reports the newest build of the branch, so name the branch with
+`--branch`. Without it, the command reports the credential's active dev-mode
+branch if one is open, else the deploy branch. `--wait` stops when the build
+finishes. If the build failed or was cancelled, it exits non-zero with the
+build's error, and `pipefail` carries that exit code through `jq`. A finished
+build serves queries once its `deploymentStatus` is `Deployed`. Until then it
+is still rolling out, `jq` finds no match, and the step fails rather than
+record a build the run didn't test; retry it a little later. Only the deploy
+branch reports `deploymentStatus`, so point the recipe at the deploy branch.
+
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
 
@@ -796,7 +832,7 @@ flags — one sync's timeline is one page, and each line carries the phase it be
 to and how long that phase took.
 
 With [Skip unchanged webhook syncs](/docs/integrations/dbt#skip-unchanged-webhook-syncs)
-enabled, webhook runs that produce no changes appear in `history` as `COMPLETED`,
+on (the default), webhook runs that produce no changes appear in `history` as `COMPLETED`,
 with an empty `BRANCH` column.
 
 Both need only `SchemaRead`. Durations are the server's own single-clock figure, so
@@ -1010,7 +1046,10 @@ configuration version it read, so a save that races another fails with `409`. Th
 only what they name. `--data` (inline JSON, `@file`, or `-` for standard input) replaces all
 settings instead, with the flags winning over the same key; it can also carry the target's own
 [`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace) and an
-`expectedConfigurationVersion` to send as given.
+`expectedConfigurationVersion` to send as given. `--access-policy-mode ignore` publishes
+[views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies)
+without them, and `refuse` blocks them again; only an admin can change it. `--access-policy-mode`
+needs Cube CLI v1.8.37 or later.
 
 Publish to staging, run your own checks there, then publish the same build to production:
 
@@ -1021,7 +1060,8 @@ cube dbx-mv sync DEPLOYMENT_ID default --target production \
   --promote-from "$(jq -r .runId staging.json)" --wait
 ```
 
-`--wait` prints each view's outcome, or the run as the API returns it with `--json`. It exits
+`--wait` prints each view's outcome, with the Databricks error class and statement ID a failed
+view ended on, or the run as the API returns it with `--json`. It exits
 non-zero unless the run is `COMPLETED` with an `incompleteViewCount` of 0: every view in scope
 published with all its measures, which is also what promoting the run requires. It doesn't apply
 the other checks of the [CI recipe](/docs/integrations/databricks-metric-views#trigger-publication-from-ci),

@@ -12,11 +12,11 @@ export bucket.
 If you haven't enabled OIDC for your tenant yet, start with the
 [OIDC overview][ref-oidc-overview].
 
-<Info>
+<Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
-</Info>
+</Note>
 
 ## Prerequisites
 
@@ -123,6 +123,11 @@ paste one of these templates into the **Subject claim format** field:
   `cube:deployment:<deployment-id>:component:<component>` examples below.
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}` —
   to additionally pin a [Cube Cloud region][ref-cube-cloud-region].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+</Frame>
 
 See [the subject editor section][ref-sub-editor] for the full syntax.
 
@@ -303,7 +308,7 @@ federated credentials](#scaling-past-20-federated-credentials).
   </Step>
   <Step title="Enable CSPS on each deployment">
     For each deployment that should use this container, go to **Settings →
-    Pre-Aggregation Storage** on the deployment and:
+    Pre-aggregation storage** on the deployment and:
 
     - Toggle **Enable CSPS** on.
     - **Storage provider**: Azure Blob Storage.
@@ -315,6 +320,19 @@ federated credentials](#scaling-past-20-federated-credentials).
     Click **Test connection** to verify Cube Store can exchange its OIDC
     token with Azure AD and access the container, then **Apply**. Cube Store
     starts writing pre-aggregations to your container on the next refresh.
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/azure/pre-aggregation-storage-light.png"
+        alt="Customer-supplied storage card with Enable CSPS on, Azure Blob Storage selected, and the Storage account, Container, Client ID and Tenant ID fields"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/deployment/oidc/azure/pre-aggregation-storage-dark.png"
+        alt="Customer-supplied storage card with Enable CSPS on, Azure Blob Storage selected, and the Storage account, Container, Client ID and Tenant ID fields"
+      />
+    </Frame>
   </Step>
 </Steps>
 

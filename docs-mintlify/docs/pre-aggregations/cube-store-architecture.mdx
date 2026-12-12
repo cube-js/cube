@@ -1,278 +1,156 @@
 ---
 title: Cube Store architecture
-description: How Cube Store, the distributed OLAP engine behind pre-aggregations, stores data and executes queries with sub-second latency at high concurrency.
+description: How Cube Store stores pre-aggregations and runs queries against them, so you can design rollups and indexes, size a cluster, and debug slow or failing builds and queries.
 ---
 
-Cube Store is the purpose-built storage and query engine that serves
-[pre-aggregations](/docs/pre-aggregations). It ingests pre-aggregation data
-built from your data sources, stores it in a columnar format optimized for
-analytical queries, and answers queries with sub-second latency at high
-concurrency.
+Cube Store stores [pre-aggregations](/docs/pre-aggregations) and answers the
+queries that hit them. This page explains how it stores data and runs
+queries. You can use it to design rollups and indexes, size a cluster, and
+find out why a build fails or a query is slow. Cube Store also hosts Cube's
+cache and queue store, described in
+[Cube Store cache and queue](/docs/pre-aggregations/cube-store-cache-and-queue).
+To deploy a cluster, see
+[Running in production](/cube-core/running-in-production).
 
-Cube Store also plays a second role: it hosts Cube's
-[cache and queue store](#cache-and-queue-store) — the in-memory cache used
-for query result caching and refresh keys, and the query queue that
-coordinates work across API instances and refresh workers. Both roles were
-historically served by Redis; Cube Store replaced it, so a Cube deployment
-needs no external cache or queue infrastructure.
+## Router and workers
 
-This page explains how Cube Store works under the hood: the design decisions
-behind it, how data is stored and partitioned, how queries are executed
-across a cluster, and how the cache and queue store works.
-
-## Why Cube Store exists
-
-Cloud data warehouses are excellent at storing and transforming large volumes
-of data at low maintenance cost, but they are not designed to serve
-user-facing analytics directly. They typically fall short on:
-
-- **Sub-second query latency** — warehouse queries take seconds to minutes.
-- **High query concurrency** — most warehouses throttle at dozens of
-  concurrent queries, while user-facing applications need 1000+ queries per
-  second.
-- **Low ingestion latency** — freshly loaded data is not immediately
-  queryable at interactive speed.
-
-Cube Store closes this gap. It sits between your data sources and your
-applications, turning warehouse output into a query-optimized store that
-delivers the latency and concurrency of a dedicated OLAP database while
-preserving the warehouse's ease of use.
-
-It was designed against the following requirements:
-
-- Billions of rows as input
-- Sub-second response time
-- High query concurrency
-- Input data always has a unique primary key
-- Sources are both batch and real-time streaming
-- Joins between data sources
-
-**Technology stack:** Rust, Apache Arrow, DataFusion, Parquet, RocksDB.
-
-## High-level architecture
-
-```text
-                        ┌──────────────┐
-                        │   Cube API   │
-                        └──────┬───────┘
-                               │ queries
-                               ▼
-                        ┌──────────────┐
-                        │    Router    │
-                        │  (metastore) │
-                        └──┬───┬───┬──┘
-                           │   │   │
-                    ┌──────┘   │   └──────┐
-                    ▼          ▼          ▼
-              ┌──────────┐┌──────────┐┌──────────┐
-              │ Worker 1 ││ Worker 2 ││ Worker N │
-              └────┬─────┘└────┬─────┘└────┬─────┘
-                   │           │           │
-                   └─────┬─────┴─────┬─────┘
-                         ▼           ▼
-                  ┌────────────────────────┐
-                  │   Cloud object store   │
-                  │   (S3 / GCS / MinIO)   │
-                  └────────────────────────┘
+```mermaid actions={false}
+flowchart TB
+  accTitle: Cube Store cluster
+  accDescr: Cube API instances and refresh workers send queries and builds to the router. The router keeps the metastore, plans queries and hosts the cache and queue store. Workers store and scan partitions. Data files live in an object store.
+  C(["<b>Cube</b><br/>API instances and refresh workers"]):::start
+  R["<b>Router</b><br/>Metastore, query planning,<br/>cache and queue store"]:::tile
+  W1["<b>Worker</b><br/>Its partitions"]:::tile
+  W2["<b>Worker</b><br/>Its partitions"]:::tile
+  S["<b>Object store</b><br/>Parquet files"]:::out
+  C -.-> R
+  R -.-> W1
+  R -.-> W2
+  W1 -.-> S
+  W2 -.-> S
 ```
 
-A Cube Store cluster consists of a **router** and one or more **workers**:
+A Cube Store cluster has one router and any number of workers:
 
-- The **router** owns the metastore and plans queries. It also hosts the
-  [cache and queue store](#cache-and-queue-store) used by Cube for query
-  result caching and query queue coordination. Result merging is not done
-  on the router: for each query, it delegates execution to one of the
-  workers acting as the query's coordinator.
-- **Workers** execute partial queries on the partitions they own and return
-  results to the per-query coordinator worker.
-- All persistent data lives in a **cloud object store**. Compute nodes are
-  disposable and interchangeable — any worker can download the partitions it
-  needs and start serving queries.
+- The **router** keeps the metastore, the list of every table, index,
+  partition and chunk. Every change to this metadata goes through
+  the router. It also plans every query and hosts the cache and queue store.
+- **Workers** store and scan partitions. Each partition belongs to one
+  worker, picked by a hash of the partition's key range and index, modulo the
+  number of workers in
+  [`CUBESTORE_WORKERS`](/reference/configuration/environment-variables#cubestore_workers).
+  Every node computes the same assignment on its own. Each worker scans only
+  its own partitions and sends the results to the query's coordinator (see
+  [Distributed execution](#distributed-execution)).
+- **Data files** live in an object store, such as S3 or GCS. Workers keep
+  local copies, downloaded in the background when a partition becomes active
+  and when the worker starts. A query that needs a file that isn't downloaded
+  yet waits for it.
 
-In a single-process deployment (the default in development), one process
-plays all roles. See
-[Running in production](/docs/pre-aggregations/running-in-production) for
-cluster deployment.
+Because a partition's worker depends on the number and order of workers,
+adding or removing a worker, or reordering `CUBESTORE_WORKERS`, moves most
+partitions to other workers. Nothing moves in the object store, but the new
+owners have to download their partitions again. A worker that dies can be
+replaced by a new one at the same place in `CUBESTORE_WORKERS`, which
+downloads the same partitions.
 
-## Design decisions
+With no workers configured, the router does all the work, which is how Cube
+Store runs in development.
 
-Cube Store's architecture follows from seven key design decisions, each
-serving one or more of the requirements above:
+## How data is stored
 
-1. **High-throughput metastore** — metadata is the most accessed data in the
-   system and gets its own optimized store.
-2. **Indexes are sorted copies** — sorting is the most efficient way to
-   compress and filter columnar data.
-3. **Auto-partitioning** — partitions split automatically to stay uniformly
-   sized.
-4. **Parquet as the storage format** — the industry-standard columnar format
-   with min-max statistics for filter pushdown.
-5. **Distributed file system as the storage layer** — storage-compute
-   separation makes compute nodes disposable.
-6. **Shared-nothing architecture** — workers never talk to each other, which
-   removes coordination overhead and scales concurrency.
-7. **Real-time in-memory chunks** — streaming rows are buffered in memory
-   instead of being written to Parquet one at a time.
+Each build of a pre-aggregation writes a new Cube Store table, with a version
+in its name. A pre-aggregation with
+[`partition_granularity`](/reference/data-modeling/pre-aggregations#partition_granularity)
+writes one table per partition. After a rebuild, the old table stays until
+Cube drops it (see
+[Garbage collection](/cube-core/running-in-production#garbage-collection)).
 
-The following sections describe each decision.
-
-## High-throughput metastore
-
-The metastore holds all metadata: schemas, tables, indexes, partitions,
-chunks, and background jobs. It is the most frequently accessed component in
-Cube Store — small relative to the data it describes, but still reaching
-tens of millions of rows, with strong read-after-write consistency
-requirements and heavy read traffic alongside significant write concurrency.
-
-RocksDB backs the metastore. Metadata entities form a hierarchy:
+Inside Cube Store, each table is organized like this:
 
 ```text
-Schema
-  └─ Table
-       └─ Index (one or more per table)
-            └─ Partition (a sorted range of the index)
-                 └─ Chunk (a fragment of a partition:
-                           a Parquet file or an in-memory buffer)
+Table
+  └─ Index (the default one, plus one for each index you define)
+       └─ Partition (a range of the index's sort key, owned by one worker)
+            └─ Chunk (data written to the partition since it was last
+                      compacted: a Parquet file or an in-memory buffer)
 ```
 
-All metadata mutations go through the router to maintain consistency.
-Workers reach the metastore over the network and cache metadata locally.
+### Indexes are sorted copies
 
-## Indexes are sorted copies
+Every table has a default index, and each regular index you
+[define](/docs/pre-aggregations/indexing-pre-aggregations#add-an-index-for-a-query) adds a
+full copy of the table's rows, sorted by the index's columns. Cube Store
+trades storage and build time for read speed:
 
-Every index in Cube Store is a **sorted copy** of the table data. Sorting is
-the most efficient way to compress columnar data, and it is optimal for
-filtering — range predicates can skip entire blocks of data using min-max
-statistics.
+- **Sorted data compresses well.** Equal and similar values sit next to
+  each other and encode into short runs. Smaller files are faster to scan.
+- **Sorted data is easy to skip.** Data is stored as Parquet files, in row
+  groups of 16,384 rows with the minimum and maximum of each column. In
+  sorted data each row group covers a narrow slice of the sort key, so a
+  filter on the leading columns rules most of them out.
+- **Sorted data merges cheaply.** Cube Store joins and compacts data by
+  merging sorted streams. When the index's order matches the grouping
+  columns, it also aggregates in one pass without a hash table.
 
-### How sorting affects columnar compression
-
-In a columnar format, values of one column are stored next to each other,
-and encoders exploit *local redundancy*: repeated or slowly changing
-neighboring values encode into far fewer bits. Sorting is what creates that
-redundancy. Consider a column of product categories in arrival order versus
-sorted order:
-
-```text
-Unsorted:  books, toys, books, garden, toys, books, garden, toys, ...
-Sorted:    books, books, books, garden, garden, toys, toys, toys, ...
-```
-
-The unsorted column has to be stored more or less value by value. The
-sorted column collapses into a handful of runs — effectively
-`books×3, garden×2, toys×3` — regardless of how many million rows it spans.
-Concretely, sorting feeds each of the standard columnar encodings:
-
-- **Run-length encoding (RLE).** Sorted low-cardinality columns become a
-  short list of `(value, count)` pairs. A column with 20 distinct values
-  across a billion rows compresses to almost nothing.
-- **Dictionary encoding.** Values are replaced by small integer codes into
-  a dictionary. Sorting makes the code sequence itself highly repetitive,
-  so the RLE applied on top of the codes compresses further.
-- **Delta encoding.** A sorted numeric or timestamp column is
-  monotonically non-decreasing, so storing differences between neighbors
-  yields tiny, similar numbers that pack into a few bits each.
-
-The effect cascades down the sort key: the first key column is perfectly
-sorted, and within each of its runs the second column is sorted too, and so
-on. Columns *not* in the sort key still benefit whenever they correlate
-with key columns (for example, `city` correlating with `country`).
-
-Smaller files are not just a storage win — they are a latency win. Scan
-speed is bounded by bytes read, and general-purpose compression applied on
-top works better on already-regular data. The same property also tightens
-min-max statistics: in sorted data, each block covers a narrow, mostly
-disjoint slice of the key space, so pruning can rule blocks out with
-precision instead of finding every block's range overlapping every query.
-
-Because all data is sorted, every operation in the engine can be
-merge-based: merge sort, merge join, and merge aggregation all work
-naturally on pre-sorted inputs without expensive hash tables or shuffles.
-
-Cube Store deliberately pays **write amplification** (maintaining several
-sorted copies of the same data) to buy read speed. Indexes are selected
-based on query filters: the planner examines the `WHERE` clause and picks
-the index whose sort key best matches the filtered columns. This is why
-[defining indexes](/docs/pre-aggregations/using-pre-aggregations) that match
-your query patterns is the single most effective pre-aggregation
-optimization.
+So, define indexes that match how queries filter, and no more than the
+queries need: each regular index costs as much storage and build time as the
+pre-aggregation itself.
 
 ### Aggregating indexes
 
-Cube Store supports two index types: **regular** and **aggregating**.
+An [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes)
+keeps only the dimensions you list and rolls the measures up over everything
+else. Each measure column combines rows with one function:
 
-A regular index is a sorted copy of every row in the table. An
-[aggregating index](/docs/pre-aggregations/using-pre-aggregations#aggregating-indexes)
-goes further: it stores only the dimensions listed in its definition plus
-pre-aggregated measures, rolling the data up over every dimension that is
-*not* in the index. It is effectively a rollup of the rollup, maintained
-incrementally by the storage engine itself.
+| Function | Measure types |
+| --- | --- |
+| `SUM` | `sum`, `count` |
+| `MIN`, `MAX` | `min`, `max` |
+| `MERGE` | `count_distinct_approx` (HyperLogLog sketches) |
 
-Each measure column in an aggregating index carries an aggregate function
-that defines how rows with the same sort key combine:
+Other measure types, such as `count_distinct` or `avg`, can't be combined
+from partial rollups, so an aggregating index doesn't hold them. Cube Store
+combines rows with equal dimension values as it writes and compacts the
+index, so the work is done at build time, and a query that the index can
+answer reads far fewer rows than the full pre-aggregation. A table with a
+unique key, such as a streaming one, can't have an aggregating index.
 
-| Function | Used for |
-|----------|----------|
-| `SUM` | Additive measures (`sum`, `count`) |
-| `MIN` / `MAX` | Minimum / maximum measures |
-| `MERGE` | HyperLogLog sketches (`count_distinct_approx`) |
+### Partitions {#auto-partitioning}
 
-The rollup does not happen at query time. Whenever chunks are merged
-during compaction, Cube Store runs the merged, sorted stream through a
-group-by on the index's sort key and applies the aggregate functions —
-rows with equal dimension values collapse into one. Because the data is
-already sorted by the grouping columns, this aggregation is a cheap,
-streaming merge rather than a hash aggregation.
-
-The result: a query that matches an aggregating index reads a table that is
-often orders of magnitude smaller than the parent pre-aggregation, and the
-aggregation work has already been paid for at ingestion time.
-
-Note that this is also why aggregating indexes only support additive
-aggregate functions — a non-additive measure (such as an exact distinct
-count) cannot be combined incrementally from partial rollups.
-
-## Auto-partitioning
-
-### Partition key space and ranges
-
-An index's sort key defines a totally ordered **key space**, and each
-partition owns a contiguous range of it. A partition's range is described
-by two bounds, where an absent bound means "unbounded":
+Cube Store partitions are not the partitions you set with
+`partition_granularity`, each of which is a separate table. Within a table,
+an index's sort key orders all rows, and each partition owns a contiguous
+range of it:
 
 ```text
-Key space of an index sorted by (created_at, user_id):
+Key space of an index sorted by (customer_id, created_at):
 
   ├────────────────┼────────────────┼────────────────┤
   Partition 1       Partition 2      Partition 3
   (−∞ .. K₁)        [K₁ .. K₂)       [K₂ .. +∞)
 ```
 
-Two properties of ranges matter in practice:
+#### Partition splits
 
-- **Range bounds vs. data bounds.** Alongside its range (the keys it *may*
-  contain), each partition tracks the actual minimum and maximum key
-  present in its data. Pruning uses the tighter of the two, so a partition
-  with a wide range but sparse data is still skipped effectively.
-- **The partition split key.** Ranges are defined over a *prefix* of the
-  sort key, called the split key. Rows that share the same split key value
-  are guaranteed to land in the same partition — they are never spread
-  across two partitions. This keeps range boundaries clean and lets the
-  engine reason about a partition as a self-contained unit of work.
+Every index starts as one partition that covers its whole key range.
+Partitions don't split while data is written. When Cube Store compacts a
+partition, it splits it into up to 16 partitions with narrower ranges once
+the partition has grown past either threshold:
 
-A freshly created table starts with a single partition covering the entire
-key space (both bounds unbounded). Partitions never split on ingestion —
-splitting is deferred to compaction, when the data is being rewritten
-anyway.
+- more rows, counting its pending chunks, than the table's row threshold;
+- a main file larger than
+  `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
 
-### Partition splits
-
-During compaction, Cube Store checks whether the partition has outgrown its
-split threshold and, if so, writes the merged output into several new
-partitions instead of one:
+Most pre-aggregation builds are loaded into Cube Store from files, and a
+table loaded that way gets its own row threshold: the estimated row count of
+the files divided by the number of workers, kept between
+`CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
+`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
+loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
 ```text
-Before compaction:                    After split at compaction:
+Before compaction:                    After a split at compaction:
 
   Partition [K₁ .. K₂)                Partition [K₁ .. S₁)
   ┌───────────────────────┐           Partition [S₁ .. S₂)
@@ -280,785 +158,412 @@ Before compaction:                    After split at compaction:
   └───────────────────────┘
 ```
 
-The number of child partitions is computed from both row count and file
-size:
+Rows with the same sort key always stay in one partition. A partition is the
+unit of parallel work: a small table is one partition on one worker, and a
+large table spreads across workers as it splits. Chunks written later to a
+split partition are moved into its new partitions (see
+[`CUBESTORE_REPARTITION_STRATEGY`](/reference/configuration/environment-variables#cubestore_repartition_strategy)).
 
-- **By rows:** total pending rows divided by the split threshold
-  (`CUBESTORE_PARTITION_SPLIT_THRESHOLD`, default 2,097,152 rows; can also
-  be set per pre-aggregation).
-- **By size:** the partition's file size divided by the size threshold
-  (`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, default 100 MiB).
+### Compaction {#compaction-in-detail}
 
-The larger of the two wins, capped at 16 children per compaction pass to
-bound write amplification. Because the merged output is sorted, the split
-points fall out naturally: the writer streams rows into the first file
-until it reaches its row budget, closes it at the next split-key boundary,
-and moves on. Each child's range bounds are derived from the actual first
-and last keys written to it.
+Every write to a partition, such as a build or rows from a stream, adds a
+chunk: a small sorted file, or an in-memory buffer for streaming data.
+Queries read fastest from few large files, so compaction merges chunks in the
+background.
 
-Uniform partition sizes keep query work evenly distributed across workers
-and make partition pruning predictable.
+Cube Store compacts a partition's persisted chunks into its main file once
+one of these is true:
 
-## Parquet as the storage format
+- it has more than
+  [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_chunks_count_threshold)
+  chunks, 4 by default;
+- its chunks hold more than `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD` rows,
+  2,097,152 by default;
+- its oldest chunk is older than `CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+  600 seconds by default.
 
-All persistent data is stored as Parquet files. Parquet implements the PAX
-(Partition Attributes Across) layout: rows are grouped into row groups, and
-values within a row group are stored column by column. This gives columnar
-compression and scan speed while preserving efficient row reconstruction.
+A compaction pass works like this:
 
-Cube Store leans on Parquet's **min-max statistics**: every row group
-records the minimum and maximum value of each column. Combined with sorted
-data, this lets the query planner skip partitions — and row groups within
-partitions — whose ranges cannot match the query's filters, often
-eliminating most of the data before reading a single byte.
+1. **Select chunks.** It takes the smallest chunks first, up to 2,097,152
+   rows and 1 GiB on disk, which removes the most files per unit of work.
+2. **Merge.** The main file and the chunks are each sorted already, so it
+   merges them as streams, without sorting again.
+3. **Deduplicate or aggregate.** In a table with a unique key, it keeps only
+   the newest row per key (see
+   [Streaming data and unique keys](#streaming-data-and-unique-keys)). In an
+   aggregating index, it combines rows with equal dimension values.
+4. **Split if needed.** It writes one new main file, or several partitions
+   (see [Partition splits](#partition-splits)).
+5. **Swap.** It uploads the files, then swaps them in with one metastore
+   transaction, so a query sees either the old files or the new ones, never a
+   mix. Cube Store deletes the old files a few minutes later.
 
-## Distributed file system as the storage layer
-
-Cube Store separates storage from compute. All Parquet files live in a
-cloud object store (S3, GCS, MinIO, or a local directory in development),
-and workers keep local copies only as a cache.
-
-This has several consequences:
-
-- **Workers are disposable.** A worker that dies is replaced by a new one
-  that downloads the same partitions and continues serving.
-- **Replication is simple.** The object store is the single source of truth.
-- **Scaling is elastic.** Adding workers redistributes partitions without
-  moving the underlying data.
-
-To avoid download latency on the query path, Cube Store performs a
-**partition warmup**: before a table comes online, every worker downloads
-the partitions assigned to it. Queries never wait for a cold download.
-
-## Shared-nothing architecture
-
-Worker nodes never communicate with each other. Each worker owns a set of
-partitions, assigned deterministically by consistent hashing over the
-partition's range and index. Every node computes the same assignment
-independently — no coordination service is needed.
-
-A query executes as follows:
-
-```text
-                    Router
-                      │  distribute plan
-          ┌───────────┼───────────┐
-          ▼           ▼           ▼
-       Worker 1    Worker 2    Worker N
-       ┌───────┐   ┌───────┐   ┌───────┐
-       │Parquet│   │Parquet│   │Parquet│   ← persisted data
-       ├───────┤   ├───────┤   ├───────┤
-       │Memory │   │Memory │   │Memory │   ← real-time data
-       │chunks │   │chunks │   │chunks │
-       └───┬───┘   └───┬───┘   └───┬───┘
-           │  partial   │  partial │
-           │  results   │  results │
-           └──────┬─────┴─────┬────┘
-                  ▼           ▼
-             ┌──────────────────────┐
-             │ Coordinator: merge   │
-             │ sorted streams,      │
-             │ finalize aggregation,│
-             │ LIMIT                │
-             └──────────────────────┘
+```mermaid actions={false}
+flowchart TB
+  accTitle: Persistent chunk compaction
+  accDescr: Compaction selects the smallest chunks within the row and byte budgets, then merges them with the main file as sorted streams. An aggregating index combines rows, a table with a unique key keeps the last row per key, and other indexes skip this step. A partition that has outgrown its thresholds is written into several partitions, otherwise into one main file. The files are uploaded and swapped in with one metastore transaction.
+  S(["<b>1. Select chunks</b><br/>Smallest first, within the<br/>row and byte budgets"]):::start
+  M["<b>2. Merge</b><br/>Main file and chunks,<br/>as sorted streams"]:::tile
+  U{{"3. How are rows merged?"}}:::ask
+  D["<b>Deduplicate</b><br/>Last row per unique key"]:::tile
+  A["<b>Aggregate</b><br/>Combine rows with the<br/>same dimension values"]:::tile
+  SP{{"4. Has the partition outgrown<br/>its thresholds?"}}:::ask
+  SW["<b>5. Write, upload and swap</b><br/>in one metastore transaction"]:::out
+  S -.-> M
+  M -.-> U
+  U -.->|aggregating index| A
+  U -.->|table with a unique key| D
+  U -.->|other| SP
+  D -.-> SP
+  A -.-> SP
+  SP -.->|<b class=yes>Yes</b> into several partitions| SW
+  SP -.->|<b class=no>No</b> into one main file| SW
 ```
 
-Workers do as much as possible locally: they prune partitions with min-max
-statistics, scan Parquet and in-memory chunks, and compute **partial
-aggregations**. The coordinator receives already-aggregated partial
-results and only needs to merge them — merging sorted streams is cheap, so
-coordination never becomes a data-processing bottleneck.
+### Streaming data and unique keys
 
-The coordinator here is itself one of the workers, chosen per query — not
-the router node that hosts the metastore, which only plans queries and
-relays results (see
-[One plan, two physical plans](#one-plan-two-physical-plans)).
+[Streaming pre-aggregations](/docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations)
+write to tables with a unique key. Writing single rows to Parquet would be
+too slow, so their rows go into in-memory chunks on the partition's worker,
+where queries can read them right away.
 
-This is also how [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations)
-work: a single query transparently combines persisted Parquet data with
-fresh streaming data held in memory on the same workers.
+Every 5 seconds, Cube Store checks each partition's in-memory chunks and
+compacts them when there are more than
+`CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD` of them, 10 by default, or the
+oldest row is older than `CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`,
+60 seconds by default. Small, young chunks are merged into in-memory chunks
+of about 65,536 rows each. Chunks with more than 65,536 rows, or older than
+the lifetime threshold, are written to Parquet. So streamed rows reach durable storage within about a
+minute.
 
-## Real-time in-memory chunks
-
-Streaming sources (such as Kafka) deliver rows continuously, but writing
-single rows to Parquet would be prohibitively expensive. Instead, incoming
-rows are routed to the worker that owns the target partition and buffered
-there as **in-memory chunks** — columnar Arrow buffers that are immediately
-queryable.
-
-```text
-Streaming source ──► Router ──► partition owner worker
-                                      │  in-memory chunks
-                                      │  (queryable immediately)
-                                      ▼  compacted at ~1-minute intervals
-                                 Parquet partition in object store
+```mermaid actions={false}
+flowchart TB
+  accTitle: In-memory chunk compaction
+  accDescr: Every 5 seconds, Cube Store checks a partition's in-memory chunks. It compacts them when there are more than 10, or the oldest row is older than 60 seconds. Chunks with at most 65,536 rows and younger than 60 seconds are merged into in-memory chunks of about 65,536 rows each. The others are written to Parquet.
+  S(["<b>Check every 5 s</b><br/>per partition"]):::start
+  T{{"More than 10 in-memory chunks,<br/>or the oldest row older than 60 s?"}}:::ask
+  N["<b>Not compacted yet</b>"]:::out
+  C{{"For each chunk: at most 65,536 rows<br/>and younger than 60 s?"}}:::ask
+  M["<b>Merged in memory</b><br/>into chunks of about 65,536 rows"]:::out
+  P["<b>Written to Parquet</b><br/>as persisted chunks"]:::out
+  S -.-> T
+  T -.->|<b class=yes>Yes</b>| C
+  T -.->|<b class=no>No</b>| N
+  C -.->|<b class=yes>Yes</b>| M
+  C -.->|<b class=no>No</b>| P
 ```
 
-In-memory chunks are compacted into persisted Parquet partitions at roughly
-one-minute intervals, or sooner when count or size thresholds are exceeded.
-During compaction, Cube Store sorts the data, deduplicates rows by unique
-key, and evaluates aggregate columns — so unique-key semantics hold across
-batch and streaming data alike. See
-[Compaction in detail](#compaction-in-detail) for the full process.
+Chunks and partitions are never changed in place, so an update to a row
+arrives as a new version with the same unique key, and the newest version
+wins. Cube Store adds a hidden sequence column to each such table and ends
+every index's sort key with the unique key and that column. So all versions
+of a key sit next to each other, newest last, always in one partition and
+on one worker. An index on such a table can use only unique key columns.
 
-## Real-time deduplication by unique key
+A query on such a table removes old versions as it reads:
 
-One of Cube Store's founding requirements is that input data always has a
-unique primary key. Streaming sources exploit this: an update to a row
-arrives simply as a *new version* of the same key. Cube Store never updates
-data in place — chunks and partitions are immutable — so upsert semantics
-are implemented as **last row by unique key**: among all stored versions of
-a key, the newest one wins. Deduplication happens twice: logically on every
-read, and physically at compaction.
+1. It reads the unique key columns and the sequence column, even if the
+   query doesn't select them.
+2. It applies filters on unique key columns to each source early. Filters
+   on other columns apply only after deduplication, because filtering before
+   it could drop the newest version and bring back an old one.
+3. It merges the partition's main file, persisted chunks and in-memory
+   chunks into one sorted stream.
+4. It keeps only the last row of each key.
 
-### Version ordering with the sequence column
+```mermaid actions={false}
+flowchart TB
+  accTitle: Read path of a table with a unique key
+  accDescr: The partition's main Parquet file, persisted chunks and in-memory chunks are each sorted. Filters on unique key columns apply to each of them. They are merged by sort key, with the sequence column last. The last-row filter keeps the newest version of each key, and the other filters apply after it.
+  P(["<b>Main Parquet file</b>"]):::start
+  C(["<b>Persisted chunks</b>"]):::start
+  I(["<b>In-memory chunks</b>"]):::start
+  K["<b>Merge</b><br/>By sort key, sequence column last"]:::tile
+  L["<b>Last-row filter</b><br/>Keeps the newest version of each key"]:::tile
+  O["<b>Filters on other columns,<br/>then the query's columns</b>"]:::out
+  P -.->|unique key filters| K
+  C -.->|unique key filters| K
+  I -.->|unique key filters| K
+  K -.-> L
+  L -.-> O
+```
 
-Tables with a unique key carry a hidden, monotonically increasing sequence
-column, `__seq`. For streaming tables it is derived from the source's own
-ordering (such as Kafka offsets), so "newest" reflects the order in which
-the source emitted the versions.
+Compaction runs the same merge and deletes the old versions, so a query only
+pays for the updates that arrived since the last compaction. For a fast query
+on a streaming table, filter on unique key columns, which apply before the
+merge (step 2 above).
 
-Two structural guarantees make deduplication cheap:
+## Storage limits {#storage-limits}
 
-- **Every index sort key ends with the unique key and `__seq`.** When an
-  index is created on a unique-key table, any unique key columns missing
-  from its definition are appended to the sort key, followed by `__seq` as
-  the final sort column. All versions of a key are therefore physically
-  adjacent in every sorted file, with the newest version last.
-- **`__seq` is excluded from the partition split key.** Partitions may
-  split on the unique key, but never *between* versions of the same key —
-  all versions of a key always live in the same partition, and therefore
-  on the same worker. Deduplication never requires cross-worker
-  coordination, preserving the shared-nothing model.
+Cube Store can cap how much data each worker holds, so that one worker's
+disk doesn't fill up. Before Cube Store writes a build's rows to a partition,
+it checks how much is stored for all the partitions assigned to that
+partition's worker. If that is over the limit, the write fails, and so does
+the build:
 
-### How it is read
+```text
+Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
+```
 
-A query against a unique-key table dedupes on the fly, seeing streamed
-updates the moment they arrive:
+Cube Store runs the same check in the background, before it moves chunks
+into split partitions. When it fails there, the move fails, but no build
+does.
 
-1. **The scan projection is widened.** Even if the query only asks for a
-   measure, the scan also reads the unique key columns and `__seq` — they
-   are needed to decide which version of each row survives.
-2. **Only dedup-safe filters are pushed below deduplication.** A predicate
-   that references unique key columns exclusively can be applied early to
-   each stream: it eliminates a key with *all* of its versions. A
-   predicate on any other column cannot — filtering on a measure value
-   before deduplication could drop the newest version and resurrect an
-   overwritten one. Non-key predicates are applied after deduplication.
-3. **All sources merge into one sorted stream.** The partition's main
-   Parquet file, its persisted chunks, and its in-memory chunks are each
-   already sorted; a k-way merge combines them, ordered by the sort key
-   with `__seq` last. Versions of the same key from different sources —
-   an old version in Parquet, a fresh update in memory — end up adjacent,
-   newest last.
-4. **A streaming last-row filter drops stale versions.** The operator
-   walks the merged stream and keeps a row only if the next row has a
-   different key (comparing across batch boundaries as well). Since
-   versions are adjacent and the newest sorts last, this keeps exactly the
-   latest version of every key, in a single pass with no hash table.
+Rows of streaming pre-aggregations skip the check: they go into in-memory
+chunks, and compaction writes those to files without checking. The files still
+count toward the total, so a streaming table can fill a worker past the limit,
+and the next build that writes to that worker fails.
 
-The plan then re-projects to the columns the query actually asked for.
-The extra cost over a plain scan is modest: the merge was needed anyway,
-and the last-row filter is a linear scan over already-sorted data.
+The limit applies to everything on one worker, not to one pre-aggregation, so
+a small pre-aggregation can fail when other tables have filled its worker.
+The total counts:
 
-### How it is compacted
+- partitions of every table, including old versions of pre-aggregations that
+  Cube hasn't dropped yet (see
+  [Garbage collection](/cube-core/running-in-production#garbage-collection));
+- every index of a table, since each regular index is a full copy;
+- partitions that compaction has replaced, until Cube Store cleans them up.
+  A partition that was split counts until its table is dropped (see
+  [Limitations](#limitations)).
 
-Compaction runs the very same merge-plus-last-row pipeline (see
-[Compaction in detail](#compaction-in-detail)): chunks and the main file
-are merged in sort order, the last-row filter keeps only the newest
-version of each key, and the result is written out. The difference is
-what happens to the output — it *replaces* the inputs, so superseded
-versions are physically deleted.
+Cube Store recalculates the totals at most every five minutes, so space that
+is freed or used shows up in the check with a delay.
 
-This division of labor keeps read-time deduplication bounded. At any
-moment, a key has at most one version in the compacted main file plus
-however many updates arrived since the last compaction — and compaction
-continuously folds those in. Read-time dedup only ever pays for the
-recent, not-yet-compacted tail, while storage converges toward exactly
-one row per key.
+To bring a worker under the limit, reduce what the pre-aggregations store:
 
-Note that unique-key deduplication and
-[aggregating indexes](#aggregating-indexes) are mutually exclusive ways of
-merging rows: a regular index on a unique-key table keeps the last version
-per key, while an aggregating index combines rows with aggregate
-functions.
+- Narrow the build range with
+  [`build_range_start` and `build_range_end`](/reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end).
+- Remove [indexes](/reference/data-modeling/pre-aggregations#indexes) that
+  queries don't use.
+- Use a coarser `granularity`, or fewer dimensions, so the rollup has fewer
+  rows.
+- Partition the pre-aggregation with
+  [`partition_granularity`](/reference/data-modeling/pre-aggregations#partition_granularity)
+  and refresh it incrementally. A rebuild writes a new table next to the old
+  one, so rebuilding only the recent partitions needs far less room than
+  rebuilding everything.
+
+On the Cube cloud platform, the limit is set for your deployment. When you
+run Cube Store yourself, you set it with
+`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, in gibibytes; it's `0` by default,
+which means no limit. You can also add
+workers, which spreads partitions over more of them, but moves most
+partitions to other workers, which download them again (see
+[Router and workers](#router-and-workers)).
+
+A second setting, `CUBESTORE_MAX_DISK_SPACE_GB`, caps the total across all
+workers. Cube Store checks it when it creates a table and fails with
+`Exceeded available storage space: <used> GB out of <limit> GB allowed`
+followed by the same advice. It's also `0`, no limit, by default.
 
 ## Query planning
 
-Cube Store builds on [DataFusion](https://datafusion.apache.org), the
-Arrow-native query engine, and extends it with distribution-aware planning.
-All planning happens on the router; the outcome is a plan split into a
-router part and a worker part at an explicit cluster boundary.
-
-### From SQL to a logical plan
-
-The SQL text is parsed into an abstract syntax tree and converted into a
-DataFusion logical plan — a tree of relational operators (scan, filter,
-project, aggregate, sort, limit). At this stage, table scans are
-placeholders: no index has been chosen and no partitions are attached yet.
-DataFusion's standard logical optimizations run here, most importantly
-pushing filters and projections down toward the scans, which sets up the
-constraint collection that follows.
+The router plans every query. It picks an index and the partitions to read
+for each table, and marks where the plan splits: the part below runs on the
+workers, the part above merges their results. A query that runs longer than
+[`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
+120 seconds by default, fails. To see the chosen index, the partitions and
+the work each worker did, run
+[`EXPLAIN ANALYZE`](/reference/cubestore/sql-commands#explain-analyze) on the
+query.
 
 ### Index selection
 
-The planner walks the optimized plan and collects, for every scanned
-table, the constraints relevant to choosing an index:
+Start an index with the columns that queries filter with `=`, then add the
+columns they group by. Cube Store prefers an index whose sort key starts with
+those columns, in any order. But partitions are pruned column by column, so
+`=` columns first let a filter narrow the scan. A column filtered by a range,
+such as `>=`, narrows the scan only when every column before it is fixed with
+`=`.
 
-- filter predicates that reached the scan,
-- the set of projected columns,
-- the aggregates being computed,
-- sort requirements imposed by joins or `GROUP BY`.
+For each table, Cube Store picks one index, the default index included:
 
-It then fetches all candidate indexes for all referenced tables from the
-metastore in a single round trip and picks the winner per table:
+1. **Eligibility.** For a join, the index's sort key must start with the join
+   columns, after any columns that the query filters with `=`. An aggregating index qualifies only if it has every
+   column the query selects or filters on, and every aggregate the query
+   needs.
+2. **Preference.** Indexes whose sort key starts with all the columns the
+   query filters with `=` and groups by, in any order, are ranked first. If none does, every
+   eligible index is ranked.
+3. **Ranking.** An aggregating index beats a regular one, and among
+   aggregating indexes the one with the shorter sort key wins. Then the index
+   with the filtered columns earliest in its sort key wins, then the one with
+   the selected columns earliest.
+4. **Joins.** If a joined table has no eligible index, planning fails (see
+   [Distributed joins](#distributed-joins)).
 
-1. **Eligibility.** For joins, an index qualifies only if the join columns
-   form a prefix of its sort key — that is what makes a merge join
-   possible. An [aggregating index](#aggregating-indexes) qualifies only
-   if it covers every projected column, every filtered column, and every
-   requested aggregate; otherwise it cannot answer the query at all.
-2. **Scoring.** Among eligible indexes, an aggregating index always beats
-   a regular one (it is strictly smaller). Ties are broken by how early
-   the query's filter columns appear in the index sort key, then by how
-   early the projected columns appear. Earlier is better: a filter on the
-   leading sort key column narrows the scan to a contiguous range, while
-   the same filter on a trailing column cannot skip anything.
-3. **Joins.** Every joined table must have an index sorted by the join
-   key. If no suitable index exists for a join, planning fails with an
-   error that includes the exact `CREATE INDEX` statement to fix it —
-   distributed joins without a matching index would require a data
-   shuffle or a query-time sort, which Cube Store deliberately does not
-   do. See [Distributed joins](#distributed-joins) for the full
-   mechanics.
-
-With indexes chosen, the planner attaches the concrete partition list to
-each scan, applying partition pruning as it goes, and inserts a
-**cluster send** node into the plan above the scans. That node marks the
-boundary: everything below it will run on workers, everything above it on
-the router.
+```mermaid actions={false}
+flowchart TB
+  accTitle: Index selection for one table
+  accDescr: The planner checks each candidate index, the default one included, for eligibility. For a join, the sort key starts with the join columns, after any columns filtered with =, and an aggregating index has every selected column, filtered column and aggregate. If no index is eligible for a join, planning fails with an error that includes a CREATE INDEX statement. If some eligible indexes start with the grouped and equality-filtered columns, only they are ranked; otherwise every eligible index is ranked. The best-ranked index is chosen.
+  S(["<b>Candidate indexes</b><br/>of a scanned table,<br/>the default one included"]):::start
+  E["<b>Eligibility</b><br/>For a join, the sort key starts with<br/>the join columns, after any<br/><code>=</code>-filtered columns. An aggregating index has<br/>every selected column, filtered column<br/>and aggregate."]:::tile
+  Q{{"Is any index eligible?"}}:::ask
+  P{{"Does any eligible index start<br/>with the grouped and<br/><code>=</code>-filtered columns?"}}:::ask
+  RP["<b>Rank those indexes</b>"]:::tile
+  RA["<b>Rank every eligible index</b>"]:::tile
+  SC["<b>Ranking</b><br/>Aggregating beats regular, then the<br/>shorter aggregating sort key, then<br/>earlier filtered columns, then<br/>earlier selected columns"]:::tile
+  W["<b>The index is chosen</b>"]:::out
+  ERR["<b>Planning fails</b><br/>The error includes a<br/><code>CREATE INDEX</code> statement"]:::out
+  S -.-> E
+  E -.-> Q
+  Q -.->|<b class=yes>Yes</b>| P
+  Q -.->|<b class=no>No</b>, for a join| ERR
+  P -.->|<b class=yes>Yes</b>| RP
+  P -.->|<b class=no>No</b>| RA
+  RP -.-> SC
+  RA -.-> SC
+  SC -.-> W
+```
 
 ### Partition pruning
 
-Partition pruning happens on the router at planning time, before any work
-is distributed. The goal is to touch only the partitions whose key ranges
-can possibly satisfy the query.
+The router skips partitions whose key range can't match the query's filters,
+so their workers never see them. It turns the filters into ranges over the
+index's sort key columns, and understands:
 
-The planner converts the query's `WHERE` clause into a set of **min-max
-conditions** over the index's sort key columns. Each condition is a pair of
-per-column lower and upper bounds; the whole filter is a union of such
-conditions (an OR across them). The extraction understands:
+- `=`, `<`, `<=`, `>` and `>=` comparing a column with a value;
+- `IN` lists;
+- `AND` and `OR` combinations of these;
+- boolean columns used as filters.
 
-- Comparison operators: `=`, `<`, `<=`, `>`, `>=`
-- `IN` lists (each value becomes its own condition)
-- `AND` / `OR` combinations of the above
-- Boolean columns used directly in predicates
+It uses only values of integer, decimal, boolean and string columns, and
+ignores anything else, which is always safe: a filter it can't use only
+means more partitions are read. Time columns aren't among these types, so
+filters on time don't skip Cube Store partitions (see
+[Limitations](#limitations)). Key ranges compare column by column (see
+[Index selection](#index-selection)).
 
-Anything the extractor cannot represent as a range over sort key columns —
-functions on columns, predicates on non-key columns, and so on — is simply
-left out. That is always safe: pruning may only ever *over*-include
-partitions, never skip one that holds matching rows. The remaining
-predicates are still applied during the scan.
+All filters still apply when workers read the data, and workers skip Parquet
+row groups whose minimum and maximum can't match, time filters included. So
+in a partition sorted by time, a query for one day reads only the row groups
+that cover that day.
 
-Each partition's `[min, max]` key interval is then checked against the
-conditions with a lexicographic comparison, mirroring how the data is
-sorted. If no condition can intersect the partition's interval, the
-partition is dropped from the plan — its worker never sees it, and its
-files are never opened.
+### Distributed execution
 
-Pruning applies at three successively finer levels:
+Cube Store moves as much work as it can to the workers:
 
-1. **Partitions** are pruned on the router at planning time, using
-   metastore-tracked min/max keys.
-2. **Chunks** within a surviving partition are pruned the same way, using
-   per-chunk min/max keys.
-3. **Row groups** within a Parquet file are pruned at scan time on the
-   worker, using Parquet's per-row-group min-max statistics.
+- **Partial aggregation.** Each worker aggregates its own partitions and
+  sends partial results, such as per-group sums, instead of rows.
+- **Top-k.** For a query that groups, orders by an aggregate, and has a
+  `LIMIT`, workers send only what the coordinator needs to find the top
+  rows. With `SUM`, `MIN` or `MAX`, each worker sends its partially
+  aggregated groups, and the coordinator combines them and keeps the top
+  rows, so it holds every distinct group. With an approximate distinct
+  count, or with
+  [`CUBESTORE_TOPK_STRATEGY`](/reference/configuration/environment-variables#cubestore_topk_strategy)
+  set to `streaming` or `vectorized_streaming`, workers send sorted
+  candidates instead, and the coordinator stops reading early.
+- **Limit.** A `LIMIT` goes down to the workers when the index's order
+  matches the query's, so they stop reading early.
 
-Combined with sorted data — which makes ranges tight and non-overlapping —
-this typically eliminates the vast majority of data for selective queries
-before a single byte is read.
+The router doesn't merge the results itself. For each query, it picks one
+of the workers that hold the query's partitions at random as the
+coordinator. The coordinator sends each worker its part of the plan,
+possibly including itself, merges their sorted streams, finishes the
+aggregation and applies the limit. The result returns through the router.
+This keeps heavy merges off the router, which every query and build depends
+on, and spreads them across workers.
 
-### Distribution-aware rewrites
-
-Before the plan is finalized, Cube Store rewrites it so that as much work
-as possible lands below the cluster boundary:
-
-- **Aggregate pushdown.** An aggregation above the boundary is split into
-  a *partial* aggregation on the workers and a *final* aggregation on the
-  router. Workers send compact partial states (for example, per-group sums
-  and counts) instead of raw rows.
-- **Top-k pushdown.** The `GROUP BY … ORDER BY … LIMIT n` pattern is
-  rewritten into a distributed top-k: each worker computes its local
-  candidates and the coordinator merges them, instead of materializing the
-  full grouped result.
-- **Limit pushdown.** Plain limits propagate to workers so they stop
-  producing rows early.
-- **Sorted (streaming) aggregation.** Where the chosen index's sort order
-  matches the grouping columns, hash aggregation is replaced with a
-  streaming merge aggregation that emits groups as it goes and needs no
-  hash table.
-
-### One plan, two physical plans
-
-The rewritten logical plan — along with the chosen index snapshots and
-partition lists — is serialized once and shipped to every participating
-worker. Each side then builds its own physical plan from it:
-
-- The **router plan** is the part above the cluster boundary: receiving
-  worker streams, merging them (sort-preserving where order matters),
-  final aggregation, and the final limit.
-- A **worker plan** is the part below the boundary for one worker's subset
-  of partitions: scanning local Parquet files and in-memory chunks,
-  applying remaining filters, and computing partial aggregates.
-
-Workers are assigned their partition subsets by the same consistent
-hashing that governs data placement, so the plan always executes where the
-data already lives. Execution streams Arrow record batches from the
-workers to the node executing the router plan, which merges and returns
-the result.
-
-Importantly, "router plan" names a *role* in the plan, not the router
-node. In a multi-node cluster, the actual router node — the one hosting
-the metastore — does not execute the router plan itself. For each query,
-it picks one of the workers at random and delegates the router plan to
-it: that worker becomes the query's coordinator, fanning the worker plans
-out to its peers (including possibly itself), merging their streams, and
-running the final aggregation and limit. The true router only plans the
-query and passes the finished result through.
-
-This has two effects. The metastore node — a shared dependency of the
-whole cluster — is kept free of heavy data processing, so a large merge
-never degrades metadata operations for everyone else. And because the
-coordinator is re-picked per query, the merge workload itself is load
-balanced across the cluster rather than concentrating on a single node.
-
-### Planning walkthrough
-
-Putting it all together for a typical query:
-
-```sql
-SELECT product_category, SUM(order_total)
-FROM orders_rollup
-WHERE created_at >= '2026-01-01'
-GROUP BY 1
-ORDER BY 2 DESC
-LIMIT 10
+```mermaid actions={false}
+flowchart TB
+  accTitle: Router, coordinator and workers
+  accDescr: The router plans the query and hands the merge part of the plan to a random worker among those that hold the query's partitions. That worker becomes the coordinator. It sends the worker parts of the plan to its peers, possibly including itself, merges the results they stream back, finishes the aggregation and limit, and returns the result through the router.
+  Q(["<b>Query</b>"]):::start
+  R["<b>Router</b><br/>Plans the query"]:::tile
+  CO["<b>Coordinator</b><br/>A random worker with the query's partitions:<br/>merges the streams, final aggregation and limit"]:::tile
+  W1["<b>Worker</b><br/>Scans and partially aggregates"]:::tile
+  W2["<b>Worker</b><br/>Scans and partially aggregates"]:::tile
+  W3["<b>Worker</b><br/>Scans and partially aggregates"]:::tile
+  RES["<b>Result</b>"]:::out
+  Q -.-> R
+  R <-.->|plan, result| CO
+  R -.-> RES
+  CO <-.->|partial results| W1
+  CO <-.->|partial results| W2
+  CO <-.->|partial results| W3
 ```
 
-1. Parse and build the logical plan; push the `created_at` filter down to
-   the scan.
-2. Collect constraints and pick the best index — say, an aggregating index
-   sorted by `(created_at, product_category)`.
-3. Prune partitions to those whose key ranges intersect
-   `created_at >= '2026-01-01'`.
-4. Insert the cluster boundary; rewrite the aggregation + sort + limit
-   into a distributed top-k.
-5. Ship the serialized plan; each worker scans its surviving partitions,
-   aggregates partially, and returns its top candidates.
-6. The coordinating worker merges the candidates, finalizes the
-   aggregation, applies `LIMIT 10`, and returns the result.
+### Distributed joins
 
-The resulting distributed physical plan looks like this (with the top-k
-rewrite left out for clarity — shown as a plain distributed aggregation
-over six surviving partitions and three workers):
+A query on a [`rollup_join`](/reference/data-modeling/pre-aggregations#rollup_join)
+pre-aggregation joins tables inside Cube Store. Cube Store joins tables by
+merging two streams sorted by the join key in one pass, with no hash table.
+Sorting billions of rows at query time would defeat the purpose, so each side
+has to be read through an index whose sort key starts with the join columns,
+in the order of the join condition. Only columns that the query filters with
+`=` can come before them. Without one, the query fails rather
+than falling back to a slow plan:
 
 ```text
-        Router node (metastore)
-        plans the query, picks Worker 2 as coordinator
-                           │
-                           ▼
-        Worker 2 — executes the router plan
-        ┌─────────────────────────────────────┐
-        │ Projection                          │
-        │  └─ InlineAggregate (Final)         │
-        │      └─ SortPreservingMerge         │
-        │          └─ ClusterSend             │
-        └────────┬──────────┬──────────┬──────┘
-                 │          │          │  worker plans
-                 ▼          ▼          ▼
-        ┌────────────┐ ┌────────────┐ ┌────────────┐
-        │  Worker 1  │ │  Worker 2  │ │  Worker 3  │
-        │            │ │            │ │            │
-        │ InlineAgg  │ │ InlineAgg  │ │ InlineAgg  │
-        │  (Partial) │ │  (Partial) │ │  (Partial) │
-        │ └─ Filter  │ │ └─ Filter  │ │ └─ Filter  │
-        │  └─ Merge  │ │  └─ Merge  │ │  └─ Merge  │
-        │   ├─ P1    │ │   ├─ P2    │ │   ├─ P3    │
-        │   ├─ P4    │ │   ├─ P5    │ │   ├─ P6    │
-        │   └─ mem   │ │   └─ mem   │ │   └─ mem   │
-        │     chunks │ │     chunks │ │     chunks │
-        └────────────┘ └────────────┘ └────────────┘
-          P1..P6 — pruned-in partitions, assigned to
-          workers by consistent hashing
+Can't find index to join table <schema>.<table> on <columns>. Consider creating index: CREATE INDEX ...
 ```
 
-Reading it bottom-up: each worker merges its partitions' sorted streams —
-Parquet files and in-memory chunks together (the lambda architecture
-query) — filters them, and computes a partial streaming aggregation. The
-coordinating worker (Worker 2 here, which also processes its own share of
-partitions) merges the three sorted partial streams, finalizes the
-aggregation, and returns the result through the router.
+The error names the table that lacks the index. To fix it, add an index on
+the join columns to the pre-aggregation that table belongs to; every
+pre-aggregation in the `rollup_join` needs one (see
+[Joining pre-aggregations](/docs/pre-aggregations/joining-pre-aggregations)).
 
-## Distributed joins
+The join runs on the workers. The joined tables are partitioned separately,
+so their partition ranges don't line up. Cube Store splits the partitions of
+the rollup the join starts from, the left side, into batches: that's
+`orders_rollup` when `orders` joins `users`. Each batch also includes every
+partition of the rollups of the joined cubes, the right side, which a
+`LEFT JOIN` needs to stay correct. So the right side is copied into every
+batch: this works well for dimension tables joined to a large fact table,
+and poorly when both sides are large.
 
-Cube Store supports joins between tables, with two properties that follow
-directly from its merge-based, shared-nothing design: every joined table
-must have an index on the join key, and the join is distributed so that
-workers execute it locally.
+```mermaid actions={false}
+flowchart TB
+  accTitle: Batches of a distributed join
+  accDescr: The first table's partitions are split into batches, and each batch includes the other table in full. Each batch runs on a worker, which reads through the join-key indexes, merge-joins and partially aggregates. The coordinator merges the joined results.
+  RT(["<b>First table</b><br/>Partitions P1–P4"]):::start
+  RS(["<b>Other table</b><br/>All partitions"]):::start
+  B1["<b>Batch 1</b> on a worker<br/>P1, P2 and the whole other table:<br/>merge join, partial aggregation"]:::tile
+  B2["<b>Batch 2</b> on a worker<br/>P3, P4 and the whole other table:<br/>merge join, partial aggregation"]:::tile
+  CS["<b>Coordinator</b><br/>Merges the joined results"]:::out
+  RT -.-> B1
+  RT -.-> B2
+  RS -.-> B1
+  RS -.-> B2
+  B1 -.-> CS
+  B2 -.-> CS
+```
 
-### Joins require an index on the join key
+`CUBESTORE_MAX_JOINED_PARTITIONS`, 5 by default, caps the partitions in a
+batch, so by default the right side can have at most 4 partitions in total.
+Past that, the query fails fast instead of fanning out:
 
-Cube Store executes joins exclusively as **merge joins** — hash joins are
-disabled. A merge join consumes two streams that are both sorted by the
-join key and zips them together in a single linear pass, with no hash
-table to build and no memory proportional to the input size. This is the
-same principle that runs through the whole engine: every operation is
-merge-based over sorted data.
+```text
+Max number of joined partitions per batch limit is hit. Max limit is 5. Query requires at least <N> per batch (1 on the left and <N-1> on the right). Please consider reducing right hand side join partition count and dataset size.
+```
 
-The sorted inputs have to come from somewhere, and re-sorting billions of
-rows at query time would defeat the purpose. So the planner requires each
-side of a join to be scanned through an index whose **sort key starts with
-the join columns** — the join columns must form a prefix of the index sort
-key, in order. Such a scan produces join-key-ordered output for free, and
-the merge join can start streaming immediately.
-
-If no such index exists on one of the joined tables, planning fails
-immediately with an error that spells out the fix, including the exact
-`CREATE INDEX` statement to run. This is deliberate: the alternative —
-silently falling back to a sort or shuffle — would turn a sub-second query
-into a multi-second one, and Cube Store treats that as an error rather
-than a degradation.
-
-### How the join is distributed
-
-The join itself runs entirely on the workers, below the cluster boundary.
-When both sides of a join resolve to worker-bound scans, the planner
-places the join *under* a single cluster-send node — so each worker joins
-its own data locally and the coordinator merely merges already-joined
-results.
-
-Since the joined tables are partitioned independently, their partition
-boundaries don't line up, so work is batched by the left-most (root)
-table: the root table's partitions are split across batches, and **every
-right-side table is included in full in every batch**. Including the right
-side whole is required for correctness — batching a right table would make
-a `LEFT JOIN` produce spurious `NULL`s and duplicates — but it means the
-right side is effectively replicated into each batch. This works well when
-the right side is small (dimension tables joined to a large fact table)
-and poorly when both sides are large. A configurable guard
-(`CUBESTORE_MAX_JOINED_PARTITIONS`, default 5 partitions per batch) fails
-the query fast when the right side is too fragmented, rather than letting
-it fan out into an expensive execution.
-
-Each worker then executes the same plan: scan its batch's partitions
-through the join-key indexes (each stream already sorted), merge-join
-them, apply whatever partial aggregation was pushed down, and stream
-results to the coordinator.
-
-## Compaction in detail
-
-Ingestion optimizes for write latency: every batch or streaming buffer
-becomes a new **chunk** — a small, independently sorted file (or in-memory
-buffer) attached to a partition. Queries, however, want few large sorted
-files. Compaction is the background process that continuously converts the
-former into the latter. It runs at two levels.
-
-### In-memory chunk compaction
-
-Streaming ingestion produces many tiny in-memory chunks. A scheduled job
-checks each partition and compacts its in-memory chunks when either:
-
-- the number of in-memory chunks exceeds a count threshold, or
-- the oldest buffered row exceeds a lifetime threshold
-  (`CUBESTORE_IN_MEMORY_CHUNKS_MAX_LIFETIME_THRESHOLD`, default 60
-  seconds).
-
-Chunks that are still small and young are merged into a single larger
-in-memory chunk (staying queryable in RAM); chunks that have grown past the
-size limit or aged past the lifetime threshold are merged and written out
-as persistent Parquet chunks. This is the ~1-minute cadence at which
-streaming data flows from memory into durable storage.
-
-### Persistent chunk compaction
-
-A per-partition compaction job merges accumulated Parquet chunks into the
-partition's main file:
-
-1. **Select chunks.** Pending chunks are taken smallest-first, up to a
-   total row budget (`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`, default
-   2,097,152 rows) and an on-disk byte budget. Taking the smallest chunks
-   first maximizes the reduction in file count per unit of work.
-2. **Merge as sorted streams.** The partition's main file and every
-   selected chunk are each already sorted, so they are merged with a
-   streaming k-way merge — no re-sorting, no materializing the inputs in
-   memory. Compaction cost is proportional to bytes streamed.
-3. **Deduplicate or aggregate.** On the merged stream:
-   - For tables with a unique key, only the **last row per unique key** is
-     kept — this is how upserts and streaming updates resolve, with later
-     ingestion winning (see
-     [Real-time deduplication by unique key](#real-time-deduplication-by-unique-key)).
-   - For aggregating indexes, rows are grouped by the sort key and the
-     aggregate functions (`SUM`, `MIN`, `MAX`, `MERGE`) combine matching
-     rows — this is where the incremental rollup happens.
-4. **Split if needed.** If the partition has outgrown its thresholds, the
-   output is written into several child partitions
-   (see [Partition splits](#partition-splits)); otherwise into a single
-   rewritten main file. Writers cut files only at split-key boundaries.
-5. **Upload and swap atomically.** New files are uploaded to the object
-   store, then a single metastore transaction deactivates the parent
-   partition and consumed chunks and activates the children with their
-   computed key ranges. Any query planned before the swap still sees the
-   old files; any query planned after sees the new ones. There is no
-   window of inconsistency, and old files are garbage-collected later.
-
-If data arrives faster than one compaction pass can absorb, the cycle
-simply repeats: each pass halves the file count or splits the partition
-further, converging toward a small number of large, sorted,
-uniformly-sized files per partition.
+Every Cube Store partition the query reads on the right side counts. A
+right-side pre-aggregation with `partition_granularity` counts at least one
+for each partition table in the query's date range, and a table that has
+grown past the [split thresholds](#partition-splits) counts several. To fix
+it, keep the right-side pre-aggregations small and unpartitioned, or narrow
+the query's date range. When you run Cube Store yourself, you can also raise
+`CUBESTORE_MAX_JOINED_PARTITIONS`, at the cost of more work in each batch.
 
 ## Cache and queue store
 
-Beyond storing pre-aggregations, Cube Store hosts a second, independent
-subsystem: the **cache and queue store**. It is the engine behind Cube's
-in-memory cache (query result caching, refresh keys) and the **query
-queue** that coordinates query execution across Cube nodes. Historically
-these roles were played by Redis; Cube Store replaced it, removing an
-entire moving part from the deployment.
+See [Cube Store cache and queue](/docs/pre-aggregations/cube-store-cache-and-queue).
 
-The cache and queue store lives on the router node and is backed by its own
-RocksDB instance, fully separate from the metastore. Hot entries are served
-from memory (RocksDB memtables and block cache), while the disk backing
-means the cache and any in-flight queue state survive a router restart.
-Cube talks to it over the same SQL interface as everything else, using
-dedicated `CACHE` and `QUEUE` command families.
+### Queue size limit
 
-### Cache
-
-The cache is a Redis-style key-value store. Each entry has:
-
-- a path of the form `prefix:key`, so related entries (for example, all
-  refresh keys of one deployment) can be listed and truncated by prefix,
-- a string value,
-- an optional TTL, after which the entry expires.
-
-Because unbounded caches eventually eat their host, a background eviction
-manager enforces two budgets: a total size limit
-(`CUBESTORE_CACHE_MAX_SIZE`, default 4 GiB) and a key count limit
-(`CUBESTORE_CACHE_MAX_KEYS`, default 100,000). When a budget is exceeded,
-it evicts entries according to a configurable policy
-(`CUBESTORE_CACHE_POLICY`):
-
-| Policy | Keeps |
-|--------|-------|
-| `allkeys-lru` (default) | Most recently used entries |
-| `allkeys-lfu` | Most frequently used entries |
-| `allkeys-ttl` | Entries with the most remaining time-to-live |
-| `sampled-lru` / `sampled-lfu` / `sampled-ttl` | Same criteria, evaluated on a sample for speed |
-
-When the size limit is exceeded, eviction also takes entry size into account.
-Entries are split into size classes by `CUBESTORE_CACHE_EVICTION_SIZE_CLASSES`
-(default `1KiB`), the class of the largest entries is evicted first, and the
-policy decides within a class. Small entries free almost no memory but hold
-state such as pre-aggregation touch marks, refresh keys, and locks, so they are
-evicted only when no larger entries are left. With `sampled-*` policies this
-order is best-effort. The key count limit does not use size classes.
-
-To support this, every entry tracks a last-access timestamp and an access
-frequency counter. Expired entries are also collected proactively in the
-background rather than only on access.
-
-### Query queue
-
-The query queue is how Cube serializes and prioritizes expensive work —
-data source queries and pre-aggregation builds — across any number of API
-instances and refresh workers. Centralizing the queue in Cube Store is what
-makes those nodes stateless and horizontally scalable: any node can add
-work, process work, or pick up results, because the queue state lives in
-one place.
-
-There is not one global queue but one queue per workload, separated by key
-prefix: each data source gets its own query queue, and pre-aggregation
-builds run through their own queue. Each queue has its own concurrency
-budget and its own ordering.
-
-Every queue item carries a key, a payload (the serialized query), a
-priority, and a status that moves through a simple lifecycle:
-
-```text
-  Pending ──► Active ──► Finished
-     (added)    (claimed by a          (acknowledged with
-                 processing node)       a result)
-```
-
-Pending items are picked by priority (from `-10000` to `10000`, higher
-first), with older items winning ties — a priority queue with FIFO
-fairness.
-
-#### Idempotency
-
-A queue item's key is a deterministic hash of the query itself — the SQL,
-its parameters, and the security context that shapes it. Identical queries
-always hash to the same key, and adding to the queue is an atomic
-*insert-if-absent* on that key: the first request creates the item, and
-every subsequent identical request — from the same API instance or any
-other — matches the existing item instead. Cube Store reports back whether
-the item was actually created, so the orchestrator knows whether it is the
-originator or just another waiter.
-
-The result path is deduplicated the same way. Before adding to the queue at
-all, an API instance checks whether a result for that key is already
-available from a just-finished execution. After adding, all waiters —
-however many instances they are spread across — block on the same key and
-wake on the same result.
-
-The net effect: a dashboard fanning the same expensive query out through a
-dozen concurrent requests costs exactly one data source execution.
-
-#### How API instances coordinate scheduling
-
-There is no dedicated scheduler node. Every API instance and refresh worker
-runs the same **reconciliation loop** against the shared queue — after
-adding an item, when a blocked wait times out, and on a background
-interval. Reconciliation does two things:
-
-1. **Cancel dead work** — query stalled and orphaned items (see below) and
-   cancel them.
-2. **Start new work** — read the queue's active and pending lists, compute
-   how many more items may run (the concurrency budget minus currently
-   active items), and attempt to claim that many pending items, in
-   priority order.
-
-Because many instances reconcile the same queue concurrently, several of
-them may attempt to claim the same pending item at once. The claim itself —
-`QUEUE RETRIEVE` — is an atomic compare-and-act inside Cube Store: it
-re-checks the concurrency budget and flips the item from `Pending` to
-`Active` in a single serialized write. Exactly one instance wins the race
-and receives the payload; the others get a "not enough concurrency" or
-"already taken" response and simply move on. Coordination requires no
-locks, no leader election, and no scheduler — the queue itself is the
-synchronization point.
-
-When a queue is already saturated (active count at the concurrency limit),
-reconciling instances limit themselves to a single claim attempt rather
-than trying to grab a full budget's worth — this keeps a large cluster from
-stampeding the queue with doomed claim attempts.
-
-#### What the concurrency number actually means
-
-The `concurrency` you configure for a data source is a **cluster-wide cap
-on simultaneously executing queries for that queue** — not a per-node
-setting. If concurrency is 4 and you scale from one API instance to ten,
-at most 4 queries run against the data source at any moment; the ten
-instances merely compete to be among the claimants. The cap is enforced
-atomically at claim time inside Cube Store — an item is only flipped to
-`Active` if the queue's active count is below the cap — so it cannot be
-overshot by racing nodes.
-
-This is exactly the semantics you want for protecting a data source with
-a connection or workload limit: scaling out the Cube tier never multiplies
-the pressure on the warehouse behind it.
-
-#### Execution, heartbeats, and results
-
-The instance that wins a claim executes the query — dispatching it to the
-data source or running the pre-aggregation build. While the query runs,
-the processor **heartbeats** the queue item on a fixed interval (30 seconds
-by default), continuously proving that the work is still alive.
-
-On completion, the processor **acknowledges** the item with its serialized
-result. The acknowledgment atomically stores the result, finishes the
-item, and fires an event. Waiters use a blocking read (`QUEUE
-RESULT_BLOCKING`) that subscribes to that event: they wake the moment the
-result lands, with no polling interval to pay for.
-
-A blocking wait does not hold an API request open forever. If the result
-does not arrive within the continue-wait window (10 seconds by default),
-the API responds with `Continue wait` and the client re-requests; the
-re-request finds the queue item already present (idempotency again) and
-resumes waiting. Long-running queries thus survive any number of HTTP
-request cycles without ever being re-executed. Delivered results are
-garbage-collected after a configurable expiry.
-
-#### Stalled and orphaned queries
-
-Two failure modes are handled by reconciliation, both detected from
-timestamps Cube Store keeps on each item:
-
-- **Stalled queries** are `Active` items whose heartbeat has gone quiet
-  for longer than the heartbeat timeout (4× the heartbeat interval — two
-  minutes by default). This means the node that claimed the query died
-  mid-execution: a crashed process, a killed pod, a network partition.
-- **Orphaned queries** are `Pending` items that outlived their orphaned
-  deadline (at least 120 seconds by default, pushed forward to up to 1.5×
-  the timeout each time a waiting client adds the item again). This
-  typically means everyone who cared about the result has gone away —
-  clients disconnected and stopped re-requesting — so executing the query
-  would be wasted work.
-
-Any reconciling instance can collect both kinds via a single queue call,
-remove them, and invoke the registered cancel handlers — which, for a
-stalled data source query, also issues the kill/cancel against the
-warehouse so a dead node's query does not keep burning warehouse compute.
-
-Because detection is timestamp-based and cancellation is idempotent, it
-does not matter which instance notices first: recovery works even if the
-failed node never comes back.
+See [Queue size limit](/docs/pre-aggregations/cube-store-cache-and-queue#queue-size-limit).
 
 ### Message size limits
 
-Cube talks to the cache and queue store over a WebSocket connection, and
-every cache entry, queue payload, and query result crosses it as one
-message. That transport has a hard ceiling:
+See [Message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 
-| Limit | Environment variable | Default | Allowed range |
-|---|---|---|---|
-| Transport message size | `CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE` | 64 MiB | 16 MiB — 256 MiB |
-| Transport frame size | `CUBESTORE_TRANSPORT_MAX_FRAME_SIZE` | 64 MiB | 4 MiB — 256 MiB |
-| Single cache entry | `CUBESTORE_CACHE_MAX_ENTRY_SIZE` | 63 MiB | up to transport message size − 1 MiB |
+## Limitations
 
-Query results are the usual reason these limits are reached. A result is
-handed to the queue store so that every API instance waiting on that query
-can pick it up, and it is written to the cache under its cache key — so a
-result set larger than the transport limit cannot be delivered at all,
-however fast the query that produced it was.
-
-A cache entry at or above `CUBESTORE_CACHE_MAX_ENTRY_SIZE` is rejected explicitly,
-with `Unable to SET cache with '<key>' key, exceeds maximum allowed size for
-payload: <size>, max allowed: <limit>`.
-
-A message above the *transport* limit is answered with an error naming the
-size and the limit, and the connection stays up for the other queries
-multiplexed over it:
-
-```
-Request of 70000000 bytes exceeds the maximum message size of 67108864 bytes.
-Reduce the size of the query, e.g. by sending fewer or smaller inline tables,
-or raise CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE.
-```
-
-That holds up to twice whichever of the two transport limits above is lower.
-A message beyond it is refused before it can be attributed to a query, so the
-connection is closed instead and the other queries multiplexed over it are
-re-sent on a new one. The close names the limit that refused it, so it says
-which of the two to raise.
-
-A result too large for Cube's own limit is reported the same way, as
-`Cube Store response size exceeds the maximum message size of 100 MB`. That
-limit is [`CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`](/reference/configuration/environment-variables#cubejs_cubestore_max_message_size),
-which is independent of the Cube Store side and defaults to 100 MB.
-
-If a query hits this limit, reduce the size of its result set — add filters
-or a lower `limit`, drop dimensions, or split it into several queries.
-Self-hosted deployments can raise the ceiling instead, but
-`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE` and `CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`
-have to go up together, since a message is sent as a single frame.
-
-### Why it lives in Cube Store
-
-Folding the cache and queue into Cube Store is itself a design decision in
-the spirit of the rest of the system: one storage engine, one deployment
-unit, one consistency model. The queue benefits directly from RocksDB's
-write durability (in-flight queue state survives restarts), and the
-event-driven blocking reads give lower-latency result delivery than the
-polling patterns typical of external queue stores.
+- Filters on time columns don't skip Cube Store partitions, only Parquet row
+  groups. Use
+  `partition_granularity` instead: a query on a partitioned pre-aggregation
+  reads only the partition tables that overlap its date range.
+- When a partition is split, the original partition keeps counting toward the
+  [storage limits](#storage-limits) until its table is dropped. So the total
+  can be higher than the space the worker's files take.

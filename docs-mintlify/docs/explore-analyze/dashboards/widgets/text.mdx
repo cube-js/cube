@@ -9,6 +9,8 @@ Text widgets render Markdown content directly on the dashboard. Use them to add 
 
 In the [dashboard builder][ref-workbooks], open the **Other** menu in the toolbar and choose **Text**. A new text widget is added to the canvas with an empty editor.
 
+A text widget can be resized down to 2 rows, which fits a one-line section heading. See [widget size](/docs/explore-analyze/dashboards/widgets#widget-size) for the minimums of every widget type.
+
 ## Use cases
 
 - Add a dashboard title or section headings to break long dashboards into scannable chunks
@@ -22,6 +24,25 @@ Text widgets support standard Markdown — see the [Markdown Guide](https://www.
 
 ## Editing
 
-Click the widget's settings menu and choose **Edit** to open the Markdown editor. The widget renders as you type so you can preview formatting before saving. Use **Hide title** in the same menu to suppress the widget's title bar when the Markdown content already provides its own heading.
+Click the widget's settings menu and choose **Edit text** to open the Markdown editor in the **Edit text widget** panel. Click **Save** to show your changes in the widget, or **Cancel** to discard them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/text/edit-text-v3-light.png" alt="Dashboard builder with the Edit text widget panel open, its Markdown content editor, and the Cancel and Save buttons, beside the Status and State filters" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/text/edit-text-v3-dark.png" alt="Dashboard builder with the Edit text widget panel open, its Markdown content editor, and the Cancel and Save buttons, beside the Status and State filters" />
+</Frame>
+
+## Background
+
+By default, a text widget sits directly on the dashboard background, without the card that charts have.
+
+{/* TODO: video — a text widget on the dashboard background, and Show background for a card (GTM-357) */}
+
+To put a text widget in a card, for example to make a callout stand out, open the widget's settings menu and choose **Show background**. The widget gets the same background, border, and corners as a chart, as set in the dashboard's [styling][ref-styling]. Choose **Hide background** in the same menu to remove the card again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/text/background-light.png" alt="Dashboard builder with a text widget's settings menu open on Show background, next to a text widget with its background on" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/text/background-dark.png" alt="Dashboard builder with a text widget's settings menu open on Show background, next to a text widget with its background on" />
+</Frame>
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-styling]: /docs/explore-analyze/dashboards/styling

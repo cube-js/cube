@@ -9,6 +9,7 @@ import {
   format,
   formatAnsi,
   formatClickHouse,
+  formatCubeStore,
   formatMySql,
   formatSparkSql,
 } from '../src/sql-escape';
@@ -667,6 +668,32 @@ describe('sql-escape', () => {
       expect(formatClickHouse('SELECT ??', ['a\\'])).toBe('SELECT `a\\\\`');
       expect(formatClickHouse('SELECT ??', ['a`b'])).toBe('SELECT `a``b`');
       expect(formatMySql('SELECT ??', ['a\\'])).toBe('SELECT `a\\`');
+    });
+
+    it('closes a Cube Store double-quoted identifier at the first lone quote', () => {
+      // MySQL rules read `\"` as an escaped quote and swap code with quoted text from there on.
+      const sql = 'SELECT a AS "x\\", b AS " ? " FROM t WHERE c = ?';
+      expect(formatCubeStore(sql, ['v'])).toBe('SELECT a AS "x\\", b AS " ? " FROM t WHERE c = \'v\'');
+      expect(formatMySql(sql, ['v'])).toBe('SELECT a AS "x\\", b AS " \'v\' " FROM t WHERE c = ?');
+
+      expect(formatCubeStore('SELECT a AS "x\\" FROM t WHERE c = ?', ['v']))
+        .toBe('SELECT a AS "x\\" FROM t WHERE c = \'v\'');
+      expect(formatCubeStore('SELECT a AS "x""?", `y\\`, `z``?` FROM t WHERE c = ?', ['v']))
+        .toBe('SELECT a AS "x""?", `y\\`, `z``?` FROM t WHERE c = \'v\'');
+    });
+
+    it('follows Cube Store comment rules: -- needs no whitespace, # opens none', () => {
+      expect(() => formatCubeStore('SELECT a--? FROM t', [1])).toThrow(/parameter count mismatch/);
+      expect(formatCubeStore('SELECT ? --?', ['v'])).toBe("SELECT 'v' --?");
+      expect(formatCubeStore('SELECT a # ?\nFROM t', [1])).toBe('SELECT a # 1\nFROM t');
+      expect(formatCubeStore("SELECT 1 -- it's\rstill a comment?\nWHERE a = ?", ['v']))
+        .toBe("SELECT 1 -- it's\rstill a comment?\nWHERE a = 'v'");
+    });
+
+    it('formats Cube Store values like MySQL', () => {
+      expect(formatCubeStore('WHERE a = ? AND b = ?', ["a\\b'c", 'x\\']))
+        .toBe(formatMySql('WHERE a = ? AND b = ?', ["a\\b'c", 'x\\']));
+      expect(formatCubeStore("WHERE a = 'it\\'s?' AND b = ?", ['v'])).toBe("WHERE a = 'it\\'s?' AND b = 'v'");
     });
 
     it('requires whitespace after -- for a MySQL comment', () => {

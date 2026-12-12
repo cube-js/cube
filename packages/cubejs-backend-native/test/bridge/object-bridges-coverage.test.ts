@@ -137,6 +137,7 @@ const BRIDGES: BridgeSpec[] = [
     expected: [
       'add_group_by_references',
       'case',
+      'dimension_remap',
       'dimension_type',
       'field_type',
       'filter',
@@ -148,6 +149,7 @@ const BRIDGES: BridgeSpec[] = [
       'owned_by_cube',
       'primary_key',
       'propagate_filters_to_sub_query',
+      'shared',
       'sql',
       'sub_query',
       'time_shift',
@@ -196,6 +198,7 @@ const BRIDGES: BridgeSpec[] = [
     expected: [
       'add_group_by_references',
       'case',
+      'dimension_remap',
       'drill_filters',
       'filter',
       'filters',

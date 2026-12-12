@@ -25,7 +25,7 @@ or an agent, use the [API or the CLI](#reading-query-history-programmatically).
 <br/>
 <video width="100%" controls>
   <source
-    src="https://ucarecdn.com/ceba0bdc-298b-44e6-8491-2b0e39985465/video.mp4"
+    src="https://static.cube.dev/docs/admin/monitoring/query-history/ceba0bdc.mp4"
     type="video/mp4"
   />
 </video>
@@ -39,14 +39,13 @@ You can navigate throughout the query history by using the date picker in the
 top right corner of the page and selecting a time period:
 
 <Frame>
-  <img src="https://ucarecdn.com/393dfa47-033d-421b-87ce-fcf5617ac1c8/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/time-range-light.png" alt="Query History time range picker with a timeline and presets from Last 15 minutes to Last 24 hours" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/time-range-dark.png" alt="Query History time range picker with a timeline and presets from Last 15 minutes to Last 24 hours" />
 </Frame>
 
-To go back to live mode, click **▶**:
-
-<Frame>
-  <img src="https://ucarecdn.com/393dfa47-033d-421b-87ce-fcf5617ac1c8/" />
-</Frame>
+Use the **Move back** and **Move forward** buttons next to the date picker to step
+through time periods.
+To go back to live mode, click **▶**.
 
 ## Exploring queries
 
@@ -55,7 +54,8 @@ You can switch between [queries made to the API](#inspecting-api-queries) and
 switching between the **API** and **Database** tabs.
 
 <Frame>
-  <img src="https://ucarecdn.com/951a2a64-bc9b-4277-b2fe-4cc88dbf4f49/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-v2-light.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-v2-dark.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
 </Frame>
 
 ### All queries and top queries
@@ -64,7 +64,8 @@ Clicking **All queries** will show all queries in order of recency,
 while **Top queries** will show the queries with the largest total duration (hits * avg duration) in the selected time frame. Both results are limited to 100 unique queries. 
 
 <Frame>
-  <img src="https://ucarecdn.com/951a2a64-bc9b-4277-b2fe-4cc88dbf4f49/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-v2-light.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/top-queries-v2-dark.png" alt="Query History page with Top queries selected, showing queries by requests, average and total response time" />
 </Frame>
 
 ### Filtering
@@ -75,7 +76,8 @@ You can use filters to find queries by various criteria:
 - whether the query was accelerated with pre-aggregations,
 - whether the query yielded an error,
 - API type,
-- source.
+- source,
+- user.
 
 The **Source** filter shows the product that sent the query:
 
@@ -92,8 +94,14 @@ The **Source** filter shows the product that sent the query:
 
 The request details page also shows the source of the query.
 
+The **User** filter shows the queries made by a Cube user: pick **Me** for your
+own queries, or find another user of your account with **Search users**.
+Queries made with an API key or a custom token have no Cube user, so they show
+only under **Any**, the default.
+
 <Frame>
-  <img src="https://ucarecdn.com/951a2a64-bc9b-4277-b2fe-4cc88dbf4f49/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-v2-light.png" alt="Query History filters with the User filter open, listing Any, Me and other users of the account under the Search users field" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-v2-dark.png" alt="Query History filters with the User filter open, listing Any, Me and other users of the account under the Search users field" />
 </Frame>
 
 ## Inspecting API queries
@@ -103,7 +111,8 @@ To see an expanded view of a query, click on the&nbsp;**❯** button
 to the left of any query.
 
 <Frame>
-  <img src="https://ucarecdn.com/fe755749-9eff-4b58-b7b0-c79de2510499/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/expanded-query-light.png" alt="Query History list with an expanded query showing its measures, group by and time zone" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/expanded-query-dark.png" alt="Query History list with an expanded query showing its measures, group by and time zone" />
 </Frame>
 
 Check the columns to see the details:
@@ -125,54 +134,50 @@ The **Query** tab shows the raw JSON query sent to the Cube Cloud
 deployment.
 
 <Frame>
-  <img src="https://ucarecdn.com/3c0490be-757d-46cd-ba2d-d7c93a7acf4e/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-query-light.png" alt="Query tab of a request in Query History showing the JSON query" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-query-dark.png" alt="Query tab of a request in Query History showing the JSON query" />
 </Frame>
 
-### Errors
+### Error
 
-If the query failed, the **Errors** tab will show you the error message
-and stacktrace:
+If the query failed, the **Error** tab will show you the error message:
 
 <Frame>
-  <img src="https://ucarecdn.com/858633a0-4ee3-4dec-adb6-1d91ca30919f/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/err-error-light.png" alt="Error tab of a failed request in Query History showing the database error message" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/err-error-dark.png" alt="Error tab of a failed request in Query History showing the database error message" />
 </Frame>
 
-### SQL
+### Generated SQL
 
-The **SQL** tab shows the generated SQL query sent by Cube to either your
+The **Generated SQL** tab shows the generated SQL query sent by Cube to either your
 data source **or** Cube Store if the query was accelerated with a
 pre-aggregation:
 
 <Frame>
-  <img src="https://ucarecdn.com/537f7269-654d-479c-a0cc-abc2941f9b5a/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-generated-sql-light.png" alt="Generated SQL tab of a request in Query History showing the SQL query executed in Cube Store" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-generated-sql-dark.png" alt="Generated SQL tab of a request in Query History showing the SQL query executed in Cube Store" />
 </Frame>
 
-You can also run the SQL query directly against your data source using the [SQL
-Runner][ref-workspace-sqlrunner] by clicking **▶️**:
+To query the same data in [Explore][ref-explore], click **Open in Explore** below
+the copy button.
 
-<Frame>
-  <img src="https://ucarecdn.com/537f7269-654d-479c-a0cc-abc2941f9b5a/" />
-</Frame>
+### Pre-aggregation
 
-### Pre-aggregations
-
-The **Pre-Aggregations** tab shows the
+The **Pre-Aggregation** tab shows the
 [pre-aggregation][ref-caching-gs-preaggs] used to accelerate this query, if one
 was used:
 
 <Frame>
-  <img src="https://ucarecdn.com/e0a8d722-d43a-4d6f-8d3c-dbdd3173638e/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
 </Frame>
 
-If no pre-aggregations were used for this query, you should see the following
-screen:
+If no pre-aggregations were used for this query, the tab says so:
 
 <Frame>
-  <img src="https://ucarecdn.com/b5cadb89-fbda-404a-806c-da99dc046845/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/nopa-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History saying the query was not accelerated with a pre-aggregation" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/nopa-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History saying the query was not accelerated with a pre-aggregation" />
 </Frame>
-
-Clicking **Accelerate** allows you to add a pre-aggregation to
-accelerate similar queries in the future.
 
 ### Security context
 
@@ -180,7 +185,8 @@ The **Security context** tab shows the [security context][ref-security-context]
 that was used to process this query:
 
 <Frame>
-  <img src="https://ucarecdn.com/4ea5f5b6-f5a0-4d62-93f9-b9adfe5a2a07/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/security-context-light.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/security-context-dark.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
 </Frame>
 
 This is helpful in case [multitenancy][ref-multitenancy] is configured.
@@ -192,7 +198,8 @@ processing the query. This may include other queries that were being processed
 or were waiting in the queue by Cube Cloud at the same time as this query:
 
 <Frame>
-  <img src="https://ucarecdn.com/dbac27fa-5722-415f-9374-11682b4159d7/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/nopa-queue-graph-light.png" alt="Queue graph tab of a request in Query History showing queries in the query queue over time" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/nopa-queue-graph-dark.png" alt="Queue graph tab of a request in Query History showing queries in the query queue over time" />
 </Frame>
 
 A large number of queries in the queue may indicate that your deployment is
@@ -206,10 +213,19 @@ extremely useful for diagnosing where time is being spent in a query, and can
 help identify bottlenecks in your Cube deployment or data source.
 
 <Frame>
-  <img src="https://ucarecdn.com/56188be4-0614-48e1-97c8-6d8d89639849/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-flame-graph-light.png" alt="Flame graph tab of a request in Query History showing where the request spent its time" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-flame-graph-dark.png" alt="Flame graph tab of a request in Query History showing where the request spent its time" />
 </Frame>
 
 ## Inspecting database queries
+
+The **Database** tab lists the SQL queries that Cube sent to connected data sources.
+To drill down on a specific query, click it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/database-queries-light.png" alt="Database tab of Query History with SQL query charts and the list of SQL queries" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/database-queries-dark.png" alt="Database tab of Query History with SQL query charts and the list of SQL queries" />
+</Frame>
 
 ### Query
 
@@ -217,19 +233,20 @@ For Database requests, the **Query** tab shows the SQL query compiled by
 Cube that is executed on the data source:
 
 <Frame>
-  <img src="https://ucarecdn.com/5a5779f6-b484-49bc-9269-6e145b89f5eb/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/dbok-query-light.png" alt="Query tab of a database query in Query History showing the SQL executed on the data source" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/dbok-query-dark.png" alt="Query tab of a database query in Query History showing the SQL executed on the data source" />
 </Frame>
 
 This can be useful for debugging queries that are failing or taking a long time,
 as you can copy the query and run it directly against your data source.
 
-### Errors
+### Error
 
-If the query failed, the **Errors** tab will show you the error message
-and stacktrace:
+If the query failed, the **Error** tab will show you the error message:
 
 <Frame>
-  <img src="https://ucarecdn.com/efd45e3a-8b44-4ee9-9f9e-284f0fd8eb96/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/dberr-error-light.png" alt="Error tab of a failed database query in Query History showing the error message" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/dberr-error-dark.png" alt="Error tab of a failed database query in Query History showing the error message" />
 </Frame>
 
 Errors here generally indicate a problem with querying the data source. The
@@ -242,7 +259,8 @@ The **Events** tab shows all data source-related events that occurred
 while the query is in the query execution queue:
 
 <Frame>
-  <img src="https://ucarecdn.com/24eb11a1-4312-4d06-ac1b-6a0575c7dbe6/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/dbok-events-light.png" alt="Events tab of a database query in Query History listing query queue events with their timestamps" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/dbok-events-dark.png" alt="Events tab of a database query in Query History listing query queue events with their timestamps" />
 </Frame>
 
 ## Reading Query History programmatically
@@ -281,6 +299,7 @@ period returns `400`, and a request older than it returns `404`.
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-playground]: /docs/explore-analyze/playground
+[ref-explore]: /docs/explore-analyze/explore
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-cli-query-history]: /reference/cli#query-history-commands
 [ref-api-list-requests]: /api-reference/query-history/list-query-history-requests

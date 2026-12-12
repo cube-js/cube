@@ -1,164 +1,215 @@
 ---
 title: Optimizing data source usage
-description: Shrink warehouse spend by shaping how Cube hits upstream stores through pre-aggregations, refresh strategy, and workload-aware settings.
+description: Cut your data warehouse bill by serving queries from pre-aggregations, keeping unmatched queries off the warehouse, and refreshing pre-aggregations only as often and as much as your data changes.
 ---
 
-As a semantic layer, Cube supports various [data
-sources][ref-config-data-sources], including cloud-based data warehouses and
-regular databases, and various [use cases][ref-intro] such as embedded analytics
-and business intelligence.
+Every query that Cube sends to your [data source][ref-config-data-sources] costs
+you something. An on-demand warehouse bills you for the compute each query uses. A
+flat-rate one gives you a fixed quota, so Cube's queries compete with your other
+workloads for it. And fewer queries let a warehouse or database that auto-suspends,
+such as [Snowflake][snowflake-auto-suspend] or [Neon][neon-auto-suspend], stay
+suspended longer.
 
-Depending on the upstream data source and the use case, Cube can be configured
-in a way that provides the best economic effect and maximizes cost savings.
+Cube queries your data source to:
 
-## Reducing data store usage
+- answer queries that no pre-aggregation in Cube Store serves;
+- build and refresh pre-aggregations;
+- check whether data has changed, when a refresh key has `sql`.
 
-Cloud-based data stores commonly use two pricing models: _on-demand_, when you
-get charged for the storage and compute resources used to process each query, or
-_flat-rate_, when queries consume an pre-agreed resource quota.
+## Serve queries from pre-aggregations
 
-Regardless of the pricing model, it's usually a good idea to implement measures
-that reduce usage:
+A [pre-aggregation][ref-pre-aggs] stored in Cube Store serves queries without
+reaching your data source.
 
-- In case of the on-demand model, reduced usage will directly lead to a reduced
-  bill.
-- In case of the flat-rate model, reduced usage will reduce resource contention
-  and leave more spare resources to other consumers (e.g., for ad-hoc
-  exploration) or allow to reduce the allocated quota, leading to a reduced
-  bill.
+To find the queries that still reach your data source, open [Query
+History][ref-query-history] and set the **Cache** filter to **No cache**. Then
+[add pre-aggregations][ref-getting-started-pre-aggs] that match them. Queries served
+by **Pre-aggregations in the data source** reach it too, because these
+pre-aggregations are stored there.
 
-Often, reducing data store usage allows cloud-based [data
-warehouses][snowflake-auto-suspend] and [regular databases][neon-auto-suspend]
-to more frequently auto-suspend their compute resources or scale them down to
-zero.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+</Frame>
 
-### Using pre-aggregations
+## Keep unmatched queries off the data source
 
-Cube queries upstream data sources for the following purposes:
+Even when pre-aggregations match all your queries, a new or malformed query can
+still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
+rejects every query that no pre-aggregation matches, with the
+`No pre-aggregation table has been built for this query yet` error. When a matching
+pre-aggregation isn't built yet, an instance that builds pre-aggregations, such as one
+in development mode, builds it first and then serves the query. In production, a
+[refresh worker][ref-deploy-refresh-wrkr] keeps building and refreshing
+pre-aggregations in the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
+builds pre-aggregations in production, and every query fails.
 
-- Serving interactive queries, incoming to any of [supported
-  APIs][ref-config-apis], and populating the first, in-memory, layer of caching.
-- Populating pre-aggregations, the second layer of [caching][ref-caching].
-- Ensuring and checking the freshness of data in both layers of caching.
+Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
+stored in the data source serves them: a streamed query can't read pre-aggregations
+in Cube Store.
 
-[Pre-aggregations][ref-caching-using-pre-aggs] are one of Cube's core tenets.
-They contain condensed subsets of source data, optimized for serving queries
-more effectively than a data store is able to. Using pre-aggregations is the
-most effective way to reduce data store usage and costs.
+Turn the mode on only when Query History shows no **No cache** queries that your
+users rely on: once it's on, those queries fail.
 
-<Info>
+In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
+**Configuration flags**:
 
-When defining your data model or generally operating the semantic layer,
-consider [inspecting your queries][ref-query-history] and [configuring necessary
-pre-aggregations][ref-caching-using-pre-aggs] on a periodic basis.
+{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
 
-</Info>
+In Cube Core, set [`CUBEJS_ROLLUP_ONLY`][ref-env-rollup-only] to `true`.
 
-### Preventing non-cached queries
+## Refresh pre-aggregations as often as data changes
 
-In some use cases, it's possible to configure pre-aggregations in a way that
-they match all necessary queries and always serve them from cache. However, a
-new or malformed query would still be able to hit the data store. Preventing
-non-cached queries ensures that accidental spend can't happen.
+Each pre-aggregation refresh queries your data source, so refresh no more often than
+your data changes. If your data warehouse loads new data once a day, refresh
+pre-aggregations once a day, after the load. Set the cadence with the `every`
+parameter of the [refresh key][ref-pre-agg-refresh-key], as an interval such as
+`1 day` or as a CRON string with a time zone:
 
-Cube supports the [rollup-only mode][ref-caching-rollup-only-mode] which
-prevents queries from hitting the data store. Only queries served from
-pre-aggregations are allowed; other queries are rejected.
+```yaml
+refresh_key:
+  every: "0 6 * * *"
+  timezone: America/New_York
+```
 
-<Info>
+A refresh key with only `every` doesn't query your data source to decide when to
+refresh. A refresh key with `sql` runs its query on your data source at each check.
+Unless you also set `every`, Cube checks every 10 seconds, or every 2 minutes on
+Snowflake, BigQuery, Databricks, Athena, Presto, Trino, Hive, Firebolt and Pinot.
 
-Consider using the rollup-only mode if all your queries are matched by
-pre-aggregations and served from cache. Use [Query History][ref-query-history]
-to check the status of any query.
+To refresh right after your data pipeline finishes, also trigger the refresh from the
+pipeline with the [Orchestration API][ref-orchestration-api]. Scheduled refresh keeps
+running, so set `every` only as often as you need a fallback.
 
-</Info>
+When queries need fresh data, you can still serve most of them from cache.
+[Lambda pre-aggregations][ref-lambda-pre-aggs] combine cached historical data with
+recent data from the data source, so only the recent part reaches it.
 
-### Refreshing data timely
+## Refresh only the data that changed
 
-Pre-aggregations are populated by Cube on [schedule][ref-pre-agg-refresh-key], a
-[condition][ref-pre-agg-refresh-key], or an external trigger. Adjusting the
-timing and frequency of pre-aggregation refresh in accordance with your use case
-can substantially reduce the data store usage and costs. For example, if you
-know that data is loaded and transformed in a data warehouse daily, it makes
-sense to refresh pre-aggregations with the same cadence.
+A fact table that grows by appending rows, such as orders, rarely changes its
+history: last year's sales stay the same when new orders come in. Partition such a
+pre-aggregation by time and refresh it [incrementally][ref-partitioning]: Cube then
+rebuilds only the most recent partition, not the whole table.
 
-<Info>
+If recent history can still change, widen the update window. For example, if
+orders can be cancelled or refunded for up to three days after they're placed,
+rebuild the partitions of the last three days. Here, Cube does that once a day at
+6 AM New York time:
 
-Consider configuring the [refresh keys][ref-pre-agg-refresh-key] of
-pre-aggregations according to your use case.
+<CodeGroup>
 
-</Info>
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
 
-In real-time use cases, when queries should return fresh data, it is still
-possible to leverage pre-aggregations. Cube supports [lambda
-pre-aggregations][ref-caching-lambda-pre-aggs] which transparently combine
-cached data and recent data from the data store. Lambda pre-aggregations can
-reduce data store usage in cases when queries span both historical and recent
-data.
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
 
-<Info>
+    dimensions:
+      - name: status
+        sql: status
+        type: string
 
-Cosider using [lambda pre-aggregations][ref-caching-lambda-pre-aggs] in
-real-time use cases.
+      - name: created_at
+        sql: created_at
+        type: time
 
-</Info>
+    pre_aggregations:
+      - name: amount_by_status
+        measures:
+          - total_amount
+        dimensions:
+          - status
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: day
+        refresh_key:
+          every: "0 6 * * *"
+          timezone: America/New_York
+          incremental: true
+          update_window: 3 day
+```
 
-### Refreshing data incrementally
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
 
-Often, [fact tables][wiki-fact-table] contain [time-series][wiki-time-series]
-data that change in time by appending new rows, not updating the existing ones.
-In that case, data can be partitioned by a time dimension and only metrics
-calculated from the last partition would need to be updated when new data
-arrives. For example, the volume of sales at Acme Corporation in year 2022
-doesn't change when new orders are made in 2023; however, the volume of sales in
-year 2023 will be changing as new orders are made during that year. Caching
-metrics for historical data and refreshing time-series data incrementally can
-help drastically reduce data source usage.
+  measures: {
+    total_amount: {
+      sql: `amount`,
+      type: `sum`
+    }
+  },
 
-Cube supports [partitioned and incrementally
-refreshed][ref-caching-partitioning-pre-aggs] pre-aggregations that, on update,
-retrieve only the last partition of data from the data store.
+  dimensions: {
+    status: {
+      sql: `status`,
+      type: `string`
+    },
 
-<Info>
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
 
-Consider configuring [partitions][ref-caching-partitioning-pre-aggs] and using
-incremental refresh for time-series data. Use the
-[Pre-aggregations][ref-workspace-pre-aggs] view to check the status of every
-partition.
+  pre_aggregations: {
+    amount_by_status: {
+      measures: [total_amount],
+      dimensions: [status],
+      time_dimension: created_at,
+      granularity: `day`,
+      partition_granularity: `day`,
+      refresh_key: {
+        every: `0 6 * * *`,
+        timezone: `America/New_York`,
+        incremental: true,
+        update_window: `3 day`
+      }
+    }
+  }
+})
+```
 
-</Info>
+</CodeGroup>
 
-Moreover, Cube supports customizable update windows that may span more than one
-partition, supporting use cases when relatively fresh historical data is indeed
-being updated. For example, financial transactions are often [settled in two or
-three business days][wiki-settlement-cycle]; however, certain facts about
-transactions can change between their creation and settlement—but never after a
-transaction was settled. In this case, it makes sense to use an update window
-that spans from creation to settlement.
+An incremental refresh key with `every` doesn't query your data source to decide
+when to refresh either. At each refresh, Cube rebuilds the partitions inside the
+update window. To find the time range to split into partitions, it also runs `MIN`
+and `MAX` over the time dimension on your data source, which can scan the whole
+column of a large table. To avoid that scan, set [`build_range_start` and
+`build_range_end`][ref-build-range] to queries that don't read the table, such as
+`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT NOW()`. Cube doesn't build
+partitions or serve data outside that range.
 
-<Info>
+In Cube, you can see each partition, when it was built, and its size on the
+[Pre-Aggregations][ref-pre-aggs-page] page:
 
-Consider configuring wider [update windows][ref-caching-partitioning-pre-aggs]
-when data outside the last partition can be updated.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-light.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-dark.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
+</Frame>
 
-</Info>
 
 [ref-config-data-sources]: /admin/connect-to-data/data-sources
-[ref-intro]: /docs/introduction
-[ref-caching]: /docs/pre-aggregations
+[ref-pre-aggs]: /docs/pre-aggregations
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
+[ref-query-history]: /admin/monitoring/query-history#filtering
+[ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
+[ref-prod-refresh-wrkr]: /cube-core/deployment#set-up-refresh-worker
+[ref-env-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
 [ref-pre-agg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
-[ref-config-apis]: /admin/connect-to-data/visualization-tools#ap-is-references
-[ref-caching-using-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
-[ref-query-history]: /admin/monitoring/query-history
-[ref-caching-using-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
-[ref-caching-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
-[ref-caching-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations
-[wiki-fact-table]: https://en.wikipedia.org/wiki/Fact_table
-[wiki-time-series]: https://en.wikipedia.org/wiki/Time_series
-[ref-caching-partitioning-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#partitioning
-[wiki-settlement-cycle]: https://en.wikipedia.org/wiki/T%2B2
-[ref-workspace-pre-aggs]:
-  http://localhost:8000/cloud/inspecting-pre-aggregations
+[ref-orchestration-api]: /reference/orchestration-api
+[ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-pre-aggs-page]: /admin/monitoring/pre-aggregations#partitions
 [snowflake-auto-suspend]:
   https://docs.snowflake.com/en/user-guide/warehouses-overview#auto-suspension-and-auto-resumption
 [neon-auto-suspend]: https://neon.tech/docs/introduction/autoscaling

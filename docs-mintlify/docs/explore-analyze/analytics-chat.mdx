@@ -18,10 +18,11 @@ The AI agent interprets your questions, generates queries against your semantic 
 - **File attachments** – [Attach files and images](#attaching-files) to a message for the agent to read
 - **Voice input** – [Dictate](#voice-input) a question instead of typing it, then edit it before you send
 - **Queued messages** – Send follow-up messages while the agent is still processing
+- **Copy and rate answers** – [Copy an answer](#copying-and-rating-an-answer) as Markdown, with its query results as tables, and rate it with 👍 or 👎
 - **Save your results** – Ask the agent to save a result as a [report](/docs/explore-analyze/workbooks) inside a workbook, or as a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) when you don't want to create a workbook
 - **Organize saved work** – Ask the agent to save an exploration into a specific [folder](/docs/organize-content/folders), or to list, create, rename, move, or delete folders in your workspace — folder actions run immediately, and deletion [destroys less than the Workspace page but checks less too](/docs/organize-content/folders#deleting-folders)
 - **Link saved artifacts** – The agent can link an existing exploration, workbook, or dashboard to the conversation, on request or automatically when it creates or edits one, so you can reopen it from the thread later
-- **Schedule dashboards** – Ask the agent to list, create, change, or delete a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat), including the email recipients, Slack channels, and [alert conditions](/docs/explore-analyze/alerts#managing-alerts-from-chat)
+- **Schedule dashboards** – Ask the agent to list, create, change, or delete a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat), including the email recipients, Slack channels, and [alert conditions](/docs/explore-analyze/alerts#managing-alerts-from-chat) — some agents can also refresh the dashboard now
 - **Find past conversations** – Reopen earlier chats from **History**
 
 ## Discover available fields
@@ -58,6 +59,54 @@ This allows you to:
 - **Provide additional context** to give the agent more information that it
   can incorporate into its next response
 
+## Copying and rating an answer
+
+Under each finished answer, a row shows **Copy**, 👍 and 👎. The row shows
+while the pointer is over the answer, or while one of its controls has
+keyboard focus. On touch screens, it's always visible. If you stop the agent,
+the row stays visible under the answer, next to how long the agent ran and
+**Continue**. **Copy** under your own question follows the same rules.
+
+{/* TODO: video — the actions under a chat answer: Copy with the result tables, and rating the whole answer (GTM-258) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-light.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/answer-actions-dark.png"
+    alt="Chat answer with a text summary, a query result card with a bar chart, and the Copy, thumbs up and thumbs down buttons under the answer"
+  />
+</Frame>
+
+### Copying an answer
+
+Click **Copy** to copy the answer as Markdown. Each query result in the answer
+becomes a Markdown table, in the same place as its result card. The table has
+the card's columns and shows the values formatted the way the card shows them.
+When the answer is copied, the icon turns into a check mark.
+
+**Copy** leaves the tables out in two cases:
+
+- The chat shows the query as a tool call, not as a result card, for example
+  in the chat panel of a workbook.
+- You can't download query results. This is the same check as for the CSV
+  download on the result card, see
+  [restricting data downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+
+### Rating an answer
+
+Click 👍 or 👎 to rate the whole answer, including an answer with no query
+results. The thumb you pick fills in, and the other one hides. If the rating
+can't be sent, it's taken back, and the chat shows "Failed to send your
+rating".
+
+There are no thumbs where you can't post in the chat, for example in a chat
+that someone [shared](#sharing) with you.
+
 ## Attaching files
 
 You can attach files and images to a message, and the agent reads them with
@@ -71,6 +120,19 @@ your question. To attach them, do one of these:
 
 Attached files show as cards above the message text. To remove one before you
 send the message, click the remove button on its card.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/attached-file-light.png"
+    alt="Message input of a chat with an attached CSV file card, its remove button, and a question about the file"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/attached-file-dark.png"
+    alt="Message input of a chat with an attached CSV file card, its remove button, and a question about the file"
+  />
+</Frame>
 
 You can attach up to 5 images and up to 5 other files to one message. Images
 can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each. If a file
@@ -86,6 +148,19 @@ After the agent's first reply, the **+** menu shows how much of the model's
 context window the chat uses, for example "34% of 200K context". When the chat
 reaches 70% of the window, the agent summarizes the earlier part of the
 conversation, so you can continue in the same chat.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-light.png"
+    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-dark.png"
+    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+  />
+</Frame>
 
 ## Voice input
 
@@ -176,6 +251,19 @@ the Microsoft Excel add-in don't appear here — they're under **Chat
 History** in the [Google Sheets](/docs/integrations/google-sheets#chat) or
 [Microsoft Excel](/docs/integrations/microsoft-excel#chat) pane instead.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/chat-history-light.png"
+    alt="Chat history picker opened from the chat panel of a workbook, with a search field and two past chats"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/chat-history-dark.png"
+    alt="Chat history picker opened from the chat panel of a workbook, with a search field and two past chats"
+  />
+</Frame>
+
 ## Sharing
 
 Click **Share** in the chat header to grant view access to other members
@@ -199,8 +287,14 @@ not available" page. A user without access to the chat can
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog.png"
-    alt="Analytics Chat share dialog"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog-v2-light.png"
+    alt="Share dialog of a chat with General access set to Only people invited at the top, the owner and a group with Can view under Additional access, and the Copy link button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/share-dialog-v2-dark.png"
+    alt="Share dialog of a chat with General access set to Only people invited at the top, the owner and a group with Can view under Additional access, and the Copy link button"
   />
 </Frame>
 

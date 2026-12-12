@@ -1,17 +1,17 @@
 ---
 title: Overview
-description: Step-by-step tutorials and best practices for getting the most out of Cube.
+description: Get a specific job done with Cube, from data modeling and pre-aggregations to configuration, the Core Data APIs and AI agents.
 mode: wide
 ---
 
-Explore **41 recipes** across data modeling, calculations, analytics patterns,
-pre-aggregations, configuration, APIs, and AI.
+Each recipe shows how to get a specific job done with Cube, with code you can
+copy: a data model, a configuration file, an API call or a CLI pipeline.
 
 ## Data Modeling
 
 <CardGroup cols={3}>
   <Card title="Cube style guide" icon="book" href="/recipes/data-modeling/style-guide">
-    Best practices and conventions for structuring your Cube data models.
+    Name, lay out and format cubes, views and data model files the same way across your project.
   </Card>
   <Card title="Designing metrics" icon="chart-bar" href="/recipes/data-modeling/designing-metrics">
     Compare entity-first and metrics-first ways to structure views for BI tools, apps, and agents.
@@ -20,7 +20,7 @@ pre-aggregations, configuration, APIs, and AI.
     Shape sparse EAV warehouse tables into queryable dimensions and joins.
   </Card>
   <Card title="Using Cube with dbt" icon="cube" href="/recipes/data-modeling/dbt">
-    Layer Cube on dbt-built warehouse models, aligning documentation patterns with your semantic layer.
+    Generate cubes from your dbt models with the `cube_dbt` Python package and Jinja templates.
   </Card>
   <Card title="dbt pull with the Cube CLI" icon="terminal-2" href="/recipes/data-modeling/dbt-cli">
     Pull several dbt projects into one deployment, commit generated cubes through your own pull requests, and promote syncs from CI.
@@ -33,6 +33,12 @@ pre-aggregations, configuration, APIs, and AI.
   </Card>
   <Card title="Querying across data sources" icon="arrow-merge" href="/recipes/data-modeling/cross-data-source-queries">
     Union, join, and query views over cubes in different databases through the SQL API.
+  </Card>
+  <Card title="Polymorphic cubes" icon="hierarchy-2" href="/recipes/data-modeling/polymorphic-cubes">
+    Model one table that holds several entity types as a base cube extended by a cube per type.
+  </Card>
+  <Card title="Reusing view measures" icon="copy" href="/recipes/data-modeling/reusing-view-measures">
+    Define a multi-fact measure once on a base view and give it to other views with `extends`.
   </Card>
   <Card title="Custom ordering" icon="sort-ascending-shapes" href="/recipes/data-modeling/custom-order">
     Define a custom sort order for categorical values like pipeline stages that don't sort alphabetically.
@@ -54,6 +60,9 @@ pre-aggregations, configuration, APIs, and AI.
   <Card title="Share of total" icon="chart-pie" href="/recipes/data-modeling/share-of-total">
     Compute each dimension member's contribution to the grand total or a fixed subtotal using multi-stage measures.
   </Card>
+  <Card title="Average order value" icon="receipt" href="/recipes/data-modeling/average-order-value">
+    Define AOV as one measure, whether its numerator and denominator live in one cube or in two fact tables.
+  </Card>
   <Card title="Period-over-period changes" icon="trending-up" href="/recipes/data-modeling/period-over-period">
     Calculate week-over-week, month-over-month, and other changes over a fixed period.
   </Card>
@@ -64,11 +73,10 @@ pre-aggregations, configuration, APIs, and AI.
 
 ### Query-time parameters
 
-Most recipes model a metric with a fixed shape — a set interval, a set window. These
-recipes instead let the data consumer choose part of the calculation _at query time_,
-so one set of members serves many variations without a data-model change. To generate a
-family of members at model-build time instead (the consumer then picks by choosing which
-member to query), see [Dynamic data models](/recipes/data-modeling/using-dynamic-measures).
+These recipes let the data consumer choose part of a calculation at query time,
+so one set of members serves many variations without a data model change. To
+generate a family of members when the data model compiles instead, see
+[Dynamic data models](/recipes/data-modeling/using-dynamic-measures).
 
 <CardGroup cols={3}>
   <Card title="Configurable rolling windows" icon="adjustments-alt" href="/recipes/data-modeling/dynamic-rolling-windows">
@@ -89,7 +97,7 @@ member to query), see [Dynamic data models](/recipes/data-modeling/using-dynamic
     Implement custom time dimension granularities like fiscal quarters or custom week definitions.
   </Card>
   <Card title="Custom calendars" icon="calendar" href="/recipes/data-modeling/custom-calendar">
-    Model a 4-5-4 retail calendar as a calendar cube that overrides the month, week, and year granularities.
+    Model a 4-5-4 retail calendar as a calendar cube that overrides the week, month, quarter, and year granularities.
   </Card>
   <Card title="Data snapshots" icon="camera" href="/recipes/data-modeling/snapshots">
     Build point-in-time snapshots from change-history data to report status as of any date.
@@ -110,29 +118,37 @@ member to query), see [Dynamic data models](/recipes/data-modeling/using-dynamic
   </Card>
 </CardGroup>
 
-## Pre-Aggregations
+## AI
+
+<CardGroup cols={3}>
+  <Card title="Agent-to-agent with the Chat API" icon="topology-star" href="/recipes/ai/agent-to-agent">
+    Wrap the Chat API as a LangChain tool so your own agent can ask the Cube agent for data answers.
+  </Card>
+</CardGroup>
+
+## Pre-aggregations
 
 <CardGroup cols={3}>
   <Card title="Non-additive measures" icon="square-root-2" href="/recipes/pre-aggregations/non-additivity">
-    Accelerate averages, distinct counts, and similar non-additive measures with pre-aggregations.
+    Make averages and distinct counts additive, so one rollup serves queries at any level of detail.
   </Card>
   <Card title="Incremental builds" icon="grid-dots" href="/recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range">
-    Rebuild only the time-bounded partitions you need instead of refreshing entire rollups.
+    Build partitions only from a chosen date, rebuild only the latest ones, and use `FILTER_PARAMS` so each partition's build reads only its own dates.
   </Card>
   <Card title="Disabling pre-aggregations" icon="toggle-left" href="/recipes/pre-aggregations/disabling-pre-aggregations">
-    Conditionally disable pre-aggregations based on environment or deployment context.
+    Turn a cube's pre-aggregations off with an environment variable, e.g., in every deployment except production.
   </Card>
   <Card title="original_sql and rollups" icon="database" href="/recipes/pre-aggregations/using-originalsql-and-rollups-effectively">
-    Materialize expensive SQL once with original_sql, then reuse across rollup pre-aggregations.
+    Run a cube's expensive SQL once, store the result, and build every rollup of the cube from it.
   </Card>
   <Card title="Refreshing partitions" icon="refresh" href="/recipes/pre-aggregations/refreshing-select-partitions">
-    Partition-level refresh patterns for when dimension values change after initial load.
+    Rebuild only the partitions whose rows changed, such as orders whose status changed weeks later.
   </Card>
   <Card title="Multiple data sources" icon="topology-ring-2" href="/recipes/pre-aggregations/joining-multiple-data-sources">
-    Join data from different warehouses with cross-database rollup joins.
+    Query members of cubes in different databases together by joining their rollups in Cube Store.
   </Card>
   <Card title="Mixed refresh cadences" icon="clock-cog" href="/recipes/pre-aggregations/mixed-refresh-cadences-rollup-join">
-    Combine a slow-changing fact rollup with a frequently-refreshed lookup rollup using a rollup join.
+    Keep a large fact rollup and a fast-changing lookup rollup on separate refresh schedules with a rollup join.
   </Card>
 </CardGroup>
 
@@ -140,49 +156,44 @@ member to query), see [Dynamic data models](/recipes/data-modeling/using-dynamic
 
 <CardGroup cols={3}>
   <Card title="Environment variables" icon="key" href="/recipes/configuration/environment-variables">
-    Reference deployment secrets and tunables from environment variables in your config.
+    Keep secrets and per-environment values out of your code by reading them from environment variables.
   </Card>
   <Card title="SSL connections" icon="lock" href="/recipes/configuration/using-ssl-connections-to-data-source">
-    Enable TLS to upstream databases with custom CA bundles and client certificates.
+    Encrypt connections to your database, verify its certificate, and use client certificates.
   </Card>
   <Card title="Optimizing data source usage" icon="brand-speedtest" href="/recipes/configuration/data-store-cost-saving-guide">
-    Reduce warehouse spend through pre-aggregation strategy and workload-aware settings.
+    Cut warehouse spend with pre-aggregations, rollup-only mode, and refreshes that match how often your data changes.
   </Card>
   <Card title="Custom data source per tenant" icon="server" href="/recipes/configuration/multiple-sources-same-schema">
     Route each tenant to its own database while reusing a single data model.
   </Card>
   <Card title="Custom data model per tenant" icon="file-code" href="/recipes/configuration/custom-data-model-per-tenant">
-    Give each tenant a unique data model, from completely different to partially shared schemas.
+    Give each tenant its own data model: hide members, point to its own tables, or load its own files.
   </Card>
 </CardGroup>
 
-## APIs & Frontend
+## Core Data API
 
 <CardGroup cols={3}>
   <Card title="Unique values for a field" icon="list" href="/recipes/core-data-api/getting-unique-values-for-a-field">
-    Power filter dropdowns by querying distinct dimension values from Cube's data APIs.
+    Fill a filter dropdown with every distinct value of a dimension, through the REST (JSON) API or the SQL API.
   </Card>
   <Card title="Numeric values on the front-end" icon="hash" href="/recipes/core-data-api/cast-numerics">
-    Coerce REST (JSON) numeric strings into JavaScript numbers, with precision pitfalls and caveats.
+    Get numeric values as JavaScript numbers with the JavaScript SDK's `castNumerics` option, and see when that loses precision.
   </Card>
-  <Card title="Custom sorting" icon="sort-ascending-letters" href="/recipes/core-data-api/sorting">
-    Sort query result sets by custom criteria beyond default ordering.
+  <Card title="Sorting NULL values" icon="sort-ascending-letters" href="/recipes/core-data-api/sorting">
+    Put `NULL` values first or last in a sorted result set, on any data source.
   </Card>
   <Card title="Pagination" icon="book" href="/recipes/core-data-api/pagination">
-    Implement paged tables over Cube queries using limit, offset, and deterministic ordering.
+    Show a large result set page by page with `limit`, `offset` and `total`, sorted by a unique key.
   </Card>
   <Card title="Drilldowns" icon="menu-deep" href="/recipes/core-data-api/drilldowns">
-    Configure drill members and fetch detail rows behind an aggregate value.
+    Define what users see when they drill into a measure, and load the detail rows behind a value.
   </Card>
   <Card title="Real-time data fetch" icon="wifi" href="/recipes/core-data-api/real-time-data-fetch">
-    Build live-updating dashboards using WebSocket transport and client subscriptions.
+    Update charts as data changes by subscribing to queries over WebSockets.
   </Card>
-</CardGroup>
-
-## AI
-
-<CardGroup cols={3}>
-  <Card title="Agent-to-agent with Chat API" icon="topology-star" href="/recipes/ai/agent-to-agent">
-    Wrap the Cube Chat API as a LangChain tool so an orchestrating agent can query data on demand.
+  <Card title="Groups and user attributes" icon="shield-lock" href="/recipes/core-data-api/cloud-groups-and-user-attributes">
+    Pass a user's groups and user attributes in a JWT, so your access policies apply to Core Data API requests from your app.
   </Card>
 </CardGroup>

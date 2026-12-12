@@ -95,6 +95,28 @@ for short bursts of traffic. These limits can be raised on request,
 When the quota is exceeded, the API will return a `429 Too Many Requests`
 response.
 
+### Cube Store data processing
+
+Cube Store limits how much data each deployment can process, separately for
+each kind of work: queries, pre-aggregation builds, cache, and queue. The quota
+is shared by every workload in the deployment.
+
+The quota refills continuously and allows short bursts; it is not a daily
+budget. When a deployment uses it up, requests wait for capacity and then fail
+with an error like this:
+
+```text
+This deployment has exhausted its Cube Store queue data processing quota, after
+waiting <N>s for capacity. The quota is shared by every workload in the
+deployment; consider splitting it across a Multi-cluster deployment.
+```
+
+The deployment recovers on its own as the quota refills. To get more headroom:
+
+- Upgrade to a larger [Cube Store Worker tier][ref-cube-store-worker-tiers],
+  which raises the quota. Adding Cube Store workers does not raise it.
+- Split the workload across a [Multi-cluster deployment][ref-multi-cluster].
+
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-gql-api]: /reference/core-data-apis/graphql-api
 [ref-deployment-types]: /admin/deployment/deployment-types
@@ -107,3 +129,5 @@ response.
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-monitoring-integrations-tiers]: /admin/account-billing/pricing#monitoring-integrations-tiers
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
+[ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster

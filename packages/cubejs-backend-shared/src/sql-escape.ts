@@ -27,6 +27,11 @@ export interface SqlDialectEscapeRules {
   readonly backslashContinuesLineComment: boolean;
   /** ClickHouse heredoc: `$tag$ ... $tag$` is a string literal with no escapes inside. */
   readonly dollarQuotedStrings: boolean;
+  /**
+   * When `true`, `"..."` delimits an identifier, so backslashes inside it follow
+   * `backslashInQuotedIdentifiers`. MySQL and Spark read it as a string literal.
+   */
+  readonly doubleQuotedIdentifiers: boolean;
 }
 
 const AnsiSqlDialect: SqlDialectEscapeRules = {
@@ -41,6 +46,7 @@ const AnsiSqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: true,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: true,
 };
 
 const MySqlDialect: SqlDialectEscapeRules = {
@@ -55,6 +61,7 @@ const MySqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: false,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: false,
 };
 
 /** `ClickHouseQuery` emits a column named ``a`b`` as `` `a\`b` ``. */
@@ -70,6 +77,7 @@ const ClickHouseDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: false,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: true,
+  doubleQuotedIdentifiers: true,
 };
 
 /**
@@ -90,6 +98,26 @@ const SparkSqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: true,
   backslashContinuesLineComment: true,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: false,
+};
+
+/**
+ * Cube Store (`MySqlDialectWithBackTicks` over sqlparser). String literals are MySQL-like, but
+ * `"..."` is an identifier closed by the first lone `"`, `--` needs no whitespace and `#` is an operator.
+ */
+const CubeStoreDialect: SqlDialectEscapeRules = {
+  stringQuoteChar: '\'',
+  doubleQuoteToEscape: true,
+  escapeBackslash: true,
+  identifierQuoteChar: '`',
+  hashLineComments: false,
+  backslashInQuotedIdentifiers: false,
+  dashCommentNeedsSpace: false,
+  nestedBlockComments: false,
+  carriageReturnEndsLineComment: false,
+  backslashContinuesLineComment: false,
+  dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: true,
 };
 
 class SqlEscaper {
@@ -271,9 +299,10 @@ class SqlEscaper {
       return close === -1 ? sql.length : close + opener.length;
     }
 
-    const { escapeBackslash, backslashInQuotedIdentifiers } = this.rules;
+    const { escapeBackslash, backslashInQuotedIdentifiers, doubleQuotedIdentifiers } = this.rules;
+    const isIdentifier = opener === '`' || (opener === '"' && doubleQuotedIdentifiers);
 
-    if (!escapeBackslash || (opener === '`' && !backslashInQuotedIdentifiers)) {
+    if (!escapeBackslash || (isIdentifier && !backslashInQuotedIdentifiers)) {
       const close = sql.indexOf(opener, start + 1);
       return close === -1 ? sql.length : close + 1;
     }
@@ -358,14 +387,16 @@ class SqlEscaper {
  *   - `mysql` — MySQL / MariaDB: quotes doubled, backslash is an escape char
  *   - `clickhouse` — ClickHouse: quotes doubled, backslash escapes in literals and identifiers
  *   - `spark` — Spark SQL / Hive / Databricks: backslash escapes only
+ *   - `cubestore` — Cube Store: MySQL string literals, `"` and `` ` `` identifiers without backslash escapes
  */
-export type EscapeDialect = 'ansi' | 'mysql' | 'clickhouse' | 'spark';
+export type EscapeDialect = 'ansi' | 'mysql' | 'clickhouse' | 'spark' | 'cubestore';
 
 const Dialects: Record<EscapeDialect, SqlDialectEscapeRules> = {
   ansi: AnsiSqlDialect,
   mysql: MySqlDialect,
   clickhouse: ClickHouseDialect,
   spark: SparkSqlDialect,
+  cubestore: CubeStoreDialect,
 };
 
 /**
@@ -394,6 +425,10 @@ export function formatMySql(sql: string, values?: unknown): string {
 
 export function formatClickHouse(sql: string, values?: unknown): string {
   return format('clickhouse', sql, values);
+}
+
+export function formatCubeStore(sql: string, values?: unknown): string {
+  return format('cubestore', sql, values);
 }
 
 /**

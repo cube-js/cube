@@ -38,7 +38,7 @@ import type { Request as ApiGatewayRequest, SubscriptionServer, WebSocketSendMes
 import { RefreshScheduler, ScheduledRefreshOptions } from './RefreshScheduler';
 import { OrchestratorApi, OrchestratorApiOptions } from './OrchestratorApi';
 import { CompilerApi, type CompilerApiOptions } from './CompilerApi';
-import { DevServer } from './DevServer';
+import type { DevServer } from './DevServer';
 import { agentCollect } from './agentCollect';
 import { OrchestratorStorage } from './OrchestratorStorage';
 import { createLogger } from './logger';
@@ -63,6 +63,7 @@ import type {
   OrchestratorOptionsFn,
   OrchestratorInitedOptions,
   PreAggregationsSchemaFn,
+  CubeStorePreAggregationsSchemaFn,
   RequestContext,
   DriverContext,
   LoggerFn,
@@ -162,6 +163,8 @@ export class CubejsServerCore {
 
   protected readonly preAggregationsSchema: PreAggregationsSchemaFn;
 
+  protected readonly cubeStorePreAggregationsSchema: CubeStorePreAggregationsSchemaFn;
+
   /**
    * This instance's share of the process-wide pre-aggregation schema pin, when it took
    * one. Undefined when it did not, or once shutdown has released it.
@@ -229,6 +232,7 @@ export class CubejsServerCore {
     this.contextToDbType = this.options.dbType;
     this.contextToExternalDbType = wrapToFnIfNeeded(this.options.externalDbType);
     this.preAggregationsSchema = wrapToFnIfNeeded(this.options.preAggregationsSchema);
+    this.cubeStorePreAggregationsSchema = wrapToFnIfNeeded(this.options.cubeStorePreAggregationsSchema);
     this.orchestratorOptions = wrapToFnIfNeeded(this.options.orchestratorOptions);
     this.scheduledRefreshTimeZones = wrapToFnIfNeeded(this.options.scheduledRefreshTimeZones || []);
 
@@ -311,7 +315,10 @@ export class CubejsServerCore {
     }
 
     if (this.options.devServer) {
-      this.devServer = new DevServer(this, {
+      // Required on demand: DevServer pulls in Babel through the schema converters
+      // eslint-disable-next-line global-require,@typescript-eslint/no-require-imports
+      const { DevServer: DevServerClass } = require('./DevServer') as typeof import('./DevServer');
+      this.devServer = new DevServerClass(this, {
         dockerVersion: getEnv('dockerImageVersion'),
         externalDbTypeFn: this.contextToExternalDbType,
         isReadyForQueryProcessing: this.isReadyForQueryProcessing.bind(this)
@@ -587,6 +594,7 @@ export class CubejsServerCore {
           schemaVersion: currentSchemaVersion,
           contextToGroups: this.options.contextToGroups,
           preAggregationsSchema: await this.preAggregationsSchema(context),
+          cubeStorePreAggregationsSchema: await this.cubeStorePreAggregationsSchema(context),
           context,
           allowJsDuplicatePropsInSchema: this.options.allowJsDuplicatePropsInSchema,
           allowNodeRequire: this.options.allowNodeRequire,
@@ -902,6 +910,7 @@ export class CubejsServerCore {
       logger: this.logger,
       externalDbType: options.externalDbType,
       preAggregationsSchema: options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: options.cubeStorePreAggregationsSchema,
       allowUngroupedWithoutPrimaryKey:
           this.options.allowUngroupedWithoutPrimaryKey ||
           getEnv('allowUngroupedWithoutPrimaryKey'),

@@ -1,23 +1,17 @@
 ---
 title: Dimensions
-description: Dimensions are attributes that describe individual rows of data — the fields you group by and filter on, such as status, city, or created_at.
+description: Define the attributes you group and filter by — time dimensions and granularities, primary keys, dimensions built from other members, subquery dimensions, links and hierarchies.
 ---
 
-Dimensions represent attributes of individual rows in your data. They are
-the fields you group by and filter on — things like `status`, `city`,
-`product_name`, or `created_at`. Each dimension maps to a column or SQL
-expression in your data source.
+Dimensions are the attributes of individual rows in your data: the fields you
+group by and filter on, such as `status`, `city` or `created_at`. Each dimension
+maps to a column or a SQL expression of its cube. You use dimensions to slice
+[measures][ref-measures-page], such as orders by status or revenue by month. The
+[dimensions reference][ref-dimensions-ref] describes their parameters.
 
-<Note>
+## Define a dimension {#defining-dimensions}
 
-See the [dimensions reference][ref-dimensions-ref] for the full list of
-parameters and configuration options.
-
-</Note>
-
-## Defining dimensions
-
-A dimension specifies the SQL expression and its type:
+Give each dimension a `name`, a `type` and, in most cases, a `sql` expression:
 
 <CodeGroup>
 
@@ -55,58 +49,88 @@ cube(`orders`, {
 
 </CodeGroup>
 
+`sql` can also [reference][ref-references] other dimensions, as
+[proxy dimensions](#proxy-dimensions) do.
+
 ### Dimension types
 
-| Data type in SQL | Dimension type in Cube |
+The [`type`][ref-type] tells Cube what the values are and what you can do with
+them:
+
+| Type | Use it for |
 | --- | --- |
-| `timestamp`, `date`, `time` | [`time`][ref-type] |
-| `text`, `varchar` | [`string`][ref-type] |
-| `integer`, `bigint`, `decimal` | [`number`][ref-type] |
-| `boolean` | [`boolean`][ref-type] |
+| `string` | Text, such as `text` or `varchar` columns. |
+| `number` | Numbers, such as `integer`, `bigint` or `decimal` columns. |
+| `boolean` | `boolean` columns and expressions. |
+| `time` | Timestamps, which Cube groups by granularity (see [Time dimensions](#time-dimensions)). Cast a `date` or string column to a timestamp in `sql` ([recipe][ref-string-time-recipe]). |
+| `geo` | Coordinates, set with `latitude` and `longitude` instead of `sql`. |
+| `switch` | A fixed list of values to choose from, for [`case` measures][ref-case-measures]. It has `values` instead of `sql`. |
 
 ### Primary keys
 
-Every cube that participates in [joins][ref-joins] should define a
-[`primary_key`][ref-primary-key] dimension. Cube uses primary keys to avoid
-fanouts — when rows get duplicated during joins and aggregates are
-over-counted. Composite primary keys can be created by concatenating columns:
+Mark the dimension that uniquely identifies each row with
+[`primary_key: true`][ref-primary-key]. When a [join][ref-joins] repeats a cube's
+rows, Cube uses the primary key to count each row once. So define one in every
+cube that takes part in a join. A cube in a join that has a `count`, `sum`,
+`avg` or `number` measure and no primary key fails to compile. A primary key dimension isn't
+shown to data consumers unless you set [`public: true`][ref-public].
 
-```yaml
-dimensions:
-  - name: composite_key
-    sql: "CONCAT({CUBE}.order_id, '-', {CUBE}.product_id)"
-    type: string
-    primary_key: true
+If no single column is unique, build the key from several columns, with a
+separator between them:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: order_items
+    sql_table: order_items
+
+    dimensions:
+      - name: id
+        sql: "CONCAT({CUBE}.order_id, '-', {CUBE}.product_id)"
+        type: string
+        primary_key: true
 ```
+
+```javascript title="JavaScript"
+cube(`order_items`, {
+  sql_table: `order_items`,
+
+  dimensions: {
+    id: {
+      sql: `CONCAT(${CUBE}.order_id, '-', ${CUBE}.product_id)`,
+      type: `string`,
+      primary_key: true
+    }
+  }
+})
+```
+
+</CodeGroup>
 
 ## Time dimensions
 
-Time dimensions are dimensions of the [`time` type][ref-type]. They enable
-grouping by time granularity (year, quarter, month, week, day, hour, minute,
-second) and are essential for time-series analysis.
+A dimension of the `time` type is a time dimension. A query groups it by a
+granularity: `year`, `quarter`, `month`, `week` (starting on Monday), `day`,
+`hour`, `minute` or `second`. You don't define a dimension for each of them: the
+query names the granularity, such as `orders.created_at.month` in the [REST (JSON)
+API][ref-query-format].
 
-```yaml
-dimensions:
-  - name: created_at
-    sql: created_at
-    type: time
-```
-
-When queried, you can group by any built-in granularity without defining
-additional dimensions.
+Time dimensions also let you [partition][ref-partition-preaggs] pre-aggregations
+and [refresh them incrementally][ref-incremental-preaggs].
 
 ### Custom granularities
 
-You can define [custom granularities][ref-granularities] for time dimensions
-when the built-in ones don't fit — for example, weeks starting on Sunday
-or fiscal years:
+When the default granularities don't fit, define [custom
+granularities][ref-granularities] on the time dimension. For example, weeks that
+start on Sunday, or a fiscal year that starts on February 1:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    # ...
+    sql_table: orders
 
     dimensions:
       - name: created_at
@@ -124,7 +148,7 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  // ...
+  sql_table: `orders`,
 
   dimensions: {
     created_at: {
@@ -141,26 +165,23 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Time dimensions are essential for performance features like
-[partitioned pre-aggregations][ref-partition-preaggs] and
-[incremental refreshes][ref-incremental-preaggs].
-
-<Note>
-
-See the following recipes:
-- For a [custom granularity][ref-custom-granularity-recipe] example.
-- For a [custom calendar][ref-custom-calendar-recipe] example.
-
-</Note>
+`interval` sets the length of each period. `offset` shifts each period from where
+the default one starts: a year from January 1, a week from Monday. The REST (JSON)
+API queries a custom granularity by name, like `orders.created_at.fiscal_year`.
+For the SQL API, the GraphQL API and BI tools, see [Time dimension granularity
+references](#time-dimension-granularity-references). For more examples, see the [custom
+granularity][ref-custom-granularity-recipe] and [custom
+calendar][ref-custom-calendar-recipe] recipes.
 
 ## Proxy dimensions
 
-Proxy dimensions reference dimensions from the same cube or other cubes,
-providing a way to reuse existing definitions and reduce code duplication.
+A proxy dimension references another dimension instead of repeating its SQL. Use
+one to build a dimension from others in the same cube, to bring a dimension from
+a joined cube, or to fix a time dimension at one granularity.
 
 ### Within the same cube
 
-Reference existing dimensions to build derived ones without duplicating SQL:
+Reference other dimensions of the cube by name:
 
 <CodeGroup>
 
@@ -197,10 +218,14 @@ cube(`users`, {
 
 </CodeGroup>
 
+Cube substitutes the SQL of each referenced dimension, so `full_name` becomes
+`SUBSTR(first_name, 1, 1) || '. ' || UPPER(last_name)`.
+
 ### From other cubes
 
-If cubes are [joined][ref-joins], you can bring a dimension from one cube
-into another. Cube generates the necessary joins automatically:
+Reference a dimension of a [joined][ref-joins] cube as `cube.dimension`. A query
+that uses the proxy dimension joins that cube. Here, `orders` joins a `users`
+cube that has a `name` dimension:
 
 <CodeGroup>
 
@@ -247,34 +272,63 @@ cube(`orders`, {
 
 ### Time dimension granularity references
 
-When referencing a time dimension, you can specify a granularity to create
-a proxy dimension at that specific granularity — including
-[custom granularities](#custom-granularities):
+The SQL API, the GraphQL API and BI tools group a time dimension only by the
+default granularities. To give them a custom granularity, or a column that is
+always at one granularity, reference the time dimension with that granularity.
+The result is a time dimension that they query like any other:
 
-```yaml
-dimensions:
-  - name: created_at
-    sql: created_at
-    type: time
-    granularities:
-      - name: sunday_week
-        interval: 1 week
-        offset: -1 day
+<CodeGroup>
 
-  - name: created_at_year
-    sql: "{created_at.year}"
-    type: time
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
 
-  - name: created_at_sunday_week
-    sql: "{created_at.sunday_week}"
-    type: time
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+        granularities:
+          - name: fiscal_year
+            interval: 1 year
+            offset: 1 month
+
+      - name: created_at_year
+        sql: "{created_at.year}"
+        type: time
+
+      - name: created_at_fiscal_year
+        sql: "{created_at.fiscal_year}"
+        type: time
 ```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  dimensions: {
+    created_at: {
+      sql: `created_at`,
+      type: `time`,
+      granularities: {
+        fiscal_year: { interval: `1 year`, offset: `1 month` }
+      }
+    },
+
+    created_at_year: { sql: `${created_at.year}`, type: `time` },
+    created_at_fiscal_year: { sql: `${created_at.fiscal_year}`, type: `time` }
+  }
+})
+```
+
+</CodeGroup>
 
 ## Subquery dimensions
 
-Subquery dimensions reference [measures][ref-measures-page] from other cubes,
-effectively turning an aggregate into a per-row value. This enables nested
-aggregations — for example, calculating the average of per-customer order counts.
+A subquery dimension turns a measure of another cube into a value per row, so
+you can group or filter by it, or aggregate it again. For example, count the
+orders of each user, then average those counts. Reference the measure in a dimension and set
+[`sub_query: true`][ref-sub-query]:
 
 <CodeGroup>
 
@@ -367,23 +421,26 @@ cube(`users`, {
 
 </CodeGroup>
 
-The `order_count` subquery dimension computes the order count per user.
-The `avg_order_count` measure then averages those per-user values. Cube
-implements this as a correlated subquery via joins for optimal performance.
+Cube computes `orders.count` for each `users.id` in a subquery and joins its
+result to `users` on the primary key, so the cube with the subquery dimension
+needs one. Query filters apply outside the subquery; set
+[`propagate_filters_to_sub_query`][ref-propagate-filters] to apply them inside
+it too. A user with no orders gets `NULL`, not `0`, so `avg_order_count` skips
+that user. Write `COALESCE({order_count}, 0)` in the measure to count such users
+as `0`.
 
-<Note>
-
-See the following recipes:
-- How to calculate [nested aggregates][ref-nested-aggregates-recipe].
-- How to calculate [filtered aggregates][ref-filtered-aggregates-recipe].
-
-</Note>
+For more examples, see the [nested aggregates][ref-nested-aggregates-recipe] and
+[filtered aggregates][ref-filtered-aggregates-recipe] recipes.
 
 ## Links
 
-Dimensions can declare **links** — clickable navigation targets that supporting
-tools (such as [Cube Cloud Workbooks][ref-workbooks]) surface next to the
-dimension's values.
+Links let viewers open a web page or another dashboard from a dimension's value
+in a table: search for a customer, open a record in your CRM, or drill into a
+dashboard filtered by that value. You declare links once on the dimension, so
+every table that shows it offers them in the [cell menu][ref-cell-menu]: in
+dashboards, workbooks, embedded dashboards and Explore.
+
+{/* TODO: screenshot — table cell menu listing a dimension's links, with the primary link rendered inline on the cell value */}
 
 <iframe
   width="100%"
@@ -395,34 +452,13 @@ dimension's values.
   allowFullScreen
 />
 
-`links` is a **list**, so a single dimension can declare **any number of
-links** — they all appear together in the cell menu. Each link points either to
-an **external URL** (`url`) or to **another Cube Cloud dashboard** (`dashboard`,
-a drill-in), and its URL is built per row from the dimension's data. The example
-below declares two links on one dimension (an external search and a drill-in).
+If a dimension's value already is a URL, set [`format: link`][ref-format] on it
+instead, and the value itself renders as a link.
 
-<Note>
-
-Dimension `links` require Cube **v1.6.53** or newer.
-
-</Note>
-
-### Parameters
-
-`links` is a list of link objects. Each link accepts:
-
-| Parameter | Required? | Description |
-| --- | --- | --- |
-| `name` | **Required** | Identifier, unique within the dimension. Also used in the synthetic dimension name (see [Behavior](#behavior)). |
-| `label` | **Required** | The text shown for the link in the UI. |
-| `url` | **Either `url` or `dashboard`** | SQL expression that builds an **external** URL per row. May [reference][ref-references] columns and other dimensions. |
-| `dashboard` | **Either `url` or `dashboard`** | The target Cube Cloud dashboard's **slug** (a **drill-in**). Each link sets exactly one of `url` or `dashboard` — never both — but different links on the same dimension can mix the two. |
-| `icon` | Optional | A [Tabler icon][link-tabler] name (see [Icons](#icons)). Defaults to a generic link icon. |
-| `primary` | Optional | Marks the link that renders **inline** on the cell value (see [Behavior](#behavior)). At most one link per dimension may set it. |
-| `target` | Optional | Where to open the link: `blank` (new tab) or `self` (same tab). The default depends on the link kind — `url:` links default to `blank`, `dashboard:` drill-ins default to `self` (in-app). An explicit `target` is honored for both (on `dashboard:` drill-ins this requires Cube **v1.7.5** or newer; see [Behavior](#behavior)). |
-| `params` | Optional | Extra per-row parameters. For `url:` they are appended as query parameters. For `dashboard:` they become **equality filters** on the target dashboard — each `key` is a member of the target dashboard's view (a cube path such as `orders.status` is auto-resolved to the matching view member), and `value` is the per-row value. |
-
-### Example
+Each link has a `name`, a `label`, and either a `url` or a `dashboard`. `url` is
+a SQL expression that builds the address from the row. `dashboard` is the
+[slug][ref-dashboard-slug] of a dashboard in the same deployment, and the link's
+`params` become filters on it. This dimension has one link of each kind:
 
 <CodeGroup>
 
@@ -436,22 +472,23 @@ cubes:
         sql: status
         type: string
         links:
-          # External link — opens a URL built from the row's value.
-          # `primary` makes it render inline on the cell value.
           - name: search
             label: Search the web
-            url: "CONCAT('https://www.google.com/search?q=order+', {CUBE}.status)"
+            url: "{search_url}"
             icon: brand-google
-            target: blank
             primary: true
 
-          # Drill-in link — opens another Cube Cloud dashboard, filtered by the row
           - name: details
             label: Open order details
-            dashboard: orders-detail   # the target dashboard's slug
+            dashboard: orders-detail
             params:
               - key: orders_view.status
-                value: "{CUBE}.status"
+                value: "{status}"
+
+      - name: search_url
+        sql: "CONCAT('https://www.google.com/search?q=order+', {CUBE}.status)"
+        type: string
+        public: false
 ```
 
 ```javascript title="JavaScript"
@@ -463,23 +500,26 @@ cube(`orders`, {
       sql: `status`,
       type: `string`,
       links: [
-        // External link — opens a URL built from the row's value.
-        // `primary` makes it render inline on the cell value.
         {
           name: `search`,
           label: `Search the web`,
-          url: `CONCAT('https://www.google.com/search?q=order+', ${CUBE}.status)`,
+          url: `${search_url}`,
           icon: `brand-google`,
-          target: `blank`,
           primary: true
         },
         {
           name: `details`,
           label: `Open order details`,
           dashboard: `orders-detail`,
-          params: [{ key: `orders_view.status`, value: `${CUBE}.status` }]
+          params: [{ key: `orders_view.status`, value: `${status}` }]
         }
       ]
+    },
+
+    search_url: {
+      sql: `CONCAT('https://www.google.com/search?q=order+', ${CUBE}.status)`,
+      type: `string`,
+      public: false
     }
   }
 })
@@ -487,76 +527,55 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### Icons
+The `search` link reads its address from the hidden `search_url` dimension (see
+[Limitations](#limitations)). The [`links` reference][ref-links]
+lists every parameter of a link. How links work:
 
-`icon` accepts any name from the [Tabler icon set][link-tabler] — the
-kebab-case name **without** any prefix, for example `brand-google`,
-`external-link`, `layout-dashboard`, or `send`. Browse and search the available
-names at [tabler.io/icons][link-tabler]. If `icon` is omitted, a default link
-icon is shown.
-
-### Setting a dashboard slug
-
-A `dashboard:` link targets another dashboard by its **slug** — a short, stable,
-human-readable identifier (e.g. `orders-detail`). The slug is **portable across
-environments**: it is resolved within the current deployment, so the same model
-works in development and production without hardcoding dashboard IDs.
-
-To set a slug in Cube Cloud, open the target dashboard, open its **options
-sidebar**, and fill the **Slug** field (see
-[Dashboards → Dashboard slug](/docs/explore-analyze/dashboards#dashboard-slug)).
-Slugs are **unique per deployment**, and the `dashboard:` value in your link must
-match the slug exactly.
-
-**There is no required order.** You can write the `dashboard:` slug in the model
-first (it won't break anything — a link whose slug doesn't yet resolve is simply
-skipped in the cell menu) and set the dashboard's slug later, or set the
-dashboard slug first and reference it from the model afterwards. The link starts
-working as soon as both sides use the same slug.
-
-### Behavior
-
-- **Per-row resolution** — each link's `url` (and its `params`) is evaluated for
-  every row, so the destination reflects the clicked cell. Internally a link
-  compiles to a hidden **synthetic dimension** named
-  `<dimension>___link_<name>_url` holding the resolved URL; it is added to the
-  query automatically and is never shown as a column.
-- **Null values** — if the source value (and thus the resolved URL) is null for
-  a row, that link is omitted from the menu for that row.
-- **Where links appear** — in Cube Cloud, links surface in the table
-  [**cell menu**](/docs/explore-analyze/charts/chart-types/table#cell-menu) on
-  every results table (dashboard and workbook table charts, embedded dashboards,
-  and Explore / SQL results). A left-click on a cell opens the menu listing the
-  dimension's links, alongside **Copy value** and, on measures, **Drill down**.
-- **Inline rendering** — the link marked `primary` also renders **inline**, as a
-  clickable link on the cell value itself, with no chart configuration. The
-  remaining links stay in the cell menu, which still lists every link. In a
-  workbook table chart, the **Style** tab can override which declared link
-  renders inline for a column; see
-  [Inline links](/docs/explore-analyze/charts/chart-types/table#inline-links).
-- **Drill-in vs external** — a `dashboard:` link navigates **in-app, in the same
-  tab** by default; an explicit `target` is honored (`blank` opens a new tab,
-  `self` stays in-app), and a Cmd/Ctrl-click always opens a new tab. A `url:`
-  link opens per its `target` (`blank` by default). Honoring an explicit `target`
-  on a drill-in requires Cube **v1.7.5** or newer — older runtimes always navigate
-  drill-ins in-app regardless of `target`.
-- **Filters** — for `dashboard:` links, each `params` entry becomes an
-  **equality filter** on the target (the `key` is a view member, the `value` is
-  the per-row value). An unknown or inaccessible target slug is skipped
-  gracefully — the user is notified and no navigation happens.
-
-See the [`links` reference][ref-dimensions-ref] for the canonical parameter
-list.
+- **Each row gets its own address.** Cube compiles each link to a link dimension
+  named `<dimension>___link_<name>_url`. A table adds it to its query without
+  showing it as a column, so the address is computed for every row. A row whose
+  address is `NULL` doesn't show that link. Build the address only from columns
+  that have a single value for each value of the dimension. Otherwise, a table
+  splits each value of the dimension into several rows, one per address, and
+  divides its measures among them.
+- **Secure each link dimension with the dimension that has the link.**
+  [Member-level security][ref-access-policies] treats a link dimension as a
+  member of its own, and its address can contain the dimension's value. So list
+  it next to its dimension in an access policy's `includes` and `excludes`. It's
+  public unless that dimension sets `public: false`, and a view that includes the
+  dimension gets its link dimensions too.
+- **The `primary` link renders inline,** as a clickable cell value. The cell menu
+  still lists every link. A workbook table chart can render another link inline
+  instead (see [Inline links][ref-inline-links]).
+- **`params` add query parameters to a `url` link's address, and filter a
+  `dashboard` link's target by equality.** For a `dashboard` link, each `key` names a
+  dimension, such as `orders_view.status`. A cube member, such as
+  `orders.status`, also matches a view member that exposes it. The target applies
+  each value to its filter on that dimension, so place a filter, or allow a
+  dynamic one, on every `key`. A value that no filter takes is dropped (see [How
+  the target applies the values][ref-drill-through-apply]).
+- **`dashboard` links open in the same tab, `url` links in a new one.** Set
+  `target` to `self` or `blank` to change that. Every link has a real address, so
+  viewers can also open it in a new tab or copy it, and a copied `dashboard` link
+  keeps its filters.
+- **A slug can come before its dashboard.** If no dashboard that the viewer can
+  open has the slug, the link opens a not-found page. It opens the dashboard as
+  soon as one gets that slug.
 
 ## Hierarchies
 
-Dimensions can be organized into [hierarchies][ref-hierarchies] to define
-drill-down paths (e.g., Country → State → City):
+Group dimensions into a [hierarchy][ref-hierarchies] to define a drill-down path,
+such as country, state and city. Data consumers can drill down along it in
+[tools that support hierarchies][ref-hierarchy-support], such as Cube for Excel
+and Cube for Sheets. To expose a hierarchy through a view, list it in the view's
+`includes`, like a dimension:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: users
-    # ...
+    sql_table: users
 
     dimensions:
       - name: country
@@ -577,28 +596,97 @@ cubes:
           - country
           - state
           - city
+
+views:
+  - name: users_view
+
+    cubes:
+      - join_path: users
+        includes:
+          - country
+          - state
+          - city
+          - location
 ```
 
-## Next steps
+```javascript title="JavaScript"
+cube(`users`, {
+  sql_table: `users`,
 
-- See the [dimensions reference][ref-dimensions-ref] for all parameters
-- Learn about [measures][ref-measures-page] for aggregated calculations
-- Explore [custom granularities][ref-granularities] for fiscal calendars
-  and non-standard time periods
+  dimensions: {
+    country: { sql: `country`, type: `string` },
+    state: { sql: `state`, type: `string` },
+    city: { sql: `city`, type: `string` }
+  },
+
+  hierarchies: {
+    location: {
+      levels: [country, state, city]
+    }
+  }
+})
+
+view(`users_view`, {
+  cubes: [
+    {
+      join_path: users,
+      includes: [`country`, `state`, `city`, `location`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+## Limitations
+
+- Custom granularities work only on some data sources; see
+  [`granularities`][ref-granularities] for the list.
+- In a YAML model, a link's `url` and each `params` value can only reference a
+  dimension, such as `{search_url}`. A SQL function, an operator or a column that
+  isn't a dimension fails to compile: `url: "CONCAT(...)"` fails with `CONCAT is
+  not defined`. Build the address in a separate dimension and reference it, as
+  `search_url` does above, or use the JavaScript form.
+- A primary key is hidden by default, but its link dimensions are public. Set
+  `public: false` on the primary key to hide them too.
+- A view that excludes a dimension with links still includes its link
+  dimensions, and their addresses can contain the excluded value. List them in
+  the view's `excludes` too. A view with `includes: "*"` also shows helper
+  dimensions such as `search_url`, though they're `public: false` on the cube, so
+  exclude those as well.
+- Except on Databricks, Presto, Trino and Amazon Athena, Cube escapes only `%`,
+  `&`, `=`, `+` and spaces in `params` values. A value that contains `#` arrives
+  cut off at the `#`.
+- In [signed embedding][ref-signed-embedding], the session stays in the embed's
+  own tab, so a `dashboard` link opened in a new tab shows a sign-in page instead
+  of the dashboard.
 
 [ref-dimensions-ref]: /reference/data-modeling/dimensions
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-references]: /docs/data-modeling/concepts/syntax#references
-[link-tabler]: https://tabler.io/icons
-[ref-measures-page]: /docs/data-modeling/measures
-[ref-joins]: /docs/data-modeling/joins
 [ref-type]: /reference/data-modeling/dimensions#type
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-public]: /reference/data-modeling/dimensions#public
 [ref-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-sub-query]: /reference/data-modeling/dimensions#sub_query
+[ref-propagate-filters]: /reference/data-modeling/dimensions#propagate_filters_to_sub_query
+[ref-string-time-recipe]: /recipes/data-modeling/string-time-dimensions
+[ref-links]: /reference/data-modeling/dimensions#links
+[ref-case-measures]: /reference/data-modeling/measures#case
 [ref-hierarchies]: /reference/data-modeling/hierarchies
-[ref-partition-preaggs]: /docs/pre-aggregations/matching-pre-aggregations#partitioning
+[ref-references]: /docs/data-modeling/concepts/syntax#references
+[ref-measures-page]: /docs/data-modeling/measures
+[ref-joins]: /docs/data-modeling/joins
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-partition-preaggs]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-incremental-preaggs]: /reference/data-modeling/pre-aggregations#incremental
 [ref-custom-granularity-recipe]: /recipes/data-modeling/custom-granularity
 [ref-custom-calendar-recipe]: /recipes/data-modeling/custom-calendar
 [ref-nested-aggregates-recipe]: /recipes/data-modeling/nested-aggregates
 [ref-filtered-aggregates-recipe]: /recipes/data-modeling/filtered-aggregates
+[ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
+[ref-inline-links]: /docs/explore-analyze/charts/chart-types/table#inline-links
+[ref-dashboard-slug]: /docs/explore-analyze/dashboards#dashboard-slug
+[ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-format]: /reference/data-modeling/dimensions#format
+[ref-access-policies]: /docs/data-modeling/access-control/member-level-security
+[ref-hierarchy-support]: /reference/core-data-apis#data-modeling
+[ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values

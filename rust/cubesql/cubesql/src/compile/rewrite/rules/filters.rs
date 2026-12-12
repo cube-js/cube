@@ -2614,22 +2614,6 @@ impl RewriteRules for FilterRules {
                 cube_scan_filters("?tail", filter_op_filters("?left", "?right")),
                 cube_scan_filters("?tail", cube_scan_filters("?left", "?right")),
             ),
-            rewrite(
-                "filter-flatten-op-left",
-                filter_op(
-                    filter_op_filters(filter_op("?filters", "?op"), "?tail"),
-                    "?op",
-                ),
-                filter_op(filter_op_filters("?filters", "?tail"), "?op"),
-            ),
-            rewrite(
-                "filter-flatten-op-right",
-                filter_op(
-                    filter_op_filters("?tail", filter_op("?filters", "?op")),
-                    "?op",
-                ),
-                filter_op(filter_op_filters("?tail", "?filters"), "?op"),
-            ),
             transforming_rewrite(
                 "filter-flatten-empty-filter-op-left",
                 filter_op(
@@ -3577,9 +3561,12 @@ impl FilterRules {
             let Some(right_columns) = &egraph[subst[right_var]].data.referenced_expr else {
                 return false;
             };
+            // A chain of ORs references the same columns over and over
+            let mut seen = HashSet::new();
             let columns = left_columns
                 .iter()
                 .chain(right_columns.iter())
+                .filter(|column| seen.insert(*column))
                 .cloned()
                 .collect::<Vec<_>>();
 

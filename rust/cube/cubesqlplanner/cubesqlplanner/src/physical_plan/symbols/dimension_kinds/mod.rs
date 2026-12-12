@@ -16,6 +16,10 @@ impl ToSql for DimensionKind {
             ))),
             Self::Switch(s) => s.to_sql(ctx),
             Self::Case(c) => c.to_sql(ctx),
+            Self::Shared(_) => Err(CubeError::internal(format!(
+                "Shared dimension {} is rendered before a remap replaces it",
+                ctx.full_name
+            ))),
         }
     }
 }

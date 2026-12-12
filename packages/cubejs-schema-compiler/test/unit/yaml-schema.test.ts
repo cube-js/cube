@@ -1,7 +1,105 @@
-import { prepareYamlCompiler } from './PrepareCompiler';
+import { LRUCache } from 'lru-cache';
+
+import { prepareCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { PostgresQuery } from '../../src';
+import { CompileError } from '../../src/compiler/CompileError';
 
 describe('Yaml Schema Testing', () => {
+  describe('Syntax errors', () => {
+    const validCube = (name: string) => ({
+      fileName: `${name}.yml`,
+      content: `cubes:
+  - name: ${name}
+    sql_table: public.${name}
+    measures:
+      - name: count
+        type: count
+`,
+    });
+
+    // `measures` is indented one space short of the other cube keys
+    const badIndentation = {
+      fileName: 'orders.yml',
+      content: `cubes:
+  - name: orders
+    sql_table: public.orders
+   measures:
+      - name: count
+        type: count
+`,
+    };
+
+    const compileError = async (files: { fileName: string, content: string }[], options = {}) => {
+      try {
+        await prepareCompiler(files, options).compiler.compile();
+      } catch (e) {
+        return e;
+      }
+
+      throw new Error('compile must return an error');
+    };
+
+    it('reports a YAML syntax error as a compile error against its file', async () => {
+      const error = await compileError([validCube('customers'), badIndentation]);
+
+      expect(error).toBeInstanceOf(CompileError);
+      expect((error as CompileError).message).toMatch(
+        /^Compile errors:\norders\.yml Errors:\nSyntax error during YAML parsing: bad indentation of a sequence entry \(4:4\)/
+      );
+    });
+
+    it('still reports errors in other files', async () => {
+      const invalidCube = {
+        fileName: 'products.yml',
+        content: validCube('products').content.replace('type: count', 'type: not_a_type'),
+      };
+
+      const error = await compileError([badIndentation, invalidCube]);
+
+      expect(error).toBeInstanceOf(CompileError);
+      expect((error as CompileError).message).toContain('orders.yml Errors:\nSyntax error during YAML parsing:');
+      expect((error as CompileError).message).toContain('products cube: (measures.count.type = notAType)');
+    });
+
+    describe('the same error in more than one file', () => {
+      // One worker transpiles every file, so its reporter sees the same message twice
+      const previousWorkerThreads = process.env.CUBEJS_TRANSPILATION_WORKER_THREADS_COUNT;
+
+      beforeAll(() => {
+        process.env.CUBEJS_TRANSPILATION_WORKER_THREADS_COUNT = '1';
+      });
+
+      afterAll(() => {
+        if (previousWorkerThreads === undefined) {
+          delete process.env.CUBEJS_TRANSPILATION_WORKER_THREADS_COUNT;
+        } else {
+          process.env.CUBEJS_TRANSPILATION_WORKER_THREADS_COUNT = previousWorkerThreads;
+        }
+      });
+
+      const files = [
+        { ...badIndentation, fileName: 'orders.yml' },
+        { ...badIndentation, fileName: 'orders_copy.yml' },
+      ];
+
+      it('reports it against every file', async () => {
+        const error = await compileError(files);
+
+        expect((error as CompileError).message).toContain('orders.yml Errors:\nSyntax error during YAML parsing:');
+        expect((error as CompileError).message).toContain('orders_copy.yml Errors:\nSyntax error during YAML parsing:');
+      });
+
+      it('does not cache a file that failed to parse as transpiled', async () => {
+        const compiledYamlCache = new LRUCache<string, string>({ max: 250 });
+
+        expect(await compileError(files, { compiledYamlCache })).toBeInstanceOf(CompileError);
+        // A cached empty result would make the second compile succeed with no cubes
+        expect(await compileError(files, { compiledYamlCache })).toBeInstanceOf(CompileError);
+        expect(compiledYamlCache.size).toBe(0);
+      });
+    });
+  });
+
   describe('Duplicate member detection', () => {
     it('detects duplicate measures', async () => {
       const compilers = prepareYamlCompiler(`

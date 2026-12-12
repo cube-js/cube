@@ -1,4 +1,4 @@
-import { CubePreAggregationConverter, CubeSchemaConverter } from '../../src';
+import { CubePreAggregationConverter, CubeSchemaConverter } from '../../src/compiler/converters';
 import {
   createCubeSchema,
   createCubeSchemaWithCustomGranularitiesAndTimeShift,

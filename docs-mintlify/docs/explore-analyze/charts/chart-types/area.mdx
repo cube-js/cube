@@ -21,27 +21,39 @@ Area charts add a filled region beneath the line. The fill communicates magnitud
 
 Each series is stacked on top of the previous one. The top edge shows the cumulative total; each filled band shows the individual contribution. Use this for part-to-whole breakdowns over time (e.g. revenue by product category over months).
 
-{/* Screenshot: stacked area chart — total sale price by month, split by product category (4–5 stacked bands). Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacked-light.png" alt="Stacked area chart of monthly order count split by status, beside the Fields tab with Stacked selected next to Break down by" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacked-dark.png" alt="Stacked area chart of monthly order count split by status, beside the Fields tab with Stacked selected next to Break down by" />
+</Frame>
 
-### Percentage stacked (Stack %)
+### Stacked to 100%
 
 Each series is normalized to 100% at every X-axis value, showing proportional contribution over time. Use when relative share matters more than absolute volume.
 
-{/* Screenshot: percentage stacked area chart — same data normalized to 100%. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacked-percent-light.png" alt="Area chart of monthly order count stacked to 100%, split by status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacked-percent-dark.png" alt="Area chart of monthly order count stacked to 100%, split by status" />
+</Frame>
 
 ### Overlaid
 
 All series share the same baseline. Use only when series are clearly separated in value and you want to compare trajectories rather than totals — with many series, fills will occlude each other.
 
-{/* Screenshot: overlaid area chart — two series, clearly separated in value. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/overlaid-light.png" alt="Overlaid area chart of monthly returned and shipped orders, beside the Fields tab with Overlaid selected" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/overlaid-dark.png" alt="Overlaid area chart of monthly returned and shipped orders, beside the Fields tab with Overlaid selected" />
+</Frame>
 
 ## Stacking
 
-Set stacking behavior in the **Color & stacking** section of the Style tab. The **Stack**, **Stack %**, and **Overlay** options are the relevant modes for area charts.
+To split an area into series, set the measure's **Break down by** field on the Fields tab. Then pick **Stacked** (the default), **Overlaid** or **Stacked to 100%** with the icons next to it.
 
-{/* Screenshot: stacking dropdown in the Style tab. Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacking-placement-light.png" alt="Fields tab of an area chart with the placement icons next to Break down by and the Overlaid tooltip" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/area/stacking-placement-dark.png" alt="Fields tab of an area chart with the placement icons next to Break down by and the Overlaid tooltip" />
+</Frame>
 
-See [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking) for palette options and stacked segment sorting.
+See [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options) for how stacking works and how series are colored.
 
 ## Axis behavior
 
@@ -49,7 +61,7 @@ The X axis depends on the dimension:
 
 - **Time dimensions** get a temporal axis: continuous and time-aware.
 - **Numeric dimensions** get a linear axis: points are spaced by value, so a gap between values (for example, 2 and 5) shows on the axis.
-- **Other dimensions** get an ordinal axis: values are evenly spaced and sorted in ascending order by default.
+- **Other dimensions** get an ordinal axis: values are evenly spaced and sorted in ascending order by default. Bins, value groups and Top N fields keep the results order.
 - **An area combined with bars** uses an ordinal axis for numeric dimensions too, since bars need evenly spaced slots. Numeric values sort in ascending numeric order by default.
 
 On an ordinal axis, pick another **Sort** for the dimension on the Fields tab to change the order, such as **None** to keep the results table order.

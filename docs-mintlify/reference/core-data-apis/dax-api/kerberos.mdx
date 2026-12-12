@@ -16,7 +16,7 @@ Available on [Enterprise plan](https://cube.dev/pricing).
 
 On the diagram below, Kerberos is used to authenticate requests from Power BI Desktop (step 2):
 
-![](https://ucarecdn.com/a1928cd7-51b5-4d0c-b6b3-7f97eb94b41e/)
+![](https://static.cube.dev/docs/shared/a1928cd7.png)
 
 ## Authentication flow
 
@@ -38,9 +38,14 @@ name](#registering-the-spn) is registered in the domain.
 The **Settings → Power BI** page of your Cube deployment is the main entrypoint for
 configuring XMLA authentication. It shows the XMLA endpoint and your deployment's domain,
 generates `setspn` and `ktpass` command templates, stores the XMLA service account
-credentials, and accepts the keytab upload. The generated commands use the XMLA service
-account name — replace it with the [keytab account](#creating-the-service-accounts)
-before running them.
+credentials, and accepts the keytab upload. In the **Kerberos** section, save your
+**Windows domain** and the [keytab account](#creating-the-service-accounts), and the
+**Register SPN** and **Generate keytab** commands use them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-light.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-dark.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
+</Frame>
 
 Configuring Kerberos authentication includes the following steps:
 
@@ -74,7 +79,7 @@ On the screenshot below, the `mdax-api-svc-account` user is created in the
 `MyCustomOU` OU in the `CUBE` domain:
 
 <Frame>
-  <img src="https://ucarecdn.com/4245aea8-3e75-4336-ad63-b8f899d0bbc2/" />
+  <img src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/4245aea8.png" />
 </Frame>
 
 ### Creating the service accounts

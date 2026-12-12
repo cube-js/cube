@@ -75,6 +75,19 @@ Wherever a condition is listed, it is summarized in the same words, for example
 7. Click **Save**. The dialog's title reads **Create alert**, and the toast
    "Alert created".
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-light.png"
+    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-dark.png"
+    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
+  />
+</Frame>
+
 While something is missing, the dialog footer says what it is — for example,
 "Enter the value to compare with." or "An alert needs a notification: add
 recipients or a Slack channel."
@@ -98,6 +111,19 @@ and its first measure in **Measure**; continue from step 5 of the list above.
 Everything outside the card starts as it does for **Create schedule** in the
 sidebar. When you save, the dialog closes with "Alert created", and the new
 alert is listed in the [sidebar][ref-accessing].
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/chart-menu-create-alert-light.png"
+    alt="Menu of the Orders KPI on a published dashboard, with Create alert under Comment on this chart"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/chart-menu-create-alert-dark.png"
+    alt="Menu of the Orders KPI on a published dashboard, with Create alert under Comment on this chart"
+  />
+</Frame>
 
 **Create alert** is offered only to people with Edit or Manage permission on the
 workbook, and never on an [embedded dashboard][ref-embedding], published or in
@@ -287,6 +313,19 @@ of a conditional task:
   check**; after it, leave the sidebar or the task page open: the result
   appears by itself, with no reload. A run can take a few minutes.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-light.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-dark.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+</Frame>
+
 **Run now** takes the place of **Send now** on something that notifies nobody:
 a [refresh][ref-deliveries], or a scheduled task that notifies no one. Like
 **Send now**, it runs without checking any condition.
@@ -315,6 +354,13 @@ what the alert found:
 Both state that the check used the dashboard's default filters and the
 schedule's saved filters, and that you will be notified again only after the
 condition stops holding.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-email.png"
+    alt="Alert email with the Alert: Count is above 1,000 box naming the widget and the value read, above the Open the dashboard button"
+  />
+</Frame>
 
 <Info>
 
@@ -373,6 +419,19 @@ couldn't run, it says why. The **Last check** column of the [Refreshes,
 deliveries and alerts][ref-all-schedules] tab shows the same line, without
 "Last check:", and the same text on hover.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-last-check-light.png"
+    alt="Alert card in the sidebar with the tooltip of its last-check line: Last check Dec 1, 2026, 1:31 PM PST: Count 11,346. Condition met, notified."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-last-check-dark.png"
+    alt="Alert card in the sidebar with the tooltip of its last-check line: Last check Dec 1, 2026, 1:31 PM PST: Count 11,346. Condition met, notified."
+  />
+</Frame>
+
 The values are shown only to the alert's owner. Anyone else sees how long ago
 the check ran and what came of it, for example "Last check: 1 minute ago, still
 met, not notified again", and on hover "values not shown, as it ran with the
@@ -405,6 +464,9 @@ Edit an alert to change or remove its condition: set **How** to **Every time**
 and save to make it a plain dashboard delivery again. [Duplicating a
 schedule][ref-duplicate] copies its condition, and deleting a schedule deletes
 its condition.
+
+While a dashboard or its workbook is in the [Trash][ref-trash], its alerts are
+paused. They resume when you restore it.
 
 If alerts are turned off for your account, schedules keep their conditions but
 send nothing while they do. Editing such a schedule shows only the **Alert
@@ -449,3 +511,4 @@ notification.
 [ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-switcher
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-trash]: /docs/organize-content/trash

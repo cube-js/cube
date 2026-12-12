@@ -1,80 +1,159 @@
 ---
 title: Using SSL connections to a data source
-description: Enable TLS to upstream databases from Cube and, when required, inject custom CA bundles, client certificates, and private keys.
+description: Encrypt the connection between Cube and your database, verify the database's certificate against your CA, and authenticate Cube with a client certificate.
 ---
 
 ## Use case
 
-Cube supports SSL-encrypted connections to various data sources. Please check
-the documentation for a particular [data source][ref-config-db] for specific
-instructions.
+You want the traffic between Cube and your database to be encrypted with SSL (TLS).
+Your database may also use a certificate signed by your own certificate authority
+(CA), or require Cube to present a client certificate.
 
-## Configuration
+Which of the SSL environment variables a data source supports depends on its driver:
 
-Generally, you can enable SSL via the [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable.
+| Data source | Supported variables |
+| --- | --- |
+| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
+| Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
+| Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
+| Materialize | Only `CUBEJS_DB_SSL`. SSL is on and verifies the certificate unless you set it to `false`. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 
-### Cube Core
+Other data sources don't read these variables. Check the page of your [data
+source][ref-config-db] for how it encrypts its connection.
 
-To enable SSL, set the [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. Cube can
-also be configured to use custom connection settings. For example, to use a
-custom certificate authority and certificates, you could do the following:
+## Enable SSL
+
+In Cube, select the **SSL** checkbox in the connection form, when you create a
+deployment or later in **Settings → Data sources**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/postgres-ssl-connection-light.png" alt="PostgreSQL connection form in the deployment wizard with the SSL checkbox selected" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/postgres-ssl-connection-dark.png" alt="PostgreSQL connection form in the deployment wizard with the SSL checkbox selected" />
+</Frame>
+
+The checkbox sets [`CUBEJS_DB_SSL`][ref-env-ssl] to `true`. If your data source's
+form has no **SSL** checkbox, add that variable yourself (see [Set the
+variables](#set-the-variables)). In Cube Core, set it in your `.env` file:
 
 ```dotenv
-CUBEJS_DB_SSL_CA=/path/to/ssl/ca.pem
-CUBEJS_DB_SSL_CERT=/path/to/ssl/cert.pem
-CUBEJS_DB_SSL_KEY=/path/to/ssl/key.pem
+CUBEJS_DB_SSL=true
 ```
 
-You can also set the above environment variables to the contents of the PEM
-files; for example:
+For the data sources in the first row of the table above, `CUBEJS_DB_SSL` alone
+encrypts the connection but accepts any certificate the database presents. To make
+sure Cube talks to your database and not to an impostor, also verify the
+certificate.
+
+## Verify the database's certificate
+
+For the data sources in the first row of the table, set
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. Cube then connects only if the
+database's certificate is signed by a CA it trusts, and this variable enables SSL on
+its own. Other data sources don't verify the certificate with this variable.
+
+If your own CA signed the certificate, give Cube that CA in
+[`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca]:
+
+```dotenv
+CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
+CUBEJS_DB_SSL_CA=/path/to/ca.pem
+```
+
+Without the right CA, the connection fails with a certificate error, such as
+`unable to verify the first certificate` or `self-signed certificate in certificate
+chain`.
+
+## Authenticate with a client certificate
+
+If your database requires a client certificate, give Cube the certificate in
+[`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] and its private key in
+[`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key]:
+
+```dotenv
+CUBEJS_DB_SSL=true
+CUBEJS_DB_SSL_CERT=/path/to/cert.pem
+CUBEJS_DB_SSL_KEY=/path/to/key.pem
+```
+
+Without them, such a database rejects the connection, e.g., PostgreSQL with
+`connection requires a valid client certificate`.
+
+## Set the variables
+
+`CUBEJS_DB_SSL_CA`, `CUBEJS_DB_SSL_CERT`, and `CUBEJS_DB_SSL_KEY` each take either a
+path to a PEM file, such as `/certs/ca.pem`, or the contents of the file. A path
+needs a directory part: a bare `ca.pem` fails with `is not a valid SSL ca`.
+
+In Cube, paste the contents of each file as the value. Go to **Settings →
+Environment variables** and add the variables to the **Data source configuration**
+section:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-light.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-dark.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
+</Frame>
+
+In Cube Core, use paths to files that the Cube container can read, such as a mounted
+volume, or put the contents in your `.env` file in double quotes:
 
 ```dotenv
 CUBEJS_DB_SSL_CA="-----BEGIN CERTIFICATE-----
 MIIDDjCCAfYCCQCN/HhSZ3ofTDANBgkqhkiG9w0BAQsFADBJMQswCQYDVQQGEwJV
-SzEMMAoGA1UECgwDSUJNMQ0wCwYDVQQLDARBSU9TMR0wGwYDVQQDDBRhaW9zLW9y
-Y2gtZGV2LWVudi1DQTAeFw0yMTAyMTUyMzIyMTZaFw0yMzEyMDYyMzIyMTZaMEkx
-CzAJBgNVBAYTAlVLMQwwCgYDVQQKDANJQk0xDTALBgNVBAsMBEFJT1MxHTAbBgNV
-BAMMFGFpb3Mtb3JjaC1kZXYtZW52LUNBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A
-MIIBCgKCAQEAyhYY9+4TduTsNRh/6MaRtE59j8HkAkoQYvNYZN7D1j1oV6yhzitn
-oN4bD+HiQWe4J3mwAaJOAAJRCkIVyUXxwZUCPxGN/KVha/pcB8hN6LHfI6vInixp
-U9kHNYWWBn428nMeMqts7yqly/HwG1/qO+j4178c8lZNS7Uwh76y+lAEaIkeBipq
-i4WuCOiChFc/sIV7g4DcLKKbqzDWtRDjbsg7JRfsALO5gM360GrNYkhV4C5lm8Eh
-ozNuaPhS65zO93PMj/3UTyuctXKa7WpaHJHoKZRXAuOwSamvqvFgIQ0SSnW+qcud
-fL3GAPJn7d065gh7JvgcT86v7WWBiUNs0QIDAQABMA0GCSqGSIb3DQEBCwUAA4IB
-AQCzw00d8e0e5AYZtzIk9hjczta7JHy2/cwTMv0opzBk6C26G6YZww+9brHW2w5U
-mY/HKBnGnMadjMWOZmm9Vu0B0kalYY0lJdE8alO1aiv5B9Ms/XIt7FzzGtfv9gYJ
-cw5/nzGBBMJNICC1kVLnzzlllLferhCIrczDyPcu16o1Flc7q1p8AbwQpC+A2I/L
-8nWlFeHZ+watLtQ1lF3qDzzCumPHrJqAGmlp0265owCM8Q5zv8AL5DStIZvtexrI
-JqbwLdbA8smyOFRwCckOWcWjnrEDjO2e3NLWINbB7Z4ZRviZSEH5UZlDLVu+ahGV
-KmZIuh7+XpXzJ1MN0SBZXgXH
+...
 -----END CERTIFICATE-----"
 ```
 
-### Cube Cloud
+For an [additional data source][ref-multiple-data-sources], put its name in the
+variable names, e.g., `CUBEJS_DS_ANALYTICS_DB_SSL` and
+`CUBEJS_DS_ANALYTICS_DB_SSL_CA` for the `analytics` data source.
 
-When setting up a new deployment, select the SSL checkbox when entering database
-credentials:
+## Variables
 
-<Frame>
-  <img src="https://ucarecdn.com/a3edc952-41e2-4320-8c32-4524c85af5a6/" alt="Cube Cloud Database Connection Screen for Postgres" />
-</Frame>
+| Variable | What it does | Values |
+| --- | --- | --- |
+| [`CUBEJS_DB_SSL`][ref-env-ssl] | Encrypts the connection | `true`, `false` (default, except for Materialize) |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | Rejects a database certificate that isn't signed by a trusted CA, and enables SSL | `true`, `false` (default) |
+| [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA bundle to verify the database's certificate with, in PEM format | Contents or a path |
+| [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, in PEM format | Contents or a path |
+| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The client certificate's private key, in PEM format | Contents or a path |
 
-To use custom SSL certificates between Cube Cloud and your database server, go
-to the **Configuration** tab in the **Settings** screen:
+Cube passes these values to the TLS options of Node.js; check
+[the Node.js documentation][nodejs-docs-tls-options] for details.
 
-<Frame>
-  <img src="https://ucarecdn.com/1fd4354c-deec-4fc1-bfdb-e05636021efd/" alt="Cube Cloud Database Connection Screen" />
-</Frame>
+## Limitations
 
-Add the following environment variables:
+- `CUBEJS_DB_SSL_KEY` accepts a key that starts with `-----BEGIN RSA PRIVATE KEY-----`
+  or `-----BEGIN EC PRIVATE KEY-----`. A key that starts with
+  `-----BEGIN PRIVATE KEY-----`, which OpenSSL 3 creates by default, fails with
+  `is not a valid SSL key`. Convert an RSA key with the first command below, or an EC
+  key with the second:
 
-| Environment Variable | Description                                                                                                                                                                                                 | Example                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)      | If `true`, enables SSL encryption for database connections from Cube                                                                                                                                        | `true`, `false`                          |
-| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca)   | The contents of a CA bundle in PEM format, or a path to one. For more information, check the `options.ca` property for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options]          | A valid CA bundle or a path to one       |
-| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The contents of an SSL certificate in PEM format, or a path to one. For more information, check the `options.cert` property for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options] | A valid SSL certificate or a path to one |
-| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key)  | The contents of a private key in PEM format, or a path to one. For more information, check the `options.key` property for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options]       | A valid SSL private key or a path to one |
+  ```bash
+  openssl rsa -in key.pem -traditional -out key-rsa.pem
+  openssl ec -in key.pem -out key-ec.pem
+  ```
+
+- When `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, setting
+  `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME`, or `CUBEJS_DB_SSL_CIPHERS`
+  fails every connection with `is not a valid SSL passphrase` (or `servername`,
+  `ciphers`). This applies to the data sources in the first row of the
+  [table](#use-case), Apache Pinot, and Materialize. Leave these variables unset.
+  To use an encrypted RSA private key, decrypt it with the `openssl rsa` command
+  above, which asks for the passphrase.
+- For Apache Pinot and Materialize, when `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, a `CUBEJS_DB_SSL_CA`,
+  `CUBEJS_DB_SSL_CERT`, or `CUBEJS_DB_SSL_KEY` value that isn't a PEM certificate or
+  key, or a path to one, fails the connection, even though neither data source uses
+  it.
+- For Materialize and Vertica, the `CUBEJS_DS_<NAME>_DB_SSL*` variables of an
+  additional data source have no effect: both read only the `CUBEJS_DB_SSL*`
+  variables of the default data source.
 
 [nodejs-docs-tls-options]:
   https://nodejs.org/docs/latest/api/tls.html#tls_tls_createsecurecontext_options
 [ref-config-db]: /admin/connect-to-data/data-sources
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
+[ref-env-ssl-ca]: /reference/configuration/environment-variables#cubejs_db_ssl_ca
+[ref-env-ssl-cert]: /reference/configuration/environment-variables#cubejs_db_ssl_cert
+[ref-env-ssl-key]: /reference/configuration/environment-variables#cubejs_db_ssl_key

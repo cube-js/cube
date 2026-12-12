@@ -214,6 +214,11 @@ struct Settings {
     /// delete-managed
     #[arg(long, value_parser = util::nonempty_filter)]
     deletion_policy: Option<String>,
+    /// What a run does with a Cube view whose view or cubes carry access_policy, which a
+    /// Metric View cannot enforce: refuse withholds it, ignore publishes it without the
+    /// policy. Only an admin can change it
+    #[arg(long, value_parser = ["refuse", "ignore"])]
+    access_policy_mode: Option<String>,
 }
 
 impl Settings {
@@ -228,6 +233,7 @@ impl Settings {
         util::set(&mut fields, "viewNames", &self.views);
         util::set(&mut fields, "viewNameRegex", &self.view_name_regex);
         util::set(&mut fields, "deletionPolicy", &self.deletion_policy);
+        util::set(&mut fields, "accessPolicyMode", &self.access_policy_mode);
         fields
     }
 }
@@ -428,6 +434,23 @@ fn run_lines(run: &Value) -> Vec<String> {
     lines
 }
 
+/// A view's DETAIL cell: its reason code, then the Databricks error class and statement a
+/// failed publish ended on, so a CI log says why without `--json`.
+fn view_detail(view: &Value) -> String {
+    let field = |path: &str| util::one_cell(&output::field(view, path));
+    let error_class = field("errorClass");
+    let statement = field("statementId");
+    let mut parts = vec![field("detail")];
+    if !util::is_blank(&error_class) {
+        parts.push(format!("[{error_class}]"));
+    }
+    if !util::is_blank(&statement) {
+        parts.push(format!("statement {statement}"));
+    }
+    parts.retain(|part| !util::is_blank(part));
+    parts.join(" ")
+}
+
 fn view_rows(run: &Value) -> Vec<Vec<String>> {
     output::items(run.get("views").unwrap_or(&Value::Null))
         .iter()
@@ -441,7 +464,7 @@ fn view_rows(run: &Value) -> Vec<Vec<String>> {
                 util::one_cell(&output::field(view, "cubeViewName")),
                 util::one_cell(&output::field(view, "outcome")),
                 util::one_cell(&output::field(view, "target")),
-                util::one_cell(&output::field(view, "detail")),
+                view_detail(view),
                 util::one_cell(&withheld),
             ]
         })
@@ -605,6 +628,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                     ("SYNC ON DEPLOY", "syncOnDeploy"),
                     ("CATALOG", "targetCatalog"),
                     ("SCHEMA", "targetSchema"),
+                    ("ACCESS POLICY", "accessPolicyMode"),
                     ("VERSION", "configurationVersion"),
                     ("LAST RUN", "lastRun.runId"),
                     ("LAST STATUS", "lastRun.status"),
@@ -789,6 +813,18 @@ mod tests {
         // A dot name would be read as a relative path, which encoding can't prevent.
         assert!(parse(&["targets", "1", ".."]).is_err());
         assert!(parse(&["run", "1", "default", "."]).is_err());
+        // The access-policy mode is one the API knows, not sent to be refused there.
+        let err = parse(&[
+            "target",
+            "set",
+            "1",
+            "default",
+            "--access-policy-mode",
+            "allow",
+        ])
+        .err()
+        .unwrap();
+        assert!(err.to_string().contains("refuse, ignore"), "{err}");
     }
 
     #[test]
@@ -809,6 +845,8 @@ mod tests {
                     "orders,customers",
                     "--deletion-policy",
                     "delete-managed",
+                    "--access-policy-mode",
+                    "ignore",
                 ])
                 .fields()
             ),
@@ -819,7 +857,8 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "selected",
                 "viewNames": ["orders", "customers"],
-                "deletionPolicy": "delete-managed"
+                "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore"
             })
         );
         // The value is attached with `=`, so a flag before the positionals cannot eat one.
@@ -841,6 +880,7 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "all",
                 "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore",
                 "connection": {"host": "h", "httpPath": "/sql", "clientId": "c"}
             }
         })
@@ -857,8 +897,18 @@ mod tests {
                 "targetSchema": "mv_staging",
                 "selectionMode": "all",
                 "deletionPolicy": "delete-managed",
+                "accessPolicyMode": "ignore",
                 "expectedConfigurationVersion": 3
             })
+        );
+        // The flag replaces the saved mode; only an admin's save of a new mode passes the API.
+        assert_eq!(
+            save_body(
+                Some(&saved()),
+                None,
+                settings(&["--access-policy-mode", "refuse"])
+            )["accessPolicyMode"],
+            json!("refuse")
         );
     }
 
@@ -1099,6 +1149,39 @@ mod tests {
                     "",
                     "orders.a, orders.b"
                 ],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_view_names_its_databricks_error_class_and_statement() {
+        let run = json!({
+            "views": [
+                {"cubeViewName": "orders", "outcome": "validation_failed",
+                 "target": "main.prod.orders", "detail": "STATEMENT_FAILED",
+                 "errorClass": "UNRESOLVED_COLUMN.WITH_SUGGESTION",
+                 "statementId": "01ef0a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b", "withheldMembers": []},
+                {"cubeViewName": "sales", "outcome": "validation_failed", "target": null,
+                 "detail": null, "errorClass": null, "statementId": "01ef-only",
+                 "withheldMembers": []},
+                {"cubeViewName": "items", "outcome": "blocked", "target": null,
+                 "detail": "unmanaged-target", "errorClass": null, "statementId": null,
+                 "withheldMembers": []}
+            ]
+        });
+        assert_eq!(
+            view_rows(&run),
+            vec![
+                vec![
+                    "orders",
+                    "validation_failed",
+                    "main.prod.orders",
+                    "STATEMENT_FAILED [UNRESOLVED_COLUMN.WITH_SUGGESTION] statement \
+                     01ef0a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b",
+                    ""
+                ],
+                vec!["sales", "validation_failed", "", "statement 01ef-only", ""],
+                vec!["items", "blocked", "", "unmanaged-target", ""],
             ]
         );
     }

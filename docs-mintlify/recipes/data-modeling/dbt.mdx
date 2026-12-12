@@ -17,9 +17,18 @@ ready-made pipelines in [dbt pull with the Cube CLI](/recipes/data-modeling/dbt-
 users to transform the data in the data warehouse before bringing it to the
 semantic layer.
 
-<Frame>
-  <img src="https://ucarecdn.com/f8613c74-a1df-449d-94a3-ad1026468e05/" />
-</Frame>
+```mermaid actions={false}
+flowchart TB
+  accTitle: dbt and Cube
+  accDescr: Tables in the data source feed dbt, where staging and intermediate models become data marts, written in .sql and described in .yml, without metrics. dbt models map to cubes and their columns to dimensions. In Cube, cubes feed views, and measures and joins are defined in each cube. Cube feeds datasets in the BI tool.
+  T["<b>Tables</b><br/>in the data source"]:::tile
+  D["<img src='https://static.cube.dev/icons/dbt.svg' /><b>dbt</b><br/>Staging and intermediate<br/>models → data marts<br/>Models in <code>.sql</code>, described in <code>.yml</code><br/>Don't define metrics"]:::hub
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>Cubes → views<br/>Measures and joins<br/>defined in each cube"]:::hub
+  B["<b>Datasets</b><br/>in the BI tool"]:::tile
+  T --> D
+  D -->|Models map to cubes,<br/>columns to dimensions| C
+  C --> B
+```
 
 Usually, dbt projects are [focused][link-dbt-docs-structure] on creating
 staging and intermediate models and finally using them to define normalized
@@ -41,7 +50,7 @@ a rich [set of APIs][ref-apis].
 ```yaml title="YAML"
 cubes:
   - name: orders
-  - sql_table: my_dbt_schema.my_dbt_orders_model
+    sql_table: my_dbt_schema.my_dbt_orders_model
 
     dimensions: []
     measures: []
@@ -120,7 +129,8 @@ Usually, the integration would include the following steps:
 ### Installation
 
 Add the `cube_dbt` package to the `requirements.txt` file in the root
-directory of your Cube project. See the [`cube_dbt` package][ref-cube-dbt]
+directory of your Cube project. In Cube Core, install it in a [custom Docker
+image][ref-docker-image-extension]. See the [`cube_dbt` package][ref-cube-dbt]
 documentation for details.
 
 ### Loading dbt projects
@@ -157,7 +167,7 @@ dbt = Dbt.from_url(manifest_url)
 ```
 
 Actually, you can obtain the contents of the `manifest.json` file in any way
-that works for you. parse the JSON into a dictionary, and load it directly.
+that works for you. Parse the JSON into a dictionary, and load it directly.
 This is particularly useful when loading `manifest.json` from non-public
 remote storage using packages like [`smart-open`][link-smart-open] or
 [`boto3`][link-boto3].
@@ -275,10 +285,10 @@ cubes:
 
     dimensions:
       {% for column in model.columns %}
-      - name: "{{ column.name }}"
-        sql: "{{ column.sql }}"
-        type: "{{ column.type }}"
-        description: "{{ column.description }}"
+      - name: {{ column.name }}
+        sql: {{ column.sql }}
+        type: {{ column.type }}
+        description: {{ column.description }}
         meta:
           source: dbt
       {% endfor %}
@@ -288,6 +298,10 @@ cubes:
         type: count
   {% endfor %}
 ```
+
+Don't wrap `{{ column.name }}` and the like in quotes: Cube already
+[inserts every string][ref-jinja-escaping] as a quoted JSON string, so extra
+quotes break the YAML.
 
 However, in a real-world scenario, iterating over all dbt models and
 rendering them in a single YAML file is inconvenient since it would be
@@ -334,9 +348,9 @@ cubes:
 
 You can easily customize measures, joins, and pre-aggregation that apply
 to this very cube, mapped to the `orders` dbt model, and have it
-side-by-side with other cubes, even of they don't come from dbt.
+side-by-side with other cubes, even if they don't come from dbt.
 
-To inspect rendered cubes, you can use [Visual Modeler][ref-visual-model],
+To inspect rendered cubes, you can use [Visual Model][ref-visual-model],
 [Playground][ref-playground], or the [`meta` endpoint][ref-rest-api-meta]
 of the REST (JSON) API.
 
@@ -358,6 +372,8 @@ of the REST (JSON) API.
 [ref-pre-aggs-refresh-keys]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
+[ref-jinja-escaping]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
+[ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube
 [ref-cube-dbt-as-dimensions]: /reference/data-modeling/cube_dbt#modelas_dimensions
 [ref-cube-dbt-data-type]: /reference/data-modeling/cube_dbt#columntype

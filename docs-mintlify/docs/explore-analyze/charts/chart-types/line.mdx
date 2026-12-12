@@ -21,19 +21,28 @@ Line charts connect data points with a continuous line. Use them when the direct
 
 One measure plotted against a time or ordered dimension. The simplest and most common use case.
 
-{/* Screenshot: single-series line chart — total revenue by month over 12 months. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/single-series-light.png" alt="Line chart of monthly line item revenue over 12 months" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/single-series-dark.png" alt="Line chart of monthly line item revenue over 12 months" />
+</Frame>
 
 ### Multi-series
 
 Multiple lines plotted on the same axes. Map a second dimension to the **Color** channel to split one measure into one line per dimension value, or add multiple measures to the Y axis to plot them as separate series.
 
-{/* Screenshot: multi-series line chart — order count by week, split by order status (3–4 colored lines). Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/multi-series-light.png" alt="Line chart of weekly order count with one line per status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/multi-series-dark.png" alt="Line chart of weekly order count with one line per status" />
+</Frame>
 
 ### With reference line
 
 A reference line marks a target, threshold, benchmark, or date. Added from the **⋮** menu of an axis section in the Style tab.
 
-{/* Screenshot: line chart with a dashed reference line at a target value, label visible on the right side of the line. Place directly below this heading, full-width. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/reference-line-light.png" alt="Line chart with a dashed reference line labeled Target at 7M, beside the Style tab with the reference line row" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/reference-line-dark.png" alt="Line chart with a dashed reference line labeled Target at 7M, beside the Style tab with the reference line row" />
+</Frame>
 
 ## Reference lines
 
@@ -41,7 +50,10 @@ Add a horizontal reference line from the **⋮** menu of the **Y axis** section 
 
 On the X axis, add a vertical line the same way from the **X axis** section, for example at a date to mark a launch.
 
-{/* Screenshot: reference line row — color swatch, value, and the **Line options** popover open (Line at, label, style, width, label position). Place inline, 50% width, right-aligned. (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/reference-line-options-light.png" alt="Line options popover of a reference line with Line at, Line style and width, Label, Label position and Show value" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/line/reference-line-options-dark.png" alt="Line options popover of a reference line with Line at, Line style and width, Label, Label position and Show value" />
+</Frame>
 
 See [Axes](/docs/explore-analyze/charts/configuration/axes) for the full configuration reference.
 
@@ -51,7 +63,7 @@ The X axis depends on the dimension:
 
 - **Time dimensions** get a temporal axis: continuous, time-aware, and not constrained to the result set.
 - **Numeric dimensions** get a linear axis: points are spaced by value, so a gap between values (for example, 2 and 5) shows on the axis.
-- **Other dimensions** get an ordinal axis: values are evenly spaced and sorted in ascending order by default.
+- **Other dimensions** get an ordinal axis: values are evenly spaced and sorted in ascending order by default. Bins, value groups and Top N fields keep the results order.
 - **A line combined with bars** uses an ordinal axis for numeric dimensions too, since bars need evenly spaced slots. Numeric values sort in ascending numeric order by default.
 
 On an ordinal axis, pick another **Sort** for the dimension on the Fields tab to change the order, such as **None** to keep the results table order.

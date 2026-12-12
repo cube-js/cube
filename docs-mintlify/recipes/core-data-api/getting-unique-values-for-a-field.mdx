@@ -1,18 +1,17 @@
 ---
 title: Getting unique values for a field
-description: Recipe for powering filter dropdowns by querying distinct dimension values from Cube’s data APIs on a users-by-city example.
+description: Fill a filter dropdown with every distinct value of a dimension, and list the dimensions a user can filter by, through the Core Data APIs.
 ---
 
 ## Use case
 
-We have a dashboard with information about the users, and we'd like to filter
-them by city. To do so, we need to display all unique values for cities in the
-dropdown. In the recipe below, we'll learn how to get unique values for
-[dimensions](/reference/data-modeling/dimensions).
+A dashboard filters users by city, so its dropdown needs every city in the
+data, each listed once. A query that selects only a
+[dimension][ref-dimensions] returns that list.
 
 ## Data modeling
 
-To filter users by city, we need to define the appropriate dimension:
+The `users` cube has two string dimensions:
 
 <CodeGroup>
 
@@ -53,53 +52,108 @@ cube(`users`, {
 
 ## Query
 
-It is enough to include only a dimension in the query to get all unique values
-of that dimension:
+Select the dimension and nothing else, and group by it, so each value comes
+back once. The REST (JSON) API groups by the selected dimensions on its own, so
+the query you send to the [`/v1/load` endpoint][ref-load] lists only the
+dimension:
 
-```json
+<CodeGroup>
+
+```sql title="SQL"
+SELECT city
+FROM users
+GROUP BY 1
+ORDER BY 1;
+```
+
+```json title="JSON"
 {
   "dimensions": ["users.city"]
 }
 ```
 
+</CodeGroup>
+
+The REST (JSON) API sorts this result by the dimension by
+[default][ref-default-order]. In the SQL API, add `ORDER BY` to get a sorted
+list.
+
+By default, a query that sets no `limit` returns at most 10,000 rows
+([`CUBEJS_DB_QUERY_DEFAULT_LIMIT`][ref-env-default-limit]), and a `limit` can
+go up to 50,000 rows ([`CUBEJS_DB_QUERY_LIMIT`][ref-env-limit]). See
+[row limit][ref-row-limit]. For a dimension with more values,
+[paginate][ref-pagination] the list.
+
+To leave `NULL` out of the list, filter the dimension with the
+[`set`][ref-set-filter] operator, or with `IS NOT NULL` in the SQL API:
+
+<CodeGroup>
+
+```sql title="SQL"
+SELECT city
+FROM users
+WHERE city IS NOT NULL
+GROUP BY 1
+ORDER BY 1;
+```
+
+```json title="JSON"
+{
+  "dimensions": ["users.city"],
+  "filters": [
+    {
+      "member": "users.city",
+      "operator": "set"
+    }
+  ]
+}
+```
+
+</CodeGroup>
+
 ## Result
 
-We got the unique values of the `city` dimension, and now we can use them in the
-dropdown on the dashboard:
+Each element is one option for the dropdown:
 
 ```json
 [
-  {
-    "users.city": "Austin"
-  },
-  {
-    "users.city": "Chicago"
-  },
-  {
-    "users.city": "Los Angeles"
-  },
-  {
-    "users.city": "Mountain View"
-  }
+  { "users.city": "Austin" },
+  { "users.city": "Chicago" },
+  { "users.city": "Los Angeles" },
+  { "users.city": "Mountain View" },
+  { "users.city": "New York" },
+  { "users.city": "Palo Alto" },
+  { "users.city": "San Francisco" },
+  { "users.city": "Seattle" }
 ]
 ```
 
 ## Choosing dimensions
 
-In case we need to choose a dimension or render dropdowns for all dimensions, we
-can fetch the list of dimensions for all cubes from the
-[`/meta` endpoint](/reference/core-data-apis/rest-api/reference#base_path/v1/meta):
+To let the user pick the dimension to filter by, or to render a dropdown for
+every dimension, list the dimensions with the
+[`/v1/meta` endpoint][ref-meta]:
 
 ```bash
-curl http://localhost:4000/cubejs-api/v1/meta
+curl \
+  -H "Authorization: TOKEN" \
+  http://localhost:4000/cubejs-api/v1/meta
 ```
+
+Replace `TOKEN` with an API token for your deployment (see
+[Authentication][ref-auth]).
+
+The response lists each cube with its dimensions:
 
 ```json
 {
   "cubes": [
     {
       "name": "users",
+      "type": "cube",
       "title": "Users",
+      "isVisible": true,
+      "public": true,
       "measures": [],
       "dimensions": [
         {
@@ -107,28 +161,44 @@ curl http://localhost:4000/cubejs-api/v1/meta
           "title": "Users City",
           "type": "string",
           "shortTitle": "City",
-          "suggestFilterValues": true
+          "suggestFilterValues": true,
+          "isVisible": true,
+          "public": true,
+          "primaryKey": false
         },
         {
           "name": "users.state",
           "title": "Users State",
           "type": "string",
           "shortTitle": "State",
-          "suggestFilterValues": true
+          "suggestFilterValues": true,
+          "isVisible": true,
+          "public": true,
+          "primaryKey": false
         }
       ],
-      "segments": []
+      "segments": [],
+      "hierarchies": [],
+      "folders": [],
+      "nestedFolders": []
     }
   ]
 }
 ```
 
-Then, we can iterate through dimension names and use any of them in a
-[query](#query).
+Put a dimension's `name` in the [query](#query) and use its `shortTitle` as
+the dropdown label. Skip dimensions whose `suggestFilterValues` is `false`: the
+data model sets `suggest_filter_values: false` on a dimension whose values
+shouldn't be offered as suggestions.
 
-## Source code
 
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/getting-unique-values-for-a-field)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
+[ref-dimensions]: /reference/data-modeling/dimensions
+[ref-default-order]: /reference/core-data-apis/queries#order
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-env-default-limit]: /reference/configuration/environment-variables#cubejs_db_query_default_limit
+[ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
+[ref-pagination]: /recipes/core-data-api/pagination
+[ref-set-filter]: /reference/core-data-apis/rest-api/query-format#set
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-auth]: /reference/core-data-apis/rest-api#authentication

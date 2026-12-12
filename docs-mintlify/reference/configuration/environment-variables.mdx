@@ -14,8 +14,7 @@ please check the relevant page on [Connecting to Data Sources][ref-config-db].
 
 ## `CUBEJS_API_SECRET`
 
-The secret key used to sign and verify JWTs. Generated on project scaffold with
-`npx cubejs-cli create`.
+The secret key used to sign and verify JWTs.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -64,11 +63,10 @@ different for multitenant setups.
 
 The deployment-wide default for whether [Explore](/docs/explore-analyze/explore)
 and [Workbooks](/docs/explore-analyze/workbooks/querying-data) tabs run their
-query automatically as it's built, or wait for an explicit **Run query**. Set
-via the **Auto-run** switch in [Model Configuration](/docs/data-modeling/configuration#auto-run).
+query automatically as it's built, or wait for an explicit **Run**. Set
+via the **Auto-run queries** switch in [Model configuration](/docs/data-modeling/configuration#auto-run).
 A view's `meta.auto_run` setting and a user's per-tab toggle both take
-precedence over this default. Only the literal string `false` turns it off —
-any other value (including unset) is treated as on.
+precedence over this default.
 
 | Possible Values | Default in Development | Default in Production |
 | ---------------- | ----------------------- | ----------------------- |
@@ -176,17 +174,6 @@ tracing](/admin/connect-to-data/query-tracing).
 | --------------- | ---------------------- | --------------------- |
 | `true`, `false` | `false`                | `false`               |
 
-## `CUBEJS_CLI_NO_DEPRECATION_WARNING`
-
-If `true` or `1`, the `cubejs` CLI does not print its deprecation warning. The `cubejs`
-CLI (the `cubejs-cli` npm package) is deprecated in favor of the
-[Cube CLI][ref-cli]. It prints the warning to stderr when it runs the `auth` or
-`deploy` command, with no command, or with `--help` or `-h`.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `false`                | `false`               |
-
 ## `CUBEJS_COMPILER_CACHE_SIZE`
 
 The maximum number of compiled data models to keep in the in-memory compiler
@@ -273,7 +260,11 @@ model in these ways:
 
 ## `CUBEJS_CONCURRENCY`
 
-The number of concurrent connections each query queue has to the database.
+How many queries run at once on each data source, for each orchestrator ID,
+across all Cube instances that use the same value. It also sets this for
+pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY` is set.
+See [How many queries run on a data source at
+once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
 | Possible Values | Default in Development                      | Default in Production                       |
 | --------------- | ------------------------------------------- | ------------------------------------------- |
@@ -282,13 +273,15 @@ The number of concurrent connections each query queue has to the database.
 It can be also set as `concurrency` in the [`orchestrator_options` configuration
 option](/reference/configuration/config#orchestrator_options).
 
-If you'd like to adjust the concurrency for the refresh worker, use
+To set the concurrency of pre-aggregation builds separately, use
 [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency).
 
 ## `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
-The number of pre-aggregation queries the refresh worker executes concurrently
-against the source database.
+How many pre-aggregation builds run at once on each data source for each
+orchestrator ID, across all Cube instances that use the same value. See [How
+many queries run on a data source at
+once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
 | Possible Values | Default in Development       | Default in Production        |
 | --------------- | ---------------------------- | ---------------------------- |
@@ -324,12 +317,31 @@ The port of the Cube Store deployment.
 | ------------------- | ---------------------- | --------------------- |
 | A valid port number | `3030`                 | `3030`                |
 
+## `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`
+
+The
+[database schema name](/reference/configuration/config#cube_store_pre_aggregations_schema)
+for the pre-aggregation tables stored in Cube Store. Tables Cube builds in the
+data source keep using
+[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema).
+
+| Possible Values | Default in Development                  | Default in Production                   |
+| --------------- | --------------------------------------- | --------------------------------------- |
+| A valid string  | The pre-aggregation schema (see [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema)) | The pre-aggregation schema (see [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](#cubejs_pre_aggregations_schema)) |
+
+Cube refuses to start when this variable is set and the
+[`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema)
+configuration option is a function, as one schema would hold all tenants'
+tables. Use the
+[`cube_store_pre_aggregations_schema`](/reference/configuration/config#cube_store_pre_aggregations_schema)
+option instead.
+
 ## `CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`
 
 The maximum size of a single message Cube will send to or accept from Cube
 Store. A result above this size is reported as `Cube Store response size
 exceeds the maximum message size`; see
-[message size limits](/docs/pre-aggregations/cube-store-architecture#message-size-limits).
+[message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 This is Cube's own limit and is independent of
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size),
 which Cube Store applies to what it receives.
@@ -378,7 +390,7 @@ CUBEJS_DATASOURCES=default,datasource1
 
 <Info>
 
-In Cube Cloud, this variable is **auto-maintained** when sources are managed
+In the Cube cloud platform, this variable is **auto-maintained** when sources are managed
 from [**Settings → Data Sources**][ref-config-multiple-ds-cloud]. Adding the
 first named source creates it with the data sources your data model uses,
 later saves keep every name it lists, and deleting a source removes its
@@ -899,7 +911,12 @@ The authentication token to use when connecting to Presto/Trino. It will be sent
 
 ## `CUBEJS_DB_QUERY_TIMEOUT`
 
-The timeout value for any queries made to the database by Cube.
+How long Cube waits for a query to a data source before it cancels it. Set via
+**Query timeout** in [Model
+configuration](/docs/data-modeling/configuration#query-timeout). Some drivers
+of named data sources, and of pre-aggregation builds with separate credentials,
+also read their own timeout variables, so a longer timeout doesn't reach them;
+see [Limitations](/docs/data-modeling/configuration#limitations).
 
 | Possible Values                          | Default in Development | Default in Production |
 | ---------------------------------------- | ---------------------- | --------------------- |
@@ -983,7 +1000,8 @@ Password for Kafka broker authentication (SASL PLAIN).
 
 ## `CUBEJS_DB_KAFKA_USE_SSL`
 
-If `true`, enables SASL_SSL for the Kafka connection.
+If `true`, enables TLS for the Kafka connection. The username and password
+are used only when it is enabled.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1248,8 +1266,11 @@ The username used to connect to the database.
 
 ## `CUBEJS_DB_QUERY_DEFAULT_LIMIT`
 
-The default [row limit][ref-row-limit] in the result set if it's not explicitly
-specified in an API query.
+The default [row limit][ref-row-limit] for a REST (JSON) API or GraphQL API query
+that doesn't set one, and for a
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#row-limit) with
+an empty **Row limit**. The [SQL API][ref-sql-api] doesn't use it. Set via
+**Default row limit** in [Model configuration](/docs/data-modeling/configuration#default-row-limit).
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -1257,11 +1278,19 @@ specified in an API query.
 
 ## `CUBEJS_DB_QUERY_LIMIT`
 
-The maximum [row limit][ref-row-limit] in the result set. An explicit limit in a
-query cannot exceed this value, except for [SQL API][ref-sql-api] queries when
-[streaming mode][ref-sql-api-streaming] is enabled. SQL API queries that are not
-streamed can be capped separately, at a lower value, with
+The maximum [row limit][ref-row-limit] in the result set. Set via **Maximum row
+limit** in [Model configuration](/docs/data-modeling/configuration#maximum-row-limit).
+
+A REST (JSON) API or GraphQL API query that asks for more rows fails. A
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs#row-limit)
+row limit higher than this value is reduced to this value. A
+[SQL API][ref-sql-api] query that asks for more rows, or sets no `LIMIT`,
+returns up to this many rows unless it's [streamed][ref-sql-api-streaming].
+SQL API queries that are not streamed can be capped separately, at a lower
+value, with
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
+A higher [`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](#cubejs_db_query_default_limit) is
+reduced to this value.
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -1277,7 +1306,8 @@ untrusted environments.
 
 ## `CUBEJS_DEFAULT_TIMEZONE`
 
-The default [time zone][ref-time-zone] for queries.
+The default [time zone][ref-time-zone] for queries. Set via **Default time
+zone** in [Model configuration](/docs/data-modeling/configuration#default-time-zone).
 
 | Possible Values        | Default in Development | Default in Production |
 | ---------------------- | ---------------------- | --------------------- |
@@ -1312,7 +1342,7 @@ option](/reference/configuration/config#context_to_api_scopes).
 ## `CUBEJS_DEV_MODE`
 
 If `true`, enables [development mode](/docs/data-modeling/dev-mode). Otherwise
-development mode is off, and `NODE_ENV` is ignored — except that the `cubejs dev-server`
+development mode is off, and `NODE_ENV` is ignored — except that the `cubejs-server dev-server`
 command and the `cubejs-dev-server` bin turn it on for themselves when this variable is
 unset, and code that embeds `@cubejs-backend/server-core` directly can do the same with
 the `devServer` option it passes to `CubejsServerCore`. Setting this variable to `false`
@@ -1516,7 +1546,7 @@ See also the [`logger` configuration option](/reference/configuration/config#log
 If `true`, filter values, SQL parameters, and string literals in [SQL API][ref-sql-api]
 statements are replaced with `redacted` before a log event is written, so personal data
 passed in queries does not end up in log storage. Only logs are affected: events sent to
-`CUBEJS_AGENT_ENDPOINT_URL`, which is how Cube Cloud receives them for Query History, keep
+`CUBEJS_AGENT_ENDPOINT_URL`, which is how the Cube cloud platform receives them for Query History, keep
 the original values. Member names, numeric
 literals, date ranges, and the query shape are kept, as is the security context. Error
 messages from a data source are logged as returned; a SQL API error that quotes the
@@ -1644,7 +1674,7 @@ option](/reference/configuration/config#pre_aggregations_schema).
 
 <Info>
 
-In Cube Cloud, all [environments][ref-environments] share the same pre-aggregations schema name by default.
+In the Cube cloud platform, all [environments][ref-environments] share the same pre-aggregations schema name by default.
 This allows reusing pre-aggregations across environments, saving both time and cost.
 
 </Info>
@@ -1896,7 +1926,8 @@ If `true`, queries [pushed down][ref-sql-api-pushdown] by the [SQL API][ref-sql-
 be served from [pre-aggregations][ref-pre-aggs] stored in Cube Store. Such a query is
 planned for Cube Store as well, and that plan runs when a pre-aggregation matches it.
 Otherwise, or when Cube Store can't run the SQL the query needs, the query is sent to the
-data source as usual.
+data source as usual. In [streaming mode](#cubesql_stream_mode), only queries with a
+bounded result read Cube Store.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1905,11 +1936,22 @@ data source as usual.
 ## `CUBESQL_STREAM_MODE`
 
 If `true`, enables the [streaming mode][ref-sql-api-streaming] in the [SQL API][ref-sql-api].
-When enabled, SQL API queries with no `LIMIT` clause, or with one above the maximum row
-limit set by
+When enabled, SQL API queries with no `LIMIT` clause, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit),
 are streamed instead and aren't capped by it.
 Queries with a `LIMIT` at or below that limit are not streamed.
+
+Cube Store can't stream, so streamed queries read the data source rather than
+pre-aggregations in Cube Store. A [pushed down][ref-sql-api-pushdown] query reads them
+only when a `LIMIT` at or below that limit bounds its whole result:
+
+- A `LIMIT` below a join or grouping sets doesn't bound it.
+- In a `UNION`, the rows of each query add up.
+
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), which doesn't allow querying the data
+source, a streamed query fails unless a pre-aggregation stored in the data source serves
+it. For clients that can't add such a `LIMIT`, turn off the streaming mode, which caps
+results at that limit.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1918,8 +1960,7 @@ Queries with a `LIMIT` at or below that limit are not streamed.
 ## `CUBESQL_FAIL_ON_LIMITLESS_POST_PROCESSING`
 
 If `true`, the [SQL API][ref-sql-api] rejects a query when part of it has to run outside
-the data source over a Cube query with no `LIMIT` clause, or with one above the maximum
-row limit set by
+the data source over a Cube query with no `LIMIT` clause, or with one above
 [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`](#cubesql_non_streaming_query_max_row_limit).
 
 Such a query is capped at that limit, without any ordering, and a `LIMIT` above it is
@@ -1963,9 +2004,9 @@ streamed instead.
 | ------------------------- | ------------------------------------------------- | ------------------------------------------------- |
 | A positive integer number | [`CUBEJS_DB_QUERY_LIMIT`](#cubejs_db_query_limit) (`50000`) | [`CUBEJS_DB_QUERY_LIMIT`](#cubejs_db_query_limit) (`50000`) |
 
-Set it below `CUBEJS_DB_QUERY_LIMIT` to let other APIs return large result sets
-while keeping SQL API responses small enough to fit in a single batch, or streamed
-if streaming mode is enabled. Buffering very large non-streamed responses can
+Set it below `CUBEJS_DB_QUERY_LIMIT` to keep SQL API responses small while the
+REST (JSON) API and the GraphQL API still return up to `CUBEJS_DB_QUERY_LIMIT`
+rows. Buffering very large non-streamed responses can
 exhaust memory and break the client connection.
 
 <Warning>
@@ -2033,6 +2074,18 @@ Number of seconds before session's SQL API security context will be invalidated.
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
 | A valid integer number | `300`                 | `300`                |
+
+## `CUBESQL_PG_AUTH_TIMEOUT`
+
+The maximum time, in seconds, that a new [SQL API][ref-sql-api] connection has
+to send its startup message and password. Connections that take longer are
+closed, so idle unauthenticated connections don't hold [session
+slots](#cubejs_max_sessions). The time spent in [`check_sql_auth`](/reference/configuration/config#check_sql_auth)
+is not counted.
+
+| Possible Values             | Default in Development | Default in Production |
+| --------------------------- | ---------------------- | --------------------- |
+| A number between 1 and 600  | `30`                   | `30`                  |
 
 ## `CUBEJS_DAX_CREATE_DATE_HIERARCHIES`
 
@@ -2247,6 +2300,17 @@ Required when using an AWS instance role. In web identity mode, the default is a
 | ------------------------- | ---------------------- | --------------------- |
 | A valid number in minutes | `180`                  | `180`                 |
 
+## `CUBESTORE_AWS_CREDS_STARTUP_RETRY_SECS`
+
+How many seconds Cube Store keeps retrying to obtain AWS credentials at startup,
+for example while STS or the instance metadata service is briefly unavailable. If
+credentials are still unavailable after that, Cube Store fails to start. `0` makes
+a single attempt.
+
+| Possible Values           | Default in Development | Default in Production |
+| ------------------------- | ---------------------- | --------------------- |
+| A valid number in seconds | `30`                   | `30`                  |
+
 ## `CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`
 
 The path to an AWS web identity token file. When `CUBESTORE_AWS_ACCESS_KEY_ID` is
@@ -2282,14 +2346,14 @@ The address/port pair for Cube Store's MySQL-compatible interface.
 <Warning>
 
 This is a system setting, and changing it is strongly discouraged. The default
-keeps small entries that hold state, such as pre-aggregation touch marks, from
-being evicted; other values can lead to pre-aggregations being dropped or to a
-lower cache hit rate.
+keeps small entries that hold state, such as records of when each
+pre-aggregation was last used, from being evicted; other values can lead to
+pre-aggregations being dropped or to a lower cache hit rate.
 
 </Warning>
 
 Boundaries that split entries of Cube Store's
-[cache store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store)
+[cache store](/docs/pre-aggregations/cube-store-cache-and-queue#cache)
 into size classes. When the cache size limit is exceeded, the class of the
 largest entries is evicted first, and the eviction policy decides within a
 class. An empty value disables size classes.
@@ -2301,7 +2365,7 @@ class. An empty value disables size classes.
 ## `CUBESTORE_CACHE_MAX_ENTRY_SIZE`
 
 The maximum size of a single entry in Cube Store's
-[cache store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store).
+[cache store](/docs/pre-aggregations/cube-store-cache-and-queue#cache).
 Larger entries are rejected. Cannot exceed
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size)
 minus 1 MiB.
@@ -2309,6 +2373,16 @@ minus 1 MiB.
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
 | A size, e.g. `63MiB` | `63MiB`           | `63MiB`               |
+
+## `CUBESTORE_CHUNKS_COUNT_THRESHOLD`
+
+The number of persisted chunks a partition can hold before Cube Store compacts
+them into the partition's main file; see
+[compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | `4`                    | `4`                   |
 
 ## `CUBESTORE_COALESCE_UNDER_HASH_AGGREGATE`
 
@@ -2319,6 +2393,18 @@ input order, so the merge is not necessary.
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
 | `true`, `false` | `false`                | `false`               |
+
+## `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
+
+The number of chunks at which a table's partitions are considered ready during table
+creation. When set, it must not be lower than
+[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold), otherwise
+compaction would never reduce the number of chunks below this threshold. By default,
+it is not set.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | N/A                    | N/A                   |
 
 ## `CUBESTORE_CSV_IMPORT_JOB_RUNNERS`
 
@@ -2340,6 +2426,40 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 | Possible Values                                             | Default in Development | Default in Production |
 | ----------------------------------------------------------- | ---------------------- | --------------------- |
 | A valid path on the local filesystem with read/write access | `.cubestore/data`      | `.cubestore/data`     |
+
+## `CUBESTORE_DEFERRED_TABLE_BUILD`
+
+If `true`, a table that is still being created is not compacted while its imports
+run. After the last import, its chunks are built into final partitions in one pass.
+This cuts the rewrites of large imported tables. Takes effect only when
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `true`                 | `true`                |
+
+## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
+
+The maximum number of chunks a single build reads at once when
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled.
+Larger values use more memory per build; values below `2` are raised to `2`.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | `64`                   | `64`                  |
+
+## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
+
+The maximum number of rows a single build or chunk merge rewrites when
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled, so
+that each job finishes within the job timeout and merged chunks stay bounded. Rows
+beyond it are moved into the built partitions afterwards and compacted the regular
+way, so a larger table costs more rewrites than one within the limit.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | `250000000`            | `250000000`           |
 
 ## `CUBESTORE_GCP_CREDENTIALS`
 
@@ -2418,6 +2538,18 @@ The port for Cube Store to listen to HTTP connections on. Ignored when
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
 | A valid port number | `3030`                 | `3030`                |
+
+## `CUBESTORE_JOB_ORDER_BY_TABLE`
+
+If `true`, jobs of tables that are still being created run in the order the tables
+were created. Tables created at the same time then become ready one after another
+instead of all at once. Other jobs can wait for such tables, but no longer than the
+create-table timeout (twice `CUBESTORE_IMPORT_JOB_TIMEOUT`). Jobs of streaming
+tables are never delayed by it.
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| `true`, `false` | `true`                 | `true`                |
 
 ## `CUBESTORE_JOB_RUNNERS`
 
@@ -2714,6 +2846,17 @@ disable.
 | ------------------- | ---------------------- | --------------------- |
 | A number in seconds | `0`                    | `0`                   |
 
+## `CUBESTORE_QUEUE_MAX_SIZE`
+
+The maximum number of pending items one queue in Cube Store's
+[cache and queue store](/docs/pre-aggregations/cube-store-cache-and-queue#queue-size-limit)
+can hold. Once a queue is at the limit, adding a new item fails until pending
+items are processed. `0` means no limit.
+
+| Possible Values         | Default in Development | Default in Production |
+| ----------------------- | ---------------------- | --------------------- |
+| A non-negative integer  | `0`                    | `0`                   |
+
 ## `CUBESTORE_REMOTE_DIR`
 
 A path on the local filesystem to store metadata and datasets from all nodes as
@@ -2771,7 +2914,7 @@ The name of a bucket in AWS S3. Required when using AWS S3.
 
 ## `CUBESTORE_S3_REGION`
 
-| The region of a bucket in AWS S3. Required when using AWS S3.
+The region of a bucket in AWS S3. Required when using AWS S3.
 
 | Possible Values                        | Default in Development | Default in Production |
 | -------------------------------------- | ---------------------- | --------------------- |
@@ -2840,10 +2983,9 @@ limit, increase that value too.
 ## `CUBESTORE_STREAMING_LAG_TIMEOUT_MS`
 
 The timeout, in milliseconds, for a request to a Kafka broker for the latest offset
-of a partition. Cube Store uses this offset to calculate the streaming lag. Keep
-this value above the `fetch.wait.max.ms` setting of the Kafka consumer (500 ms by
-default). If the timeout is too short, the request expires and the Kafka client
-closes the connection to the broker.
+of a partition. Cube Store uses this offset to calculate the streaming lag. If the
+request does not complete in time, Cube Store reports no new lag value until a later
+request succeeds.
 
 | Possible Values          | Default in Development | Default in Production |
 | ------------------------ | ---------------------- | --------------------- |
@@ -2859,15 +3001,19 @@ If `true`, then sends telemetry to Cube.
 
 ## `CUBESTORE_TOPK_STRATEGY`
 
-The strategy that the router uses to merge results from workers for queries with
-`GROUP BY`, `ORDER BY` on an aggregate, and `LIMIT`. The value on the router applies
-to the whole query. Set the same value on the router and every worker: during a
-rolling upgrade, a worker can plan its part of the query with its own value.
+The strategy that the coordinator uses to merge results from workers for queries
+with `GROUP BY`, `ORDER BY` on an aggregate, and `LIMIT`. The coordinator is one of
+the workers, or the router when there are no workers; see
+[distributed execution](/docs/pre-aggregations/cube-store-architecture#distributed-execution).
+The value on the router applies to the whole query. Set the same value on the
+router and every worker: during a rolling upgrade, a worker can plan its part of
+the query with its own value.
 
-- `full_merge` aggregates all groups again on the router, then sorts them and
-  applies the limit. The router keeps all distinct groups in memory.
+- `full_merge` aggregates all groups again on the coordinator, then sorts them
+  and applies the limit. The coordinator keeps all distinct groups in memory.
+  Queries with an approximate distinct count merge sorted streams instead.
 - `streaming` merges the sorted streams from workers and can stop early. It uses
-  less memory on the router.
+  less memory on the coordinator.
 - `vectorized_streaming` is the same as `streaming`, with vectorized processing.
 
 | Possible Values                                   | Default in Development | Default in Production |
@@ -2876,9 +3022,11 @@ rolling upgrade, a worker can plan its part of the query with its own value.
 
 ## `CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`
 
-The maximum size of a single message on the WebSocket connection between Cube
-and Cube Store. Messages above this size are answered with an error; see
-[message size limits](/docs/pre-aggregations/cube-store-architecture#message-size-limits).
+The maximum size of a single message Cube Store accepts from Cube. A larger
+message gets an error, and one over twice the lower of this limit and
+[`CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`](#cubestore_transport_max_frame_size)
+closes the connection; see
+[message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2887,7 +3035,8 @@ and Cube Store. Messages above this size are answered with an error; see
 ## `CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`
 
 The maximum size of a single WebSocket frame on the connection between Cube
-and Cube Store. A message is split into frames, so this can be smaller than
+and Cube Store. Cube sends each message as one frame, so keep this at least
+as high as
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size).
 
 | Possible Values | Default in Development | Default in Production |
@@ -2902,73 +3051,6 @@ insertion.
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
 | A valid number  | `262144`               | `262144`              |
-
-## `CUBESTORE_CHUNKS_COUNT_THRESHOLD`
-
-The number of chunks a partition can accumulate before Cube Store compacts them into
-a single chunk.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid number  | `4`                    | `4`                   |
-
-## `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
-
-The number of chunks at which a table's partitions are considered ready during table
-creation. When set, it must not be lower than
-[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold), otherwise
-compaction would never reduce the number of chunks below this threshold. By default,
-it is not set.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid number  | N/A                    | N/A                   |
-
-## `CUBESTORE_DEFERRED_TABLE_BUILD`
-
-If `true`, a table that is still being created is not compacted while its imports
-run. After the last import, its chunks are built into final partitions in one pass.
-This cuts the rewrites of large imported tables. Takes effect only when
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-is set.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `true`                 | `true`                |
-
-## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
-
-The maximum number of chunks a single build reads at once when
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled.
-Larger values use more memory per build; values below `2` are raised to `2`.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid number  | `64`                   | `64`                  |
-
-## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
-
-The maximum number of rows a single build or chunk merge rewrites when
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled, so
-that each job finishes within the job timeout and merged chunks stay bounded. Rows
-beyond it are moved into the built partitions afterwards and compacted the regular
-way, so a larger table costs more rewrites than one within the limit.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid number  | `250000000`            | `250000000`           |
-
-## `CUBESTORE_JOB_ORDER_BY_TABLE`
-
-If `true`, jobs of tables that are still being created run in the order the tables
-were created. Tables created at the same time then become ready one after another
-instead of all at once. Other jobs can wait for such tables, but no longer than the
-create-table timeout (twice `CUBESTORE_IMPORT_JOB_TIMEOUT`). Jobs of streaming
-tables are never delayed by it.
-
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `true`                 | `true`                |
 
 ## `CUBESTORE_WORKER_PORT`
 
@@ -2998,6 +3080,19 @@ By analyzing `CUBESTORE_WORKERS` and `CUBESTORE_SERVER_NAME`, each node
 is able to determine its position within a Cube Store cluster.
 This allows each worker to know which pre-aggregation partitions it owns
 and how the load is distributed across all workers.
+
+## `CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`
+
+The maximum total size of query results that Cube Store keeps for clients that
+disconnected before the result was delivered. Cube Store keeps such a result so
+that the client can pick it up after reconnecting. When a new result doesn't fit,
+the oldest ones are evicted, and a result larger than the whole limit isn't kept.
+If a client re-sends a query whose result was evicted, the query is executed again.
+`0` disables the limit.
+
+| Possible Values                        | Default in Development | Default in Production |
+| -------------------------------------- | ---------------------- | --------------------- |
+| A size, e.g., `512MiB`, `2GiB`, or `0` | `1GiB`                 | `1GiB`                |
 
 ## `DEBUG_LOG`
 
@@ -3069,7 +3164,7 @@ The port for a Cube deployment to listen to API connections on.
 [ref-config-multiple-ds-decorating-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-config-sched-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
-[ref-rest-scopes]: /reference/core-data-apis/rest-api#configuration-api-scopes
+[ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [snowflake-docs-account-id]:
   https://docs.snowflake.com/en/user-guide/admin-account-identifier.html
 [snowflake-docs-connection-options]:
@@ -3105,5 +3200,4 @@ The port for a Cube deployment to listen to API connections on.
 [nodejs-docs-tls-options]: https://nodejs.org/docs/latest/api/tls.html#tls_tls_createsecurecontext_options
 [ref-sls]: /docs/integrations/semantic-layer-sync
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
-[ref-cli]: /reference/cli
 [ref-preagg-union-source]: /reference/data-modeling/pre-aggregations#union_with_source_data

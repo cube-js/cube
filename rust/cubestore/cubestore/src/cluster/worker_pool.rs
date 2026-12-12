@@ -743,23 +743,26 @@ mod tests {
             let pool = Arc::new(TestPool::new(
                 DefaultServicesServerProcessor::new(),
                 4,
-                Duration::from_millis(450),
+                Duration::from_millis(2000),
                 Duration::from_secs(60),
                 "test",
                 Vec::new(),
             ));
             let pool_to_move = pool.clone();
             cube_ext::spawn(async move { pool_to_move.wait_processing_loops().await });
+            // The timeout also covers the cold start of the subprocess, so requests that must
+            // succeed stay far below it and the rest far above it.
+            let delay = |i: u64| if i > 1 { 10_000 } else { i * 100 };
             let mut futures = Vec::new();
             for i in 0..5 {
-                futures.push((i, pool.process(Message::Delay(i * 300))));
+                futures.push((i, pool.process(Message::Delay(delay(i)))));
             }
             for (i, f) in futures {
                 println!("Testing {} future", i);
                 if i > 1 {
                     assert_eq!(f.await.is_err(), true);
                 } else {
-                    assert_eq!(f.await.unwrap(), Response::Foo(i * 300));
+                    assert_eq!(f.await.unwrap(), Response::Foo(delay(i)));
                 }
             }
             pool.stop_workers().await.unwrap();

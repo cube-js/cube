@@ -12,6 +12,10 @@ Cube Store is enabled by default when running Cube in development mode. In
 production, Cube Store **must** run as a separate process. The easiest way to do
 this is to use the official Docker images for Cube and Cube Store.
 
+Cube Store is not available as a native binary for macOS on Intel (x86_64), so
+development mode can't start it there. On an Intel Mac, run the Cube Store Docker
+image as shown below.
+
 <DevModeWarningShort />
 
 <Info>
@@ -78,7 +82,7 @@ services:
 <div style={{ textAlign: "center" }}>
   <img
     alt="Cube Store cluster with Cube"
-    src="https://ucarecdn.com/28747c64-bc0e-4f2c-a438-e5a112c68436/"
+    src="https://static.cube.dev/docs/shared/28747c64.png"
     style={{ border: "none" }}
     width="100%"
   />

@@ -1,5 +1,5 @@
 ---
-description: Comprehensive PR review — inline comments, stale-thread resolution, collapsed tracking comment
+description: Comprehensive PR review — general, security and docs reviewer subagents, inline comments, stale-thread resolution, collapsed tracking comment
 argument-hint: "[<pr-number>]"
 ---
 
@@ -7,78 +7,66 @@ argument-hint: "[<pr-number>]"
 given in a `PR NUMBER:` line above. Without either, resolve the PR for the
 current branch with `gh pr view`.
 
-If the PR references an issue, read it with `gh issue view` — the reported
-symptom is what the fix has to actually cover. Read the changed files
-themselves, not just the diff — a hunk that looks fine in isolation often is
-not. When a finding hinges on runtime behaviour and `docker` / `psql` are
-available, reproduce it instead of guessing. `gh issue list` / `gh search
-issues` are available when the change looks related to other open reports.
+You orchestrate the review; three reviewer subagents do the reading. Do not
+review the diff yourself first — a reviewer handed your hypothesis returns it
+confirmed, and the diff read twice is the most expensive part of a round.
 
-Perform a comprehensive code review with the following focus areas:
+**1. Route.** List the changed files with `gh pr diff <N> --name-only` and pick
+the reviewers. `gh pr view --json files` stops at 100 files, alphabetically, so
+it shows a large PR as docs-only. If the listing fails, run all three.
 
-1. **Code Quality**
-   - Clean code principles and best practices
-   - Proper error handling and edge cases
-   - Code readability and maintainability
+| Reviewer | Focus | Runs when |
+|---|---|---|
+| `cube-review-general` | correctness, code quality, performance, tests, comments | anything but docs content changed |
+| `cube-review-security` | injection, auth, tenant isolation, secrets, CI and dependencies | anything but docs content changed |
+| `cube-review-docs` | user-facing changes are documented; changed docs are accurate | always |
 
-2. **Security**
-   - Check for potential security vulnerabilities
-   - Validate input sanitization
-   - Review authentication/authorization logic
+Docs content is, under `docs-mintlify/` only: `*.mdx`, `*.md`, images,
+`docs.json` and `api-reference/*.yaml`. Everything else there is code —
+`package.json`, `yarn.lock`, `consent.js`, `style.css`, `scripts/` — and runs
+all three reviewers like any other path.
 
-3. **Performance**
-   - Identify potential performance bottlenecks
-   - Review database queries for efficiency
-   - Check for memory leaks or resource issues
+**2. Launch** the picked reviewers in a single message, so they run in parallel.
+Give each only the repo, the PR number and the linked issue number if the PR
+names one. Their instructions and the report contract
+(`.claude/docs/review-findings.md`) come with the agent definition.
 
-4. **Testing**
-   - Verify adequate test coverage
-   - Review test quality and edge cases
-   - Check for missing test scenarios
+**3. Merge** what they return into one list of findings:
 
-5. **User-facing docs**
-   - A PR that adds or changes something users can notice — a configuration
-     option or `CUBEJS_*` environment variable, a data model property, an API
-     endpoint, parameter or response field, a SQL API function, a CLI flag, a
-     driver option, or a change to default behaviour — must document each such
-     change in `docs-mintlify/` in the same PR
-   - When it doesn't, read the PR conversation (`gh pr view <N> --comments`). If
-     the PR author left a comment explaining why the user-facing changes now in
-     the diff need no docs, the requirement is met for those changes: don't raise
-     it, and note it in the tracking comment. A change the comment doesn't cover
-     still needs docs or its own comment
-   - Otherwise post a **high** finding naming each undocumented change and the
-     docs page it belongs on, anchored on the diff line that introduces the first
-     user-facing change, documented or not. Say in it that adding the docs or a
-     top-level PR comment from the author on why none are needed addresses it,
-     and that a reply on the finding's thread doesn't. (Resolved threads drop out
-     of later rounds, so a thread reply would be lost.)
-   - Once the requirement is met (author comment or docs added), tell the
-     review-threads subagent that earlier docs threads are addressed, so it
-     resolves them — it can't see either from the code at the thread's site
-   - Skip changes users cannot notice: internal refactors, tests, CI, tooling,
-     and bug fixes that bring behaviour in line with what the docs already say
+- Track which reviewer and criterion each finding came from. Two reviewers
+  reporting the same root cause is one finding, at the higher severity,
+  credited to both.
+- Before keeping a **high** finding, read the code it cites. Drop one the code
+  does not bear out, and say in the tracking comment that you did.
+- Keep each body as the reviewer wrote it, apart from what merging requires.
 
-6. **Comments**
-   - An explanatory comment is **3 lines max**. Flag a longer one and ask for the
-     load-bearing sentence, unless the reason genuinely cannot be stated shorter
-   - A comment earns its place only when its absence would let a later edit
-     reintroduce a bug. Flag one a reader would lose nothing by deleting: a
-     restatement of the code under it, a banner over self-describing code,
-     narration of the change or of the review round that produced it, or a JSDoc
-     block whose tags only re-spell already-typed names
-   - Prefer making the code carry the meaning — a named constant, a named
-     intermediate value, an extracted function whose name states the intent
-   - Never raise this to ask for a comment to be **added**, and skip generated
-     files and comments another rule or tool requires
+**4. Review threads** — step described below. Tell that subagent the
+`Docs requirement` line `cube-review-docs` ended with: on `met by docs`, `met by
+author comment` or `not applicable`, earlier docs threads are addressed and it
+resolves them — it can't see that from the code at the thread's site.
 
-Provide detailed feedback using inline comments for specific issues.
-Use top-level comments for general observations or praise.
+**5. Post** every finding the threads step marked POST as an inline comment at
+its `path:line`. A finding whose heading ends in `(outside diff)` has no diff
+line to anchor on: put it in the tracking comment, never on a line you pick
+for it. General observations go there too.
 
-Write every comment in the Cube output style (`.claude/output-styles/cube.md`,
-selected for the CI review run): open with the defect itself, no preamble and no
-recap of what the diff does, and cite code as `path/to/file.ts:123`. A finding
-keeps whatever length it needs to be actionable — the concrete failing input,
+Start every finding, inline or in the tracking comment, with a label line
+naming the reviewer in square brackets, the criterion it reported the finding
+under and the severity, then a blank line and the body:
+
+    **[docs] slop · medium**
+
+    **[general] performance · high**
+
+Reviewer and criterion come from the heading of the reviewer's report, never
+from you. A finding two reviewers reported carries both pairs
+(`[general] correctness + [security] tenant-isolation · high`). The line is
+yours to add; reviewers write it only in their report headings.
+
+Every comment is in the Cube output style (`.claude/output-styles/cube.md`,
+selected for the CI review run): after the label line, open with the defect
+itself, no preamble and no recap of what the diff does, and cite code as
+`path/to/file.ts:123`. A finding keeps whatever length it needs to be actionable — the concrete failing input,
 the full error output, the reason a security issue is exploitable.
 
 **Tracking comment formatting:**
@@ -98,7 +86,10 @@ inside a single collapsed `<details>` block. The completed checklist is just
 stale progress signal at that point; it belongs behind the spoiler alongside the
 rest of the review. Only a short one-line headline with the verdict and issue
 counts (e.g. "1 high, 2 medium, 5 low") stays visible outside the spoiler — the
-reader expands when they want details.
+reader expands when they want details. Inside it, give a table of findings
+per reviewer and criterion with their severities, say which reviewers returned
+none, and name any reviewer skipped by routing. Repeat the docs reviewer's `Accuracy`
+line as it wrote it.
 
 Leave a blank line after `<summary>` and before `</details>`, otherwise GitHub
 won't render the markdown inside (tables and lists especially).

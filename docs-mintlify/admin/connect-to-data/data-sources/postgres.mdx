@@ -24,6 +24,39 @@ CUBEJS_DB_USER=postgres_user
 CUBEJS_DB_PASS=**********
 ```
 
+### Connection form
+
+In Cube, you connect Postgres with the PostgreSQL form in the deployment
+wizard, in **Settings → Data sources**, or in the get-started chat.
+
+Neon, Supabase, Heroku, and other hosted Postgres providers give you a
+connection string that starts with `postgres://` or `postgresql://`:
+
+```text
+postgresql://cube:example-password@ep-example-123456-pooler.us-east-2.aws.neon.tech/ecom?sslmode=require
+```
+
+Paste it into **Hostname**. When you leave the field, Cube fills in
+**Hostname**, **Port**, **Database**, **Username**, **Password**, and **SSL**
+from it and shows "We filled in the other fields from the connection string."
+Pressing Enter in **Hostname** does the same, then tests the connection.
+`sslmode=require`, `sslmode=verify-ca`, `sslmode=verify-full`, and `ssl=true`
+turn **SSL** on, and `sslmode=disable` turns it off. Otherwise, **SSL** stays
+as it was. Heroku connection strings don't include `sslmode`, and Heroku
+requires SSL, so check **SSL** yourself. Other data source forms, including
+MySQL, don't split a connection string.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/postgres/connection-string-filled-light.png" alt="PostgreSQL form after pasting a connection string into Hostname: Hostname, Port, Database, Username, and Password filled in, SSL checked, and the hint under Hostname" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/postgres/connection-string-filled-dark.png" alt="PostgreSQL form after pasting a connection string into Hostname: Hostname, Port, Database, Username, and Password filled in, SSL checked, and the hint under Hostname" />
+</Frame>
+
+In every data source form, **Hostname** takes only a host name or an IP
+address. A value with a scheme, credentials, a port, a path, or a query, such
+as `https://db.example.com` or `db.example.com:5432`, fails validation before
+the connection test. Put the port in **Port**. A host set directly in
+`CUBEJS_DB_HOST` on the **Environment variables** page isn't checked.
+
 ## Environment Variables
 
 | Environment Variable | Description                                                                         | Possible Values           | Required |

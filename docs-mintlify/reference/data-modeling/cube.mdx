@@ -27,10 +27,14 @@ cubes:
         sql: id
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: organization_id
         sql: organization_id
         type: number
-        primary_key: true
 
       - name: created_at
         sql: created_at
@@ -60,10 +64,15 @@ cube(`users`, {
   },
 
   dimensions: {
-    organization_id: {
-      sql: `organization_id`,
+    id: {
+      sql: `id`,
       type: `number`,
       primary_key: true
+    },
+
+    organization_id: {
+      sql: `organization_id`,
+      type: `number`
     },
 
     created_at: {
@@ -86,7 +95,7 @@ cube(`users`, {
 ### `name`
 
 The `name` parameter serves as the identifier of a cube. It must be unique among
-_all cubes and views_ within a deployment and follow the [naming
+all cubes and views within a deployment and follow the [naming
 conventions][ref-naming].
 
 <CodeGroup>
@@ -99,7 +108,7 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql_table: orders
+  sql_table: `orders`
 })
 ```
 
@@ -133,11 +142,11 @@ all member names including pre-aggregation table names.
 
 ### `extends`
 
-You can use the `extends` parameter to [extend cubes][ref-extension] in order to reuse
+You can use the `extends` parameter to [extend cubes][ref-extension] to reuse
 all declared members of a cube.
 
-In the example below, `extended_order_facts` will reuse the `sql` and `count` measures
-from `order_facts`:
+In the example below, `extended_order_facts` reuses the table and the `count`
+measure of `order_facts`:
 
 <CodeGroup>
 
@@ -188,13 +197,13 @@ cube(`extended_order_facts`, {
 
 You can also omit the cube name while defining a cube in JavaScript. This way,
 Cube doesn't register this cube globally; instead it returns a reference which
-you can use while combining cubes. It makes sense to use it for dynamic data
-model generation and reusing with `extends`. Previous example without defining
-`order_facts` cube globally:
+you can use while combining cubes. Use it to generate data models dynamically
+or to reuse a cube with `extends`. Here is the previous example with an
+anonymous `order_facts`. An anonymous cube takes `sql`, not `sql_table`:
 
 ```javascript
 const order_facts = cube({
-  sql: `orders`,
+  sql: `SELECT * FROM orders`,
 
   measures: {
     count: {
@@ -245,22 +254,21 @@ cube(`order_facts`, {
 ### `sql`
 
 The `sql` parameter specifies the SQL that will be used to generate a table that
-will be queried by a cube. It can be any valid SQL query, but usually it takes
-the form of a `SELECT * FROM my_table` query. Please note that you don't need to
-use `GROUP BY` in a SQL query on the cube level. This query should return a
-plain table, without aggregations.
+will be queried by a cube. It can be any valid SQL query, such as one that
+filters or joins tables. Cube aggregates the rows itself, so the query usually
+has no `GROUP BY`.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: SELECT * FROM orders
+    sql: SELECT * FROM orders WHERE status <> 'deleted'
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql: `SELECT * FROM orders`
+  sql: `SELECT * FROM orders WHERE status <> 'deleted'`
 })
 ```
 
@@ -294,16 +302,13 @@ cube(`companies`, {
 
 </CodeGroup>
 
-It is recommended to prefer the [`sql_table`](#sql_table) parameter
-over the `sql` parameter for all cubes that are supposed to use queries like
-this: `SELECT * FROM table`.
+For a cube whose query is `SELECT * FROM table`, use the
+[`sql_table`](#sql_table) parameter instead of `sql`.
 
 ### `sql_table`
 
-The `sql_table` parameter is used as a concise way for defining a cube that uses
-a query like this: `SELECT * FROM table`. Instead of using the
-[`sql`](#sql) parameter, use `sql_table` with the table name that this
-cube will query.
+Use `sql_table` with the name of the table the cube queries, instead of
+[`sql`](#sql) with `SELECT * FROM table`.
 
 <CodeGroup>
 
@@ -326,11 +331,7 @@ cube(`orders`, {
 Use the `title` parameter to change the display name of the cube.
 
 By default, Cube will humanize the cube's name, so for instance, `users_orders`
-would become `Users Orders`. If default humanizing doesn't work in your case,
-please use the `title` parameter. It is highly recommended to give human readable
-names to your cubes. It will help everyone on a team better understand the data
-structure and will help maintain a consistent set of definitions across an
-organization.
+would become `Users Orders`. If that name doesn't read well, set `title`.
 
 <CodeGroup>
 
@@ -352,12 +353,9 @@ cube(`orders`, {
 
 ### `description`
 
-This parameter provides a human-readable description of a cube.
-When applicable, it will be displayed in [Playground][ref-playground] and exposed
-to data consumers via [APIs and integrations][ref-apis].
-
-A description can give a hint both to your team and end users, making sure they
-interpret the data correctly.
+Cube shows the description in the cube's tooltip in [workbooks and
+Explore][ref-member-tooltip] and in [Playground][ref-playground], and returns
+it through the [APIs and integrations][ref-apis].
 
 <CodeGroup>
 
@@ -382,7 +380,7 @@ cube(`orders`, {
 ### `public`
 
 The `public` parameter is used to manage the visibility of a cube. Valid values
-for `public` are `true` and `false`. When set to `false`, this cube **cannot**
+for `public` are `true` and `false`. When set to `false`, this cube cannot
 be queried through the API. Defaults to `true`.
 
 <CodeGroup>
@@ -404,8 +402,8 @@ cube(`orders`, {
 </CodeGroup>
 
 To learn more about using `public` to control visibility based on security
-context, read the [Controlling access to cubes and views
-recipe][ref-recipe-control-access-cubes-views].
+context, read [Controlling access to cubes and
+views][ref-recipe-control-access-cubes-views].
 
 ### `refresh_key`
 
@@ -413,18 +411,20 @@ Cube's caching layer uses `refresh_key` queries to get the current version of
 content for a specific cube. If a query result changes, Cube will invalidate all
 queries that rely on that cube.
 
-The default values for `refresh_key` are
+The default values for `refresh_key` are:
 
-- `every: '2 minute'` for BigQuery, Athena, Snowflake, Presto, and Firebolt.
+- `every: '2 minute'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot, and
+  Firebolt.
 - `every: '10 second'` for all other databases.
 
-Refresh key of a query is a concatenation of all cubes refresh keys involved in
-query. For rollup queries pre-aggregation table name is used as a refresh key.
+On Hive and Databricks, Cube checks this default every 2 minutes.
 
 You can set up a custom refresh check SQL by changing the `refresh_key` parameter.
-Often, a `MAX(updated_at_timestamp)` for OLTP data is a viable option, or
-examining a metadata table for whatever system is managing the data to see when
-it last ran. timestamp in that case.
+For OLTP data, `MAX(updated_at_timestamp)` often works. Otherwise, query a
+metadata table of the system that loads the data for the time it last ran.
+Cube runs this SQL every 10 seconds, or every 2 minutes on BigQuery, Athena,
+Snowflake, Presto, Trino, Pinot, Firebolt, Hive, and Databricks. Set `every` to
+change how often.
 
 <CodeGroup>
 
@@ -440,9 +440,6 @@ cubes:
 cube(`order_facts`, {
   sql_table: `orders`,
 
-  // With this refresh_key Cube will only refresh the data if
-  // the value of previous MAX(updated_at_timestamp) changed.
-  // By default Cube will check this refreshKey every 10 seconds
   refresh_key: {
     sql: `SELECT MAX(updated_at_timestamp) FROM orders`
   }
@@ -475,25 +472,16 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-<Warning>
+The `every` parameter guarantees that the refresh key runs at least once during
+the interval, not that it runs at most once.
 
-The `every` parameter guarantees that the refresh key will be executed **at
-least** once during the specified interval. However, it does **not** guarantee
-that it will be executed **at most** once. The refresh key may be checked more
-frequently.
+Use `every` with `sql` to cut the load of the refresh key query, not the
+number of refreshes. Write the SQL so that its result changes only when the
+data does.
 
-When using `every` with `sql`, the purpose is to reduce the load from running
-the refresh key query itself, not to minimize the number of cache
-refreshes. The refresh key SQL should be designed to return consistent results
-and only change when the underlying data needs to be updated, ensuring minimal
-refreshes even if the query is executed multiple times.
-
-</Warning>
-
-`every` - can be set as an interval with granularities `second`, `minute`,
-`hour`, `day`, and `week` or accept CRON string with some limitations. If you
-set `every` as CRON string, you can use the `timezone` parameter. It takes
-precedence over the query timezone.
+`every` takes an interval in `second`, `minute`, `hour`, `day` or `week`
+units. Without `sql`, it can also take a cron string, and you can set the
+`timezone` the cron string runs in.
 
 For example:
 
@@ -522,31 +510,24 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-`every` can accept only equal time intervals - so "Day of month" and "month"
-intervals in CRON expressions are not supported.
+A cron `every` must describe equal intervals. Set the second, minute, hour and
+day of week to a number or `*`, and the day of month and month to `*`. Steps,
+ranges and lists aren't supported. Cube supports the standard cron format and
+an advanced format with seconds, shown under
+[Supported cron formats](#supported-cron-formats).
 
-<Warning>
-
-Cube supports two different formats of CRON expressions: standard and advanced
-with support for seconds.
-
-</Warning>
-
-Such `refresh_key` is just a syntactic sugar over `refresh_key` SQL. It's
-guaranteed that `refresh_key` change it's value at least once during `every`
-interval. It will be converted to appropriate SQL select which value will change
-over time based on interval value. Values of interval based `refresh_key` are
-tried to be checked ten times within defined interval but not more than once per
-`1 second` and not less than once per `5 minute`. For example if interval is
-`10 minute` it's `refreshKeyRenewalThreshold` will be 60 seconds and generated
-`refresh_key` SQL (Postgres) would be:
+Cube converts an `every` refresh key to a SQL query whose value changes at
+least once per interval. Cube checks it about ten times per interval, but not
+more often than once per second and not less often than once every 5 minutes.
+For example, Cube checks a `10 minute` refresh key every 60 seconds, and its SQL
+on Postgres is:
 
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 600)
 ```
 
-For `5 second` interval `refreshKeyRenewalThreshold` will be just 1 second and
-SQL will be:
+For a `5 second` interval, Cube checks the refresh key every second, and its
+SQL is:
 
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
@@ -561,8 +542,8 @@ SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 ┬    ┬    ┬    ┬    ┬
 │    │    │    │    |
 │    │    │    │    └ day of week (0 - 7) (0 or 7 is Sun)
-│    │    │    └───── month (1 - 12)
-│    │    └────────── day of month (1 - 31, L)
+│    │    │    └───── month (* only)
+│    │    └────────── day of month (* only)
 │    └─────────────── hour (0 - 23)
 └──────────────────── minute (0 - 59)
 ```
@@ -574,8 +555,8 @@ SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 ┬    ┬    ┬    ┬    ┬    ┬
 │    │    │    │    │    |
 │    │    │    │    │    └ day of week (0 - 7) (0 or 7 is Sun)
-│    │    │    │    └───── month (1 - 12)
-│    │    │    └────────── day of month (1 - 31, L)
+│    │    │    │    └───── month (* only)
+│    │    │    └────────── day of month (* only)
 │    │    └─────────────── hour (0 - 23)
 │    └──────────────────── minute (0 - 59)
 └───────────────────────── second (0 - 59, optional)
@@ -583,10 +564,11 @@ SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 
 ### `meta`
 
-Custom metadata. Can be used to pass any information to the frontend.
+Use `meta` to pass any information to the frontend.
 
-You can also use the `ai_context` key to provide context to the
-[AI agent][ref-ai-context] without exposing it in the user interface.
+The agent doesn't read a cube's `meta`. To give the [agent][ref-ai-context]
+context, add the `ai_context` key to the `meta` of a view, or of the cube's
+measures, dimensions, and segments.
 
 <CodeGroup>
 
@@ -597,9 +579,6 @@ cubes:
     title: Product Orders
     meta:
       any: value
-      ai_context: >
-        This cube contains all e-commerce orders. When users ask
-        about revenue, prefer the total_revenue measure.
 
 ```
 
@@ -608,9 +587,7 @@ cube(`orders`, {
   sql_table: `orders`,
   title: `Product Orders`,
   meta: {
-    any: `value`,
-    ai_context: `This cube contains all e-commerce orders. When users ask
-      about revenue, prefer the total_revenue measure.`
+    any: `value`
   }
 })
 ```
@@ -622,10 +599,11 @@ cube(`orders`, {
 The `calendar` parameter is used to mark [calendar cubes][ref-calendar-cubes].
 It's set to `false` by default.
 
-When set to `true`, Cube will treat this cube as a calendar cube and allow to
-[override time-shifts][ref-calendar-cubes-time-shifts] and [granularities][ref-calendar-cubes-granularities]
-on its [time dimensions][ref-time-dimensions]. This can be useful for [time-shift
-calculations][ref-time-shift] with a custom calendar.
+When set to `true`, the [time shifts][ref-calendar-cubes-time-shifts] defined on
+the cube's [time dimensions][ref-time-dimensions] take effect, so that [time-shift
+measures][ref-time-shift] follow a custom calendar. A calendar cube usually also
+[overrides granularities][ref-calendar-cubes-granularities], which works in any
+cube.
 
 ### `pre_aggregations`
 
@@ -651,16 +629,40 @@ The `segments` parameter is used to configure [segments][ref-ref-segments].
 
 The `measures` parameter is used to configure [measures][ref-ref-measures].
 
+### `member_sets`
+
+The `member_sets` parameter defines named lists of members to use in
+[drill queries][ref-drill-queries]. A set can include members of cubes this cube
+joins to, e.g., `users.city`, and other sets. A set is not a member: it can't be
+queried and is not listed in [`/v1/meta`][ref-meta]. Its name can't be the name
+of a member.
+
+```yaml
+cubes:
+  - name: orders
+    # ...
+
+    member_sets:
+      - name: order_details
+        members: [id, created_at, status]
+
+      - name: with_customer
+        members: [order_details, users.city]
+```
+
 ### `access_policy`
 
 The `access_policy` parameter is used to configure [access policies][ref-ref-dap].
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
-[ref-recipe-control-access-cubes-views]: /docs/data-modeling/access-control
+[ref-recipe-control-access-cubes-views]: /docs/data-modeling/access-control/context#controlling-access-to-cubes-and-views
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
+[ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-apis]: /reference
 [ref-ref-measures]: /reference/data-modeling/measures
 [ref-ref-dimensions]: /reference/data-modeling/dimensions

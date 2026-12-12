@@ -151,6 +151,8 @@ export type BaseQueryOptions = {
   preAggregationQuery?: boolean;
   preAggregationId?: string | null;
   preAggregationsSchema?: string;
+  /** Schema of the tables of external pre-aggregations; unset means `preAggregationsSchema` */
+  cubeStorePreAggregationsSchema?: string;
   disableExternalPreAggregations?: boolean;
   useOriginalSqlPreAggregationsInPreAggregation?: boolean;
   historyQueries?: any[];
@@ -299,6 +301,8 @@ export class BaseQuery {
 
   public preAggregationsSchemaOption!: any;
 
+  public cubeStorePreAggregationsSchemaOption: string | undefined;
+
   public externalQueryClass!: any;
 
   public order!: any;
@@ -306,6 +310,12 @@ export class BaseQuery {
   public joinGraphPaths: Record<string, string[]> | null = null;
 
   public collectedCubeNames: string[] | null = null;
+
+  protected expandingViewMeasures = false;
+
+  protected sharedDimensionsCacheKeys = new Map<string, string[]>();
+
+  protected sharedDimensionSqls = new Map<string, Function>();
 
   public collectedJoinHints: (string | string[])[] | null = null;
 
@@ -454,6 +464,7 @@ export class BaseQuery {
       offset: this.options.offset,
       rowLimit: this.options.rowLimit,
       preAggregationsSchema: this.options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: this.options.cubeStorePreAggregationsSchema,
       className: this.constructor.name,
       externalClassName: this.options.externalQueryClass?.name,
       preAggregationQuery: this.options.preAggregationQuery,
@@ -519,6 +530,9 @@ export class BaseQuery {
       }
       return dimension;
     }).filter(R.identity).map(this.newTimeDimension.bind(this));
+    // Resolving a time dimension's member above read remaps without the time dimensions
+    this.sharedDimensionsCacheKeys.clear();
+    this.sharedDimensionSqls.clear();
     this.allFilters = (this.timeDimensions as any[]).concat(this.segments).concat(this.filters);
     this.customSubQueryJoins = this.options.subqueryJoins ?? [];
     this.useNativeSqlPlanner = this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner');
@@ -541,6 +555,7 @@ export class BaseQuery {
 
     this.cubeAliasPrefix = this.options.cubeAliasPrefix;
     this.preAggregationsSchemaOption = this.options.preAggregationsSchema ?? DEFAULT_PREAGGREGATIONS_SCHEMA;
+    this.cubeStorePreAggregationsSchemaOption = this.options.cubeStorePreAggregationsSchema || undefined;
     this.externalQueryClass = this.options.externalQueryClass;
 
     // Set the default order only when options.order is not provided at all
@@ -2399,7 +2414,10 @@ export class BaseQuery {
   }
 
   public dateSeriesSql(timeDimension: BaseTimeDimension): string {
-    return `(${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
+    const seriesSql = timeDimension.isEmptyTimeSeries() ?
+      `SELECT * FROM (${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} empty_series WHERE 1 = 0` :
+      this.seriesSql(timeDimension);
+    return `(${seriesSql}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
   }
 
   /**
@@ -2961,6 +2979,88 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The SQL of a shared view dimension: the dimensions the query's remaps stand it for,
+   * so that walks over the query's members reach the cubes the planner reads.
+   */
+  protected sharedDimensionSql(viewName: string, name: string): Function {
+    const path = `${viewName}.${name}`;
+    const cached = this.sharedDimensionSqls.get(path);
+    if (cached) {
+      return cached;
+    }
+    const targets = this.sharedDimensionTargets(viewName, name);
+    const roots = R.uniq(targets.map(target => target.split('.')[0]));
+    // eslint-disable-next-line no-new-func
+    const sql = new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+    // While a view measure is expanded, the targets don't account for it yet
+    if (!this.expandingViewMeasures) {
+      this.sharedDimensionSqls.set(path, sql);
+    }
+    return sql;
+  }
+
+  // Like the planner: the remaps of the query's view measures, a view's own measure over
+  // view measures standing for them, else of its view dimensions. A query whose members
+  // remap nothing fails in the planner; until then it reads every remap.
+  protected sharedDimensionTargets(viewName: string, name: string): string[] {
+    const view = this.cubeEvaluator.cubeFromPath(viewName);
+    const remapOf = (member: any) => member?.dimensionRemap?.[name];
+    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(!this.timeDimensions).map(m => m.getMembers()))
+      .map(m => m.path?.())
+      .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
+      .map(([, member]) => member));
+    const measures = queryMembers.filter(m => view.measures?.[m]);
+    const targets = measures.length ?
+      measures.flatMap(m => this.remappedViewMeasures(viewName, m)).map(m => remapOf(view.measures[m])) :
+      queryMembers.map(m => remapOf(view.dimensions?.[m]));
+    if (targets.some(Boolean)) {
+      return R.uniq(targets.filter(Boolean));
+    }
+    return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
+      .map(remapOf)
+      .filter(Boolean));
+  }
+
+  // A view member's walk can pass through the view's shared dimensions, whose SQL depends
+  // on the query's remaps: they key what the walk collects.
+  protected sharedDimensionsCacheKey(cubeName: string): string[] {
+    if (!this.cubeEvaluator.hasSharedDimensions()) {
+      return [];
+    }
+    if (!this.sharedDimensionsCacheKeys.has(cubeName)) {
+      const cube = this.cubeEvaluator.cubeFromPath(cubeName);
+      const shared = Object.keys(cube.dimensions || {}).filter(name => cube.dimensions[name].shared);
+      this.sharedDimensionsCacheKeys.set(cubeName, shared.length ?
+        [JSON.stringify(shared.map(name => [name, this.sharedDimensionTargets(cubeName, name)]))] :
+        []);
+    }
+    return this.sharedDimensionsCacheKeys.get(cubeName)!;
+  }
+
+  // A measure with a remap is itself; one without stands for the remapped view measures it is built on.
+  protected remappedViewMeasures(viewName: string, name: string): string[] {
+    const { measures } = this.cubeEvaluator.cubeFromPath(viewName);
+    if (measures[name].dimensionRemap || this.expandingViewMeasures) {
+      return [name];
+    }
+    this.expandingViewMeasures = true;
+    try {
+      const memberNames: string[] = this.collectFrom(
+        [this.newMeasure(`${viewName}.${name}`)],
+        this.collectMemberNamesFor.bind(this),
+        'collectMemberNamesFor',
+        this.queryCache
+      );
+      return R.uniq(memberNames
+        .map(path => path.split('.'))
+        .filter(([cube, member, ...rest]) => cube === viewName && !rest.length && measures[member]?.dimensionRemap)
+        .map(([, member]) => member));
+    } finally {
+      this.expandingViewMeasures = false;
+    }
+  }
+
   public collectCubeNames(): Array<string> {
     return this.collectFromMembers(
       false,
@@ -3096,13 +3196,14 @@ export class BaseQuery {
     excludeTimeDimensions: boolean,
     fn: (t: () => void) => T,
     methodName: string | Array<string>,
-    memberFilter?: (member: any) => boolean
+    memberFilter?: (member: any) => boolean,
+    includeJoins = true
   ): T {
     const members = this.allMembersConcat(excludeTimeDimensions) as any[];
     const membersToCollectFrom = (memberFilter ?
       [{ getMembers: () => R.flatten(members.map(m => m.getMembers())).filter(memberFilter) }] :
       members)
-      .concat(this.join ? this.join.joins.map(j => ({
+      .concat(includeJoins && this.join ? this.join.joins.map(j => ({
         getMembers: () => [{
           path: () => null,
           cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
@@ -3135,7 +3236,7 @@ export class BaseQuery {
         return (cache || (hasSqlMask ? this.queryCache : this.compilerCache)).cache(
           ['collectFrom'].concat(methodCacheKey).concat(
             memberPath ? [memberPath] : [s.cube().name, s.expression?.toString() || s.expressionName || s.definition().sql]
-          ),
+          ).concat(cache ? [] : this.sharedDimensionsCacheKey(memberPath ? memberPath.split('.')[0] : s.cube().name)),
           () => fn(() => this.traverseSymbol(s))
         );
       }),
@@ -3505,12 +3606,20 @@ export class BaseQuery {
   }
 
   public pushMemberNameForCollectionIfNecessary(cubeName: string, name: string) {
+    const context = this.safeEvaluateSymbolContext();
+    if (context.memberAccesses && name) {
+      context.memberAccesses.push({
+        name: context.memberInstance ?
+          this.instanceMemberName(context.memberInstance, cubeName, name) :
+          this.cubeEvaluator.pathFromArray([cubeName, name]),
+        viaView: !!context.memberAccessViaView,
+      });
+    }
     // A member of a cube instance: the planner joins the instance itself, so
     // only the cube it instantiates is collected, and the member under its path
-    const instance = this.safeEvaluateSymbolContext().memberInstance;
+    const instance = context.memberInstance;
     if (instance) {
       this.pushCubeNameForCollectionIfNecessary(cubeName);
-      const context = this.safeEvaluateSymbolContext();
       if (context.memberNames && name) {
         context.memberNames.push(context.instanceMemberNames ?
           this.instanceMemberName(instance, cubeName, name) :
@@ -3529,7 +3638,6 @@ export class BaseQuery {
         this.pushJoinHints(cubeName);
       }
     }
-    const context = this.safeEvaluateSymbolContext();
     if (context.memberNames && name) {
       context.memberNames.push(pathFromArray);
     }
@@ -3599,6 +3707,16 @@ export class BaseQuery {
     }
 
     this.safeEvaluateSymbolContext().currentMember = memberPath;
+    const parentAccessViaView = this.safeEvaluateSymbolContext().memberAccessViaView;
+    if (this.safeEvaluateSymbolContext().memberAccesses) {
+      // A member expression is the query's own SQL, whatever cube it is attributed to:
+      // what it references is read directly unless it goes through a member of a view
+      if (memberExpressionType) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = false;
+      } else if (this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = true;
+      }
+    }
 
     try {
       if (this.maskedMembers && this.maskedMembers.has(memberPath) && !memberExpressionType &&
@@ -3628,6 +3746,10 @@ export class BaseQuery {
           }
           return this.memberMaskSql(cubeName, name, symbol);
         }
+      }
+
+      if (type === 'dimension' && !this.useNativeSqlPlanner && symbol.shared) {
+        throw new UserError(`Dimension '${cubeName}.${name}' is shared, which requires the Tesseract SQL planner`);
       }
 
       if (type === 'measure') {
@@ -3756,7 +3878,8 @@ export class BaseQuery {
             { ignoreConvertTzForTimeDimension: true },
           );
         } else {
-          let res = this.autoPrefixAndEvaluateSql(cubeName, symbol.sql, isMemberExpr);
+          const sql = symbol.shared ? this.sharedDimensionSql(cubeName, name) : symbol.sql;
+          let res = this.autoPrefixAndEvaluateSql(cubeName, sql, isMemberExpr);
           const memPath = this.cubeEvaluator.pathFromArray([cubeName, name]);
 
           // Skip view's member evaluation as there will be underlying cube's same member evaluation
@@ -3793,6 +3916,7 @@ export class BaseQuery {
       return this.evaluateSql(cubeName, symbol.sql);
     } finally {
       this.safeEvaluateSymbolContext().currentMember = parentMember;
+      this.safeEvaluateSymbolContext().memberAccessViaView = parentAccessViaView;
     }
   }
 
@@ -4039,18 +4163,50 @@ export class BaseQuery {
   }
 
   public collectAllMemberNamesInContext() {
+    return this.collectAllMemberValues(this.collectMemberNamesFor.bind(this), 'collectAllMemberNames');
+  }
+
+  /**
+   * Keep direct and view-mediated reads separate, even when they reach the same
+   * member. Only the latter may bypass the underlying cube's member restrictions.
+   */
+  public collectAllMemberAccesses(): { name: string; viaView: boolean }[] {
+    const collect = (fn: () => void) => {
+      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
+      this.evaluateSymbolSqlWithContext(fn, context);
+      return context.memberAccesses;
+    };
+    const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
+    const instanceOf = (name: string) => this.cubeEvaluator.resolveMemberPath(name)?.instancePath || name.split('.')[0];
+    const viewOnlyInstances = new Map<string, boolean>();
+
+    for (const access of accesses) {
+      const instance = instanceOf(access.name);
+      viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
+    }
+
+    // Join keys inherit view access only for instances read solely through views.
+    // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
+    const joinAccesses = this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false);
+    return R.uniq(accesses.concat(joinAccesses.map(access => ({
+      ...access,
+      viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
+    }))));
+  }
+
+  protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {
     const leaves: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()));
     const aliased = leaves.filter(m => m.aliasPath);
     const names = aliased.length ?
-      R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames', m => !m.aliasPath)) :
-      R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames'));
+      R.flatten(this.collectFromMembers(false, collect, cacheKey, m => !m.aliasPath, includeJoins)) :
+      R.flatten(this.collectFromMembers(false, collect, cacheKey, undefined, includeJoins));
     return R.uniq(names.concat(aliased.flatMap(member => {
       const resolved = this.cubeEvaluator.resolveMemberPath(member.aliasPath);
       return this.evaluateSymbolSqlWithContext(
         () => R.flatten(this.collectFrom(
           [member],
-          this.collectMemberNamesFor.bind(this),
-          ['collectAllMemberNames', member.aliasPath]
+          collect,
+          [cacheKey, member.aliasPath]
         )),
         { memberInstance: { path: resolved!.instancePath, cube: resolved!.targetCube } }
       );
@@ -4070,6 +4226,7 @@ export class BaseQuery {
     const hints = this.cubeEvaluator.joinHints() || [];
     const steps = hints[hints.length - 1] === cubeName ? hints : [cubeName];
     let current = instance;
+
     for (const step of steps) {
       if (step !== current.cube) {
         if (!this.cubeEvaluator.joinsWithoutAlias(current.cube, step)) {
@@ -4557,6 +4714,7 @@ export class BaseQuery {
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
       contextSymbols: this.contextSymbols,
       preAggregationsSchema: this.preAggregationsSchemaOption,
+      cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchemaOption,
       cubeLatticeCache: this.options.cubeLatticeCache,
       historyQueries: this.options.historyQueries,
       externalQueryClass: this.options.externalQueryClass,
@@ -4675,11 +4833,59 @@ export class BaseQuery {
 
   public preAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean) {
     const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
-    return `${skipSchema ? '' : this.preAggregationSchema() && `${this.preAggregationSchema()}.`}${tblName}`;
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchemaFor(cube, preAggregationName);
+    return `${schema ? `${schema}.` : ''}${tblName}`;
   }
 
+  /**
+   * The name a pre-aggregation's tables have in the data source. It differs from
+   * `preAggregationTableName` only for an external one with `cubeStorePreAggregationsSchema`
+   * set: its temp tables are built in the pre-aggregations schema, not the Cube Store one.
+   */
+  protected sourcePreAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean): string {
+    const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchema();
+    return `${schema ? `${schema}.` : ''}${tblName}`;
+  }
+
+  /**
+   * Schema of the tables built in the data source. External pre-aggregations land in
+   * `preAggregationSchemaFor()`, which differs when `cubeStorePreAggregationsSchema` is set.
+   */
   public preAggregationSchema() {
     return this.preAggregationsSchemaOption;
+  }
+
+  public cubeStorePreAggregationSchema(): string | undefined {
+    return this.cubeStorePreAggregationsSchemaOption;
+  }
+
+  /**
+   * Schema the table of `cube`'s pre-aggregation lives in. `preAggregationName` is its
+   * name or its `sqlAlias`, as table names are built from either.
+   */
+  public preAggregationSchemaFor(cube: string, preAggregationName: string): string {
+    const cubeStoreSchema = this.cubeStorePreAggregationSchema();
+    if (cubeStoreSchema && this.isExternalPreAggregation(cube, preAggregationName)) {
+      return cubeStoreSchema;
+    }
+    return this.preAggregationSchema();
+  }
+
+  protected isExternalPreAggregation(cube: string, preAggregationName: string): boolean {
+    if (!this.cubeEvaluator.cubeExists(cube)) {
+      return false;
+    }
+    const preAggregations = this.cubeEvaluator.preAggregationsForCube(cube);
+    const preAggregation = preAggregations[preAggregationName] ||
+      Object.values(preAggregations).find(p => p.sqlAlias === preAggregationName);
+    return !!preAggregation?.external;
   }
 
   public preAggregationLoadSql(cube: string, preAggregation: EvaluatedPreAggregationDefinition, tableName: string) {
@@ -5933,6 +6139,8 @@ export class BaseQuery {
             cubeNames: undefined,
             joinHints: undefined,
             memberNames: undefined,
+            memberAccesses: undefined,
+            memberAccessViaView: undefined,
             subQueryDimensions: undefined,
             leafMeasures: undefined,
             compositeCubeMeasures: undefined,

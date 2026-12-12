@@ -3,9 +3,20 @@ title: Tooltips
 description: Control which fields appear when a user hovers over a chart mark.
 ---
 
-Tooltips appear when a user hovers over a data point in a chart. By default, Cube automatically populates the tooltip with all fields mapped to chart channels. You can customize which fields are shown and in what order.
+Tooltips appear when a user hovers over a data point in a chart. By default, Cube automatically populates the tooltip with all fields mapped to chart channels. You can choose which fields are shown.
 
-{/* TODO screenshot: tooltip displayed on a bar chart showing multiple fields (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/bar-tooltip-light.png"
+    alt="Tooltip on a stacked bar showing the month, the count and the status"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/bar-tooltip-dark.png"
+    alt="Tooltip on a stacked bar showing the month, the count and the status"
+  />
+</Frame>
 
 ## Default behavior
 
@@ -15,19 +26,24 @@ When a chart is first created, all fields assigned to the chart (X, Y, color, si
 
 ## Configuring tooltip fields
 
-Open the **Fields** tab of the chart configuration panel. The **Tooltip** section shows the list of fields currently included in the tooltip.
+Open the **Fields** tab of the chart configuration panel. The **Tooltips** row says how many fields the tooltip shows: **All fields**, a count such as **2 fields**, or **None**. Click it to open the list of the chart's fields, then check a field to add it to the tooltip or uncheck it to remove it.
 
-| Action | How |
-|---|---|
-| **Add a field** | Drag a field from **Available fields** into the Tooltip slot |
-| **Remove a field** | Click the **×** on a field token in the Tooltip list |
-| **Reorder fields** | Drag field tokens within the Tooltip list |
-
-{/* TODO screenshot: Tooltip section in the Fields tab with field list (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/tooltips-picker-light.png"
+    alt="Tooltips menu in the Fields tab with checkboxes for Created at (Month), Status and Count"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/tooltips-picker-dark.png"
+    alt="Tooltips menu in the Fields tab with checkboxes for Created at (Month), Status and Count"
+  />
+</Frame>
 
 ## Disabling tooltips
 
-To turn off tooltips entirely, remove all fields from the Tooltip slot. When the Tooltip slot is empty, no tooltip is shown on hover.
+To turn off tooltips entirely, uncheck every field in the **Tooltips** list. The row then reads **None**, and no tooltip is shown on hover.
 
 ## Tooltip behavior on stacked charts
 

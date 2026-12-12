@@ -2415,6 +2415,27 @@ describe('API Gateway', () => {
       });
     });
 
+    test('an error after streaming started ends the stream with an error line', async () => {
+      const { app, apiGateway } = await createApiGateway();
+      apiGateway.getSQLServer().execSql = jest.fn(async (_query, stream) => {
+        stream.write(Buffer.from('{"schema":[]}\n'));
+        throw new Error('boom');
+      });
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .send({ query: 'SELECT 1' })
+        .responseType('text')
+        .expect(200);
+
+      const lines = res.body.toString().trim().split('\n').map((line) => JSON.parse(line));
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toEqual({ schema: [] });
+      expect(lines[1].error).toMatch(/boom/);
+    });
+
     test('simple query works', async () => {
       const { app, apiGateway } = await createApiGateway();
 

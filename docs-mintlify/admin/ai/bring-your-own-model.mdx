@@ -44,6 +44,19 @@ admin panel:
    endpoint settings instead
 6. Enter the required credentials for the provider
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog-light.png"
+    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle and the API Key field"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog-dark.png"
+    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle and the API Key field"
+  />
+</Frame>
+
 ### Step 2: Assign the model to an agent
 
 Once a model is registered, reference it in the agents YAML configuration by
@@ -76,11 +89,14 @@ embedding model that created them.
 
 ## Small LLM
 
-The agent runs short tasks, such as chat titles, suggested questions and
-memory, on a small LLM. A small LLM is a model of type **Small LLM**, so it can
+The agent runs short tasks, such as chat titles, suggested questions, memory
+and [reading a typed date range](/docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type),
+on a small LLM. A small LLM is a model of type **Small LLM**, so it can
 come from a different provider or account than the agent's LLM. For example,
 an agent can answer questions with GLM through a Custom OpenAI-compatible
 model and run short tasks on Claude Haiku 5.5 through Anthropic.
+
+{/* TODO: video — small LLMs: add a Small LLM model and assign it to an agent (GTM-316) */}
 
 ### Adding a small LLM
 
@@ -88,12 +104,25 @@ Add a small LLM the same way as any other model: in **Admin > Models**, click
 **Add model**, select the **Small LLM** model type, and choose a provider,
 model and credentials.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-small-llm-model-light.png"
+    alt="Add model dialog with the Small LLM model type, the Anthropic provider, the Claude Haiku 5.5 model, thinking enabled and the API Key field"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-small-llm-model-dark.png"
+    alt="Add model dialog with the Small LLM model type, the Anthropic provider, the Claude Haiku 5.5 model, thinking enabled and the API Key field"
+  />
+</Frame>
+
 ### Assigning a small LLM to an agent
 
-Pick the agent's small LLM in the **Small LLM** field of the agent's settings,
-or with the `small_llm` property in the agents YAML configuration. It accepts
-`auto`, a built-in model (`claude-haiku-5-5` or `gpt-6-luna`), or a BYOM
-reference to a model of type **Small LLM**:
+Set the agent's small LLM with the `small_llm` property in the agents YAML
+configuration. It accepts `auto`, a built-in model (`claude-haiku-5-5`,
+`gpt-6-luna`, `kimi_k3` or `glm_5_3`), or a BYOM reference to a model of type
+**Small LLM**:
 
 ```yaml
 agents:
@@ -106,16 +135,32 @@ agents:
         name: "anthropic-haiku"
 ```
 
-Built-in small LLM ids use hyphens, unlike the [`llm`](/admin/ai#llm) names:
-write `claude-haiku-5-5`, not `claude_5_5_haiku`.
+The built-in Claude and GPT small LLM ids use hyphens, unlike the
+[`llm`](/admin/ai#llm) names: write `claude-haiku-5-5`, not
+`claude_5_5_haiku`. `kimi_k3` and `glm_5_3` are the same names as in `llm`.
 
-With `auto`, the default, an agent on a built-in LLM uses a built-in small
-LLM. An agent on a BYOM LLM uses a small LLM from the same provider, region
-and credentials as its LLM:
+With `small_llm: auto`, the default, an agent whose `llm` is `auto`, a Claude
+model, `glm_5_3` or `kimi_k3` runs short tasks on `claude-haiku-5-5`. Any other
+built-in LLM runs them on `gpt-6-luna`. To run short tasks on GLM 5.3 or Kimi K3
+instead, set the small LLM to the same model:
+
+```yaml
+agents:
+  - name: sales-analyst
+    llm: glm_5_3
+    small_llm: glm_5_3
+```
+
+The small LLM doesn't change embeddings: the agent calls the
+[embedding model](/admin/ai#embedding-models) set in `embedding_llm`.
+
+An agent on a BYOM LLM uses a small LLM from the same provider, region and
+credentials as its LLM:
 
 | Provider | Small LLM with `auto` |
 | --- | --- |
-| **Anthropic**, **AWS Bedrock**, **GCP Vertex AI** | Claude Haiku 5.5 |
+| **Anthropic**, **AWS Bedrock** | Claude Haiku 5.5 |
+| **GCP Vertex AI** | Gemini 3.8 Flash for a Gemini LLM, Claude Haiku 5.5 for a Claude LLM |
 | **OpenAI** | `gpt-6-luna` |
 | Other providers | The LLM itself |
 
@@ -125,6 +170,23 @@ If the agent's LLM is a BYOM model, keep its small LLM on BYOM too. A built-in
 small LLM consumes Cube AI tokens (see [Billing](#billing)).
 
 </Tip>
+
+The **Small LLM** field of the agent's settings shows the agent's small LLM. It
+warns you when an agent on a BYOM LLM runs its short tasks on a built-in small
+LLM:
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/agent-small-llm-setting-light.png"
+    alt="Agent settings with the LLM, Small LLM and Embedding model fields, and a warning that the agent's short tasks run on Cube-hosted Claude Haiku 5.5 and use Cube AI tokens"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/agent-small-llm-setting-dark.png"
+    alt="Agent settings with the LLM, Small LLM and Embedding model fields, and a warning that the agent's short tasks run on Cube-hosted Claude Haiku 5.5 and use Cube AI tokens"
+  />
+</Frame>
 
 If the provider refuses a BYOM small LLM (for example, the model is not enabled
 for your account or region), the agent falls back to `auto`. If the provider
@@ -143,6 +205,10 @@ Agents that run in the control plane call your provider from the control-plane
 addresses; agents that run in a single-tenant or BYOC region call it from that
 region's own egress IPs.
 
+Cube reaches a [custom endpoint](#custom-openai-compatible) or a
+[Databricks](#databricks) workspace only at a public IP address, even from a
+single-tenant or BYOC region.
+
 ## Billing
 
 When using a BYOM model, **Cube AI tokens are not consumed**. You are billed
@@ -154,8 +220,9 @@ This means:
 
 - No Cube token quota is deducted for BYOM chat requests
 - Administrators can see BYOM requests with their token counts, at no cost,
-  in the **AI Tokens Usage** tab, and they're recorded in the
-  **AI Calls & Cost** view in [Usage Analytics][ref-usage-analytics]
+  on the **AI usage** and **AI requests** tabs under **Billing → Cost and
+  usage**, and they're recorded in the **AI Calls & Cost** view in
+  [Usage Analytics][ref-usage-analytics]
 - Per-seat token grants and token packages do not apply
 
 See [AI Tokens][ref-ai-tokens] for details on how token billing works with
@@ -167,10 +234,25 @@ built-in models.
 
 Anthropic, AWS Bedrock, and GCP Vertex AI support extended thinking for
 Claude Sonnet 3.7 and all later Claude models, and so does
-[Custom Anthropic-compatible](#custom-anthropic-compatible). Turn it on or off
+[Custom Anthropic-compatible](#custom-anthropic-compatible). GCP Vertex AI also
+supports it for Gemini models, where the toggle sets the thinking level (see
+[GCP Vertex AI](#gcp-vertex-ai)). Turn it on or off
 with the **Enable thinking** toggle in the model settings. The toggle is on by
 default when you add a model. With thinking on, the agent's reasoning shows in
 the chat. For the Chat API, see its [`thinking` field][ref-chat-api-thinking].
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle-light.png"
+    alt="Add model dialog for a GCP Vertex AI model with the Region and Project ID fields and the Enable thinking toggle on"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle-dark.png"
+    alt="Add model dialog for a GCP Vertex AI model with the Region and Project ID fields and the Enable thinking toggle on"
+  />
+</Frame>
 
 ### Anthropic
 
@@ -178,53 +260,119 @@ Requires an API key.
 
 ### AWS Bedrock
 
-- Credentials are optional — if left empty, the default AWS credential chain
-  is used (e.g., workload identity)
-- Supports assume-role configuration for cross-account access
-- Supports inference profiles
+Requires a **Region**. Choose one of three ways to authenticate:
+
+- **Access keys** — enter an **Access Key ID** and a **Secret Access Key**.
+- **Assume role** — enter an **Assume Role ARN** for cross-account access,
+  and optionally an **Assume Role External ID**. Access keys, if set, are
+  used to assume the role.
+- **OIDC workload identity** — turn on **Use OIDC workload identity** and
+  enter the **Assume Role ARN** of an IAM role that trusts your Cube tenant.
+  No access keys are stored. See
+  [Bedrock for bring-your-own LLM][ref-oidc-aws-bedrock] for the AWS setup.
+
+Optionally, set an **Inference Profile ID** to call the model through an
+inference profile.
 
 ### GCP Vertex AI
 
-Requires a service account JSON key for authentication.
+Requires a **Region**, a **Project ID**, and one of two ways to
+authenticate:
+
+- **Service account key** — upload a JSON key of a service account, with
+  `"type": "service_account"`. Cube refuses other Google credential files,
+  such as an external account (a Workload Identity Federation configuration),
+  an impersonated service account, or an authorized user. For those, use OIDC
+  workload identity.
+- **OIDC workload identity** — turn on **Use OIDC workload identity** and
+  enter the **Workload Identity Pool Audience**, the resource path of a
+  Workload Identity Federation provider that trusts your Cube tenant. Cube
+  then calls Vertex AI with short-lived tokens, and no service account key is
+  stored. Optionally, set an **Impersonated Service Account**; leave it blank
+  to grant Vertex AI access to the federated principal directly. Use this
+  option when your organization policy blocks service account keys.
+
+See [Vertex AI for bring-your-own LLM][ref-oidc-gcp-vertex] for the GCP setup.
+
+GCP Vertex AI serves Claude and Gemini models. The Gemini models are
+Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Argon and
+Gemini 3.8 Flash. With a Gemini model:
+
+- With **Enable thinking** on, Gemini uses its high thinking level and the
+  agent's reasoning shows in the chat. With it off, Gemini still thinks, at
+  its low thinking level, and no reasoning shows.
+- Not every region serves every Gemini model. If a request fails with a
+  "model not found" error, set the **Region** to `global`.
 
 ### Databricks
 
-Requires a workspace URL and access token.
+Requires a **Workspace** and a **Databricks Token**. Enter the workspace as a
+host name, such as `dbc-1234.cloud.databricks.com`. Cube calls it over
+`https`, and the host name must resolve to a public IP address: a workspace
+reachable only over a private network, such as through PrivateLink, isn't
+supported.
 
 ### Snowflake Cortex
 
 Supports two authentication methods:
 
 - JWT authentication
-- Key-pair authentication (requires an encrypted PKCS#8 PEM private key)
+- Key-pair authentication with a PKCS#8 PEM private key, either unencrypted
+  (`-----BEGIN PRIVATE KEY-----`) or encrypted
+  (`-----BEGIN ENCRYPTED PRIVATE KEY-----`). Set **Private Key Passphrase**
+  only for an encrypted key. When you edit a model, leave the private key
+  blank to keep the stored one
 
 ### Custom OpenAI-compatible
 
 Points an agent at any endpoint that implements the OpenAI chat completions
-API — for example, an internal LLM gateway.
+API — for example, your own LLM gateway at a public address.
 
 - **Model** and **base URL** are free text; the base URL must use `http` or
-  `https` and may not target a loopback or link-local host
+  `https`
+- The base URL must resolve to a public IP address. Cube checks the address
+  when you save the model and again on every connection. An endpoint on a
+  private network, such as a gateway inside your VPC, isn't supported, even
+  on single-tenant or BYOC infrastructure. Cube follows a redirect only to the
+  same scheme, host and port, and only to a public address
 - The base URL is the API root, including the version segment: requests go
   to `<base URL>/chat/completions`, so use e.g. `https://gateway.acme.com/v1`
 - A [small LLM](#small-llm) on this provider takes any model id, so it can
   use a smaller model behind the same endpoint
 - **API key** is optional — leave it blank if your endpoint authenticates
   requests some other way, such as a custom header
-- You can add custom HTTP headers sent with every request. Header values may
-  include placeholders resolved per request from the caller's identity:
-  `{{userId}}`, `{{userExternalId}}`, `{{email}}`, `{{username}}`,
-  `{{tenantId}}`, `{{tenantName}}`, `{{tenantUrl}}`, `{{deploymentId}}`, and
-  `{{agentId}}`. A placeholder with no value for a request — `{{userExternalId}}`
-  for a user who did not arrive through signed embedding, for example — is sent
-  through as literal text
+- You can add custom HTTP headers sent with every request. A header name must
+  be a valid HTTP header name, and it can't be `Host`, `Content-Length`,
+  `Expect`, a hop-by-hop header such as `Connection` or `Transfer-Encoding`,
+  a forwarding header such as `Forwarded` or `X-Forwarded-For`, or a cloud
+  metadata header such as `Metadata-Flavor`. Header values may include
+  placeholders resolved per request:
+  - From the caller's identity: `{{userId}}`, `{{userExternalId}}`,
+    `{{email}}`, `{{username}}`, `{{tenantId}}`, `{{tenantName}}`,
+    `{{tenantUrl}}`, `{{deploymentId}}`, and `{{agentId}}`
+  - On Chat API and MCP requests, `{{securityContext.<key>}}`: a claim of the
+    request's Cube token, i.e. its
+    [security context](/docs/data-modeling/access-control/context) as signed,
+    before any [`check_auth`](/reference/configuration/config#check_auth)
+    changes. For example, `{{securityContext.customerId}}` attributes each call
+    to your end customer in your gateway. Use dots for a nested key, e.g.
+    `{{securityContext.org.id}}`
+  - A placeholder with no value for a request is sent through as literal
+    text. That includes `{{userExternalId}}` for a user who did not arrive
+    through signed embedding; a claim that is missing or not a string, number
+    or boolean; a claim Cube reserves (`sub`, `iss`, `aud`, `iat`, `exp`,
+    `scope`, `cubeCloudScope`, `override`, `requestSource`, `cubeCloud`); and
+    a claim that exists only in a Chat API
+    [security context sent in the request body](/reference/embed-apis/chat-api#security-context-in-the-request-body)
+    rather than in the token
 
 ### Custom Anthropic-compatible
 
 Points an agent at any endpoint that implements the Anthropic messages API.
 Configuration is the same as [Custom OpenAI-compatible](#custom-openai-compatible):
 a free-text model and base URL, an optional API key, and optional custom
-headers with the same placeholders.
+headers with the same placeholders. The same rules apply to the base URL, its
+redirects and the header names.
 
 Unlike the OpenAI-compatible provider, requests go to `<base URL>/v1/messages`,
 so leave out the version segment — use `https://gateway.acme.com`, not
@@ -243,6 +391,19 @@ A mode that doesn't match the model makes every request fail: adaptive models
 reject a thinking budget, and older models don't support adaptive thinking.
 If the model doesn't support extended thinking at all, turn **Enable thinking**
 off. Small-model tasks run without thinking.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode-light.png"
+    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker set to Adaptive"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode-dark.png"
+    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker set to Adaptive"
+  />
+</Frame>
 
 ## Troubleshooting
 
@@ -264,3 +425,5 @@ provider. Model availability may vary by region.
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-usage-analytics]: /admin/monitoring/usage-analytics
 [ref-chat-api-thinking]: /reference/embed-apis/chat-api#response-fields
+[ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
+[ref-oidc-gcp-vertex]: /admin/deployment/oidc/gcp#vertex-ai-for-bring-your-own-llm

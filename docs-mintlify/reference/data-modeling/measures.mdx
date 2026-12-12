@@ -1,12 +1,14 @@
 ---
 title: Measures
-description: Measures are aggregations over columns in your database table, supporting types like count, sum, avg, rolling windows, and more.
+description: Look up every measure parameter, with its values and defaults, from type and sql to rolling windows, multi-stage calculations, formatting and drill-downs.
 ---
 
-You can use the `measures` parameter within [cubes][ref-ref-cubes] to define measures.
-Each measure is an aggregation over a certain column in your database table.
+You define measures with the `measures` parameter of [cubes][ref-ref-cubes]. A
+measure aggregates rows, or combines other measures. [Measures][ref-measures-concept]
+explains how they work.
 
-Any measure should have the following parameters: [`name`](#name), [`sql`](#sql), and [`type`](#type).
+Every measure has a [`name`](#name) and a [`type`](#type). Most types also take
+[`sql`](#sql).
 
 ## Parameters
 
@@ -55,9 +57,8 @@ cube(`orders`, {
 
 ### `title`
 
-You can use the `title` parameter to change a measure’s displayed name. By
-default, Cube will humanize your measure key to create a display name. In order
-to override default behavior, please use the `title` parameter.
+The `title` parameter sets a measure's displayed name. By default, Cube makes
+the display name from the measure's `name`.
 
 <CodeGroup>
 
@@ -92,8 +93,9 @@ cube(`orders`, {
 ### `description`
 
 This parameter provides a human-readable description of a measure.
-When applicable, it will be displayed in [Playground][ref-playground] and exposed
-to data consumers via [APIs and integrations][ref-apis].
+It's shown in the measure's tooltip in
+[workbooks and Explore][ref-member-tooltip] and in [Playground][ref-playground],
+and exposed to data consumers via [APIs and integrations][ref-apis].
 
 <CodeGroup>
 
@@ -127,9 +129,7 @@ cube(`orders`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a measure. Valid
-values for `public` are `true` and `false`. When set to `false`, this measure
-**cannot** be queried through the API. Defaults to `true`.
+Set `public` to `false` to hide the measure from the API. Defaults to `true`.
 
 <CodeGroup>
 
@@ -163,7 +163,7 @@ cube(`orders`, {
 
 ### `meta`
 
-Custom metadata. Can be used to pass any information to the frontend.
+Custom metadata that Cube passes through to API clients in `/v1/meta`.
 
 You can also use the `ai_context` key to provide context to the
 [AI agent][ref-ai-context] without exposing it in the user interface.
@@ -206,10 +206,9 @@ cube(`orders`, {
 
 ### `sql`
 
-`sql` is a required parameter. It can take any valid SQL expression depending on
-the `type` of the measure. Please refer to the [Measure Types
-Guide][ref-schema-ref-types-formats-measures-types] for detailed information on
-the corresponding `sql` parameter.
+The `sql` parameter holds the SQL expression of a measure. Whether it's required,
+and what it holds, depends on the measure's [type](#type). A measure with
+[`case`](#case) doesn't use it.
 
 <CodeGroup>
 
@@ -219,7 +218,7 @@ cubes:
     # ...
 
     measures:
-      - name: users_count
+      - name: row_count
         sql: "COUNT(*)"
         type: number
 ```
@@ -229,7 +228,7 @@ cube(`orders`, {
   // ...
 
   measures: {
-    users_count: {
+    row_count: {
       sql: `COUNT(*)`,
       type: `number`
     }
@@ -238,14 +237,6 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
-
-Depending on the measure [type](#type), the `sql` parameter would either:
-* Be skipped (in case of the `count` type).
-* Contain an aggregate function, e.g., `STRING_AGG(string_dimension, ',')`
-(in case of `string`, `time`, `boolean`, and `number` types).
-* Contain a non-aggregated expression that Cube would wrap into an aggregate
-function according to the measure type (in case of the `avg`, `count_distinct`,
-`count_distinct_approx`, `min`, `max`, and `sum` types).
 
 ### `mask`
 
@@ -310,8 +301,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-If no `mask` is defined, the default mask value is `NULL`. See
-[data masking][ref-data-masking] for more details.
+If no `mask` is defined, the measure is masked as `NULL`, unless an environment
+variable [changes the default][ref-data-masking].
 
 <Warning>
 
@@ -323,8 +314,9 @@ masked dimension instead.
 
 ### `filters`
 
-If you want to add some conditions for a metric's calculation, you should use
-the `filters` parameter. The syntax looks like the following:
+The `filters` parameter limits the rows that a measure aggregates to those that
+meet each condition, as in a [filtered measure][ref-filtered-measures]. With several
+filters, a row has to meet all of them.
 
 <CodeGroup>
 
@@ -359,30 +351,24 @@ cube(`orders`, {
 
 ### `type`
 
-`type` is a required parameter. There are various types that can be assigned to
-a measure. A measure can only have one type.
+`type` is a required parameter. It sets how Cube aggregates the measure's
+[`sql`](#sql).
 
 | Type | `sql` parameter | Description |
 |------|-----------------|-------------|
-| `count` | Optional | Table count, similar to SQL `COUNT`. Properly handles join row multiplication. |
+| `count` | Optional | Number of rows, similar to SQL `COUNT`. In a join, counts each row of its cube once. |
 | `count_distinct` | Non-aggregated expression | Number of distinct values, similar to SQL `COUNT(DISTINCT …)`. |
-| `count_distinct_approx` | Non-aggregated expression | Approximate distinct count using HyperLogLog. Unlike `count_distinct`, it is **additive** and can be used in [rollup pre-aggregations][ref-schema-ref-preaggs-rollup]. |
-| `sum` | Non-aggregated numeric expression | Sum of values, similar to SQL `SUM`. Properly handles join row duplication. |
-| `avg` | Non-aggregated numeric expression | Average of values, similar to SQL `AVG`. Properly handles join row duplication. |
+| `count_distinct_approx` | Non-aggregated expression | Approximate distinct count using HyperLogLog. Unlike `count_distinct`, it is [additive][ref-additivity], so [rollup pre-aggregations][ref-schema-ref-preaggs-rollup] can serve it at a coarser level. |
+| `sum` | Non-aggregated numeric expression | Sum of values, similar to SQL `SUM`. In a join, sums each row of its cube once. |
+| `avg` | Non-aggregated numeric expression | Average of values, similar to SQL `AVG`. In a join, averages each row of its cube once. |
 | `min` | Non-aggregated numeric expression | Minimum value, similar to SQL `MIN`. |
 | `max` | Non-aggregated numeric expression | Maximum value, similar to SQL `MAX`. |
-| `number` | Aggregate expression | Arithmetic on other measures, e.g., in [calculated measures][ref-calculated-measures]. |
-| `number_agg` | Custom aggregate function | Custom aggregate not covered by other types (e.g., `PERCENTILE_CONT`), including the outer aggregate of a [nested aggregate][ref-nested-aggregate]. Tesseract only. |
+| `number` | Aggregate expression, or references to other measures | Arithmetic on other measures, e.g., in [calculated measures][ref-calculated-measures]. |
+| `number_agg` | Custom aggregate function | Custom aggregate not covered by other types (e.g., `PERCENTILE_CONT`), including the outer aggregate of a [nested aggregate][ref-nested-aggregate]. Requires [`multi_stage`](#multi_stage). |
+| `rank` | Not used | Rank of each group by [`order_by`](#order_by), e.g., in a [rank measure][ref-ranking]. Requires [`multi_stage`](#multi_stage). |
 | `string` | Aggregate expression returning string | String-valued measure. |
 | `time` | Aggregate expression returning timestamp | Timestamp-valued measure. |
 | `boolean` | Aggregate expression returning boolean | Boolean-valued measure. |
-
-<Warning>
-
-The `number_agg` type is only available in Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
 
 <CodeGroup>
 
@@ -407,10 +393,9 @@ cubes:
         sql: amount
         type: avg
 
-      - name: purchases_ratio
-        sql: "1.0 * {purchases} / {orders_count}"
+      - name: average_order_value
+        sql: "1.0 * {revenue} / NULLIF({orders_count}, 0)"
         type: number
-        format: percent
 ```
 
 ```javascript title="JavaScript"
@@ -437,10 +422,9 @@ cube(`orders`, {
       type: `avg`
     },
 
-    purchases_ratio: {
-      sql: `1.0 * ${purchases} / ${orders_count}`,
-      type: `number`,
-      format: `percent`
+    average_order_value: {
+      sql: `1.0 * ${revenue} / NULLIF(${orders_count}, 0)`,
+      type: `number`
     }
   }
 })
@@ -450,27 +434,18 @@ cube(`orders`, {
 
 ### `rolling_window`
 
-The `rolling_window` parameter is used to for [rolling window][ref-rolling-window]
-calculations, e.g., to calculate a metric over a moving window of time, e.g. a
-week or a month.
+The `rolling_window` parameter sets the window of time for a
+[rolling window][ref-rolling-window] measure, e.g., a week or a month before each
+data point.
 
-<Warning>
-
-Rolling window calculations require the query to contain a single time dimension
-with a provided date range. It is used to calculate the minimum and maximum values
-for the series of time windows.
-
-With Tesseract, the [next-generation data modeling engine][link-tesseract],
-rolling window calculations don't require the date range for the time dimension. In versions before v1.7.0, Tesseract was not enabled by default.
-
-Omitting the date range requires the data source to generate the time series in
-SQL. It is supported for Amazon Athena, Databricks, Google BigQuery, Microsoft SQL
-Server, Postgres, Presto, Snowflake, and Trino, as well as for MySQL with the
+A query of a rolling window measure without a date range for the time dimension
+needs the data source to generate the time series in SQL. Amazon Athena,
+Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto, Snowflake,
+and Trino support it, and so does MySQL with the
 `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` environment variable set. With other
-data sources, and with [custom granularities][ref-custom-granularities] on Google
-BigQuery, Microsoft SQL Server, and Snowflake, the date range is still required.
-
-</Warning>
+data sources, set a date range in the query. With a
+[custom granularity][ref-custom-granularities], Google BigQuery, Microsoft SQL
+Server, and Snowflake need one too.
 
 #### `type` and `granularity`
 
@@ -479,14 +454,6 @@ data point, instead of over a window of fixed size. A `to_date` window also requ
 `granularity`, which names that period: a default granularity such as `week`, `month`,
 `quarter`, or `year`, or a [custom granularity][ref-custom-granularities]. Omitting it
 fails validation.
-
-<Warning>
-
-A custom granularity here is only available in Tesseract, the [next-generation data
-modeling engine][link-tesseract]. In versions before v1.7.0, it was not enabled by
-default. Without Tesseract, the model still compiles and the query fails.
-
-</Warning>
 
 <CodeGroup>
 
@@ -529,30 +496,20 @@ parameters documented below; those apply to fixed-size windows, which are select
 period-to-date logic across many measures without writing each one by hand, see
 [reusing period-to-date logic][ref-recipe-period-to-date].
 
-The `year_to_date`, `quarter_to_date`, and `month_to_date` types are deprecated. On the
-legacy planner they are equivalent to `to_date` with the matching `granularity`.
-Tesseract does not recognize them. Use `to_date` with an explicit `granularity`.
-
 #### `offset`
 
-The `offset` parameter is used to specify the starting point of the time window.
-
-You can set the window `offset` parameter to either `start` or `end`, which will
-match the start or end of the window.
-
-By default, the `offset` parameter is set to `end`.
+The `offset` parameter sets the point that the window is anchored to: the `start` or
+the `end` of each period of the query's granularity. `trailing`
+extends the window before that point, and `leading` after it. Defaults to `end`.
 
 #### `trailing` and `leading`
 
-The `trailing` and `leading` parameters define the size of the time window.
-The `trailing` parameter defines the size of the window part before the `offset` point,
-and the `leading` parameter defines the size of the window part after the `offset` point.
+The `trailing` and `leading` parameters take a signed integer and a unit, in the format
+`(-?\d+) (minute|hour|day|week|month|quarter|year)s?`, e.g., `3 months` or
+`-1 quarter`.
 
-These parameters have a format defined as `(-?\d+) (minute|hour|day|week|month|year)`.
-It means that you can define these parameters using both positive and negative integers.
-
-The `trailing` and `leading` parameters can also be set to `unbounded`,
-which means _infinite size_ for the corresponding window part.
+The `trailing` and `leading` parameters can also be set to `unbounded`, which
+makes the corresponding window part unlimited.
 
 By default, the `leading` and `trailing` parameters are set to zero.
 
@@ -624,79 +581,40 @@ cube(`orders`, {
 
 ### `multi_stage`
 
-The `multi_stage` parameter is used to define measures that are used with [multi-stage
-calculations][ref-multi-stage], e.g., [time-shift measures][ref-time-shift].
+Set `multi_stage` to `true` to compute a measure in two or more stages, as a
+[multi-stage measure][ref-multi-stage]. Defaults to `false`.
+[`time_shift`](#time_shift), [`grain`](#grain), [`filter`](#filter),
+[`order_by`](#order_by), [`case`](#case), and the `number_agg` and `rank` types
+need it. Measures with [`rolling_window`](#rolling_window) are computed in stages
+without it.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: time_shift
-    sql: >
-      SELECT '2024-01-01'::TIMESTAMP AS time, 100 AS revenue UNION ALL
-      SELECT '2024-02-01'::TIMESTAMP AS time, 200 AS revenue UNION ALL
-      SELECT '2024-03-01'::TIMESTAMP AS time, 300 AS revenue UNION ALL
-
-      SELECT '2025-01-01'::TIMESTAMP AS time, 400 AS revenue UNION ALL
-      SELECT '2025-02-01'::TIMESTAMP AS time, 500 AS revenue UNION ALL
-      SELECT '2025-03-01'::TIMESTAMP AS time, 600 AS revenue
-
-    dimensions:
-      - name: time
-        sql: time
-        type: time
+  - name: orders
+    # ...
 
     measures:
-      - name: revenue
-        sql: revenue
-        type: sum
-
-      - name: revenue_prior_year
+      - name: total_amount_prior_year
         multi_stage: true
-        sql: "{revenue}"
+        sql: "{total_amount}"
         type: number
         time_shift:
-          - time_dimension: time
-            interval: 1 year
+          - interval: 1 year
             type: prior
 ```
 
 ```javascript title="JavaScript"
-cube(`time_shift`, {
-  sql: `
-    SELECT '2024-01-01'::TIMESTAMP AS time, 100 AS revenue UNION ALL
-    SELECT '2024-02-01'::TIMESTAMP AS time, 200 AS revenue UNION ALL
-    SELECT '2024-03-01'::TIMESTAMP AS time, 300 AS revenue UNION ALL
-
-    SELECT '2025-01-01'::TIMESTAMP AS time, 400 AS revenue UNION ALL
-    SELECT '2025-02-01'::TIMESTAMP AS time, 500 AS revenue UNION ALL
-    SELECT '2025-03-01'::TIMESTAMP AS time, 600 AS revenue
-  `,
-
-  dimensions: {
-    time: {
-      sql: `time`,
-      type: `time`
-    }
-  },
+cube(`orders`, {
+  // ...
 
   measures: {
-    revenue: {
-      sql: `revenue`,
-      type: `sum`
-    },
-
-    revenue_prior_year: {
+    total_amount_prior_year: {
       multi_stage: true,
-      sql: `${revenue}`,
+      sql: `${total_amount}`,
       type: `number`,
-      time_shift: [
-        {
-          time_dimension: `time`,
-          interval: `1 year`,
-          type: `prior`
-        }
-      ]
+      time_shift: [{ interval: `1 year`, type: `prior` }]
     }
   }
 })
@@ -709,194 +627,329 @@ cube(`time_shift`, {
 The `grain` parameter is used with [multi-stage measures][ref-multi-stage] to control the
 dimensions of the inner aggregation stage's `GROUP BY` — the *grain* at which the base
 measure is computed before the outer aggregation is applied. It accepts an object with
-three keys, each taking a list of dimension names from the same cube:
+three keys, each taking a list of dimension names from the same cube. In a measure of the
+`rank` type, `grain` doesn't change the inner stage, which keeps the query's dimensions.
+It sets the groups that `rank()` ranks within instead.
 
-- `keep_only` — group the inner stage by *only* the listed dimensions, ignoring the
-  query's dimensions. Use it for fixed-grain calculations such as percent of total.
-- `exclude` — group the inner stage by the query's dimensions *minus* the listed
-  dimensions. Use it for ranking within groups.
-- `include` — group the inner stage by the query's dimensions *plus* the listed
-  dimensions. Use it for nested aggregates (an aggregate of an aggregate).
+- `keep_only` — group the inner stage by only those dimensions of the query that are
+  listed. A listed dimension that isn't in the query is ignored. Time dimensions count
+  too: to keep the query's time dimension, list it. Use it for a
+  [share of a coarser total][ref-share-coarser].
+- `exclude` — group the inner stage by the query's dimensions minus the listed
+  dimensions. In a `rank` measure, rank within each combination of the query's
+  dimensions minus the listed ones. Use it for [ranking][ref-ranking] within groups.
+- `include` — group the inner stage by the query's dimensions plus the listed
+  dimensions. Use it for [nested aggregates][ref-nested-aggregate] (an aggregate of an aggregate).
 
 `keep_only` and `exclude` are mutually exclusive.
 
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: country_revenue
-    multi_stage: true
-    sql: "{revenue}"
-    type: sum
-    grain:
-      keep_only:
-        - country
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: country_revenue
+        multi_stage: true
+        sql: "{revenue}"
+        type: sum
+        grain:
+          keep_only:
+            - country
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  country_revenue: {
-    multi_stage: true,
-    sql: `${revenue}`,
-    type: `sum`,
-    grain: {
-      keep_only: [country]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    country_revenue: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `sum`,
+      grain: {
+        keep_only: [country]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
 
-| `grain` key | Inner `GROUP BY` | Outer `GROUP BY` |
-|---|---|---|
-| `keep_only` | Only the listed dimensions | Query dimensions |
-| `exclude` | Query dimensions minus listed | Query dimensions |
-| `include` | Query dimensions plus listed | Query dimensions |
+`grain` sets the inner stage of the measure that declares it, and the
+multi-stage measures it references are computed at that grain. A measure that
+references a measure with `grain` doesn't inherit its grain, though. So
+when a measure combines several multi-stage measures at the same grain, set
+`grain` on the combining measure, not on its inputs. In this
+[nested aggregate][ref-nested-aggregate], the average order value of each
+customer is averaged across customers:
 
-`grain` applies to the measure it's declared on and does not expose the added
-dimension to a measure built on top of it. When a measure combines several
-other multi-stage measures at a shared grain, declare `grain` on the
-combining measure — see [nested aggregates][ref-nested-aggregate].
+<CodeGroup>
 
-<Note>
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
 
-`grain` replaces the standalone `group_by`, `reduce_by`, and `add_group_by` parameters,
-which remain supported. To migrate, use `grain.keep_only` instead of `group_by`,
-`grain.exclude` instead of `reduce_by`, and `grain.include` instead of `add_group_by`.
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
 
-</Note>
+      - name: count
+        type: count
 
-### `group_by`, `reduce_by`, and `add_group_by` (legacy)
+      - name: customer_amount
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
 
-These three parameters were the original way to control the inner aggregation stage's
-`GROUP BY` for [multi-stage measures][ref-multi-stage]. They are still supported, but
-[`grain`](#grain) now covers all three and is the recommended way to express the grain of
-a multi-stage measure.
+      - name: customer_count
+        multi_stage: true
+        sql: "{count}"
+        type: number
 
-| Legacy parameter | `grain` equivalent | Effect on the inner stage's `GROUP BY` |
-|---|---|---|
-| `group_by` | [`grain.keep_only`](#grain) | Only the listed dimensions, ignoring query dimensions |
-| `reduce_by` | [`grain.exclude`](#grain) | Query dimensions minus the listed dimensions |
-| `add_group_by` | [`grain.include`](#grain) | Query dimensions plus the listed dimensions |
+      - name: avg_customer_order_value
+        multi_stage: true
+        sql: "1.0 * {customer_amount} / NULLIF({customer_count}, 0)"
+        type: avg
+        grain:
+          include:
+            - customer_id
+```
 
-Each accepts a list of dimension names from the same cube. For new data models, use
-[`grain`](#grain) instead.
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    total_amount: { sql: `amount`, type: `sum` },
+    count: { type: `count` },
+
+    customer_amount: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`
+    },
+
+    customer_count: {
+      multi_stage: true,
+      sql: `${count}`,
+      type: `number`
+    },
+
+    avg_customer_order_value: {
+      multi_stage: true,
+      sql: `1.0 * ${customer_amount} / NULLIF(${customer_count}, 0)`,
+      type: `avg`,
+      grain: { include: [customer_id] }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+If `customer_amount` and `customer_count` each set `grain` instead, Cube joins
+them on the query's dimensions only, pairs every customer of a group with every
+other customer, and returns a wrong result without an error. Set `grain` on an
+input when the inputs differ in grain on purpose, as in a
+[share of a coarser total][ref-share-coarser], or when the combining measure has
+a single input. An input that you also query on its own can keep its `grain`, as
+long as the combining measure sets the same `grain` too.
+
+### `order_by`
+
+The `order_by` parameter sets the order for a [multi-stage][ref-multi-stage] measure of
+the `rank` type, as in a [rank measure][ref-ranking]. It accepts a list of items, each
+with `sql`, usually a reference to a measure, and `dir`: `asc` or `desc`. Both are
+required. Cube ranks with the SQL `rank()` window function, within each combination of the query's
+dimensions that [`grain`](#grain) leaves in.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: city_rank
+        multi_stage: true
+        order_by:
+          - sql: "{total_amount}"
+            dir: desc
+        grain:
+          exclude:
+            - city
+        type: rank
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    city_rank: {
+      multi_stage: true,
+      order_by: [{ sql: `${total_amount}`, dir: `desc` }],
+      grain: { exclude: [city] },
+      type: `rank`
+    }
+  }
+})
+```
+
+</CodeGroup>
 
 ### `filter`
 
 The `filter` parameter is used with [multi-stage measures][ref-multi-stage] to
 override the filter context that the inner aggregation stage inherits from the
-query. By default, a multi-stage measure inherits all filters applied to the
-query; `filter` lets you drop, replace, or extend those filters at the inner
-stage.
+query.
 
-This is commonly used for "share of total" calculations where the denominator
-must ignore a filter applied by the query — for example, computing each status's
-share of the per-category total while the query is filtered to a single status.
+Use it for a [share of a total that ignores a filter][ref-share-unfiltered], such as
+the share of each country's revenue that comes from the status the query is
+filtered to. To limit the rows that a measure aggregates, use [`filters`](#filters)
+instead.
 
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: amount_all_statuses
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    filter:
-      exclude:
-        - status
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: amount_all_statuses
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        filter:
+          exclude:
+            - status
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  amount_all_statuses: {
-    multi_stage: true,
-    sql: `${total_amount}`,
-    type: `number`,
-    filter: {
-      exclude: [status]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    amount_all_statuses: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      filter: {
+        exclude: [status]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
 
-`filter` accepts the following keys, which can be combined:
+`filter` accepts the following keys. `exclude` and `keep_only` are mutually
+exclusive, and each can be combined with `include` and `mode`:
 
 | Key | Description |
 |---|---|
-| `exclude` | A list of members (dimensions or segments) whose query filters are *dropped* at the inner stage. |
-| `keep_only` | A list of members whose query filters are *kept*; all other inherited filters are dropped. |
-| `include` | A list of additional predicates injected at the inner stage, regardless of the query. Each entry is a query-style filter (`member`, `operator`, `values`) and entries may be nested into `and` / `or` groups. An `inDateRange` on a time dimension, at the top level or in a top-level `and`, anchors [rolling windows][ref-rolling-window] like a query's `dateRange`; with a granularity, only rows in that range get values. A single relative value resolves at query time in the query's time zone: `this`, `last` or `next` plus a unit (`this month`), `last` or `next` plus a count (`last 7 days`), `today`, `yesterday` or `tomorrow`. Other values must be absolute: `YYYY-MM-DD`, or a date and time with seconds such as `2024-06-01T10:00:00`, optionally with a `Z` or `±HH:MM` offset. |
+| `exclude` | A list of members (dimensions or segments) whose query filters are dropped at the inner stage. |
+| `keep_only` | A list of members whose query filters are kept; all other inherited filters are dropped. |
+| `include` | A list of additional filters applied at the inner stage, regardless of the query. |
 | `mode` | How the override composes along a multi-stage chain: `relative` (default) or `fixed`. |
 
-The `mode` key controls how the override interacts with the filter context of
-an upstream multi-stage measure when measures are chained:
+The `mode` key matters when the measure is referenced by another multi-stage measure
+that changes the filters too:
 
-- `relative` (default): the override is applied *relative* to the filter context
-  inherited from the chain.
-- `fixed`: the override is applied as an *absolute* filter context, ignoring the
-  filters inherited from upstream multi-stage measures.
+- `relative` (default): `exclude`, `keep_only` and `include` apply to the filters as
+  the referencing measures left them.
+- `fixed`: they apply to the query's own filters, and the changes made by the
+  referencing measures are ignored.
 
-At the top level (not inside a chain), `relative` and `fixed` are equivalent.
+An `include` entry uses the same shape as a [query filter][ref-filters-query]:
+`member` is the full `cube.member` path as a string, plus `operator` and
+`values`. `and` / `or` groups can be nested arbitrarily.
 
-An `include` entry uses the same shape as a [query filter][ref-filters-query],
-and `and` / `or` groups can be nested arbitrarily:
+An `inDateRange` filter on a time dimension anchors [rolling windows][ref-rolling-window]
+like a query's `dateRange` does. This works for a filter at the top level of
+`include` or in a top-level `and`. In a query with a granularity, only the rows in
+that range get values.
+
+An `inDateRange` value is either absolute or relative:
+
+- Absolute: `YYYY-MM-DD`, or a date and time with seconds such as
+  `2024-06-01T10:00:00`, optionally with a `Z` or `±HH:MM` offset.
+- Relative, as a single value resolved at query time in the query's time zone:
+  `this`, `last` or `next` plus a unit (`this month`), `last` or `next` plus a
+  count (`last 7 days`), `today`, `yesterday` or `tomorrow`.
+
+In this example, the inner stage drops the query's `status` filter and keeps only
+orders with a positive amount from NYC or SF:
 
 <CodeGroup>
 
 ```yaml title="YAML"
-measures:
-  - name: high_value_west_coast
-    multi_stage: true
-    sql: "{total_amount}"
-    type: number
-    filter:
-      mode: relative
-      exclude:
-        - status
-      include:
-        - member: amount
-          operator: gt
-          values: ["0"]
-        - or:
-            - member: city
-              operator: equals
-              values: [NYC]
-            - member: city
-              operator: equals
-              values: [SF]
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: high_value_nyc_sf
+        multi_stage: true
+        sql: "{total_amount}"
+        type: number
+        filter:
+          mode: relative
+          exclude:
+            - status
+          include:
+            - member: orders.amount
+              operator: gt
+              values: ["0"]
+            - or:
+                - member: orders.city
+                  operator: equals
+                  values: [NYC]
+                - member: orders.city
+                  operator: equals
+                  values: [SF]
 ```
 
 ```javascript title="JavaScript"
-measures: {
-  high_value_west_coast: {
-    multi_stage: true,
-    sql: `${total_amount}`,
-    type: `number`,
-    filter: {
-      mode: `relative`,
-      exclude: [status],
-      include: [
-        { member: amount, operator: `gt`, values: [`0`] },
-        { or: [
-          { member: city, operator: `equals`, values: [`NYC`] },
-          { member: city, operator: `equals`, values: [`SF`] }
-        ] }
-      ]
+cube(`orders`, {
+  // ...
+
+  measures: {
+    high_value_nyc_sf: {
+      multi_stage: true,
+      sql: `${total_amount}`,
+      type: `number`,
+      filter: {
+        mode: `relative`,
+        exclude: [status],
+        include: [
+          { member: `orders.amount`, operator: `gt`, values: [`0`] },
+          { or: [
+            { member: `orders.city`, operator: `equals`, values: [`NYC`] },
+            { member: `orders.city`, operator: `equals`, values: [`SF`] }
+          ] }
+        ]
+      }
     }
   }
-}
+})
 ```
 
 </CodeGroup>
 
 ### `time_shift`
 
-The `time_shift` parameter is used to configure a [time shift][ref-time-shift] for a
-measure. It accepts an array of time shift configurations that consist of `time_dimension`,
+The `time_shift` parameter configures a [time shift][ref-time-shift] for a
+[multi-stage](#multi_stage) measure. It accepts an array of time shift configurations that consist of `time_dimension`,
 `type`, `interval`, and `name` parameters.
 
 #### `type` and `interval`
@@ -909,6 +962,10 @@ The `interval` parameter defines the size of the time shift and has the followin
 <CodeGroup>
 
 ```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
     measures:
       - name: revenue
         sql: revenue
@@ -932,6 +989,9 @@ The `interval` parameter defines the size of the time shift and has the followin
 ```
 
 ```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
   measures: {
     revenue: {
       sql: `revenue`,
@@ -962,6 +1022,7 @@ The `interval` parameter defines the size of the time shift and has the followin
       ]
     }
   }
+})
 ```
 
 </CodeGroup>
@@ -969,17 +1030,19 @@ The `interval` parameter defines the size of the time shift and has the followin
 #### `time_dimension`
 
 The `time_dimension` parameter is used to specify the time dimension for the time shift.
-If it's omitted, Cube will apply the time shift to all time dimensions in the query.
-In this case, only single time shift configuration is allowed in `time_shift`.
+If it's omitted, Cube applies the time shift to every time dimension in the
+query, and `time_shift` can hold only one configuration.
 
-If `time_dimension` is specified, the time shift will only happen if the query contains
-this very time dimension. This is useful if you'd like to apply different time shifts to
-different time dimensions or if you want to apply a time shift only when a specific time
-dimension is present in the query.
+With `time_dimension`, the shift applies only when the query contains that time
+dimension, so you can shift each time dimension by a different interval.
 
 <CodeGroup>
 
 ```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
     measures:
       - name: revenue
         sql: revenue
@@ -1004,6 +1067,9 @@ dimension is present in the query.
 ```
 
 ```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
   measures: {
     revenue: {
       sql: `revenue`,
@@ -1033,6 +1099,7 @@ dimension is present in the query.
       ]
     }
   }
+})
 ```
 
 </CodeGroup>
@@ -1040,9 +1107,9 @@ dimension is present in the query.
 #### `name`
 
 The `name` parameter is used to reference a _named time shift_ that is defined on a time
-dimension from a [calendar cube][ref-calendar-cubes]. Named time shifts are used in cases
-when different measures use the same time shift configuration (e.g., `prior` + `1 year`)
-but have to be shifted differently depending on the custom calendar.
+dimension from a [calendar cube][ref-calendar-cubes]. Use named time shifts when one time
+dimension needs more than one mapping: below, two measures shift `date` to different dates
+of the prior year.
 
 <CodeGroup>
 
@@ -1069,10 +1136,10 @@ cubes:
         sql: "{CUBE}.date::TIMESTAMP"
         type: time
         time_shift:
-          - name: 1_year_prior
+          - name: year_prior
             sql: "{CUBE}.mapped_date::TIMESTAMP"
 
-          - name: 1_year_prior_alternative
+          - name: year_prior_alternative
             sql: "{CUBE}.mapped_date_alt::TIMESTAMP"
 
   - name: sales
@@ -1121,18 +1188,19 @@ cubes:
         sql: "{total_amount}"
         type: number
         time_shift:
-          - name: 1_year_prior
+          - name: year_prior
 
       - name: total_amount_1y_prior_alternative
         multi_stage: true
         sql: "{total_amount}"
         type: number
         time_shift:
-          - name: 1_year_prior_alternative
+          - name: year_prior_alternative
 ```
 
 ```javascript title="JavaScript"
 cube(`sales_calendar`, {
+  calendar: true,
   sql: `
     SELECT '2025-06-02Z' AS date, '2024-06-01Z' AS mapped_date, '2024-06-03Z' AS mapped_date_alt UNION ALL
     SELECT '2025-06-03Z' AS date, '2024-06-02Z' AS mapped_date, '2024-06-04Z' AS mapped_date_alt UNION ALL
@@ -1155,11 +1223,11 @@ cube(`sales_calendar`, {
       type: `time`,
       time_shift: [
         {
-          name: `1_year_prior`,
+          name: `year_prior`,
           sql: `${CUBE}.mapped_date::TIMESTAMP`
         },
         {
-          name: `1_year_prior_alternative`,
+          name: `year_prior_alternative`,
           sql: `${CUBE}.mapped_date_alt::TIMESTAMP`
         }
       ]
@@ -1181,16 +1249,16 @@ cube(`sales`, {
 
     SELECT 202 AS id, '2025-06-02Z' AS date, 202 AS amount UNION ALL
     SELECT 203 AS id, '2025-06-03Z' AS date, 203 AS amount UNION ALL
-    SELECT 204 As id, '2025-06-04Z' As date, 204 As amount UNION ALL
-    SELECT 205 As id, '2025-06-05Z' As date, 205 As amount UNION ALL
-    SELECT 206 As id, '2025-06-06Z' As date, 206 As amount UNION ALL
-    SELECT 207 As id, '2025-06-07Z' As date, 207 As amount UNION ALL
-    SELECT 208 As id, '2025-06-08Z' As date, 208 As amount
+    SELECT 204 AS id, '2025-06-04Z' AS date, 204 AS amount UNION ALL
+    SELECT 205 AS id, '2025-06-05Z' AS date, 205 AS amount UNION ALL
+    SELECT 206 AS id, '2025-06-06Z' AS date, 206 AS amount UNION ALL
+    SELECT 207 AS id, '2025-06-07Z' AS date, 207 AS amount UNION ALL
+    SELECT 208 AS id, '2025-06-08Z' AS date, 208 AS amount
   `,
 
   joins: {
     sales_calendar: {
-      sql: `${sales}.date = ${sales_calendar}.date_key`,
+      sql: `${sales.date} = ${sales_calendar.date_key}`,
       relationship: `many_to_one`
     }
   },
@@ -1220,7 +1288,7 @@ cube(`sales`, {
       sql: `${total_amount}`,
       type: `number`,
       time_shift: [{
-        name: `1_year_prior`
+        name: `year_prior`
       }]
     },
 
@@ -1229,37 +1297,28 @@ cube(`sales`, {
       sql: `${total_amount}`,
       type: `number`,
       time_shift: [{
-        name: `1_year_prior_alternative`
+        name: `year_prior_alternative`
       }]
     }
   }
-)
+})
 ```
 
 </CodeGroup>
 
-Named time shifts also allow to reuse the same time shift configuration across multiple
-measures and cubes where they are defined.
-
-A rollup pre-aggregation can store a time-shift measure. See [matching time-shift
-measures][ref-matching-time-shift] for the conditions.
+A rollup can serve a time-shift measure. For a time shift on a time dimension of
+a regular cube, the rollup needs the referenced measure and the time dimension.
+For a time shift on a time dimension of a calendar cube, named or by interval, it
+needs the time-shift measure itself. See [matching
+time-shift measures][ref-matching-time-shift] for the details.
 
 ### `case`
 
-The `case` parameter is used to define conditional measures, i.e., measures that are
-calculated based on the value of a [`switch` dimension][ref-switch-dimensions].
-
-<Warning>
-
-`case` measures are powered by Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
-
-You do not need to include the [`sql` parameter](#sql) if the `case` parameter is used.
-However, the [`multi_stage` parameter](#multi_stage) must be set to `true` for `case`
-measures, and an `else` branch is required to provide the value when the `switch`
-dimension matches none of the `when` clauses.
+The `case` parameter defines a [conditional measure][ref-conditional-measures]: a
+measure that picks one of several calculations. It picks either by the value of a
+[`switch` dimension][ref-switch-dimensions], or by what the query contains
+([conditions on the query](#conditions-on-the-query)). Either way, the `else`
+branch is required: it gives the value when no `when` item applies.
 
 <CodeGroup>
 
@@ -1367,16 +1426,109 @@ filter resolves every measure. With a `switch` dimension per cube, a single
 filter pins only one of them; the others fall back to their full set of values,
 and each value emits its own row — so the query returns extra rows.
 
+#### Conditions on the query
+
+Instead of `switch`, each `when` item can set a `context` condition on the
+query. The first item whose condition holds gives the calculation. A condition
+uses these `QUERY_CONTEXT` functions, combined with `and`, `or` and `not` in
+YAML, or `&&`, `||` and `!` in JavaScript:
+
+| Function | Holds when the query… |
+|---|---|
+| `has_dimension(member)` | Groups by the dimension. A time dimension counts only with a granularity. |
+| `has_measure(member)` | Includes the measure. |
+| `has_filter(member)` | Filters on the dimension or measure, outside an `or` group. A time dimension's date range counts. |
+| `single_value(member)` | Has exactly one filter on the member, outside an `or` group: an `equals` filter with one value. |
+| `has_segment(member)` | Includes the segment. |
+
+For example, local-currency amounts only add up within one country. This
+measure sums them when the query groups by `country` or filters it to one
+country, and sums US dollar amounts otherwise:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: total_amount_local
+        sql: amount_local
+        type: sum
+
+      - name: total_amount_usd
+        sql: amount_usd
+        type: sum
+
+      - name: total_amount
+        multi_stage: true
+        case:
+          when:
+            - context: "{QUERY_CONTEXT.has_dimension(CUBE.country) or QUERY_CONTEXT.single_value(CUBE.country)}"
+              sql: "{total_amount_local}"
+          else:
+            sql: "{total_amount_usd}"
+        type: number
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    total_amount_local: {
+      sql: `amount_local`,
+      type: `sum`
+    },
+
+    total_amount_usd: {
+      sql: `amount_usd`,
+      type: `sum`
+    },
+
+    total_amount: {
+      multi_stage: true,
+      case: {
+        when: [
+          {
+            context: QUERY_CONTEXT.has_dimension(CUBE.country) ||
+              QUERY_CONTEXT.single_value(CUBE.country),
+            sql: `${total_amount_local}`
+          }
+        ],
+        else: { sql: `${total_amount_usd}` }
+      },
+      type: `number`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+By `country`, each row is in local currency. By `city` alone, or with a filter
+on two countries, the result is in US dollars.
+
+In JavaScript, `context` is an expression, not a template string. A condition
+names cube members, not view members. It still holds for a query through a view
+that includes those members. Inside a multi-stage measure, the condition applies
+to the stage that computes the `case` measure, at that stage's grain.
+
+A pre-aggregation can't store a measure with conditions on the query, or a
+measure that references one. These measures need Tesseract, the default SQL
+planner.
+
 ### `format`
 
-`format` is an optional parameter. It controls how measure values are
-displayed to data consumers.
+`format` controls how measure values are displayed to data consumers.
 
 You can use a named format or a custom [d3-format][link-d3-format]
-specifier string. Named formats accept an optional `_N` suffix (0–6)
-to set the maximum decimal precision; insignificant trailing zeros are trimmed,
-so `N` is an upper bound rather than a fixed number of digits. Without a suffix,
-named formats default to a maximum of 2 decimal places.
+specifier string. Named formats other than `id` accept an optional `_N` suffix
+(0–6) to set the maximum decimal precision; insignificant trailing zeros are
+trimmed, so `N` is an upper bound rather than a fixed number of digits. Without a
+suffix, they default to a maximum of 2 decimal places. `id` takes no suffix and
+always shows integers without decimals or grouping.
 
 | Format | Description | Example | Output |
 |--------|-------------|---------|--------|
@@ -1385,9 +1537,9 @@ named formats default to a maximum of 2 decimal places.
 | `currency` / `currency_N` | Currency with grouping | `currency_0` | $1,235 |
 | `abbr` / `abbr_N` | SI prefix (K, M, G, …) | `abbr` | 1.2K |
 | `accounting` / `accounting_N` | Negative values in parentheses | `accounting_2` | (1,234.57) |
+| `id` | Integer, no decimals or grouping | `id` | 1235 |
 
-For full control, you can also pass any valid [d3-format][link-d3-format]
-specifier string directly (e.g., `$,.2f`, `.0%`, `.2s`).
+A custom specifier gives full control, e.g., `$,.2f`, `.0%` or `.2s`.
 
 <CodeGroup>
 
@@ -1403,7 +1555,7 @@ cubes:
         format: currency_2
 
       - name: conversion_rate
-        sql: "1.0 * {completed_count} / {count}"
+        sql: "1.0 * {completed_count} / NULLIF({count}, 0)"
         type: number
         format: percent_1
 
@@ -1430,7 +1582,7 @@ cube(`orders`, {
     },
 
     conversion_rate: {
-      sql: `1.0 * ${completed_count} / ${count}`,
+      sql: `1.0 * ${completed_count} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `percent_1`
     },
@@ -1451,6 +1603,82 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+#### Dynamic format
+
+To format a measure differently depending on the query, set `format` to an
+object with a `sql` parameter. The SQL is evaluated like a measure of the `string`
+[type](#type), so it has to aggregate, e.g., by referencing other measures, and returns a
+named format or a [d3-format][link-d3-format] specifier for each row, including
+subtotals and totals. `NULL` leaves the value unformatted.
+
+Cube adds a `<measure>___format` measure that evaluates this SQL. Like any other
+member, it is subject to [access policies][ref-access-policies], and views include
+it together with the measure. The [DAX API][ref-dax-api] uses it to format values
+in Power BI. Set `multi_stage: true` next to `sql` when the format combines members
+of different cubes, as for a [multi-stage][ref-multi-stage] view measure.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: accounts
+    # ...
+
+    measures:
+      - name: value
+        sql: amount
+        type: sum
+        format:
+          sql: >
+            CASE WHEN {min_type} = 'ratio' AND {max_type} = 'ratio'
+            THEN 'percent_1' ELSE 'currency_0' END
+
+      - name: min_type
+        sql: type
+        type: min
+
+      - name: max_type
+        sql: type
+        type: max
+```
+
+```javascript title="JavaScript"
+cube(`accounts`, {
+  // ...
+
+  measures: {
+    value: {
+      sql: `amount`,
+      type: `sum`,
+      format: {
+        sql: `CASE WHEN ${min_type} = 'ratio' AND ${max_type} = 'ratio'
+          THEN 'percent_1' ELSE 'currency_0' END`
+      }
+    },
+
+    min_type: {
+      sql: `type`,
+      type: `min`
+    },
+
+    max_type: {
+      sql: `type`,
+      type: `max`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+<Tip>
+
+Reference additive measures, such as `min` and `max` above, and keep the SQL
+portable. Queries with the format can then be served by
+[pre-aggregations][ref-pre-aggs] at any granularity, with the SQL run in Cube Store.
+
+</Tip>
 
 ### `currency`
 
@@ -1507,23 +1735,14 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Info>
-
-The `currency` parameter can only be used with numeric measure types
-(`sum`, `avg`, `min`, `max`, `number`, `count`, `count_distinct`,
-`count_distinct_approx`). Using it with `string`, `boolean`, or `time`
-measures will result in a validation error.
-
-</Info>
+The `currency` parameter can't be used with `string`, `boolean` or `time`
+measures: that fails validation.
 
 ### `drill_members`
 
 Using the `drill_members` parameter, you can define a set of [drill
 down][ref-drilldowns] fields for the measure. `drill_members` is an array of
-dimensions and measures. Cube automatically injects the names of members and
-other cubes in the context, so you can reference these variables in the
-`drill_members` array. [Learn more about how to define and use drill
-downs][ref-drilldowns].
+dimensions and measures, which you reference by name.
 
 A drill down query groups by the listed dimensions and calculates the listed
 measures for each row. The measure that you drill into is not added
@@ -1576,20 +1795,184 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `drill_queries`
+
+Using the `drill_queries` parameter, you can define several named
+[drilldowns][ref-drilldowns] on a measure. Each drill query has its own members,
+sort, limit and filters. `drill_members` is the default drilldown.
+
+| Key | Required | Description |
+| --- | --- | --- |
+| `name` | Yes | Unique name of the drill query within the measure. |
+| `title`, `description` | No | `title` defaults to the humanized `name`. |
+| `icon` | No | A [Tabler][link-tabler-icons] icon name in kebab case, e.g., `users`. |
+| `members` | Yes | Dimensions, measures and [member sets][ref-member-sets] to show. |
+| `order` | No | Sort, as in the [query format][ref-order-query]: `{ member: asc \| desc }`. Each member must be in `members`. |
+| `limit` | No | Maximum number of rows, a positive integer. |
+| `filters` | No | Extra filters, in the [query format][ref-filters-query]. In YAML, quote dates in `values`, e.g., `'2024-01-01'`. |
+
+In a cube's drill query, `members` can name a member or member set of the cube,
+and `order` and `filters` can name a member. Each can also go through a join
+path from the cube, e.g., `users.city` or `line_items.products.name`. A cube
+drill query can't name a view.
+
+A join path without an alias, such as `line_items.products.name`, names the
+member of the cube it reaches, `products.name`. The query joins that cube as any
+query does, not necessarily through `line_items`.
+
+A join path can go through a [join alias][ref-join-alias]. If `orders` joins
+`users` as `customer` and as `manager`, `customer.city` and `manager.city` are
+different members. [`/v1/meta`][ref-meta] names each by its
+path in the query format, e.g., `orders.customer.city`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    member_sets:
+      - name: order_details
+        members: [id, created_at, status]
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+        drill_queries:
+          - name: recent_orders
+            title: Recent orders
+            icon: clock
+            members: [order_details]
+            order: { created_at: desc }
+            limit: 50
+
+          - name: completed_only
+            members: [order_details, total_amount]
+            filters:
+              - member: status
+                operator: equals
+                values: [completed]
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  member_sets: [
+    { name: `order_details`, members: [id, created_at, status] }
+  ],
+
+  measures: {
+    total_amount: {
+      sql: `amount`,
+      type: `sum`,
+      drill_queries: [
+        {
+          name: `recent_orders`,
+          title: `Recent orders`,
+          icon: `clock`,
+          members: [order_details],
+          order: { created_at: `desc` },
+          limit: 50
+        },
+        {
+          name: `completed_only`,
+          members: [order_details, total_amount],
+          filters: [{ member: status, operator: `equals`, values: [`completed`] }]
+        }
+      ]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A view offers the drill queries of the measures it includes. Each member maps
+to the view member included through the same join path. Members the view
+doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+inherited drill query in these cases:
+
+- a member in its `filters` is missing;
+- a member in its `order` is missing, and the drill query has a `limit`;
+- none of its members remain.
+
+When a view includes a measure from another view, it inherits the drill queries
+the measure has in that view. Members those drill queries name as
+`<other view or cube>.<member>` are dropped, and the rules above decide whether
+the drill query is still offered.
+
+A view can also define drill queries on an included measure, in its entry
+under `includes`, and on the view's own measures. One with the name of an
+inherited drill query replaces it. In a view, a member name can be:
+
+- a member or member set of the view;
+- `<view or cube>.<member or member set>`;
+- an alias path, such as `orders.customer.city`.
+
+Member sets are accepted in `members` only.
+
+A view can't name a cube member set whose members go through a join without an
+alias. For example, it can't name `orders.with_customer`, whose members are
+`[order_details, users.city]`. Name those members instead:
+`[orders.order_details, users.city]`. The members of a view drill query must be
+joinable with the measure.
+
+```yaml
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - created_at
+          - name: total_amount
+            drill_queries:
+              - name: top_cities
+                members: [users_city, total_amount]
+                order: { total_amount: desc }
+                limit: 10
+
+      - join_path: orders.users
+        prefix: true
+        includes: [city]
+```
+
+A drill query runs under the access policies of every view and cube it names.
+[`/v1/meta`][ref-meta] lists the drill queries of each measure in
+`drillQueries`, with qualified member names. It leaves out a drill query that
+names a member the user can't access. A member reached through a join alias is
+checked as the joined cube's member.
+
+As with `drill_members`, a drill query can name members that are not `public`,
+e.g., of a cube that is exposed only through views. Call
+[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
+build its query.
+
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-ref-cubes]: /reference/data-modeling/cube
-[ref-schema-ref-types-formats-measures-formats]: /reference/data-modeling/measures#format
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
+[ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
+[ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-apis]: /reference
 [ref-rolling-window]: /docs/data-modeling/measures#rolling-windows
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-nested-aggregate]: /docs/data-modeling/measures#nested-aggregates
+[ref-ranking]: /docs/data-modeling/measures#ranking
+[ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
+[ref-conditional-measures]: /docs/data-modeling/measures#conditional-measures
+[ref-measures-concept]: /docs/data-modeling/measures
+[ref-additivity]: /docs/data-modeling/measures#additivity
+[ref-share-coarser]: /docs/data-modeling/measures#percent-of-total-fixed-dimension
+[ref-share-unfiltered]: /docs/data-modeling/measures#share-of-total-filter-override
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-switch-dimensions]: /reference/data-modeling/dimensions#type
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
@@ -1600,3 +1983,10 @@ cube(`orders`, {
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
 [ref-schema-ref-preaggs-rollup]: /reference/data-modeling/pre-aggregations#rollup
 [ref-recipe-period-to-date]: /recipes/data-modeling/reusable-period-to-date
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-member-sets]: /reference/data-modeling/cube#member_sets
+[ref-order-query]: /reference/core-data-apis/rest-api/query-format#query-properties
+[link-tabler-icons]: https://tabler.io/icons
+[ref-join-alias]: /reference/data-modeling/joins#alias

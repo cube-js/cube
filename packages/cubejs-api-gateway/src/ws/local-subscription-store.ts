@@ -6,6 +6,9 @@ export type LocalSubscriptionStoreSubscription = {
   message: any,
   state: any,
   timestamp: Date,
+  // False from the moment the subscribe arrives until its first load stores a result, so that an unsubscribe
+  // during that load has something to remove
+  isActive: boolean,
 };
 
 export class LocalSubscriptionStoreConnection {
@@ -71,7 +74,11 @@ export class LocalSubscriptionStore {
     return connection.subscriptions.get(subscriptionId);
   }
 
-  public async subscribe(connectionId: string, subscriptionId: string, subscription) {
+  public subscribe(
+    connectionId: string,
+    subscriptionId: string,
+    subscription: { message: any, state: any, isActive?: boolean }
+  ): void {
     // A subscribe that finishes after the disconnect must not bring the connection back
     const connection = this.getConnection(connectionId);
     if (!connection) {
@@ -79,12 +86,27 @@ export class LocalSubscriptionStore {
     }
 
     connection.subscriptions.set(subscriptionId, {
+      isActive: true,
       ...subscription,
       timestamp: new Date()
     });
   }
 
-  public async unsubscribe(connectionId: string, subscriptionId: string) {
+  /**
+   * Stores the result of a load, unless the subscription is gone: an unsubscribe while the load was running wins over it
+   */
+  public updateSubscription(connectionId: string, subscriptionId: string, state: any): void {
+    const subscription = this.getConnection(connectionId)?.subscriptions.get(subscriptionId);
+    if (!subscription) {
+      return;
+    }
+
+    subscription.state = state;
+    subscription.isActive = true;
+    subscription.timestamp = new Date();
+  }
+
+  public unsubscribe(connectionId: string, subscriptionId: string): void {
     const connection = this.getConnection(connectionId);
     if (!connection) {
       return;
@@ -104,13 +126,12 @@ export class LocalSubscriptionStore {
 
     for (const [connectionId, connection] of this.connections) {
       for (const [subscriptionId, subscription] of connection.subscriptions) {
+        // Also drops an inactive subscription whose first load never stored a result
         if (now - subscription.timestamp.getTime() > staleThreshold) {
           connection.subscriptions.delete(subscriptionId);
+        } else if (subscription.isActive) {
+          result.push({ connectionId, ...subscription });
         }
-      }
-
-      for (const [, subscription] of connection.subscriptions) {
-        result.push({ connectionId, ...subscription });
       }
     }
 

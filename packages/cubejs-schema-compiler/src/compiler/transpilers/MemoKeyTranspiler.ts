@@ -2,6 +2,7 @@ import * as t from '@babel/types';
 import type { NodePath } from '@babel/traverse';
 import type { TranspilerInterface, TraverseObject } from './transpiler.interface';
 import type { ErrorReporter } from '../ErrorReporter';
+import { memoCallSiteOf } from './memoCallSite';
 
 /**
  * Gives `memo(fn)` the key `{ $memoCallSite: 'orders.js:12:8' }`: it must be the same every time the file
@@ -9,12 +10,7 @@ import type { ErrorReporter } from '../ErrorReporter';
  */
 export class MemoKeyTranspiler implements TranspilerInterface {
   public static callSiteOf(key: unknown): string | undefined {
-    if (typeof key !== 'object' || key === null) {
-      return undefined;
-    }
-    const keys = Object.keys(key);
-    const { $memoCallSite } = key as { $memoCallSite?: unknown };
-    return keys.length === 1 && typeof $memoCallSite === 'string' ? $memoCallSite : undefined;
+    return memoCallSiteOf(key);
   }
 
   public traverseObject(_reporter: ErrorReporter): TraverseObject {

@@ -1,13 +1,12 @@
 ---
-title: Administration
-description: TODO
+title: Configuration
+description: Configure a Cube deployment with environment variables and configuration options, manage its Python and Node.js dependencies, and run it in development mode.
 ---
 
 import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 
 Cube is configured via [environment variables][link-env-vars] and
-[configuration options][link-config] in a configuration file. Usually,
-both would be used to configure a Cube deployment in production.
+[configuration options][link-config] in a configuration file.
 
 ## Environment variables
 
@@ -21,18 +20,12 @@ to; changing that list would require the deployment to restart.
 
 </Info>
 
-<Note>
-
-See the [environment variables reference][link-env-vars] for all supported options.
-
-</Note>
-
-<Note>
+<Info>
 
 See [this recipe][ref-env-var-recipe] if you'd like to reference environment variables
 in code.
 
-</Note>
+</Info>
 
 ### Cube Core
 
@@ -42,10 +35,19 @@ option in the `docker-compose.yml` file.
 
 ### Cube Cloud
 
-You can set environment variables in **Settings → Configuration**:
+You can set environment variables in **Settings → Environment variables**:
 
 <Frame>
-  <img src="https://ucarecdn.com/b47693b9-f770-4e01-a0d1-60e3fcf19e23/" alt="Cube Cloud Environment Variables Screen" />
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/index/environment-variables-light.png"
+    alt="Environment variables page with the General variables and Data source configuration lists"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/index/environment-variables-dark.png"
+    alt="Environment variables page with the General variables and Data source configuration lists"
+  />
 </Frame>
 
 ## Configuration options
@@ -62,12 +64,6 @@ processed by Cube.
 </Info>
 
 Configuration options take precedence over environment variables.
-
-<Note>
-
-See the [configuration options reference][link-config] for all supported options.
-
-</Note>
 
 ### `cube.py` and `cube.js` files
 
@@ -135,8 +131,9 @@ module.exports = {
 }
 ```
 
-You can read more about [Python][ref-python] and [JavaScript][ref-javascript] support
-in the dynamic data modeling section of the documentation.
+See the [`config` object reference][ref-cube-package-config] for how to set
+options in `cube.py`, and the [configuration options reference][link-config]
+for all options.
 
 ### Cube Core
 
@@ -146,9 +143,8 @@ Docker container.
 
 ### Cube Cloud
 
-You can edit the configuration file by going into **Development mode**
-and navigating to **[Data model][ref-data-model]** or **[Visual
-Modeler][ref-visual-model]** pages.
+You can edit the configuration file in the [Semantic Model
+IDE][ref-data-model] in **Development mode**.
 
 ## Runtimes and dependencies
 
@@ -157,24 +153,27 @@ configuration and [dynamic data models][ref-dynamic-data-models]. You can look
 current versions up on GitHub: [Python][link-current-python-version],
 [Node.js][link-current-nodejs-version].
 
-It's recommended to use `requirements.txt` and `package.json` files to
-specify dependencies for your Python and JavaScript code, respectively.
+List Python packages in `requirements.txt` and npm packages in
+`package.json`.
 
 ### Cube Core
 
-If you have specified Python packages in the `requirements.txt` file,
-make sure to install them by running `pip install -r requirements.txt`
-inside the Docker container.
+Cube Core doesn't install the Python packages listed in `requirements.txt`.
+To use them, install them in a [custom Docker image][ref-custom-docker-image].
 
-If you have specified npm packages in the `package.json` file, make sure
-to install them by running `npm install` inside the Docker container.
-Alternatively, you can run `npm install` on your local machine and mount
-the `node_modules` folder under `/cube/conf` in the Docker container;
-however, if your dependencies contain native extensions, they might not work
-when provided this way.
+To install the npm packages listed in `package.json`, run `npm install` in the
+Cube container, where `cube` is the name of the Cube service in
+`docker-compose.yml`:
 
-To automate the installation of dependencies, build and use a [custom
-Docker image][ref-custom-docker-image].
+```bash
+docker compose exec cube npm install
+```
+
+You can also run `npm install` on your machine and mount `node_modules` under
+`/cube/conf`. Packages with native extensions may not work this way.
+
+A [custom Docker image][ref-custom-docker-image] can install npm packages
+too.
 
 ### Cube Cloud
 
@@ -191,13 +190,16 @@ mode does the following:
 
 - Disables [member-level access control][ref-mls] when listing the data model.
 - Enables Cube Store in single instance mode.
-- Enables background refresh for in-memory cache and [scheduled
-  pre-aggregations][link-scheduled-refresh].
 - Allows another log level to be set (`trace`).
 - Enables [Playground][link-dev-playground] on `http://localhost:4000`.
-- Uses `memory` instead of `cubestore` as the default cache/queue engine.
 - Logs incorrect/invalid configuration for `externalRefresh` /`waitForRenew`
   instead of throwing errors.
+
+Two other behaviors depend on `NODE_ENV`, not on development mode. When
+`NODE_ENV` isn't `production`, Cube refreshes [scheduled
+pre-aggregations][link-scheduled-refresh] in the background by default and uses
+`memory` as the default cache and queue driver. The official Docker images set
+`NODE_ENV` to `production`.
 
 [ref-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
 [link-config]: /reference/configuration/config
@@ -205,14 +207,11 @@ mode does the following:
 [link-env-vars]: /reference/configuration/environment-variables
 [link-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
-[ref-custom-docker-image]: /admin/deployment/core#extend-the-docker-image
+[ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [link-docker-env-vars]: https://docs.docker.com/compose/environment-variables/set-environment-variables/
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
-[link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L13
+[link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L31
 [link-current-nodejs-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L1
 [ref-data-model]: /docs/data-modeling/data-model-ide
-[ref-visual-model]: /docs/data-modeling/visual-modeler
-[ref-python]: /docs/data-modeling/dynamic/jinja#python
-[ref-javascript]: /docs/data-modeling/dynamic/javascript
 [ref-cube-package-config]: /reference/data-modeling/cube-package#config-object
 [ref-env-var-recipe]: /recipes/configuration/environment-variables

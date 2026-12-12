@@ -45,6 +45,7 @@ use datafusion::{
     scalar::ScalarValue,
 };
 use futures::Stream;
+use itertools::Itertools;
 use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -289,6 +290,31 @@ impl ExtensionPlanner for CubeScanExtensionPlanner {
                 None
             },
         )
+    }
+}
+
+/// Where a pushed-down query runs, printed by `EXPLAIN` after the `SQL:` prefix
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WrappedSqlPlace<'a> {
+    /// `None` in Cube Store, which `external` names
+    data_source: Option<&'a str>,
+    external: bool,
+    pre_aggregations: Vec<&'a str>,
+}
+
+impl<'a> WrappedSqlPlace<'a> {
+    fn new(sql: &'a SqlQuery) -> Self {
+        Self {
+            data_source: sql.data_source.as_deref().filter(|_| !sql.external),
+            external: sql.external,
+            pre_aggregations: sql
+                .pre_aggregations
+                .iter()
+                .filter_map(|desc| desc.get("preAggregationId")?.as_str())
+                .unique()
+                .collect(),
+        }
     }
 }
 
@@ -772,7 +798,7 @@ where
         FieldValue::String(s) => match s.parse::<T::Native>() {
             Ok(v) => builder.append_value(v),
             Err(error) => {
-                warn!("Unable to parse value as {}: {}", type_name, error);
+                warn!("Unable to parse value {:?} as {}: {}", s, type_name, error);
 
                 builder.append_null()
             }
@@ -914,7 +940,8 @@ fn append_decimal(
             let frac_part = format!("{:0<width$}", parts.next().unwrap_or(""), width = scale);
             if frac_part.len() > scale {
                 Err(DataFusionError::Execution(format!(
-                    "Decimal scale is higher than requested: expected {}, got {}",
+                    "Decimal scale is higher than requested for value {:?}: expected {}, got {}",
+                    s,
                     scale,
                     frac_part.len()
                 )))?;
@@ -928,7 +955,8 @@ fn append_decimal(
             let decimal_str = format!("{}{}", int_part, frac_part);
             if decimal_str.len() > precision {
                 Err(DataFusionError::Execution(format!(
-                    "Decimal precision is higher than requested: expected {}, got {}",
+                    "Decimal precision is higher than requested for value {:?}: expected {}, got {}",
+                    s,
                     precision,
                     decimal_str.len()
                 )))?;
@@ -937,8 +965,8 @@ fn append_decimal(
                 builder.append_value(value);
             } else {
                 Err(DataFusionError::Execution(format!(
-                    "Unable to parse decimal as an i128: {}",
-                    decimal_str
+                    "Unable to parse decimal value {:?} as an i128",
+                    s
                 )))?;
             }
         }
@@ -1098,7 +1126,13 @@ impl ExecutionPlan for CubeScanExecutionPlan {
             DisplayFormatType::Default => {
                 // TODO padding
                 if let Some(sql) = self.wrapped_sql.as_ref() {
-                    write!(f, "CubeScanExecutionPlan, SQL:\n{}", sql.sql)
+                    write!(
+                        f,
+                        "CubeScanExecutionPlan, SQL: {}\n{}",
+                        serde_json::to_string(&WrappedSqlPlace::new(sql))
+                            .map_err(|_| fmt::Error)?,
+                        sql.sql
+                    )
                 } else {
                     write!(
                         f,

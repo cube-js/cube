@@ -1,5 +1,6 @@
 mod calendar;
 mod calendar_stored_shift;
+mod case_dimension;
 mod external_split;
 mod filter_join_path;
 mod filtered_leaf_merge;
@@ -15,4 +16,7 @@ mod rollup_join_keys;
 mod rollup_join_usages;
 mod sql_generation;
 mod ungrouped_gate;
+mod view_composite_measures;
+mod view_dimension_remap;
+mod view_dimension_remap_unrelated_facts;
 mod views;

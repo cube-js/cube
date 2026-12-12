@@ -1,103 +1,66 @@
 ---
 title: Using pre-aggregations
-description: Operational guide to aggregate awareness—how Cube picks rollups, partitions data, enforces rollup-only mode, and tunes pre-aggregation behavior.
+description: Keep pre-aggregations fresh, partition them for fast builds, inspect them in Cube Store, and choose how Cube builds and stores them.
 ---
 
-Pre-aggregations is an implementation of aggregate awareness in Cube.
-Pre-aggregation tables are materialized query results. 
-Cube can analyze queries against a defined set of pre-aggregation rules to 
-choose the optimal one that will be used to serve a given Cube query instead of going to the data source.
-
-If Cube finds a suitable pre-aggregation rule, database querying becomes a
-multi-stage process:
-
-1.  Cube checks if an up-to-date copy of the pre-aggregation exists.
-
-2.  Cube will execute a query against the pre-aggregated tables instead of the
-    raw data.
-
-Pre-aggregations is a powerful way to speed up your Cube queries. There are many
-configuration options to consider. Please make sure to check the
-[configuration reference][ref-schema-ref-preaggs].
-
-## Matching queries
-
-When executing a query, Cube will try to [match and fulfill it with a
-pre-aggregation][ref-matching-preaggs] in the first place.
-
-If there's no matching pre-aggregation, Cube will query the upstream data
-source instead, unless the [rollup-only mode](#rollup-only-mode) is enabled.
+A pre-aggregation is a table of precomputed query results. Cube serves a query
+from a pre-aggregation that [matches][ref-matching-preaggs] it instead of
+querying the data source. This page covers what you do after you define one:
+decide when it refreshes, split it into partitions, inspect it in Cube Store,
+and choose how Cube builds and stores it. To speed up queries further, see
+[Indexing pre-aggregations][ref-indexing]; to combine data sources, see
+[Joining pre-aggregations][ref-joining]. The [pre-aggregations
+reference][ref-schema-ref-preaggs] lists every parameter.
 
 ## Rollup-only mode
 
-In the rollup-only mode, Cube will **only** fulfill queries using
-pre-aggregations. To enable the rollup-only mode, use the
-[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) environment variable.
+When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
+the data source. In rollup-only mode, Cube answers queries only from
+pre-aggregations and never queries the data source for them. Use it to keep end
+users' queries off your data warehouse, for example to suspend the warehouse
+between pre-aggregation builds.
 
-It can be useful to prevent queries from your end users from ever hitting the
-upstream data source, e.g., if you prefer to use your data warehouse only to
-build and refresh pre-aggregations and keep it suspended the rest of the time.
+In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
+**Configuration flags**:
 
-<Warning>
+{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
 
-When the rollup-only mode is used with a single-node deployment (where the API
-instance also serves as a [refresh worker][ref-deploy-refresh-wrkr]), queries
-that can't be fulfilled with pre-aggregations will result in an error.
-Scheduled refreshes will continue to work in the background.
+In Cube Core, set
+[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only)
+to `true`, and [run a refresh worker][ref-prod-list-refresh]. In production,
+API instances don't build pre-aggregations, so without a refresh worker every
+query fails.
 
-</Warning>
+In this mode, a query that no pre-aggregation matches fails with this error:
+
+```text
+No pre-aggregation table has been built for this query yet. Please check your refresh worker configuration if it persists.
+```
+
+A query whose matching pre-aggregation isn't built yet fails on an API instance
+with [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]
+until the [refresh worker][ref-refreshing] builds it. An instance that builds
+pre-aggregations builds a missing one while it answers the query. Such an
+instance is a refresh worker that also serves queries, an instance in
+development mode, or an API instance with
+[`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
+set to `true`.
+
+Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
+in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in
+the data source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode]
+for which queries are streamed.
 
 ## Refresh strategy
 
-Refresh strategy can be customized by setting the
-[`refresh_key`][ref-schema-ref-preaggs-refresh-key] property for the
-pre-aggregation.
+The [`refresh_key`][ref-schema-ref-preaggs-refresh-key] of a pre-aggregation
+decides when Cube rebuilds it, so you can trade freshness for load on your data
+source. The [refresh worker][ref-refreshing] checks the key and rebuilds the
+pre-aggregation when the key changes.
 
-The default value of [`refresh_key`][ref-schema-ref-preaggs-refresh-key] is
-`every: 1 hour`, if neither of the cubes overrides it's `refreshKey` parameter. 
-It can be redefined either by overriding the default value of
-the [`every` property][ref-schema-ref-preaggs-refresh-key-every]:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: amount_by_created
-        type: rollup
-        measures:
-          - amount
-        time_dimension: created_at
-        granularity: month
-        refresh_key:
-          every: 12 hour
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    amount_by_created: {
-      type: `rollup`,
-      measures: [amount],
-      time_dimension: created_at,
-      granularity: `month`,
-      refresh_key: {
-        every: `12 hour`
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Or by providing a [`sql` property][ref-schema-ref-preaggs-refresh-key-sql]
-instead, and leaving `every` unchanged from its default value:
+To rebuild only when the data changes, give `refresh_key` a `sql` query that
+returns a new value when there's new data, and an `every` interval for how
+often to run it:
 
 <CodeGroup>
 
@@ -107,14 +70,14 @@ cubes:
     # ...
 
     pre_aggregations:
-      - name: amount_by_created
+      - name: revenue_by_month
         measures:
-          - amount
+          - revenue
         time_dimension: created_at
         granularity: month
         refresh_key:
-          # every will default to `10 seconds` here
-          sql: SELECT MAX(created_at) FROM orders
+          every: 1 hour
+          sql: SELECT MAX(updated_at) FROM orders
 ```
 
 ```javascript title="JavaScript"
@@ -122,13 +85,13 @@ cube(`orders`, {
   // ...
 
   pre_aggregations: {
-    amount_by_created: {
-      measures: [amount],
+    revenue_by_month: {
+      measures: [revenue],
       time_dimension: created_at,
       granularity: `month`,
       refresh_key: {
-        // every will default to `10 seconds` here
-        sql: `SELECT MAX(created_at) FROM orders`
+        every: `1 hour`,
+        sql: `SELECT MAX(updated_at) FROM orders`
       }
     }
   }
@@ -137,75 +100,45 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Or both `every` and `sql` can be defined together:
+Here, Cube runs `SELECT MAX(updated_at) FROM orders` once an hour and rebuilds
+`revenue_by_month` when the result differs from the last run. With `every`
+alone, Cube rebuilds the pre-aggregation once per interval. With `sql` alone,
+the refresh worker runs the query on each of its runs, every 30 seconds by
+default, but no more often than every 2 minutes on Athena, BigQuery, Databricks,
+Firebolt, Hive, Pinot, Presto, Snowflake and Trino.
 
-<CodeGroup>
+A `rollup` pre-aggregation without a `refresh_key` follows the
+[`refresh_key`][ref-cube-refresh-key] settings of the cubes whose members it
+includes:
 
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
+- If its own cube has no `refresh_key`, and none of these cubes has a `sql`
+  one, Cube rebuilds it every hour.
+- Otherwise, Cube rebuilds it whenever the refresh key of any of these cubes
+  changes. A cube without a `refresh_key` uses its
+  [default refresh key][ref-cache-refresh-keys], which changes every 10
+  seconds, or every 2 minutes on Athena, BigQuery, Firebolt, Pinot, Presto,
+  Snowflake and Trino.
 
-    pre_aggregations:
-      - name: amount_by_created
-        measures:
-          - amount
-        time_dimension: created_at
-        granularity: month
-        refresh_key:
-          every: 12 hour
-          sql: SELECT MAX(created_at) FROM orders
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    amount_by_created: {
-      measures: [amount],
-      time_dimension: created_at,
-      granularity: `month`,
-      refresh_key: {
-        every: `12 hour`,
-        sql: `SELECT MAX(created_at) FROM orders`
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-When `every` and `sql` are used together, Cube will run the query from the `sql`
-property on an interval defined by the `every` property. If the query returns
-new results, then the pre-aggregation will be refreshed.
+So set `refresh_key` on a rollup that includes members of other cubes. An
+`original_sql` pre-aggregation without one uses its cube's refresh key, or the
+cube's [default refresh key][ref-cache-refresh-keys].
+With `incremental: true`, each partition has its own refresh key (see
+[Partitioning](#partitioning)).
 
 ## Partitioning
 
-[Partitioning][wiki-partitioning] is an extremely effective optimization for
-accelerating pre-aggregations build and refresh time. It effectively "shards"
-the data between multiple tables, splitting them by a defined attribute.
+A partitioned pre-aggregation is split by time into separate tables, one per
+`partition_granularity` period, such as a month. Cube builds and refreshes each
+partition on its own, so with incremental refresh it rebuilds only recent
+partitions and leaves the rest. This shortens refreshes and reduces the load on
+your data source, and the cost on data sources that charge per scanned data,
+such as [BigQuery](/admin/connect-to-data/data-sources/google-bigquery) or
+[Amazon Athena](/admin/connect-to-data/data-sources/aws-athena).
 
-Cube can be configured to incrementally refresh only the last set of partitions
-through the `updateWindow` property. This leads to faster refresh times due to
-unnecessary data not being reloaded, and even reduced cost for some databases
-like [BigQuery](/admin/connect-to-data/data-sources/google-bigquery) or
-[AWS Athena](/admin/connect-to-data/data-sources/aws-athena).
-
-<Note>
-
-See [this recipe][ref-incremental-refresh-recipe] for an example of optimized
-incremental refresh.
-
-</Note>
-
-Any `rollup` pre-aggregation can be partitioned by time using the
-`partition_granularity` property in [a pre-aggregation
-definition][ref-schema-ref-preaggs]. In the example below, the
-`partition_granularity` is set to `month`, which means Cube will generate
-separate tables for each month's worth of data. Once built, it will continue to
-refresh on a daily basis the last 3 months of data.
+To partition a `rollup` pre-aggregation, set
+[`partition_granularity`][ref-schema-ref-preaggs-partition-granularity]. To
+refresh only recent partitions, set `incremental: true` and an `update_window`
+in its `refresh_key`:
 
 <CodeGroup>
 
@@ -227,14 +160,14 @@ cubes:
         refresh_key:
           every: 1 day
           incremental: true
-          update_window: 3 months
+          update_window: 7 day
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   // ...
 
-  preAggregations: {
+  pre_aggregations: {
     category_and_date: {
       measures: [count, revenue],
       dimensions: [category],
@@ -244,7 +177,7 @@ cube(`orders`, {
       refresh_key: {
         every: `1 day`,
         incremental: true,
-        update_window: `3 months`
+        update_window: `7 day`
       }
     }
   }
@@ -253,1036 +186,336 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### Partitioning by non-time dimension
+Cube builds one table per month. Once a day, it rebuilds the current month's
+partition, and during the first 7 days of a month also the previous month's.
+Older partitions are built once and not refreshed again:
 
-Cube Store uses an auto-partitioning technique to split Cube logical partitions into multiple physical ones.
-The partitioning key is the same as the sorting key of an index.
-Every physical partition is stored as a separate parquet file.
-Split is performed based on underlying parquet file sizes and rows inside those files.
-So simplest way to ensure proper partitioning is to introduce an index.
-For bigger pre-aggregations first columns of an index will determine the partitioning scheme.
-An interesting consequence of having time dimension partitioning enabled with an index is data partitioned by time and then by sorting the key of an index.
-It leads to that even in case of optimal index in place querying time is proportional to count of involved time partitions.
-This issue can be addressed by lambda pre-aggregations.
+```mermaid actions={false}
+flowchart LR
+  accTitle: Partitions and the update window
+  accDescr: Older partitions are built once. The current partition and partitions that ended less than update_window ago are rebuilt on each refresh.
+  O["<b>Older partitions</b><br/>built once"]:::tile
+  U["<b>Current partition and those that<br/>ended less than <code>update_window</code> ago</b><br/>rebuilt on each refresh"]:::out
+  N(["<b>Now</b>"]):::start
+  O --> U --> N
+```
 
-Alternatively, if you want to explicitly introduce key partitioning, you can use multi-tenancy to introduce multiple orchestrator IDs.
-Each orchestrator ID can use a different pre-aggregation schema, so you may define those based on the partitioning key you want to introduce.
-This technique, together with multi-router Cube Store approach, allows you to achieve linear scaling on the partitioning key of your choice.
+The number of partitions is the [build range][ref-schema-ref-preaggs-build-range]
+divided by `partition_granularity`. By default, the build range runs from the
+earliest to the latest value of the time dimension in the data source. For an example that limits the build range,
+see [this recipe][ref-incremental-refresh-recipe].
 
-### Best practices
+### Choose the partition size {#best-practices}
 
-In general, it's better to lean towards less partitions, as long as you are satisfied with query speed.
+Prefer fewer, larger partitions as long as queries are fast enough: each
+partition is a separate build, and each [index][ref-indexing] adds work to
+every partition build. Start large, for example with yearly partitions or none
+at all, then iterate:
 
-For optimal _querying performance_, partitions should be small enough so that a Cube Store worker can read (scan) a partition in less than 100 milliseconds. 
-The best way to optimize this is to start from a relatively large partition (e.g., yearly or no partition at all if data permits), 
-check what the [flame graph][ref-flame-graph] in Query History shows, then iterate as needed.
+- To check query speed, open the [flame graph][ref-flame-graph] of a query in
+  Query History.
+- To check build times, use [Build History][ref-build-history], and to check the
+  load on Cube Store workers, use [Performance Insights][ref-perf-insights].
 
-For optimal pre-aggregation _build performance_, you would optimize partition size together with pre-aggregation build concurrency and build time. Smaller 
-partitions with high concurrency would incur significant overhead. For optimal build performance, having 1 Cube Store worker per partition is ideal. 
-However, Cube Store workers can handle up to 4 partitions per worker conucrrently. Since Cube Store workers often max out at 16, this means you should avoid having more than 64 partitions. 
-Any additional partitions would be queued. Keep in mind that indexes essentially multiply the number of partitions that are created, 
-so for example, if you have two indexes, you would want to avoid having more than 32 partitions to avoid queueing. 
-The best way to optimize this is to make refresh keys as infrequent as possible 
-and then use the [Build History][ref-build-history] tab to check build times, along with the [Performance Insights][ref-perf-insights] page to 
-monitor Cube Store workers load, and iterate as needed.
+If a long build range needs many partitions, use [lambda pre-aggregations][ref-lambda-preaggs] instead.
+
+### Partitioning by other dimensions {#partitioning-by-non-time-dimension}
+
+Cube partitions pre-aggregations only by time. Cube Store then splits each
+partition further, by the sort order of each index ([auto-partitioning][ref-cubestore-auto-partitioning]).
+So to get the effect of partitioning by another dimension, add an
+[index][ref-indexing] that starts with it: a query that filters on that
+dimension reads only the parts of the index that hold its values.
+
+To keep each tenant's data in separate pre-aggregation tables, derive a
+different [`context_to_app_id`][ref-context-to-app-id],
+[`context_to_orchestrator_id`][ref-context-to-orchestrator-id] and
+[`pre_aggregations_schema`][ref-pre-aggregations-schema] for each tenant from
+the security context. Filter each cube's `sql` or `sql_table` by the tenant
+with [`COMPILE_CONTEXT`][ref-compile-context], so that each tenant's tables
+hold only its rows. [Multitenancy][ref-multitenancy-preaggs] shows the
+configuration, and also [how to make the refresh worker build every tenant's
+tables][ref-multitenancy-refresh]. On a Multi-cluster deployment,
+[Multi-router Cube Store][ref-multi-router] can then spread the tenants over
+separate Cube Store routers.
 
 ## Using indexes
 
-[Indexes][ref-ref-indexes] are sorted copies of pre-aggregation data.
-
-**When you define a pre-aggregation without any explicit indexes, the default
-index is created.** In this index, dimensions come first, time dimensions come
-second.
-
-When you define additional indexes, you don't incur any additional costs on
-the data warehouse side. However, the pre-aggregation build time for a
-particular pre-aggregation increases with each index because all indexes for pre-aggregation are built during ingestion time.
-
-### When to use indexes?
-
-At query time, if the default index can't be selected for a merge sort scan,
-then a less performant hash aggregation would be used. It usually means that
-the full table needs to be scanned to get query results.
-
-It usually doesn't make much difference if the pre-aggregation table is only
-several MBs in size. However, for larger pre-aggregations, indexes are usually
-required to achieve optimal performance, especially if not all dimensions from
-a pre-aggregation are used in a particular query.
-
-### Best practices
-
-Most pre-aggregations represent [additive][ref-additivity] rollups. For such
-rollups, **the rule of thumb is that, for most queries, there should be
-at least one index that makes a particular query scan very little amount of
-data,** which makes it very fast. (There are exceptions to this rule like
-top-k queries or queries with only low selectivity range filters. Optimization
-for these use cases usually involves remodeling data and queries.)
-
-To maximize performance, you can introduce an index per each query type so
-that the set of dimensions used in a query overlaps as much as possible with
-the set of dimensions in the index. Measures are usually only used in indexes
-if you plan to filter on a measure value and the cardinality of the possible
-values of the measure is low.
-
-The order in which dimensions are specified in the index is **very** important;
-suboptimal ordering can lead to diminished performance. To improve the
-performance of an index the main thing to consider is its order of dimensions.
-The rule of thumb for dimension order is as follows:
-
-- Dimensions used in high selectivity, single-value filters come first.
-- Dimensions used in `GROUP BY` come second.
-- Everything else used in the query comes in the end, including dimensions
-used in low selectivity, multiple-value filters.
-
-It might sound counter-intuitive to have dimensions used in `GROUP BY` before
-dimensions used in multiple-value filters. However, Cube Store always performs
-scans on sorted data, and if `GROUP BY` matches index ordering, merge
-sort-based algorithms are used for querying, which are usually much faster
-than hash-based `GROUP BY` in case index ordering doesn't match the query.
-
-If in doubt, always
-[use `EXPLAIN` and `EXPLAIN ANALYZE`][ref-cubestore-sql-commands] to figure out
-the final query plan.
-
-#### Example
-
-Suppose you have a pre-aggregation that has millions of rows and the following
-structure:
-
-| timestamp           | product_name  | product_category | zip_code | order_total |
-| ------------------- | ------------- | ---------------- | -------- | ----------- |
-| 2023-01-01 10:00:00 | Keyboard      | Electronics      | 88523    | 1000        |
-| 2023-01-01 10:00:00 | Mouse         | Electronics      | 88523    | 800         |
-| 2023-01-01 10:00:00 | Plastic Chair | Furniture        | 88523    | 2000        |
-| 2023-01-01 11:00:00 | Keyboard      | Electronics      | 88524    | 2000        |
-| 2023-01-01 11:00:00 | Plastic Chair | Furniture        | 88524    | 3000        |
-
-The pre-aggregation definition looks as follows:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - order_total
-        dimensions:
-          - product_name
-          - product_category
-          - zip_code
-        time_dimension: timestamp
-        granularity: hour
-        partition_granularity: day
-        allow_non_strict_date_range_match: true
-        refresh_key:
-          every: 1 hour
-          incremental: true
-          update_window: 1 day
-        build_range_start:
-          sql: SELECT DATE_SUB(CURRENT_DATE, 365)
-        build_range_end:
-          sql: SELECT NOW()
-```
-
-```javascript title="JavaScript"
-cube("orders", {
-  // ...
-
-  pre_aggregations: {
-    main: {
-      measures: [order_total],
-      dimensions: [product_name, product_category, zip_code],
-      time_dimension: timestamp,
-      granularity: `hour`,
-      partition_granularity: `day`,
-      allow_non_strict_date_range_match: true,
-      refresh_key: {
-        every: `1 hour`,
-        incremental: true,
-        update_window: `1 day`
-      },
-      build_range_start: {
-        sql: `SELECT DATE_SUB(CURRENT_DATE, 365)`
-      },
-      build_range_end: {
-        sql: `SELECT NOW()`
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-You run the following query on a regular basis, with the only difference
-between queries being the filter values:
-
-```json
-{
-  "measures": [
-    "orders.order_total"
-  ],
-  "timeDimensions": [
-    {
-      "dimension": "orders.timestamp",
-      "granularity": "hour",
-      "dateRange": [
-        "2022-12-14T06:00:00.000",
-        "2023-01-13T06:00:00.000"
-      ]
-    }
-  ],
-  "order": {
-    "orders.timestamp": "asc"
-  },
-  "filters": [
-    {
-      "member": "orders.product_category",
-      "operator": "equals",
-      "values": [
-        "Electronics"
-      ]
-    },
-    {
-      "member": "orders.product_name",
-      "operator": "equals",
-      "values": [
-        "Keyboard",
-        "Mouse"
-      ]
-    }
-  ],
-  "dimensions": [
-    "orders.zip_code"
-  ],
-  "limit": 10000
-}
-```
-
-After running this query on a dataset with millions of records you find that
-it's taking too long to run, so you decide to add an index to target this
-specific query. Taking into account the best practices, you should define an
-index as follows:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: main
-        # ...
-
-        indexes:
-          - name: category_productname_zipcode_index
-            columns:
-              - product_category
-              - zip_code
-              - product_name
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    main: {
-      // ...
-
-      indexes: {
-        category_productname_zipcode_index: {
-          columns: [
-            product_category,
-            zip_code,
-            product_name
-          ]
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Here's why:
-
-- The `product_category` dimension comes first as it's used in a single-value
-filter.
-- Then, the `zip_code` dimension comes second as it's used in `GROUP BY`.
-- The `product_name` dimension comes last as it's used in a multiple-value
-filter.
-
-The data within `category_productname_zipcode_index` would look as follows:
-
-| product_category | zip_code | product_name  | timestamp           | order_total |
-| ---------------- | -------- | ------------- | ------------------- | ----------- |
-| Electronics      | 88523    | Mouse         | 2023-01-01 10:00:00 | 800         |
-| Electronics      | 88523    | Plastic Chair | 2023-01-01 10:00:00 | 2000        |
-| Furniture        | 88523    | Keyboard      | 2023-01-01 10:00:00 | 1000        |
-| Electronics      | 88524    | Keyboard      | 2023-01-01 11:00:00 | 2000        |
-| Furniture        | 88524    | Plastic Chair | 2023-01-01 11:00:00 | 3000        |
+Indexes are sorted copies of a pre-aggregation in Cube Store. They let a
+frequent query read only the rows it needs instead of scanning the whole
+pre-aggregation. [Indexing pre-aggregations][ref-indexing] shows how to choose
+an index for a query and how Cube Store picks one.
 
 ### Aggregating indexes
 
-A regular index (the kind described above) is a _sorted copy_ of the full
-pre-aggregation: it contains the same rows at the same granularity, just ordered
-differently so that a particular query can be served with a fast merge scan. An
-**aggregating index** goes one step further. It stores **only** the dimensions
-listed in its definition, together with the pre-aggregated measures, and rolls the
-data up over every dimension that is _not_ in the index.
-
-**In other words, an aggregating index is a rollup of the data that already lives
-inside a rollup table.** Cube Store aggregates over the missing dimensions once,
-when the index is built. At query time that work is already done, so a query that
-matches the index reads far fewer rows and skips the aggregation step entirely.
-
-Take the `main` pre-aggregation [from above](#example). A regular index keeps
-every `timestamp` / `product_name` / `product_category` / `zip_code` combination.
-An aggregating index on `zip_code` alone collapses all of that into one row per
-ZIP code:
-
-| zip_code | order_total |
-| -------- | ----------- |
-| 88523    | 3800        |
-| 88524    | 5000        |
-
-#### When to use an aggregating index
-
-Reach for an aggregating index when you have a **wide** pre-aggregation (many
-dimensions) that is frequently queried on a **small, fixed subset** of those
-dimensions. The classic example is a rollup with 50 dimensions where a recurring
-dashboard tile only ever groups by 5 of them. The aggregating index materializes
-exactly that narrow shape, so the tile reads a tiny pre-rolled table instead of
-scanning and re-aggregating the full pre-aggregation.
-
-The decision is usually between an aggregating index and a _second
-pre-aggregation_ for the same narrow shape. The economics favor the index:
-
-- Each pre-aggregation is built by querying your data source independently, so
-_N_ pre-aggregations means _N_ expensive warehouse reads.
-- A single pre-aggregation with _N_ aggregating indexes is built from **one**
-warehouse read — Cube Store derives every index locally during ingestion.
-
-You get roughly the same Cube Store query performance at a fraction of the
-warehouse cost. The cost is paid in pre-aggregation _build_ time, which grows with
-each index.
-
-The following table summarizes how the two index types differ:
-
-| | Regular index | Aggregating index |
-| --- | --- | --- |
-| `type` | `regular` (default; can be omitted) | `aggregate` |
-| What it stores | All pre-aggregation rows, re-sorted | Only the index dimensions + rolled-up measures |
-| Granularity | Same as the pre-aggregation | Rolled up to the index dimensions |
-| Size | Same row count as the pre-aggregation | Typically much smaller |
-| Supported measures | Any | [Additive][ref-additivity] only |
-| Query dimensions | Any (affects only sort efficiency) | **All** must be columns of the index |
-| Filters | Any dimension | Only on dimensions that are columns of the index |
-| Best for | Tuning sort order for known shapes; flexible and ad-hoc queries | A wide pre-aggregation queried on a narrow, fixed subset |
-
-#### How regular and aggregating indexes work together
-
-You don't have to choose one _or_ the other. You can define both kinds on the same
-pre-aggregation, and Cube Store selects the best index for each query
-automatically:
-
-- When a query **qualifies** for an aggregating index, Cube Store **prefers it**
-over regular indexes, because it is smaller and already rolled up. When several
-aggregating indexes qualify, the one with the smallest key wins.
-- Any query that does **not** qualify falls back to a regular index (or the
-default index), so those queries are still optimized.
-
-This is why the recommended pattern for a wide pre-aggregation is a couple of
-regular indexes covering your general and ad-hoc query shapes, _plus_ one
-aggregating index per hot narrow query shape.
-
-A query qualifies for an aggregating index only when **all** of the following
-hold:
-
-- Every measure used in the query is [additive][ref-additivity] — for example,
-measures built on `sum`, `count`, `min`, `max`, or `countDistinctApprox`.
-Non-additive measures (such as `avg` or exact `countDistinct`) can never use an
-aggregating index, because they cannot be re-derived from a partially rolled-up
-result.
-- **Every** dimension used in the query is one of the index's columns.
-- **Every** filter is on a dimension that is one of the index's columns. You
-cannot filter on a dimension that was rolled away when the index was built.
-
-#### Defining aggregating indexes
-
-Aggregating indexes are defined by adding the [`type` option][ref-ref-index-type]
-to an index definition. Define them alongside your regular indexes so that Cube
-Store can route each query to the most efficient one:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: main
-        # ...
-
-        indexes:
-          # ...
-
-          - name: zip_code_index
-            columns:
-              - zip_code
-            type: aggregate
-```
-
-```javascript title="JavaScript"
-cube("orders", {
-  // ...
-
-  pre_aggregations: {
-    main: {
-      // ...
-
-      indexes: {
-        // ...
-
-        zip_code_index: {
-          columns: [zip_code],
-          type: `aggregate`
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-The data for `zip_code_index` would look as follows:
-
-| zip_code | order_total |
-| -------- | ----------- |
-| 88523    | 3800        |
-| 88524    | 5000        |
-
-#### Putting it together
-
-The two index types are most useful in combination. Building on the `main`
-pre-aggregation from above, define both the regular index that targets your
-filtered, multi-dimension query and the aggregating index that targets the narrow
-ZIP-code rollup:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - order_total
-        dimensions:
-          - product_name
-          - product_category
-          - zip_code
-        time_dimension: timestamp
-        granularity: hour
-        # ...
-
-        indexes:
-          # Regular index: full-grain, re-sorted for the filtered query
-          - name: category_productname_zipcode_index
-            columns:
-              - product_category
-              - zip_code
-              - product_name
-
-          # Aggregating index: pre-rolled to a single dimension
-          - name: zip_code_index
-            columns:
-              - zip_code
-            type: aggregate
-```
-
-```javascript title="JavaScript"
-cube("orders", {
-  // ...
-
-  pre_aggregations: {
-    main: {
-      measures: [order_total],
-      dimensions: [product_name, product_category, zip_code],
-      time_dimension: timestamp,
-      granularity: `hour`,
-      // ...
-
-      indexes: {
-        // Regular index: full-grain, re-sorted for the filtered query
-        category_productname_zipcode_index: {
-          columns: [product_category, zip_code, product_name]
-        },
-
-        // Aggregating index: pre-rolled to a single dimension
-        zip_code_index: {
-          columns: [zip_code],
-          type: `aggregate`
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Now consider two queries against this pre-aggregation.
-
-**Query A — totals per ZIP code.** It groups by a single dimension that is a
-column of the aggregating index, uses only an additive measure, and applies no
-disqualifying filters:
-
-```json
-{
-  "measures": ["orders.order_total"],
-  "dimensions": ["orders.zip_code"]
-}
-```
-
-This query **qualifies for `zip_code_index`**, so Cube Store serves it from the
-two-row aggregating index rather than scanning the full pre-aggregation — even
-though the regular index also contains `zip_code`, the smaller aggregating index
-is preferred.
-
-**Query B — filtered breakdown by product.** It filters on `product_category` and
-groups by `product_name`:
-
-```json
-{
-  "measures": ["orders.order_total"],
-  "dimensions": ["orders.product_name"],
-  "filters": [
-    {
-      "member": "orders.product_category",
-      "operator": "equals",
-      "values": ["Electronics"]
-    }
-  ]
-}
-```
-
-This query **cannot** use `zip_code_index`: it groups by and filters on dimensions
-that were rolled away. Cube Store automatically **falls back to the regular
-`category_productname_zipcode_index`**, whose column order (`product_category`
-first for the single-value filter, then the rest) lets it serve the query with a
-fast merge scan.
-
-With both indexes defined, each query is routed to the most efficient one without
-any change to the query itself. Use [`EXPLAIN`][ref-cubestore-sql-commands] to
-confirm which index a given query selects.
-
-### Compaction
-
-Whenever a newer version of pre-aggregation is just built and becomes available its performance would be suboptimal as it's pending compaction.
-Most of the essential compaction process usually takes several seconds to several minutes for bigger partitions after pre-aggregation creation, depending on the size of the partition and the Cube Store workers' processing power available.
-This compaction process is usually unnoticeable for queries that are optimal in terms of index usage, so it's always best practice to make sure all of your queries match an index.
+An aggregating index also rolls the pre-aggregation up to its own columns, so a
+query that groups by a few dimensions of a wide pre-aggregation reads a small,
+already aggregated table. See [Aggregating indexes][ref-indexing-aggregating].
 
 ## Inspecting pre-aggregations
 
-Cube Store partially supports the MySQL protocol. This allows you to execute
-simple queries using a familiar SQL syntax. You can connect using the MySQL CLI
-client, for example:
+When you run Cube Store yourself, you can connect to it with a MySQL client,
+list the pre-aggregation tables it holds, and see how it runs a query:
 
 ```bash
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-<Warning>
-
-Only Linux and Mac OS versions of MySQL client are supported as of right now.
-You can install one on ubuntu using `apt-get install default-mysql-client`
-command or `brew install mysql-client` on Mac OS. Windows versions of the MySQL
-client aren't supported.
-
-</Warning>
-
-To check which pre-aggregations are managed by Cube Store, you could run the
-following query:
-
 ```sql
 SELECT * FROM information_schema.tables;
-+----------------------+-----------------------------------------------+
-| table_schema         | table_name                                    |
-+----------------------+-----------------------------------------------+
-| dev_pre_aggregations | orders_main20190101_23jnqarg_uiyfxd0f_1gifflf |
-| dev_pre_aggregations | orders_main20190301_24ph0a1c_utzntnv_1gifflf  |
-| dev_pre_aggregations | orders_main20190201_zhrh5kj1_rkmsrffi_1gifflf |
-| dev_pre_aggregations | orders_main20191001_mdw2hxku_waxajvwc_1gifflf |
-| dev_pre_aggregations | orders_main20190701_izc2tl0h_bxsf1zlb_1gifflf |
-+----------------------+-----------------------------------------------+
-5 rows in set (0.01 sec)
 ```
 
-These pre-aggregations are stored as Parquet files under the `.cubestore/`
-folder in the project root during development.
+During development, the Cube Store that Cube starts for you listens on port
+`13306`, so add `-P 13306` to the command, and keeps its tables as Parquet
+files in the `.cubestore/` folder of your project.
+
+In Cube, open a [Source SQL tab][ref-source-sql-tabs] instead and pick
+**Cube Store** as the data source.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/data-sources-cube-store-light.png"
+    alt="Source schemas pane listing the default data source and Cube Store, marked Pre-aggregation storage"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/data-sources-cube-store-dark.png"
+    alt="Source schemas pane listing the default data source and Cube Store, marked Pre-aggregation storage"
+  />
+</Frame>
+
+[Cube Store SQL commands][ref-cubestore-sql-commands] covers connecting, both
+ways, and every command.
 
 ### `EXPLAIN` queries {#explain-queries}
 
-Cube Store's MySQL protocol also supports `EXPLAIN`, `EXPLAIN ANALYZE`, and
-`EXPLAIN ANALYZE DETAILED`, all of which are useful for determining how much
-processing a query will require, and for seeing where time is spent within it.
-
-See [Cube Store SQL commands][ref-cubestore-sql-commands] for their syntax and
-output, guidance on reading a query plan, and the rest of Cube Store's command
-surface.
+To find out which index a query uses and where it spends time, run it with
+`EXPLAIN`, `EXPLAIN ANALYZE` or `EXPLAIN ANALYZE DETAILED`. [Cube Store SQL
+commands][ref-cubestore-sql-commands-explain] shows their output and how to
+read a query plan.
 
 ## Pre-aggregations storage
 
-Cube uses its own purpose-built pre-aggregations engine: [Cube Store][ref-cube-store].
+Cube stores `rollup` pre-aggregations in [Cube Store][ref-cube-store], which
+keeps them as Parquet files in [blob storage][ref-cube-store-storage] and loads
+them to run queries.
 
-When using Cube Store, pre-aggregation data will be ingested and stored as Parquet files
-on a [blob storage][ref-cube-store-storage]. Then, Cube Store would load that data to
-execute queries using pre-aggregations.
-
-However, [`original_sql`][ref-original-sql] pre-aggregations are stored in the data source
-by default. It is not recommended to store `original_sql` pre-aggregations in Cube Store.
+[`original_sql`][ref-original-sql] pre-aggregations are stored in the data
+source. You can set `external: true` on one, but Cube then uses it only when
+every cube in the query has an `original_sql` pre-aggregation in Cube Store;
+otherwise it reads the cube from the data source.
 
 ## Joins between pre-aggregations
 
-When making a query that joins data from two different cubes, Cube can use
-pre-aggregations instead of running the base SQL queries. To get started, first
-ensure both cubes have valid pre-aggregations:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: orders_rollup
-        measures:
-          - CUBE.count
-        dimensions:
-          - CUBE.user_id
-          - CUBE.status
-        time_dimension: CUBE.created_at
-        granularity: day
-
-    joins:
-      - name: users
-        sql: "{CUBE.user_id} = ${users.id}"
-        relationship: many_to_one
-
-  - name: users
-    # ...
-
-    pre_aggregations:
-      - name: users_rollup
-        dimensions:
-          - CUBE.id
-          - CUBE.name
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    orders_rollup: {
-      measures: [CUBE.count],
-      dimensions: [CUBE.user_id, CUBE.status],
-      time_dimension: CUBE.created_at,
-      granularity: `day`
-    }
-  },
-
-  joins: {
-    users: {
-      sql: `${CUBE.user_id} = ${users.id}`,
-      relationship: `many_to_one`
-    }
-  }
-})
-
-cube(`users`, {
-  // ...
-
-  pre_aggregations: {
-    users_rollup: {
-      dimensions: [CUBE.id, CUBE.name]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Before we continue, let's add an index to the `orders_rollup` pre-aggregation so
-that the `rollup_join` pre-aggregation can work correctly:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: orders_rollup
-        # ...
-
-        indexes:
-          - name: user_index
-            columns:
-              - CUBE.user_id
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    orders_rollup: {
-      // ...
-
-      indexes: {
-        user_index: {
-          columns: [CUBE.user_id]
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Now we can add a new pre-aggregation of type `rollup_join` to the `orders` cube:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      # ...
-
-      - name: orders_with_users_rollup
-        type: rollup_join
-        measures:
-          - CUBE.count
-        dimensions:
-          - users.name
-        time_dimension: CUBE.created_at
-        granularity: day
-        rollups:
-          - users.users_rollup
-          - CUBE.orders_rollup
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    // ...
-
-    orders_with_users_rollup: {
-      type: `rollup_join`,
-      measures: [CUBE.count],
-      dimensions: [users.name],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      rollups: [users.users_rollup, CUBE.orders_rollup]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-With all of the above set up, making a query such as the following will now use
-`orders.orders_rollup` and `users.users_rollup`, avoiding a database request:
-
-```json
-{
-  "dimensions": ["users.name"],
-  "timeDimensions": [
-    {
-      "dimension": "orders.created_at",
-      "dateRange": "This month"
-    }
-  ],
-  "order": {
-    "orders.count": "desc"
-  },
-  "measures": ["orders.count"]
-}
-```
+A `rollup_join` pre-aggregation joins rollups in Cube Store, so a query can
+combine cubes from different data sources without querying either source, or
+cubes from one data source whose rollups need their own refresh keys.
+[Joining pre-aggregations][ref-joining] shows how to define one and which
+indexes the rollups need.
 
 ### Indexing the joined rollup for partition pruning
 
-A `rollup_join` can only be planned if each side of the join can be scanned in
-join-key order — either from the rollup's default index, where dimensions come
-first, or from an explicit index whose leading columns cover the join key, like
-`user_index` above. However, an index that *starts* with the join key gives you
-no partition pruning: Cube Store partitions are ranged by index order, so a
-filter only prunes partitions when it constrains the index's leading column. A
-filter on the second column of an index prunes nothing unless a partition
-happens to cover a single value of the first column.
+When queries filter the joined rollup by a single value, an index that puts
+that dimension before the join key lets Cube Store skip partitions. See [Index
+the joined rollup for partition pruning][ref-joining-pruning].
 
-**When queries filter the joined rollup by a highly selective, single-value
-dimension, define an index that puts that dimension before the join key.**
-Suppose `users` has such a dimension, `alt_key`, and queries commonly filter on
-it. Add it to `users_rollup` and index it ahead of the join key:
+## Pre-aggregation build strategies
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-    # ...
-
-    pre_aggregations:
-      - name: users_rollup
-        dimensions:
-          - CUBE.id
-          - CUBE.name
-          - CUBE.alt_key
-
-        indexes:
-          - name: alt_key_index
-            columns:
-              - CUBE.alt_key
-              - CUBE.id
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  // ...
-
-  pre_aggregations: {
-    users_rollup: {
-      dimensions: [CUBE.id, CUBE.name, CUBE.alt_key],
-
-      indexes: {
-        alt_key_index: {
-          columns: [CUBE.alt_key, CUBE.id]
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Cube Store will pick `alt_key_index` for the joined side of such a query — the
-join key is still covered by the index's leading columns, it just doesn't come
-first — and prune every partition whose range excludes the filtered value.
-
-This pays off twice over, because the joined rollup's partitions are never split
-up: only the left-most rollup is divided into batches, and every batch carries
-all partitions of the joined one. Those partitions also consume the per-batch
-join budget that bounds how large the right side of a rollup join can be, so
-pruning them can be what keeps a query planning at all.
-
-A few things to keep in mind:
-
-- Only single-value (equality) filters let the filtered dimension sit ahead of
-  the join key. A range filter, including a time dimension filter, won't make
-  such an index eligible for the join — though a range filter on an index's
-  leading column does prune partitions normally.
-- The join key must still be part of the index's leading columns, together with
-  the filtered dimension. Listing the filtered dimension alone, without the join
-  key, makes the index unusable for the join.
-- Queries that hit the rollup join without the equality filter are planned on a
-  join-key-leading scan instead, so keep one available — the default index
-  serves that as long as the join key is the rollup's first dimension.
-- The other side of the join — typically the large rollup carrying the time
-  dimension — still needs to be scanned in join-key order, and its time
-  dimension filter will not prune partitions there.
-- Each extra index adds build time and storage, so add one when the filter is
-  both common and selective.
-
-As always,
-[use `EXPLAIN` and `EXPLAIN ANALYZE`][ref-cubestore-sql-commands] to confirm
-which index was picked and how many partitions were scanned.
-
-## Pre-Aggregation build strategies
-
-<Info>
-
-For ideal performance, pre-aggregations should be built using a dedicated
-Refresh Worker. [See here for more details][ref-prod-list-refresh].
-
-</Info>
-
-Cube supports three different strategies for building pre-aggregations. To see
-which strategies your database supports, please refer to its individual page
-from [Connecting to the Database][ref-config-db].
+When Cube builds a pre-aggregation in Cube Store, it moves the data from your
+data source in one of three ways. Cube uses an export bucket when you configure
+one, otherwise batching when the data source supports it, otherwise simple.
+The page of each [data source][ref-config-db] lists the strategies it supports,
+its default, and which ones work with a read-only database user. Some data
+sources first write the pre-aggregation to a temporary table in the data
+source, so their user needs permission to create tables. Amazon Redshift and
+Google BigQuery do this by default, and Presto and Trino do it with an export
+bucket.
 
 ### Simple
 
-When using the simple strategy, Cube will use the source database as a temporary
-staging area for writing pre-aggregations to determine column types. The data is
-loaded back into memory before writing them to Cube Store (or an external
-database).
+Cube runs the pre-aggregation query, loads the whole result into memory, and
+inserts it into Cube Store. Large pre-aggregations need a lot of memory on the
+Cube instance, so configure an [export bucket](#export-bucket) for them where
+the data source supports one.
 
-<Info>
-
-For larger datasets, we strongly recommend using the [Batching][self-batching]
-or [Export Bucket][self-export-bucket] strategies instead.
-
-</Info>
-
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/9aee19aa-2d52-4022-928d-5c97be9417e5/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```mermaid actions={false}
+flowchart TB
+  accTitle: Simple build strategy
+  accDescr: 1. Cube runs the pre-aggregation query against the source database and gets the results. 2. Cube sends the results to Cube Store. 3. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C <-->|"1. Run pre-aggregation<br/>query, get results"| DB
+  C -->|"2. Send<br/>results"| CS
+  C <-->|"3. Query<br/>pre-aggregations"| CS
+```
 
 ### Batching
 
-Batching is a more performant strategy where Cube sends compressed CSVs for Cube
-Store to ingest.
+Cube streams the query result from the data source and uploads it to Cube Store
+as gzip-compressed CSV files of 262,144 rows each, so Cube doesn't hold the
+whole result in memory.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/deb0194a-f7cb-49bc-84a6-d07bdeb8bd36/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-The performance scales to the amount of memory available on the Cube instance.
-Batching is automatically enabled for any databases that can support it.
+```mermaid actions={false}
+flowchart TB
+  accTitle: Batching build strategy
+  accDescr: 1. Cube runs the pre-aggregation query against the source database and gets the results. 2. Cube sends the results to Cube Store in batches. 3. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C <-->|"1. Run pre-aggregation<br/>query, get results"| DB
+  C -->|"2. Send results<br/>in batches"| CS
+  C <-->|"3. Query<br/>pre-aggregations"| CS
+```
 
 ### Export bucket
 
+With an export bucket, the data source writes the pre-aggregation to files in a
+cloud storage bucket, and Cube Store loads them from there. The data doesn't
+pass through Cube, so this strategy suits large pre-aggregations. When a
+batched pre-aggregation has more than 100,000 rows and the data source supports
+an export bucket, Cube logs a warning that suggests one.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Export bucket build strategy
+  accDescr: 1. Cube runs an UNLOAD query against the source database. 2. The database materializes the query's data into an export bucket in cloud storage. 3. Cube Store loads the materialized data. 4. Cube queries pre-aggregations in Cube Store.
+  C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b>"]:::tile
+  DB["<b>Source database</b>"]:::tile
+  B["<b>Export bucket</b><br/>cloud storage"]:::tile
+  CS["<b>Cube Store</b>"]:::tile
+  C -->|"1. Run <code>UNLOAD</code> query"| DB
+  DB -->|"2. Materialize data<br/>from query"| B
+  B -->|"3. Load materialized data"| CS
+  C <-->|"4. Query<br/>pre-aggregations"| CS
+```
+
+To use one, configure it in the *Export bucket* section of your [data
+source][ref-config-db]'s page.
+
+Cube doesn't delete exported files. Set a retention rule on the bucket that
+removes them, for example after 1 day.
+
 <Warning>
 
-The export bucket strategy requires permission to execute `CREATE TABLE`
-statements in the data source as part of the pre-aggregation build process.
+Use a separate bucket for exports. Don't point the export bucket at the
+bucket where Cube Store [stores pre-aggregations][ref-cube-store-storage]: a
+retention rule for exported files would delete Cube Store's files too.
 
 </Warning>
-
-<Warning>
-
-Do not confuse the export bucket with the Cube Store storage bucket. Those are
-two separate storages and should never be mixed.
-
-</Warning>
-
-When dealing with larger pre-aggregations (more than 100k rows), performance can
-be significantly improved by using an export bucket. This allows the source
-database to temporarily materialize the data locally, which is then loaded into
-Cube Store in parallel:
-
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Internal vs External vs External with Cube Store diagram"
-    src="https://ucarecdn.com/f43999c4-cf91-4d36-9650-3078312fb9c9/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-Enabling the export bucket functionality requires extra configuration and is 
-not available for all data sources. Please
-refer to the [database-specific documentation][ref-config-db] for more details. 
-Data sources that support export buckets will have an "Export Bucket" section with more information.
-
-When using cloud storage, it is important to correctly configure any data
-retention policies to clean up the data in the export bucket as Cube does not
-currently manage this. For most use-cases, 1 day is sufficient.
 
 ## Streaming pre-aggregations
 
-Streaming pre-aggregations are different from traditional pre-aggregations in
-the way they are being updated. Traditional pre-aggregations follow the “pull”
-model — Cube **pulls updates** from the data source based on some cadence and/or
-condition. Streaming pre-aggregations follow the “push” model — Cube
-**subscribes to the updates** from the data source and always keeps
-pre-aggregation up to date.
-
-You don’t need to define `refresh_key` for streaming pre-aggregations. Whether
-pre-aggregation is streaming or not is defined by the data source.
-
-Currently, Cube supports only one streaming data source -
-[ksqlDB](/admin/connect-to-data/data-sources/ksqldb). All pre-aggregations where
-data source is ksqlDB are streaming.
-
-We are working on supporting more data sources for streaming pre-aggregations,
-please [let us know](https://cube.dev/contact) if you are interested in early
-access to any of these drivers or would like Cube to support any other SQL
-streaming engine.
+A streaming pre-aggregation stays up to date as new data arrives: Cube Store
+subscribes to the data source and ingests new rows, instead of rebuilding the
+pre-aggregation on a schedule. The data source decides whether a
+pre-aggregation is streaming. Every pre-aggregation on a
+[ksqlDB](/admin/connect-to-data/data-sources/ksqldb) data source is streaming,
+and ksqlDB is the only data source that supports it. To combine streaming data
+with batch data, use [lambda pre-aggregations][ref-lambda-preaggs].
 
 ## Troubleshooting
 
 ### Unused pre-aggregations
 
-You might find that a pre-aggregation is ignored by Cube. Possible reasons:
+If Cube never uses a pre-aggregation, check for these causes:
 
-* A pre-aggregation does not reference any dimensions or measures from a cube
-where this pre-aggreation is [defined][ref-schema-ref-preaggs]. To resolve,
-move it to another cube.
-* A pre-aggregation is defined similarly to another pre-aggregation that has
-more granular [partitions](#partitioning). To resolve, remove one of these
-pre-aggregations.
+- The pre-aggregation doesn't include any member of the cube it's defined in.
+  Cube ignores such a pre-aggregation. Move it to the cube whose members it
+  includes.
+- Another pre-aggregation, defined before it, matches the same queries. Cube
+  uses the first one that [matches][ref-matching-preaggs]. Remove one of them.
 
 ### Members with unknown types
 
-When building pre-aggregations, you might get an error similar to the this one:
+A pre-aggregation build might fail with an error like this one:
 
 ```text
 Error during create table: CREATE TABLE <REDACTED>:
 Custom type 'fixed' is not supported
 ```
 
-It means that a member of a pre-aggregation has a type in the upstream data
-source that Cube Store can not recognize (e.g., `fixed` in this case).
+A member of the pre-aggregation has a type in the data source that Cube Store
+doesn't recognize, `fixed` in this case. To fix it, cast the value to a known
+type in the [`sql` parameter][ref-member-sql] of the member. For a number,
+that's usually an integer, a float or a decimal type.
 
-To resolve, please add a cast to a known type in the [`sql` parameter][ref-member-sql]
-of this member. For numeric types, it will most likely be an integer, a float,
-or a decimal type, depending on the nature of your data.
+### Exceeded available storage space {#exceeded-available-storage-space}
 
+A pre-aggregation build might fail with this error:
+
+```text
+Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
+```
+
+Cube Store can cap how much data each worker holds. When it writes data for a
+partition to a file, it first checks how much is stored for all the partitions
+on that partition's worker, and fails the write if that's over the limit. So
+the error is about everything on that worker, including old versions of
+pre-aggregations that Cube hasn't dropped yet, not about the size of the one
+being built. Rows that a stream holds in memory skip the check until they're
+written to a file.
+
+In Cube, the limit is set for you. When you run Cube Store yourself, there's no
+limit unless you set `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`. The same message
+without a worker name comes from `CUBESTORE_MAX_DISK_SPACE_GB`, a limit on all
+workers together.
+
+To fit under the limit, store less:
+
+- Shorten the [build range][ref-schema-ref-preaggs-build-range] of large
+  partitioned pre-aggregations, so they keep less history.
+- Remove regular [indexes][ref-indexing] that no query reads: each one is a
+  full copy of the pre-aggregation.
+- Use a coarser `granularity`, such as `day` instead of `hour`, so the
+  pre-aggregation has fewer rows.
+- Remove pre-aggregations that you no longer need from the data model. The
+  refresh worker then drops their tables once it hasn't touched them for a day
+  ([`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch),
+  on by default).
+
+The space comes free once Cube has rebuilt the changed pre-aggregations and
+dropped their old versions; Cube Store notices it within a few minutes. When
+you run Cube Store yourself, you can also raise the limit or add workers.
+[Storage limits][ref-cubestore-storage-limits] explains what counts toward the
+limit.
 
 [ref-config-db]: /admin/connect-to-data/data-sources
 [ref-schema-ref-preaggs]: /reference/data-modeling/pre-aggregations
 [ref-schema-ref-preaggs-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
-[ref-schema-ref-preaggs-refresh-key-every]: /reference/data-modeling/pre-aggregations#every
-[ref-schema-ref-preaggs-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
-[ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
+[ref-schema-ref-preaggs-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-schema-ref-preaggs-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-prod-list-refresh]: /cube-core/deployment#set-up-refresh-worker
+[ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
+[ref-cache-refresh-keys]: /docs/pre-aggregations/index#refresh-keys
+[ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-multitenancy-refresh]: /embedding/multitenancy#refresh-pre-aggregations-for-every-tenant
+[ref-compile-context]: /reference/data-modeling/context-variables#compile_context
+[ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-pre-aggregations-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-multi-router]: /admin/deployment/deployment-types#multi-router-cube-store
 [ref-original-sql]: /reference/data-modeling/pre-aggregations#original_sql
-[self-batching]: #batching
-[self-export-bucket]: #export-bucket
-[wiki-partitioning]: https://en.wikipedia.org/wiki/Partition_(database)
-[ref-ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
-[ref-additivity]: /docs/pre-aggregations/matching-pre-aggregations
-[ref-ref-index-type]: /reference/data-modeling/pre-aggregations#type-1
+[ref-indexing]: /docs/pre-aggregations/indexing-pre-aggregations
+[ref-indexing-aggregating]: /docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes
+[ref-joining]: /docs/pre-aggregations/joining-pre-aggregations
+[ref-joining-pruning]: /docs/pre-aggregations/joining-pre-aggregations#indexing-the-joined-rollup-for-partition-pruning
 [ref-flame-graph]: /admin/monitoring/query-history#flame-graph
 [ref-perf-insights]: /admin/monitoring/performance
 [ref-build-history]: /admin/monitoring/pre-aggregations#build-history
 [ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
-[ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
+[ref-lambda-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-cube-store-storage]: /cube-core/running-in-production#storage
+[ref-cubestore-auto-partitioning]: /docs/pre-aggregations/cube-store-architecture#auto-partitioning
+[ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-architecture#storage-limits
 [ref-cubestore-sql-commands]: /reference/cubestore/sql-commands
-[ref-cube-store-storage]: /docs/pre-aggregations/running-in-production#storage
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
+[ref-cubestore-sql-commands-explain]: /reference/cubestore/sql-commands#explain
 [ref-member-sql]: /reference/data-modeling/dimensions#sql
 [ref-incremental-refresh-recipe]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode

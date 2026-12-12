@@ -1,39 +1,92 @@
 ---
 title: Getting started
-description: Build a reusable semantic layer that provides the shared context for AI agents, BI dashboards, and embedded analytics — turning warehouse tables into governed metrics and dimensions.
+description: Build your first data model — a cube with dimensions and measures, a join to a second cube, and views to query — and find where to go next.
 ---
 
+The data model turns tables in your data source into metrics and attributes
+that everyone queries the same way. You define each metric once, and AI agents,
+dashboards, embedded analytics and BI tools all get the same answer from it.
+
+A data model has two layers. [Cubes][ref-cubes] map to tables and hold the
+business logic: [measures][ref-measures], [dimensions][ref-dimensions] and
+[joins][ref-joins]. [Views][ref-views] sit on top of cubes and pick the members
+that people and tools query.
+
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/cdfe8858-f01d-4c25-af32-26502db62f1c/" />
+  <img src="https://static.cube.dev/docs/shared/cdfe8858.png" alt="Diagram of five joined cubes on the left and two views on the right that take members from them" />
 </Frame>
 
-Let’s use a users table with the following columns as an example:
+In this tutorial, you build a small data model of users and their orders, and
+use it to answer these questions:
 
-| id  | paying | city          | company_name |
-| --- | ------ | ------------- | ------------ |
-| 1   | true   | San Francisco | Pied Piper   |
-| 2   | true   | Palo Alto     | Raviga       |
-| 3   | true   | Redwood       | Aviato       |
-| 4   | false  | Mountain View | Bream-Hall   |
-| 5   | false  | Santa Cruz    | Hooli        |
+- How many users are there, and how many of them pay?
+- What share of users pay?
+- How many users are in each city?
+- How much revenue comes from each city?
 
-We can start with a set of simple questions about users we want to answer:
+## Prerequisites
 
-- How many users do we have?
-- How many paying users?
-- What is the percentage of paying users out of the total?
-- How many users, paying or not, are from different cities and companies?
+- A Cube deployment [connected to a data source][ref-connect-data], or a
+  [Cube Core project][ref-core-project].
+- Two tables to model. The examples use `users` and `orders` tables like the
+  ones below. If your tables differ, change the table and column names in the
+  examples.
 
-We don’t need to write SQL queries for every question, since the data model
-allows building well-organized and reusable SQL.
+`users`:
 
-## 1. Creating a Cube
+| id  | paying | city          |
+| --- | ------ | ------------- |
+| 1   | true   | San Francisco |
+| 2   | true   | Palo Alto     |
+| 3   | true   | San Francisco |
+| 4   | false  | Mountain View |
+| 5   | false  | Palo Alto     |
 
-In Cube, [cubes][ref-schema-cube] are used to organize tables and connections
-between tables. Usually one cube is created for each table in the database,
-such as `users`, `orders`, `products`, etc. In the `sql_table` parameter of the
-cube we define a base table for this cube. In our case, the base table is simply
-our `users` table.
+`orders`:
+
+| id  | user_id | amount |
+| --- | ------- | ------ |
+| 1   | 1       | 100    |
+| 2   | 1       | 50     |
+| 3   | 2       | 70     |
+| 4   | 4       | 30     |
+
+## Open the data model files
+
+Data model files go in the `model` folder. Put cubes in `model/cubes` and
+views in `model/views`. See [Syntax][ref-syntax] for file naming, and for when
+to pick YAML or JavaScript.
+
+In Cube, write the data model in the [IDE][ref-ide] in [development
+mode][ref-dev-mode]. Your changes stay on a development branch, away from
+production, until you publish them. Go to **Model › IDE** and click **Dev
+mode** in the top bar:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+</Frame>
+
+If you're on the deploy branch, Cube asks which branch to work on. Pick an
+existing branch or enter a name for a new one, and click **Start dev mode**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-light.png" alt="Enter development mode dialog with a new branch name and the Start dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-dark.png" alt="Enter development mode dialog with a new branch name and the Start dev mode button" />
+</Frame>
+
+To add a file, click **+** above the file tree and pick **Create file**. Click
+**Save all** above the editor to save your changes:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-light.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-dark.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+</Frame>
+
+## Create a cube {#1-creating-a-cube}
+
+Create a cube for the `users` table. A cube usually maps to one table, set in
+`sql_table`. Save it as `model/cubes/users.yml` (or `users.js`):
 
 <CodeGroup>
 
@@ -51,23 +104,15 @@ cube(`users`, {
 
 </CodeGroup>
 
-## 2. Adding Measures and Dimensions
+The cube has no members yet, so there's nothing to query.
 
-Once the base table is defined, the next step is to add
-[measures][ref-schema-measures] and [dimensions][ref-schema-dimensions] to the
-cube.
+## Add dimensions and measures {#2-adding-measures-and-dimensions}
 
-<Info>
+Dimensions are the attributes you group and filter by, such as a city.
+Measures are the numbers you aggregate, such as a count of users.
 
-**Measures** are referred to as quantitative data, such as number of units sold,
-number of unique visits, profit, and so on.
-
-**Dimensions** are referred to as categorical data, such as state, gender,
-product name, or units of time (e.g., day, week, month).
-
-</Info>
-
-Let's go ahead and create our first measure and two dimensions:
+Add an `id` dimension marked as the primary key, a `city` dimension and a
+`count` measure:
 
 <CodeGroup>
 
@@ -76,41 +121,41 @@ cubes:
   - name: users
     sql_table: users
 
-    measures:
-      - name: count
-        sql: id
-        type: count
-
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: city
         sql: city
         type: string
 
-      - name: company_name
-        sql: company_name
-        type: string
+    measures:
+      - name: count
+        type: count
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
   sql_table: `users`,
 
-  measures: {
-    count: {
-      sql: `id`,
-      type: `count`
-    }
-  },
-
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     city: {
       sql: `city`,
       type: `string`
-    },
+    }
+  },
 
-    company_name: {
-      sql: `company_name`,
-      type: `string`
+  measures: {
+    count: {
+      type: `count`
     }
   }
 })
@@ -118,181 +163,234 @@ cube(`users`, {
 
 </CodeGroup>
 
-Let's break down the above code snippet piece-by-piece. After defining the base
-table for the cube (with the `sql_table` property), we create a `count` measure
-in the `measures` block. The `count` [type][ref-schema-types-formats] and sql
-`id` means that when this measure will be requested via an API, Cube will
-generate and execute the following SQL:
+A `count` measure counts the values of the primary key, so it doesn't need
+`sql`.
+
+Define a primary key in every cube. The join you add later needs one in both
+cubes: without it, the data model doesn't compile.
+
+When you query `count`, Cube generates this SQL, which returns 5 for the
+example data:
 
 ```sql
-SELECT COUNT(id) AS count
-FROM users;
+SELECT count("users".id) "users__count"
+FROM users AS "users"
 ```
 
-When we apply a city dimension to the measure to see "Where are users based?",
-Cube will generate SQL with a `GROUP BY` clause:
+Add `city` to the query, and Cube groups by it. This answers "How many users
+are in each city?":
 
 ```sql
-SELECT city, COUNT(id) AS count
-FROM users
-GROUP BY 1;
+SELECT "users".city "users__city", count("users".id) "users__count"
+FROM users AS "users"
+GROUP BY 1
+ORDER BY 2 DESC
 ```
 
-You can add as many dimensions as you want to your query when you perform
-grouping.
+## Count a subset of rows {#3-adding-filters-to-measures}
 
-## 3. Adding Filters to Measures
-
-Now let's answer the next question – "How many paying users do we have?". To
-accomplish this, we will introduce **measure filters**:
+To count only paying users, add a measure with `filters`. Each filter is a SQL
+condition, and the measure includes only the rows that match all of them:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
+    # ...
 
     measures:
       - name: count
-        sql: id
         type: count
 
       - name: paying_count
-        sql: id
         type: count
         filters:
-          - sql: "{CUBE}.paying = 'true'"
-
-    # ...
+          - sql: "{CUBE}.paying = true"
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
+  // ...
+
   measures: {
     count: {
-      sql: `id`,
       type: `count`
     },
 
     paying_count: {
-      sql: `id`,
       type: `count`,
-      filters: [{ sql: `${CUBE}.paying = 'true'` }]
+      filters: [{ sql: `${CUBE}.paying = true` }]
     }
-  },
-
-  // ...
+  }
 })
 ```
 
 </CodeGroup>
 
-<Info>
+`{CUBE}` refers to the current cube. Use it to prefix columns in SQL
+expressions, so the column stays unambiguous when the query joins other
+cubes. When `sql` is a bare column name, such as `city`, Cube adds the prefix
+for you.
 
-It is best practice to prefix references to table columns with the name of the
-cube or with the `CUBE` constant when referencing the current cube's column.
-
-</Info>
-
-That's it! Now we have the `paying_count` measure, which shows only our paying
-users. When this measure is requested, Cube will generate the following SQL:
+Cube moves the filter into the aggregation, so `paying_count` works next to
+`count` and any dimension in the same query:
 
 ```sql
-SELECT
-  COUNT(
-    CASE WHEN (users.paying = 'true') THEN users.id END
-  ) AS paying_count
-FROM users
+SELECT count(CASE WHEN ("users".paying = true) THEN "users".id END) "users__paying_count"
+FROM users AS "users"
 ```
 
-Since the `filters` property is an array, you can apply as many filters as
-required. `paying_count` can be used with dimensions the same way as a simple
-`count`. We can group `paying_count` by `city` and `companyName` simply by
-adding these dimensions alongside measures in the requested query.
+## Calculate a measure from other measures {#4-using-calculated-measures}
 
-## 4. Using Calculated Measures
-
-To answer "What is the percentage of paying users out of the total?", we need to
-calculate the paying users ratio, which is basically `paying_count / count`.
-Cube makes it extremely easy to perform this kind of calculation by defining a
-[calculated measure][ref-calculated-measures]. Let's add a new measure to our cube
-called `paying_percentage`:
+To find the share of paying users, divide `paying_count` by `count` in a
+calculated measure. Reference other measures of the cube in curly braces, and
+set `type` to `number`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
+    # ...
 
     measures:
-      - name: count
-        sql: id
-        type: count
-
-      - name: paying_count
-        sql: id
-        type: count
-        filters:
-          - sql: "{CUBE}.paying = 'true'"
+      # ...
 
       - name: paying_percentage
-        sql: "1.0 * {paying_count} / {count}"
+        sql: "1.0 * {paying_count} / NULLIF({count}, 0)"
         type: number
         format: percent
-
-    # ...
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
-  measures: {
-    count: {
-      sql: `id`,
-      type: `count`
-    },
+  // ...
 
-    paying_count: {
-      sql: `id`,
-      type: `count`,
-      filters: [{ sql: `${CUBE}.paying = 'true'` }]
-    },
+  measures: {
+    // ...
 
     paying_percentage: {
-      sql: `1.0 * ${paying_count} / ${count}`,
+      sql: `1.0 * ${paying_count} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `percent`
     }
-  },
-
-  // ...
+  }
 })
 ```
 
 </CodeGroup>
 
-Here we defined a calculated measure `paying_percentage`, which divides
-`paying_count` by `count`. This example shows how you can reference measures
-inside other measure definitions. When you request the `paying_percentage`
-measure via an API, the following SQL will be generated:
+Some databases, such as Postgres, drop the remainder when they divide
+integers. Multiplying by `1.0` makes the result a decimal. `NULLIF` turns a
+`count` of 0 into `NULL`, so a query whose filters leave no users returns
+`NULL` instead of failing with a division-by-zero error.
+
+`format: percent` shows the ratio as a percentage, such as 60% for the example
+data. Cube puts the SQL of both measures into the expression:
 
 ```sql
-SELECT
-  1.0 * COUNT(
-    CASE WHEN (users.paying = 'true') THEN users.id END
-  ) / COUNT(users.id) AS paying_percentage
-FROM users
+SELECT 1.0 * count(CASE WHEN ("users".paying = true) THEN "users".id END) / NULLIF(count("users".id), 0) "users__paying_percentage"
+FROM users AS "users"
 ```
 
-As with other measures, `paying_percentage` can be used with dimensions.
+See [Calculated measures][ref-calculated-measures] for measures that
+reference other cubes, and [Multi-stage measures][ref-multi-stage-measures]
+for rolling windows, period-to-date and other calculations on aggregated data.
 
-## 5. Creating a View
+## Join a second cube
 
-[Views][ref-views] sit on top of cubes and create a facade of your whole data
-model, with which data consumers can interact. They are useful for defining
-metrics, managing governance, and controlling which part of the data model is
-exposed to end-users.
+To see revenue by city, you need the `orders` table and its relationship to
+`users`. Create `model/cubes/orders.yml` (or `orders.js`) with a `revenue`
+measure and a join to `users`:
 
-Let's create a view that exposes our users data:
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    joins:
+      - name: users
+        relationship: many_to_one
+        sql: "{CUBE}.user_id = {users.id}"
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+    measures:
+      - name: count
+        type: count
+
+      - name: revenue
+        sql: amount
+        type: sum
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  joins: {
+    users: {
+      relationship: `many_to_one`,
+      sql: `${CUBE}.user_id = ${users.id}`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    revenue: {
+      sql: `amount`,
+      type: `sum`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+`relationship: many_to_one` says that many orders belong to one user. `sql` is
+the join condition: `{users.id}` references the `id` dimension of the `users`
+cube. You define a join once, and Cube adds it to every query that uses members
+of both cubes. Query `orders.revenue` by `users.city`, and Cube joins the
+tables:
+
+```sql
+SELECT "users".city "users__city", sum("orders".amount) "orders__revenue"
+FROM orders AS "orders"
+LEFT JOIN users AS "users" ON "orders".user_id = "users".id
+GROUP BY 1
+ORDER BY 2 DESC
+```
+
+The cube that defines the join is on the left of the `LEFT JOIN`, so this query
+keeps every order. See [Joins][ref-joins] for the other relationship types and
+for how Cube chooses the direction of a join.
+
+## Create views {#5-creating-a-view}
+
+A view picks members from one or more cubes and follows the joins between
+them. People and tools query views, so this is where you decide what to expose,
+without changing the cubes underneath.
+
+The first three questions are about users. Create `model/views/users_view.yml`
+(or `users_view.js`) with the members of `users` that answer them:
 
 <CodeGroup>
 
@@ -303,7 +401,10 @@ views:
     cubes:
       - join_path: users
         includes:
-          - "*"
+          - count
+          - paying_count
+          - paying_percentage
+          - city
 ```
 
 ```javascript title="JavaScript"
@@ -311,7 +412,7 @@ view(`users_view`, {
   cubes: [
     {
       join_path: users,
-      includes: `*`
+      includes: [`count`, `paying_count`, `paying_percentage`, `city`]
     }
   ]
 })
@@ -319,24 +420,140 @@ view(`users_view`, {
 
 </CodeGroup>
 
-End-users query data through views in Cube. This gives you a layer of
-abstraction that makes it easier to manage changes to the underlying data
-model.
+`join_path` names the cube to take members from. `includes` lists the members
+to take; `includes: "*"` takes them all.
 
-## 6. Next Steps
+To answer "How much revenue comes from each city?", create
+`model/views/orders_view.yml` (or `orders_view.js`) with the measures of
+`orders` and the city of the user who placed each order, named `users_city`:
 
-1.  [Explore][ref-explore] your data model
-2.  Use [Workbooks][ref-workbooks] to save your analysis and present it as a dashboard
+<CodeGroup>
 
-[ref-backend-restapi]: /reference/core-data-apis/rest-api/reference
-[ref-schema-cube]: /reference/data-modeling/cube
-[ref-schema-measures]: /reference/data-modeling/measures
-[ref-schema-dimensions]: /reference/data-modeling/dimensions
-[ref-schema-types-formats]: /reference/data-modeling/measures#type
-[ref-backend-query-format]: /reference/core-data-apis/rest-api/query-format
-[ref-demo-deployment]: /admin/deployment#demo-deployments
-[ref-apis]: /reference
+```yaml title="YAML"
+views:
+  - name: orders_view
+
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+          - revenue
+
+      - join_path: orders.users
+        prefix: true
+        includes:
+          - city
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: [`count`, `revenue`]
+    },
+    {
+      join_path: orders.users,
+      prefix: true,
+      includes: [`city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+`join_path: orders.users` follows the join from `orders` to `users`.
+`prefix: true` puts the cube name in front of the names of that cube's members,
+so `city` becomes `users_city` in the view. In this view, `count` counts
+orders, not users. Query `revenue` by `users_city`, and Cube generates the same
+`LEFT JOIN` as above.
+
+## Query the views
+
+Check the data model in [Playground][ref-playground] before anyone else uses
+it. In Cube, save your changes and go to **Model › Playground**. In Cube Core,
+run Cube on your machine with [`CUBEJS_DEV_MODE=true`][ref-core-dev-mode]
+and open `http://localhost:4000`. On the **Views** tab, pick `orders_view`, add
+`revenue` and `users_city`, and click **Run query**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/compose-query-light.png" alt="Playground with a query composed in the sidebar and its members as columns on the Results tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/compose-query-dark.png" alt="Playground with a query composed in the sidebar and its members as columns on the Results tab" />
+</Frame>
+
+For the example data, San Francisco has 150 in revenue, Palo Alto 70 and
+Mountain View 30. To check the first three questions, pick `users_view` and add
+`count`, `paying_count` and `paying_percentage`: 5 users, 3 of them paying,
+which is 60%. Add `city` to see the users in each city. On the **Cubes** tab,
+you can also query each cube while you build it.
+
+If your numbers look wrong, open the **Generated SQL** tab and check its
+columns, filters and join condition against the samples on this page. Quoting,
+aliases and the `LIMIT` depend on your database and the query, so they can
+differ from the samples:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/generated-sql-light.png" alt="Generated SQL tab in Playground with the Copy and Open in Explore buttons and the data source legend under the SQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/generated-sql-dark.png" alt="Generated SQL tab in Playground with the Copy and Open in Explore buttons and the data source legend under the SQL" />
+</Frame>
+
+## Publish the data model
+
+In Cube, publish your changes to the deploy branch to put the data model in
+production. In the actions bar or the **Changes** view, click **Publish to …**.
+If the button shows another action, pick **Publish to …** in the menu next to
+it:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-dark.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
+</Frame>
+
+See [Development mode][ref-dev-mode-publish] for committing to a shared branch
+first, and for deploy branches that take changes only through a pull request.
+
+Once the data model is in production, people can query the views in
+[Explore][ref-explore] and [workbooks][ref-workbooks], and AI agents can use
+them to answer questions.
+
+## Next steps {#6-next-steps}
+
+- [Cubes][ref-cubes]: model each entity, reuse cubes with `extends`, and hide
+  cubes from end users.
+- [Views][ref-views]: design views for an audience and organize members in
+  folders. To combine several fact tables in one view, see [Multi-fact
+  views][ref-multi-fact-views].
+- [Joins][ref-joins]: pick relationship types and join directions, and fix join
+  path errors.
+- [Measures][ref-measures]: filtered, calculated and multi-stage measures such
+  as rolling windows and time shifts.
+- [Dimensions][ref-dimensions]: time dimensions and custom granularities,
+  dimensions from other cubes, links and hierarchies.
+- [Calendar cubes][ref-calendar-cubes]: fiscal and retail calendars for time
+  shifts and granularities.
+- [AI context][ref-ai-context]: descriptions and AI context that help AI agents
+  answer correctly.
+- [Syntax][ref-syntax]: file layout, naming rules, and references in SQL
+  expressions.
+
+[ref-cubes]: /docs/data-modeling/cubes
+[ref-views]: /docs/data-modeling/views
+[ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-joins]: /docs/data-modeling/joins
+[ref-measures]: /docs/data-modeling/measures
+[ref-dimensions]: /docs/data-modeling/dimensions
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
-[ref-views]: /reference/data-modeling/view
+[ref-multi-stage-measures]: /docs/data-modeling/measures#multi-stage-measures
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-ai-context]: /docs/data-modeling/ai-context
+[ref-syntax]: /docs/data-modeling/concepts/syntax
+[ref-connect-data]: /docs/getting-started/connect-your-data
+[ref-core-project]: /cube-core/getting-started/create-a-project
+[ref-ide]: /docs/data-modeling/data-model-ide
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-playground]: /docs/explore-analyze/playground
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks

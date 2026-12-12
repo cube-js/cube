@@ -36,6 +36,23 @@ Each item — a toolbar button, or an option inside the **Controls**, **Containe
 
 Starting a drag from a menu option closes the menu, so it doesn't cover the canvas while you place the widget.
 
+When the window is narrower than 920 pixels, for example on a phone, the toolbar takes two rows. The first row holds **Charts** and **Controls**, then **Design**, the freshness indicator, **Refreshes, deliveries and alerts**, **Dashboard options** and the chat; **Containers** and **Other** wrap to the second. **Controls**, **Containers** and **Other** collapse to an icon and a chevron, **Charts** shows its icon and count, and the **Add:** label is hidden. In a narrow desktop window, hover a button to see its name in a tooltip. On a phone, tap **Controls**, **Containers** or **Other** to open its menu, which lists every item by name.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-light.png"
+    alt="Dashboard builder on a phone with the toolbar collapsed to icons"
+    width="390"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/builder-on-a-phone-v2-dark.png"
+    alt="Dashboard builder on a phone with the toolbar collapsed to icons"
+    width="390"
+  />
+</Frame>
+
 ### Adding a widget at a spot on the canvas
 
 You can also start from the canvas itself. Hover an empty part of the board — a gap between widgets, the space below the last one, or the canvas of an empty dashboard — and the cell under the pointer is highlighted with a plus:
@@ -44,6 +61,11 @@ You can also start from the canvas itself. Hover an empty part of the board — 
 - **Drag** across empty cells to select a rectangle of them. The highlight grows to cover the whole region, and the insert menu opens when you release. Press <kbd>Esc</kbd> before you release to cancel.
 
 The menu lists every widget type, in the toolbar's groups: **KPI** and **Charts**; **Filter**, **Time granularity**, **Field switcher**, **Parent** and **Dynamic controls**; **Tabs**, **Horizontal stack**, **Vertical stack** and **Grid**; then **Text**, **Analysis** (where the toolbar offers it), **Spacer** and **Divider**. **KPI** opens a second list of the workbook's KPI reports that aren't on the dashboard yet, and **Charts** a list of its other reports that aren't on it yet; pick one to add it. Press <kbd>Esc</kbd> or click outside the menu to close it without adding anything.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/insert-menu-light.png" alt="Highlighted cell with a plus on an empty part of the canvas and the insert menu open under it, listing KPI, Charts, controls, containers, Text, Analysis, Spacer and Divider" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/insert-menu-dark.png" alt="Highlighted cell with a plus on an empty part of the canvas and the insert menu open under it, listing KPI, Charts, controls, containers, Text, Analysis, Spacer and Divider" />
+</Frame>
 
 Where the widget lands depends on how you opened the menu:
 
@@ -65,7 +87,7 @@ Widgets are sized in the dashboard's grid cells. Each type is added at its own s
 | Widget | Added at | Minimum |
 | --- | --- | --- |
 | Chart | 6×8 | 2×3 |
-| Text | 6×6 | 2×3 |
+| Text | 6×6 | 2×2 |
 | Analysis | 6×10 | 2×4 |
 
 A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only — its height is fixed by the input it renders — and never narrows below 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget is added at 12×2 and can't be resized at all. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
@@ -76,11 +98,18 @@ A minimum only constrains a resize you make in the builder. A dashboard that alr
 
 Drag any widget to move it, and use the handle in its bottom-right corner to resize it — the surrounding widgets shift to make room.
 
+The builder shows the layout that fits the board's width. When the board is narrower than 800 pixels, for example with the side chat open, it shows the Tablet layout, the one the **Tablet (768px)** device preview shows. When the board is narrower than 500 pixels, for example on a phone, it shows the Mobile layout, the one the **Mobile (414px)** device preview shows. Either layout is fitted to the board. Dragging or resizing a widget there changes only that layout; the Desktop positions stay as they are. [Adding a widget at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas) works only while the board shows the Desktop layout; add widgets from the toolbar instead.
+
 To work with several widgets at once, select them first:
 
 - **Click** a widget to select it.
 - **Shift-click** to add widgets to, or remove them from, the selection.
 - **Drag a marquee** — press on any empty part of the canvas and drag a rectangle over the widgets you want; every widget it touches is selected. Until the rectangle reaches a widget, the drag selects empty cells to [add a widget there](#adding-a-widget-at-a-spot-on-the-canvas) instead; it turns into a marquee as soon as it reaches one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/arranging-widgets-light.png" alt="Dashboard builder with two widgets selected by a marquee and the resize handle in a widget's bottom-right corner" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/arranging-widgets-dark.png" alt="Dashboard builder with two widgets selected by a marquee and the resize handle in a widget's bottom-right corner" />
+</Frame>
 
 With a selection in place:
 

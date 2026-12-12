@@ -1,11 +1,13 @@
 mod case_dimension;
 mod geo;
 mod regular;
+mod shared;
 mod switch;
 
 pub use case_dimension::*;
 pub use geo::*;
 pub use regular::*;
+pub use shared::*;
 pub use switch::*;
 
 use super::common::DimensionType;
@@ -25,12 +27,15 @@ use std::rc::Rc;
 ///   query rather than read from a column.
 /// - `Case` — dimension defined via a `case` body, classic or
 ///   switch-style.
+/// - `Shared` — view dimension with no SQL, replaced by what the query's
+///   remap stands it for before it is rendered.
 #[derive(Clone)]
 pub enum DimensionKind {
     Regular(RegularDimension),
     Geo(GeoDimension),
     Switch(SwitchDimension),
     Case(CaseDimension),
+    Shared(SharedDimension),
 }
 
 impl SymbolDeps for DimensionKind {
@@ -40,6 +45,7 @@ impl SymbolDeps for DimensionKind {
             Self::Geo(g) => g.visit_deps(visitor),
             Self::Switch(s) => s.visit_deps(visitor),
             Self::Case(c) => c.visit_deps(visitor),
+            Self::Shared(s) => s.visit_deps(visitor),
         }
     }
 
@@ -49,6 +55,7 @@ impl SymbolDeps for DimensionKind {
             Self::Geo(g) => g.visit_deps_mut(visitor),
             Self::Switch(s) => s.visit_deps_mut(visitor),
             Self::Case(c) => c.visit_deps_mut(visitor),
+            Self::Shared(s) => s.visit_deps_mut(visitor),
         }
     }
 }
@@ -60,6 +67,7 @@ impl DimensionKind {
             Self::Geo(g) => g.iter_sql_calls(),
             Self::Switch(s) => s.iter_sql_calls(),
             Self::Case(c) => c.iter_sql_calls(),
+            Self::Shared(_) => Box::new(std::iter::empty()),
         }
     }
 
@@ -69,6 +77,7 @@ impl DimensionKind {
             Self::Geo(g) => g.is_owned_by_cube(),
             Self::Switch(s) => s.is_owned_by_cube(),
             Self::Case(c) => c.is_owned_by_cube(),
+            Self::Shared(_) => false,
         }
     }
 
@@ -76,6 +85,7 @@ impl DimensionKind {
         match self {
             Self::Regular(r) => *r.dimension_type() == DimensionType::Time,
             Self::Case(c) => *c.dimension_type() == DimensionType::Time,
+            Self::Shared(s) => *s.dimension_type() == DimensionType::Time,
             _ => false,
         }
     }
@@ -90,6 +100,10 @@ impl DimensionKind {
 
     pub fn is_case(&self) -> bool {
         matches!(self, Self::Case(_))
+    }
+
+    pub fn is_shared(&self) -> bool {
+        matches!(self, Self::Shared(_))
     }
 
     /// True for a `Switch` dimension declared without a `sql` — a
@@ -108,6 +122,7 @@ impl DimensionKind {
             Self::Geo(_) => "geo",
             Self::Switch(_) => "switch",
             Self::Case(c) => c.dimension_type().as_str(),
+            Self::Shared(s) => s.dimension_type().as_str(),
         }
     }
 }

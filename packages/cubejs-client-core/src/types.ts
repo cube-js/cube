@@ -49,7 +49,9 @@ type NamedNumericFormatName =
 export type DimensionFormat = 'percent' | 'currency' | 'number' | 'imageUrl' | 'id' | 'link'
   | NamedNumericFormatName
   | DimensionLinkFormat | DimensionCustomTimeFormat | CustomNumericFormat;
-export type MeasureFormat = 'percent' | 'currency' | 'number' | NamedNumericFormatName | CustomNumericFormat;
+/** Format evaluated per row by the measure's synthetic `<measure>___format` measure. */
+export type MeasureSqlFormat = { type: 'sql' };
+export type MeasureFormat = 'percent' | 'currency' | 'number' | NamedNumericFormatName | CustomNumericFormat | MeasureSqlFormat;
 
 export type FormatDescription = {
   /** Predefined format name (e.g., 'percent_2', 'currency_1') or a base name like 'number' */
@@ -58,6 +60,31 @@ export type FormatDescription = {
   specifier: string;
   /** ISO 4217 currency code in uppercase (e.g. USD, EUR). Present when a currency format is used. */
   currency?: string;
+};
+
+/**
+ * A named drill query on a measure: its members, sort, limit and extra filters.
+ * `ResultSet.drillDown()` builds a query from it when given its name.
+ */
+export type DrillQuery = {
+  name: string;
+  title: string;
+  description?: string;
+  /** Tabler icon name in kebab case */
+  icon?: string;
+  members: string[];
+  membersGrouped: {
+    measures: string[];
+    dimensions: string[];
+  };
+  order?: { [member: string]: 'asc' | 'desc' };
+  limit?: number;
+  filters?: Filter[];
+};
+
+export type DrillDownOptions = {
+  /** The name of a drill query on the clicked measure. Without it, `drillMembers` is used */
+  drillQuery?: string;
 };
 
 export type Annotation = {
@@ -72,6 +99,7 @@ export type Annotation = {
   currency?: string;
   drillMembers?: any[];
   drillMembersGrouped?: any;
+  drillQueries?: DrillQuery[];
   granularity?: GranularityAnnotation;
 };
 
@@ -368,10 +396,12 @@ export type TableColumn = {
   key: string;
   dataIndex: string;
   meta?: any;
-  type: string | number;
+  /** Member type. Carried over from the annotation. */
+  type: Annotation['type'];
   title: string;
   shortTitle: string;
-  format?: any;
+  /** Member format. Carried over from the annotation. */
+  format?: Annotation['format'];
   /** ISO 4217 currency code in uppercase (e.g. USD, EUR). Carried over from the annotation for currency-formatted members. */
   currency?: string;
   /** Granularity name (e.g. 'day', 'month', 'year'). Carried over from the annotation for time dimensions. */
@@ -443,6 +473,7 @@ export type TCubeMeasure = BaseCubeMember & {
     measures: string[];
     dimensions: string[];
   };
+  drillQueries?: DrillQuery[];
   format?: 'currency' | 'percent';
   /** ISO 4217 currency code in uppercase (e.g. USD, EUR) */
   currency?: string;
