@@ -432,6 +432,17 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     let compiled = true;
 
     try {
+      if (this.hasExtendsKindError(cube.name)) {
+        const extendsKindError = this.extendsKindError(cube.name);
+
+        // Otherwise it is reported on the cube or view this one extends
+        if (extendsKindError) {
+          cubeErrorReporter.error(extendsKindError);
+        }
+
+        return false;
+      }
+
       this.symbols[cube.name] = this.transform(cube.name, cubeErrorReporter, splitViews);
 
       if (!cube.isView) {
@@ -450,6 +461,49 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
 
     return compiled;
+  }
+
+  /**
+   * A child built on a parent of the other kind would take the parent's `isView` through the
+   * prototype, so a cube extending a view would silently compile as a view.
+   */
+  protected extendsKindError(cubeName: string): string | undefined {
+    const parentName = this.extendsParentName(cubeName);
+
+    if (!parentName) {
+      return undefined;
+    }
+
+    const isView = !!this.cubeDefinitions[cubeName].isView;
+
+    if (!!this.cubeDefinitions[parentName]?.isView === isView) {
+      return undefined;
+    }
+
+    return isView ?
+      `View '${cubeName}' can't extend cube '${parentName}': a view can extend only a view. To reuse the cube's members, include them with 'cubes'` :
+      `Cube '${cubeName}' can't extend view '${parentName}': a cube can extend only a cube. To reuse the view, define '${cubeName}' as a view`;
+  }
+
+  /**
+   * Whether this cube or view, or any it extends directly or indirectly, extends one of the other kind.
+   */
+  public hasExtendsKindError(cubeName: string): boolean {
+    for (let name: string | undefined = cubeName; name; name = this.extendsParentName(name)) {
+      if (this.extendsKindError(name)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  protected extendsParentName(cubeName: string): string | undefined {
+    if (!this.cubeDefinitions[cubeName]?.extends) {
+      return undefined;
+    }
+
+    return Object.getPrototypeOf(this.getCubeDefinition(cubeName)).name;
   }
 
   protected reportThrown(e: unknown, errorReporter: ErrorReporter): void {
