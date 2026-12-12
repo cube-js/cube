@@ -55,10 +55,10 @@ with **Deploy with Git**, or the project last uploaded with `cube deploy` with
 and embedded content query it unless you point them at a branch.
 
 A Shared deployment [auto-suspends][ref-suspend] after 30 minutes without
-activity, and a Dedicated one does too if you turn on auto-suspension. Either
-resumes on the next request. You can also suspend a deployment yourself under
-**Settings → General**. To pin the Cube version, see
-[update channels][ref-update-channels].
+activity. A Dedicated one auto-suspends only if you turn on auto-suspension,
+after the threshold you set. Either resumes on the next request. You can also
+suspend a deployment yourself under **Settings → General**. To pin the Cube
+version, see [update channels][ref-update-channels].
 
 ## Staging environments
 
@@ -276,8 +276,8 @@ offer an upgrade instead.
 - **REST API** and **GraphQL API**: the **Endpoint**, and a `curl` command with
   a token that you can run to test the API. If the deployment verifies tokens
   with [JSON Web Key Sets][ref-jwks], the command has a `<JWT>` placeholder
-  instead: generate a token signed with your key. See the [REST (JSON)
-  API][ref-rest-api] and the [GraphQL API][ref-graphql-api].
+  instead: replace it with a token from your identity provider. See the
+  [REST (JSON) API][ref-rest-api] and the [GraphQL API][ref-graphql-api].
 - **SQL API**: what a BI tool needs to connect over the Postgres protocol:
   **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
   connection string** to test it from the terminal. If the SQL API is off, the
