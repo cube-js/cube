@@ -114,20 +114,21 @@ database.
 
 <Warning>
 
-Any variable with the segment turns on the dedicated connection, even a
-misspelled one. Each variable is then read on its own: an unset one falls back
-to the driver's default, not to its `CUBEJS_DB_*` counterpart. So configure the
-dedicated connection in full. If you set only `CUBEJS_PRE_AGGREGATIONS_DB_HOST`,
+Any connection variable with the segment turns on the dedicated connection,
+even a misspelled one. Each variable is then read on its own: an unset one
+falls back to the driver's default, not to its `CUBEJS_DB_*` counterpart. So
+configure the dedicated connection in full. If you set only `CUBEJS_PRE_AGGREGATIONS_DB_HOST`,
 builds connect to that host with the driver's default user and password.
 
 </Warning>
 
 [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema),
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder),
-[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time)
-and [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
-share the prefix but don't turn on the dedicated connection. Other variables
-with the prefix do (see [Limitations](#limitations)).
+[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time),
+[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
+and [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router)
+share the prefix but configure pre-aggregations, not a connection, so they don't
+turn on the dedicated connection.
 
 A custom [`driver_factory`][ref-config-driver-factory] takes precedence over
 these variables. If you configure both, Cube builds pre-aggregations over the
@@ -168,15 +169,6 @@ To reduce the load:
 - With multitenancy, split the tenants across several Cube deployments, each
   with its own refresh worker. In Cube, a [Multi-cluster
   deployment][ref-production-multi-cluster] does this for you.
-
-
-## Limitations
-
-- Setting
-  [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router),
-  which configures pre-aggregation queues rather than a connection, also turns
-  on the dedicated pre-aggregation connection for the default data source. If
-  you set it, also configure the dedicated connection in full.
 
 
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
