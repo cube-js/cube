@@ -50,8 +50,10 @@ instead.
 
 {/* TODO: screenshot — Settings → Data sources with the Allow queries from these IPs list */}
 
-You can also set the same variables on a Cube deployment's **Environment
-variables** page.
+Set the variables the form doesn't cover, such as
+`CUBEJS_DB_CLICKHOUSE_READONLY`, `CUBEJS_DB_CLICKHOUSE_COMPRESSION` or the
+export bucket variables, in **Settings → Environment variables** of the
+deployment. See [Environment variables](/admin/deployment#environment-variables).
 
 ### Cube Core
 
@@ -77,7 +79,7 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS instead of HTTP. Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) | Set to `true` if the user can't change settings, such as a user with `readonly = 1`. See [Read-only users](#read-only-users). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) | If `true`, Cube compresses its requests and asks ClickHouse to compress responses. Responses stay uncompressed when `CUBEJS_DB_CLICKHOUSE_READONLY` is `true`. Default: `false` | `true`, `false` | ❌ |
-| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for ClickHouse to answer a request before it fails the query. Default: `10m` | A number in seconds or a duration string, such as `30s` or `2h` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for ClickHouse to answer a request before it fails the query. In Cube, set it with **Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout). Default: `10m` | A number in seconds or a duration string, such as `30s` or `2h` | ❌ |
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of open connections to ClickHouse. Cube reads it only when `driver_factory` returns options besides `type`. See [Limitations](#limitations). Default: `10` | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The storage type of the [export bucket](#export-bucket) | `s3` | ❌ |
@@ -365,6 +367,11 @@ deployment. See
 - The ClickHouse driver doesn't read `CUBEJS_DB_SSL_CA`, `CUBEJS_DB_SSL_CERT`,
   `CUBEJS_DB_SSL_KEY` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`. So you can't give
   Cube a client certificate or turn off the certificate check.
+- With [multiple data sources](/admin/connect-to-data/multiple-data-sources), a
+  named ClickHouse data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, not
+  the **Query timeout** setting. Set it for each named data source in
+  **Settings → Environment variables**. See [Query
+  timeout](/docs/data-modeling/configuration#limitations).
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
