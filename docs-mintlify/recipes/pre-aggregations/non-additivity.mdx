@@ -14,9 +14,9 @@ the whole.
 
 So a query with a non-additive measure, such as `avg` or `count_distinct`,
 matches a pre-aggregation only when it groups by exactly the pre-aggregation's
-dimensions. This recipe shows how to make such measures additive, so one pre-aggregation serves
-queries at any level of detail, and how to cover a measure that has no additive
-form.
+dimensions, or filters each of them to a single value. This recipe shows how to
+make such measures additive, so one pre-aggregation serves queries at any level
+of detail, and how to cover a measure that has no additive form.
 
 ## Data modeling
 

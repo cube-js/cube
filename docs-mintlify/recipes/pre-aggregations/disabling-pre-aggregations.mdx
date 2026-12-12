@@ -101,7 +101,7 @@ against the data source. Where the variable is unset or has another value, the
 
 ## Troubleshooting
 
-### Commenting out the `if` block has no effect
+### Commenting out the `{% if %}` line doesn't remove the condition
 
 Cube renders a YAML file that uses Jinja before it reads the YAML, so Jinja
 runs `{% %}` and `{{ }}` tags inside `#` comments too. A commented-out
