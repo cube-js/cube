@@ -51,8 +51,8 @@ The **Enable Audit Log** switch under **Team & Security** has been removed.
 
 </Note>
 
-You can also ask the [Cube support team][ref-support] to turn it on. Set
-`auditLogEnabled` to `false` to stop recording.
+You can also ask the [Cube support team][ref-support] to turn on Audit Log. To
+stop recording, set `auditLogEnabled` to `false`.
 
 While Audit Log is on, it consumes CCUs every hour, at the rate on the
 [pricing page][ref-tiers]. If you turn it off, it's still billed until the end of the
@@ -196,8 +196,6 @@ types as changes made in the UI:
 - Git branches and dev mode
 - Data model commits, pulls, and file uploads
 - GitHub connections
-
-Changes to other resources made through the Platform API aren't recorded.
 
 Comments that embed users post, edit, delete, and resolve through the
 [Dashboard Comments API][ref-embed-comments] are recorded under the same event
