@@ -1,108 +1,97 @@
 ---
 title: Providing a custom data model for each tenant
-description: We have multiple users and we would like them to have different data models. These data models can be completely different or have something in common.
+description: Give each tenant its own data model, from hiding a few members to loading a separate set of data model files per tenant.
 ---
 
 ## Use case
 
-We have multiple users and we would like them to have different data models.
-These data models can be completely different or have something in common.
+Your tenants need different data models. Some share most of the data model and
+differ in a few cubes, members or tables. Others have data models of their own.
+
+In this recipe, the tenants are `Alice` and `Bob`. Your backend puts the
+tenant's ID in the `tenant_id` property of the [security
+context][ref-security-context]. Pick the approach that matches how much the
+data models differ:
+
+| What differs between tenants | Approach |
+| --- | --- |
+| Which cubes and members they can see | [Hide cubes and members from some tenants](#hide-cubes-and-members-from-some-tenants) |
+| The tables, schemas or data sources they read | [Point tenants to their own tables](#point-tenants-to-their-own-tables) |
+| Which members exist | [Add members for some tenants](#add-members-for-some-tenants) |
+| The whole data model | [Load data models from a folder per tenant](#load-data-models-from-a-folder-per-tenant) or [from external storage](#load-data-models-from-external-storage) |
 
 ## Configuration
 
-Let's assume that we have two users: `Alice` and `Bob`. We'll refer to them as
-*tenants*. We're going to provide custom data models for these tenants by
-implementing [multitenancy][ref-multitenancy].
-
-### Multitenancy
-
-First of all, we need to define the following configuration options so that Cube
-knows how to distinguish between your tenants:
-- [`context_to_app_id`][ref-context-to-app-id] to derive tenant identifiers
-from security contexts.
-- [`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] to provide
-a list of security contexts.
-
-<Note>
-
-`context_to_app_id` makes the data model per-tenant, which is all this recipe
-needs. Querying and caching (database connections, query queues, and
-pre-aggregations) stay shared between tenants unless you also configure
-[`context_to_orchestrator_id`][ref-context-to-orchestrator-id] and
-[`pre_aggregations_schema`][ref-pre-aggregations-schema].
-
-</Note>
-
-<Warning>
-
-Per-tenant data models must still be authored and validated by you, not by
-tenants: data model code is trusted, and isolation between tenants within a
-deployment is not a full security sandbox. See
-[tenant isolation][ref-tenant-isolation].
-
-</Warning>
-
 Put the following code into your `cube.py` or `cube.js` [configuration
 file][ref-config-files]:
+
+- [`context_to_app_id`][ref-context-to-app-id] makes Cube compile a separate
+  data model for each tenant. In the data model, the tenant's security context
+  is available as `COMPILE_CONTEXT.securityContext`
+  ([`COMPILE_CONTEXT`][ref-compile-context]).
+- [`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] lists the
+  tenants, so that Cube compiles each tenant's data model when it refreshes
+  [pre-aggregations][ref-pre-aggregations].
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
 
-@config('scheduled_refresh_contexts')
-def scheduled_refresh_contexts() -> list[object]:
-  return [
-    {
-      'securityContext': { 'tenant_id': 'Alice' }
-    },
-    {
-      'securityContext': { 'tenant_id': 'Bob' }
-    }
-  ]
-
 @config('context_to_app_id')
 def context_to_app_id(ctx: dict) -> str:
-  return ctx['securityContext']['tenant_id']
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('scheduled_refresh_contexts')
+def scheduled_refresh_contexts() -> list[dict]:
+  return [
+    {'securityContext': {'tenant_id': 'Alice'}},
+    {'securityContext': {'tenant_id': 'Bob'}}
+  ]
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
-  scheduledRefreshContexts: () => {
-    return [
-      {
-        securityContext: { tenant_id: 'Alice' }
-      },
-      {
-        securityContext: { tenant_id: 'Bob' }
-      }
-    ]
-  },
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`,
 
-  contextToAppId: ({ securityContext }) => {
-    return securityContext.tenant_id
-  }
+  scheduledRefreshContexts: () => [
+    { securityContext: { tenant_id: 'Alice' } },
+    { securityContext: { tenant_id: 'Bob' } }
+  ]
 }
 ```
 
 </CodeGroup>
 
+Tenants still share database connections, query queues, the query results
+cache and the pre-aggregation schema.
+To separate them as well, add [`context_to_orchestrator_id`][ref-context-to-orchestrator-id]
+and [`pre_aggregations_schema`][ref-pre-aggregations-schema], as in the
+[custom data source per tenant][ref-per-tenant-data-source-recipe] recipe.
+
+<Warning>
+
+Write and review each tenant's data model yourself, and never compile data
+model code that tenants wrote. Data model code is trusted, and isolation between
+tenants within a deployment is not a full security sandbox. See [tenant
+isolation][ref-tenant-isolation].
+
+</Warning>
+
 ## Data modeling
 
-### Customizing member-level access
+### Hide cubes and members from some tenants
 
-The simplest way to customize the data models is by changing the [member-level access][ref-mls]
-to data model entities. It works great for use cases when tenants share parts of
-their data models.
+When tenants share most of the data model, give each tenant its own subset of
+the data model by setting the `public` parameter of [cubes][ref-cubes-public],
+[views][ref-views-public], [measures][ref-measures-public],
+[dimensions][ref-dimensions-public] and [segments][ref-segments-public] from the
+tenant ID.
 
-By setting the `public` parameter of [cubes][ref-cubes-public], [views][ref-views-public],
-[measures][ref-measures-public], [dimensions][ref-dimensions-public], and
-[segments][ref-segments-public], you can ensure that each tenant has its unique
-*perspective* of the whole data model.
-
-With the following data model, `Alice` will only have access to `cube_a`,
-`Bob` will only have access to `cube_b`, and they both will have access to
-select members of `cube_x`:
+With the following data model, `Alice` sees `cube_a`, `Bob` sees `cube_b`, and
+both see `cube_x` with its `count` measure. Only `Alice` sees `count_a`, and
+only `Bob` sees `count_b`:
 
 <CodeGroup>
 
@@ -113,7 +102,7 @@ cubes:
   - name: cube_a
     sql_table: table_a
     public: {{ tenant_id == 'Alice' }}
-  
+
     measures:
       - name: count
         type: count
@@ -121,14 +110,14 @@ cubes:
   - name: cube_b
     sql_table: table_b
     public: {{ tenant_id == 'Bob' }}
-  
+
     measures:
       - name: count
         type: count
 
   - name: cube_x
     sql_table: table_x
- 
+
     measures:
       - name: count
         type: count
@@ -147,8 +136,8 @@ const { tenant_id } = COMPILE_CONTEXT.securityContext
 
 cube(`cube_a`, {
   sql_table: `table_a`,
-  public: tenant_id == 'Alice',
-  
+  public: tenant_id === `Alice`,
+
   measures: {
     count: {
       type: `count`
@@ -158,8 +147,8 @@ cube(`cube_a`, {
 
 cube(`cube_b`, {
   sql_table: `table_b`,
-  public: tenant_id == 'Bob',
-  
+  public: tenant_id === `Bob`,
+
   measures: {
     count: {
       type: `count`
@@ -169,7 +158,7 @@ cube(`cube_b`, {
 
 cube(`cube_x`, {
   sql_table: `table_x`,
-  
+
   measures: {
     count: {
       type: `count`
@@ -177,12 +166,12 @@ cube(`cube_x`, {
 
     count_a: {
       type: `count`,
-      public: tenant_id == 'Alice'
+      public: tenant_id === `Alice`
     },
 
     count_b: {
       type: `count`,
-      public: tenant_id == 'Bob'
+      public: tenant_id === `Bob`
     }
   }
 })
@@ -190,39 +179,39 @@ cube(`cube_x`, {
 
 </CodeGroup>
 
-For your convenience, [Playground][ref-playground] ignores member-level access configration
-and marks data model entities that are not accessible for querying through
-[APIs][ref-apis] with the lock icon.
+A tenant's [API][ref-apis] queries can't use the members hidden from that
+tenant: Cube rejects them with a `You requested hidden member` error. To
+control access by user group rather than by tenant, use [member-level
+security][ref-mls].
 
-Here's what `Alice` *sees*:
+[Playground][ref-playground] shows all members, so that you can check each
+tenant's data model, and marks the hidden ones with a lock icon. Here's what
+`Alice` sees:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-alice-light.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-alice-dark.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
 </Frame>
 
-And here's the *perspective* of `Bob`:
+And here's what `Bob` sees:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-bob-light.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-bob-dark.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
 </Frame>
 
-### Customizing other parameters
+### Point tenants to their own tables
 
-Similarly to [customizing member-level access](#customizing-member-level-access),
-you can set other parameters of data model entities for each tenant individually:
+Any parameter of a data model entity can depend on the tenant ID, in the same
+way as `public` above:
 
-- By setting `sql` or [`sql_table` parameters][ref-cube-sql-table] of cubes, you
-can ensure that each tenant accesses data from its own tables or database schemas.
-- By setting the [`data_source` parameter][ref-cube-data-source], you can point
-each tenant to its own [data source][ref-data-sources], allowing to switch between
-database names or even database servers.
-- By setting the [`extends` parameter][ref-cube-extends], you can ensure that
-cubes of some tenants are enriched with custom measures, dimensions, or joins.
+- Set the `sql` or [`sql_table`][ref-cube-sql-table] parameter of a cube to
+  read each tenant's data from its own tables or database schema.
+- Set the [`data_source`][ref-cube-data-source] parameter of a cube to read each
+  tenant's data from its own [data source][ref-data-sources].
 
-With the following data model, `cube_x` will read data from the `Alice` database
-schema for `Alice` and from `Bob` database schema for `Bob`:
+With the following data model, `cube_x` reads from the `Alice` database schema
+for `Alice` and from the `Bob` schema for `Bob`:
 
 <CodeGroup>
 
@@ -232,7 +221,7 @@ schema for `Alice` and from `Bob` database schema for `Bob`:
 cubes:
   - name: cube_x
     sql_table: {{ tenant_id | safe }}.table_x
- 
+
     measures:
       - name: count
         type: count
@@ -243,7 +232,7 @@ const { tenant_id } = COMPILE_CONTEXT.securityContext
 
 cube(`cube_x`, {
   sql_table: `${tenant_id}.table_x`,
-  
+
   measures: {
     count: {
       type: `count`
@@ -268,14 +257,16 @@ And here's the generated SQL for `Bob`:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/sql-table-bob-dark.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
 </Frame>
 
-### Dynamic data modeling
+### Add members for some tenants
 
-A more advanced way to customize the data models is by using [dynamic data
-models][ref-dynamic-data-modeling]. It allows to create fully customized data
-models for each tenant programmatically.
+To give some tenants extra measures or dimensions in a shared cube, add them
+under a condition on the tenant ID. The example below does this by building the
+data model [dynamically][ref-dynamic-data-modeling]. To add joins, or a set of
+members kept in another cube, set the cube's [`extends`][ref-cube-extends]
+parameter from the tenant ID instead.
 
-With the following data model, `cube_x` will have the `count_a` measure for
-`Alice` and the `count_b` measure for `Bob`:
+With the following data model, `cube_x` has the `count_a` measure for `Alice`
+and the `count_b` measure for `Bob`:
 
 <CodeGroup>
 
@@ -285,7 +276,7 @@ With the following data model, `cube_x` will have the `count_a` measure for
 cubes:
   - name: cube_x
     sql_table: table_x
- 
+
     measures:
       - name: count
         type: count
@@ -312,15 +303,16 @@ const measures = {
   }
 }
 
-if (tenant_id == 'Alice') {
-  measures['count_a'] = {
+// Outside of `cube()`, `sql` must be a function
+if (tenant_id === `Alice`) {
+  measures.count_a = {
     sql: () => `column_a`,
     type: `count`
   }
 }
 
-if (tenant_id == 'Bob') {
-  measures['count_b'] = {
+if (tenant_id === `Bob`) {
+  measures.count_b = {
     sql: () => `column_b`,
     type: `count`
   }
@@ -349,222 +341,177 @@ And here's the data model and the generated SQL for `Bob`:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/dynamic-model-bob-dark.png" alt="Playground for Bob with the count and count_b measures of cube_x and their generated SQL" />
 </Frame>
 
-### Loading from disk
+### Load data models from a folder per tenant
 
-You can also maintain independent data models for each tenant that you would load
-from separate locations on disk. It allows to create fully customized data
-models for each tenant that are maintained mostly as static files.
+When tenants' data models have little in common, keep each one in its own
+folder. The [`repository_factory`][ref-repository-factory] option returns the
+data model files for a tenant: `file_repository` in Python and `FileRepository`
+in JavaScript read them from a path.
 
-By using the [`repository_factory` option][ref-repository-factory] with the
-`file_repository` utility, you can load data model files for each tenant from
-a custom path.
+With the following folders, Cube compiles the files in `model/Alice` for `Alice`
+and the files in `model/Bob` for `Bob`:
 
-With the following configuration, `Alice` will load the data model files from
-`model/Alice` while `Bob` will load the data model files from `model/Bob`:
+```tree
+model/
+├── Alice/
+│   └── cubes/
+│       └── products.yml
+└── Bob/
+    └── cubes/
+        └── products.yml
+```
+
+Add `repository_factory` to the [configuration](#configuration) above:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config, file_repository
- 
+
 @config('repository_factory')
 def repository_factory(ctx: dict) -> list[dict]:
   return file_repository(f"model/{ctx['securityContext']['tenant_id']}")
-
-# Other configuration options, e.g., for multitenancy, etc.
 ```
 
 ```javascript title="JavaScript"
-const { FileRepository } = require("@cubejs-backend/server-core")
- 
-module.exports = {
-  repositoryFactory: ({ securityContext }) => {
-    return new FileRepository(`model/${securityContext.tenant_id}`)
-  }
-
-  // Other configuration options, e.g., for multitenancy, etc.
-}
-```
-
-</CodeGroup>
-
-#### Example
-
-Here's an example of how to use this approach. Let's say we have a folder structure
-as follows:
-
-```tree
-model/
-├── avocado/
-│   └── cubes
-│       └── Products.js
-└── mango/
-    └── cubes
-        └── Products.js
-```
-
-Let's configure Cube to use a specific data model path for each tenant using the
-`repositoryFactory` function along with `contextToAppId` and `scheduledRefreshContexts`:
-
-```javascript
-const { FileRepository } = require("@cubejs-backend/server-core")
+const { FileRepository } = require('@cubejs-backend/server-core')
 
 module.exports = {
-  contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.tenant}`,
-
   repositoryFactory: ({ securityContext }) =>
-    new FileRepository(`model/${securityContext.tenant}`),
+    new FileRepository(`model/${securityContext.tenant_id}`)
 
-  scheduledRefreshContexts: () => [
-    { securityContext: { tenant: "avocado" } },
-    { securityContext: { tenant: "mango" } }
-  ]
+  // contextToAppId and scheduledRefreshContexts from above
 }
 ```
 
-In this example, we'll filter products differently for each tenant. For the `avocado`
-tenant, we'll show products with odd `id` values, and for the `mango` tenant, we'll show
-products with even `id` values.
+</CodeGroup>
 
-This is the `products` cube for the `avocado` tenant:
+Each tenant's folder has its own `products` cube. The one for `Alice` lists
+products with odd IDs. Primary keys are hidden by default, so `public: true`
+makes `id` available to queries:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: products
-    sql: |
-      SELECT * FROM public.Products WHERE MOD (id, 2) = 1
+    sql: SELECT * FROM public.products WHERE MOD(id, 2) = 1
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+
+      - name: name
+        sql: name
+        type: string
 ```
 
 ```javascript title="JavaScript"
 cube(`products`, {
-  sql: `SELECT *
-    FROM public.Products
-    WHERE MOD (id, 2) = 1`,
+  sql: `SELECT * FROM public.products WHERE MOD(id, 2) = 1`,
 
-  // ...
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true,
+      public: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`
+    }
+  }
 })
 ```
 
 </CodeGroup>
 
-This is the `products` cube for the `mango` tenant:
+The one for `Bob` is the same, except that it lists products with even IDs:
+`MOD(id, 2) = 0`.
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: products
-    sql: |
-      SELECT * FROM public.Products WHERE MOD (id, 2) = 0
-```
-
-```javascript title="JavaScript"
-cube(`products`, {
-  sql: `SELECT *
-    FROM public.Products
-    WHERE MOD (id, 2) = 0`,
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-To fetch the products for different tenants, we send the same query but with different
-JWTs:
+Send the same query to the [`/v1/load` endpoint][ref-rest-load] with each
+tenant's [JSON Web Token][ref-jwt], whose payload has the tenant's
+`tenant_id`, such as `{ "tenant_id": "Alice" }`:
 
 ```json
 {
-  "sub": "1234567890",
-  "tenant": "Avocado",
-  "iat": 1000000000,
-  "exp": 5000000000
+  "dimensions": ["products.id", "products.name"],
+  "order": {
+    "products.id": "asc"
+  },
+  "limit": 3
 }
 ```
 
-```json5
-{
-  sub: "1234567890",
-  tenant: "Mango",
-  iat: 1000000000,
-  exp: 5000000000,
-}
-```
+Each tenant gets the result of its own `products` cube:
 
-This approach produces different results for each tenant as expected:
+<CodeGroup>
 
-```json5
-// Avocado products
+```json title="Alice"
 [
-  {
-    "products.id": 1,
-    "products.name": "Generic Fresh Keyboard",
-  },
-  {
-    "products.id": 3,
-    "products.name": "Practical Wooden Keyboard",
-  },
-  {
-    "products.id": 5,
-    "products.name": "Handcrafted Rubber Chicken",
-  },
+  { "products.id": "1", "products.name": "Generic Fresh Keyboard" },
+  { "products.id": "3", "products.name": "Practical Wooden Keyboard" },
+  { "products.id": "5", "products.name": "Handcrafted Rubber Chicken" }
 ]
 ```
 
-```json5
-// Mango products:
+```json title="Bob"
 [
-  {
-    "products.id": 2,
-    "products.name": "Gorgeous Cotton Sausages",
-  },
-  {
-    "products.id": 4,
-    "products.name": "Handmade Wooden Soap",
-  },
-  {
-    "products.id": 6,
-    "products.name": "Handcrafted Plastic Chair",
-  },
+  { "products.id": "2", "products.name": "Gorgeous Cotton Sausages" },
+  { "products.id": "4", "products.name": "Handmade Wooden Soap" },
+  { "products.id": "6", "products.name": "Handcrafted Plastic Chair" }
 ]
 ```
 
-You can find a working example of this approach on [GitHub](https://github.com/cube-js/cube/tree/master/examples/recipes/using-different-schemas-for-tenants).
-Run it with the `docker-compose up` command to see the results in your console.
+</CodeGroup>
 
-### Loading externally
+### Load data models from external storage
 
-Finally, you can maintain independent data models for each tenant that you would
-load from an external location rather from a folder on disk. Good examples of
-such  locations are an S3 bucket, a database, or an external API. It allows to
-provide fully customized data models for each tenant that you have full control of.
+To keep tenants' data models outside of the deployment, such as in an S3
+bucket, a database or behind an API, have
+[`repository_factory`][ref-repository-factory] fetch each tenant's files and
+return them yourself instead of using `file_repository`. In Python, return a
+list of dictionaries with `fileName` and `content`. In JavaScript, return an
+object whose async `dataSchemaFiles()` method returns that list. See the
+[`repository_factory` reference][ref-repository-factory] for an example.
 
-It can be achieved by using the same [`repository_factory` option][ref-repository-factory].
-Instead of using the `file_repository` utility, you would have to write your own
-code that fetches data model files for each tenant.
+## Limitations
+
+- **In Python, `file_repository` tells files apart by name only.** When two
+  files in a tenant's folder have the same name, such as `cubes/products.yml`
+  and `views/products.yml`, Cube compiles only one of them and reports no
+  error. Give every data model file in a tenant's folder a unique name.
+  `FileRepository` in JavaScript doesn't have this limitation.
 
 
-[ref-multitenancy]: /embedding/multitenancy
-[ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-config-files]: /admin#cube-py-and-cube-js-files
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-compile-context]: /reference/data-modeling/context-variables#compile_context
+[ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-pre-aggregations]: /docs/pre-aggregations
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-pre-aggregations-schema]: /reference/configuration/config#pre_aggregations_schema
-[ref-config-files]: /admin/connect-to-data#cubepy-and-cubejs-files
-[ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-per-tenant-data-source-recipe]: /recipes/configuration/multiple-sources-same-schema
+[ref-tenant-isolation]: /embedding/multitenancy#tenant-isolation
 [ref-cubes-public]: /reference/data-modeling/cube#public
 [ref-views-public]: /reference/data-modeling/view#public
 [ref-measures-public]: /reference/data-modeling/measures#public
 [ref-dimensions-public]: /reference/data-modeling/dimensions#public
 [ref-segments-public]: /reference/data-modeling/segments#public
-[ref-playground]: /docs/explore-analyze/playground
 [ref-apis]: /reference
+[ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-playground]: /docs/explore-analyze/playground
 [ref-cube-sql-table]: /reference/data-modeling/cube#sql_table
 [ref-cube-data-source]: /reference/data-modeling/cube#data_source
 [ref-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
 [ref-repository-factory]: /reference/configuration/config#repository_factory
-[ref-tenant-isolation]: /embedding/multitenancy#tenant-isolation
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
