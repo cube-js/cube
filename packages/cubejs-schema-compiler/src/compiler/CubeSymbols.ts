@@ -10,7 +10,7 @@ import {
   QueryContextConditionFn,
   isQueryContextPredicate,
 } from './QueryContext';
-import { camelizeCube } from './utils';
+import { camelizeCube, isMemberVisible } from './utils';
 import {
   DrillQueryModel,
   ResolvedDrillQuery,
@@ -854,8 +854,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
                 sql,
                 type: 'string',
                 synthetic: true,
-                public: dimDef.public !== false,
-                shown: dimDef.shown,
+                public: isMemberVisible(dimDef),
                 meta: dimDef.meta,
               };
             }
@@ -887,8 +886,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           sql: measureDef.format.sql,
           type: 'string',
           synthetic: true,
-          public: measureDef.public !== false,
-          shown: measureDef.shown,
+          public: isMemberVisible(measureDef),
           meta: measureDef.meta,
           ...(measureDef.format.multiStage && { multiStage: true }),
         };

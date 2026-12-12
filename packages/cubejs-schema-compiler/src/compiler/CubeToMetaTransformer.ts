@@ -10,7 +10,7 @@ import {
   GranularityDefinition,
 } from './CubeSymbols';
 import { UserError } from './UserError';
-import { memoizeString } from './utils';
+import { isVisible, memoizeString } from './utils';
 import { internStringsDeep } from './StringInterning';
 import { BaseMeasure } from '../adapter';
 import type { CubeDefinitionExtended } from './CubeSymbols';
@@ -423,21 +423,7 @@ export class CubeToMetaTransformer implements CompilerInterface {
    * @protected
    */
   protected isVisible(symbol: any, defaultValue: boolean): boolean {
-    if (symbol.public != null) {
-      return symbol.public;
-    }
-
-    // TODO: Deprecated, should be removed in the future
-    if (symbol.visible != null) {
-      return symbol.visible;
-    }
-
-    // TODO: Deprecated, should be removed in the futur
-    if (symbol.shown != null) {
-      return symbol.shown;
-    }
-
-    return defaultValue;
+    return isVisible(symbol, defaultValue);
   }
 
   private dimensionDataType(dimensionType: string): string {

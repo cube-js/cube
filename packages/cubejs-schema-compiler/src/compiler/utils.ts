@@ -90,3 +90,19 @@ export function camelizeCube(cube: any): unknown {
 
   return cube;
 }
+
+/**
+ * Whether a cube, member or segment is public: `public` first, then the
+ * deprecated `visible` and `shown`, then `defaultValue`.
+ */
+export function isVisible(symbol: any, defaultValue: boolean): boolean {
+  return symbol.public ?? symbol.visible ?? symbol.shown ?? defaultValue;
+}
+
+/**
+ * Whether a dimension or measure is public. A primary key is hidden unless it
+ * sets `public: true`.
+ */
+export function isMemberVisible(member: any): boolean {
+  return isVisible(member, !member.primaryKey);
+}

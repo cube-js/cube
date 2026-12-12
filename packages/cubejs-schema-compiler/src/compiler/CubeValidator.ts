@@ -352,7 +352,7 @@ const LinksSchema = Joi.array().items(LinkItemSchema).custom((value, helpers) =>
   return value;
 });
 
-// `CubeToMetaTransformer` reads `visible` and `shown` only when `public` is missing.
+// `isVisible` in `utils.ts` reads `visible` and `shown` only when `public` is missing.
 const sameAsPublicDescription = 'Same as public; prefer public';
 
 const BaseDimensionWithoutSubQuery = {
