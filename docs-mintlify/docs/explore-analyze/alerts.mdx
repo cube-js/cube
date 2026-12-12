@@ -99,8 +99,7 @@ default for every control the schedule leaves unchanged — the same data
 the notification's screenshot shows. As on the dashboard, a cross-filter doesn't
 filter the chart it comes from. For example, if the dashboard's Status filter
 defaults to completed orders and the schedule clears it, the alert
-reads the orders of every status. Every alert email and Slack message says so: "Checked with the dashboard's default filters and this
-schedule's saved filters." If you republish the dashboard or change a default,
+reads the orders of every status. If you republish the dashboard or change a default,
 the next check uses the new version.
 
 **The last complete period.** On a chart with a time dimension, every rule reads
@@ -172,10 +171,8 @@ The alert starts fresh — as if its condition had never held, with its card bac
 to "Last check: not run yet" — when you turn the schedule off. A republish
 that changes how the schedule's [added controls][ref-added-controls] or
 cross-filters apply starts it fresh the same way, at the next run, which
-notifies if the condition holds. A check that can't run leaves the history as it was. Turning the
-schedule off doesn't discard the values an alert on a chart without a time
-dimension remembers (see
-[Comparing with previous checks](#comparing-with-previous-checks)).
+notifies if the condition holds.
+A check that can't run leaves the history as it was.
 
 A run whose alert does not fire is a plain refresh: no screenshot is generated,
 no [AI summary][ref-ai-summary] is written, and nothing is sent.
@@ -276,9 +273,6 @@ What came of it is one of these:
 | met, nothing sent | The condition started to hold, but the notification reached no one. |
 | not met | Nothing was sent. |
 | could not check | The check couldn't run. Nothing was sent. |
-
-How long ago is given in its largest unit, as for the next run: "less than a
-minute ago", "3 minutes ago", "1 hour ago", or "2 days ago".
 
 Hovering the line shows it whole and, under it, the whole check: when it ran, in
 your timezone and naming it, the value it read, and, for **changes by**, the

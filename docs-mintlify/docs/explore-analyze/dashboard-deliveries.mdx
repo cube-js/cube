@@ -146,10 +146,6 @@ not get the delivery", or "…did not get the alert" for an alert.
 
 {/* TODO: screenshot — existing schedule cards */}
 
-The sidebar lists all existing schedules. A card's first line holds the status
-indicator, the schedule, and the enable/disable toggle; the lines below it come
-in the order listed here:
-
 - **Status indicator** — current state: not run yet, last run succeeded, last
   run failed, or currently running with phase details.
 - **Schedule** — when the schedule runs, followed by its
@@ -165,16 +161,9 @@ in the order listed here:
 - **Condition** — on an [alert][ref-alerts], an **Alert** badge beside the
   schedule and a summary of its rule, for example "Condition: Count is above
   1,000 · Orders count".
-- **Next run** — how long until the next scheduled execution, counted from
-  your clock and given in its largest unit, for example "Next run: in 25
-  minutes", "Next run: in 7 hours", or "Next run: in 16 days". Hours and days
-  are rounded to the nearest, so a run 5 hours and 49 minutes away reads "in 6
-  hours"; minutes count down whole, and a run less than a minute away reads "in
-  less than a minute". A run whose time has passed reads "due now", or, after a
-  minute, how long ago it was due, for example "due 3 hours ago". The line
-  counts down as time passes, and hovering it shows the line with the date and
-  time of the run under it, in your timezone and naming it, for example "Oct
-  17, 2026, 11:00 AM GMT+1". It reads "Disabled" if the schedule is off.
+- **Next run** — the time remaining until the next scheduled execution, or
+  "Disabled" if the schedule is off. Hover to see the date and time in your
+  time zone.
 - **Control values** — when the schedule sets [control values](#control-values),
   a muted line names each control and what the schedule does with it, for
   example "Control values: Status is completed · Region cleared · Date grain:
@@ -187,12 +176,7 @@ in the order listed here:
   for example "Status is completed (Overview)". A line too long for the card
   or the column is cut with "…", and hovering it shows the whole line. Viewers
   with view-only permission see it too, so they know which slice they
-  subscribe to. While the dashboard's
-  controls and the deployment's data model load, a placeholder stands in for the
-  line. If the data model can't load, for example on a stopped deployment or one
-  still starting after a few seconds, a member the line names (the one a field
-  switcher is set to, or a value no control uses) appears by its name in the
-  data model instead of its title.
+  subscribe to.
 - **Notification channels** — when a [notification](#notifications) is
   configured, every channel it uses: "Email" when **Email** is ticked, then each
   Slack channel by name, for example "Email · #sales · #finance". People who
@@ -226,9 +210,7 @@ with `{"isEnabled": false}`, or
 
 The sidebar shows the schedules of one dashboard. To see every refresh,
 dashboard delivery, and alert in the deployment, open **Scheduled** in the
-deployment sidebar and select the **Refreshes, deliveries and alerts** tab. The
-tab has its own URL, so you can bookmark it or reload it and land on the same
-tab. If you can access only one list on the **Scheduled** page, Cube opens it
+deployment sidebar and select the **Refreshes, deliveries and alerts** tab. If you can access only one list on the **Scheduled** page, Cube opens it
 directly.
 
 {/* TODO: screenshot — Refreshes, deliveries and alerts tab */}
@@ -295,6 +277,9 @@ starts to hold.
 
 Open **Scheduled → Tasks** to inspect existing tasks. **Settings** shows the
 saved options, including notification channels. **History** shows past runs.
+
+{/* TODO: screenshot — Notify settings for an existing task */}
+
 The creator, admins, and users with **Manage all scheduled tasks** can:
 
 - Select **Run now** or **Send now** to start the task without checking its
@@ -305,8 +290,6 @@ The creator, admins, and users with **Manage all scheduled tasks** can:
   the task page to remove it.
 
 {/* TODO: screenshot — Tasks tab with an existing task and its pause switch */}
-
-{/* TODO: screenshot — Notify settings for an existing task */}
 
 ### Report deliveries
 
@@ -371,8 +354,6 @@ When a schedule runs, it progresses through these phases:
 5. Generating AI summary (if the notification has [AI summary](#ai-summary)
    turned on)
 6. Sending notifications (if the schedule has a notification)
-
-The sidebar shows real-time status updates during execution.
 
 An [alert][ref-alerts] checks its condition during the **Refreshing dashboard**
 phase. When the alert does not fire, steps 4 to 6 are skipped. **Send now** on
