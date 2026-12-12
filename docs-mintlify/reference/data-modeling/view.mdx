@@ -613,9 +613,92 @@ If you'd like to override the [metadata][ref-dim-meta] of a member, you can use 
 
 #### `drill_queries`
 
-If you'd like to add or replace [drill queries][ref-drill-queries] of an
-included measure, you can use the `drill_queries` parameter. A drill query with
-the name of an inherited one replaces it. Only a measure takes this parameter.
+Adds [drill queries][ref-drill-queries] to an included measure, or replaces
+inherited ones: a drill query with the name of an inherited one replaces it.
+Only a measure takes this parameter.
+A view's own [measures](#measures) take `drill_queries` too.
+
+A view offers the drill queries of the measures it includes. Each member maps
+to the view member included through the same join path. Members the view
+doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+inherited drill query in these cases:
+
+- a member in its `filters` is missing;
+- a member in its `order` is missing, and the drill query has a `limit`;
+- none of its members remain.
+
+When a view includes a measure from another view, it inherits the drill queries
+the measure has in that view. Members those drill queries name as
+`<other view or cube>.<member>` are dropped, and the rules above decide whether
+the drill query is still offered.
+
+In a view's drill query, a member name can be:
+
+- a member or member set of the view;
+- `<view or cube>.<member or member set>`;
+- a join path through a join alias, such as `orders.customer.city`.
+
+Member sets are accepted in `members` only. The members of a view drill query
+must be joinable with the measure.
+
+A view can't name a cube member set whose members go through a join without an
+alias, such as a set of `orders` with the members
+`[order_details, users.city]`. Name those members instead:
+`[orders.order_details, users.city]`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - created_at
+          - name: total_amount
+            drill_queries:
+              - name: top_cities
+                members: [users_city, total_amount]
+                order: { total_amount: desc }
+                limit: 10
+
+      - join_path: orders.users
+        prefix: true
+        includes: [city]
+```
+
+```javascript title="JavaScript"
+view(`orders_overview`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: [
+        `status`,
+        `created_at`,
+        {
+          name: `total_amount`,
+          drill_queries: [
+            {
+              name: `top_cities`,
+              members: [users_city, total_amount],
+              order: { total_amount: `desc` },
+              limit: 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      join_path: orders.users,
+      prefix: true,
+      includes: [`city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
 
 ### `measures`
 
