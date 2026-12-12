@@ -34,7 +34,7 @@ A measure can use a different mark type from the rest of the chart. This is how
 you build a composite chart, for example one measure as bars and another as a
 line on the same chart. Pick the mark in the picker next to the measure on the
 **Fields** tab: **Bar**, **Line**, **Area** or **Point**. Once the marks differ, the
-chart type button at the top of the panel reads **Composite**.
+chart type button at the top of the panel shows **Composite**.
 
 <iframe
   width="100%"
@@ -100,7 +100,7 @@ it, for example to take the markers off a line again.
 
 | Control | Marks | Options | Default |
 | --- | --- | --- | --- |
-| **Line style** | Line | **Solid**, **Dashed**, **Dotted** | By the measure's place in the order: the first line is solid, the second dashed, the third dotted, and so on in turn. This tells two measures' lines apart when their series share palette colors. |
+| **Line style** | Line | **Solid**, **Dashed**, **Dotted** | By the measure's place in the order: the first measure's line is solid, the second's dashed, the third's dotted, and so on in turn, even when an earlier measure is drawn as bars. This tells two measures' lines apart when their series share palette colors. |
 | **Point shape** | Line | **Circle**, **Square**, **Triangle**: a marker at each point | No markers. |
 | **Shape** | Point | **Circle**, **Square**, **Triangle** | By the measure's place in the order: circle, square, triangle, and so on in turn. |
 | **Interpolation** | Line, area | **Linear** for straight segments between points, **Step** for steps, **Smooth** for a curve | **Linear** |
@@ -131,7 +131,9 @@ When the trend line is on, select its model:
 </Frame>
 
 **Logarithmic** and **Power** need a numeric X axis, so they are unavailable on
-a time X axis.
+a time X axis. A **Logarithmic** or **Power** trend line already on the chart is
+drawn as **Linear** on a time X axis, and comes back when the axis is numeric
+again.
 
 **Exponential** and **Power** fit the logarithm of the values, so they need
 values above zero: a series with a zero or a negative value shows no trend

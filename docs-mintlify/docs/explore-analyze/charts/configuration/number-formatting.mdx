@@ -32,8 +32,7 @@ There are two controls for this:
 
 ## Format a number
 
-On the popover's **Preset** tab, pick a **Type**. Each type shows an example of
-how it looks:
+On the popover's **Preset** tab, pick a **Type**:
 
 - **Number**, such as `1,234`.
 - **Currency**, such as `$1,234`.
@@ -49,8 +48,9 @@ Then adjust the type with the switches below it:
 - **Decimal places** sets how many digits follow the decimal point. When you
   turn it on, it starts at 2.
 - With **Abbreviate** on, the same switch becomes **Significant digits**: how
-  many digits the number keeps in total, from 2 up. Turning **Abbreviate** on
-  keeps the count you had, and turning the switch on afresh starts it at 3.
+  many digits the number keeps in total, from 2 up. If **Decimal places** was
+  on when you turn on **Abbreviate**, **Significant digits** keeps the same
+  count. If it was off, **Significant digits** starts at 3 when you turn it on.
 - **Trim trailing zeros** drops zeros at the end of the decimals, so `1,234.50`
   becomes `1,234.5` and `1,234.00` becomes `1,234`.
 
@@ -78,8 +78,8 @@ switch to the **Preset** tab.
 
 ### Go back to the default format
 
-Click **Reset** at the bottom of the **Preset** tab to drop your format.
-**Reset** shows an example of the default it returns to:
+Click **Reset** at the bottom of the **Preset** tab to drop your format and go
+back to the default:
 
 - in the **Results** table, the member's format from the data model;
 - on a KPI block, the format of its column in the **Results** table;
