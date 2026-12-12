@@ -14,7 +14,8 @@ npm install @cubejs-client/core @cubejs-client/react
 ```
 
 The package requires React 16.10.2 or later. In the examples on this page,
-`CUBE_API_TOKEN` stands for your [API token][ref-auth].
+`CUBE_API_TOKEN` stands for your [API token][ref-auth], and `Dashboard`,
+`OrdersTable` and `Chart` stand for your own components.
 
 ## `CubeProvider`
 
@@ -317,7 +318,7 @@ export function Explorer() {
   return (
     <QueryBuilder
       defaultQuery={{ measures: ["orders.count"] }}
-      onVizStateChanged={(vizState) => saveToUrl(vizState)}
+      onVizStateChanged={(vizState) => console.log(vizState)}
       render={({ measures, availableMeasures, updateMeasures, resultSet }) => (
         <>
           {availableMeasures.map((measure) => (

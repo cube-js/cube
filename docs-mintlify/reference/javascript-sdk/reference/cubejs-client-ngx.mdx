@@ -17,12 +17,13 @@ The package requires Angular 20 or later and RxJS 6.6 or later.
 ## `CubeClientModule`
 
 Provides [`CubeClient`](#api) to your app. Call `forRoot` with the API token and
-the `CubeApi` options, and add the result to your app's providers:
+the `CubeApi` options, and add the result to your app's providers in
+`src/app/app.config.ts`:
 
 ```typescript
 import { ApplicationConfig, importProvidersFrom } from "@angular/core"
 import { CubeClientModule } from "@cubejs-client/ngx"
-import { environment } from "./environments/environment"
+import { environment } from "../environments/environment"
 
 export const appConfig: ApplicationConfig = {
   providers: [
