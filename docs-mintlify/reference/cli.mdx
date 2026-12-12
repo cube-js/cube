@@ -282,7 +282,7 @@ takes its id as the first argument.
 | `data-model branches` | List branches and their staging environment state |
 | `data-model create-branch` | Create a branch, optionally entering dev mode |
 | `data-model delete-branch` | Delete a branch and its Cube-side Git ref |
-| `data-model enable-branch` | Keep the branch's staging environment always active — see [Keeping a branch queryable](#keeping-a-branch-queryable-with-enable-branch) |
+| `data-model enable-branch` | Keep the branch's staging environment queryable at any time — see [Keeping a branch queryable](#keeping-a-branch-queryable-with-enable-branch) |
 | `data-model disable-branch` | Revert to an environment that is active only while someone has the branch selected |
 | `data-model dev-mode`, `exit-dev-mode` | Enter dev mode on a branch, printing the personal `dev-…` branch that writes must target — or leave it |
 | `data-model commit` | Commit and push a branch to the shared branch it was forked from |
@@ -610,9 +610,10 @@ as `dev_mode`. Run `dev-mode` on it to get a name you can write to.
 ### Keeping a branch queryable with enable-branch
 
 `enable-branch` keeps a shared branch's [staging environment][ref-staging-env]
-always active, so it stays queryable without anyone having the branch selected
-in the UI — useful for running tests against a branch from CI. `disable-branch`
-reverts to the default, where the environment is only active while someone has
+queryable at any time, without anyone having the branch selected in the UI —
+useful for running tests against a branch from CI. It still suspends after 10
+minutes without requests and resumes on the next one. `disable-branch` reverts
+to the default, where the environment is only active while someone has
 the branch selected. `cube data-model branches DEPLOYMENT_ID` shows the current
 state per branch, and `cube environments list DEPLOYMENT_ID --type staging --json`
 lists the enabled ones with their API credentials.

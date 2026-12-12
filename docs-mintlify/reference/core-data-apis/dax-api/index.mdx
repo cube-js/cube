@@ -4,8 +4,6 @@ description: "Connect Microsoft Power BI to Cube natively using the DAX API for 
 hidden: true
 ---
 
- DAX API
-
 The DAX API enables Cube to connect to Microsoft Power BI.
 It derives its name from [data analysis expressions][link-dax], a query language
 for Power BI and SQL Server Analysis Services.
@@ -15,7 +13,7 @@ support for Power BI features.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 Also requires the Performance M [deployment tier](/admin/account-billing/pricing#deployment-tiers).
 
 </Note>
@@ -39,13 +37,13 @@ See the [DAX API reference][ref-ref-dax-api] for the list of supported DAX funct
 
 <Warning>
 
-Please contact the customer success team in Cube Cloud so we can guide you
+Please contact the customer success team in Cube so we can guide you
 through the configuration.
 
 </Warning>
 
 To enable or disable the DAX API on a specific deployment, go to **Settings**
-in the Cube Cloud sidebar, then **Configuration**, and then toggle the
+in the sidebar, then **Configuration**, and then toggle the
 **Enable DAX API and MDX API** option.
 
 ### Date hierarchies
@@ -86,7 +84,7 @@ to activate this feature for your account.
 </Warning>
 
 Users can connect Power BI Desktop as themselves, with their own Cube permissions, from
-the **Connect Power BI Desktop** panel in **Integrations → API credentials → DAX API**.
+the **Connect Power BI Desktop** panel on the **DAX API** tab of **Settings → API credentials**.
 It offers two options. Try option 1 first:
 
 1. **Save your credential in Windows**: run a `cmdkey` command once per computer, then
@@ -109,7 +107,7 @@ short-lived token URLs: a setup that creates them for a service user and relies 
 
 To turn personal connection URLs on, set **Token-based authentication in DAX API and MDX
 API** in **Settings → Configuration** to **Personal connection URLs**. With
-this setting, the endpoint on **Integrations → API credentials** no longer includes a
+this setting, the endpoint on **Settings → API credentials** no longer includes a
 short-lived token.
 
 To create a URL, click **Create connection URL** in the panel and give it a name. Copy it

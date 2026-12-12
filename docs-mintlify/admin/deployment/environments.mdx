@@ -69,9 +69,8 @@ make in development mode reach it once you commit them. Use it to query a
 branch's changes through the APIs before you merge them, e.g., from a CI test
 suite or an embedded app.
 
-By default, a staging environment answers queries only while at least one user
-has its branch selected in Cube. Once everyone has switched to another branch,
-its queries fail.
+By default, queries to a staging environment fail unless at least one user has
+its branch selected in Cube.
 
 ### Keep a staging environment available {#keep-a-staging-environment-available}
 
@@ -82,8 +81,8 @@ to the branch. Once it's on, copy the branch's REST (JSON) API endpoint from
 **Staging URL**. For the branch's other endpoints, see [API endpoints](#api-endpoints).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-light.png" alt="Staging environments page with two branches, the always-active toggle on for one of them, and its staging URL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-dark.png" alt="Staging environments page with two branches, the always-active toggle on for one of them, and its staging URL" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-light.png" alt="Staging environments page with two branches, the switch turned on for one of them, and its staging URL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/staging-environments-dark.png" alt="Staging environments page with two branches, the switch turned on for one of them, and its staging URL" />
 </Frame>
 
 To script it, e.g., from CI, enable and disable branches with the CLI or the API,
@@ -132,8 +131,7 @@ and runs the data model as you edit it: each change you save reloads it. Each
 user has one development environment per deployment, and it follows the branch
 you're working on.
 
-It answers queries only while you're in development mode. Once you exit
-development mode, its queries fail.
+Queries to it fail once you exit development mode.
 
 [Rollup-only mode][ref-rollup-only] is off in development environments, so a
 query that no pre-aggregation matches still reaches the data source.
@@ -244,10 +242,10 @@ security context you pass. Otherwise, it's issued without one:
 ```bash
 cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
   --security-context '{"user_id": 42}' --expires-in 3600
+cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 ```
 
-The command prints the token. `cube environments tokens DEPLOYMENT_ID
-ENVIRONMENT_ID` lists the tokens you created. See the [CLI reference][ref-cli].
+The first command prints the token. The second lists the tokens you created. See the [CLI reference][ref-cli].
 
 </Tab>
 <Tab title="API">
@@ -332,7 +330,7 @@ The deployment has no SQL API credentials. Set the
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-update-channels]: /admin/deployment#update-channels
-[ref-status]: /admin/deployment
+[ref-status]: /admin/deployment#deployment-status
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment

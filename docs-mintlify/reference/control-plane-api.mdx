@@ -4,15 +4,15 @@ description: REST surface for automating Cube deployments, environments, JWT iss
 ---
 
 Control Plane API enables programmatic management of [deployments][ref-deployments]
-and [environments][ref-environments] in Cube Cloud. You can use it to list
+and [environments][ref-environments] in Cube. You can use it to list
 deployments, manage environments, generate JWT tokens for accessing
 [Core Data APIs][ref-core-data-apis], and export [audit log][ref-audit-log] events.
 
-<Info>
+<Note>
 
-Control Plane API is only available in Cube Cloud.
+Control Plane API is only available on the Cube cloud platform.
 
-</Info>
+</Note>
 
 ## Prerequisites
 
@@ -244,10 +244,11 @@ Example response:
 ### `/build/api/v1/deployments/{deployment_id}/branches/staging-environment`
 
 Send a `PUT` request to enable or disable a branch, i.e. to control whether its
-[staging environment][ref-environments-staging] stays always active. Disabled
-(the default), a staging environment is only active while someone has the
-branch selected in the Cube UI; enabled, it remains active and accessible
-regardless of user activity, and it is reported by
+[staging environment][ref-environments-staging] stays queryable at any time.
+Disabled (the default), a staging environment is only active while someone has
+the branch selected in the Cube UI; enabled, it answers queries regardless of
+user activity, still suspending after 10 minutes without requests and resuming
+on the next one, and it is reported by
 [`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments)
 as a `staging` environment.
 
@@ -305,7 +306,7 @@ The same operation is available in the [CLI][ref-cli] as
 ### `/api/v1/deployments/{deployment_id}/versions`
 
 Send a `GET` request to list the Cube versions a deployment can be switched
-to — the same set the Cube Cloud UI's version picker offers: the head of each
+to — the same set the version picker in Cube offers: the head of each
 [update channel][ref-update-channels], plus the older versions your account has
 run before.
 
@@ -362,7 +363,7 @@ file. This endpoint allows you to programmatically retrieve security-related
 events for compliance reviews, external log aggregation, or integration with
 SIEM tools.
 
-<Info>
+<Note>
 
 Requires [Audit Log][ref-audit-log] to be enabled on the
 [Enterprise plan](https://cube.dev/pricing). The authenticated user
@@ -371,7 +372,7 @@ scoped to [all deployments][ref-api-keys-deployment-scope], and its [endpoint
 scope][ref-api-keys-endpoint-scope] must include this endpoint. For a SIEM
 integration, use a key limited to only this endpoint.
 
-</Info>
+</Note>
 
 Query parameters:
 

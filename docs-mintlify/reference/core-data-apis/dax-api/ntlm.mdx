@@ -42,7 +42,7 @@ use the `runas` flow under [Without personal credentials](#without-personal-cred
 <Steps>
 <Step title="Copy the command">
 
-In Cube, open **Integrations → API credentials → DAX API**, and under **Connect Power BI
+In Cube, open the **DAX API** tab of **Settings → API credentials**, and under **Connect Power BI
 Desktop** click **Copy command**. It copies a command with your email and a personal
 secret that starts with `cxs_`:
 
@@ -63,15 +63,15 @@ secret included, to a history file.
 </Step>
 <Step title="Connect">
 
-Fully restart Power BI Desktop. Copy the DAX API endpoint from **Integrations → API
-credentials → DAX API** and remove any `?token=` parameter. In Power BI Desktop, choose the
+Fully restart Power BI Desktop. Copy the DAX API endpoint from the **DAX API** tab
+of **Settings → API credentials** and remove any `?token=` parameter. In Power BI Desktop, choose the
 **SQL Server Analysis Services database** source, paste the endpoint as the server, and
 select **Connect live**.
 
 </Step>
 </Steps>
 
-{/* TODO: screenshot — the Connect Power BI Desktop panel on Integrations → API credentials → DAX API, option 1 */}
+{/* TODO: screenshot — the Connect Power BI Desktop panel on the DAX API tab of Settings → API credentials, option 1 */}
 
 **Rotate** replaces your secret: the old one stops working within about 15 seconds, so run
 the new command on each computer you use. **Revoke** stops Power BI Desktop from connecting
