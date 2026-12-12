@@ -37,8 +37,12 @@ pre-aggregations are stored there.
 
 Even when pre-aggregations match all your queries, a new or malformed query can
 still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
-rejects every query that no built pre-aggregation serves, with the
-`No pre-aggregation table has been built for this query yet` error. A [refresh
+rejects every query that no pre-aggregation matches, with the
+`No pre-aggregation table has been built for this query yet` error. A query whose
+pre-aggregation isn't built yet fails with `No pre-aggregation partitions were built
+yet for the pre-aggregation serving this query`. An instance that builds
+pre-aggregations, such as in development mode, builds it first and then serves the
+query. A [refresh
 worker][ref-deploy-refresh-wrkr] keeps building and refreshing pre-aggregations in
 the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
 builds pre-aggregations in production, and every query fails. The data source still

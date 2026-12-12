@@ -15,7 +15,7 @@ Which variables a data source supports depends on its driver:
 | Data source | Supported variables |
 | --- | --- |
 | PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
-| Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid, a URL that starts with `https://` does the same |
+| Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
 | Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 | Materialize | Only `CUBEJS_DB_SSL`. SSL is on unless you set it to `false`, and `true` also verifies the certificate. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 
@@ -47,9 +47,10 @@ certificate.
 
 ## Verify the database's certificate
 
-Set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. Cube then connects only if the
-database's certificate is signed by a CA it trusts. This variable also enables SSL
-on its own.
+For the data sources in the first row of the table, set
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. Cube then connects only if the
+database's certificate is signed by a CA it trusts, and this variable enables SSL on
+its own. Other data sources don't verify the certificate with this variable.
 
 If your own CA signed the certificate, give Cube that CA in
 [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca]:
