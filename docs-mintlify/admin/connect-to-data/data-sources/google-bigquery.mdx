@@ -79,8 +79,8 @@ then fill in:
   provider that trusts Cube, such as
   `//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/cube-pool/providers/cube`.
 - **Service account email** (optional): the service account that Cube
-  impersonates. Leave it empty for direct federation, where you grant the
-  BigQuery roles to the pool's principal.
+  impersonates. Leave it empty for [direct
+  federation](#set-up-oidc-workload-identity-federation).
 
 {/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
 
@@ -127,18 +127,14 @@ variables** page.
 
 ## Set up OIDC workload identity federation
 
-<Note>
-
-Available on the [Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
 1. [Enable OIDC for your tenant][ref-oidc-enable].
 2. In Google Cloud, create a Workload Identity Pool and a provider that trust
-   Cube's OIDC issuer. Then either let Cube impersonate a service account with
-   the roles from [Prerequisites](#prerequisites), or grant those roles to the
-   pool's principal for direct federation. The [GCP OIDC
-   guide][ref-oidc-gcp-bigquery] has the commands.
+   Cube's OIDC issuer, as in the [GCP OIDC guide][ref-oidc-gcp-pool]. Then
+   let Cube impersonate a service account: grant the pool's principal the
+   **Workload Identity User** role on it. Give the service account the roles
+   from [Prerequisites](#prerequisites), including **BigQuery Data Editor**
+   if you build pre-aggregations. For direct federation, skip the service
+   account and grant those roles to the pool's principal.
 3. In the connection form, select **OIDC workload identity federation** and
    fill in its [fields](#oidc-workload-identity-federation).
 
@@ -175,7 +171,8 @@ To make the identifier a valid label value, Cube changes it in four steps:
 If you set custom request IDs, apply the same steps to an ID before you use it
 in the query below.
 
-Replace `region-us` with the region of your jobs:
+Replace `us` in `region-us` with the location of your jobs, such as
+`region-eu` or `region-europe-west1`:
 
 ```sql
 SELECT job_id, query, creation_time
@@ -212,8 +209,7 @@ Batching needs no extra configuration.
 
 An export bucket speeds up building [large
 pre-aggregations][ref-caching-large-preaggs]: BigQuery exports each one to a
-Google Cloud Storage bucket, and Cube Store loads it from there. BigQuery
-supports only Google Cloud Storage for export buckets.
+Google Cloud Storage bucket, and Cube Store loads it from there.
 
 Give the service account the **Storage Object Admin** role on the bucket, in
 addition to **BigQuery Data Editor**. Then set:
@@ -270,5 +266,5 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
-[ref-oidc-gcp-bigquery]: /admin/deployment/oidc/gcp#bigquery
+[ref-oidc-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
