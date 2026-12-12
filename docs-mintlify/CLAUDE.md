@@ -400,10 +400,10 @@ either way, or when the evidence disagrees.
   to conclude from it: "So, increase the minimum auto-scaling limit to 6 API
   instances."
 - **History in the page.** "Now", "new", "previously" and release dates belong
-  in the changelog. When a feature replaces one that readers will notice, such
-  as a moved screen, show the new way everywhere and keep one short `<Note>`
-  that maps old to new. A legacy way the product still accepts gets no note
-  (see [Leave out legacy ways](#leave-out-legacy-ways)).
+  in the changelog. When a feature replaces one that no longer works, such as a
+  moved screen, show the new way everywhere and keep one short `<Note>` that
+  maps old to new. An old way the product still accepts is a legacy way and
+  gets no note (see [Leave out legacy ways](#leave-out-legacy-ways)).
 - **Internals:** class or controller names, internal services, feature-flag
   names.
 - **Warnings for everything.** Use a `<Warning>` only where the main path risks
