@@ -49,8 +49,6 @@ demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 to `true` on it. It then builds a missing pre-aggregation while it answers the
 query, and answers from an outdated one while it rebuilds it in the background.
-Don't combine it with [rollup-only mode][ref-rollup-only]: Cube rejects that
-configuration on an API instance.
 
 ## Configuration
 
@@ -182,7 +180,6 @@ To reduce the load:
 
 
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
-[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
 [ref-scheduled-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
 [ref-deployment-types]: /admin/deployment/deployment-types

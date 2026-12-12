@@ -31,12 +31,11 @@ No pre-aggregation table has been built for this query yet. Please check your re
 A query whose matching pre-aggregation isn't built yet fails on an API instance
 with [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]
 until the [refresh worker][ref-refreshing] builds it. An instance that builds
-pre-aggregations itself, such as a refresh worker that also serves queries or
-an instance in development mode, builds a missing pre-aggregation while it
-answers the query. Don't set
+pre-aggregations itself builds a missing pre-aggregation while it answers the
+query. That is a refresh worker that also serves queries, an instance in
+development mode, or an API instance with
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
-to `true` on an API instance in rollup-only mode: Cube rejects that
-configuration, and the instance can't answer queries.
+set to `true`.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
 in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in
@@ -294,8 +293,9 @@ otherwise it reads the cube from the data source.
 
 ## Joins between pre-aggregations
 
-A `rollup_join` pre-aggregation joins rollups from different data sources in
-Cube Store, so a query can combine those cubes without querying either source.
+A `rollup_join` pre-aggregation joins rollups in Cube Store, so a query can
+combine cubes from different data sources without querying either source, or
+cubes from one data source whose rollups need their own refresh keys.
 [Joining pre-aggregations][ref-joining] shows how to define one and which
 indexes the rollups need.
 

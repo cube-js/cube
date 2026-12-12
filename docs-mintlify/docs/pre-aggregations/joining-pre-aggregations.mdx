@@ -1,13 +1,14 @@
 ---
 title: Joining pre-aggregations
-description: Join rollups from different data sources in Cube Store with a rollup_join pre-aggregation, and index them so that the join plans and prunes partitions.
+description: Join rollups from different data sources, or with different refresh keys, in Cube Store with a rollup_join pre-aggregation, and index them so that the join plans and prunes partitions.
 ---
 
 A [`rollup_join`][ref-rollup-join] pre-aggregation joins two rollups in Cube
 Store, so a query can combine cubes from different data sources without
-querying either source. For cubes in the same data source, you don't need it:
-list the members of both cubes in one rollup
-([`rollup_join`][ref-rollup-join] shows how).
+querying either source. Use it also for cubes in one data source whose rollups
+need their own refresh keys: see [Joining pre-aggregations with different
+refresh cadences][ref-recipe-mixed-refresh]. Otherwise, for cubes in one data
+source, list the members of both cubes in one rollup.
 
 ## Join two rollups
 
@@ -16,7 +17,8 @@ rollup needs an index that starts with the join key. Only dimensions that the
 query filters by a single value can come before the join key (see [Index the
 joined rollup for partition pruning](#indexing-the-joined-rollup-for-partition-pruning)).
 A rollup's default index sorts by its dimensions in alphabetical order of their names, so it
-serves the join only when the join key comes first. Otherwise, add an
+serves the join only when the join key comes first, or comes right after
+dimensions that the query filters by a single value. Otherwise, add an
 [index][ref-indexing].
 
 In this example, `orders` and `users` live in different data sources, and
@@ -308,6 +310,7 @@ When you run Cube Store yourself, you can raise the limit with
 joins][ref-cubestore-distributed-joins] explains how batches work.
 
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
