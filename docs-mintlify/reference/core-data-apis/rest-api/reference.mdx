@@ -201,7 +201,7 @@ curl \
   -H "Authorization: TOKEN" \
   -G \
   --data-urlencode 'query=SELECT COUNT(*) FROM orders' \
-  --data-urlencode 'format=sql'  \  
+  --data-urlencode 'format=sql' \
   http://localhost:4000/cubejs-api/v1/sql
 ```
 
@@ -227,7 +227,7 @@ curl \
   -H "Authorization: TOKEN" \
   -G \
   --data-urlencode 'query=SELECT AVG(count) FROM (SELECT COUNT(*) AS count FROM orders) AS table' \
-  --data-urlencode 'format=sql'  \ 
+  --data-urlencode 'format=sql' \
   http://localhost:4000/cubejs-api/v1/sql
 ```
 
@@ -823,7 +823,7 @@ curl \
   -H "Authorization: TOKEN" \
   -H "Content-Type: application/json" \
   -X POST \
-  https://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
 ```
 
 Example request triggering builds of all pre-aggregations defined in the
@@ -842,7 +842,7 @@ curl \
   -H "Authorization: TOKEN" \
   -H "Content-Type: application/json" \
   -X POST \
-  https://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
 ```
 
 Example request triggering builds of the `main` pre-aggregation defined in the
@@ -861,7 +861,7 @@ curl \
   -H "Authorization: TOKEN" \
   -H "Content-Type: application/json" \
   -X POST \
-  https://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
 ```
 
 Example request triggering builds of the `main` pre-aggregation defined in the
@@ -882,7 +882,7 @@ curl \
   -H "Authorization: TOKEN" \
   -H "Content-Type: application/json" \
   -X POST \
-  https://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
 ```
 
 Example response:
@@ -961,7 +961,7 @@ curl \
   -H "Authorization: TOKEN" \
   -H "Content-Type: application/json" \
   -X POST \
-  https://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
 ```
 
 Example response:
