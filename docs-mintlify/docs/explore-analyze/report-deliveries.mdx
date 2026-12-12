@@ -38,14 +38,14 @@ The delivery’s owner needs editor access to the spreadsheet.
 
 | Frequency | Runs |
 | --- | --- |
-| Manual (run on demand) | Only when started with **Run now** or the API. The default. |
+| Manual (run on demand) | Only when started with **Run now** or the API. |
 | Hourly | Every hour, at the chosen minute. |
 | Daily | Every day, at the chosen time. |
 | Weekly | On the chosen day of the week, at the chosen time. |
 | Monthly | On the chosen day of the month, at the chosen time. |
 | Custom (cron) | On a five-part cron expression: minute, hour, day of month, month, day of week. |
 
-The timezone defaults to your browser's. Runs of one cron expression must be at least
+Runs of one cron expression must be at least
 15 minutes apart, so `*/15 9-17 * * 1-5` works but `*/10 * * * *` doesn't. The `L`, `W`,
 `#`, `?`, and `H` cron tokens aren't supported.
 
@@ -56,11 +56,11 @@ An existing delivery can have up to 24 saved cron expressions. Each uses the del
 A delivery notifies its **owner** when it fails and when it starts working again.
 The channels in the saved delivery determine where the owner hears about it.
 
-| Channel | Default | Notes |
-| --- | --- | --- |
-| **Inbox** | On | A notification in the owner's Cube inbox. |
-| **Email** | Off | Sent to the owner's Cube email address. |
-| **Slack** | Off | Posted to the channel you pick. Needs the [Cube Slack app][ref-slack]; invite the bot to a private channel first. |
+| Channel | Where the notification goes |
+| --- | --- |
+| **Inbox** | The owner's Cube inbox. |
+| **Email** | The owner's Cube email address. |
+| **Slack** | The saved Slack channel. This requires the [Cube Slack app][ref-slack]. |
 
 With **Inbox** or **Email** on, the owner gets a notification in the
 [inbox][ref-inbox]. With **Email** on, the owner also gets an email, unless they
@@ -88,8 +88,7 @@ notifies nobody.
 ## Google Sheets destination
 
 A delivery writes into one tab of a Google Sheets spreadsheet, as its owner's Google
-account. The dialog's **Spreadsheet**, **Tab**, **Start at cell**, and **Each run**
-fields set where it writes and how each run changes the tab.
+account, using the saved destination and [write mode](#write-modes).
 
 <Info>
 
@@ -137,22 +136,9 @@ to fix both.
 
 | Mode | What each run does |
 | --- | --- |
-| **Overwrite** (default) | Replaces the delivered block, starting at the start cell, with the current results. |
+| **Overwrite** | Replaces the delivered block, starting at the start cell, with the current results. |
 | **Append** | Adds the run's full result below the rows already written. The header is written on the first run only. |
 | **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's timezone (UTC without a schedule). **Tab** and **Start at cell** don't apply. |
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-light.png"
-    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/each-run-write-modes-dark.png"
-    alt="Each run field of the Create delivery dialog with the Overwrite, Append and New tab options, Overwrite selected"
-  />
-</Frame>
 
 Append never removes duplicates, so it suits snapshot reports such as "yesterday's
 orders", not cumulative ones. An append delivery keeps growing until it reaches
@@ -193,14 +179,11 @@ A delivery only writes inside its own block:
   and formatting outside it.
 
 Columns follow the query. If the query stops returning a column the delivery depends on,
-the run fails instead of shifting the other columns. To fix column order, rename
-headers, or add empty spacer columns, set the delivery's `shape` through the
-[API](#platform-api).
-
-Changing a delivery's tab or start cell clears the old block on the next run. Moving it
-to another spreadsheet leaves the old block untouched.
+the run fails instead of shifting the other columns.
 
 ## Manage deliveries
+
+{/* TODO: screenshot — Report deliveries list with run, pause, and delete actions */}
 
 Open **Scheduled → Report deliveries**. Admins and roles granting **View all scheduled tasks** or **Manage all scheduled tasks**
 see every delivery in the deployment; everyone else sees only their own. Each row shows the report, spreadsheet, tab and start
@@ -287,7 +270,8 @@ Common failures:
 ## Platform API
 
 Use the [Platform API][ref-platform-api] to read, run, pause, or delete an
-existing delivery. See the [Report Deliveries reference][ref-api-deliveries]
+existing delivery. In workspaces that have moved to Automations, requests to
+create, change, or resume a delivery return `403`. See the [Report Deliveries reference][ref-api-deliveries]
 for authentication and response fields.
 
 | Method and path | Description |

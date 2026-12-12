@@ -4122,6 +4122,10 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          When a workspace has moved to Automations, this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to create a delivery.
+
+
           In preview: ask Cube support to enable it. Writes a report’s results into a Google Sheets
           tab from `destination.anchorCell`. The caller owns it: their Google account writes, with
           their data access. Needs read access to the report.
@@ -4219,6 +4223,10 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          When a workspace has moved to Automations, this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
+
+
           In preview: ask Cube support to enable it. Omitted fields stay unchanged; `destination`
           and `schedule` are replaced whole, and `schedule: null` removes it. A new `reportId` needs
           read access to that report; `ownerUserId` transfers the delivery.
@@ -4250,8 +4258,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Its schedule stops firing until it is resumed;
-          a run can still be started by hand. Pausing a paused delivery changes nothing.
+          In preview: ask Cube support to enable it. Its schedule stops firing. Resume is available
+          only in workspaces that still allow changes to existing deliveries. A run can still be
+          started by hand. Pausing a paused delivery changes nothing.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume:
     post:
       operationId: resumeReportDelivery
@@ -4280,6 +4289,10 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          When a workspace has moved to Automations, this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
+
+
           In preview: ask Cube support to enable it. Its schedule fires again from the next due
           time; the fires missed while paused are not run.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs:

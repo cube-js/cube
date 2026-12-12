@@ -23,7 +23,7 @@ the previous month, or when this week's sign-ups look unusual.
 | A scheduled task | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
 For a dashboard delivery, see [Sending now or checking the condition](#sending-now-or-checking-the-condition).
-For a scheduled task, choose **Check condition** on its detail page, then read
+For a scheduled task, [open the task][ref-existing-tasks], choose **Check condition** on its detail page, then read
 **Last check** for the outcome.
 
 <Note>
@@ -49,12 +49,6 @@ billion, so the rounding noise of a computed value doesn't stop it.
 Wherever a condition is listed, it is summarized in the same words, for example
 "Revenue is above 1,000 in the last complete month", "Revenue increases by ≥
 10 % vs the previous month", or "Revenue is unusual for a month".
-
-## Create a metric alert {#creating-a-data-alert}
-
-Use the [metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-to select a published dashboard, chart, and measure, then set the rule and
-recipients.
 
 ## How a dashboard alert reads its chart
 
@@ -92,9 +86,7 @@ the check can't run and nothing is sent.
 
 An alert checks a single measure. A chart broken down by another dimension
 returns multiple values. Use a KPI or a chart without that breakdown.
-For a chart without a time dimension, a **changes by** or **is unusual**
-rule uses earlier checks for comparison. Charts backed by Python analysis or
-SQL may have queries that Cube cannot read for an alert.
+An alert can't watch a chart built from a Python analysis or SQL.
 
 ## What a dashboard alert checks {#what-an-alert-checks}
 
@@ -105,8 +97,7 @@ default for every control the schedule leaves on **Use default** — the same da
 the notification's screenshot shows. As on the dashboard, a cross-filter doesn't
 filter the chart it comes from. For example, if the dashboard's Status filter
 defaults to completed orders and the schedule sets it to **Clear**, the alert
-reads the orders of every status. The dialog, every alert email, and every Slack
-message say so: "Checked with the dashboard's default filters and this
+reads the orders of every status. Every alert email and Slack message says so: "Checked with the dashboard's default filters and this
 schedule's saved filters." If you republish the dashboard or change a default,
 the next check uses the new version.
 
@@ -155,11 +146,7 @@ returned no rows or is now split by a dimension), or when it found the condition
 met but its notification reached no one. The next check then compares with the
 same earlier value.
 
-The remembered values are kept when you change the schedule's frequency, time,
-timezone, recipients, or Slack channels, and when you turn the schedule off and
-on again. They are discarded, and the alert starts over from its first check,
-when you change the alert's chart, measure, rule type, direction, or percentage,
-or the schedule's [control values][ref-control-values]. Republishing the
+Pausing the schedule keeps the remembered values. Republishing the
 dashboard keeps them, as long as the new version applies the schedule's [added
 controls][ref-added-controls] and cross-filters as the previous one did: if you
 change the chart's filters and republish, the next check compares the new value
@@ -180,13 +167,10 @@ only recipient is a group with no members and every Slack post fails — doesn't
 count: the next run that finds the condition met tries again.
 
 The alert starts fresh — as if its condition had never held, with its card back
-to "Last check: not run yet" — when you turn the schedule off, edit the alert's
-condition, or change the schedule's [control values][ref-control-values]: the
-next check notifies if the condition holds on what it now reads. A republish
+to "Last check: not run yet" — when you turn the schedule off. A republish
 that changes how the schedule's [added controls][ref-added-controls] or
 cross-filters apply starts it fresh the same way, at the next run, which
-notifies if the condition holds. Changing only the schedule's time keeps the
-history. A check that can't run leaves the history as it was. Turning the
+notifies if the condition holds. A check that can't run leaves the history as it was. Turning the
 schedule off doesn't discard the values an alert on a chart without a time
 dimension remembers (see
 [Comparing with previous checks](#comparing-with-previous-checks)).
@@ -195,6 +179,8 @@ A run whose alert does not fire is a plain refresh: no screenshot is generated,
 no [AI summary][ref-ai-summary] is written, and nothing is sent.
 
 ## Sending now or checking the condition
+
+{/* TODO: screenshot — alert row menu with Send now and Check condition */}
 
 Both carriers of a condition offer two actions, on the sidebar card and the
 list's row menu of a dashboard alert, and on the page and the list's row menu
@@ -351,14 +337,9 @@ are paused. They resume when you restore it.
 ## Managing alerts from chat
 
 To find existing alerts, ask the agent in [Analytics Chat][ref-chat]
-which alerts are on a dashboard. To create an alert, use the
-[metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
+which alerts are on a dashboard.
 
-## Read an alert through the API {#managing-alerts-through-the-api}
-
-Read the saved condition from the notification’s `alert` field in the
-[Platform API](/api-reference/introduction#platform-api).
-
+[ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-all-schedules]: /docs/explore-analyze/dashboard-deliveries#viewing-all-scheduled-refreshes
