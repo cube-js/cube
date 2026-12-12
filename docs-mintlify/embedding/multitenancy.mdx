@@ -196,15 +196,24 @@ then queries that tenant's database and sees its data.
 
 Options that `driver_factory` doesn't return, such as the host and the credentials,
 come from the `CUBEJS_DB_*` environment variables. Each tenant also gets its own query
-queue and results cache. To keep tenants' pre-aggregation tables apart too, see [Keep
-pre-aggregations per tenant](#keep-pre-aggregations-per-tenant). For a complete
-example, see the recipe for [a data source per tenant][ref-recipe-data-source].
+queue and results cache. For a complete example, see the recipe for [a data source per
+tenant][ref-recipe-data-source].
+
+<Warning>
+
+Give each tenant its own pre-aggregation schema too, as shown in [Keep
+pre-aggregations per tenant](#keep-pre-aggregations-per-tenant). Otherwise, tenants
+with the same data model get Cube Store pre-aggregation tables with the same names, and
+a tenant's queries can read another tenant's pre-aggregated data.
+
+</Warning>
 
 ## Keep pre-aggregations per tenant
 
-To build each tenant's pre-aggregations in a schema of its own, return a schema name
-for each tenant from [`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves
-it once per app ID, so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
+When tenants have their own databases, build each tenant's pre-aggregations in a schema
+of its own. Return a schema name for each tenant from
+[`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves it once per app ID,
+so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
 
 ```javascript
 module.exports = {
@@ -216,15 +225,18 @@ module.exports = {
 ```
 
 If you set [`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema],
-make it a function of the security context too: a string would put all tenants'
-pre-aggregations in one Cube Store schema. Cube doesn't start with a string there.
+make it a function of the security context in the configuration file. Or unset it,
+including `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`, so that Cube Store uses
+`pre_aggregations_schema`. Cube doesn't start with a string there, because a
+string would put every tenant's pre-aggregations in one Cube Store schema.
 
 ## Refresh pre-aggregations for every tenant
 
-The refresh worker builds pre-aggregations only for the security contexts that
-[`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns. Without it, the refresh
-worker runs with an empty security context, so your tenants' pre-aggregations aren't
-built. If you set `context_to_app_id`, Cube also logs a `Multitenancy Without
+When you set `context_to_app_id` or `context_to_orchestrator_id`, define
+[`scheduled_refresh_contexts`][ref-config-refresh-ctx] too. The refresh worker builds
+pre-aggregations only for the security contexts that it returns. Without it, the
+refresh worker runs with an empty security context, so your tenants' pre-aggregations
+aren't built. If you set `context_to_app_id`, Cube also logs a `Multitenancy Without
 ScheduledRefreshContexts` warning at startup.
 
 Return a security context for every tenant, with every claim that your
