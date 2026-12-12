@@ -992,9 +992,11 @@ also has a `refreshGroupSnapshots` property for the job's partition:
   `watermark` is the value the tables were recorded for, or `null` when the
   `watermark` query returned `NULL` or no rows. `updatedAt` is when Cube last wrote the record, in milliseconds since the Unix
   epoch.
-  Cube rewrites the record on each check that changes one of its tables and on
-  each check that renews an unchanged record, so `updatedAt` can be later than
-  when the group switched to `watermark`. `table`
+  Cube rewrites the record on each check that changes one of its tables. A check
+  that changes nothing rewrites it once half of
+  [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
+  has passed since the last write. So `updatedAt` can be later than when the
+  group switched to `watermark`. `table`
   is the partition's table in the record, or `null` when the record has none for
   the partition, for example a partition added since the group's tables were
   last recorded.
