@@ -1,5 +1,6 @@
 mod calendar;
 mod calendar_stored_shift;
+mod case_dimension;
 mod external_split;
 mod filter_join_path;
 mod filtered_leaf_merge;

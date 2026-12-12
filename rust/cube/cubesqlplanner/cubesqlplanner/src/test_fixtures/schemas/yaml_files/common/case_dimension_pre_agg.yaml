@@ -1,0 +1,86 @@
+# `case` and geo dimensions read from rollups that store only their inputs.
+cubes:
+  - name: ledger
+    sql: "SELECT * FROM ledger"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: date
+        type: time
+        sql: date
+      - name: operation
+        type: string
+        sql: operation
+      - name: usage_or_adjustment
+        type: string
+        case:
+          when:
+            - sql: "{operation} IN ('usage')"
+              label: Usage
+            - sql: "{operation} IN ('promo')"
+              label: Promo
+          else:
+            label: Unknown
+      - name: lat
+        type: number
+        sql: lat
+      - name: lng
+        type: number
+        sql: lng
+      - name: location
+        type: geo
+        latitude:
+          sql: "{lat}"
+        longitude:
+          sql: "{lng}"
+    measures:
+      - name: credit
+        type: sum
+        sql: credit
+      - name: debit
+        type: sum
+        sql: debit
+      - name: revenue
+        type: number
+        sql: "{credit} - {debit}"
+    pre_aggregations:
+      - name: by_day
+        type: rollup
+        measures:
+          - credit
+          - debit
+        dimensions:
+          - operation
+          - lat
+          - lng
+        time_dimension: date
+        granularity: day
+      - name: by_day_external
+        type: rollup
+        external: true
+        measures:
+          - credit
+          - debit
+        dimensions:
+          - operation
+          - lat
+          - lng
+        time_dimension: date
+        granularity: day
+      - name: by_day_with_case
+        type: rollup
+        measures:
+          - credit
+          - debit
+        dimensions:
+          - usage_or_adjustment
+        time_dimension: date
+        granularity: day
+
+views:
+  - name: ledger_view
+    cubes:
+      - join_path: ledger
+        includes: "*"
