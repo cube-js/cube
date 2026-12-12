@@ -85,13 +85,17 @@ Opening the link requires the same access as **Monitoring → Chat history**.
 
 ## Read chat history through the API
 
-To read chats from a script, use the [Chat History API][ref-chat-history-api].
-Only admins can call it. The API is part of [chat history
-export][ref-chat-history-export], which is in preview, and returns `404` until
-chat history export is turned on for your account. Ask the [Cube support
-team][ref-support] to turn it on. To list the chats of one
-dashboard, filter `GET /api/v1/deployments/{deploymentId}/chat-history/threads`
-by `dashboardPublicId`. You can repeat the parameter up to 100 times.
+To read chats from a script, use the Chat History API. Only admins can call
+it. The API is part of [chat history export][ref-chat-history-export], which is
+in preview, and returns `404` until chat history export is turned on for your
+account. Ask the [Cube support team][ref-support] to turn it on.
+
+- To find chats, use [List chat threads][ref-chat-history-api]. To list the
+  chats of one dashboard, filter it by `dashboardPublicId`. You can repeat the
+  parameter up to 100 times.
+- To read one chat, use [Get a chat thread][ref-chat-thread-api] with its
+  `chatId`. It returns every turn of the chat: the prompt, the answer, and each
+  query the agent ran, with its SQL.
 
 To send every chat turn to your own monitoring tools as it happens, use [chat
 history export][ref-chat-history-export].
@@ -110,4 +114,5 @@ history export][ref-chat-history-export].
 [ref-multi-agent]: /admin/ai/multi-agent
 [ref-auto]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
+[ref-chat-thread-api]: /api-reference/chat-history/get-a-chat-thread
 [ref-support]: /admin/account-billing/support
