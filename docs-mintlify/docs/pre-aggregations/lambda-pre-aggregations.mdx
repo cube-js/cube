@@ -1,31 +1,33 @@
 ---
 title: Lambda pre-aggregations
-description: Lambda-style pre-aggregations that merge historical rollups with fresher source or streaming layers for near-real-time serving on Cube Store.
+description: Serve queries from a batch pre-aggregation together with the newest data, read from the data source or from a streaming pre-aggregation.
 ---
 
-Lambda pre-aggregations follow the
-[Lambda architecture](https://en.wikipedia.org/wiki/Lambda_architecture) design
-to union real-time and batch data. Cube acts as a serving layer and uses
-pre-aggregations as a batch layer and source data or other pre-aggregations,
-usually [streaming][streaming-pre-agg], as a speed layer. Due to this design,
-lambda pre-aggregations **only** work with data that is newer than the existing
-batched pre-aggregations.
+A lambda pre-aggregation serves a query from a batch rollup and a fresher
+layer at once, and unions the results. Use it when queries need data newer than
+the last refresh of a rollup, and refreshing that rollup more often would cost
+too much. The fresher layer is one of these:
 
-<Warning>
+- [rows read from the data source at query time](#batch-and-source-data);
+- [another rollup](#batch-and-recent-data) that covers only recent data and
+  is rebuilt more often;
+- [a streaming rollup](#batch-and-streaming-data) that Cube Store keeps up to
+  date from a ksqlDB stream.
 
-Lambda pre-aggregations only work with Cube Store.
+This follows the [Lambda architecture](https://en.wikipedia.org/wiki/Lambda_architecture):
+rollups are the batch layer, the data source or the stream is the speed layer,
+and Cube is the serving layer.
 
-</Warning>
+## Prerequisites
 
-## Use cases
+- [Cube Store][ref-cube-store]. Every rollup that a lambda pre-aggregation reads
+  must be stored in Cube Store, which is where rollups go by default.
+- For streaming data, a [ksqlDB][ref-ksqldb] data source.
 
-Below we are looking at the most common examples of using lambda
-pre-aggregations.
+## Add fresh data from the data source {#batch-and-source-data}
 
-### Batch and source data
-
-Batch data is coming from pre-aggregation and real-time data is coming from the
-data source.
+With `union_with_source_data`, Cube serves historical data from a rollup and
+reads the newest rows from the data source when a query needs them.
 
 ```mermaid actions={false}
 flowchart TB
@@ -47,28 +49,24 @@ flowchart TB
   U --> DA
 ```
 
-First, you need to create pre-aggregations that will contain your batch data. In
-the following example, we call it `batch`. Please note, it must have a
-`time_dimension` and `partition_granularity` specified. Cube will use these
-properties to union batch data with freshly-retrieved source data.
+To set it up, define two pre-aggregations in the cube:
 
-You may also control the batch part of your data with the `build_range_start`
-and `build_range_end` properties of a pre-aggregation to determine a specific
-window for your batched data.
-
-Next, you need to create a lambda pre-aggregation. To do that, create
-pre-aggregation with type `rollup_lambda`, specify rollups you would like to use
-with `rollups` property, and finally set `union_with_source_data: true` to use
-source data as a real-time layer.
-
-Please make sure that the lambda pre-aggregation definition comes first when
-defining your pre-aggregations.
+1. A rollup with the historical data, called `batch` below. It needs a
+   `time_dimension` and a [`partition_granularity`][ref-partition-granularity]:
+   without partitions, Cube doesn't add source data. Its
+   [`build_range_end`][ref-build-range] sets where the rollup ends and the
+   source data begins.
+2. A pre-aggregation of type [`rollup_lambda`][ref-rollup-lambda] with
+   [`union_with_source_data: true`][ref-union-with-source-data] and the batch
+   rollup in `rollups`. Define it before the batch rollup: Cube uses the first
+   pre-aggregation that matches a query, and the batch rollup matches the same
+   queries, but without the fresh data.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: users
+  - name: orders
     # ...
 
     pre_aggregations:
@@ -80,20 +78,20 @@ cubes:
 
       - name: batch
         measures:
-          - users.count
+          - CUBE.count
         dimensions:
-          - users.name
-        time_dimension: users.created_at
+          - CUBE.status
+        time_dimension: CUBE.created_at
         granularity: day
         partition_granularity: day
-        build_range_start:
-          sql: SELECT '2020-01-01'
         build_range_end:
-          sql: SELECT '2022-05-30'
+          sql: SELECT CURRENT_DATE
+        refresh_key:
+          every: 1 day
 ```
 
 ```javascript title="JavaScript"
-cube("users", {
+cube(`orders`, {
   // ...
 
   pre_aggregations: {
@@ -104,156 +102,16 @@ cube("users", {
     },
 
     batch: {
-      measures: [users.count],
-      dimensions: [users.name],
-      time_dimension: users.created_at,
-      granularity: `day`,
-      partition_granularity: `day`,
-      build_range_start: {
-        sql: `SELECT '2020-01-01'`
-      },
-      build_range_end: {
-        sql: `SELECT '2022-05-30'`
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-<Note>
-
-The source data part is read with a row limit, set by
-[`CUBEJS_MAX_SOURCE_ROW_LIMIT`][ref-max-source-row-limit] (`200000` by default).
-If the source query reaches it, the query fails with an error instead of
-returning truncated data. Raise the limit or narrow the window not covered by
-the batch rollup.
-
-</Note>
-
-### Batch and streaming data
-
-In this scenario, batch data is comes from one pre-aggregation and real-time
-data comes from a [streaming pre-aggregation][streaming-pre-agg].
-
-```mermaid actions={false}
-flowchart TB
-  accTitle: Lambda pre-aggregation with batch and streaming data
-  accDescr: Batch data feeds a batch pre-aggregation. Streaming data from Kafka or Redpanda goes through ksqlDB into a streaming pre-aggregation. Cube unions both during query processing and serves embedded analytics, BI tools, and data apps and notebooks.
-  BD["<img src='https://static.cube.dev/icons/bigquery.svg' /><img src='https://static.cube.dev/icons/snowflake.svg' /><img src='https://static.cube.dev/icons/redshift.svg' /><br/><b>Batch data</b>"]:::tile
-  SD["<b>Streaming data</b><br/>Kafka, Redpanda"]:::tile
-  K["<img src='https://static.cube.dev/icons/ksqldb.svg' /><b>ksqlDB</b>"]:::tile
-  BP["<b>Batch pre-aggregation</b>"]:::tile
-  SP["<b>Streaming pre-aggregation</b>"]:::tile
-  U["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>unions both during<br/>query processing"]:::hub
-  BD --> BP
-  SD --> K --> SP
-  BP --> U
-  SP --> U
-  E["<b>Embedded analytics</b>"]:::tile
-  BI["<b>BI tools</b>"]:::tile
-  DA["<b>Data apps & notebooks</b>"]:::tile
-  U --> E
-  U --> BI
-  U --> DA
-```
-
-You can use lambda pre-aggregations to combine data from multiple
-pre-aggregations, where one pre-aggregation can have batch data and another
-streaming.
-Cube serves each date range with the first rollup in the list that has a fully
-built partition for it. Each next rollup is used only after the last partition
-served by the previous one. Partitions of the last rollup are used even if they
-are not completely built.
-
-Build ranges of the referenced rollups have to overlap, see
-[below](#overlapping-build-ranges).
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: streaming_users
-    # This cube uses a streaming SQL data source such as ksqlDB
-    # ...
-
-    pre_aggregations:
-      - name: streaming
-        type: rollup
-        measures:
-          - CUBE.count
-        dimensions:
-          - CUBE.name
-        time_dimension: CUBE.created_at
-      granularity: day,
-      partition_granularity: day
-
-  - name: users
-    # This cube uses a data source such as ClickHouse or BigQuery
-    # ...
-
-    pre_aggregations:
-      - name: batch_streaming_lambda
-        type: rollup_lambda
-        rollups:
-          - users.batch
-          - streaming_users.streaming
-
-      - name: batch
-        type: rollup
-        measures:
-          - users.count
-        dimensions:
-          - users.name
-        time_dimension: users.created_at
-        granularity: day
-        partition_granularity: day
-        build_range_start:
-          sql: SELECT '2020-01-01'
-        build_range_end:
-          sql: SELECT '2022-05-30'
-```
-
-```javascript title="JavaScript"
-// This cube uses a streaming SQL data source such as ksqlDB
-cube("streaming_users", {
-  // ...
-
-  pre_aggregations: {
-    streaming: {
-      type: `rollup`,
       measures: [CUBE.count],
-      dimensions: [CUBE.name],
+      dimensions: [CUBE.status],
       time_dimension: CUBE.created_at,
       granularity: `day`,
-      partition_granularity: `day`
-    }
-  }
-})
-
-// This cube uses a data source such as ClickHouse or BigQuery
-cube("users", {
-  // ...
-
-  pre_aggregations: {
-    batch_streaming_lambda: {
-      type: `rollup_lambda`,
-      rollups: [users.batch, streaming_users.streaming]
-    },
-
-    batch: {
-      type: `rollup`,
-      measures: [users.count],
-      dimensions: [users.name],
-      time_dimension: users.created_at,
-      granularity: `day`,
       partition_granularity: `day`,
-      build_range_start: {
-        sql: `SELECT '2020-01-01'`
-      },
       build_range_end: {
-        sql: `SELECT '2022-05-30'`
+        sql: `SELECT CURRENT_DATE`
+      },
+      refresh_key: {
+        every: `1 day`
       }
     }
   }
@@ -262,18 +120,39 @@ cube("users", {
 
 </CodeGroup>
 
-## Overlapping build ranges
+Here, `batch` holds the data up to the start of the current day and is rebuilt
+daily. Cube queries the data source for the rows after the end of the rollup,
+with the query's filters, grouped like the rollup. Then it unions them with the
+rollup's partitions in Cube Store. It skips the source only when the query's
+date range ends within the rollup, so a query without a date range reads the
+source too.
 
-A partition that isn't fully built is skipped for every rollup except the last
-one. When the build range of a rollup starts exactly where the previous one ends,
-the partition that has just become complete, for example the previous day right
-after midnight, is served by no rollup until it's rebuilt. Such days are missing
-from query results without an error.
+The end of the rollup is where its last built partition ended when it was
+built. So between midnight and the daily rebuild, the source query also reads
+the previous day, and no rows are missing.
 
-To avoid that, start the build range of each rollup earlier than the build range
-of the previous one ends, with a margin longer than the previous rollup's
-`refresh_key` interval plus its build time. Rows are not counted twice: a rollup
-skips partitions that the previous one already serves.
+**Rows before `build_range_start` are not served.** Cube matches a query to a
+pre-aggregation without checking the build range, and the source query reads
+only rows after the end of the rollup. So with `build_range_start` set, a query
+that starts earlier, or has no date range, returns data from
+`build_range_start` onward. Nothing in the response says that data is missing.
+To serve the full history, leave `build_range_start` unset: the build range then
+starts at the earliest value of the time dimension. With several rollups, the
+same applies to the `build_range_start` of the first one.
+
+Cube reads at most [`CUBEJS_MAX_SOURCE_ROW_LIMIT`][ref-max-source-row-limit]
+rows from the data source per query, 200,000 by default, counted after
+grouping. When the source query reaches the limit, the query fails with
+`The maximum number of source rows ... was reached` instead of returning
+truncated data. Raise the limit, or move `build_range_end` closer to the present,
+so that fewer rows come from the data source.
+
+## Refresh recent data more often {#batch-and-recent-data}
+
+When recent data changes often but the full history is too large to rebuild
+often, split it between two rollups. In this example, `batch` holds the older
+data and is rebuilt daily, and `hot` holds the last 16 days and is rebuilt every
+10 minutes:
 
 <CodeGroup>
 
@@ -290,7 +169,12 @@ cubes:
           - CUBE.hot
 
       - name: batch
-        # ...
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
         partition_granularity: day
         build_range_end:
           sql: SELECT CURRENT_DATE - INTERVAL '14 days'
@@ -298,13 +182,18 @@ cubes:
           every: 1 day
 
       - name: hot
-        # ...
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
         partition_granularity: day
         # Starts 2 days before `batch` ends
         build_range_start:
           sql: SELECT CURRENT_DATE - INTERVAL '16 days'
         build_range_end:
-          sql: SELECT CURRENT_DATE
+          sql: SELECT NOW()
         refresh_key:
           every: 10 minute
 ```
@@ -320,7 +209,10 @@ cube(`orders`, {
     },
 
     batch: {
-      // ...
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
       partition_granularity: `day`,
       build_range_end: {
         sql: `SELECT CURRENT_DATE - INTERVAL '14 days'`
@@ -331,14 +223,17 @@ cube(`orders`, {
     },
 
     hot: {
-      // ...
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
       partition_granularity: `day`,
       // Starts 2 days before `batch` ends
       build_range_start: {
         sql: `SELECT CURRENT_DATE - INTERVAL '16 days'`
       },
       build_range_end: {
-        sql: `SELECT CURRENT_DATE`
+        sql: `SELECT NOW()`
       },
       refresh_key: {
         every: `10 minute`
@@ -350,11 +245,210 @@ cube(`orders`, {
 
 </CodeGroup>
 
-If a rollup uses a coarser `partition_granularity` than the next one, the next
-rollup has to start before the beginning of the previous rollup's last partition,
-because that whole partition is skipped until it's complete. For example, with
+`hot` ends at `NOW()`, so it serves the current day as of its last rebuild.
+With `CURRENT_DATE` as its end, the current day would be missing. `hot` starts
+before `batch` ends, so that no day goes missing when `batch` moves on at
+midnight (see [Overlap build ranges](#overlapping-build-ranges)).
+
+The `rollup_lambda` takes its members from the first rollup, so you don't list
+them. Every rollup it lists must have:
+
+- the same measures, dimensions and time dimension, with the same names, in the
+  same order, and with the same `granularity`. Otherwise, the model fails to
+  compile.
+- a `partition_granularity`. Each next rollup's partition granularity is the same
+  as the previous one's or finer: `month` followed by `day` works, `day`
+  followed by `month` fails to compile.
+
+## Combine batch and streaming data {#batch-and-streaming-data}
+
+To serve real-time data from a stream, list a [streaming
+rollup][ref-streaming-pre-aggs] after the batch rollup in `rollups`. Cube Store
+keeps a streaming rollup up to date from the stream, so queries get new events
+without a query to the data source. You can't also add `union_with_source_data`:
+it needs the last rollup in `rollups` to be in the same cube as the lambda
+pre-aggregation, and a streaming rollup is in a cube on ksqlDB.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Lambda pre-aggregation with batch and streaming data
+  accDescr: Batch data feeds a batch pre-aggregation. Streaming data from Kafka goes through ksqlDB into a streaming pre-aggregation. Cube unions both during query processing and serves embedded analytics, BI tools, and data apps and notebooks.
+  BD["<img src='https://static.cube.dev/icons/bigquery.svg' /><img src='https://static.cube.dev/icons/snowflake.svg' /><img src='https://static.cube.dev/icons/redshift.svg' /><br/><b>Batch data</b>"]:::tile
+  SD["<b>Streaming data</b><br/>Kafka"]:::tile
+  K["<img src='https://static.cube.dev/icons/ksqldb.svg' /><b>ksqlDB</b>"]:::tile
+  BP["<b>Batch pre-aggregation</b>"]:::tile
+  SP["<b>Streaming pre-aggregation</b>"]:::tile
+  U["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>unions both during<br/>query processing"]:::hub
+  BD --> BP
+  SD --> K --> SP
+  BP --> U
+  SP --> U
+  E["<b>Embedded analytics</b>"]:::tile
+  BI["<b>BI tools</b>"]:::tile
+  DA["<b>Data apps & notebooks</b>"]:::tile
+  U --> E
+  U --> BI
+  U --> DA
+```
+
+The batch rollup is defined in a cube on your data warehouse, and the
+streaming rollup in a cube on [ksqlDB][ref-ksqldb]. The `rollup_lambda` goes in
+the batch cube, before the batch rollup. The rollups follow the rules in
+[Refresh recent data more often](#batch-and-recent-data), so give the members
+the same names in both cubes, as `count`, `status` and `created_at` below.
+
+A ksqlDB rollup with a `partition_granularity` also needs `build_range_start`
+and `build_range_end`. Cube runs these two queries in Cube Store, not in
+ksqlDB, so write them with functions Cube Store supports, such as `NOW()`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # This cube reads from a data warehouse
+    # ...
+
+    pre_aggregations:
+      - name: lambda
+        type: rollup_lambda
+        rollups:
+          - orders.batch
+          - orders_stream.stream
+
+      - name: batch
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
+        partition_granularity: day
+        build_range_end:
+          sql: SELECT CURRENT_DATE
+        refresh_key:
+          every: 1 day
+
+  - name: orders_stream
+    # This cube reads from ksqlDB
+    data_source: ksql
+    # ...
+
+    pre_aggregations:
+      - name: stream
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
+        partition_granularity: day
+        build_range_start:
+          sql: SELECT date_trunc('day', NOW() - INTERVAL '2 day')
+        build_range_end:
+          sql: SELECT NOW()
+```
+
+```javascript title="JavaScript"
+// This cube reads from a data warehouse
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    lambda: {
+      type: `rollup_lambda`,
+      rollups: [orders.batch, orders_stream.stream]
+    },
+
+    batch: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `day`,
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE`
+      },
+      refresh_key: {
+        every: `1 day`
+      }
+    }
+  }
+})
+
+// This cube reads from ksqlDB
+cube(`orders_stream`, {
+  data_source: `ksql`,
+  // ...
+
+  pre_aggregations: {
+    stream: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `day`,
+      build_range_start: {
+        sql: `SELECT date_trunc('day', NOW() - INTERVAL '2 day')`
+      },
+      build_range_end: {
+        sql: `SELECT NOW()`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+Here, `batch` serves the days before the current one, and `stream` serves the
+current day as events arrive. The stream's build range starts two days back, so
+that it overlaps with `batch` (see [Overlap build ranges](#overlapping-build-ranges)).
+The `batch` build range query runs in the data warehouse and the `stream` ones
+in Cube Store, so they can use different clocks and time zones. An overlap of a
+day or more covers a difference of a few hours.
+
+The [ksqlDB page][ref-ksqldb-modeling] shows the other options a streaming
+rollup takes. It also covers Kafka streams mode, where Cube Store reads the
+stream's Kafka topic directly instead of through ksqlDB.
+
+## Overlap build ranges {#overlapping-build-ranges}
+
+When a lambda pre-aggregation lists several rollups, start the build range of
+each rollup before the build range of the previous one ends, as `hot` and
+`stream` do in the examples above. Otherwise, some days can be missing from
+query results, with no error.
+
+Cube serves each date range from the rollups in the order of `rollups`:
+
+- A rollup serves a partition only if the partition was entirely inside the
+  rollup's build range when it was last built. The last rollup also serves
+  partitions that were only partly inside, such as the current day.
+- Each next rollup serves only the partitions that start after the last
+  partition the previous rollup served. So rows in the overlap are not counted
+  twice.
+
+A partition keeps the build range it was built with. At midnight, the build
+range of `batch` grows by a day, but its last partition was built when that day
+was only partly inside the range. So `batch` doesn't serve that day until it
+rebuilds the partition. If the next rollup started exactly where `batch` ends,
+no rollup would serve that day in the meantime. To avoid the gap, start the next
+rollup earlier, with a margin longer than the previous rollup's `refresh_key`
+interval plus its build time. The examples above use 2 days for a daily
+rebuild.
+
+If a rollup has a coarser `partition_granularity` than the next one, its last
+partition is only partly inside its build range until the whole period ends. So
+the next rollup has to start before that partition begins. For example, with
 `month` partitions on `batch` and `day` partitions on `hot`, start `hot` at
 `date_trunc('month', CURRENT_DATE - INTERVAL '16 days')`.
 
-[streaming-pre-agg]: /docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations
+[ref-cube-store]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
+[ref-rollup-lambda]: /reference/data-modeling/pre-aggregations#rollup_lambda
+[ref-union-with-source-data]: /reference/data-modeling/pre-aggregations#union_with_source_data
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-max-source-row-limit]: /reference/configuration/environment-variables#cubejs_max_source_row_limit
+[ref-streaming-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations
+[ref-ksqldb]: /admin/connect-to-data/data-sources/ksqldb
+[ref-ksqldb-modeling]: /admin/connect-to-data/data-sources/ksqldb#data-modeling
