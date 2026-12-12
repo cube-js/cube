@@ -159,7 +159,9 @@ module.exports = {
 </CodeGroup>
 
 The driver takes the other connection settings from the environment variables.
-To keep a larger connection pool, also return `maxPoolSize`. See
+Returning `headers` also makes Cube size the connection pool from
+`CUBEJS_DB_MAX_POOL` (default `10`) instead of from the queue concurrency.
+Return `maxPoolSize` too if you need more connections. See
 [Limitations](#limitations).
 
 Cube calls `driver_factory` once per data source for each [orchestrator
@@ -231,9 +233,10 @@ apart from other clients'.
 
 Cube sets the ClickHouse [`query_id`](https://clickhouse.com/docs/operations/system-tables/query_log)
 of every statement it runs to `<cube-query-id>-<uuid>`. `<cube-query-id>` is the
-request ID of the Cube query without its `-span-…` suffix, cut to at most 63
-characters. For a `requestId` of `9a1c…-span-1` in Cube's logs, search for
-`9a1c…`. `<uuid>` is new for each statement. One Cube query can run several
+request ID of the Cube query, from [Query History](/admin/monitoring/query-history)
+in Cube or the `requestId` field in Cube Core's logs, without its `-span-…`
+suffix and cut to at most 63 characters. For a request ID of `9a1c…-span-1`,
+search for `9a1c…`. `<uuid>` is new for each statement. One Cube query can run several
 statements, so it can match several rows:
 
 ```sql
