@@ -31,14 +31,22 @@ Cube Core is packaged and distributed as Docker images that you can run in a
 containerized environment. You can find images for [Cube][link-dockerhub-cube]
 and [Cube Store][link-dockerhub-cubestore] on Docker Hub.
 
-Cube and Cube Store images support both `linux/amd64` and `linux/arm64`, so they
-run natively on Mac computers with [Apple silicon][link-apple-silicon]. The `dev`
-image of Cube is built for `linux/amd64` only.
+Cube images, and Cube Store images from v1.7.51 on, support both `linux/amd64` and
+`linux/arm64`, so they run natively on Mac computers with
+[Apple silicon][link-apple-silicon]. The `dev` and `-jdk` Cube images and the
+`-non-avx` Cube Store images are built for `linux/amd64` only. For Cube Store
+releases before v1.7.51, use the `-arm64v8` tag, e.g.,
+`cubejs/cubestore:v1.6.0-arm64v8`.
 
 The following tags are used with Docker images:
-- `v1.1.0` and similar, one tag per each released version.
+- `v1.1.0` and similar, one tag per released version, and `v1.1` and `v1`, pointing
+to the latest release within that minor and major version.
 - `latest`, always pointing to the latest release.
-- `dev`, always pointing to the bleeding-edge image built for the latest commit.
+- `dev` for Cube and `edge` for Cube Store, always pointing to the bleeding-edge
+image built for the latest commit.
+- `-jdk` for Cube and `-non-avx` for Cube Store, appended to the version tags for
+the image variants, e.g., `cubejs/cube:v1.1.0-jdk`. The `jdk` and `non-avx` tags
+point to the latest release of each variant.
 
 Images carry signed build provenance and an SBOM; see
 [Verifying Cube images](/cube-core/verifying-images).
