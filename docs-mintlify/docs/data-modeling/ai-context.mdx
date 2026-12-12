@@ -1,27 +1,60 @@
 ---
 title: AI context
-description: Improve AI accuracy and trust by enriching your semantic layer with descriptions and AI-specific context that helps agents generate better insights.
+description: Help the agent pick the right views and members, and read them correctly, with descriptions and AI context in your data model.
 ---
 
-When using [Analytics Chat][ref-analytics-chat] or other AI-powered features,
-the AI agent relies on your data model to understand your data. You can
-optimize your data model to help the AI generate more accurate queries and
-provide better insights.
+The agent that powers [Analytics Chat][ref-analytics-chat] and other AI features
+answers questions from your data model. To choose the view and members for a
+question, it reads their descriptions and AI context. You can use them to tell
+the agent what a member means, which measure to use for questions about "sales",
+what an acronym stands for, or which view suits a kind of question.
 
-There are two ways to provide additional context to the AI:
+You write this context with two parameters:
 
-- **Descriptions** — visible to both end users and the AI agent.
-- **AI context via `meta`** — only visible to the AI agent, not exposed in the
-  user interface.
+- [`description`][ref-view-description] is for people and the agent: Cube
+  shows it in the tooltips of views and members, and the agent reads it.
+- The `ai_context` key in [`meta`][ref-view-meta] is for the agent only: Cube
+  doesn't show it.
 
-## Using descriptions
+## How the agent reads your data model
 
-The [`description`][ref-cube-description] parameter on cubes, views, measures,
-dimensions, and segments provides human-readable context that is displayed in
-the UI and also consumed by the AI agent.
+The agent works with views, not cubes. For each question, it writes a few
+search queries, then looks in the views it can access for members whose
+text is close in meaning to those queries. That text is the member's title,
+`description` and `ai_context`, plus the `description` and `ai_context` of its
+view. For every member it finds, the agent gets:
 
-Use descriptions to clarify the meaning of a member for both your team and
-end users:
+- the view's name, title, `description` and `ai_context`;
+- the member's name, title, type, `description` and `ai_context`.
+
+So context helps twice: it helps the agent find a member, and it explains
+how to use the member.
+
+A view member takes its `description` and `meta` from the cube member it
+includes, unless the view [replaces them](#set-context-for-one-view). That's
+how context written on a cube's measures and dimensions reaches the agent:
+through every view that includes them.
+
+The agent doesn't read:
+
+- a cube's own `description` and `meta`;
+- views with [`public: false`][ref-view-public] and views outside the agent's
+  [`accessible_views`][ref-accessible-views];
+- members that an [access policy][ref-access-policies] hides from the user;
+- folders, hierarchies and view groups.
+
+A member that is `public: false` in its cube is still visible in every view
+that includes it. To keep a member away from the agent, leave it out of the view.
+
+The agent reads the data model again on each search. A new description or AI
+context applies from the next question once it's deployed to the environment
+the agent queries, such as production for Analytics Chat.
+
+## Describe views and members {#using-descriptions}
+
+Use `description` for what a view or member means: what it counts, what it
+includes, its unit. People and the agent read the same text, so they read
+the data the same way.
 
 <CodeGroup>
 
@@ -29,13 +62,12 @@ end users:
 cubes:
   - name: orders
     sql_table: orders
-    description: All orders including pending, shipped, and completed
 
     measures:
       - name: total_revenue
         sql: amount
         type: sum
-        description: Total revenue from completed orders only
+        description: Revenue from completed orders, in USD
         filters:
           - sql: "{CUBE}.status = 'completed'"
 
@@ -43,19 +75,28 @@ cubes:
       - name: status
         sql: status
         type: string
-        description: "Current order status: pending, shipped, or completed"
+        description: "Order status: pending, shipped, or completed"
+
+views:
+  - name: orders_overview
+    description: Orders and revenue by status
+
+    cubes:
+      - join_path: orders
+        includes:
+          - total_revenue
+          - status
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql_table: `orders`,
-  description: `All orders including pending, shipped, and completed`,
 
   measures: {
     total_revenue: {
       sql: `amount`,
       type: `sum`,
-      description: `Total revenue from completed orders only`,
+      description: `Revenue from completed orders, in USD`,
       filters: [{ sql: `${CUBE}.status = 'completed'` }]
     }
   },
@@ -64,38 +105,41 @@ cube(`orders`, {
     status: {
       sql: `status`,
       type: `string`,
-      description: `Current order status: pending, shipped, or completed`
+      description: `Order status: pending, shipped, or completed`
     }
   }
+})
+
+view(`orders_overview`, {
+  description: `Orders and revenue by status`,
+
+  cubes: [
+    {
+      join_path: orders,
+      includes: [`total_revenue`, `status`]
+    }
+  ]
 })
 ```
 
 </CodeGroup>
 
-Descriptions are a good starting point because they serve double duty — they
-help end users understand the data and also give the AI agent context for
-query generation.
+## Give the agent context people don't see {#using-ai-context}
 
-## Using AI context
+Use the `ai_context` key in `meta` for text meant only for the agent: which
+member to prefer, how to read an ambiguous term, a caveat about the data. You
+can add it to views, measures, dimensions, and segments.
 
-If you want to provide context to the AI agent **without exposing it in the
-user interface**, use the `ai_context` key inside the
-[`meta`][ref-cube-meta] parameter. The `meta` parameter accepts custom
-metadata on views, measures, and dimensions.
+The agent gets about the first 2,000 characters of each `ai_context` value,
+and Cube cuts off the rest. The agent gets `description` in full.
 
-<Note>
+Cube hides `ai_context` in its UI, but it isn't secret: `meta` is part of the
+[`/v1/meta`][ref-meta-endpoint] response, so any API client can read it.
 
-`ai_context` must be defined on **views** or on **individual members**
-(measures, dimensions). `ai_context` defined at the cube level is **not
-consumed by the AI agent**.
+### Point the agent to a view
 
-</Note>
-
-Each `ai_context` value is limited to 2,000 characters; anything longer is
-silently truncated before it reaches the agent.
-
-Use `ai_context` on [views][ref-view-meta] to provide high-level guidance,
-and on individual members for member-specific instructions:
+On a view, say which questions the view answers. This helps the agent choose
+between views:
 
 <CodeGroup>
 
@@ -106,16 +150,15 @@ views:
     meta:
       ai_context: >
         This is the primary view for revenue analysis. It combines
-        order, product, and user data. Use this view when users ask
+        order and product data. Use this view when users ask
         about sales, revenue, or product performance.
 
     cubes:
       - join_path: order_items
         includes:
           - total_sale_price
-          - count
-          - status
           - created_at
+          - delivered_at
       - join_path: order_items.products
         includes:
           - brand
@@ -127,7 +170,7 @@ view(`revenue_overview`, {
   description: `Revenue metrics and breakdowns`,
   meta: {
     ai_context: `This is the primary view for revenue analysis. It combines
-      order, product, and user data. Use this view when users ask about
+      order and product data. Use this view when users ask about
       sales, revenue, or product performance.`
   },
 
@@ -136,9 +179,8 @@ view(`revenue_overview`, {
       join_path: order_items,
       includes: [
         `total_sale_price`,
-        `count`,
-        `status`,
-        `created_at`
+        `created_at`,
+        `delivered_at`
       ]
     },
     {
@@ -154,8 +196,16 @@ view(`revenue_overview`, {
 
 </CodeGroup>
 
-For member-level context, define `ai_context` directly on the measure or
-dimension:
+This view, and `sales_overview` under [Set context for one
+view](#set-context-for-one-view), include members of the `order_items` cube
+shown in the next section, and of a `products` cube with an `id` primary key
+and `brand` and `category` dimensions.
+
+### Tell the agent how to use a member
+
+On a measure or dimension, say when to use it and what to use instead. Here,
+`description` says what a member is, and `ai_context` adds instructions
+that would read oddly in a tooltip:
 
 <CodeGroup>
 
@@ -164,49 +214,97 @@ cubes:
   - name: order_items
     sql_table: ECOMMERCE.ORDER_ITEMS
 
+    joins:
+      - name: products
+        sql: "{CUBE}.product_id = {products.id}"
+        relationship: many_to_one
+
     measures:
       - name: total_sale_price
         sql: sale_price
         type: sum
         format: currency
+        description: Total revenue across all line items
         meta:
           ai_context: >
-            Use this measure for any revenue-related questions.
-            It includes all line items regardless of order status.
+            This is the primary revenue metric. When users ask about
+            "sales", they mean this measure. It includes all line
+            items regardless of order status.
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: created_at
         sql: created_at
         type: time
+        description: When the order was placed
         meta:
           ai_context: >
             This is the order creation timestamp in UTC.
             For delivery analysis, use delivered_at instead.
+
+      - name: delivered_at
+        sql: delivered_at
+        type: time
+        description: When the order was delivered
+        meta:
+          ai_context: >
+            This is the delivery timestamp in UTC. For questions
+            about when orders were placed, use created_at instead.
 ```
 
 ```javascript title="JavaScript"
 cube(`order_items`, {
   sql_table: `ECOMMERCE.ORDER_ITEMS`,
 
+  joins: {
+    products: {
+      sql: `${CUBE}.product_id = ${products.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
   measures: {
     total_sale_price: {
       sql: `sale_price`,
       type: `sum`,
       format: `currency`,
+      description: `Total revenue across all line items`,
       meta: {
-        ai_context: `Use this measure for any revenue-related questions.
-          It includes all line items regardless of order status.`
+        ai_context: `This is the primary revenue metric. When users ask about
+          "sales", they mean this measure. It includes all line
+          items regardless of order status.`
       }
     }
   },
 
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     created_at: {
       sql: `created_at`,
       type: `time`,
+      description: `When the order was placed`,
       meta: {
         ai_context: `This is the order creation timestamp in UTC.
           For delivery analysis, use delivered_at instead.`
+      }
+    },
+
+    delivered_at: {
+      sql: `delivered_at`,
+      type: `time`,
+      description: `When the order was delivered`,
+      meta: {
+        ai_context: `This is the delivery timestamp in UTC. For questions
+          about when orders were placed, use created_at instead.`
       }
     }
   }
@@ -215,9 +313,13 @@ cube(`order_items`, {
 
 </CodeGroup>
 
-You can also override member-level `ai_context` when including members in
-a view — for example, to define synonyms or acronyms that only apply in the
-context of that view:
+### Set context for one view
+
+To give a member context that applies only in one view, such as acronyms its
+users know, set `meta` on the member's entry in the view's
+[`includes`][ref-view-includes]. A `description` on the same entry replaces
+the member's `description` in this view. The entry's `meta` replaces the
+member's whole `meta`, so repeat any other keys the member needs:
 
 <CodeGroup>
 
@@ -272,86 +374,22 @@ view(`sales_overview`, {
 
 </CodeGroup>
 
-## Descriptions vs. AI context
+## Write context the agent can use {#best-practices}
 
-| | `description` | `meta.ai_context` |
-| --- | --- | --- |
-| Visible in the UI | Yes | No |
-| Used by the AI agent | Yes | Yes |
-| Supported on | Cubes, views, measures, dimensions, segments | Views, measures, dimensions |
-| Length limit | None | 2,000 characters |
-
-Use `description` when the context is useful to both end users and the AI
-agent. Use `ai_context` when you want to provide additional instructions or
-context that is only relevant to the AI agent — for example, guidance on
-which measures to prefer, nuances about data quality, or business logic that
-would be confusing in a user-facing description.
-
-You can use both together. The AI agent reads both the `description` and
-`ai_context` when generating queries:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_items
-    sql_table: ECOMMERCE.ORDER_ITEMS
-    description: Line items for all orders
-
-    measures:
-      - name: total_sale_price
-        sql: sale_price
-        type: sum
-        format: currency
-        description: Total revenue across all line items
-        meta:
-          ai_context: >
-            This is the primary revenue metric. Always use this
-            instead of summing the sale_price column directly.
-            When users ask about "sales", they mean this measure.
-```
-
-```javascript title="JavaScript"
-cube(`order_items`, {
-  sql_table: `ECOMMERCE.ORDER_ITEMS`,
-  description: `Line items for all orders`,
-
-  measures: {
-    total_sale_price: {
-      sql: `sale_price`,
-      type: `sum`,
-      format: `currency`,
-      description: `Total revenue across all line items`,
-      meta: {
-        ai_context: `This is the primary revenue metric. Always use this
-          instead of summing the sale_price column directly.
-          When users ask about "sales", they mean this measure.`
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-## Best practices
-
-- **Add descriptions to all public members.** Descriptions help both end users
-  and the AI agent understand your data model.
-- **Use AI context for agent-specific guidance.** If you need to tell the AI
-  agent which measure to prefer or how to interpret ambiguous terms, use
-  `ai_context`.
-- **Define context on views or individual members.** `ai_context` defined
-  at the cube level is not consumed by the AI agent. Place it on the view
-  itself or on individual measures and dimensions.
-- **Be specific.** Vague context like "important metric" is less helpful than
-  "use this measure when users ask about monthly recurring revenue."
-- **Document relationships.** Use AI context to explain how cubes relate to each
-  other and which views to prefer for common questions.
-- **Keep it up to date.** As your data model evolves, update descriptions and AI
-  context to reflect the current state.
+- **Use the words your users use.** The agent finds members by meaning, so
+  it finds a member more reliably when the member's text uses your users'
+  terms. Add synonyms, acronyms, and business terms, such as "bookings" or
+  "MRR", to `ai_context`.
+- **Say what to use instead.** When two members look alike, such as two
+  timestamps, say in each one when to use the other.
+- **Be specific.** "Use this measure when users ask about monthly recurring
+  revenue" helps the agent; "important metric" doesn't.
 
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
-[ref-cube-description]: /reference/data-modeling/cube#description
-[ref-cube-meta]: /reference/data-modeling/cube#meta
+[ref-view-description]: /reference/data-modeling/view#description
 [ref-view-meta]: /reference/data-modeling/view#meta
+[ref-view-public]: /reference/data-modeling/view#public
+[ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
+[ref-accessible-views]: /admin/ai#properties
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
