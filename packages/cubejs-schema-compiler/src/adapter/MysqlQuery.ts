@@ -187,7 +187,11 @@ export class MysqlQuery extends BaseQuery {
 
   // The driver binds params client-side and replaces every `?`, even inside a string literal.
   protected linkUrlLiteral(text: string): string {
-    return text.split('?').map((part) => super.linkUrlLiteral(part)).join(', CHAR(63 USING utf8mb4), ');
+    if (!text.includes('?')) {
+      return this.escapeStringLiteral(text);
+    }
+    const parts = text.split('?').map((part) => this.escapeStringLiteral(part));
+    return `CONCAT(${parts.join(', CHAR(63 USING utf8mb4), ')})`;
   }
 
   public unixTimestampSql(): string {

@@ -4595,7 +4595,7 @@ export class BaseQuery {
 
   /**
    * SQL for a link address: the base address followed by a query string with
-   * each param's URL-encoded value. A NULL value makes the address NULL.
+   * each param's URL-encoded value.
    */
   public linkUrl(baseSql: string, params: { key: string, value: string }[]): string {
     return this.concatStringsSql([
@@ -4608,7 +4608,7 @@ export class BaseQuery {
   }
 
   protected linkUrlLiteral(text: string): string {
-    return `'${text.replace(/'/g, "''")}'`;
+    return this.escapeStringLiteral(text);
   }
 
   protected escapeUrlCharsSql(stringSql: string): string {
@@ -5770,7 +5770,7 @@ export class BaseQuery {
       this.parametrizedContextSymbolsValue = Object.assign({
         filterParams: this.filtersProxy(),
         filterGroup: this.filterGroupFunction(),
-        sqlUtils: this.sqlUtils(),
+        sqlUtils: this.sqlUtilsForRust(),
         queryContext: CubeSymbols.queryContextUnavailable(),
       }, R.map(
         (symbols) => this.contextSymbolsProxy(symbols),
@@ -5799,10 +5799,6 @@ export class BaseQuery {
   }
 
   public sqlUtilsForRust() {
-    return this.sqlUtils();
-  }
-
-  protected sqlUtils() {
     return {
       convertTz: this.convertTz.bind(this),
       urlEncode: this.urlEncode.bind(this),
