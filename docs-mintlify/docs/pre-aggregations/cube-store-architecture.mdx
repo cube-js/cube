@@ -296,17 +296,19 @@ query on a streaming table, filter on its unique key columns.
 ## Storage limits {#storage-limits}
 
 Cube Store can cap how much data each worker holds, so that one worker's
-disk doesn't fill up. When it writes data for a partition to a file, such as
-during a build or when it moves chunks into split partitions, it first checks
-how much is stored for all the partitions assigned to that partition's worker.
+disk doesn't fill up. When a build adds data to a partition, or when it moves
+chunks into split partitions, it first checks how much is stored for all the
+partitions assigned to that partition's worker.
 If that is over the limit, the write fails, and so does the build:
 
 ```text
 Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
 ```
 
-Rows that a stream holds in memory skip the check until they're written to a
-file.
+Rows of streaming pre-aggregations skip the check: they go into in-memory
+chunks, and compaction writes those to files without checking. The files still
+count toward the total, so a streaming table can fill a worker past the limit,
+and the next build that writes to that worker fails.
 
 The limit applies to everything on one worker, not to one pre-aggregation, so
 a small pre-aggregation can fail when other tables have filled its worker.

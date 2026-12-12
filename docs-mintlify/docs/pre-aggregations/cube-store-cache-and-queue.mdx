@@ -142,8 +142,8 @@ There's no scheduler node. Every API instance and refresh worker reconciles
 the shared queue: after it adds or finishes an item, and on each run of the
 refresh worker. Reconciling does two things:
 
-1. **Cancels dead work:** it removes stalled and orphaned items (see
-   [Stalled and orphaned queries](#stalled-and-orphaned-queries)).
+1. **Removes dead work:** it removes stalled and orphaned items from the
+   queue (see [Stalled and orphaned queries](#stalled-and-orphaned-queries)).
 2. **Starts new work:** it reads the active and pending items, works out how
    many more may run (the concurrency minus the active items), and tries to
    claim that many pending items, by priority.
