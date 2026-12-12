@@ -85,8 +85,9 @@ auto-scaling to 3 API instances covers them:
   />
 </Frame>
 
-In the next deployment, the load keeps 4 or more API instances busy most of the day
-and often reaches the maximum of 10. So, raise the minimum auto-scaling limit to 6 API instances:
+In the next deployment, the load keeps 4 or more API instances busy most of the day.
+So, raise the minimum auto-scaling limit to 6 API instances. The load also often reaches
+the maximum of 10, where auto-scaling can't add instances, so raise the maximum too:
 
 <Frame>
   <img
