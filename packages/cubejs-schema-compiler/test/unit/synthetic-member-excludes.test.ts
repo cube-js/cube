@@ -225,6 +225,30 @@ ${policy}
       }
     });
 
+    it('excludes the format measure of an aliased measure in a view', async () => {
+      const compilers = await compile(`${schema}
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - name: amount
+            alias: total
+          - count
+    access_policy:
+      - group: "*"
+        member_level:
+          excludes:
+            - total
+`);
+
+      const [policy] = compilers.cubeEvaluator.cubeFromPath('orders_view').accessPolicy!;
+      expect(policy.memberLevel!.excludesMembers!.slice().sort()).toEqual([
+        'orders_view.total',
+        'orders_view.total___format',
+      ]);
+    });
+
     it('keeps the member level includes as listed', async () => {
       const compilers = await compile(withPolicy(`
       - group: "*"
