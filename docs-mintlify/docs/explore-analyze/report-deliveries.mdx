@@ -3,11 +3,6 @@ title: Report deliveries
 description: Run, pause, or delete existing Google Sheets deliveries, and fix failed runs.
 ---
 
-A report delivery writes the results of a saved exploration to a destination. Cube
-runs it on a schedule, or whenever you start it from the Cube interface or the
-[Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
-the results itself.
-
 <Warning>
 
 Google Sheets deliveries are currently in preview, and the user experience and API may
@@ -15,6 +10,11 @@ still change. Reach out to the [Cube support team](/admin/account-billing/suppor
 activate this feature for your account.
 
 </Warning>
+
+A report delivery writes the results of a saved exploration to a destination. Cube
+runs it on a schedule, or whenever you start it from the Cube interface or the
+[Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
+the results itself.
 
 Use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
@@ -98,11 +98,11 @@ The following notification settings appear in accounts without the banner.
   />
 </Frame>
 
-| Channel | Where the notification goes |
-| --- | --- |
-| **Inbox** | The owner's Cube inbox. |
-| **Email** | The owner's Cube email address. |
-| **Slack** | The saved Slack channel. This requires the [Cube Slack app][ref-slack]. |
+| Channel | Default | Where the notification goes |
+| --- | --- | --- |
+| **Inbox** | On | The owner's Cube inbox. |
+| **Email** | Off | The owner's Cube email address. |
+| **Slack** | Off | The saved Slack channel. This requires the [Cube Slack app][ref-slack]. |
 
 With **Inbox** or **Email** on, the owner gets a notification in the
 [inbox][ref-inbox]. With **Email** on, the owner also gets an email, unless they
@@ -130,7 +130,8 @@ notifies nobody.
 A delivery writes into one tab of a Google Sheets spreadsheet, as its owner's Google
 account, using the saved destination and [write mode](#write-modes). Only one
 delivery can use the same spreadsheet, tab, and start cell. Changing the tab
-or start cell clears the old block on the next run.
+or start cell clears the old block on the next run. Moving to another spreadsheet
+leaves the old block untouched.
 
 <Info>
 
@@ -191,7 +192,7 @@ You can choose the write mode when editing is available.
 
 | Mode | What each run does |
 | --- | --- |
-| **Overwrite** | Replaces the delivered block, starting at the start cell, with the current results. |
+| **Overwrite** (default) | Replaces the delivered block, starting at the start cell, with the current results. |
 | **Append** | Adds the run's full result below the rows already written. The header is written on the first run only. |
 | **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's timezone (UTC without a schedule). **Tab** and **Start at cell** don't apply. |
 
@@ -264,6 +265,8 @@ The row menu in an account without the banner looks like this.
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
 | **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
 | **Edit** | Changes the delivery’s settings in accounts without the **Scheduled has moved to Automations** banner. |
+| **Transfer owner** | Assigns the delivery to another owner in accounts without the banner. |
+| **Create delivery to this spreadsheet** | Starts a new delivery to the same spreadsheet in accounts without the banner. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 **Run now**, **Pause**, **Resume** when available, and **Delete** also work on
@@ -288,6 +291,27 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
   />
 </Frame>
 
+### Transfer ownership
+
+If the **Scheduled** page does not show **Scheduled has moved to Automations**,
+an admin or a user with **Manage all scheduled tasks** can select **Transfer owner**
+from the delivery’s row menu. The new owner must be active, have read access
+to the report, and have a Google account connected. A transfer returns an
+**Orphaned** or **Reconnect Google** delivery to **Active**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-light.png"
+    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/transfer-owner-dark.png"
+    alt="Transfer owner dialog with the New owner picker and the Transfer button"
+  />
+</Frame>
+
 ### Statuses
 
 | Status | Meaning |
@@ -295,7 +319,7 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
 | **Active** | The last run succeeded, or none has run yet. |
 | **Failing** | The last run failed. The run history shows why. |
 | **Reconnect Google** | The owner's Google connection stopped working. The owner must [reconnect](#connect-a-google-account). |
-| **Orphaned** | The owner was deactivated or deleted. An admin can reactivate an inactive owner. Without the banner, an admin or a role granting **Manage all scheduled tasks** can [transfer the delivery](#platform-api). With the banner, create a replacement automation. |
+| **Orphaned** | The owner was deactivated or deleted. An admin can reactivate an inactive owner. Without the banner, an admin or a role granting **Manage all scheduled tasks** can [transfer the delivery](#transfer-ownership). With the banner, create a replacement automation. |
 | **Paused** | Scheduled runs are stopped. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 

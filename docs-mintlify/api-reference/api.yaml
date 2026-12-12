@@ -44,7 +44,7 @@ tags:
   - name: Automation Run Files
   - name: Automation Settings
   - name: Change Requests
-  - name: Change Requests Build
+  - name: Change Request Merging
   - name: Scheduled Tasks
   - name: Workspace
   - name: Agents
@@ -9475,7 +9475,7 @@ paths:
           description: ''
       summary: Approve and merge a change request
       tags:
-        - Change Requests Build
+        - Change Request Merging
       x-mint:
         content: >-
           Squash-merges its branch into the deploy branch and deletes the branch. `409` when it is
@@ -9510,7 +9510,7 @@ paths:
           description: ''
       summary: Read a change request's merge conflicts
       tags:
-        - Change Requests Build
+        - Change Request Merging
       x-mint:
         content: >-
           The files merging the deploy branch into the request's branch leaves conflicted, each with
@@ -9552,7 +9552,7 @@ paths:
           description: ''
       summary: Update a change request branch
       tags:
-        - Change Requests Build
+        - Change Request Merging
       x-mint:
         content: >-
           Merges the deploy branch into the request's branch as one merge commit, a new revision to

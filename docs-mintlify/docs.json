@@ -1097,7 +1097,7 @@
                 ]
               },
               {
-                "group": "Change Requests Build",
+                "group": "Change Request Merging",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge",
