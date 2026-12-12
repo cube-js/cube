@@ -1,88 +1,166 @@
 ---
 title: RisingWave
-description: Point Cube at RisingWave using the Postgres-compatible driver and your cluster host, database, and credential settings.
+description: Connect Cube to a RisingWave streaming database through the Postgres driver, with your cluster's host, database and credentials.
 ---
 
-[RisingWave](https://risingwave.com) is a distributed streaming database that enables
-processing and management of real-time data with a Postgres-style SQL syntax. It is
-available as an [open-source edition](https://github.com/risingwavelabs/risingwave)
-and a managed cloud service.
+[RisingWave][risingwave] is a distributed streaming database with a
+Postgres-compatible SQL interface. Cube connects to
+RisingWave with its [Postgres][ref-postgres] driver, so you can build a data
+model on the tables and materialized views that RisingWave keeps up to date and
+query them through Cube.
 
 ## Prerequisites
 
-- [Credentials](https://docs.risingwave.com/docs/current/risingwave-docker-compose/#connect-to-risingwave) for the RisingWave cluster
+- The host name and port of the RisingWave cluster. A self-hosted cluster
+  listens on port `4566` by default. RisingWave describes how to connect to a
+  self-hosted cluster in its [Docker Compose guide][risingwave-docker].
+- The name of the database. A self-hosted cluster has a `dev` database by
+  default.
+- The user name and password of a RisingWave user that can read the tables
+  and materialized views you want to query. Cube only reads from RisingWave,
+  so a read-only user is enough.
+- If the cluster accepts connections only from allowed IP addresses, Cube's IP
+  addresses on its allowlist. In Cube, you can copy them from **Allow queries
+  from these IPs** in **Settings → Data sources**.
 
 ## Setup
 
-RisingWave provides a Postgres-compatible interface. You can connect Cube to RisingWave
-as if it's a regular [Postgres][ref-postgres] data source.
+### Connection form
 
-### Manual
+In Cube, the connection form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. RisingWave
+isn't in the list of data source types: select **PostgreSQL** and fill in
+these fields:
 
-Add the following to a `.env` file in your Cube project:
+- **Hostname:** the host name or IP address of the RisingWave cluster.
+- **Port:** the port of the cluster, such as `4566`. The form fills in `5432`,
+  so change it.
+- **Database:** the name of the database, such as `dev`.
+- **Username** and **Password:** the credentials of the RisingWave user.
+- **SSL:** check it if the cluster accepts SSL connections. See [SSL](#ssl).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
+</Frame>
+
+Cube saves the form as the environment variables listed
+[below](#environment-variables). To set one that the form doesn't have, add it
+in **Settings → Environment variables**, in the **Data source configuration**
+section.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-light.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/using-ssl-connections-to-data-source/data-source-ssl-env-vars-dark.png" alt="Data source configuration section of the Environment variables page with CUBEJS_DB_SSL_CA, CUBEJS_DB_SSL_CERT and CUBEJS_DB_SSL_KEY added" />
+</Frame>
+
+### Cube Core
+
+In Cube Core, add the following to the `.env` file of your Cube project.
+`CUBEJS_DB_TYPE` is `postgres`, because Cube uses its Postgres driver for
+RisingWave:
 
 ```dotenv
 CUBEJS_DB_TYPE=postgres
-CUBEJS_DB_HOST=risingwave_host
-CUBEJS_DB_PORT=risingwave_port
-CUBEJS_DB_NAME=risingwave_database
+CUBEJS_DB_HOST=my.risingwave.host
+CUBEJS_DB_PORT=4566
+CUBEJS_DB_NAME=dev
 CUBEJS_DB_USER=risingwave_user
-CUBEJS_DB_PASS=risingwave_password
+CUBEJS_DB_PASS=**********
 ```
 
 ## Environment variables
 
-| Environment Variable | Description                                                                         | Possible Values           | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)     | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)     | The port for the database connection                                                | A valid port number       |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)     | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the database                                        | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the database                                        | A valid database password |    ✅    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)      | If `true`, enables [SSL encryption](https://docs.risingwave.com/docs/current/secure-connections-with-ssl-tls/) for database connections from Cube | `true`, `false`           |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number            |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`][ref-env-host] | The host name or IP address of the RisingWave cluster | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`][ref-env-port] | The port of the RisingWave cluster. Default: `5432`, so set it for a cluster on `4566`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`][ref-env-name] | The name of the database | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`][ref-env-user] | The user name of the RisingWave user | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`][ref-env-pass] | The password of the RisingWave user | A valid password | ✅ |
+| [`CUBEJS_DB_SSL`][ref-env-ssl] | If `true`, Cube connects over SSL. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the server certificate and refuses the connection if it isn't valid. Until it's `true`, the certificate isn't verified. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA certificate that the server certificate is checked against, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
+| [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, for clusters that require one, in PEM format, or a path to the file | A PEM certificate or a file path | ❌ |
+| [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The private key of the client certificate, in PEM format, or a path to the file. A PKCS#8 key, which starts with `-----BEGIN PRIVATE KEY-----`, fails; [convert it][ref-recipe-ssl-key] first. | An RSA or EC private key in PEM format, or a file path | ❌ |
+| [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] | The maximum number of connections Cube keeps open to RisingWave. Default: `8`. | A valid number | ❌ |
+| `CUBEJS_DB_MIN_POOL` | The minimum number of connections Cube keeps open to RisingWave. Default: `0`. | A valid number | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] | How long a query can run before RisingWave cancels it. Default: `10m`. | A number of seconds or a duration such as `30s`, `10m`, `1h` | ❌ |
+| [`CUBEJS_CONCURRENCY`][ref-env-concurrency] | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 ## Pre-aggregation feature support
 
-### `count_distinct_approx`
+### count_distinct_approx
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using RisingWave as a source database.
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+can't be used in pre-aggregations when RisingWave is the source database.
 
 ## Pre-aggregation build strategies
 
 <Info>
 
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
+Learn more about [pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
 
 </Info>
 
 | Feature       | Works with read-only mode? | Is default? |
 | ------------- | :------------------------: | :---------: |
-| Simple        |             ✅             |     ✅      |
-| Batching      |             -              |      -      |
+| Batching      |             ✅             |     ✅      |
 | Export bucket |             -              |      -      |
 
-By default, RisingWave uses a simple strategy to build pre-aggregations.
-
-### Simple
-
-No extra configuration is required to configure simple pre-aggregation builds
-for RisingWave.
+By default, Cube uses [batching][self-preaggs-batching] to build
+pre-aggregations from RisingWave.
 
 ### Batching
 
-RisingWave does not support batching.
+Batching needs no configuration for RisingWave.
 
 ### Export bucket
 
-RisingWave does not support export buckets.
+RisingWave doesn't support export buckets.
 
+## SSL
 
-[ref-postgres]: /admin/connect-to-data/data-sources/postgres
+To encrypt the connection between Cube and RisingWave, check **SSL** in the
+connection form, or set `CUBEJS_DB_SSL=true`. RisingWave describes how to turn
+SSL on for a cluster in [Set up secure connections with SSL/TLS][risingwave-ssl].
+Cube doesn't verify the server certificate unless you also set
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true`.
+
+If the server certificate is signed by a private CA, set `CUBEJS_DB_SSL_CA` to
+the CA certificate. If the cluster requires a client certificate, set
+`CUBEJS_DB_SSL_CERT` and `CUBEJS_DB_SSL_KEY`. To learn how to provide
+certificates, see [Using SSL connections to a data
+source][ref-recipe-enable-ssl].
+
+## Limitations
+
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
+
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-concurrency]: /reference/configuration/environment-variables#cubejs_concurrency
+[ref-env-host]: /reference/configuration/environment-variables#cubejs_db_host
+[ref-env-max-pool]: /reference/configuration/environment-variables#cubejs_db_max_pool
+[ref-env-name]: /reference/configuration/environment-variables#cubejs_db_name
+[ref-env-pass]: /reference/configuration/environment-variables#cubejs_db_pass
+[ref-env-port]: /reference/configuration/environment-variables#cubejs_db_port
+[ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
+[ref-env-ssl-ca]: /reference/configuration/environment-variables#cubejs_db_ssl_ca
+[ref-env-ssl-cert]: /reference/configuration/environment-variables#cubejs_db_ssl_cert
+[ref-env-ssl-key]: /reference/configuration/environment-variables#cubejs_db_ssl_key
+[ref-env-user]: /reference/configuration/environment-variables#cubejs_db_user
+[ref-postgres]: /admin/connect-to-data/data-sources/postgres
+[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-recipe-ssl-key]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
+[risingwave]: https://risingwave.com
+[risingwave-docker]: https://docs.risingwave.com/deploy/risingwave-docker-compose
+[risingwave-ssl]: https://docs.risingwave.com/operate/secure-connections-with-ssl-tls
+[self-preaggs-batching]: #batching
