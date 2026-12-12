@@ -74,8 +74,9 @@ the edits you haven't run, click **Revert to last run**, the arrow next to the
 **Outdated** tag. The auto-run setting applies to the current tab.
 
 While a query runs, the **Run** button shows a spinner. Click it to stop the
-query. With auto-run on, **Run** is disabled, except when the results are
-outdated or the last run failed.
+query, with auto-run on or off. When no query is running and auto-run is on,
+**Run** is disabled while the results are current. It's enabled when the
+results are outdated or the last run failed.
 
 {/* TODO: screenshot — report toolbar with the auto-run pause button, Run, the Outdated tag and Revert to last run */}
 
@@ -131,6 +132,8 @@ The chip's **⋮** menu offers:
 - **Clear filter** — removes the filter. On a filter you haven't completed,
   it reads **Discard filter**.
 
+{/* TODO: screenshot — filter chip ⋮ menu with Convert to advanced filter and Clear filter */}
+
 A filter on a dimension keeps or drops rows before aggregation, as a SQL
 `WHERE` condition. A filter on a measure applies after aggregation, as a
 `HAVING` condition: `revenue greater than 1000` keeps the groups whose total
@@ -181,9 +184,10 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
   start of a period, such as **Last month**, stops just before that period; see
   [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
   that leaves out its end, such as one a dashboard drill-down opens Explore
-  with, is named by the days it includes, for example **Jan 1 – Jan 2**, with a
-  time where an end falls inside a day, for example **Jan 1, 12:00 PM – 1:00
-  PM**. The value's editor shows the stored bounds.
+  with, or one carried from a dashboard, is named by the days it includes, for
+  example **Jan 1 – Jan 2**, with a time where an end falls inside a day, for
+  example **Jan 1, 12:00 PM – 1:00 PM**. The value's editor shows the stored
+  bounds.
 - **is null**, **is not null**, **is empty** and **is not empty** take no
   value. Empty means the empty string, which is not null.
 - The period operators take any date in the period: **in the year** with
@@ -285,6 +289,8 @@ of member the group already holds.
 For a condition the operators can't express, use **Add custom SQL** in the
 filter picker's footer. It passes your SQL condition into the query as written.
 
+{/* TODO: screenshot — custom SQL filter editor opened from Add custom SQL */}
+
 ### Default filters
 
 A data model author can give a semantic view default filters with the
@@ -315,8 +321,9 @@ runs. Its popover opens on **Relative** for a range that only that tab offers,
 and on **Presets** otherwise, such as for `["start of 1 month ago", "this
 month"]` (last month). A range that isn't a preset is listed above the presets.
 
-Resetting the report or switching the view clears the default filters with the
-rest of the query. They're added again when you pick a view with them.
+**Reset the report** clears the default filters with the rest of the query. To
+add them back, pick the same view again. Switching to another view replaces
+them with the new view's default filters.
 
 ## Sorting
 
@@ -373,8 +380,9 @@ picked, so no row repeats or goes missing between blocks. Results with a
 [pivot](#pivoting), a [period comparison](#period-over-period-comparison) or
 [missing rows filled in](#filling-in-missing-rows), and results of [advanced
 semantic queries](#advanced-semantic-queries), stop at the row limit. A table
-chart with **Pagination** on pages past the limit too, in the **Chart** tab and
-on dashboards, with the exceptions under [Pagination][ref-table-pagination].
+chart with **Pagination** turned on also pages past the limit, in the **Chart**
+tab and on dashboards, with the exceptions under
+[Pagination][ref-table-pagination].
 [Downloads](#download-as-csv) hold the first block only.
 
 ## Pivoting
@@ -394,7 +402,7 @@ its own pivot, set in its **Fields** tab.
 The totals menu (**Σ**) above the results adds summary rows and columns:
 
 - **Column totals** — a row pinned at the bottom, with a total for each
-  column, such as each status of a pivot.
+  measure column, or for each pivoted column when the results are pivoted.
 - **Row totals** — a total for each row across the pivoted columns. It needs a
   pivot.
 - **Subtotals** — see below.
@@ -424,10 +432,9 @@ such as distinct counts and averages, and when the [row limit](#limiting) cuts
 the table. With **Column totals** on as well, the totals row shows a grand
 total for each pivot group.
 
-Subtotals apply to every pivot level at once. They aren't available on flat
-tables, in the [values-as-rows
-layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or for
-calculations based on window functions.
+Subtotals apply to every pivot level at once. They aren't available in the
+[values-as-rows
+layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets).
 
 ## Filling in missing rows
 
@@ -505,38 +512,43 @@ previous year**. A measure can have several comparisons at once.
 Each comparison adds columns next to the measure. Pick them under **Comparison
 columns**: **Previous value** (on by default), **Difference** and **% change**.
 To remove one column, pick **Remove column** in its menu; removing the last one
-turns the comparison off. Comparisons are saved with the report and apply to
-its charts, totals and [dashboards][ref-dashboards]. Cube fetches the previous
-values with a second query whose date filters are shifted back; you can
-[inspect it](#inspecting-queries).
+turns the comparison off. To turn a comparison off at once, pick its preset
+under **Compare periods** again. Comparisons are saved with the report and
+apply to its charts, totals and [dashboards][ref-dashboards]. Cube fetches the
+previous values with a second query whose date filters are shifted back; you
+can [inspect it](#inspecting-queries).
 
 The second query takes the report's [row limit](#limiting) and any `OFFSET` in
 its [Semantic SQL](#editing-semantic-sql-by-hand), so either can cut rows from
 the previous period: with a row limit of 10, the 10 rows of the previous month
 may not be the same 10 as this month's. Then a row with no partner shows empty
-comparison columns, not `0`, and the **Results** tab shows *Period comparison
-may be incomplete*, naming the limit or the `OFFSET`. On a
-[dashboard][ref-dashboards], the chart shows a warning icon with the same
-explanation; on a published dashboard, only while you hover over the chart. For
-a complete comparison, raise the row limit or remove the `OFFSET`.
+comparison columns, not `0`, while rows that found theirs keep their values. In
+a report with several comparisons, only the comparisons whose period was cut
+get empty columns. The **Results** tab shows *Period comparison may be
+incomplete*, naming the limit or the `OFFSET`. On a [dashboard][ref-dashboards],
+the chart shows a warning icon with the same explanation; on a published
+dashboard, only while you hover over the chart. For a complete comparison,
+raise the row limit or remove the `OFFSET`.
 
 When you change the time dimension's granularity, each comparison keeps its
 preset: **Previous period** at month becomes the previous week at week. A
 comparison the new granularity doesn't offer, such as **Same period previous
 quarter** at week, is removed. On a dashboard, [time granularity
 switchers][ref-time-granularity-period-comparisons] remap comparisons the same
-way and show one the granularity doesn't offer as an empty *n/a* column. A
-[time drill-down][ref-table-cell-menu] doesn't remap: **Previous period** at
-year stays a 1-year comparison at month.
+way, for the current view only, and show one the granularity doesn't offer as
+an empty *n/a* column. A [time drill-down][ref-table-cell-menu] doesn't remap:
+**Previous period** at year stays a 1-year comparison at month, and a
+comparison the finer granularity doesn't offer is dropped.
 
 You can also ask the agent for a comparison in chat, such as *"Revenue by month
 compared with the previous year"*. The answer has the same columns, values,
-titles and formats as in a workbook. The [Chat API][ref-chat-api-sql] and the
-[MCP server][ref-mcp-period-comparisons] return these columns too.
+titles and formats as in a workbook. In the comparison period, a bucket with
+no rows reads `0` for additive measures, such as sums and counts, and is empty
+for other measures, unless a row limit or an `OFFSET` cut the comparison. The
+[Chat API][ref-chat-api-sql] and the [MCP server][ref-mcp-period-comparisons]
+return these columns too.
 
 ## Working with the results table {#results-table}
-
-The **Results** tab shows the query's rows in a grid.
 
 - **Column menu:** open it with **⋮** on a column header or a right-click. Next
   to sorting, filtering, pivoting and the options above, **Remove column**
@@ -550,8 +562,8 @@ The **Results** tab shows the query's rows in a grid.
 - **Cell menu:** click a selected cell, or right-click any cell, for **Copy
   value**, the [links][ref-dimension-links] the data model defines, and **Drill
   down**. Drill down opens a dialog with the rows behind a value, or the value
-  at a finer time granularity; **Explore from here** opens that query in
-  Explore. See [Cell menu][ref-table-cell-menu] for every item.
+  at a finer time granularity. In that dialog, **Explore from here** opens its
+  query in Explore. See [Cell menu][ref-table-cell-menu] for every item.
 - **Copy cells:** select a cell or a range and press **Cmd/Ctrl+C**; see
   [Selecting and copying cells][ref-table-copy].
 
@@ -687,9 +699,9 @@ as copied.
 
 ## Editing Semantic SQL by hand
 
-Edit the Semantic SQL to do what the controls don't, such as adding a `WHERE`
-clause or changing the `GROUP BY` order. Click **Save and run** to apply your
-edit, or **Discard** to drop it.
+Edit the Semantic SQL to change the query directly, such as its `ORDER BY`, or
+to write what the controls can't, such as a CTE. Click **Save and run** to
+apply your edit, or **Discard** to drop it.
 
 Semantic SQL uses the [Postgres dialect][ref-sql-dialect], whatever the data
 source. It can use the workbook's [SQL parameters][ref-sql-parameters] as
@@ -710,8 +722,8 @@ source. It can use the workbook's [SQL parameters][ref-sql-parameters] as
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-dark.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
 </Frame>
 
-The data pane, sort and pivot controls follow your edit, as far as they can
-express it. A query beyond them is an [advanced semantic
+The data pane, filter, sort and pivot controls follow your edit when they can
+show it. When they can't, the query is an [advanced semantic
 query](#advanced-semantic-queries).
 
 ### Function reference
@@ -755,11 +767,12 @@ JSON** or **Semantic GraphQL**, or in a read-only report.
 
 ## Advanced semantic queries
 
-A Semantic SQL query with CTEs, unions or several semantic views is an advanced
-query. The data pane can't show it, so it shows an **Advanced query** banner,
-and the controls that would change the query, such as clicking members,
-filtering and sorting, are disabled. You edit the query in the SQL panel, or
-ask the agent to change it. The rest of the workbook works as usual.
+A Semantic SQL query that the data pane can't show, such as one with a CTE, a
+union, a subquery or several semantic views, is an advanced query. The data
+pane shows an **Advanced query** banner, and the controls that would change the
+query, such as clicking members, filtering and sorting, are disabled. You edit
+the query in the SQL panel, or ask the agent to change it. The rest of the
+workbook works as usual.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
