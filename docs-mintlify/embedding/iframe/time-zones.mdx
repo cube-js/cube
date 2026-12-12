@@ -8,10 +8,9 @@ and the full app in [Creator Mode](/embedding/iframe/creator-mode) — bucket ti
 zone you control. You can set a default for the whole account, override it per embed with
 a URL parameter, or switch it at runtime from the host page.
 
-This matters most when your end users are not in the zone your account uses. Without an
-embed time zone, "today" in an embedded dashboard means today in the account-wide time
-zone, or in the deployment's [default time zone](/docs/data-modeling/configuration#default-time-zone)
-when there is none, not in your customer's.
+This matters most when your end users are not in the zone your account uses. If you set
+nothing for the embed, "today" in an embedded dashboard means today in the dashboard's own
+time zone or the account-wide one, not in your customer's.
 
 <Note>
 
@@ -58,8 +57,8 @@ setting — outranks a dashboard's pinned zone by design: you are speaking for t
 frame, and you know your user's zone better than the dashboard's author does.
 
 <Note>
-  If user time zones are turned off, none of this applies — Cube sends no zone and the
-  deployment's default time zone is used, exactly as before.
+  While user time zones are off, none of this applies: embeds run in the deployment's
+  default time zone.
 </Note>
 
 ## Embed default {#account-wide-default}
@@ -72,10 +71,14 @@ Set a default time zone for all embedded surfaces:
 3. In the **Time zone** card, pick a zone from the dropdown.
 
 The selected zone applies to every embedded surface across the account, unless one of
-steps 1–4 of the [ladder above](#how-the-zone-is-resolved) overrides it. That includes a
-dashboard set to **Viewer time zone** in private embedding, when the viewer has a
-personal time zone and personal time zones are allowed. To make embeds follow the
-account-wide time zone again, pick that same zone in the **Time zone** card.
+steps 1–4 of the [ladder above](#how-the-zone-is-resolved) overrides it. In private
+embedding, step 4 also overrides it: a dashboard set to **Viewer time zone** uses the
+viewer's personal time zone when they have one and personal time zones are allowed.
+
+To make embeds follow the account-wide time zone again, pick the row tagged **Tenant
+default** in the dropdown, or **Deployment default** when the account has no time zone
+set. Picking the same zone by name elsewhere in the list pins it instead: embeds keep that
+zone even if an admin later changes **Tenant time zone**.
 
 ## Per embed via URL
 
