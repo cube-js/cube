@@ -96,10 +96,10 @@ ORDER BY 2 DESC, 1 ASC;
 
 </CodeGroup>
 
-Select `value_is_null` along with `value`. The REST (JSON) API ignores an
-`order` entry for a dimension that the query doesn't select, and the SQL API
-can sort only by a dimension that is in `GROUP BY`. To put `NULL` values last
-instead, sort `value_is_null` in ascending order.
+Select `value_is_null` along with `value`: the SQL API can sort only by a
+dimension that is in `GROUP BY`, and the REST (JSON) API sorts only by selected
+members. To put `NULL` values last instead, sort `value_is_null` in ascending
+order.
 
 ## Result
 
@@ -120,6 +120,8 @@ instead, sort `value_is_null` in ascending order.
   expression over a dimension, applies them. Sort by a dimension like
   `value_is_null` instead
   ([#8464](https://github.com/cube-js/cube/issues/8464)).
+- The REST (JSON) API silently ignores an `order` entry for a dimension that
+  the query doesn't select, with no error. Select every dimension you sort by.
 
 [ref-custom-order]: /recipes/data-modeling/custom-order
 [ref-regular-query]: /reference/core-data-apis/queries#regular-query

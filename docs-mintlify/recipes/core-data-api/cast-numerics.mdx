@@ -98,12 +98,13 @@ The REST (JSON) API returns every value as a string:
 ```
 
 To get numbers, send the same query with the JavaScript SDK and pass
-`castNumerics: true` to [`load`][ref-load-options]:
+`castNumerics: true` to [`load`][ref-load-options]. Set `apiUrl` to the REST
+(JSON) API URL of your deployment and `apiToken` to an API token for it (see
+[Authentication][ref-auth]):
 
 ```js
 import cube from "@cubejs-client/core";
 
-// The REST (JSON) API URL of your deployment and an API token for it
 const apiUrl = "http://localhost:4000/cubejs-api/v1";
 const apiToken = "...";
 const cubeApi = cube(apiToken, { apiUrl });
@@ -172,5 +173,6 @@ arithmetic library.
 
 [ref-js-sdk]: /reference/javascript-sdk/reference/cubejs-client-core
 [ref-load-options]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
+[ref-auth]: /reference/core-data-apis/rest-api#authentication
 [link-js-numbers]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number#number_encoding
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
