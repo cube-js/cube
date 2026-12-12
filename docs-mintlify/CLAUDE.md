@@ -331,9 +331,11 @@ split (see [Structure](#structure)), and say in the PR which you chose.
 ### Show what the reader works with
 
 Everything customers can use is in the docs: every screen and control, every
-CLI command and every API endpoint, except the legacy ways in
-[Leave out legacy ways](#leave-out-legacy-ways). Show each one the way the
-reader meets it:
+CLI command and every API endpoint. Two kinds of alternative stay out: the
+legacy ways in [Leave out legacy ways](#leave-out-legacy-ways), and other ways
+to do a task on a surface where the docs show the best one (see
+[Common mistakes](#common-mistakes)). Show each one the way the reader meets
+it:
 
 - **A screen or control:** a screenshot under the text about it (see
   [Images and screenshots](#images-and-screenshots)). The text says what you
@@ -361,7 +363,7 @@ for: an older spelling of a parameter, a deprecated option, an alternative the
 code calls discouraged. Leave them out, so readers learn one way, with no note
 that maps them to the current way.
 
-Decide from evidence, not from how old a way looks. A way is legacy when:
+Decide from evidence, not from how old a way looks. A way is legacy when any of these shows it:
 
 - the code says so: a deprecation warning, or a comment that calls it
   deprecated, legacy or discouraged;
@@ -369,8 +371,9 @@ Decide from evidence, not from how old a way looks. A way is legacy when:
   spellings of one parameter are not legacy);
 - the team decided so, in the PR that added its replacement or in an issue.
 
-When you check what the docs cover, list the legacy ways you leave out apart
-from the gaps, each with its evidence. Ask only when you find no evidence
+When you check what the docs cover, list the ways you leave out apart from the
+gaps, each with its reason: its evidence for a legacy way, the way the docs show
+for another way on the same surface. Ask only when you find no evidence
 either way, or when the evidence disagrees.
 
 ### Common mistakes
