@@ -1,115 +1,149 @@
 ---
 title: React
-description: Cube is visualization-agnostic, so you can build any user interface for your application.
+description: "Show Cube data in React components: provide a Cube client once and query it from any component with the useCubeQuery hook."
 ---
 
-You can directly query Cube using the
-JSON [query format](/reference/core-data-apis/rest-api/query-format) via the [REST (JSON) API](/reference/core-data-apis/rest-api/reference)
-or
-[WebSockets](/recipes/core-data-api/real-time-data-fetch)
-and visualize analytical data with tools of your choice. However, it's much
-easier to use the Cube JavaScript client and bindings for popular frameworks
-such as React, Angular, and Vue.
+The `@cubejs-client/react` package runs Cube queries from React components.
+You give your app one Cube client with `CubeProvider`, and each component that
+shows data runs its query with the `useCubeQuery` hook. The package works with
+React 16.10.2 or later.
 
-The client has methods to communicate with Cube API Gateway and retrieve and
-process data. It is designed to work with existing charting libraries including
-Chart.js, D3.js, and more.
-
-## Cube JavaScript Client
-
-The client provides methods to solve common tasks:
-
-**Abstract from the transport and query data.** You can
-[fetch data](/reference/javascript-sdk/reference/cubejs-client-core#load) from Cube Backend or
-subscribe to
-[real-time updates](/recipes/core-data-api/real-time-data-fetch)
-regardless of the protocol, be it HTTP or WebSockets.
-
-**Transform data for visualization.** You can
-[pivot](/reference/javascript-sdk/reference/cubejs-client-core#pivot) the result set to display
-as a [chart](/reference/javascript-sdk/reference/cubejs-client-core#chartpivot) or as a
-[table](/reference/javascript-sdk/reference/cubejs-client-core#tablepivot), split into
-[series](/reference/javascript-sdk/reference/cubejs-client-core#series) or
-[table columns](/reference/javascript-sdk/reference/cubejs-client-core#tablecolumns).
-
-**Simplify work with complex query types.** You can build
-[drill down](/reference/javascript-sdk/reference/cubejs-client-core#drilldown) queries and
-[decompose](/reference/javascript-sdk/reference/cubejs-client-core#decompose) the results of
-[compare date range queries][ref-compare-date-range]
-or [data blending](/docs/data-modeling/concepts/data-blending) queries.
-
-[Learn more](/reference/javascript-sdk/reference/cubejs-client-core) in the documentation for
-the `@cubejs-client/core` package.
-
-## Cube React Package
-
-The package provides convenient tools to work with Cube in React:
-
-**Hooks.** You can add the
-[useCubeQuery hook](/reference/javascript-sdk/reference/cubejs-client-react#usecubequery) to
-functional React components to execute Cube queries.
-
-**Components.** You can use
-[`QueryBuilder`](/reference/javascript-sdk/reference/cubejs-client-react#querybuilder) and
-[`QueryRenderer`](/reference/javascript-sdk/reference/cubejs-client-react#queryrenderer)
-components to separate state management and API calls from your rendering code.
-You can also use
-[`CubeProvider`](/reference/javascript-sdk/reference/cubejs-client-react#cubeprovider) and
-[`CubeContext`](/reference/javascript-sdk/reference/cubejs-client-react#cubecontext) components
-for direct access to Cube client anywhere in your application.
-
-## Example Usage
-
-Here are the typical steps to query and visualize analytical data in React:
-
-- **Import `@cubejs-client/core` and `@cubejs-client/react` packages.** These
-  packages provide all the necessary methods and convenient React tools.
-- **Create an instance of Cube JavaScript Client.** The client is initialized
-  with Cube API URL. In development mode, the default URL is
-  [http://localhost:4000/cubejs-api/v1](http://localhost:4000/cubejs-api/v1).
-  The client is also initialized with an [API token](/docs/data-modeling/access-control), but it
-  takes effect outside
-  [development mode](/reference/configuration/environment-variables#cubejs_dev_mode),
-  which bypasses authentication outright and is intended for local development
-  machines only.
-- **Query data from Cube Backend.** In functional React components, use the
-  `useCubeQuery` hook to execute a query, which is a plain JavaScript object.
-  See [Query Format](/reference/core-data-apis/rest-api/query-format) for
-  details.
-- **Transform data for visualization.** The result set has convenient methods,
-  such as `series` and `chartPivot`, to prepare data for charting.
-- **Visualize the data.** Use tools of your choice to draw charts and create
-  visualizations.
-
-See an example of using Cube with React and Chart.js library. Note that you can
-always use a different charting library that suits your needs:
-
-<iframe
-  src="https://codesandbox.io/embed/cube-js-react-client-39fzi?fontsize=14&hidenavigation=1&theme=dark"
-  style={{
-    width: "100%",
-    height: 500,
-    border: 0,
-    borderRadius: 4,
-    overflow: "hidden",
-  }}
-  sandbox="allow-modals allow-forms allow-popups allow-scripts allow-same-origin"
-></iframe>
-
-## Getting Started
-
-You can install Cube JavaScript Client and the React package with npm or Yarn:
+## Install
 
 ```bash
-# npm
-npm install --save @cubejs-client/core @cubejs-client/react
-
-# Yarn
-yarn add @cubejs-client/core @cubejs-client/react
+npm install @cubejs-client/core @cubejs-client/react
 ```
 
-Now you can build your application from scratch or connect to one of our
-[supported data visualization tools](/admin/connect-to-data/visualization-tools).
+## Provide the client
+
+Create a Cube client and wrap your app in [`CubeProvider`][ref-cubeprovider],
+so that every component under it can query Cube. To find the token and the API
+URL, see [Connect to Cube][ref-connect].
+
+```jsx
+import cube from "@cubejs-client/core"
+import { CubeProvider } from "@cubejs-client/react"
+
+const cubeApi = cube(CUBE_TOKEN, {
+  apiUrl: CUBE_API_URL
+})
+
+export default function App() {
+  return (
+    <CubeProvider cubeApi={cubeApi}>
+      <OrdersByStatus />
+    </CubeProvider>
+  )
+}
+```
+
+## Query data in a component
+
+Pass a query in the [query format][ref-query-format] to
+[`useCubeQuery`][ref-usecubequery]. The hook returns `isLoading` while the query
+runs, then either `error` or a `resultSet` to render:
+
+```jsx
+import { useCubeQuery } from "@cubejs-client/react"
+
+function OrdersByStatus() {
+  const { resultSet, isLoading, error } = useCubeQuery({
+    measures: ["orders.count"],
+    dimensions: ["orders.status"]
+  })
+
+  if (isLoading) return <p>Loading…</p>
+  if (error) return <p>{error.toString()}</p>
+  if (!resultSet) return null
+
+  return (
+    <table>
+      <tbody>
+        {resultSet.tablePivot().map((row) => (
+          <tr key={row["orders.status"]}>
+            <td>{row["orders.status"]}</td>
+            <td>{row["orders.count"]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+```
+
+When the query changes, for example after the user picks another filter, the
+hook runs it again. To draw a chart instead of a table, pass
+`resultSet.chartPivot()` to your charting library (see
+[Query data][ref-query-data]).
+
+## Get live updates
+
+To keep a component up to date, pass the `subscribe` option to
+`useCubeQuery`. The hook then returns a new `resultSet` for each update, and
+stops the subscription when the component unmounts:
+
+```jsx
+const { resultSet, isLoading, error } = useCubeQuery(
+  {
+    measures: ["orders.count"],
+    dimensions: ["orders.status"]
+  },
+  { subscribe: true }
+)
+```
+
+Create the client with the [`@cubejs-client/ws-transport`][ref-ws] package, and
+Cube pushes a new result when the data changes. With the default HTTP
+transport, the client runs the query again every 5 seconds instead. The
+[real-time data fetch][ref-real-time] recipe shows the WebSocket setup.
+
+## Get numbers as numbers
+
+Cube returns numeric values as strings, so that large values don't lose
+precision (see [Get numbers as numbers][ref-numbers]). If your values stay
+within the range of JavaScript numbers, set `castNumerics` both on the client
+and in the `options` of `CubeProvider` (see [Limitations](#limitations)):
+
+```jsx
+const cubeApi = cube(CUBE_TOKEN, {
+  apiUrl: CUBE_API_URL,
+  castNumerics: true
+})
+
+export default function App() {
+  return (
+    <CubeProvider cubeApi={cubeApi} options={{ castNumerics: true }}>
+      <OrdersByStatus />
+    </CubeProvider>
+  )
+}
+```
+
+## Do more with the React package
+
+- Let users build their own queries from the measures and dimensions in your
+  data model with [`QueryBuilder`][ref-querybuilder].
+- Build your own query UI from the cubes and members of your data model with
+  the [`useCubeMeta`][ref-usecubemeta] hook.
+- Call the Cube client directly, for example in an event handler, through
+  [`CubeContext`][ref-cubecontext].
+
+## Limitations
+
+- Without `subscribe`, `useCubeQuery` ignores `castNumerics` set on the client.
+  With `subscribe: true`, it ignores `castNumerics` on `CubeProvider` and on the
+  hook, and uses the client's setting. To get numbers in both cases, set
+  `castNumerics` on the client and on `CubeProvider`.
 
 
-[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-connect]: /reference/javascript-sdk#connect-to-cube
+[ref-query-data]: /reference/javascript-sdk#query-data
+[ref-numbers]: /reference/javascript-sdk#data-format
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-ws]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-usecubemeta]: /reference/javascript-sdk/reference/cubejs-client-react#usecubemeta
+[ref-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
+[ref-cubeprovider]: /reference/javascript-sdk/reference/cubejs-client-react#cubeprovider
+[ref-cubecontext]: /reference/javascript-sdk/reference/cubejs-client-react#cubecontext
+[ref-querybuilder]: /reference/javascript-sdk/reference/cubejs-client-react#querybuilder
