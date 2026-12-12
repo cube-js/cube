@@ -67,6 +67,23 @@ import type {
 // A change to any of these query fields can change the dry run response
 const DRY_RUN_QUERY_FIELDS: (keyof Query)[] = ['measures', 'dimensions', 'timeDimensions', 'segments', 'filters'];
 
+const MEMBER_ARRAYS = ['measures', 'dimensions', 'segments', 'timeDimensions', 'filters'] as const;
+
+type MemberArrayType = typeof MEMBER_ARRAYS[number];
+
+// What identifies a member of a query array, so that a rewritten array can still be searched
+const memberKey = (member: unknown): string => {
+  if (typeof member === 'string') {
+    return member;
+  }
+
+  const { dimension, member: name, operator } = (member || {}) as Record<string, unknown>;
+  return `${dimension || name}:${operator || ''}`;
+};
+
+const haveSameMembers = (a: unknown[], b: unknown[]) => a.length === b.length
+  && a.every((member, i) => memberKey(member) === memberKey(b[i]));
+
 const granularities: GranularityOption[] = [
   { name: undefined, title: 'w/o grouping' },
   { name: 'second', title: 'Second' },
@@ -288,16 +305,23 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
 
   private prevContext?: CubeContextProps;
 
-  // The state the latest update asked for. React applies `setState` later, so
+  // The updates `setState` hasn't applied yet. React applies them later, so
   // `this.state` lags behind while one event handler calls several updaters.
-  protected pendingState: QueryBuilderInternalState | null = null;
+  protected pendingUpdate: QueryBuilderStateUpdate | null = null;
 
   // Where each member of the rendered query (`this.state.query`) sits now, once
-  // updaters called since that render removed members. `null` marks a removed member.
-  protected memberPositions: { query: Query | null, byType: Record<string, (number | null)[]> } = {
-    query: null,
-    byType: {},
-  };
+  // updates since that render removed members. `null` marks a removed member, and
+  // `byKey` an array that something other than a member updater rewrote.
+  protected memberPositions: {
+    query: Query | null,
+    byType: Partial<Record<MemberArrayType, (number | null)[] | 'byKey'>>,
+  } = { query: null, byType: {} };
+
+  // The change the running member updater asks for, checked against what the update did
+  protected memberChange: { memberType: MemberArrayType, members: unknown[], removed?: number } | null = null;
+
+  // Whether the dry run of the latest update should set the order, see `defaultHeuristics`
+  protected shouldApplyDryRunOrder = false;
 
   // Counts `updateVizState` calls, so that a superseded call can drop its dry run
   protected vizStateVersion = 0;
@@ -365,44 +389,77 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
   }
 
   // Updaters build on this, not on `this.state`, so that calls in a row all apply
-  latestState(): QueryBuilderInternalState {
-    return this.pendingState || this.state;
+  protected latestState(): QueryBuilderInternalState {
+    return this.pendingUpdate
+      ? { ...this.state, ...this.pendingUpdate } as QueryBuilderInternalState
+      : this.state;
   }
 
-  setPendingState(update: QueryBuilderStateUpdate, callback?: () => void) {
-    const pendingState = { ...this.latestState(), ...update } as QueryBuilderInternalState;
-    this.pendingState = pendingState;
+  protected setPendingState(update: QueryBuilderStateUpdate, callback?: () => void) {
+    const pendingUpdate = { ...this.pendingUpdate, ...update };
+    this.pendingUpdate = pendingUpdate;
 
     this.setState(update as QueryBuilderInternalState, () => {
-      if (this.pendingState === pendingState) {
-        this.pendingState = null;
+      if (this.pendingUpdate === pendingUpdate) {
+        this.pendingUpdate = null;
       }
       callback?.();
     });
   }
 
-  currentMemberIndex(memberType: string, index: number): number | null {
+  protected memberPositionsOf(memberType: MemberArrayType) {
     if (this.memberPositions.query !== this.state.query) {
       this.memberPositions = { query: this.state.query, byType: {} };
     }
 
-    const positions = this.memberPositions.byType[memberType];
-    return positions && index < positions.length ? positions[index] : index;
+    const rendered = (this.state.query[memberType] || []) as unknown[];
+    return this.memberPositions.byType[memberType] || rendered.map((_, i) => i);
   }
 
-  forgetMemberIndex(memberType: string, index: number, removedAt: number) {
-    const rendered = (this.state.query[memberType as keyof Query] || []) as unknown[];
-    const positions = this.memberPositions.byType[memberType] || rendered.map((_, i) => i);
+  // Where the member at `index` of the rendered query sits in the latest query
+  protected currentMemberIndex(memberType: MemberArrayType, index: number): number | null {
+    const positions = this.memberPositionsOf(memberType);
 
-    this.memberPositions.byType[memberType] = positions.map((position, i) => {
-      if (i === index || position === null) {
-        return null;
+    if (positions === 'byKey') {
+      const rendered = (this.state.query[memberType] || []) as unknown[];
+      const latest = (this.latestState().query[memberType] || []) as unknown[];
+      const position = index in rendered
+        ? latest.findIndex((member) => memberKey(member) === memberKey(rendered[index]))
+        : -1;
+
+      return position === -1 ? null : position;
+    }
+
+    return index < positions.length ? positions[index] : index;
+  }
+
+  // Keeps `memberPositions` in line with what an update did to each member array
+  protected trackMemberPositions(previousQuery: Query, nextQuery: Query) {
+    const change = this.memberChange;
+    this.memberChange = null;
+
+    MEMBER_ARRAYS.forEach((memberType) => {
+      const previous = (previousQuery[memberType] || []) as unknown[];
+      const next = (nextQuery[memberType] || []) as unknown[];
+      const positions = this.memberPositionsOf(memberType);
+
+      if (change?.memberType === memberType && haveSameMembers(next, change.members)) {
+        const { removed } = change;
+        if (removed !== undefined && positions !== 'byKey') {
+          this.memberPositions.byType[memberType] = positions.map((position) => {
+            if (position === null || position === removed) {
+              return null;
+            }
+            return position > removed ? position - 1 : position;
+          });
+        }
+      } else if (!haveSameMembers(previous, next)) {
+        this.memberPositions.byType[memberType] = 'byKey';
       }
-      return position > removedAt ? position - 1 : position;
     });
   }
 
-  getOrderMembers(
+  protected getOrderMembers(
     query: Query,
     measures: IndexedMeasure[],
     dimensions: IndexedDimension[],
@@ -436,7 +493,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
     return orderMembers;
   }
 
-  getLatestOrderMembers(): TOrderMember[] {
+  protected getLatestOrderMembers(): TOrderMember[] {
     const state = this.latestState();
 
     return this.getOrderMembers(
@@ -480,12 +537,15 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
       };
     };
 
+    const updateMembers = (memberType: MemberArrayType, members: unknown[], removed?: number) => {
+      this.memberChange = { memberType, members, removed };
+      this.updateQuery({ [memberType]: members } as Query);
+    };
+
     const updateMethods: MemberUpdaterFactory = (memberType, toQuery = getName) => ({
       add: (member) => {
         const { query } = this.latestState();
-        this.updateQuery({
-          [memberType]: ((query[memberType] || []) as unknown[]).concat(toQuery(member)),
-        } as Query);
+        updateMembers(memberType, ((query[memberType] || []) as unknown[]).concat(toQuery(member)));
       },
       // `member.index` points into the query of the render that passed the member,
       // and an earlier call in the same handler may have moved the member since
@@ -496,10 +556,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
         }
 
         const { query } = this.latestState();
-        this.forgetMemberIndex(memberType, member.index, index);
-        this.updateQuery({
-          [memberType]: ((query[memberType] || []) as unknown[]).filter((_, i) => i !== index),
-        } as Query);
+        updateMembers(memberType, ((query[memberType] || []) as unknown[]).filter((_, i) => i !== index), index);
       },
       update: (member, updateWith) => {
         const index = this.currentMemberIndex(memberType, member.index);
@@ -510,9 +567,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
         const { query } = this.latestState();
         const members = ((query[memberType] || []) as unknown[]).concat([]);
         members.splice(index, 1, toQuery(updateWith));
-        this.updateQuery({
-          [memberType]: members,
-        } as Query);
+        updateMembers(memberType, members);
       },
     });
 
@@ -649,7 +704,17 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
             return;
           }
 
-          const nextArray = moveItemInArray(this.getLatestOrderMembers(), sourceIndex, destinationIndex);
+          // The indexes point into the rendered list, which earlier calls may have changed
+          const latestOrderMembers = this.getLatestOrderMembers();
+          const latestIndex = (index: number) => latestOrderMembers.findIndex(
+            ({ id }) => id === orderMembers[index]?.id
+          );
+          const [from, to] = [latestIndex(sourceIndex), latestIndex(destinationIndex)];
+          if (from === -1 || to === -1) {
+            return;
+          }
+
+          const nextArray = moveItemInArray(latestOrderMembers, from, to);
           this.orderMembersOrderKeys = nextArray.map(({ id }) => id);
 
           this.updateQuery({
@@ -736,8 +801,14 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
       }
     };
 
+    this.trackMemberPositions(stateQuery, finalState.query);
+
     if (finalState.shouldApplyHeuristicOrder) {
       finalState.query.order = defaultOrder(finalState.query);
+      this.shouldApplyDryRunOrder = true;
+    } else if (!equals(finalState.query.order, stateQuery.order)) {
+      // This update sets its own order, which the dry run must keep
+      this.shouldApplyDryRunOrder = false;
     }
 
     finalState.pivotConfig = ResultSet.getNormalizedPivotConfig(
@@ -780,7 +851,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
           return;
         }
 
-        if (finalState.shouldApplyHeuristicOrder) {
+        if (this.shouldApplyDryRunOrder) {
           finalState.query.order = (response.queryOrder || []).reduce((memo, current) => ({ ...memo, ...current }), {});
         }
 
@@ -810,6 +881,7 @@ export default class QueryBuilder extends React.Component<QueryBuilderProps, Que
     }
 
     this.isDryRunInFlight = false;
+    this.shouldApplyDryRunOrder = false;
     this.setPendingState(finalState, () => handleVizStateChange(this.state));
   }
 

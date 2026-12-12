@@ -36,6 +36,7 @@ const meta = new Meta({
       member('status', 'string'),
       member('city', 'string'),
       member('createdAt', 'time'),
+      member('updatedAt', 'time'),
     ],
     segments: [],
   }],
@@ -154,6 +155,58 @@ describe('QueryBuilder updaters', () => {
     expect(props.query.timeDimensions).toBeUndefined();
   });
 
+  it('leaves a member a heuristic dropped earlier in the same handler alone', async () => {
+    await renderBuilder({
+      disableHeuristics: false,
+      defaultQuery: {
+        measures: ['Orders.count'],
+        timeDimensions: [
+          { dimension: 'Orders.updatedAt', granularity: 'month' },
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+        ],
+      },
+    });
+
+    await act(async () => {
+      // Swapping the only measure makes the heuristics replace the time dimensions
+      props.updateMeasures.update(props.measures[0], { name: 'Orders.amount' } as any);
+      props.updateTimeDimensions.remove(props.timeDimensions[0]);
+    });
+
+    expect(props.query.measures).toEqual(['Orders.amount']);
+    expect(props.query.timeDimensions).toEqual([{ dimension: 'Orders.createdAt', granularity: 'month' }]);
+  });
+
+  it('removes a member that updateQuery moved earlier in the same handler', async () => {
+    await renderBuilder();
+
+    await act(async () => {
+      props.updateQuery({ measures: ['Orders.total', 'Orders.amount', 'Orders.count'] });
+      props.updateMeasures.remove(props.measures[0]);
+    });
+
+    expect(props.query.measures).toEqual(['Orders.total', 'Orders.amount']);
+  });
+
+  it('can remove a member after a custom heuristic vetoed its removal', async () => {
+    let veto = true;
+    await renderBuilder({
+      disableHeuristics: false,
+      stateChangeHeuristics: (state, newState) => (veto ? { ...newState, query: state.query } : newState),
+    });
+
+    await act(async () => {
+      props.updateMeasures.remove(props.measures[0]);
+    });
+    expect(props.query.measures).toEqual(['Orders.count', 'Orders.amount', 'Orders.total']);
+
+    veto = false;
+    await act(async () => {
+      props.updateMeasures.remove(props.measures[0]);
+    });
+    expect(props.query.measures).toEqual(['Orders.amount', 'Orders.total']);
+  });
+
   it('works with updaters kept from an earlier render', async () => {
     await renderBuilder();
     const { updateMeasures } = props;
@@ -251,6 +304,40 @@ describe('QueryBuilder updaters', () => {
 
     expect(props.query.dimensions).toEqual(['Orders.city']);
     expect(props.query.order).toEqual([['Orders.city', 'asc']]);
+  });
+
+  it('reorders the members a render passed after an earlier call removed one', async () => {
+    await renderBuilder();
+    await act(async () => {
+      props.updateOrder.set('Orders.amount', 'desc');
+      props.updateOrder.set('Orders.status', 'asc');
+    });
+    expect(props.orderMembers.map(({ id }) => id)).toEqual(['Orders.count', 'Orders.amount', 'Orders.total', 'Orders.status']);
+
+    await act(async () => {
+      props.updateMeasures.remove(props.measures[0]);
+      // Move `Orders.amount` to where `Orders.status` is
+      props.updateOrder.reorder(1, 3);
+    });
+
+    expect(props.query.order).toEqual([['Orders.status', 'asc'], ['Orders.amount', 'desc']]);
+  });
+
+  it('keeps the order from the dry run when a newer update supersedes it', async () => {
+    cubeApi.dryRun.mockImplementation(async (query: Query) => ({
+      ...dryRunResponse(query),
+      queryOrder: [{ 'Orders.count': 'asc' }],
+    }));
+    await renderBuilder({ disableHeuristics: false, defaultQuery: {} });
+
+    await act(async () => {
+      // Adding the first measure orders the query by the dry run's `queryOrder`
+      props.updateMeasures.add({ name: 'Orders.count' } as any);
+      props.updateChartType('bar');
+    });
+
+    expect(props.chartType).toBe('bar');
+    expect(props.query.order).toEqual({ 'Orders.count': 'asc' });
   });
 
   it('keeps a query change made before updatePivotConfig.update in the same handler', async () => {
@@ -356,6 +443,22 @@ describe('QueryBuilder updaters', () => {
     expect(props.query.measures).toEqual(['Orders.count', 'Orders.average']);
     expect(props.missingMembers).toEqual([]);
     expect(props.validatedQuery.measures).toEqual(['Orders.count', 'Orders.average']);
+  });
+
+  it('builds on a controlled query prop once an update commits', async () => {
+    const setQuery = jest.fn();
+    await renderBuilder({ query: { measures: ['Orders.count'] }, setQuery });
+
+    await act(async () => {
+      props.updateMeasures.add({ name: 'Orders.amount' } as any);
+    });
+    // The parent didn't pass the new query back, so the prop still wins
+    expect(props.query.measures).toEqual(['Orders.count']);
+
+    await act(async () => {
+      props.updateMeasures.add({ name: 'Orders.total' } as any);
+    });
+    expect(setQuery).toHaveBeenLastCalledWith(expect.objectContaining({ measures: ['Orders.count', 'Orders.total'] }));
   });
 
   it('sends one dry run per call outside a batch', async () => {
