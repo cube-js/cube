@@ -12,11 +12,10 @@ list the members of both cubes in one rollup
 ## Join two rollups
 
 Cube Store joins rollups only through indexes sorted by the join key, so each
-rollup needs an index whose first column is the join key. Only dimensions that
-the query filters by a single value can come before it (see [Index the joined
-rollup for partition pruning](#indexing-the-joined-rollup-for-partition-pruning)).
-A rollup's default
-index sorts by its dimensions in alphabetical order of their names, so it
+rollup needs an index that starts with the join key. Only dimensions that the
+query filters by a single value can come before the join key (see [Index the
+joined rollup for partition pruning](#indexing-the-joined-rollup-for-partition-pruning)).
+A rollup's default index sorts by its dimensions in alphabetical order of their names, so it
 serves the join only when the join key comes first. Otherwise, add an
 [index][ref-indexing].
 
@@ -152,18 +151,21 @@ compile error.
 Cube Store splits the left rollup into batches: the rollup of the cube where the
 join starts (`orders_rollup` above, since `orders` joins `users`), whatever the
 order of `rollups`. It joins each batch with all Cube Store partitions of the
-joined rollup (`users_rollup`). Each batch holds some Cube Store partitions of
-the left rollup plus every Cube Store partition of the joined rollup, and at
-most 5 partitions in total by default when you run Cube Store yourself, so the
-joined rollup can have at most 4. Each
-[`partition_granularity`][ref-partition-granularity] partition of a rollup is a
-separate table with its own Cube Store partitions, so a joined rollup with too
-many Cube Store partitions in total makes the query fail (see
-[Troubleshooting](#max-number-of-joined-partitions-per-batch-limit-is-hit)),
-whether it has a `partition_granularity` or not. Cube Store skips partitions by
-the leading columns of the index it reads: a filter on the first column of the index
-prunes partitions, while a filter on a later column usually doesn't. So an index
-that starts with the join key gets no pruning from other filters.
+joined rollup (`users_rollup`).
+
+Each batch holds some Cube Store partitions of the left rollup and every Cube
+Store partition of the joined rollup. When you run Cube Store yourself, a batch
+holds at most 5 Cube Store partitions by default, so the joined rollup can have
+at most 4. Each [`partition_granularity`][ref-partition-granularity] partition
+of a rollup is a separate table with its own Cube Store partitions. A joined
+rollup with too many Cube Store partitions in total makes the query fail,
+whether it has a `partition_granularity` or not (see
+[Troubleshooting](#max-number-of-joined-partitions-per-batch-limit-is-hit)).
+
+Cube Store skips partitions by the leading columns of the index it reads. A
+filter on the first column of the index prunes partitions, while a filter on a
+later column usually doesn't. So an index that starts with the join key gets no
+pruning from other filters.
 
 When queries filter the joined rollup by a selective dimension with a single
 value, put that dimension before the join key in an index. For example, if

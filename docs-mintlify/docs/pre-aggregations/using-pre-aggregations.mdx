@@ -450,7 +450,7 @@ workers together.
 To fit under the limit, store less:
 
 - Shorten the [build range][ref-schema-ref-preaggs-build-range] of large
-  pre-aggregations, so they keep less history.
+  partitioned pre-aggregations, so they keep less history.
 - Remove regular [indexes][ref-indexing] that no query reads: each one is a
   full copy of the pre-aggregation.
 - Use a coarser `granularity`, such as `day` instead of `hour`, so the
