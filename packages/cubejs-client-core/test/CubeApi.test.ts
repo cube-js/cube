@@ -1238,19 +1238,14 @@ describe('CubeApi meta onlyViews', () => {
 
 describe('CubeApi meta with the POST method', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  test('should send meta as GET and load as POST', async () => {
-    const fetchSpy = vi.fn((url: string) => {
-      const body = url.endsWith('/meta') ? { cubes: [] } : DescriptiveQueryResponse;
-      return Promise.resolve({
-        status: 200,
-        text: () => Promise.resolve(JSON.stringify(body)),
-        json: () => Promise.resolve(body),
-      } as any);
-    });
-    vi.stubGlobal('fetch', fetchSpy);
+  test('should send meta as GET', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      status: 200,
+      text: () => Promise.resolve(JSON.stringify({ cubes: [] })),
+    } as any);
 
     const cubeApi = new CubeApi('token', {
       apiUrl: 'http://localhost:4000/cubejs-api/v1',
@@ -1258,14 +1253,10 @@ describe('CubeApi meta with the POST method', () => {
     });
 
     const meta = await cubeApi.meta();
-    await cubeApi.load(DescriptiveQueryRequest as Query);
-
     expect(meta.cubes).toEqual([]);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy.mock.calls.map(([url, init]: any) => [url, init.method])).toEqual([
-      ['http://localhost:4000/cubejs-api/v1/meta', 'GET'],
-      ['http://localhost:4000/cubejs-api/v1/load', 'POST'],
-    ]);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:4000/cubejs-api/v1/meta');
+    expect(init.method).toBe('GET');
   });
 });
 

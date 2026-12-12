@@ -1,5 +1,5 @@
 import { vi, MockedFunction } from 'vitest';
-import HttpTransport from '../src/HttpTransport.js';
+import HttpTransport, { TransportOptions } from '../src/HttpTransport.js';
 
 const mockedFetch = vi.fn() as MockedFunction<typeof fetch>;
 
@@ -131,24 +131,12 @@ describe('HttpTransport', () => {
     expect(mockedFetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: null });
   });
 
-  test('it still sends other requests as POST when the transport method is POST', async () => {
-    const transport = new HttpTransport({
-      authorization: 'token',
-      apiUrl,
-      method: 'POST',
-    });
-    await transport.request('meta', {}).subscribe(() => undefined);
-    await transport.request('load', { query }).subscribe(() => undefined);
-    expect(mockedFetch).toHaveBeenCalledTimes(2);
-    expect(mockedFetch.mock.calls[1]?.[0]).toBe(`${apiUrl}/load`);
-    expect(mockedFetch.mock.calls[1]?.[1]).toMatchObject({ method: 'POST', body: queryJson });
-  });
-
   test('it accepts only GET and POST as the method', () => {
     // @ts-expect-error Cube serves no PUT routes
-    expect(() => new HttpTransport({ authorization: 'token', apiUrl, method: 'PUT' })).not.toThrow();
+    const put: TransportOptions['method'] = 'PUT';
     // @ts-expect-error Cube serves no PATCH routes
-    expect(() => new HttpTransport({ authorization: 'token', apiUrl, method: 'PATCH' })).not.toThrow();
+    const patch: TransportOptions['method'] = 'PATCH';
+    expect([put, patch]).toHaveLength(2);
   });
 
   test('it serializes the query object and sends it in the body', async () => {

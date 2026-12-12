@@ -126,8 +126,8 @@ export class HttpTransport implements ITransport<Response> {
     }`;
 
     // Cube serves the data model only to GET, whatever the client's `method`
-    const requestMethod =
-      method ?? (apiMethod === 'meta' ? 'GET' : this.method ?? (url.length < 2000 ? 'GET' : 'POST'));
+    const defaultMethod = apiMethod === 'meta' ? 'GET' : this.method ?? (url.length < 2000 ? 'GET' : 'POST');
+    const requestMethod = method ?? defaultMethod;
     if (requestMethod === 'POST') {
       url = `${this.apiUrl}/${apiMethod}`;
     }
