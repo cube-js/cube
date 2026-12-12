@@ -321,10 +321,11 @@ The total counts:
 - partitions of every table, including old versions of pre-aggregations that
   Cube hasn't dropped yet (see
   [Garbage collection](/cube-core/running-in-production#garbage-collection));
-- every index of a table, since each regular index is a full copy;
-- partitions that compaction has replaced, until Cube Store cleans them up.
-  A partition that was split counts until its table is dropped (see
-  [Limitations](#limitations)).
+- every index of a table, since each regular index is a full copy.
+
+Partitions that compaction or a split has replaced stop counting right away.
+By default, their files stay on the worker for up to about 20 minutes, until
+Cube Store deletes them.
 
 Cube Store recalculates the totals at most every five minutes, so space that
 is freed or used shows up in the check with a delay.
@@ -564,6 +565,3 @@ See [Message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#mess
   groups. Use
   `partition_granularity` instead: a query on a partitioned pre-aggregation
   reads only the partition tables that overlap its date range.
-- When a partition is split, the original partition keeps counting toward the
-  [storage limits](#storage-limits) until its table is dropped. So the total
-  can be higher than the space the worker's files take.
