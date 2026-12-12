@@ -319,7 +319,7 @@ export type Pivot = any;
  * | male         | 3                       | 10                    | 5                |
  * | female       | 27                      | 12                    | 7                |
  *
- * It's also possible to put the `measures` on **x** axis. But in either case it should always be the last item of the array.
+ * It's also possible to put the `measures` on **x** axis. In either case, `measures` is the last item of its axis: it is moved there if it comes earlier.
  * ```js
  * resultSet.tablePivot({
  *   x: ['Users.gender', 'measures'],
