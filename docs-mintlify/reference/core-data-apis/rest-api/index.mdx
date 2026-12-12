@@ -185,12 +185,19 @@ accessible for everyone.
 
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
-| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json`, [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`), [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`) | ✅ Yes |
-| `data`    | [`/v1/load`][ref-ref-load], [`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
+| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json`, [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`), [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `cubesql`) | ✅ Yes |
+| `data`    | [`/v1/load`][ref-ref-load] | ✅ Yes |
+| `cubesql` | [`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
 | `graphql` | `/graphql` | ✅ Yes |
 | `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
 | No scope  | `/livez`, `/readyz` | ✅ Yes |
+
+<Warning>
+Before v1.8.38, `/v1/cubesql` and `/v1/cubesql/params` were guarded by the `data` scope.
+If you return a custom scope list from `contextToApiScopes` or `CUBEJS_DEFAULT_API_SCOPES`,
+add `cubesql` to it to keep access to these endpoints.
+</Warning>
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow

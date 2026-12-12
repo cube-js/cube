@@ -2477,6 +2477,25 @@ describe('API Gateway', () => {
       );
     });
 
+    test('the cubesql scope alone is enough, without data', async () => {
+      const { app, apiGateway } = await createApiGateway(undefined, undefined, {
+        contextToApiScopes: () => Promise.resolve(<ApiScopesTuple>['cubesql']),
+      });
+      const execSqlMock = jest.fn(async (_query, stream) => {
+        stream.end();
+      });
+      apiGateway.getSQLServer().execSql = execSqlMock;
+
+      await request(app)
+        .post('/cubejs-api/v1/cubesql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+        .send({ query: 'SELECT 1' })
+        .responseType('text')
+        .expect(200);
+      expect(execSqlMock).toHaveBeenCalledTimes(1);
+    });
+
     test('params are passed to execSql and described by /v1/cubesql/params', async () => {
       const { app, apiGateway } = await createApiGateway();
       const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M';
