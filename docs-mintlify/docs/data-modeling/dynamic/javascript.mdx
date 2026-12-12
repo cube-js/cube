@@ -1,328 +1,240 @@
 ---
-title: Data modeling with JavaScript
-description: This functionality only works with data models written in JavaScript, not YAML.
+title: Dynamic data models with JavaScript
+description: Generate cubes and views in JavaScript data models from data you fetch at compile time, cache the fetch, and recompile when the data changes.
 ---
 
-<Info>
+In a JavaScript data model, you can generate cubes and views from data that you
+fetch when Cube compiles the model, such as table definitions from an API or a
+metadata store. Register the code that fetches the data and defines the cubes
+with `asyncModule()`, and cache the fetch with `memo()`.
 
-This functionality only works with data models written in JavaScript, not YAML.
+For YAML data models, use [Jinja and Python][ref-jinja] instead.
 
-For similar functionality in YAML, see [Dynamic data models with Jinja and Python](/docs/data-modeling/dynamic/jinja).
+## Generate cubes from an API
 
-</Info>
+`asyncModule()` takes an async function. Cube runs it after it has read every
+data model file, and any cubes or views the function defines become part of the
+data model.
 
-Cube allows data models to be created on-the-fly using a special
-[`asyncModule()`][ref-async-module] function only available in the
-[execution environment][ref-schema-env]. `asyncModule()` allows registering an
-async function to be executed at the end of the data model compile phase so
-additional definitions can be added. This is often useful in situations where
-data model properties can be dynamically updated through an API, for example.
+Model code can't call `fetch()` directly (see [execution
+environment][ref-env-globals]), so put the request in a helper outside the
+`model` folder. The helper runs as a regular Node.js module:
 
-<Warning>
-
-A data model is compiled in several stages, and the data model files are
-evaluated, with their `asyncModule` callbacks, once per stage. Wrap API calls
-and other costly operations in [`memo()`](#caching-with-memo) so they run only
-once per compilation.
-
-</Warning>
-
-[ref-schema-env]: /docs/data-modeling/dynamic/schema-execution-environment
-[ref-async-module]: /docs/data-modeling/dynamic/schema-execution-environment#asyncmodule
-When creating data models via `asyncModule()`, it is important to be aware of
-the following differences compared to statically defined ones with `cube()`:
-
-- The `sql` and `drill_members` properties for both dimensions and measures must
-  be of type `() => string` and `() => string[]` accordingly
-
-Cube supports importing JavaScript logic from other files in a data model, so it
-is useful to declare utility functions for handling the above differences in a
-separate file:
-
-
-```javascript
-// model/utils.js
-export const convertStringPropToFunction = (propNames, dimensionDefinition) => {
-  let newResult = { ...dimensionDefinition };
-  propNames.forEach((propName) => {
-    const propValue = newResult[propName];
-
-    if (!propValue) {
-      return;
-    }
-
-    newResult[propName] = () => propValue;
-  });
-  return newResult;
-};
-
-export const transformDimensions = (dimensions) => {
-  return Object.keys(dimensions).reduce((result, dimensionName) => {
-    const dimensionDefinition = dimensions[dimensionName];
-    return {
-      ...result,
-      [dimensionName]: convertStringPropToFunction(
-        ["sql"],
-        dimensionDefinition
-      ),
-    };
-  }, {});
-};
-
-export const transformMeasures = (measures) => {
-  return Object.keys(measures).reduce((result, dimensionName) => {
-    const dimensionDefinition = measures[dimensionName];
-    return {
-      ...result,
-      [dimensionName]: convertStringPropToFunction(
-        ["sql", "drill_members"],
-        dimensionDefinition
-      ),
-    };
-  }, {});
-};
+```javascript title="fetch-cubes.js"
+exports.fetchCubes = async () => {
+  const response = await fetch("https://api.example.com/cubes")
+  return response.json()
+}
 ```
 
-## Generation
+Suppose the API returns this list:
 
-In the following example, we retrieve a JSON object representing all our cubes
-using `fetch()`, transform some of the properties to be functions that return a
-string, and then finally use the [`cube()` global function][ref-globals] to
-generate data models from that data:
+```json
+[
+  {
+    "name": "products",
+    "table": "public.products",
+    "dimensions": [
+      { "name": "color", "column": "color", "type": "string" }
+    ],
+    "measures": [
+      { "name": "total_price", "column": "price" }
+    ]
+  }
+]
+```
 
-[ref-globals]: /docs/data-modeling/dynamic/schema-execution-environment#cube-js-globals-cube-and-others
-```javascript
-// model/cubes/DynamicDataModel.js
-const fetch = require("node-fetch");
-import {
-  convertStringPropToFunction,
-  transformDimensions,
-  transformMeasures,
-} from "./utils";
+Then fetch it in `asyncModule()` and define a cube for each item with
+[`cube()`][ref-cube]:
+
+```javascript title="model/cubes/dynamic.js"
+import { fetchCubes } from "../fetch-cubes"
 
 asyncModule(async () => {
-  const dynamicCubes = await (
-    await fetch("http://your-api-endpoint/dynamicCubes")
-  ).json();
+  const items = await memo("cubes", fetchCubes)
 
-  console.log(dynamicCubes);
-  // [
-  //   {
-  //      name: 'dynamic_cube_model',
-  //      sql_table: 'my_table',
-  //
-  //      measures: {
-  //        price: {
-  //          sql: `price`,
-  //          type: `number`,
-  //        }
-  //      },
-  //
-  //      dimensions: {
-  //        color: {
-  //          sql: `color`,
-  //          type: `string`,
-  //        },
-  //      },
-  //   },
-  // ]
+  items.forEach((item) => {
+    cube(item.name, {
+      sql_table: item.table,
 
-  dynamicCubes.forEach((dynamicCube) => {
-    const dimensions = transformDimensions(dynamicCube.dimensions);
-    const measures = transformMeasures(dynamicCube.measures);
+      dimensions: Object.fromEntries(
+        item.dimensions.map((d) => [d.name, { sql: d.column, type: d.type }])
+      ),
 
-    cube(dynamicCube.name, {
-      sql: dynamicCube.sql,
-      dimensions,
-      measures,
-      pre_aggregations: {
-        main: {
-          // ...
-        },
-      },
-    });
-  });
-});
+      measures: {
+        count: { type: "count" },
+        ...Object.fromEntries(
+          item.measures.map((m) => [m.name, { sql: m.column, type: "sum" }])
+        )
+      }
+    })
+  })
+})
 ```
 
-## Caching with `memo`
+The data model now has a `products` cube with the `color` dimension and the
+`count` and `total_price` measures. You can define views with
+[`view()`][ref-view] the same way.
 
-`memo(key, fn)` calls `fn` only the first time a `key` is seen during a data
-model compilation and returns its result, the same promise for an async `fn`,
-on every later call, in every stage and from every data model file. `key` is a
-string or a JSON-serializable value, such as an array. Results are not shared
-between compilations, so each recompilation, e.g., after a
+### Reference members in generated definitions
+
+Strings in a generated definition are used as written, so `${CUBE}` or a member
+name in a string isn't resolved. To reference the cube or its members, pass a
+function that takes `CUBE`, and reach the members through it:
+
+```javascript
+measures: {
+  total_price: {
+    sql: (CUBE) => `${CUBE}.price`,
+    type: "sum"
+  },
+  average_price: {
+    sql: (CUBE) => `${CUBE.total_price} / NULLIF(${CUBE.count}, 0)`,
+    type: "number"
+  }
+}
+```
+
+For `drill_members`, list full member names:
+
+```javascript
+count: {
+  type: "count",
+  drill_members: [`${item.name}.id`, `${item.name}.color`]
+}
+```
+
+## Fetch once per compilation {#caching-with-memo}
+
+A data model is compiled in several stages, and Cube runs every data model file
+and its `asyncModule()` functions once per stage. Wrap API calls and other costly
+operations in `memo()` so they run once per compilation.
+
+`memo(key, fn)` calls `fn` the first time it sees `key` in a compilation. Every
+later call with that key, from any stage or file, returns the same result. For
+an async `fn`, that's the same promise. `key` is a string or a
+JSON-serializable value, such as an array. Results aren't shared between
+compilations, so each recompilation, for example after a
 [`schema_version`](#usage-with-schema_version) change, fetches fresh data:
 
 ```javascript
-// model/cubes/DynamicDataModel.js
-const fetch = require("node-fetch");
-
-asyncModule(async () => {
-  const dynamicCubes = await memo("dynamicCubes", async () =>
-    (await fetch("http://your-api-endpoint/dynamicCubes")).json()
-  );
-
-  dynamicCubes.forEach((dynamicCube) => {
-    // ...
-  });
-});
+const items = await memo("cubes", fetchCubes)
 ```
 
-The key can be omitted: `memo(fn)` gets a key made of the file name and the
+You can leave the key out: `memo(fn)` gets a key made of the file name and the
 position of the call, so each call site is cached on its own:
 
 ```javascript
-const dynamicCubes = await memo(async () =>
-  (await fetch("http://your-api-endpoint/dynamicCubes")).json()
-);
+const items = await memo(fetchCubes)
 ```
 
-Pass a key explicitly to share one result between several call sites or files,
-or when the call is in a function or a loop: its result likely depends on the
-arguments, e.g., `memo(["columns", table], fn)`. A keyless `memo(fn)` that runs
-more than once per compilation stage is an error.
+Pass a key to share one result between several call sites or files. Also pass
+one when the call is inside a function or a loop, because its result depends
+on the arguments: `memo(["columns", table], () => fetchColumns(table))`.
+A keyless `memo(fn)` that runs more than once per compilation stage is an error.
 
 The function passed to `memo()` should only fetch and return data. Calling
-`cube()`, `view()`, `context()`, `view_group()` or `asyncModule()` from it is an error, as the
-function doesn't run again in later compilation stages. Define the model objects
-from the returned data outside of `memo()`, as in the example above. Every
-stage gets the same returned object, so don't mutate it or pass it to `cube()`
-as is: build new definitions from it instead.
+`cube()`, `view()`, `view_group()` or `asyncModule()` from it is an error,
+because the function doesn't run again in later stages. Define the cubes and
+views from the returned data outside of `memo()`, as in the example above.
+Every stage gets the same returned object, so don't change it or pass it to
+`cube()` as is: build new definitions from it.
 
-## Usage with `schema_version`
+## Recompile when the API data changes {#usage-with-schema_version}
 
-It is also useful to be able to recompile the data model when there are changes
-in the underlying input data. For this purpose, the [`schema_version`
-][link-config-schema-version] value in the `cube.js` configuration options can
-be specified as an asynchronous function:
+Cube compiles the data model once and keeps it in memory, so it doesn't see
+changes in the API until it recompiles. To recompile when the data changes,
+return a new value from [`schema_version`][ref-schema-version] in the `cube.js`
+configuration file. Cube calls it on every request, so make it cheap, for
+example by asking the API for a version number:
 
-```javascript
-// cube.js
+```javascript title="cube.js"
 module.exports = {
-  schemaVersion: async ({ securityContext }) => {
-    const schemaVersions = await (
-      await fetch("http://your-api-endpoint/schema_version")
-    ).json();
-
-    return schemaVersions[securityContext.tenantId];
-  },
-};
+  schemaVersion: async () => {
+    const response = await fetch("https://api.example.com/cubes/version")
+    const { version } = await response.json()
+    return version
+  }
+}
 ```
 
-[link-config-schema-version]: /reference/configuration/config#schema_version
-## Usage with COMPILE_CONTEXT
+## Give each tenant its own cubes {#usage-with-compile_context}
 
-The `COMPILE_CONTEXT` global object can also be used in conjunction with async
-data model creation to allow for multi-tenant deployments of Cube.
+To give each tenant its own data model, map each tenant to its own app ID with
+[`context_to_app_id`][ref-context-to-app-id]. Cube then compiles a data model
+for each app ID, and the [`COMPILE_CONTEXT`][ref-compile-context] global holds
+the request context of that compilation, including the security context:
 
-In an example scenario where all tenants share the same cube, but see different
-dimensions and measures, you could do the following:
+```javascript title="cube.js"
+module.exports = {
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`
+}
+```
 
-```javascript
-// model/cubes/DynamicDataModel.js
-const fetch = require("node-fetch");
-import {
-  convertStringPropToFunction,
-  transformDimensions,
-  transformMeasures,
-} from "./utils";
+Make the fetch helper take the tenant ID:
+
+```javascript title="fetch-cubes.js"
+exports.fetchCubes = async (tenantId) => {
+  const response = await fetch(`https://api.example.com/cubes?tenant=${tenantId}`)
+  return response.json()
+}
+```
+
+Then pass the tenant ID from `COMPILE_CONTEXT`:
+
+```javascript title="model/cubes/dynamic.js"
+import { fetchCubes } from "../fetch-cubes"
 
 asyncModule(async () => {
-  const {
-    securityContext: { tenantId },
-  } = COMPILE_CONTEXT;
+  const { tenant_id } = COMPILE_CONTEXT.securityContext
+  const items = await memo("cubes", () => fetchCubes(tenant_id))
 
-  const dynamicCubes = await (
-    await fetch(`http://your-api-endpoint/dynamicCubes`)
-  ).json();
-
-  const allowedDimensions = await (
-    await fetch(`http://your-api-endpoint/dynamicDimensions/${tenantId}`)
-  ).json();
-
-  const allowedMeasures = await (
-    await fetch(`http://your-api-endpoint/dynamicMeasures/${tenantId}`)
-  ).json();
-
-  dynamicCubes.forEach((dynamicCube) => {
-    const dimensions = transformDimensions(allowedDimensions);
-    const measures = transformMeasures(allowedMeasures);
-
-    cube(dynamicCube.name, {
-      sql: dynamicCube.sql,
-      title: `${dynamicCube.title}-${tenantId}`,
-      dimensions,
-      measures,
-      pre_aggregations: {
-        main: {
-          // ...
-        },
-      },
-    });
-  });
-});
+  items.forEach((item) => {
+    // ...
+  })
+})
 ```
 
-## Usage with data_source
+`COMPILE_CONTEXT` comes from the request that triggered the compilation,
+so use only the fields that `context_to_app_id` maps to the app ID: requests
+with other values in other fields reuse the same compiled data model. Without
+`context_to_app_id`, reading `COMPILE_CONTEXT` is an error.
 
-When using multiple databases, you'll need to ensure you set the
-[`data_source`][ref-schema-datasource] property for any asynchronously-created
-data models, as well as ensuring the corresponding database drivers are set up with
-[`driverFactory()`][ref-config-driverfactory] in your [`cube.js` configuration
-file][ref-config].
+`schema_version` also receives the security context, so it can return a version
+for each tenant.
 
-[ref-schema-datasource]: /reference/data-modeling/cube#data_source
-[ref-config-driverfactory]: /reference/configuration/config#driver_factory
-[ref-config]: /reference/configuration/config
-For an example scenario where data models may use either MySQL or Postgres
-databases, you could do the following:
+## Generate cubes for several data sources {#usage-with-data_source}
+
+If the data model uses [several data sources][ref-multiple-data-sources], set
+[`data_source`][ref-data-source] on each generated cube, for example from the
+API's response:
 
 ```javascript
-// model/cubes/DynamicDataModel.js
-const fetch = require("node-fetch");
-import {
-  convertStringPropToFunction,
-  transformDimensions,
-  transformMeasures,
-} from "./utils";
-
-asyncModule(async () => {
-  const dynamicCubes = await (
-    await fetch("http://your-api-endpoint/dynamicCubes")
-  ).json();
-
-  dynamicCubes.forEach((dynamicCube) => {
-    const dimensions = transformDimensions(dynamicCube.dimensions);
-    const measures = transformMeasures(dynamicCube.measures);
-
-    cube(dynamicCube.name, {
-      data_source: dynamicCube.data_source,
-      sql: dynamicCube.sql,
-      dimensions,
-      measures,
-      pre_aggregations: {
-        main: {
-          // ...
-        },
-      },
-    });
-  });
-});
+cube(item.name, {
+  data_source: item.data_source,
+  sql_table: item.table
+  // ...
+})
 ```
 
-```javascript
-// cube.js
-const { MySqlDriver } = require("@cubejs-backend/mysql-driver");
-const { PostgresDriver } = require("@cubejs-backend/postgres-driver");
+Every value you set must be a data source that Cube is configured with, either
+in `CUBEJS_DATASOURCES` or by [`driver_factory`][ref-driver-factory].
 
-module.exports = {
-  driverFactory: ({ dataSource }) => {
-    if (dataSource === "mysql") {
-      return new MySqlDriver({ database: dataSource });
-    }
+## Limitations
 
-    return new PostgresDriver({ database: dataSource });
-  },
-};
-```
+- In a `cube()` call whose name isn't a string literal, such as
+  `cube(item.name, ...)`, a function parameter named after a member isn't
+  resolved: `sql: (count) => ...` fails with `count is not defined`. Take `CUBE`
+  as the parameter and use `${CUBE.count}` instead.
+
+[ref-jinja]: /docs/data-modeling/dynamic/jinja
+[ref-env-globals]: /docs/data-modeling/dynamic/schema-execution-environment#nodejs-globals-processenv-consolelog-and-others
+[ref-cube]: /reference/data-modeling/cube
+[ref-view]: /reference/data-modeling/view
+[ref-schema-version]: /reference/configuration/config#schema_version
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-data-source]: /reference/data-modeling/cube#data_source
+[ref-driver-factory]: /reference/configuration/config#driver_factory

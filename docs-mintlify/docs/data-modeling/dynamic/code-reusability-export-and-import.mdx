@@ -1,102 +1,91 @@
 ---
 title: Export and import
-description: This functionality only works with data models written in JavaScript, not YAML.
+description: Share constants and helper functions between JavaScript data model files with export and import.
 ---
 
-<Info>
+In a JavaScript data model, you can define a value or a function once, `export`
+it from one file, and `import` it into every cube that needs it. Use it to keep
+a list of IDs, a SQL snippet or a parsing helper in one place.
 
-This functionality only works with data models written in JavaScript, not YAML.
+For YAML data models, share code with [Jinja macros][ref-jinja-macros] instead.
 
-</Info>
+## Share a constant
 
-In Cube, your data model is code, and code is much easier to manage when it is
-in small, digestible chunks. It is best practice to keep files small and
-containing only relevant and non-duplicated code. As your data model grows,
-maintaining and debugging is much easier with a well-organized codebase.
+To exclude test users from every cube that has user IDs, export the list from
+one file:
 
-Cube data models in JavaScript supports ES6-style [`export`][mdn-js-es6-export]
-and [`import`][mdn-js-es6-import] statements, which allow writing code in one
-file and sharing it, so it can be used by another file or files.
-
-There are several typical use cases in Cube where it is considered best practice
-to extract some variables or functions and then import it when needed.
-
-## Managing constants
-
-Quite often, you may want to have an array of test user IDs to exclude from your
-analysis. You can define it once and `export` it like this:
-
-```javascript
-// in constants.js
+```javascript title="model/constants.js"
 export const TEST_USER_IDS = [1, 2, 3, 4, 5]
 ```
 
-Later, you can `import` into the cube whenever needed:
+Then import it where you need it:
 
-```javascript
-// in Users.js
+```javascript title="model/cubes/users.js"
 import { TEST_USER_IDS } from "./constants"
 
 cube(`users`, {
-  // ...
-
-  measures: {
-    // ...
-  },
-
-  dimensions: {
-    // ...
-  },
+  sql_table: `users`,
 
   segments: {
     exclude_test_users: {
       sql: `${CUBE}.id NOT IN (${TEST_USER_IDS.join(", ")})`
     }
   }
+
+  // ...
 })
 ```
 
-## Helper functions
+## Share a SQL helper
 
-You can assign some commonly used SQL snippets to JavaScript functions. The
-example below shows a parsing helper function, which can be used across any
-number of cubes to correctly parse a date if it was stored as a string.
+A function that returns a SQL snippet keeps an expression the same across cubes.
+This helper parses dates that are stored as strings, as in [string time
+dimensions][ref-string-time-dims]:
 
-You can read more about working with [string time dimensions
-here][ref-schema-string-time-dims].
-
-```javascript
-// in helpers.js
+```javascript title="model/helpers.js"
 export const parseDateWithTimeZone = (column) =>
   `PARSE_TIMESTAMP('%F %T %Ez', ${column})`
 ```
 
-```javascript
-// in events.js
+```javascript title="model/cubes/events.js"
 import { parseDateWithTimeZone } from "./helpers"
 
 cube(`events`, {
   sql_table: `events`,
-  // ...
 
   dimensions: {
     date: {
-      sql: `${parseDateWithTimeZone("date")}`,
+      sql: parseDateWithTimeZone(`date`),
       type: `time`
     }
   }
 })
 ```
 
-## Import from parent directories
+A file can also have one default export, which you import without braces:
 
-You may need to import from parent directories as Cube flattens nested
-directories. The example below shows a correct way to import a helper function,
-which is located in a parent directory.
+```javascript title="model/users-sql.js"
+export default (table) => `SELECT * FROM ${table} WHERE deleted_at IS NULL`
+```
+
+```javascript title="model/cubes/users.js"
+import usersSql from "./users-sql"
+
+cube(`users`, {
+  sql: usersSql(`users`)
+
+  // ...
+})
+```
+
+## Write import paths
+
+An import path that starts with `./` is resolved from the root of the data model
+folder, not from the importing file. In this project, `orders.js` imports
+`utils.js` as `./shared_utils/utils`:
 
 ```tree
 .
-├── README.md
 ├── cube.js
 ├── package.json
 └── model/
@@ -106,19 +95,23 @@ which is located in a parent directory.
         └── orders.js
 ```
 
-```javascript
-// in model/sales/orders.js
-import { capitalize } from "./shared_utils/utils"
-```
-
-```javascript
-// in model/shared_utils/utils.js
+```javascript title="model/shared_utils/utils.js"
 export const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 ```
 
+```javascript title="model/sales/orders.js"
+import { capitalize } from "./shared_utils/utils"
+```
 
-[mdn-js-es6-export]:
-  https://developer.mozilla.org/en-US/docs/web/javascript/reference/statements/export
-[mdn-js-es6-import]:
-  https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import
-[ref-schema-string-time-dims]: /recipes/data-modeling/string-time-dimensions
+So a file next to `orders.js` is `./sales/helpers`, not `./helpers`. To import
+a file outside the data model folder, such as a helper that reads environment
+variables, start the path with `../`. See [require][ref-require].
+
+## Limitations
+
+- `import * as name from "..."` isn't supported. Import the names you need, or
+  use a default export.
+
+[ref-jinja-macros]: /docs/data-modeling/dynamic/jinja#reusing-macros-across-files
+[ref-string-time-dims]: /recipes/data-modeling/string-time-dimensions
+[ref-require]: /docs/data-modeling/dynamic/schema-execution-environment#require

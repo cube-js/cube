@@ -1,155 +1,109 @@
 ---
-title: Execution Environment (JavaScript)
-description: How JavaScript model code runs inside Cube’s Node VM, including custom require, forbidden globals, and constraints compared to normal Node scripts.
+title: Execution environment (JavaScript)
+description: What JavaScript data model code can access when Cube runs it — the globals, require() and imports, Node.js globals, and how references in member definitions are resolved.
 ---
 
-Cube Data Model Compiler uses [Node.js VM][nodejs-vm] to execute data model
-compiler code. It gives required flexibility allowing transpiling data model
-files before they get executed and storing data models in external databases.
-Data model JavaScript is standard JavaScript supported by the Node.js version
-Cube runs on, with the following exceptions.
+Cube runs JavaScript data model files in a separate [Node.js VM][nodejs-vm]
+context, not as regular Node.js modules. Model code has the standard JavaScript
+built-ins and the globals below, but not the Node.js globals. Read this page
+when model code needs an environment variable, a package or an API, or when a
+definition you build outside a cube doesn't compile.
 
 <Warning>
 
 The execution environment isolates data model code, but it is not a full
 security sandbox. Data model code is trusted code: it runs inside the Cube
-process with the privileges of the deployment, and the restrictions described on
-this page don't guarantee protection against malicious code. Never compile data
-models that come from an untrusted source. See
-[tenant isolation][ref-tenant-isolation] for details.
+process with the privileges of the deployment, and the restrictions on this page
+don't guarantee protection against malicious code. Never compile data models
+that come from an untrusted source. See [tenant isolation][ref-tenant-isolation]
+for details.
 
 </Warning>
 
+## Cube globals {#cube-globals-cube-and-others}
+
+| Global | What it does |
+| --- | --- |
+| `cube()` | Defines a [cube][ref-cube]. |
+| `view()` | Defines a [view][ref-view]. |
+| `view_group()` | Defines a [view group][ref-view-group]. |
+| `asyncModule()` | Registers an async function that defines cubes and views from fetched data. See [asyncModule](#asyncmodule). |
+| `memo()` | Caches a result for the whole compilation. See [memo](#memo). |
+| `require()` | Loads other model files and Node.js modules. See [require](#require). |
+| `COMPILE_CONTEXT` | The request context of the compilation, including the security context. See [`COMPILE_CONTEXT`][ref-compile-context]. |
+
 ## Require
 
-Being executed in VM, data model JavaScript code doesn't have access to [Node.js
-require][nodejs-require] directly. Instead `require()` is implemented by Data
-Model Compiler to provide access to other data model files and to regular
-Node.js modules. Besides that, the data model `require()` can resolve Cube
-packages such as `Funnels` unlike standard Node.js `require()`.
+`require()` and `import` load three kinds of files:
 
-## Node.js globals (process.env, console.log and others)
+- **Other data model files.** A path that starts with `./` is resolved from the
+  root of the data model folder, not from the importing file. From
+  `model/cubes/orders.js`, `./utils` is `model/utils.js`, and `./cubes/helpers`
+  is `model/cubes/helpers.js`. See [export and import][ref-export-import].
+- **Files outside the data model folder.** A path that starts with `../` leaves
+  the data model folder, so from any model file, `../helpers` is `helpers.js`
+  next to `cube.js`. Cube loads these files as regular Node.js modules, so they
+  use `module.exports` or `exports`, not `export`. Use them to read
+  environment variables or call APIs. To load JSON, put the file there too and
+  load it with `require("../data.json")`.
+- **Node.js packages.** Any other name is loaded with Node.js `require()` from
+  the `node_modules` folder of the project.
 
-Data model JavaScript code doesn't have access to any standard Node.js globals
-like `process` or `console`. In order to access `process.env`, utility functions
-can be added outside the `model/` directory:
+## Use environment variables, `fetch` and other Node.js globals {#nodejs-globals-processenv-consolelog-and-others}
 
-**tablePrefix.js:**
+Model code doesn't have the Node.js globals: `process`, `fetch`, `Buffer`,
+`setTimeout`, `__dirname` and others are undefined. `console.log()` doesn't fail,
+but its output goes nowhere.
 
-```javascript
+Code in a file outside the data model folder runs as a regular Node.js module, so
+it has all of them. Move the code that needs them there and import it from the
+model:
+
+```javascript title="table-prefix.js"
 exports.tableSchema = () => process.env.TABLE_SCHEMA
 ```
 
-**model/cubes/Users.js**:
-
-```javascript
-import { tableSchema } from "../tablePrefix"
+```javascript title="model/cubes/users.js"
+import { tableSchema } from "../table-prefix"
 
 cube(`users`, {
-  sql_table: `${tableSchema()}.users`,
+  sql_table: `${tableSchema()}.users`
 
   // ...
 })
 ```
 
-## console.log
-
-Data models cannot access `console.log` due to a separate [VM
-instance][nodejs-vm] that runs it. Suppose you find yourself writing complex
-logic for SQL generation that depends on a lot of external input. In that case,
-you probably want to introduce a helper service outside of the [data model
-directory][ref-schema-path] that you can debug as usual Node.js code.
-
-## Cube globals (cube and others)
-
-Cube defines `cube()`, `context()`, `asyncModule()` and `memo()` global variable functions
-in order to provide API for data model configuration which aren't normally
-accessible outside of a Cube data model.
-
-## Import / Export
-
-Data model JavaScript files are transpiled to convert ES6 `import` and `export`
-expressions to corresponding Node.js calls. In fact `import` is routed to
-[Require][self-require] method.
-
-`export` can be used to define named exports as well as default ones:
-
-**constants.js:**
-
-```javascript
-export const TEST_USER_IDS = [1, 2, 3, 4, 5]
-```
-
-**usersSql.js:**
-
-```javascript
-export default (usersTable) => `select * from ${usersTable}`
-```
-
-Later, you can `import` into the cube, wherever needed:
-
-**Users.js**:
-
-```javascript
-// in users.js
-import { TEST_USER_IDS } from "./constants"
-import usersSql from "./usersSql"
-
-cube(`users`, {
-  sql: usersSql(`users`),
-  measures: {
-    /* ... */
-  },
-
-  dimensions: {
-    /* ... */
-  },
-
-  segments: {
-    excludeTestUsers: {
-      sql: `${CUBE}.id NOT IN (${TEST_USER_IDS.join(", ")})`
-    }
-  }
-})
-```
+The same works for `fetch()`: see [generate cubes from an API][ref-generate].
+`console.log()` in such a file writes to the Cube log, so you can use it to
+debug model code.
 
 ## asyncModule
 
-Data models can be externally stored and retrieved through an asynchronous
-operation using the `asyncModule()`. For more information, consult the [dynamic
-data model creation][ref-dynamic-schemas].
+`asyncModule(fn)` registers an async function that Cube runs after it has read
+every data model file. The cubes and views that the function defines become part
+of the data model. Use it to define cubes from data that you fetch. See [dynamic
+data models with JavaScript][ref-dynamic-js].
+
+Top-level `await` isn't supported in model files, so put asynchronous code in
+`asyncModule()`.
 
 ## memo
 
 `memo(key, fn)` caches the result of `fn` by `key` for the whole data model
 compilation, across all of its stages. With the key omitted, `memo(fn)` caches
 it by its call site. `fn` should only return data: calling `cube()`, `view()`,
-`context()`, `view_group()` or `asyncModule()` from it is an error. Use it for API calls made from
-`asyncModule()`. For more information, consult [caching with
-`memo`][ref-memo].
+`view_group()` or `asyncModule()` from it is an error. Use it for API calls
+made from `asyncModule()`. See [caching with `memo`][ref-memo].
 
-[ref-memo]: /docs/data-modeling/dynamic/javascript#caching-with-memo
+## Reference the cube and its members {#context-symbols-transpile}
 
-## Context symbols transpile
-
-Cube uses a custom transpiler to optimize boilerplate code around referencing
-cubes and cube members. There are reserved property names inside `cube`
-definition that undergo reference resolve transpiling process:
-
-- `sql`
-- `measures`
-- `dimensions`
-- `segments`
-- `time_dimension`
-- `drill_members`
-- `context_members`
-
-Each of these properties inside `cube` and `context` definitions are transpiled
-to functions with resolved arguments. For example:
+In a cube definition, Cube turns a property that references the cube or its
+members into a function whose parameters are those references. This lets you
+write `${CUBE}` and member names in template literals:
 
 ```javascript
 cube(`users`, {
-  // ...
+  sql_table: `users`,
 
   measures: {
     count: {
@@ -164,50 +118,49 @@ cube(`users`, {
 })
 ```
 
-is transpiled to:
+Cube runs `ratio` as if you wrote `sql: (CUBE, count) => ...`. This applies to
+`sql`, `sql_table`, `drill_members`, and the other properties that take member
+references, such as the measures, dimensions and time dimension of a
+pre-aggregation.
+
+It only applies to code written inside a `cube()` or `view()` call. A
+definition you build outside of one, such as a shared object or a definition
+generated from fetched data, is used as written, and a template literal with
+`${CUBE}` fails with `CUBE is not defined`. Write the function yourself instead,
+with `CUBE` and the members as its parameters:
 
 ```javascript
-cube(`users`, {
-  // ...
-
-  measures: {
-    count: {
-      type: `count`
-    },
-
-    ratio: {
-      sql: (CUBE, count) => `SUM(${CUBE}.amount) / ${count}`,
-      type: `number`
-    }
-  }
-})
-```
-
-So for example if you want to pass the definition of `ratio` outside of the
-cube, you would define it as:
-
-```javascript
-const measureRatioDefinition = {
-  sql: (CUBE, count) => `sum(${CUBE}.amount) / ${count}`,
+const ratio = {
+  sql: (CUBE, count) => `SUM(${CUBE}.amount) / ${count}`,
   type: `number`
 }
 
 cube(`users`, {
-  // ...
+  sql_table: `users`,
 
   measures: {
     count: {
       type: `count`
     },
 
-    ratio: measureRatioDefinition
+    ratio
   }
 })
 ```
 
+In a cube whose name isn't a string literal, such as a cube generated from
+fetched data, parameters named after members aren't resolved. Take `CUBE` as
+the only parameter and write `${CUBE.count}` instead: see [reference members in
+generated definitions][ref-generated-refs].
+
 [nodejs-vm]: https://nodejs.org/api/vm.html
-[nodejs-require]: https://nodejs.org/api/modules.html#modules_require_id
-[ref-dynamic-schemas]: /docs/data-modeling/dynamic
-[self-require]: #require
-[ref-schema-path]: /reference/configuration/config#schema_path
 [ref-tenant-isolation]: /embedding/multitenancy#tenant-isolation
+[ref-cube]: /reference/data-modeling/cube
+[ref-view]: /reference/data-modeling/view
+[ref-view-group]: /reference/data-modeling/view-group
+[ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-export-import]: /docs/data-modeling/dynamic/code-reusability-export-and-import
+[ref-generate]: /docs/data-modeling/dynamic/javascript#generate-cubes-from-an-api
+[ref-dynamic-js]: /docs/data-modeling/dynamic/javascript
+[ref-memo]: /docs/data-modeling/dynamic/javascript#caching-with-memo
+[ref-generated-refs]: /docs/data-modeling/dynamic/javascript#reference-members-in-generated-definitions
