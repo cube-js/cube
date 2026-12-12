@@ -92,8 +92,8 @@ CUBEJS_DB_PASS=ksql_api_secret
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The ksqlDB user name. On Confluent Cloud, the API key of the ksqlDB cluster | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The ksqlDB password. On Confluent Cloud, the API secret of the ksqlDB cluster | A valid password | ✅ |
 | [`CUBEJS_DB_KAFKA_HOST`](/reference/configuration/environment-variables#cubejs_db_kafka_host) | The Kafka brokers, comma-separated. Setting it turns on [Kafka streams mode](#kafka-streams-mode) | One or more `host:port` addresses, such as `broker1:9092,broker2:9092` | ❌ |
-| [`CUBEJS_DB_KAFKA_USER`](/reference/configuration/environment-variables#cubejs_db_kafka_user) | The user name for the Kafka brokers (SASL PLAIN). Used only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid user name | ❌ |
-| [`CUBEJS_DB_KAFKA_PASS`](/reference/configuration/environment-variables#cubejs_db_kafka_pass) | The password for the Kafka brokers (SASL PLAIN). Used only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid password | ❌ |
+| [`CUBEJS_DB_KAFKA_USER`](/reference/configuration/environment-variables#cubejs_db_kafka_user) | The user name for the Kafka brokers (SASL PLAIN). Cube Store uses it only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid user name | ❌ |
+| [`CUBEJS_DB_KAFKA_PASS`](/reference/configuration/environment-variables#cubejs_db_kafka_pass) | The password for the Kafka brokers (SASL PLAIN). Cube Store uses it only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid password | ❌ |
 | [`CUBEJS_DB_KAFKA_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_kafka_use_ssl) | If `true`, Cube Store connects to the Kafka brokers over TLS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to ksqlDB. Default: `1`. | A valid number | ❌ |
 
@@ -141,8 +141,9 @@ well as ksqlDB. It logs in with the Kafka user name and password even when
 `CUBEJS_DB_KAFKA_USE_SSL` is `false`, which Cube Store doesn't, so a passing
 test doesn't show that Cube Store can log in (see [Limitations](#limitations)).
 
-In Kafka streams mode, the ksqlDB stream or table must have the same name as
-its Kafka topic (see [Troubleshooting](#topic-name-matching)).
+In Kafka streams mode, a [read-only rollup](#streaming-pre-aggregations) needs
+the ksqlDB stream or table to have the same name as its Kafka topic, including
+case (see [Troubleshooting](#topic-name-matching)).
 
 ## Streaming pre-aggregations
 
@@ -169,9 +170,9 @@ aggregate it first:
 In Kafka streams mode, the sections below on the message key, message fields,
 timestamps and expressions describe a read-only rollup. For a rollup that Cube
 creates as a ksqlDB table, ksqlDB evaluates the `sql` of the rollup's members,
-and Cube Store reads that table's topic as is. In both setups, each message
-value must be a JSON object: a table that Cube creates keeps its source's value
-format.
+and Cube Store reads that table's topic as is. In Kafka streams mode, each
+message value must be a JSON object in both setups: a table that Cube creates
+keeps its source's value format.
 
 These parameters configure a streaming pre-aggregation:
 
@@ -760,8 +761,8 @@ pre-aggregations](#streaming-pre-aggregations)).
 
 ### `Topic table ... is not found` {#topic-name-matching}
 
-In Kafka streams mode, the ksqlDB stream or table in the cube's `sql` has a
-different name from its Kafka topic. On Confluent Cloud, a topic often has a
+In Kafka streams mode, a read-only rollup reads a ksqlDB stream or table whose
+name differs from its Kafka topic. On Confluent Cloud, a topic often has a
 prefix, such as `pksqlc-abc123ORDER_EVENTS_STREAM` behind the
 `ORDER_EVENTS_STREAM` stream. Cube Store looks up the topic by the name in the
 `FROM` clause, and the match is case-sensitive.
@@ -814,9 +815,9 @@ pre-aggregation while you debug, so that Cube builds one partition.
 
 ## Limitations
 
-- In Kafka streams mode, the ksqlDB stream or table must have the same name as
-  its Kafka topic, including case. Create it with `KAFKA_TOPIC` set to its name
-  (see [Troubleshooting](#topic-name-matching)).
+- In Kafka streams mode, a read-only rollup needs the ksqlDB stream or table to
+  have the same name as its Kafka topic, including case. Create it with
+  `KAFKA_TOPIC` set to its name (see [Troubleshooting](#topic-name-matching)).
 - For a read-only rollup in Kafka streams mode, a time dimension whose `sql` is
   a `CAST`, such as a `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in
   `unique_key_columns`, so two events that differ only in time count as one.
