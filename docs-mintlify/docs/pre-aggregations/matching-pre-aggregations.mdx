@@ -75,8 +75,9 @@ flowchart TB
   `granularity`. Then Cube reads the stored rows as they are, so any measure
   works, including `count_distinct` and `avg`. A filter that sets a dimension to
   a single value with `equals` counts as grouping by it.
-- **Are all leaf measures of the query additive?** Otherwise Cube has to
-  aggregate the stored values again, e.g., sum the days of a month. That gives
+- **Are all leaf measures of the query additive?** When the query doesn't
+  group by every rollup dimension, Cube has to aggregate the stored values
+  again, e.g., sum the days of a month. That gives
   the right result only for additive measures: `count`, `sum`, `min`, `max` and
   `count_distinct_approx`, which stores a HyperLogLog sketch that Cube can
   merge. Measures of other [types][ref-measure-additivity], such as `avg` and
@@ -147,10 +148,14 @@ The time dimension and its granularity act together as one dimension.
 - **Granularity.** A rollup serves the query granularities that its own
   `granularity` divides evenly: a `day` rollup serves `day`, `week`, `month`,
   `quarter` and `year`, while a `week` rollup serves only `week`, since weeks
-  don't divide months. A [custom granularity][ref-custom-granularity] is served
-  when each of its periods, offset included, starts on a period boundary of the
-  rollup: a `month` rollup serves a fiscal quarter of `3 months` with a `1 month`
-  offset, but not a week that starts on Sunday. When several rollups can serve a
+  don't divide months. A granularity that a [calendar cube][ref-calendar-cubes]
+  overrides with `sql` is served only by a rollup at exactly that granularity:
+  a `day` rollup doesn't serve a fiscal `month` defined with `sql`. A rollup at
+  such a granularity serves no other granularity. Any other [custom
+  granularity][ref-custom-granularity] is served when each of its periods,
+  offset included, starts on a period boundary of the rollup: a `month` rollup
+  serves a fiscal quarter of `3 months` with a `1 month` offset, but not a week
+  that starts on Sunday. When several rollups can serve a
   granularity, Cube uses the first one defined, even if a later one has exactly
   the query's custom granularity.
 - **Partitions.** Only `granularity` matters for matching.
@@ -438,8 +443,9 @@ cube(`orders`, {
 </CodeGroup>
 
 Each row of `revenue_by_day` holds the prior fiscal year's revenue for its day
-and status. Cube can also aggregate these values again, e.g., by month, when the
-time-shift measure meets all of these conditions:
+and status. Cube can also aggregate these values again, e.g., without `status`
+or to a coarser granularity that the rollup [serves](#matching-time-dimensions),
+when the time-shift measure meets all of these conditions:
 
 - Its `sql` references one measure, e.g., `{revenue}`, not an expression such
   as `{revenue} * 2`.
@@ -478,18 +484,17 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 
 ### Common pitfalls
 
-- **A rollup is never built.** It holds a rolling-window measure whose window
-  its granularity doesn't divide, e.g., a `week` rollup with a month-to-date
-  measure (see [Limitations](#limitations)). Store it at `day`.
+- **A rollup is never built.** Its granularity doesn't divide the window unit
+  or `to_date` period of a rolling-window measure it holds (see
+  [Limitations](#limitations)).
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
   by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
   shows how to make them additive.
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
-- **A date range in a filter.** An `inDateRange` filter with an unaligned
-  range misses a rollup that doesn't list the time dimension in `dimensions`.
-  In the REST (JSON) API, pass the range in `timeDimensions` instead (see
-  [Matching time dimensions](#matching-time-dimensions)).
+- **A date range in a filter misses the rollup.** See [Matching time
+  dimensions](#matching-time-dimensions) for when an `inDateRange` filter
+  matches and where to pass the range instead.
 - **A time zone with no built copy.** In production, API instances don't build
   pre-aggregations by default
   ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
@@ -504,9 +509,10 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - The refresh worker builds a rollup only when the rollup can serve its own
   measures at its own granularity. It skips any other rollup without an error,
   so the rollup never gets partitions, not even for the measures it could serve.
-  This happens to a rollup with a rolling-window measure whose window or
+  This happens to a rollup with a rolling-window measure whose window unit or
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
-  month-to-date measure. Store such a rollup at `day`.
+  month-to-date measure. Store such a rollup at a granularity that divides it,
+  e.g., `day` for a month-to-date measure.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`.
   Use a `day` rollup for such a window.
 
