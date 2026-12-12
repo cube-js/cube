@@ -1,11 +1,17 @@
 ---
 title: Custom domains
-description: Maps your own DNS hostname to Cube Cloud deployment APIs using the custom domain flow and required CNAME records.
+description: Serve a deployment's HTTP APIs on a domain you own by adding a CNAME record at your DNS provider and setting the domain in the deployment's settings.
 ---
 
-By default, Cube Cloud deployments and their API endpoints use auto-generated
-anonymized domain names, e.g., `emerald-llama.gcp-us-central1.cubecloudapp.dev`.
-You can also assign a custom domain to your deployment.
+Each deployment gets a generated domain, such as
+`emerald-llama.gcp-us-central1.cubecloudapp.dev`, and serves its HTTP APIs
+there. With a custom domain, the deployment also serves them on a domain you
+own, such as `insights.acme.dev`. You can use it to give applications that call
+the REST (JSON) API or the GraphQL API, and tools that connect over the DAX API
+or the MDX API, an address under your own name.
+
+A custom domain doesn't cover the [SQL API][ref-sql-api]: it keeps its own host,
+which you can find on the deployment's **API credentials** page.
 
 <Note>
 
@@ -13,30 +19,80 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-To set up a custom domain, go to your deployment's settings page. Under
-the **Custom domain** section, type in your custom domain and
-click **Apply**:
+## Prerequisites
+
+- Permission to change the deployment, to edit its settings.
+- Access to the DNS records of your domain.
+
+## Set up a custom domain
+
+You set up a custom domain in the **Custom domain** card in the deployment's
+**Settings → General**. It shows the deployment's generated domain under
+**Cube API domain**, with a copy button.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/custom-domains/custom-domain-light.png" alt="Custom domain section in Settings → General with a domain typed in, the CNAME target, and the Apply button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/custom-domains/custom-domain-dark.png" alt="Custom domain section in Settings → General with a domain typed in, the CNAME target, and the Apply button" />
 </Frame>
 
-After doing this, copy the provided domain and add the following `CNAME` records
-to your DNS provider:
+Add the DNS record first, then the domain:
 
-| Name          | Value                                       |
-| ------------- | ------------------------------------------- |
-| `YOUR_DOMAIN` | The copied value from Cube Cloud's settings |
+<Steps>
+  <Step title="Copy the Cube API domain">
+    In the **Custom domain** card, copy the value under **Cube API domain**.
+  </Step>
+  <Step title="Add a CNAME record">
+    At your DNS provider, add a `CNAME` record that points your domain to the
+    copied value. For `insights.acme.dev`, the record looks like this:
 
-Using the example subdomain from the screenshot, a `CNAME` record for `acme.dev`
-would look like:
+    | Name       | Value                                                 |
+    | ---------- | ----------------------------------------------------- |
+    | `insights` | `colossal-crowville.gcp-us-central1.cubecloudapp.dev` |
 
-| Name       | Value                                                 |
-| ---------- | ----------------------------------------------------- |
-| `insights` | `colossal-crowville.gcp-us-central1.cubecloudapp.dev` |
+    Wait a few minutes for the record to take effect. To check it, look it up
+    with `dig`. The output shows the Cube API domain:
 
-DNS changes can sometimes take up to 15 minutes to propagate, please wait at
-least 15 minutes and/or try using another DNS provider to verify the `CNAME`
-record correctly before raising a new support ticket.
+    ```bash
+    dig +short CNAME insights.acme.dev
+    ```
+  </Step>
+  <Step title="Set the domain">
+    In **Custom domain**, enter your domain, such as `insights.acme.dev`, and
+    click **Apply**. The domain starts working after several minutes.
+  </Step>
+</Steps>
 
+After that, the REST (JSON), GraphQL, DAX and MDX APIs answer on your domain,
+and **API credentials** shows their endpoints on it. The generated domain keeps
+working.
+
+The domain must be a valid host name that no other deployment uses. It can't be
+a subdomain of `cubecloudapp.dev`.
+
+## Change or remove the custom domain
+
+To change the domain, add a `CNAME` record for the new domain, then replace the
+domain in **Custom domain** and click **Apply**. To remove it, clear
+**Custom domain** and click **Apply**. The deployment keeps serving its APIs on
+the generated domain.
+
+## Troubleshooting
+
+### The domain doesn't respond
+
+Check that the `CNAME` record points to the **Cube API domain** with
+`dig +short CNAME <your-domain>`, or with another DNS lookup service. DNS
+changes can take several minutes to propagate. If the record is right and the
+domain still doesn't respond, click **Contact us** in the **Custom domain**
+card.
+
+### Apply fails with an error
+
+- `Custom domain should be valid domain name!`: enter a host name only, such as
+  `insights.acme.dev`, without `https://` or a path.
+- `Domain <domain> is not available!`: another deployment already uses this
+  domain. Remove it there first.
+- `Custom domain cannot end with cubecloudapp.dev`: use a domain you own.
+
+
+[ref-sql-api]: /reference/core-data-apis/sql-api

@@ -1,11 +1,12 @@
 ---
 title: Deployment warm-up
-description: Covers optional pre-launch warm-up for data model compilation and pre-aggregations on Dedicated deployments.
+description: Build pre-aggregations and compile the data model before a new build of a Dedicated or Multi-cluster deployment takes requests, so the first queries after a deploy don't wait.
 ---
 
-Deployment warm-up improves querying performance by executing time-consuming
-tasks after a Cube Cloud deployment is spun up but before it's exposed to
-requests from users.
+Deployment warm-up does slow work before a new build takes requests: it builds
+pre-aggregations, compiles the data model, or both. You can use it so that the
+first queries after a deploy don't wait for this work, and users see the same
+response times as before the deploy.
 
 <Note>
 
@@ -15,38 +16,39 @@ Available on [Starter and above plans](https://cube.dev/pricing).
 
 <Info>
 
-Deployment warm-up is only available for [Dedicated][ref-prod-cluster]
-and [Multi-cluster][ref-prod-multi-cluster] deployments.
+Data model warm-up is available on [Dedicated][ref-dedicated] and
+[Multi-cluster][ref-multi-cluster] deployments. Pre-aggregation warm-up is
+available on Dedicated deployments.
 
 </Info>
 
-There are two warm-up options:
+| | [Pre-aggregation warm-up](#pre-aggregation-warm-up) | [Data model warm-up](#data-model-warm-up) |
+| --- | --- | --- |
+| What it does | Builds and refreshes pre-aggregations | Compiles the data model |
+| When it runs | After the build, before new API instances start | As each new API instance starts |
+| Time limit | 24 hours | 15 minutes |
 
-* [Data model warm-up](#data-model-warm-up) — compiles the data model and
-populates data model compilation cache ahead of time.
-* [Pre-aggregation warm-up](#pre-aggregation-warm-up) — builds and refreshes
-pre-aggregations ahead of time.
-
-Pre-aggregation warm-up runs before the new API instances start, and data model
-warm-up runs as they start. Either way, a new build finishes the enabled
-warm-ups before it takes requests:
+Until the enabled warm-ups finish, the API instances of the previous build keep
+serving requests:
 
 ```mermaid actions={false}
 flowchart TB
   accTitle: Warm-up order
-  accDescr: When a new build is ready, pre-aggregations are built and refreshed if pre-aggregation warm-up is enabled, and cancelled after 24 hours. Then new API instances start. If data model warm-up is enabled, the data model is compiled: if that takes up to 15 minutes, the deployment takes requests; if it takes longer, the deployment is rolled back.
+  accDescr: When a new build is ready, pre-aggregations are built and refreshed if pre-aggregation warm-up is turned on. If that fails or takes over 24 hours, the new build isn't deployed. Then new API instances start. If data model warm-up is turned on, each instance compiles the data model: within 15 minutes, the new build takes requests; over 15 minutes, the previous build keeps serving.
   A(["<b>A new build is ready</b>"]):::start
-  Q1{{"Is pre-aggregation<br/>warm-up enabled?"}}:::ask
-  P["<b>Build and refresh pre-aggregations</b><br/>cancelled after 24 hours"]:::tile
+  Q1{{"Is pre-aggregation<br/>warm-up on?"}}:::ask
+  P["<b>Build and refresh pre-aggregations</b>"]:::tile
+  F["<b>The new build isn't deployed</b><br/>the previous build keeps serving"]:::out
   I["<b>New API instances start</b>"]:::tile
-  Q2{{"Is data model<br/>warm-up enabled?"}}:::ask
+  Q2{{"Is data model<br/>warm-up on?"}}:::ask
   M["<b>Compile the data model</b>"]:::tile
-  R["<b>The deployment takes requests</b>"]:::out
-  X["<b>The deployment is rolled back</b>"]:::out
+  R["<b>The new build takes requests</b>"]:::out
+  X["<b>The new instances restart</b><br/>the previous build keeps serving"]:::out
   A -.-> Q1
   Q1 -.->|<b class=yes>Yes</b>| P
   Q1 -.->|<b class=no>No</b>| I
-  P -.-> I
+  P -.->|finished| I
+  P -.->|failed or over 24 hours| F
   I -.-> Q2
   Q2 -.->|<b class=yes>Yes</b>| M
   Q2 -.->|<b class=no>No</b>| R
@@ -54,74 +56,92 @@ flowchart TB
   M -.->|over 15 minutes| X
 ```
 
-## Data model warm-up
+## Turn on warm-up
 
-By default, an API instance compiles the [data model][ref-data-model] and
-stores results in the data model compilation cache when the first request hits
-that API instance. For [multi-tenant][ref-multitenancy] configurations, a
-request from a particular tenant would only trigger the data model compilation
-for that tenant.
-
-Depending on the complexity of the data model (i.e., the number of cubes,
-views, and their members) and the use of [dynamic data models][ref-dynamic-data-model],
-its compilation might take from a few milliseconds to a few seconds.
-
-Data-model warm-up will compile the data model before a Cube Cloud deployment
-is exposed to requests from users, making sure that they aren't affected by
-the data model compilation time.
-
-
-<Info>
-If a data model warm-up takes more than 15 minutes, the deployment will be
-considered unhealthy and rolled back.
-
-</Info>
-
-### Configuring data model warm-up
-
-To configure data model warm-up, navigate to **Settings → Configuration**
-and enable **Warm-up data model before deploying API**:
+Go to the deployment's **Settings → Configuration**. In the **Configuration
+flags** card, turn on **Warm-up pre-aggregations before deploying API**,
+**Warm-up data model before deploying API**, or both, and click **Apply**. You
+need permission to change the deployment to see this card.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/warm-up/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration, including the Warm-up pre-aggregations and Warm-up data model toggles" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/warm-up/configuration-flags-dark.png" alt="Configuration flags in Settings → Configuration, including the Warm-up pre-aggregations and Warm-up data model toggles" />
 </Frame>
+
+Pre-aggregation warm-up runs from the next build on. Data model warm-up runs
+each time a new API instance starts, including when
+[auto-scaling][ref-auto-scaling] adds one.
 
 ## Pre-aggregation warm-up
 
-By default, the refresh worker takes care of [pre-aggregation][ref-pre-aggs]
-refresh and runs pre-aggregation builds. When first requests hit API instances,
-it's possible that pre-aggregations would still be being built and users would
-need to wait or the completion of that process.
+Without warm-up, the refresh worker builds [pre-aggregations][ref-pre-aggs]
+after the new build starts taking requests. Until a pre-aggregation is built,
+queries that need it wait for the build. Depending on the volume of data, a
+build takes from seconds to minutes.
 
-Depending on the volume of data and the configuration of pre-aggregations,
-their builds might take from seconds to minutes.
+With pre-aggregation warm-up, Cube builds and refreshes every pre-aggregation
+with a scheduled refresh before the new API instances start. It builds them for
+each security context that [`scheduled_refresh_contexts`][ref-refresh-contexts]
+returns, as the refresh worker does.
 
-Pre-aggregation warm-up will refresh pre-aggregations before a Cube Cloud
-deployment is exposed to requests from users, making sure they aren't affected
-by the pre-aggregation build time.
+While the warm-up runs, the previous build keeps serving requests. If a
+pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it still
+fails, or doesn't finish within 24 hours, the new build isn't deployed, and the
+previous build keeps serving requests.
 
-<Info>
+You can follow the warm-up in several places:
 
-If a pre-aggregation warm-up takes more than 24 hours, it will be cancelled.
-However, the deployment will still succeed.
+- The **Status** page shows **Warming up pre-aggregations for build #N** while
+  it runs. The notice goes away when the warm-up finishes, and also when it
+  fails or times out.
+- The build in the activity log shows that it's warming up.
+- The **Resources** page lists **Pre-Aggregations warm up**, with the logs of
+  the warm-up job. After a failure, its status shows the error, such as
+  `terminated: Error`, or `Timeout`.
 
-</Info>
+{/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice */}
 
-### Configuring pre-aggregation warm-up
+So, if the notice is gone and the new build isn't serving requests, check the
+status and logs of **Pre-Aggregations warm up** on the **Resources** page. Fix
+the cause, such as a pre-aggregation that fails to build, and deploy a new
+build.
 
-To configure pre-aggregation warm-up, navigate to **Settings → Configuration**
-and enable **Warm-up pre-aggregations before deploying API**:
+With [monitoring integrations][ref-monitoring-integrations], the warm-up job's
+logs are exported as `warmup-job`.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/warm-up/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration, including the Warm-up pre-aggregations and Warm-up data model toggles" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/warm-up/configuration-flags-dark.png" alt="Configuration flags in Settings → Configuration, including the Warm-up pre-aggregations and Warm-up data model toggles" />
-</Frame>
+## Data model warm-up
+
+Without warm-up, an API instance compiles the [data model][ref-data-model] when
+the first request that needs it arrives, and caches the result. With
+[multitenancy][ref-multitenancy], a request from a tenant compiles the data
+model for that tenant only. Depending on how many cubes, views and members the
+data model has, and on [dynamic data models][ref-dynamic-data-model],
+compiling takes from a few milliseconds to a few seconds.
+
+With data model warm-up, each new API instance compiles the data model before
+it takes requests. It compiles it for each security context that
+[`scheduled_refresh_contexts`][ref-refresh-contexts] returns, or for an empty
+security context if you don't define it. So, define
+`scheduled_refresh_contexts` to warm up the data model for your tenants.
+
+A new API instance has 15 minutes to compile. If it takes longer, the instance
+is restarted and doesn't take requests, while the API instances of the previous
+build keep serving them. A data model that fails to compile doesn't hold the
+instance back: the error goes to the instance's logs, and the instance starts
+taking requests.
+
+## Limitations
+
+- On Multi-cluster deployments, the **Warm-up pre-aggregations before deploying
+  API** toggle has no effect.
 
 
-[ref-prod-cluster]: /admin/deployment/deployment-types#dedicated
-[ref-prod-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-dedicated]: /admin/deployment/deployment-types#dedicated
+[ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-auto-scaling]: /admin/deployment/scalability#auto-scaling-of-api-instances
 [ref-data-model]: /docs/data-modeling/overview
 [ref-dynamic-data-model]: /docs/data-modeling/dynamic
 [ref-multitenancy]: /embedding/multitenancy
-[ref-pre-aggs]: /docs/pre-aggregations#pre-aggregations
+[ref-pre-aggs]: /docs/pre-aggregations
+[ref-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
