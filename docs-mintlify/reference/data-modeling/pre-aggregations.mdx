@@ -217,15 +217,13 @@ version.
 
 </Warning>
 
-Cube is capable of performing joins between pre-aggregations from different
-[data sources][ref-schema-ref-cube-datasource] to avoid making excessive queries
-to them.
-
-Within one data source, list members from different cubes in a regular rollup,
-as shown below, unless the rollups need separate refresh cadences: see [Joining
-pre-aggregations with different refresh cadences][ref-recipe-mixed-refresh]. A
-rollup join takes one rollup for each cube on the join path, and each rollup
-holds the join keys of its cube.
+A `rollup_join` joins the rollups of several cubes in Cube Store at query time.
+Use it to join cubes from different [data sources][ref-schema-ref-cube-datasource],
+or cubes from one data source whose rollups need separate refresh cadences: see
+[Joining pre-aggregations with different refresh
+cadences][ref-recipe-mixed-refresh]. A rollup join takes one rollup for each
+cube on the join path, and each rollup holds the join keys of
+its cube, with an [index][self-indexes] that starts with them.
 
 The rollup of each joined cube (the cube a join points to, like `users` in the
 example below) is bounded by the number of physical Cube Store partitions it can
@@ -259,6 +257,10 @@ cubes:
         dimensions:
           - CUBE.id
           - CUBE.name
+        indexes:
+          - name: id_index
+            columns:
+              - CUBE.id
 
     measures:
       - name: count
@@ -287,6 +289,10 @@ cubes:
           - CUBE.status
         time_dimension: CUBE.created_at
         granularity: day
+        indexes:
+          - name: user_index
+            columns:
+              - CUBE.user_id
 
       - name: orders_with_users_rollup
         type: rollup_join
@@ -333,7 +339,12 @@ cube(`users`, {
 
   pre_aggregations: {
     users_rollup: {
-      dimensions: [CUBE.id, CUBE.name]
+      dimensions: [CUBE.id, CUBE.name],
+      indexes: {
+        id_index: {
+          columns: [CUBE.id]
+        }
+      }
     }
   },
 
@@ -367,7 +378,12 @@ cube(`orders`, {
       measures: [CUBE.count],
       dimensions: [CUBE.user_id, CUBE.status],
       time_dimension: CUBE.created_at,
-      granularity: `day`
+      granularity: `day`,
+      indexes: {
+        user_index: {
+          columns: [CUBE.user_id]
+        }
+      }
     },
 
     // Here we add a new pre-aggregation of type `rollup_join`
@@ -421,8 +437,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-To join cubes from the same data source, include the other cube's members in a
-regular rollup instead:
+When cubes in the same data source can share a refresh cadence, include the
+other cube's members in a regular rollup instead:
 
 <CodeGroup>
 
@@ -461,11 +477,11 @@ cube(`orders`, {
 
 <Info>
 
-Each referenced rollup needs an [index][self-indexes] whose leading columns
-cover the join key. For queries that also filter the joined rollup by a
-selective, single-value dimension, put that dimension before the join key in
-the index so that Cube Store can prune partitions — see
-[indexing the joined rollup for partition pruning][ref-rollup-join-indexing].
+For queries that also filter the joined rollup by a selective, single-value
+dimension, add a second index that puts that dimension before the join key, so
+that Cube Store can prune partitions. Keep the index that starts with the join
+key for queries without that filter. See [indexing the joined rollup for
+partition pruning][ref-rollup-join-indexing].
 
 </Info>
 
@@ -917,8 +933,15 @@ In case of very long build ranges please consider use [Lambda pre-aggregations][
 ### `refresh_key`
 
 Cube can also take care of keeping pre-aggregations up to date with the
-`refresh_key` property. By default, it is set to `every: '1 hour'`, unless a
-cube that the pre-aggregation references overrides `refresh_key`.
+`refresh_key` property. Without it, a rollup is refreshed every hour
+(`every: '1 hour'`), and an `original_sql` pre-aggregation uses the
+[`refresh_key`][ref-cube-refreshkey] of its cube.
+
+A rollup without `refresh_key` uses the refresh keys of the cubes it references
+instead in two cases: its own cube sets [`refresh_key`][ref-cube-refreshkey], or
+a referenced cube sets `refresh_key.sql`. A referenced cube without a
+`refresh_key` then adds the default cube refresh key, a time interval of 10
+seconds on most databases, so the rollup is rebuilt that often.
 
 <Info>
 
@@ -967,17 +990,17 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In the above example, the refresh key SQL will be executed every 10 seconds, as
-[`every`][self-refreshkey-every] is not defined. If the results of the SQL
+In the above example, the refresh key SQL runs every 10 seconds on most
+databases, as [`every`][self-refreshkey-every] is not defined. If the results of the SQL
 refresh key differ from the last execution, then the pre-aggregation will be
 refreshed.
 
 #### `every`
 
 The `refresh_key` can define an `every` property which can be used to refresh
-pre-aggregations based on a time interval. By default, it is set to `1 hour`
-unless the [`sql` property][self-refreshkey-sql] is also defined in any of cubes pre-aggregation references, in which case
-it is set to `10 seconds`. For example:
+pre-aggregations on a time interval. It defaults to `1 hour`. With
+[`sql`][self-refreshkey-sql], `every` sets how often the SQL runs instead, and
+defaults to 10 seconds on most databases. For example:
 
 <CodeGroup>
 

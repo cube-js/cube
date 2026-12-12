@@ -278,8 +278,8 @@ A few details make it work:
   `amount_usd_by_currency` is right only for a single currency, so it's hidden
   with [`public: false`][ref-public]. `amount_usd` is a
   [multi-stage measure][ref-multi-stage] whose [`grain`][ref-grain] adds
-  `currency` to the inner stage: it converts each currency's total, then sums
-  the results. So a query by day alone still gets correct USD totals.
+  `currency` to the inner stage, so a query by day alone still gets correct USD
+  totals.
 
 ## Query
 
