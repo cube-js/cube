@@ -126,7 +126,8 @@ exchange the code for tokens, and copy the `id_token` from the response:
 </Frame>
 
 Decode the token in the [jwt.io debugger][link-jwt-io-debug] to check that it carries
-your claims. Then send a query with it, using a measure from your data model:
+your claims. Then send a query with it to the [`/v1/load` endpoint][ref-rest-load],
+using a measure from your data model:
 
 ```bash
 curl \
@@ -138,11 +139,11 @@ curl \
 A `200` response means Cube accepted the token. A `403` with `Invalid token` means it
 didn't, and the [server log says why][ref-invalid-token].
 
-To explore data as this user, open Playground, click **Add Security Context**, and
-paste the token on the **Token** tab. In Cube Core, Playground runs in development
-mode, which
-ignores a token that fails verification, so check the token with the request above
-first:
+To explore data as this user, check the token with the request above first. In Cube
+Core, Playground runs in development mode, which ignores a token that fails
+verification. Then open Playground and click **Add Security Context**. On the
+**Token** tab, click the edit button, paste the token, and click the check mark button
+to apply it:
 
 <Frame>
   <img
@@ -162,3 +163,4 @@ first:
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-dev-mode]: /embedding/authentication/jwt#development-mode
 [ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load

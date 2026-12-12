@@ -76,7 +76,8 @@ const cubeApi = cube(
 )
 ```
 
-To call the API directly, send the token in the `Authorization` header:
+To call the API directly, send the token in the `Authorization` header of a request to
+the [`/v1/load` endpoint][ref-rest-load]:
 
 ```bash
 curl \
@@ -163,7 +164,7 @@ module.exports = {
   extendContext: ({ securityContext }) => ({
     securityContext: {
       ...securityContext,
-      ...securityContext["https://myapp.example.com/"]
+      ...securityContext?.["https://myapp.example.com/"]
     }
   })
 }
@@ -205,8 +206,7 @@ machine, never in production.
 
 </Warning>
 
-Test your identity provider's tokens with development mode off: a token that Cube can't
-verify then gets a `403` response instead of running with an empty security context.
+Test your identity provider's tokens with development mode off.
 
 ## Troubleshooting
 
@@ -231,6 +231,7 @@ The request has no token. Check that your app sends it in the `Authorization` he
 [link-jwk-ref]: https://tools.ietf.org/html/rfc7517#section-5
 [link-jwt-io-debug]: https://jwt.io/#debugger-io
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
