@@ -60,11 +60,10 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The policy doesn't depend on where the request comes from. `userAttributes`
-reads `cubeCloud.userAttributes` in the security context. On the Cube cloud
-platform, Cube also matches `group` against `cubeCloud.groups`. In Cube Core,
-nothing does, so a request has no groups until you map them. Define
-[`context_to_groups`][ref-context-to-groups] and return the groups from it:
+`userAttributes` reads `cubeCloud.userAttributes` in the security context. On
+the Cube cloud platform, Cube also matches `group` against `cubeCloud.groups`.
+Cube Core doesn't read `cubeCloud.groups`, so a request has no groups until you
+return them from [`context_to_groups`][ref-context-to-groups]:
 
 <CodeGroup>
 
@@ -173,7 +172,7 @@ query returns only `United States`, the country in the token:
 ```
 
 The same token works with the other [REST (JSON) API][ref-rest-api] endpoints,
-such as `/v1/load`, and with the [GraphQL API][ref-graphql-api].
+such as [`/v1/load`][ref-load], and with the [GraphQL API][ref-graphql-api].
 
 ## Query as a Cube user
 
@@ -197,8 +196,10 @@ The request reaches Cube with no groups. Check how it authenticates:
 - **SQL API with the deployment's credentials.** A connection that signs in
   with the deployment's [SQL API user name and password][ref-sql-api-creds]
   runs with an empty security context, so it has no groups and no user
-  attributes. Sign in as a Cube user instead (see
-  [Query as a Cube user](#query-as-a-cube-user)).
+  attributes. On the Cube cloud platform, sign in as a Cube user instead (see
+  [Query as a Cube user](#query-as-a-cube-user)). In Cube Core, return the
+  user's `cubeCloud` groups and attributes in the security context from
+  [`check_sql_auth`][ref-check-sql-auth].
 - **Cube Core without `context_to_groups`.** Requests have no groups until you
   map them (see [Data modeling](#data-modeling)).
 - **A JWT without `cubeCloud.groups`.** Groups at the top level of the payload,
@@ -218,7 +219,9 @@ The request reaches Cube with no groups. Check how it authenticates:
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-api-endpoints]: /admin/deployment/environments#api-endpoints
 [ref-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-check-sql-auth]: /reference/configuration/config#check_sql_auth

@@ -736,8 +736,8 @@ On the Cube cloud platform, Cube takes groups from `cubeCloud.groups` in the sec
 Cube users get them when they sign in, and a JWT you sign can carry them (see [this recipe][ref-recipe-cubecloud-claims]).
 
 In Cube Core, requests have no groups until you map the security context to groups with [`context_to_groups`][ref-context-to-groups].
-The example below reads them from a `groups` claim in your JWT.
-On the Cube cloud platform, defining `context_to_groups` replaces the `cubeCloud.groups` mapping, so return `securityContext.cubeCloud.groups` from it to keep Cube users' groups.
+The example below reads them from the `cubeCloud.groups` claim of your JWT, so the same tokens work in Cube Core and on the Cube cloud platform.
+On the Cube cloud platform, defining `context_to_groups` replaces the `cubeCloud.groups` mapping, so return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
 
 <CodeGroup>
 
@@ -747,21 +747,20 @@ from cube import config
 
 @config('context_to_groups')
 def context_to_groups(ctx: dict) -> list[str]:
-  return ctx['securityContext'].get('groups', ['default'])
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
 ```
 
 ```javascript title="JavaScript"
 // cube.js
 module.exports = {
   contextToGroups: ({ securityContext }) => {
-    return securityContext.groups || ['default']
+    return securityContext?.cubeCloud?.groups ?? []
   }
 }
 ```
 
 </CodeGroup>
-
-A user can have more than one group.
 
 ## Using securityContext
 
