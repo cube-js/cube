@@ -50,8 +50,8 @@ To start from a query you already have, click **Paste semantic SQL query**, or o
 menu next to it:
 
 - **Paste JSON query** takes a [REST (JSON) API query][ref-rest-query-format], either the
-  query object or a `/load` request body. Members must be named after their view, such
-  as `orders.count`.
+  query object or a `/load` request body. Reference members through a view, not a cube:
+  `orders.count` works when `orders` is a view.
 - **Paste GraphQL query** takes a [GraphQL API][ref-graphql-api] query.
 - **Paste source SQL query** takes SQL for your data source; see
   [Querying source data](#querying-source-data).
@@ -94,9 +94,23 @@ current filters applied, and every measure and dimension of its view is availabl
 ### From a drill-down or the Semantic Model IDE
 
 In the [drill-down][ref-drill-down] of a table, click **Explore from here** to explore
-the rows you drilled into. In the [Semantic Model IDE][ref-ide], click **Explore** in the
-header to query your data model without leaving the IDE. Both open the
-[Explore dialog](#the-explore-dialog).
+the rows you drilled into.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png"
+    alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png"
+    alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button"
+  />
+</Frame>
+
+In the [Semantic Model IDE][ref-ide], click **Explore** in the header to query your data
+model without leaving the IDE. Both open the [Explore dialog](#the-explore-dialog).
 
 {/* TODO: screenshot — Semantic Model IDE header with the Explore button */}
 
@@ -196,9 +210,10 @@ reach them. Viewers open the link [read-only](#read-only-explorations).
 
 Save an exploration to come back to it later without rebuilding the query. A saved
 exploration is the same kind of object as a [report][ref-workbooks] in a workbook,
-filed in a [folder][ref-folders] of your workspace instead. The agent in Analytics Chat saves
-one when you ask it to save a result, and so does the
-[MCP server][ref-mcp-server]'s `createReport` tool.
+filed in a [folder][ref-folders] of your workspace instead. When you ask the agent in
+Analytics Chat to save a result without naming a workbook, it saves an exploration. So
+does the [MCP server][ref-mcp-server]'s `createReport` tool when you leave out
+`workbookId`.
 
 To save a new exploration, click **Save**. In the **Save exploration** dialog, Cube
 suggests a name based on the query; keep it or type your own. Under **Folder**, pick
