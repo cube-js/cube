@@ -10,7 +10,10 @@ A measure that combines two fact tables, such as a refund rate over `orders` and
 
 **Put the measure on a cube when you can.** A cube measure is defined once, and
 every view that includes it gets it. This keeps [shared logic in
-cubes][ref-views-shared-logic]. Add the measure to each view with `includes`.
+cubes][ref-views-shared-logic]. Because `orders` and `returns` don't join to
+each other, mark the cube measure [`multi_stage`][ref-multi-stage], as in
+[combining facts in one measure][ref-multi-fact-measure]. Add the measure to
+each view with `includes`.
 
 **Put the measure on a view when the cubes must not reference each other.** For
 example, `orders` and `returns` belong to different teams, and you do not want
@@ -233,5 +236,6 @@ members in the child views.
 [ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-fact-measure]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
+[ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-view-excludes]: /reference/data-modeling/view#includes-and-excludes
 [link-tesseract]: https://cube.dev/blog/introducing-tesseract
