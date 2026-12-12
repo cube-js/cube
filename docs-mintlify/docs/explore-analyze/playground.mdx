@@ -14,7 +14,12 @@ or use the [JavaScript SDKs][ref-js-sdk] to build your own query builder.
 
 <Info>
 
-We recommend to migrate over to [Explore](/docs/explore-analyze/explore) and [Workbooks](/docs/explore-analyze/workbooks) for data analysis in exploration in Cube cloud platform.
+**In Cube, Playground opens [Explore](/docs/explore-analyze/explore) for users
+who can use Explore**, such as admins and users with the Explorer or Developer
+[role][ref-roles]. A Playground link with a query opens it as a new exploration,
+with the same order, row limit and time zone. If Explore can't express the
+query, it stays in Playground, or opens an empty exploration when Playground is
+hidden. Other users keep using Playground.
 
 Playground is available in Cube Core at [localhost:4000](http://localhost:4000)
 when it's run in the [development mode][ref-dev-mode].
@@ -229,3 +234,4 @@ manually.
 [ref-boolean-filters]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
 [ref-explorations]: /docs/explore-analyze/explore#saving-explorations
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/querying-data#where-each-part-runs
+[ref-roles]: /admin/users-and-permissions/custom-roles#base-role

@@ -161,12 +161,10 @@ cubes:
 ```
 
 Click **Save all** in the upper corner to save changes to the data model.
-Now, you can navigate to Cube’s Playground. The Playground is a web-based tool
-that allows you to query your data without connecting any tools or writing any
-code. It's the fastest way to explore and test your data model.
-
-You can select measures and dimensions from different cubes in playground,
-including your newly created `completed_percentage` measure.
+[Explore][ref-explore] lets you query your data without connecting any tools or
+writing any code. It's the fastest way to explore and test your data model.
+Explore lists views, not cubes, so the next step is to add the `orders` cube
+and its new `completed_percentage` measure to a view.
 
 ## Working with views
 
@@ -208,9 +206,11 @@ to include measures and dimensions from other cubes in the view. You can build
 your view by combining multiple joined cubes and specifying the path by which
 they should be joined for that particular view.
 
-After saving, you can experiment with your newly created view in the Playground.
+After saving, go to **Explore** in the sidebar, pick `orders_view`, and
+experiment with your newly created view.
 In the next section, we will learn how to query our `orders_view` using a BI
 tool.
 
 [ref-member-references]: /docs/data-modeling/concepts/syntax#references
+[ref-explore]: /docs/explore-analyze/explore
 [ref-visual-model]: /docs/data-modeling/visual-modeler
