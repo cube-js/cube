@@ -21,8 +21,10 @@ Viewer role, you can open explorations that others share with you,
 
 ### From the sidebar
 
-Click **Explore** in the sidebar. It reopens your last unsaved exploration, kept per
-deployment and per browser, or starts a new one. Open saved explorations from the
+Click **Explore** in the sidebar. It reopens the last exploration you didn't save in
+this deployment and browser. If there is none, or the last one you had open was saved,
+it starts a new one. To start over from a reopened exploration, see
+[Building a query](#building-a-query). Open saved explorations from the
 [workspace][ref-folders].
 
 A new exploration opens on the [new tab page][ref-new-tab-page], the same one that
@@ -98,6 +100,8 @@ the rows you drilled into. In the [data model IDE][ref-ide], click **Explore** i
 header to query your data model without leaving the IDE. Both open the
 [Explore dialog](#the-explore-dialog).
 
+{/* TODO: screenshot — data model IDE header with the Explore button */}
+
 ## Building a query
 
 You build an exploration the same way as a report in a workbook: pick measures and
@@ -110,7 +114,9 @@ history. To undo a change, press **Cmd+Z** (macOS) or **Ctrl+Z**
 **Ctrl+Shift+Z**.
 
 To clear the query and start over in the same view, click **Reset the report** next to
-the view's name at the top of the data pane.
+the view's name at the top of the data pane. To start over in another view, click the
+view's name and pick a view. If the exploration has a query, Cube asks you to confirm
+before it clears it.
 
 ## Exploring with the agent
 
