@@ -768,10 +768,27 @@ describe('QueryOrchestrator', () => {
       cacheMode: 'stale-if-slow',
       requestId: 'slow',
     };
+    await queryOrchestrator.fetchQuery({ ...queryBody });
+    // A later run times out before it has replaced its params, e.g. while a pre-aggregation builds:
+    // its fallback reads the result the previous run cached
+    expect(queryBody.values).toEqual([watermarkParam('orders.etl')]);
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
+
     await queryOrchestrator.fetchQuery(queryBody);
-    // The caller's fallback after a timeout reads the result the query was cached with
+    // A fallback after this run has replaced them reads the result under its own values
     expect(queryBody.values).toEqual(['2024-01-01T00:00:00.000Z']);
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
+  });
+
+  test('a query that reads WATERMARKS has no fallback before any run of it has finished', async () => {
+    const queryBody: TestQueryBody = {
+      query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      cacheMode: 'stale-if-slow',
+      requestId: 'first run',
+    };
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).toBeNull();
   });
 
   test('a build that fails to record its refresh group key values fails and drops its touch key', async () => {

@@ -23,6 +23,7 @@ import {
 } from './PreAggregations';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryStream } from './QueryStream';
+import { hasWatermarkParams } from './Watermarks';
 
 export type CacheAndQueryDriverType = 'memory' | 'cubestore' | /** removed, used for exception */ 'redis';
 
@@ -259,8 +260,10 @@ export class QueryOrchestrator {
       values,
     } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
 
+    // The body as the caller built it, with the WATERMARKS params this run replaces
+    const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
     if (values) {
-      // On the caller's body too: its stale-if-slow fallback reads the result cache under these values
+      // On the caller's body too: a stale-if-slow fallback after this point reads these values
       queryBody.values = values;
     }
 
@@ -308,6 +311,11 @@ export class QueryOrchestrator {
       queryBody,
       preAggregationsTablesToTempTables
     );
+
+    if (placeholderBody && !(result instanceof QueryStream)) {
+      // For a fallback that times out before a later run has replaced its params
+      await this.queryCache.rememberWatermarkValues(placeholderBody, queryBody.values);
+    }
 
     lastRefreshTimestamp = getLastUpdatedAtTimestamp([
       lastRefreshTimestamp,

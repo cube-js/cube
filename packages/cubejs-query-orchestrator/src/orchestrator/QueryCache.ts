@@ -29,7 +29,7 @@ import { LocalCacheDriver } from './LocalCacheDriver';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { LambdaQuery, LoadPreAggregationResult, PreAggregationDescription } from './PreAggregations';
 import type { PreAggregationLoadCache } from './PreAggregationLoadCache';
-import type { WatermarkQueries } from './Watermarks';
+import { hasWatermarkParams, type WatermarkQueries } from './Watermarks';
 import {
   getCacheHash,
   evaluateLocalRefreshKey,
@@ -1399,7 +1399,27 @@ export class QueryCache {
     return cachedValue && new Date(cachedValue.time);
   }
 
+  /**
+   * Records the watermarks a query that reads `WATERMARKS` last ran with, by its unreplaced body, so
+   * that its stale-if-slow fallback finds the result before this run has resolved its own.
+   */
+  public async rememberWatermarkValues(placeholderBody: QueryBody, values: QueryBody['values']) {
+    await this.cacheDriver.set(this.watermarkValuesKey(placeholderBody), values, this.getExpireSecs(placeholderBody));
+  }
+
+  protected watermarkValuesKey(placeholderBody: QueryBody): string {
+    return this.getKey('SQL_QUERY_WATERMARK_VALUES', getCacheHash(QueryCache.queryCacheKey(placeholderBody)));
+  }
+
   public async resultFromCacheIfExists(queryBody: QueryBody) {
+    if (hasWatermarkParams(queryBody.values)) {
+      const values = await this.cacheDriver.get<QueryBody['values']>(this.watermarkValuesKey(queryBody));
+      if (!values) {
+        return null;
+      }
+      queryBody = { ...queryBody, values };
+    }
+
     const cacheKey = QueryCache.queryCacheKey(queryBody);
     const cachedValue = await this.cacheDriver.get<CacheEntry>(this.queryCacheKey(cacheKey));
     if (cachedValue) {
