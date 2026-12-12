@@ -173,20 +173,21 @@ this.cube.ready$
 ## Do more with the Angular package
 
 - Let users build their own queries from the measures and dimensions in your
-  data model with `QueryBuilderService`, described in the
-  [`@cubejs-client/ngx` reference][ref-ngx].
+  data model with [`QueryBuilderService`][ref-ngx-querybuilder].
 - See all methods of `CubeClient` in the [reference][ref-ngx-api].
 
 ## Limitations
 
-- `watch` can show the result of an earlier query after a later one, and stops
-  at the first error. Use `switchMap` over `load` instead.
+- `CubeClient.watch`, which runs each query that an Observable of queries
+  emits, can show the result of an earlier query after a later one, and stops
+  at the first error. Use `switchMap` over `load` instead, as in
+  [Run a query again when the user changes a filter](#run-a-query-again-when-the-user-changes-a-filter).
 
 
 [ref-connect]: /reference/javascript-sdk#connect-to-cube
 [ref-query-data]: /reference/javascript-sdk#query-data
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
-[ref-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapioptions
 [ref-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
-[ref-ngx]: /reference/javascript-sdk/reference/cubejs-client-ngx
+[ref-ngx-querybuilder]: /reference/javascript-sdk/reference/cubejs-client-ngx#querybuilderservice
 [ref-ngx-api]: /reference/javascript-sdk/reference/cubejs-client-ngx#api

@@ -54,6 +54,11 @@ const cubeApi = cube(CUBE_TOKEN, {
   client runs, so generate it on your server for each user. Keep the API
   secret on the server.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
+
 To replace tokens that expire, pass a function that returns the token instead
 of the token itself. The client calls it before each request:
 
@@ -87,8 +92,8 @@ const resultSet = await cubeApi.load({
 
 Then turn the result set into the shape your chart or table needs:
 
-- [`chartPivot`][ref-core-chartpivot] gives one row per point on the x-axis,
-  with measure values as numbers. Most charting libraries take this shape.
+- [`chartPivot`][ref-core-chartpivot] gives one row per point on the x-axis.
+  Most charting libraries take this shape.
 - [`series`][ref-core-series] gives one series per measure, for libraries that
   draw each series from its own array.
 - [`tablePivot`][ref-core-tablepivot] gives one object per row, and
@@ -129,7 +134,8 @@ The REST (JSON) API returns numeric values as strings, and `load` keeps them as
 strings. This way, a value outside the range that JavaScript numbers hold
 exactly, from `Number.MIN_SAFE_INTEGER` to
 [`Number.MAX_SAFE_INTEGER`][link-max-safe-int], doesn't lose precision.
-`chartPivot` and `series` still return measure values as numbers.
+`chartPivot` and `series` always return measure values as numbers, so they
+lose precision outside that range too.
 
 If your values stay within that range, set `castNumerics` on the client to get
 numbers from every query that you run with it:
@@ -175,7 +181,7 @@ To cast the values of one query only, pass `castNumerics` to `load` in its
 [ref-core-ngx]: /reference/javascript-sdk/reference/cubejs-client-ngx
 [ref-core-ws]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-core-load]: /reference/javascript-sdk/reference/cubejs-client-core#load
-[ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
 [ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
 [ref-core-chartpivot]: /reference/javascript-sdk/reference/cubejs-client-core#chartpivot
 [ref-core-series]: /reference/javascript-sdk/reference/cubejs-client-core#series

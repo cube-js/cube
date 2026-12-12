@@ -102,9 +102,7 @@ transport, the client runs the query again every 5 seconds instead. The
 Cube returns numeric values as strings, so that large values don't lose
 precision (see [Get numbers as numbers][ref-numbers]). If your values stay
 within the range of JavaScript numbers, set `castNumerics` both on the client
-and in the `options` of `CubeProvider`. `useCubeQuery` reads the `CubeProvider`
-setting when it loads a query, and the client setting when it subscribes (see
-[Limitations](#limitations)):
+and in the `options` of `CubeProvider` (see [Limitations](#limitations)):
 
 ```jsx
 const cubeApi = cube(CUBE_TOKEN, {
@@ -126,8 +124,7 @@ export default function App() {
 - Let users build their own queries from the measures and dimensions in your
   data model with [`QueryBuilder`][ref-querybuilder].
 - Build your own query UI from the cubes and members of your data model with
-  the `useCubeMeta` hook. It and the other hooks are listed in the
-  [reference][ref-react-ref].
+  the [`useCubeMeta`][ref-usecubemeta] hook.
 - Call the Cube client directly, for example in an event handler, through
   [`CubeContext`][ref-cubecontext].
 
@@ -145,7 +142,7 @@ export default function App() {
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-ws]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
-[ref-react-ref]: /reference/javascript-sdk/reference/cubejs-client-react
+[ref-usecubemeta]: /reference/javascript-sdk/reference/cubejs-client-react#usecubemeta
 [ref-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
 [ref-cubeprovider]: /reference/javascript-sdk/reference/cubejs-client-react#cubeprovider
 [ref-cubecontext]: /reference/javascript-sdk/reference/cubejs-client-react#cubecontext

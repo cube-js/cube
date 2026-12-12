@@ -35,9 +35,9 @@ Pass the client and a query in the [query format][ref-query-format] to
 again each time the `query` prop changes. So build the query with `computed`
 from the values the user picks, and the result follows them.
 
-The default slot gets `loading` while the query runs, then either `error` or a
-`resultSet` to render. In this example, picking another status runs the query
-again:
+When `QueryRenderer` has only a default slot, the slot gets `loading` while the
+query runs, then either `error` or a `resultSet` to render. In this example,
+picking another status runs the query again:
 
 ```vue
 <script setup>
