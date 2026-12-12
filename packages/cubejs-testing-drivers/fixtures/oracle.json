@@ -235,7 +235,8 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation"
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ],
   "tesseractSkip": [
     "SQL API: BTRIM filters with default and explicit spaces",
@@ -304,6 +305,7 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation"
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ]
 }

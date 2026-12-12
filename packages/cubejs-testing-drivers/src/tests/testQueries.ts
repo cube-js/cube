@@ -3317,6 +3317,31 @@ from
       expect(res.rows).toMatchSnapshot();
     });
 
+    // BigQuery rejects TIMESTAMP ± INTERVAL with a month part; the pushed-down filter must still run
+    executePg('SQL API: Timestamp plus and minus month interval with SQL push down', async (connection) => {
+      const res = await connection.query(`
+        SELECT MEASURE(ECommerce.count) AS cnt
+        FROM ECommerce
+        WHERE LOWER(city) = 'columbus'
+          AND DATE_TRUNC('month', orderDate) + INTERVAL '6 months' >= CAST('2020-12-01' AS TIMESTAMP)
+          AND DATE_TRUNC('month', orderDate) - INTERVAL '1 year' < CAST('2019-12-01' AS TIMESTAMP)
+      `);
+      // Columbus orders from June to November 2020
+      expect(res.rows.map((row: any) => Number(row.cnt))).toEqual([7]);
+
+      // The same month arithmetic inside a filtered measure is pushed down as a measure filter
+      const patched = await connection.query(`
+        SELECT
+          SUM(CASE WHEN DATE_TRUNC('month', orderDate) + INTERVAL '6 months' >= CAST('2020-12-01' AS TIMESTAMP) THEN totalQuantity END) AS with_interval,
+          SUM(CASE WHEN orderDate >= CAST('2020-06-01' AS TIMESTAMP) THEN totalQuantity END) AS with_literal
+        FROM ECommerce
+        WHERE LOWER(city) = 'columbus'
+      `);
+      const [{ with_interval: withInterval, with_literal: withLiteral }] = patched.rows;
+      expect(Number(withInterval)).toBeGreaterThan(0);
+      expect(Number(withInterval)).toEqual(Number(withLiteral));
+    });
+
     // The category filter keeps the grouped query off the rollups: with Tesseract, pushed-down
     // SQL would read the internal rollup copy, which this suite doesn't build
     executePg('SQL API: Window function over measure (running total)', async (connection) => {
