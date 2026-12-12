@@ -16,10 +16,12 @@ pre-aggregations from them.
   give it **BigQuery Data Editor** instead of **BigQuery Data Viewer**: Cube
   creates a dataset and tables for them in BigQuery.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
-  service account, or, on the Enterprise plan, [OIDC workload identity
-  federation](#set-up-oidc-workload-identity-federation), which leaves no key
-  to store or rotate. With direct OIDC federation, you grant the roles above to
-  your deployment's federated principal instead of a service account.
+  service account; on Cube Core, [Application Default
+  Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
+  workload identity federation](#set-up-oidc-workload-identity-federation),
+  which leaves no key to store or rotate. With direct OIDC federation, you
+  grant the roles above to your deployment's federated principal instead of a
+  service account.
 - The [location][bq-docs-locations] of your datasets, if they aren't in the
   `US` multi-region.
 
@@ -140,15 +142,14 @@ variables** page.
    principal the **Workload Identity User** role on it. With the token
    config's default **Subject claim format**, that principal is
    `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/cube:deployment:<deployment-id>`,
-   where `<deployment-id>` is the number after `/d/` in your deployment's
-   URL, such as `9` in `https://acme.cubecloud.dev/d/9`. Give the service
-   account the roles from [Prerequisites](#prerequisites), including
-   **BigQuery Data Editor** if you build pre-aggregations. For direct
-   federation, skip the service account and grant those roles to the
-   federated principal.
+   where `<project-number>` and `cube-pool` are the project number and pool
+   ID in the provider's full resource name from step 2, and `<deployment-id>`
+   is the number after `/d/` in your deployment's URL, such as `9` in
+   `https://acme.cubecloud.dev/d/9`. Give the service account the roles from
+   [Prerequisites](#prerequisites). For direct federation, skip the service
+   account and grant those roles to the federated principal.
 5. In the connection form, select **OIDC workload identity federation** and
-   fill in its [fields](#oidc-workload-identity-federation). **WIF pool
-   audience** takes the same full resource name as the token config.
+   fill in its [fields](#oidc-workload-identity-federation).
 
 The form saves these fields as `GCP_POOL_AUDIENCE` and
 `GCP_SERVICE_ACCOUNT_EMAIL`. You can also set them on the deployment's
@@ -232,9 +233,9 @@ CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
 
 With OIDC workload identity federation, the export bucket needs a **Service
 account email**: Cube signs the URLs it downloads the exported files from as
-that service account, so direct federation can't use an export bucket. Give
-the service account **Storage Object Admin** on the bucket and **Service
-Account Token Creator** on itself, which lets it sign.
+that service account, so direct federation can't use an export bucket. Also
+give the service account **Service Account Token Creator** on itself, which
+lets it sign.
 
 ## SSL
 
