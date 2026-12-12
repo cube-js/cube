@@ -30,9 +30,6 @@ can rerun the analysis, share it and put it on a dashboard.
 
 ## Add Python to a report
 
-Ask the agent to write the analysis for you, or write the script yourself in a
-workbook report or an exploration.
-
 ### Ask the agent
 
 In [Analytics Chat](/docs/explore-analyze/analytics-chat) or the
@@ -159,8 +156,7 @@ save the new result with the report. Opening the report or a dashboard leaves
 the saved result as it is. **Reset** puts the starter script back.
 
 When the script, its input SQL or the value of a SQL parameter it uses has
-changed since the last run, the toolbar shows an **Outdated** tag. Click
-**Run** to refresh the result.
+changed since the last run, the toolbar shows an **Outdated** tag.
 
 <Frame>
   <img
@@ -249,8 +245,7 @@ where the script runs:
 
 A saved result keeps the rows of whoever ran it, and anyone who can view the
 workbook report or exploration sees that result, including people whose own
-access returns fewer rows. Row-level security applies when the script runs, not
-when someone views the result.
+access returns fewer rows.
 
 Dashboard viewers see the saved result too when they open the chart in
 **Explore**, and when the dashboard can't apply its filters to the report. So
@@ -283,14 +278,16 @@ still succeeds.
 
 The report keeps the previous result and shows the error next to its chart.
 Open the **Output** tab to read what the script printed, including its
-traceback. These errors come from the run rather than from the script's own
-code:
+traceback. Besides an error the script raises, a run fails when:
 
 - `output.json` holds a JSON object, or the script didn't write it. Write a flat
   array of rows, as [Write the script](#write-the-script) shows.
 - The output is over the row or size limit in [Limits](#limits). Aggregate in
   the script.
-- The input SQL or the script ran out of time. See [Limits](#limits).
+- The input SQL or the script took longer than its time limit in
+  [Limits](#limits). Filter or aggregate the input SQL, so that it runs faster
+  and the script gets fewer rows. In chat, an admin can raise the agent's
+  [query timeout](/admin/ai#query-timeout) for the input SQL.
 - A SQL parameter in the input SQL can't be filled, for example because the
   workbook doesn't declare it. Declare the parameter in the workbook.
 
