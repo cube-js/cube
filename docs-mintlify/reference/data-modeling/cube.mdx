@@ -199,7 +199,7 @@ You can also omit the cube name while defining a cube in JavaScript. This way,
 Cube doesn't register this cube globally; instead it returns a reference which
 you can use while combining cubes. Use it to generate data models dynamically
 or to reuse a cube with `extends`. Here is the previous example with an
-anonymous `order_facts`. An anonymous cube takes `sql`, not `sql_table`:
+anonymous `order_facts`:
 
 ```javascript
 const order_facts = cube({

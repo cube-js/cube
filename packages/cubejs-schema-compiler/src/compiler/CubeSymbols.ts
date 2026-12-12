@@ -10,7 +10,7 @@ import {
   QueryContextConditionFn,
   isQueryContextPredicate,
 } from './QueryContext';
-import { camelizeCube } from './utils';
+import { camelizeCube, withCamelizedKeys } from './utils';
 import {
   DrillQueryModel,
   ResolvedDrillQuery,
@@ -698,8 +698,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     if (cubeDefinition.extends) {
       const superCube = this.resolveSymbolsCall(cubeDefinition.extends, (name: string) => this.cubeReferenceProxy(name));
+      // A cube with no name is never transformed on its own, so nothing else camelizes its parameters
+      // (e.g. `sql_table`) before the extending cube inherits them
       // eslint-disable-next-line no-underscore-dangle
-      const parentCube = superCube.__cubeName ? this.getCubeDefinition(superCube.__cubeName) : superCube as unknown as CubeDefinition;
+      const parentCube = superCube.__cubeName ? this.getCubeDefinition(superCube.__cubeName) : withCamelizedKeys(superCube) as CubeDefinition;
       Object.setPrototypeOf(cubeObject, parentCube);
 
       // We have 2 different properties that are mutually exclusive: `sqlTable` & `sql`

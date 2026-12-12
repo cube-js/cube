@@ -71,6 +71,26 @@ function camelizeObjectPart(obj: unknown, camelizeKeys: boolean, level = 0, pare
   return obj;
 }
 
+/**
+ * Returns an object that inherits from `cube` and also answers its top-level snake_case keys by
+ * their camelCase names, leaving those keys on `cube` as written: user code can still read
+ * `cube.sql_table`.
+ * A camelCase name `cube` itself defines, such as one of its getters, is left to `cube`.
+ */
+export function withCamelizedKeys(cube: object): object {
+  const result = Object.create(cube);
+
+  for (const key of Object.keys(cube)) {
+    const camelizedKey = camelizeKey(key);
+    // An inherited camelCase name must not win over the cube's own snake_case key
+    if (camelizedKey !== key && !Object.prototype.hasOwnProperty.call(cube, camelizedKey)) {
+      result[camelizedKey] = cube[key as keyof typeof cube];
+    }
+  }
+
+  return result;
+}
+
 export function camelizeCube(cube: any): unknown {
   for (const key of Object.keys(cube)) {
     const camelizedKey = camelizeKey(key);
