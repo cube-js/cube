@@ -19,8 +19,7 @@ Cube queries your data source to:
 ## Serve queries from pre-aggregations
 
 A [pre-aggregation][ref-pre-aggs] stored in Cube Store serves queries without
-reaching your data source. Serving queries from pre-aggregations is the most
-effective way to reduce data source usage.
+reaching your data source.
 
 To find the queries that still reach your data source, open [Query
 History][ref-query-history] and set the **Cache** filter to **No cache**. Then
@@ -38,16 +37,14 @@ pre-aggregations are stored there.
 Even when pre-aggregations match all your queries, a new or malformed query can
 still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
 rejects every query that no pre-aggregation matches, with the
-`No pre-aggregation table has been built for this query yet` error. A query whose
-pre-aggregation isn't built yet fails with `No pre-aggregation partitions were built
-yet for the pre-aggregation serving this query`. An instance that builds
-pre-aggregations, such as in development mode, builds it first and then serves the
-query. A [refresh
+`No pre-aggregation table has been built for this query yet` error. On an instance
+that doesn't build pre-aggregations, such as an API instance in production, a query
+whose pre-aggregation isn't built yet fails with `No pre-aggregation partitions were
+built yet for the pre-aggregation serving this query`. In development mode, Cube
+builds the pre-aggregation first and then serves the query. A [refresh
 worker][ref-deploy-refresh-wrkr] keeps building and refreshing pre-aggregations in
 the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
-builds pre-aggregations in production, and every query fails. The data source still
-runs pre-aggregation builds, queries served by pre-aggregations stored in it, and
-refresh keys with `sql`.
+builds pre-aggregations in production, and every query fails.
 
 Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
 stored in the data source serves them: a streamed query can't read pre-aggregations
@@ -78,8 +75,9 @@ refresh_key:
 ```
 
 A refresh key with only `every` doesn't query your data source to decide when to
-refresh. A refresh key with `sql` runs its query on your data source at each check:
-every 10 seconds unless you also set `every`.
+refresh. A refresh key with `sql` runs its query on your data source at each check.
+Unless you also set `every`, Cube checks every 10 seconds, or every 2 minutes on
+Snowflake, BigQuery, Databricks, Athena, Presto, Trino, Hive, Firebolt and Pinot.
 
 To refresh right after your data pipeline finishes, also trigger the refresh from the
 pipeline with the [Orchestration API][ref-orchestration-api]. Scheduled refresh keeps
