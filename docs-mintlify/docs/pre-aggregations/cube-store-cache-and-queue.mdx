@@ -105,11 +105,12 @@ active.
 
 ### Identical queries run once
 
-A queue item's key is a hash of the query's SQL, its parameters and the
-pre-aggregations it reads. Adding an item is atomic and adds it only if the
-key isn't queued yet. So the first request creates the item, and every
-identical request, from the same API instance or any other, waits for that
-item instead. Before adding, an instance also checks whether a result for
+A query's queue item key is a hash of its SQL, its parameters and the
+pre-aggregations it reads. A build's key is a hash of its SQL and its refresh
+key values, so each new refresh key value makes a new item. Adding an item
+is atomic and adds it only if the key isn't queued yet. So the first request
+creates the item, and every identical request, from the same API instance or
+any other, waits for that item instead. Before adding, an instance also checks whether a result for
 the key has just finished. All waiters wake on the same result.
 
 ```mermaid actions={false}
@@ -224,10 +225,11 @@ Store keeps on each item:
 - **Stalled:** an `Active` item with no heartbeat for four heartbeat
   intervals, two minutes by default. The instance that claimed it most likely
   died: a crashed process, a killed pod, or a network partition.
-- **Orphaned:** a `Pending` item past its orphaned timeout, 120 seconds by
-  default. Each time a waiting client asks again, the deadline moves forward.
-  An orphaned item means every client that wanted the result has gone, so
-  running it would be wasted work.
+- **Orphaned:** a `Pending` item past its orphaned timeout: 120 seconds by
+  default, and one hour for builds started through the [Orchestration
+  API](/reference/orchestration-api). Each time a waiting client asks again,
+  the deadline moves forward. An orphaned item means every client that wanted
+  the result has gone, so running it would be wasted work.
 
 ```mermaid actions={false}
 flowchart TB
