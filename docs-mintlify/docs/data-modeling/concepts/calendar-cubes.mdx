@@ -1,81 +1,109 @@
 ---
 title: Calendar cubes
-description: Defines calendar cubes from dedicated calendar tables to drive custom fiscal or retail time shifts and non-default time granularities where Tesseract is enabled.
+description: Model a fiscal or retail calendar as a calendar cube, so that time dimensions group by its periods and time-shift measures compare with its prior periods.
 ---
 
-_Calendar cubes_ are used to implement custom calendars, such as retail calendars.
-If your data model contains a calendar table, it can be modeled as a calendar cube.
+A _calendar cube_ is a cube over a calendar table. The table has one row per date,
+and its columns say which fiscal or retail period each date belongs to. Use a
+calendar cube when your periods don't line up with the Gregorian calendar, such as in
+a 4-4-5 fiscal calendar. Queries then group by the calendar's own weeks, months,
+quarters and years. [Time-shift measures][ref-time-shift] compare each period with
+its counterpart in the calendar, such as the same weekday last year.
 
-Calendar cubes can be used to [override](#overriding-time-shifts) the default time
-shift behavior of time-shift measures as well as [override](#overriding-granularities)
-the default granularities of time dimensions.
+A calendar cube does two things with the columns of the calendar table:
 
-<Warning>
+- **Granularities** read the period a date belongs to from a column, instead of
+  computing it with `DATE_TRUNC`. See [Granularities](#overriding-granularities).
+- **Time shifts** read the date a period earlier from a column, instead of
+  subtracting an interval. See [Time shifts](#overriding-time-shifts).
 
-Calendar cubes are powered by Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
+Both apply to queries by a time dimension of the calendar cube. A query by a time
+dimension of another cube, e.g., `orders.created_at`, gets Gregorian periods and
+interval arithmetic.
 
-</Warning>
+## Prerequisites
 
-## Configuration
+Calendar cubes need Tesseract, the default SQL planner. With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, Cube ignores
+both overrides with no error: queries return Gregorian periods and shift by
+intervals.
 
-Calendar cubes are [cubes][ref-cubes] where the [`calendar` parameter][ref-cubes-calendar]
-is set to `true`. This indicates that the cube is a calendar cube and allows the use of
-custom time shifts and granularities.
+## Define a calendar cube {#configuration}
+
+Set the [`calendar` parameter][ref-cubes-calendar] to `true` on the cube over the
+calendar table, and make its date column the [primary key][ref-primary-key].
+On that time dimension, define the [`granularities`][ref-granularities] and the
+[`time_shift`][ref-dimension-time-shift] entries that read from the calendar's
+columns. Then join each fact cube to the calendar cube on its primary key:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: fiscal_calendar
+    sql_table: fiscal_calendar
     calendar: true
-    sql: >
-      SELECT
-        calendar_date,
-        start_of_week, start_of_month, start_of_year,
-        week_ago, month_ago, year_ago
-      FROM calendar_table
-    
+
     dimensions:
       - name: date
         sql: calendar_date
         type: time
         primary_key: true
 
-        time_shift:
-          - type: prior
-            interval: 1 week
-            sql: "{CUBE}.week_ago"
-
-          - type: prior
-            interval: 1 month
-            sql: "{CUBE}.month_ago"
-
-          - type: prior
-            interval: 1 year
-            sql: "{CUBE}.year_ago"
-        
         granularities:
           - name: week
-            sql: "{CUBE}.start_of_week"
-            
+            sql: "{CUBE}.fiscal_week_start"
+
           - name: month
-            sql: "{CUBE}.start_of_month"
-            
+            sql: "{CUBE}.fiscal_month_start"
+
+          - name: quarter
+            sql: "{CUBE}.fiscal_quarter_start"
+
           - name: year
-            sql: "{CUBE}.start_of_year"
+            sql: "{CUBE}.fiscal_year_start"
+
+        time_shift:
+          - type: prior
+            interval: 1 year
+            sql: "{CUBE}.same_weekday_last_year"
+
+  - name: orders
+    sql_table: orders
+
+    joins:
+      - name: fiscal_calendar
+        sql: "{CUBE.created_at} = {fiscal_calendar.date}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+    measures:
+      - name: revenue
+        sql: amount
+        type: sum
+
+      - name: revenue_prior_year
+        multi_stage: true
+        sql: "{revenue}"
+        type: number
+        time_shift:
+          - type: prior
+            interval: 1 year
 ```
 
 ```javascript title="JavaScript"
 cube(`fiscal_calendar`, {
+  sql_table: `fiscal_calendar`,
   calendar: true,
-  sql: `
-    SELECT
-      calendar_date,
-      start_of_week, start_of_month, start_of_year,
-      week_ago, month_ago, year_ago
-    FROM calendar_table
-  `,
 
   dimensions: {
     date: {
@@ -83,17 +111,56 @@ cube(`fiscal_calendar`, {
       type: `time`,
       primary_key: true,
 
-      time_shift: [
-        { type: `prior`, interval: `1 week`, sql: `${CUBE}.week_ago` },
-        { type: `prior`, interval: `1 month`, sql: `${CUBE}.month_ago` },
-        { type: `prior`, interval: `1 year`, sql: `${CUBE}.year_ago` }
-      ],
-
       granularities: {
-        week: { sql: `${CUBE}.start_of_week` },
-        month: { sql: `${CUBE}.start_of_month` },
-        year: { sql: `${CUBE}.start_of_year` }
-      }
+        week: { sql: `${CUBE}.fiscal_week_start` },
+        month: { sql: `${CUBE}.fiscal_month_start` },
+        quarter: { sql: `${CUBE}.fiscal_quarter_start` },
+        year: { sql: `${CUBE}.fiscal_year_start` }
+      },
+
+      time_shift: [
+        { type: `prior`, interval: `1 year`, sql: `${CUBE}.same_weekday_last_year` }
+      ]
+    }
+  }
+})
+
+cube(`orders`, {
+  sql_table: `orders`,
+
+  joins: {
+    fiscal_calendar: {
+      sql: `${CUBE.created_at} = ${fiscal_calendar.date}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    revenue: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    revenue_prior_year: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `number`,
+      time_shift: [
+        { type: `prior`, interval: `1 year` }
+      ]
     }
   }
 })
@@ -101,61 +168,41 @@ cube(`fiscal_calendar`, {
 
 </CodeGroup>
 
-<Warning>
+With this model, a query for `orders.revenue` and `orders.revenue_prior_year` by
+`fiscal_calendar.date` with the `month` granularity returns one row per fiscal month.
+Each row holds the revenue of that month, and the revenue of the dates that
+`same_weekday_last_year` maps the month's days to.
 
-A calendar cube must have exactly one [`primary_key`][ref-primary-key] dimension. A second
-one compiles without error but makes every query that references the cube fail with
-`Cube '...' has multiple primary keys, but only one is allowed for calendar cubes`.
+A calendar cube has exactly one primary key. With a second one, queries that use
+the calendar cube's dimensions fail with `Cube 'fiscal_calendar' has multiple
+primary keys, but only one is allowed for calendar cubes`.
 
-</Warning>
+You can also define the granularities and time shifts on a time dimension other
+than the primary key, as in the [`time_shift` reference][ref-dimension-time-shift].
+Facts still join on the primary key, and for a time shift Cube replaces the primary
+key in that join with the mapped date. So the primary key must hold the same dates
+as the mapped columns: with a numeric key such as `20240101`, time-shift measures
+don't return the prior period's facts.
 
-### Joins
+### Join cubes to the calendar {#joins}
 
-Calendar cubes are only useful when they are joined with other cubes in the data model.
+Join on the calendar cube's primary key, as `orders` does above: Cube applies a
+calendar time shift to that join (see [Time shifts](#overriding-time-shifts)).
+Granularities work through any join.
 
-<CodeGroup>
+The join compares the fact column with a date. In the examples on this page,
+`created_at`, `purchased_at` and `cancelled_at` hold dates. If your column holds
+timestamps, cast it to a date in the join's `sql`, e.g.,
+`{CUBE.created_at}::date = {fiscal_calendar.date}` in Postgres. Otherwise only facts
+at midnight match a calendar date, and the rest get no period, with no error.
 
-```yaml title="YAML"
-cubes:
-  - name: sales
-    sql_table: sales_facts
+### Join on several date columns {#joining-on-several-date-columns}
 
-    joins:
-      - name: fiscal_calendar
-        sql: "{CUBE}.date = {fiscal_calendar.date}"
-        relationship: many_to_one
-    
-    # ...
-```
-
-```javascript title="JavaScript"
-cube(`sales`, {
-  sql_table: `sales_facts`,
-
-  joins: {
-    fiscal_calendar: {
-      sql: `${CUBE}.date = ${fiscal_calendar.date}`,
-      relationship: `many_to_one`
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-When joining a calendar cube to other cubes, the following requirements must be met:
-- The calendar cube's join dimension must be of [type `time`][ref-time-dimension] and
-also be the [`primary_key`][ref-primary-key].
-- The other cube's join dimension must also be of [type `time`][ref-time-dimension].
-
-### Joining on several date columns
-
-A cube often has more than one date column, e.g., a subscription that has both
-a purchase date and a cancellation date. To use the calendar with each of them,
-join the calendar cube once per date column, giving each join its own
-[`alias`][ref-join-alias]:
+A cube often has more than one date column, e.g., a subscription that has both a
+purchase date and a cancellation date. To use the calendar with each of them, join
+the calendar cube once per date column, giving each join its own
+[`alias`][ref-join-alias]. In JavaScript, `joins` is then an array, because two
+joins name the same cube:
 
 <CodeGroup>
 
@@ -176,6 +223,11 @@ cubes:
         relationship: many_to_one
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: purchased_at
         sql: purchased_at
         type: time
@@ -207,6 +259,12 @@ cube(`subscriptions`, {
   ],
 
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     purchased_at: {
       sql: `purchased_at`,
       type: `time`
@@ -224,10 +282,9 @@ cube(`subscriptions`, {
 
 </CodeGroup>
 
-Each alias joins its own copy of the calendar, so the date that a query is
-grouped or filtered by is chosen by the path to the calendar member. For
-example, this query counts subscriptions by the fiscal year of their
-cancellation:
+Each alias joins its own copy of the calendar. The path to the calendar member
+decides which date a query groups or filters by. For example, this query counts
+subscriptions by the fiscal year of their cancellation:
 
 ```json
 {
@@ -241,370 +298,208 @@ cancellation:
 }
 ```
 
-Custom granularities and time shifts of the calendar cube apply through each
-alias, too. To expose both dates to end users, include each alias in a
-[view][ref-views] with its own `join_path`, e.g.,
-`subscriptions.purchase_calendar` and `subscriptions.cancellation_calendar`, and
-a `prefix` to tell them apart.
+Granularities and time shifts of the calendar cube apply through each alias, too.
+To expose both dates to end users, include each alias in a [view][ref-views] with
+its own `join_path`, e.g., `subscriptions.purchase_calendar` and
+`subscriptions.cancellation_calendar`, and a `prefix` to tell them apart. See
+[using join aliases in views][ref-join-alias-views] for an example.
 
-## Overriding time shifts
+## Granularities {#overriding-granularities}
 
-Calendar cubes can be used to override the default time shift behavior of [time-shift
-measures][ref-time-shift]. It can help implement custom time shifts or reuse common time
-shifts across multiple cubes.
+Cube computes the default [granularities][ref-granularities], such as `week`,
+`month` or `year`, with SQL functions like `DATE_TRUNC`. A fiscal or retail calendar
+defines these periods differently, e.g., a 4-4-5 calendar has months of four or five
+weeks. A granularity with `sql` reads the start of the period from a column of the
+calendar table instead.
 
-By default, a time shift like `prior` + `1 month` will add `INTERVAL '1 month'` to the
-time dimension value in the generated SQL. However, with custom calendars, a more nuanced
-approach is often needed, such as mapping each date to another pre-calculated date from
-the calendar table.
+In the example above, the `month` granularity reads `fiscal_month_start`. A query for
+`orders.revenue` by `fiscal_calendar.date` with the `month` granularity generates
+this SQL:
 
-In the following example, the `custom_calendar` cube defines a custom time shift for
-`prior` + `1 month` that uses the `month_ago` column from the calendar table. It also
-defines a custom time shift `my_favorite_time_shift` of type `prior` + the `42 days`
-interval.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: custom_calendar
-    calendar: true
-    sql: >
-      SELECT '2025-01-01' AS date, '2024-12-15' AS month_ago UNION ALL
-      SELECT '2025-02-01' AS date, '2025-01-15' AS month_ago UNION ALL
-      SELECT '2025-03-01' AS date, '2025-02-15' AS month_ago UNION ALL
-      SELECT '2025-04-01' AS date, '2025-03-15' AS month_ago UNION ALL
-      SELECT '2025-05-01' AS date, '2025-04-15' AS month_ago UNION ALL
-      SELECT '2025-06-01' AS date, '2025-05-15' AS month_ago
-    
-    dimensions:
-      - name: date
-        sql: "{CUBE}.date::TIMESTAMP"
-        type: time
-        primary_key: true
-
-        time_shift:
-          - type: prior
-            interval: 1 month
-            sql: "{CUBE}.month_ago::TIMESTAMP"
-        
-          - type: prior
-            interval: 42 days
-            name: my_favorite_time_shift
-
-  - name: sales
-    sql: >
-      SELECT 1 AS id, 101 AS amount, '2025-01-01'::TIMESTAMP AS date UNION ALL
-      SELECT 2 AS id, 202 AS amount, '2025-02-01'::TIMESTAMP AS date UNION ALL
-      SELECT 3 AS id, 303 AS amount, '2025-03-01'::TIMESTAMP AS date UNION ALL
-      SELECT 4 AS id, 404 AS amount, '2025-04-01'::TIMESTAMP AS date UNION ALL
-      SELECT 5 AS id, 505 AS amount, '2025-05-01'::TIMESTAMP AS date UNION ALL
-      SELECT 6 AS id, 606 AS amount, '2025-06-01'::TIMESTAMP AS date
-
-    joins:
-      - name: custom_calendar
-        sql: "{CUBE}.date = {custom_calendar.date}"
-        relationship: many_to_one
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-
-    measures:
-      - name: total_sales
-        sql: amount
-        type: sum
-
-      - name: total_sales_prior_month
-        sql: "{total_sales}"
-        type: number
-        multi_stage: true
-        time_shift:
-          - type: prior
-            interval: 1 month
-
-      - name: total_sales_few_days_ago
-        sql: "{total_sales}"
-        type: number
-        multi_stage: true
-        time_shift:
-          - name: my_favorite_time_shift
+```sql
+SELECT "fiscal_calendar".fiscal_month_start "fiscal_calendar__date_month",
+  sum("orders".amount) "orders__revenue"
+FROM orders AS "orders"
+LEFT JOIN fiscal_calendar AS "fiscal_calendar"
+  ON "orders".created_at = "fiscal_calendar".calendar_date
+GROUP BY 1
 ```
 
-```javascript title="JavaScript"
-cube(`custom_calendar`, {
-  calendar: true,
-  sql: `
-    SELECT '2025-01-01' AS date, '2024-12-15' AS month_ago UNION ALL
-    SELECT '2025-02-01' AS date, '2025-01-15' AS month_ago UNION ALL
-    SELECT '2025-03-01' AS date, '2025-02-15' AS month_ago UNION ALL
-    SELECT '2025-04-01' AS date, '2025-03-15' AS month_ago UNION ALL
-    SELECT '2025-05-01' AS date, '2025-04-15' AS month_ago UNION ALL
-    SELECT '2025-06-01' AS date, '2025-05-15' AS month_ago
-  `,
+An override applies only to the dimension and the granularity it is defined on. It
+doesn't need `calendar: true`: a granularity with `sql` works on a time dimension of
+any cube. Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity
+still uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar]
+models a 4-5-4 retail calendar in full.
 
-  dimensions: {
-    date: {
-      sql: `${CUBE}.date::TIMESTAMP`,
-      type: `time`,
-      primary_key: true,
-
-      time_shift: [
-        { type: `prior`, interval: `1 month`, sql: `${CUBE}.month_ago::TIMESTAMP` },
-        { type: `prior`, interval: `42 days`, name: `my_favorite_time_shift` }
-      ]
-    }
-  }
-})
-
-cube(`sales`, {
-  sql: `
-    SELECT 1 AS id, 101 AS amount, '2025-01-01'::TIMESTAMP AS date UNION ALL
-    SELECT 2 AS id, 202 AS amount, '2025-02-01'::TIMESTAMP AS date UNION ALL
-    SELECT 3 AS id, 303 AS amount, '2025-03-01'::TIMESTAMP AS date UNION ALL
-    SELECT 4 AS id, 404 AS amount, '2025-04-01'::TIMESTAMP AS date UNION ALL
-    SELECT 5 AS id, 505 AS amount, '2025-05-01'::TIMESTAMP AS date UNION ALL
-    SELECT 6 AS id, 606 AS amount, '2025-06-01'::TIMESTAMP AS date
-  `,
-
-  joins: {
-    custom_calendar: {
-      sql: `${CUBE}.date = ${custom_calendar.date}`,
-      relationship: `many_to_one`
-    }
-  },
-
-  dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
-    }
-  },
-
-  measures: {
-    total_sales: {
-      sql: `amount`,
-      type: `sum`
-    },
-
-    total_sales_prior_month: {
-      sql: `${total_sales}`,
-      type: `number`,
-      multi_stage: true,
-      time_shift: [
-        { type: `prior`, interval: `1 month` }
-      ]
-    },
-
-    total_sales_few_days_ago: {
-      sql: `${total_sales}`,
-      type: `number`,
-      multi_stage: true,
-      time_shift: [
-        { name: `my_favorite_time_shift` }
-      ]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-When the `sales.total_sales_prior_month` and `sales.total_sales_few_days_ago` measures are
-queried together with the `custom_calendar.date` time dimension, the generated SQL uses the
-custom time shifts defined in the `custom_calendar` cube: one with the `month_ago`
-column and another with `INTERVAL '42 days'`.
-
-## Overriding granularities
-
-Calendar cubes can be used to override the default [granularities][ref-granularities] of
-[time dimensions][ref-time-dimension].
-
-By default, SQL functions like `DATE_TRUNC` are used to calculate default granularities,
-such as `day`, `month`, or `year`. However, custom calendars often have different
-definitions for these periods, e.g., a retail calendar might use 4-5-4 week patterns.
-
-Calendar cubes allow you to define custom SQL expressions for each granularity.
-In the following example, the `custom_calendar` cube overrides the default `month`
-granularity with a pre-calculated `mid_month` column:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: custom_calendar
-    calendar: true
-    sql: >
-      SELECT '2025-01-02' AS date, '2025-01-15' AS mid_month UNION ALL
-      SELECT '2025-02-04' AS date, '2025-02-15' AS mid_month UNION ALL
-      SELECT '2025-03-09' AS date, '2025-03-15' AS mid_month UNION ALL
-      SELECT '2025-04-17' AS date, '2025-04-15' AS mid_month UNION ALL
-      SELECT '2025-05-21' AS date, '2025-05-15' AS mid_month UNION ALL
-      SELECT '2025-06-30' AS date, '2025-06-15' AS mid_month
-    
-    dimensions:
-      - name: date
-        sql: "{CUBE}.date::TIMESTAMP"
-        type: time
-        primary_key: true
-
-        granularities:
-          - name: month
-            sql: "{CUBE}.mid_month::TIMESTAMP"
-
-  - name: sales
-    sql: >
-      SELECT 1 AS id, 101 AS amount, '2025-01-02'::TIMESTAMP AS date UNION ALL
-      SELECT 2 AS id, 202 AS amount, '2025-02-04'::TIMESTAMP AS date UNION ALL
-      SELECT 3 AS id, 303 AS amount, '2025-03-09'::TIMESTAMP AS date UNION ALL
-      SELECT 4 AS id, 404 AS amount, '2025-04-17'::TIMESTAMP AS date UNION ALL
-      SELECT 5 AS id, 505 AS amount, '2025-05-21'::TIMESTAMP AS date UNION ALL
-      SELECT 6 AS id, 606 AS amount, '2025-06-30'::TIMESTAMP AS date
-
-    joins:
-      - name: custom_calendar
-        sql: "{CUBE}.date = {custom_calendar.date}"
-        relationship: many_to_one
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-
-    measures:
-      - name: revenue
-        sql: amount
-        type: sum
-```
-
-```javascript title="JavaScript"
-cube(`custom_calendar`, {
-  calendar: true,
-  sql: `
-    SELECT '2025-01-02' AS date, '2025-01-15' AS mid_month UNION ALL
-    SELECT '2025-02-04' AS date, '2025-02-15' AS mid_month UNION ALL
-    SELECT '2025-03-09' AS date, '2025-03-15' AS mid_month UNION ALL
-    SELECT '2025-04-17' AS date, '2025-04-15' AS mid_month UNION ALL
-    SELECT '2025-05-21' AS date, '2025-05-15' AS mid_month UNION ALL
-    SELECT '2025-06-30' AS date, '2025-06-15' AS mid_month
-  `,
-
-  dimensions: {
-    date: {
-      sql: `${CUBE}.date::TIMESTAMP`,
-      type: `time`,
-      primary_key: true,
-
-      granularities: {
-        month: { sql: `${CUBE}.mid_month::TIMESTAMP` }
-      }
-    }
-  }
-})
-
-cube(`sales`, {
-  sql: `
-    SELECT 1 AS id, 101 AS amount, '2025-01-02'::TIMESTAMP AS date UNION ALL
-    SELECT 2 AS id, 202 AS amount, '2025-02-04'::TIMESTAMP AS date UNION ALL
-    SELECT 3 AS id, 303 AS amount, '2025-03-09'::TIMESTAMP AS date UNION ALL
-    SELECT 4 AS id, 404 AS amount, '2025-04-17'::TIMESTAMP AS date UNION ALL
-    SELECT 5 AS id, 505 AS amount, '2025-05-21'::TIMESTAMP AS date UNION ALL
-    SELECT 6 AS id, 606 AS amount, '2025-06-30'::TIMESTAMP AS date
-  `,
-
-  joins: {
-    custom_calendar: {
-      sql: `${CUBE}.date = ${custom_calendar.date}`,
-      relationship: `many_to_one`
-    }
-  },
-
-  dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
-    }
-  },
-
-  measures: {
-    revenue: {
-      sql: `amount`,
-      type: `sum`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-When querying `sales.revenue` by `custom_calendar.date` with monthly granularity, the
-`mid_month` column will be used instead of the standard `DATE_TRUNC('month', date)`
-expression in the generated SQL.
-
-<Warning>
-
-**A [pre-aggregation][ref-pre-aggregations] must declare the overridden granularity
-itself.** A rollup that names it is built from the overriding column and serves those
-queries correctly.
-
-A rollup at a finer granularity is not a correct source. Cube can still match one through
-the granularity hierarchy — a `day` rollup for a `month` query — but the rollup holds
-`DATE_TRUNC` buckets that the overriding column cannot be recovered from, so the query
-either fails or returns Gregorian periods. Custom periods cannot be assembled from
-predefined ones.
-
-</Warning>
+**A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
+it declares that granularity.** A rollup with `granularity: month` is built from
+`fiscal_month_start` and serves monthly queries. Cube never derives an overridden
+granularity from a finer one, so monthly queries don't match a `day` rollup and go
+to the data source.
 
 ### Naming a granularity defined with `sql`
 
-A granularity defined with `sql` must be named after a default granularity: `second`,
-`minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`. Names are matched
-case-insensitively. The `sql` parameter changes what an existing unit of time means; it
-cannot introduce a new one. A granularity under a name of your own, such as `fiscal_week`,
-does not compile:
+A granularity defined with `sql` must be named after a default granularity, in
+lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
+The `sql` parameter changes what an existing unit of time means; it can't introduce a
+new one. A granularity under a name of your own, such as `fiscal_week`, doesn't
+compile:
 
+```text
+dimensions.date.granularities.fiscal_week: a granularity defined with 'sql' must be
+named after one of the predefined granularities (day, hour, minute, month, quarter,
+second, week, year). Define 'fiscal_week' with 'interval' instead
 ```
-dimensions.<dimension>.granularities.fiscal_week: a granularity defined with 'sql'
-must be named after one of the predefined granularities (day, hour, minute, month,
-quarter, second, week, year). Define 'fiscal_week' with 'interval' instead
-```
-
-The reason is that `interval` is what places a granularity in the `day` → `week` →
-`month` → `quarter` → `year` hierarchy, so Cube knows what to roll it up from and what to
-decompose it into. A default granularity brings that position with it; a name of your own
-does not, so it has to state its `interval`.
 
 The two styles serve different purposes:
 
-| | `interval` with `offset` or `origin` | `sql` |
+| | `interval` | `sql` |
 | --- | --- | --- |
 | **Name** | Any name of your own | A default granularity only |
-| **Definition** | Derived arithmetically from a fixed-length unit | Read from a pre-calculated column |
-| **Variable-length periods** | Not supported | Supported |
+| **Definition** | Regular intervals, such as `1 week` or `1 month`, moved with `offset` or `origin` | Read from a pre-calculated column |
+| **Irregular periods** | Not supported | Supported |
 
-Use `interval` to add a granularity, for example a fiscal week of a regular seven days.
-See the [custom granularity recipe][ref-recipe-custom-granularity] for `fiscal_week`,
-`fiscal_quarter`, and `fiscal_year` defined that way. Use `sql` when a period varies in
-length and cannot be derived arithmetically, such as the months and quarters of a 4-5-4
-retail calendar. The [custom calendar recipe][ref-recipe-custom-calendar] models a 4-5-4
-calendar in full.
+Use `interval` to add a granularity, e.g., a week that starts on Sunday. See the
+[custom granularity recipe][ref-recipe-custom-granularity] for `sunday_week`,
+`fiscal_quarter`, and `fiscal_year` defined that way. Use `sql` when periods follow
+no regular interval, such as the months and quarters of a 4-5-4 retail calendar.
 
+## Time shifts {#overriding-time-shifts}
+
+A [time-shift measure][ref-time-shift] like `revenue_prior_year` normally subtracts
+an interval: `prior` + `1 year` reads the facts of the same dates a year earlier.
+Such a date usually falls on another weekday, so a Saturday is compared with a
+Friday. A calendar time shift reads the earlier date from a column of the calendar
+table instead.
+
+Cube matches a measure's time shift to an entry in the calendar dimension's
+`time_shift` by `type` and `interval`. In the example above, `revenue_prior_year`
+(`prior` + `1 year`) matches the entry that reads `same_weekday_last_year`. In an
+entry with `sql`, `type` and `interval` only identify the entry, and the column
+decides the date. Cube then joins each calendar date to the facts of its mapped date
+and groups the result by the calendar's period. This excerpt of the generated SQL
+shows the two joins that compute `revenue` and `revenue_prior_year`:
+
+```sql
+-- revenue
+LEFT JOIN fiscal_calendar AS "fiscal_calendar"
+  ON "orders".created_at = "fiscal_calendar".calendar_date
+
+-- revenue_prior_year
+LEFT JOIN fiscal_calendar AS "fiscal_calendar"
+  ON "orders".created_at = "fiscal_calendar".same_weekday_last_year
+```
+
+Because the mapping is per date, it works for periods of any length. A fiscal month
+of four or five weeks gets the facts of its own counterpart. Every cube joined to
+the calendar cube uses the same mappings, so you define each one once.
+
+A measure whose `type` and `interval` match no entry, e.g., `prior` + `1 month`
+here, shifts the calendar's primary key by the interval:
+`"fiscal_calendar".calendar_date + interval '-1 months'`.
+
+### Named time shifts
+
+Give an entry a `name` when two measures need different mappings for the same
+period, e.g., the same weekday last year and the same date last year. A measure
+references a named entry by `name`, with no `type` or `interval`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: fiscal_calendar
+    # ...
+
+    dimensions:
+      - name: date
+        # ...
+
+        time_shift:
+          - type: prior
+            interval: 1 year
+            sql: "{CUBE}.same_weekday_last_year"
+
+          - name: same_date_last_year
+            sql: "{CUBE}.same_date_last_year"
+
+  - name: orders
+    # ...
+
+    measures:
+      - name: revenue_same_date_last_year
+        multi_stage: true
+        sql: "{revenue}"
+        type: number
+        time_shift:
+          - name: same_date_last_year
+```
+
+```javascript title="JavaScript"
+cube(`fiscal_calendar`, {
+  // ...
+
+  dimensions: {
+    date: {
+      // ...
+
+      time_shift: [
+        { type: `prior`, interval: `1 year`, sql: `${CUBE}.same_weekday_last_year` },
+        { name: `same_date_last_year`, sql: `${CUBE}.same_date_last_year` }
+      ]
+    }
+  }
+})
+
+cube(`orders`, {
+  // ...
+
+  measures: {
+    revenue_same_date_last_year: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `number`,
+      time_shift: [
+        { name: `same_date_last_year` }
+      ]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A named entry can also have a `type` and an `interval` instead of `sql`. Then it
+shifts the calendar's primary key by that interval. A query with a measure that
+references a name the calendar doesn't define fails with `Time shift with name
+<name> not found for dimension <dimension>`.
+
+To serve calendar time shifts from a pre-aggregation, see [matching time-shift
+measures][ref-matching-time-shift].
+
+## Limitations
+
+- A granularity named `Week` or `MONTH` compiles, but Cube never applies it. A query
+  with `week` uses `DATE_TRUNC`, and a query with `Week` fails. Name the granularity
+  in lowercase.
+- Cube matches a measure's `type` and `interval` to the first calendar entry with the
+  same `type` and `interval`, including named entries. List an entry with `type`,
+  `interval` and `sql` before any named entry with the same `type` and `interval`.
+- Cube doesn't check that a join to a calendar cube uses its primary key. Through a
+  join on another dimension, time-shift measures don't follow the calendar, with no
+  error.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
-[ref-time-dimension]: /docs/data-modeling/dimensions#time-dimensions
 [ref-granularities]: /reference/data-modeling/dimensions#granularities
-[ref-cubes]: /reference/data-modeling/cube
+[ref-dimension-time-shift]: /reference/data-modeling/dimensions#time_shift
 [ref-cubes-calendar]: /reference/data-modeling/cube#calendar
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-recipe-custom-granularity]: /recipes/data-modeling/custom-granularity
 [ref-recipe-custom-calendar]: /recipes/data-modeling/custom-calendar
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
 [ref-views]: /reference/data-modeling/view

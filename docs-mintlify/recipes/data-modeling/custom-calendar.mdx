@@ -8,15 +8,9 @@ calendar. This recipe implements the [4-5-4 calendar][link-454], a retail calend
 in the US and Canada, as a [calendar cube][ref-calendar-cubes]. The same approach applies
 to any other custom calendar, such as a fiscal one.
 
-<Warning>
-
-Calendar cubes are powered by Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-Querying a [to-date rolling window][ref-rolling-window] over an overridden granularity
-also requires v1.7.32 or later, and [join aliases][ref-join-alias] require v1.8.7 or
-later.
-
-</Warning>
+Calendar cubes need Tesseract, the default SQL planner. Querying a [to-date rolling
+window][ref-rolling-window] over an overridden granularity needs v1.7.32 or later, and
+[join aliases][ref-join-alias] need v1.8.7 or later.
 
 ## Use case
 
@@ -26,9 +20,9 @@ month is either four or five weeks long. Every month therefore begins on the sam
 and contains the same number of Saturdays and Sundays as its counterpart a year earlier,
 which is what makes like-for-like sales reporting possible.
 
-Because a retail month varies in length, it cannot be derived arithmetically from a
-fixed-length interval. It has to be read from a calendar table that states, for every
-date, which retail period that date belongs to.
+Because retail months follow a 4-5-4 pattern of weeks rather than a regular interval,
+no `interval` can reproduce them. A retail month has to be read from a calendar table
+that states, for every date, which retail period that date belongs to.
 
 ## Data modeling
 
@@ -244,9 +238,14 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Both sides of a join must be time dimensions, and the calendar cube's side must be its
-`primary_key`. In JavaScript, define `joins` as an array, because an alias is not
+Join on the calendar cube's `primary_key`: time shifts follow the calendar only through
+that join. In JavaScript, define `joins` as an array, because an alias is not
 available when `joins` is an object keyed by cube name.
+
+The joins compare `created_at` and `completed_at` with a date. If they hold timestamps,
+cast them in the join's `sql`, e.g., `{CUBE}.created_at::date = {created_calendar.date}`
+in Postgres. Otherwise only orders created or completed at midnight get a retail period
+by that date, with no error.
 
 Each alias is a separate copy of the calendar cube with the same granularities and time
 shifts. A query chooses the date by the path: `orders.created_calendar.date` translates
@@ -365,8 +364,10 @@ five-week month accumulates over all five of its weeks.
 
 ## Pre-aggregations
 
-A [pre-aggregation][ref-pre-aggregations] over an overridden granularity must declare that
-granularity. A rollup on `month` is built from the `retail_month_begins` column and serves
+A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if it
+declares that granularity: Cube never builds an overridden granularity from a finer
+rollup, so a `month` query doesn't match a `day` rollup and goes to the data source. A
+rollup on `month` is built from the `retail_month_begins` column and serves
 queries at `month`. Its time dimension goes through an alias, so it serves only queries by
 that alias, here `orders.created_calendar.date`:
 
@@ -401,19 +402,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Warning>
-
-**Declare the overridden granularity explicitly rather than relying on a finer rollup.**
-Cube can match a `day` rollup for a `month` query through the granularity hierarchy, but
-that rollup holds `DATE_TRUNC` buckets, and retail months cannot be assembled from them.
-The query then either fails or returns Gregorian months.
-
-Add a rollup for each retail period you query.
-
-</Warning>
+Add a rollup for each retail period and each calendar alias you query by.
 
 [link-454]: https://nrf.com/resources/4-5-4-calendar
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-calendar-cubes-naming]: /docs/data-modeling/concepts/calendar-cubes#naming-a-granularity-defined-with-sql
 [ref-cubes-calendar]: /reference/data-modeling/cube#calendar

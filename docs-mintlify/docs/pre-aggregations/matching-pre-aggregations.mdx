@@ -282,9 +282,9 @@ cubes:
 
 Each row of `revenue_by_day` holds the revenue of the prior fiscal year for its
 day and status. A query with the same dimensions and granularity matches the
-rollup. Cube can also roll the stored values up, e.g., to the `month`
-granularity or without `status`. This requires that the time-shift measure meets
-all of these conditions:
+rollup. Cube can also roll the stored values up, e.g., without `status`, or to
+the `month` granularity when the calendar cube doesn't override `month`. This
+requires that the time-shift measure meets all of these conditions:
 
 - Its `sql` references one measure, e.g., `{revenue}`. An expression, e.g.,
 `{revenue} * 2`, does not roll up.
