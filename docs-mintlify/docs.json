@@ -346,7 +346,7 @@
               "admin/deployment/limits",
               "admin/deployment/infrastructure",
               {
-                "group": "Dedicated Infrastructure",
+                "group": "Single-tenant infrastructure and BYOC",
                 "root": "admin/deployment/dedicated/index",
                 "pages": [
                   {
