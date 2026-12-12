@@ -1328,7 +1328,7 @@ these combinations:
   `sql`.
 - `name`, `type`, and `interval`: a measure that references the `name` shifts by the
   interval. So does a measure with the same `type` and `interval`, unless an entry
-  with `sql` for them comes first.
+  with `sql` has them.
 
 The cube's primary key, `date_key` in the example below, must hold the same dates
 as `calendar_date`: for a time shift, Cube replaces the primary key with the mapped
