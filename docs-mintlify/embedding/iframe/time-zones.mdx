@@ -98,7 +98,9 @@ Switch the zone after the embed has loaded by sending a
 [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message
 from the host page. This takes precedence over every other source — the URL parameter, a
 session's `settings.timezone`, a dashboard's own pinned zone, and the account default —
-use it when your own user changes their zone:
+use it when your own user changes their zone. `sendAction` is the helper from
+[Sending actions](/embedding/iframe/events#sending-actions), which posts the message to
+the embed iframe:
 
 ```js
 sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });

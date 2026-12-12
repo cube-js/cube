@@ -392,8 +392,8 @@ in **Admin → Agents**, or — for the deployment form — from
 - **`messageId`** (string): Client-provided identifier for the user message. Must match the format `<timestamp>-message` (a 13+ digit Unix timestamp in milliseconds followed by `-message`), e.g. `1717500000000-message`. Used to make requests idempotent — see [Idempotency](#idempotency).
 - **`sessionSettings`** (object, required for API key authentication; ignored
   with Cube token authentication, where identity comes from the token claims,
-  except for `securityContext` and `timezone` — see
-  [Security context in the request body](#security-context-in-the-request-body)):
+  except for `timezone`, and for `securityContext` (see
+  [Security context in the request body](#security-context-in-the-request-body))):
   Session configuration for the user
   - **`externalId`** (string): Unique identifier for the external user. Either `externalId` or `internalId` should be provided.
   - **`internalId`** (string): Email address of an internal Cube Cloud user. The user must already exist. Either `externalId` or `internalId` should be provided.
