@@ -8,10 +8,10 @@ and the full app in [Creator Mode](/embedding/iframe/creator-mode) — bucket ti
 zone you control. You can set a default for the whole account, override it per embed with
 a URL parameter, or switch it at runtime from the host page.
 
-This matters most when your end users are not in your deployment's zone: without it,
-"today" in an embedded dashboard means today in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone), not in your
-customer's.
+This matters most when your end users are not in the zone your account uses: without it,
+"today" in an embedded dashboard means today in the account-wide time zone, or the
+deployment's [default time zone](/docs/data-modeling/configuration#default-time-zone)
+when there is none, not in your customer's.
 
 <Note>
 
