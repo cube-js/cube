@@ -691,7 +691,8 @@ components:
             Output format of the result `data` payload. `default` returns row-oriented data
             (`V1LoadResultDataRow`); `compact` returns a `{ members, dataset }` object with rows of
             primitive arrays (`V1LoadResultDataCompact`); `columnar` returns a `{ members, columns
-            }` object with one primitive array per member (`V1LoadResultDataColumnar`).
+            }` object with one primitive array per member (`V1LoadResultDataColumnar`). In an
+            array of queries, Cube ignores it and returns each result in the `default` format.
           enum:
             - default
             - compact
