@@ -981,7 +981,7 @@ also has a `refreshGroupSnapshots` property for the job's partition:
   `watermark` value:
   - before Cube first records the group's tables;
   - after the record expires;
-  - after you change the `watermark`, right away;
+  - after you change the `sql` or `every` of the group's `watermark`, right away;
   - after you add a pre-aggregation to the group or remove one from it, or
     change a pre-aggregation's measures, dimensions, SQL or indexes, from the
     next check.

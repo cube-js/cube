@@ -287,11 +287,12 @@ Queries read a pre-aggregation's latest tables, as if it weren't in a group:
 - after you change the `sql` or `every` of the `watermark`: the whole group
   reads its latest tables at once, until every partition of the group is
   current for the same `watermark` value again;
-- once the group's record expires, after the refresh worker stops checking the
-  group. The record lasts
+- once the group's record expires. The record lasts
   [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
-  from when it was last written. A check that changes nothing writes it again
-  once half of that time has passed;
+  from when a check last wrote it. A check that changes nothing writes it again
+  once half of that time has passed. Without a refresh worker, only build jobs
+  check the group, so trigger build jobs for the group and request their
+  statuses at least that often;
 - while the groups of a pre-aggregation in several groups record different
   tables for it. `WATERMARKS` reads the `watermark` in each group's own record.
 
