@@ -18,14 +18,14 @@ Custom dashboard themes are managed under the **Manage dashboard themes** permis
 
 A theme defines styles for the following parts of a dashboard:
 
-| Section        | Properties                                                 |
-| -------------- | ---------------------------------------------------------- |
-| **Background** | Background color, padding                                  |
-| **Widgets**    | Card background color, padding                             |
-| **Borders**    | Color, width, style, corner radius                         |
-| **Titles**     | Color, font size, font weight, font family                 |
-| **Text**       | Color, secondary color, body font family, code font family |
-| **Controls**   | Card background color, padding, borders, titles            |
+| Section               | Properties                                                 |
+| --------------------- | ---------------------------------------------------------- |
+| **Background**        | Background color, padding                                  |
+| **Widgets**           | Card background color, padding                             |
+| **Widgets → Borders** | Color, width, style, corner radius                         |
+| **Widgets → Titles**  | Color, font size, font weight, font family                 |
+| **Widgets → Text**    | Color, secondary color, body font family, code font family |
+| **Controls**          | Card background color, padding, borders, titles            |
 
 The built-in **Cube** theme provides Cube's default look and is always available. It can be selected on dashboards but cannot be edited, renamed, or deleted.
 
@@ -90,6 +90,7 @@ The new theme appears in the **Admin → Customization → Dashboard Themes** li
 1. Open the dashboard and click the **Builder** tab in the top bar.
 2. Click the gear icon, then the **Theme** tab.
 3. Pick a theme from the theme picker.
+4. [Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard. Viewers and embedded views get the theme only then.
 
 You can also tweak any styling properties on top of the selected theme — those changes are stored as overrides on the dashboard and do not modify the underlying theme.
 
@@ -98,11 +99,11 @@ You can also tweak any styling properties on top of the selected theme — those
 After tweaking styling on a dashboard that uses a custom theme, you can push those changes back into the theme so every other dashboard using it picks them up.
 
 1. From the dashboard's **Theme** tab, make your changes.
-2. Click the **Save** button next to the theme picker, then **Save changes** to write the current effective styles back into the theme.
+2. Click the **Save** button next to the theme picker, then **Save changes** to save the theme's values, with this dashboard's overrides applied, as the theme.
 
 <Warning>
 
-Saving a theme updates **every dashboard** that uses it. Already-published dashboard snapshots keep their previous styling until they are re-published.
+Saving a theme restyles **every dashboard** that uses it. Viewers see the new styling on each one only after that dashboard is published again.
 
 </Warning>
 
@@ -116,5 +117,5 @@ Dashboards that were using the deleted theme take the built-in **Cube** theme's 
 ## Theme scope
 
 - **Themes** are defined once and shared across all deployments in the account.
-- **Theme assignment** is per dashboard — different dashboards in the same workbook can use different themes.
+- **Theme assignment** is per dashboard, so each dashboard can use a different theme.
 - A new dashboard has no theme assigned. Its theme picker shows **Cube** and it takes the **Cube** theme's widget, border, title, text, and control styles, but its canvas uses the background of Cube's own pages instead of `#F9F9FB` (see [Background](/docs/explore-analyze/dashboards/styling#background)).
