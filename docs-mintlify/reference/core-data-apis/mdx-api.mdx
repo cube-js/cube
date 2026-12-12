@@ -39,13 +39,12 @@ specific deployment: go to **Settings** in the sidebar, then
 For Excel to stay responsive, the MDX API needs to respond to requests with
 subsecond latency. To get there:
 
-- The [deployment][ref-deployment] should be collocated with users, so deploy it in a region
-that is closest to your users.
-- Queries should hit [pre-aggregations][ref-pre-aggregations] whenever possible. Consider
-turning on the [rollup-only mode][ref-rollup-only-mode] to disallow queries that go
-directly to the upstream data source.
-- If some queries still go to the upstream data source, it should respond with a
-subsecond latency. Consider tuning the concurrency and quotas to achieve that.
+- Create the [deployment][ref-deployment] in the region closest to your users.
+- Serve queries from [pre-aggregations][ref-pre-aggregations]. Turn on the
+[rollup-only mode][ref-rollup-only-mode] to disallow queries that go directly to the
+upstream data source.
+- If some queries still go to the upstream data source, it needs to respond with
+subsecond latency too.
 
 ### Date hierarchies
 
@@ -98,7 +97,10 @@ MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
 
 Then, under **Log on credentials**, enter the user name and password from the same
 **MDX API** tab, or choose **Use Windows Authentication** if your deployment uses
-[Kerberos or NTLM](#authentication-and-authorization).
+[Kerberos][ref-kerberos] or [NTLM][ref-ntlm].
+
+The rest of this section describes the data model options that control how views
+appear in Excel.
 
 ### Dimension hierarchies
 
@@ -120,8 +122,8 @@ views:
 
 <Info>
 
-For historical reasons, the syntax shown above differs from how
-[hierarchies][ref-hierarchies] are supposed to be defined in the data model.
+The syntax shown above differs from how [hierarchies][ref-hierarchies] are defined in the
+data model.
 
 </Info>
 
@@ -210,16 +212,17 @@ views:
 
 <Info>
 
-For historical reasons, the syntax shown above differs from how
-[folders][ref-folders] are supposed to be defined in the data model.
+The syntax shown above differs from how [folders][ref-folders] are defined in the
+data model.
 
 </Info>
 
 ## Authentication and authorization
 
-The MDX API supports Kerberos and NTLM authentication, as well as user name and
-password authentication. Configuration is done on the **Settings → Power BI** page of
-your deployment, which manages the XMLA service account, SPN, and keytab setup.
+The MDX API supports user name and password, Kerberos, and NTLM authentication. You
+set up Kerberos and NTLM on the **Settings → Power BI** page of your deployment. See
+[Kerberos][ref-kerberos] and [NTLM][ref-ntlm] for the service account, SPN and keytab
+steps.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
@@ -231,6 +234,8 @@ team](/admin/account-billing/support) to activate them for your account.
 
 [ref-excel]: https://www.microsoft.com/en-us/microsoft-365/excel
 [ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
+[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
+[ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
 [link-mdx]: https://learn.microsoft.com/en-us/analysis-services/multidimensional-models/mdx/multidimensional-model-data-access-analysis-services-multidimensional-data?view=asallproducts-allversions#bkmk_querylang

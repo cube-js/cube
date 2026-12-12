@@ -31,10 +31,9 @@ Cube Core is packaged and distributed as Docker images that you can run in a
 containerized environment. You can find images for [Cube][link-dockerhub-cube]
 and [Cube Store][link-dockerhub-cubestore] on Docker Hub.
 
-Note that Cube Store images support the `linux/amd64` architecture while Cube
-images support both `linux/amd64` and `linux/arm64`. The latter is convenient for
-Mac computers with [Apple silicon][link-apple-silicon] that you might use to run
-Cube locally.
+Cube and Cube Store images support both `linux/amd64` and `linux/arm64`, so they
+run natively on Mac computers with [Apple silicon][link-apple-silicon]. The `dev`
+image of Cube is built for `linux/amd64` only.
 
 The following tags are used with Docker images:
 - `v1.1.0` and similar, one tag per each released version.
