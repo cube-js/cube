@@ -312,22 +312,32 @@ edit, delete, and resolve.
 ## Show or hide header controls
 
 A dashboard opened in [Creator Mode](/embedding/iframe/creator-mode) has a
-header with its title, a back button, and — when the viewer has permission —
-the Edit and Duplicate actions. A published dashboard embedded on its own shows
-no header. Hide any of these controls individually with URL parameters on the
-embed iframe `src`:
+header with a back button, its title followed by the **Workbook actions**
+button, and — when the viewer has permission — the Edit and Duplicate actions.
+A published dashboard embedded on its own shows no header.
+
+The **Workbook actions** button, the down arrow after the title, opens the
+workbook's menu, the same one as on the [workbook
+header](/embedding/iframe/creator-mode#folders-and-workbook-actions). A viewer
+with **Can edit** on the workbook can also rename it by double-clicking the
+title. A dashboard shared from the main workspace, such as a [default
+dashboard](/embedding/iframe/creator-mode#default-dashboards), keeps a plain
+title with no menu.
+
+Hide any of these controls individually with URL parameters on the embed
+iframe `src`:
 
 | Parameter | Hides |
 | --- | --- |
 | `showDashboardHeader=false` | The entire header bar |
 | `showDashboardBackButton=false` | The back button |
-| `showDashboardTitle=false` | The dashboard title |
+| `showDashboardTitle=false` | The dashboard title and its **Workbook actions** button |
 | `showDashboardEditButton=false` | The Edit action |
-| `showDashboardDuplicateButton=false` | The Duplicate action |
+| `showDashboardDuplicateButton=false` | The Duplicate action, in the header and in the workbook menu |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-v2-light.png" alt="Dashboard opened in Creator Mode with the back button, the title followed by the Workbook actions button, Edit and Duplicate in the header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-v2-dark.png" alt="Dashboard opened in Creator Mode with the back button, the title followed by the Workbook actions button, Edit and Duplicate in the header" />
 </Frame>
 
 ```text
