@@ -152,7 +152,7 @@ The response will contain a JSON object with the following properties under the 
 | `status`, `string` | Query planning status, `ok` or `error` |
 | `sql`, `array` | Two-element array (see below) |
 | `sql[0]`, `string` | Generated query with parameter placeholders |
-| `sql[1]`, <nobr>`array` or `object`</nobr> | Generated query parameters |
+| `sql[1]`, <nobr>`array` or `object`</nobr> | Generated query parameters. A [`WATERMARKS`](/reference/data-modeling/context-variables#watermarks) parameter shows as `__cube_watermark__:<cube>.<group>`: Cube sets it only when the query runs |
 | `dataSource`, `string` | The name of the [data source][ref-datasources] the generated query targets |
 
 For queries with the `sql` format, the response will also include the following additional
@@ -947,6 +947,56 @@ reported as `done` with zero rows.
 
 </Note>
 
+For a pre-aggregation in [refresh groups][ref-cube-refresh-groups], each status
+also has a `refreshGroupSnapshots` property for the job's partition:
+
+```json
+"refreshGroupSnapshots": {
+  "servedTable": "prod_pre_aggregations.orders_by_day20240101_hod0x3hf_03krd5ns_1hop3hn",
+  "refreshGroups": [
+    {
+      "id": "orders.etl",
+      "snapshot": {
+        "watermark": "2024-01-31 23:00:00.000 UTC",
+        "updatedAt": 1706742000000,
+        "table": "prod_pre_aggregations.orders_by_day20240101_hod0x3hf_03krd5ns_1hop3hn"
+      }
+    }
+  ]
+}
+```
+
+- `servedTable` is the table queries read for the partition: the one every
+  group's record names. It is `null`, and queries read the partition's newest
+  table, when:
+  - the groups' records disagree;
+  - a group has no `snapshot`.
+
+  It is also `null` when every group's record has the pre-aggregation but names
+  no table for this partition. Queries then return no rows for it.
+- Each group's `snapshot` is its record of the tables it serves. It is missing
+  in these cases, until every partition of the group is current for the same
+  `watermark` value:
+  - before Cube first records the group's tables;
+  - after the record expires;
+  - after you change the group: the `sql` or `every` of its `watermark`, which
+    pre-aggregations it holds, or their measures, dimensions, SQL or indexes.
+
+  In each of these cases, queries read the group's latest tables (see
+  [When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)).
+
+  `watermark` is the value the tables were recorded for, or `null` when the
+  `watermark` query returned `NULL` or no rows. `updatedAt` is when Cube last wrote the record, in milliseconds since the Unix
+  epoch.
+  Cube rewrites the record on each check that changes its `watermark` or one of
+  its tables. A check that changes neither rewrites it once half of
+  [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
+  has passed since the last write. So `updatedAt` can be later than when the
+  group switched to `watermark`. `table`
+  is the partition's table in the record, or `null` when the record has none for
+  the partition, for example a partition added since the group's tables were
+  last recorded.
+
 Example request:
 
 ```bash
@@ -1642,7 +1692,7 @@ Keep-Alive: timeout=5
 {"health":"DOWN"}
 ```
 
-[ref-recipes-data-blending]: /docs/data-modeling/concepts/data-blending#data-blending
+[ref-recipes-data-blending]: /docs/data-modeling/concepts/data-blending
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-basepath]: /reference/core-data-apis/rest-api#base-path
 [ref-datasources]: /admin/connect-to-data/multiple-data-sources
@@ -1661,6 +1711,7 @@ Keep-Alive: timeout=5
 [self-metadata-api]: #metadata-api
 [ref-cubes-public]: /reference/data-modeling/cube#public
 [ref-cubes-sql]: /reference/data-modeling/cube#sql
+[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-cubes-sql-table]: /reference/data-modeling/cube#sql_table
 [ref-views-public]: /reference/data-modeling/view#public
 [ref-measures-public]: /reference/data-modeling/measures#public

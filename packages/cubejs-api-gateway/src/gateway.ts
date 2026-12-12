@@ -15,6 +15,7 @@ import {
   QueryAlias,
   CacheMode,
   LoggerFn,
+  watermarkParamGroup,
 } from '@cubejs-backend/shared';
 import {
   ResultArrayWrapper,
@@ -34,7 +35,7 @@ import type {
 } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 
-import { QueryBody } from '@cubejs-backend/query-orchestrator';
+import type { QueryBody, RefreshGroupPartitionStatus } from '@cubejs-backend/query-orchestrator';
 import {
   QueryType,
   ApiScopes,
@@ -1078,6 +1079,21 @@ class ApiGateway {
           ? query.expand.some((p: string) => path.test(p))
           : query.expand.includes(path));
 
+      // Which table each partition's refresh groups serve
+      const refreshGroupPartitions = !checkExpand('partitions.refreshGroupSnapshots') ? [] : preAggregationPartitionsWithoutError
+        .flatMap(({ partitions }) => partitions)
+        .filter(partition => partition?.refreshGroups?.length && versionEntriesResult?.structureVersionsByTableName[partition.tableName]);
+      const refreshGroupStatuses = new Map(refreshGroupPartitions.length ? R.zip(
+        refreshGroupPartitions,
+        await orchestratorApi.getRefreshGroupPartitionStatuses(refreshGroupPartitions.map(partition => ({
+          refreshGroups: partition.refreshGroups,
+          partitionTableName: partition.tableName,
+          structureVersion: versionEntriesResult.structureVersionsByTableName[partition.tableName],
+          timezone: partition.timezone,
+          preAggregationsSchema: partition.sourcePreAggregationsSchema || partition.preAggregationsSchema,
+        }))),
+      ) : []);
+
       const mergePartitionsAndVersionEntries = () => ({ errors, preAggregation, partitions, invalidateKeyQueries, timezones }) => ({
         errors,
         invalidateKeyQueries,
@@ -1094,6 +1110,9 @@ class ApiGateway {
           ...(checkExpand('partitions.versions') ? {
             versionEntries: versionEntriesResult?.versionEntriesByTableName[partition?.tableName] || [],
             structureVersion: versionEntriesResult?.structureVersionsByTableName[partition?.tableName] || [],
+          } : {}),
+          ...(checkExpand('partitions.refreshGroupSnapshots') && refreshGroupStatuses.has(partition) ? {
+            refreshGroupSnapshots: refreshGroupStatuses.get(partition),
           } : {}),
         })),
       });
@@ -1350,8 +1369,9 @@ class ApiGateway {
         const jobs = await this
           .refreshScheduler()
           .getBuildJobsStatus(context, queryingOptions, jobContext);
+        const refreshGroups = await this.refreshGroupsOfJobs(context, jobs);
 
-        return jobs.map((job) => ({
+        return jobs.map((job, i) => ({
           table: job.target,
           status: <PreAggJobDryRunItem['status']>job.status,
           selector: {
@@ -1361,6 +1381,7 @@ class ApiGateway {
             timezones: [job.timezone],
             dataSources: [job.dataSource],
           },
+          ...(refreshGroups[i] ? { refreshGroupSnapshots: refreshGroups[i] } : {}),
         }));
       }
 
@@ -1396,8 +1417,12 @@ class ApiGateway {
       return ctx;
     };
 
+    // Jobs this request found done, rather than read back as such: a job turns done in the poll
+    // that finds it so, which records its groups, however the client polls the rest
+    const doneJobs: { ctx: RequestContext, job: PreAggJob }[] = [];
+
     const response: PreAggJobStatusItem[] = await Promise.all(
-      jobs.map(async ({ job, token }) => {
+      jobs.map(async ({ job, token }): Promise<PreAggJobStatusItem> => {
         if (!job) {
           return {
             token,
@@ -1454,6 +1479,9 @@ class ApiGateway {
               dataSource,
               token,
             );
+            if (s === 'done') {
+              doneJobs.push({ ctx, job });
+            }
 
             return {
               token,
@@ -1466,6 +1494,30 @@ class ApiGateway {
       })
     );
 
+    // What the refresh groups of each job's partition serve, read once per security context
+    const jobsByContext = new Map<string, { ctx: Promise<RequestContext>, items: { item: PreAggJobStatusItem, job: PreAggJob }[] }>();
+    jobs.forEach(({ job }, i) => {
+      if (job && 'table' in response[i]) {
+        const key = JSON.stringify(job.context.securityContext);
+        const entry = jobsByContext.get(key) || { ctx: jobContext(job.context.securityContext), items: [] };
+        entry.items.push({ item: response[i], job });
+        jobsByContext.set(key, entry);
+      }
+    });
+    await Promise.all([...jobsByContext.values()].map(async ({ ctx, items }) => {
+      const refreshGroups = await this.refreshGroupsOfJobs(await ctx, items.map(({ job }) => job));
+      items.forEach(({ item }, i) => {
+        if (refreshGroups[i] && 'table' in item) {
+          item.refreshGroupSnapshots = refreshGroups[i];
+        }
+      });
+    }));
+
+    if (doneJobs.length) {
+      // Not awaited: it doesn't change the statuses, and checking a whole group takes a while
+      this.updateRefreshGroupsOfJobs(doneJobs);
+    }
+
     if (resType === 'object') {
       return response.reduce(
         (prev, current) => ({
@@ -1477,6 +1529,70 @@ class ApiGateway {
     }
 
     return response;
+  }
+
+  /**
+   * What the refresh groups of each job's partition serve; undefined for a pre-aggregation in no
+   * group. Jobs of one security context.
+   */
+  protected async refreshGroupsOfJobs(
+    ctx: RequestContext,
+    jobs: Pick<PreAggJob, 'refreshGroups' | 'refreshGroupsSchema' | 'table' | 'structure' | 'timezone'>[],
+  ): Promise<(RefreshGroupPartitionStatus | undefined)[]> {
+    const grouped = jobs.map((job, i) => ({ job, i }))
+      .filter(({ job }) => job.refreshGroups?.length && job.refreshGroupsSchema);
+    if (!grouped.length) {
+      return jobs.map(() => undefined);
+    }
+
+    const orchestrator = await this.getAdapterApi(ctx);
+    const statuses = await orchestrator.getRefreshGroupPartitionStatuses(grouped.map(({ job }) => ({
+      refreshGroups: job.refreshGroups!,
+      partitionTableName: job.table,
+      structureVersion: job.structure,
+      timezone: job.timezone,
+      preAggregationsSchema: job.refreshGroupsSchema!,
+    })));
+    const result: (RefreshGroupPartitionStatus | undefined)[] = jobs.map(() => undefined);
+    grouped.forEach(({ i }, n) => {
+      result[i] = statuses[n];
+    });
+    return result;
+  }
+
+  /**
+   * Records the tables of the refresh groups of finished jobs' pre-aggregations, as a refresh
+   * worker does after each pass: a deployment can build them through jobs alone. Logs errors.
+   */
+  protected async updateRefreshGroupsOfJobs(doneJobs: { ctx: RequestContext, job: PreAggJob }[]) {
+    const byContext = new Map<string, { ctx: RequestContext, jobs: PreAggJob[] }>();
+
+    for (const { ctx, job } of doneJobs) {
+      const key = JSON.stringify(job.context.securityContext);
+      byContext.set(key, { ctx, jobs: (byContext.get(key)?.jobs || []).concat([job]) });
+    }
+
+    await Promise.all([...byContext.values()].map(async ({ ctx, jobs }) => {
+      try {
+        const compiler = await this.getCompilerApi(ctx);
+        const refreshGroupById = new Map((await compiler.preAggregations())
+          .filter(p => p.preAggregation.refreshGroup)
+          .map(p => [p.id, ([] as string[]).concat(p.preAggregation.refreshGroup)]));
+        const grouped = jobs.filter(job => refreshGroupById.has(job.preagg));
+        if (grouped.length) {
+          await this.refreshScheduler().updateRefreshGroupSnapshotsAfterJobs(
+            ctx,
+            R.uniq(grouped.map(job => job.timezone)),
+            R.uniq(grouped.flatMap(job => refreshGroupById.get(job.preagg)!)),
+          );
+        }
+      } catch (e: any) {
+        this.log({
+          type: 'Refresh Group Snapshot Error',
+          error: e.stack || e.toString(),
+        }, ctx);
+      }
+    }));
   }
 
   /**
@@ -2801,6 +2917,17 @@ class ApiGateway {
       };
 
       if (request.sqlQuery) {
+        // The SQL is built over cube queries compiled apart, its subqueries' included: each
+        // reports the watermark queries of the refresh groups whose params its SQL holds
+        const watermarks = Object.assign({}, request.watermarks || {}, ...sqlQueries.map(q => q.watermarks || {}));
+        // Only WATERMARKS renders a watermark param: one in the pushed-down SQL must come from
+        // a cube query it is built over, or it could read any refresh group's watermark
+        if ((request.sqlQuery[1] || []).some(param => {
+          const groupId = watermarkParamGroup(param);
+          return groupId !== undefined && !Object.prototype.hasOwnProperty.call(watermarks, groupId);
+        })) {
+          throw new UserError('The SQL query holds a watermark param no cube query renders');
+        }
         const finalQuery: QueryBody = {
           query: request.sqlQuery[0],
           values: request.sqlQuery[1],
@@ -2817,6 +2944,10 @@ class ApiGateway {
             sqlQueries[0].preAggregations,
             request.preAggregations,
           ),
+          // ...and so do the watermarks of the refresh groups the others read
+          watermarks,
+          // One request's cube queries, its subqueries' included, share its time zone and schema
+          watermarkScope: sqlQueries.find(q => q.watermarkScope)?.watermarkScope || request.watermarkScope,
         };
 
         if (request.streaming) {

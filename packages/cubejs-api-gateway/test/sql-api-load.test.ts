@@ -375,6 +375,87 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
   });
 });
 
+describe('sqlApiLoad watermarks', () => {
+  // The pushed-down SQL can be built over cube queries of several refresh groups,
+  // and its WATERMARKS params read each group's watermark
+  test('sqlQuery carries the watermarks of every cube query it is built over', async () => {
+    const watermarks = [
+      { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] },
+      { 'returns.etl': ['SELECT max(loaded_at) FROM returns_loads', []] },
+    ];
+    let call = 0;
+    const compilerApiWithWatermarks = jest.fn().mockImplementation(async (...args: any[]) => {
+      const api = await (compilerApi as any)(...args);
+      return {
+        ...api,
+        async getSql(...sqlArgs: any[]) {
+          const index = call++;
+          return {
+            ...(await api.getSql(...sqlArgs)),
+            watermarks: watermarks[index],
+            watermarkScope: { timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' },
+          };
+        },
+      };
+    });
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    await sqlApiLoad(
+      adapterApi,
+      ['SELECT * FROM orders JOIN returns', []],
+      false,
+      { query: [0, 1].map(() => ({ measures: ['Foo.bar'], timeDimensions: [{ dimension: 'Foo.time', granularity: 'day' }] })) },
+      compilerApiWithWatermarks,
+    );
+
+    expect(adapterApi.executedQueries[0].watermarks).toEqual({ ...watermarks[0], ...watermarks[1] });
+    // ...and the scope of the snapshots their watermarks are read from
+    expect(adapterApi.executedQueries[0].watermarkScope).toEqual({ timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' });
+  });
+
+  test('sqlQuery with a watermark param no cube query renders is refused', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    const response = await sqlApiLoad(adapterApi, ['SELECT ?', ['__cube_watermark__:payroll.load']]);
+
+    expect(adapterApi.executedQueries).toHaveLength(0);
+    expect(JSON.stringify(response)).toContain('The SQL query holds a watermark param no cube query renders');
+  });
+
+  // cubesql renders a pushed-down subquery with its own SQL generation and hands its watermarks over with the load
+  test('sqlQuery with a watermark param only a subquery renders runs with that watermark', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+    const subqueryWatermarks = { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] };
+    const watermarkScope = { timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' };
+
+    await sqlApiLoad(
+      adapterApi,
+      ['SELECT ?', ['__cube_watermark__:orders.etl']],
+      false,
+      { watermarks: subqueryWatermarks, watermarkScope },
+    );
+
+    expect(adapterApi.executedQueries).toHaveLength(1);
+    expect(adapterApi.executedQueries[0].watermarks).toEqual(subqueryWatermarks);
+    // ...read from the record of the snapshots the subquery's rollups are served from
+    expect(adapterApi.executedQueries[0].watermarkScope).toEqual(watermarkScope);
+  });
+
+  test('sqlQuery with a watermark param of a group other than the subqueries render is refused', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    const response = await sqlApiLoad(
+      adapterApi,
+      ['SELECT ?', ['__cube_watermark__:payroll.load']],
+      false,
+      { watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] } },
+    );
+
+    expect(adapterApi.executedQueries).toHaveLength(0);
+    expect(JSON.stringify(response)).toContain('The SQL query holds a watermark param no cube query renders');
+  });
+});
+
 describe('preAggregationMatch', () => {
   // cubesql asks which cube queries a Cube Store rollup would serve before it plans
   // SQL over them; the answer is `external` of a match-only compile of each query

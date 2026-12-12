@@ -28,7 +28,7 @@ import { parse as uuidParse, v4 as uuidv4 } from 'uuid';
 import { LRUCache } from 'lru-cache';
 import { NativeInstance } from '@cubejs-backend/native';
 import { disposedProxy, getEnv, memoizeByObject } from '@cubejs-backend/shared';
-import type { SchemaFileRepository } from '@cubejs-backend/shared';
+import type { SchemaFileRepository, WatermarkScope } from '@cubejs-backend/shared';
 import { NormalizedQuery, MemberExpression } from '@cubejs-backend/api-gateway';
 import { DriverCapabilities } from '@cubejs-backend/base-driver';
 import { DbTypeInternalFn, DialectClassFn, LoggerFn } from './types';
@@ -90,6 +90,8 @@ export interface SqlResult {
   timeDimensionField?: string;
   order?: any;
   cacheKeyQueries: any;
+  watermarks?: Record<string, any>;
+  watermarkScope?: WatermarkScope;
   preAggregations: any;
   dataSource: string;
   aliasNameToMember: any;
@@ -478,6 +480,8 @@ export class CompilerApi {
       // Build first: Tesseract matches pre-aggregations during the build, so `external` and
       // the descriptions below reuse that match instead of running the planner again
       const sql = preAggregationsOnly ? null : sqlGenerator.buildSqlAndParams(exportAnnotatedSql);
+      // The refresh groups whose WATERMARKS the query reads, by `cube.group`
+      const watermarks = sql ? sqlGenerator.watermarkQueries(sql[1]) : undefined;
       return {
         external: sqlGenerator.externalPreAggregationQuery(),
         sql,
@@ -487,6 +491,8 @@ export class CompilerApi {
         order: sqlGenerator.order,
         cacheKeyQueries: sqlGenerator.cacheKeyQueries(),
         preAggregations: sqlGenerator.preAggregations.preAggregationsDescription(),
+        watermarks,
+        watermarkScope: watermarks && sqlGenerator.watermarkScope(),
         dataSource: sqlGenerator.dataSource,
         aliasNameToMember: sqlGenerator.aliasNameToMember,
         rollupMatchResults: includeDebugInfo ?

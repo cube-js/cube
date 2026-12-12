@@ -64,6 +64,7 @@ impl<'a> SqlCallBuilder<'a> {
             member_sql.clone(),
             self.security_context.clone(),
             member_sql.args_names().clone(),
+            cube_id.target().to_string(),
         )?;
         self.build_from_template(cube_id, compiled.template, &compiled.args)
     }

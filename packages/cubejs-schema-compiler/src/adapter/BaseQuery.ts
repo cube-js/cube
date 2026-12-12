@@ -6,6 +6,7 @@
  * @license Apache-2.0
  */
 
+import crypto from 'crypto';
 import cronParser from 'cron-parser';
 import inflection from 'inflection';
 import moment from 'moment-timezone';
@@ -24,9 +25,14 @@ import {
   localTimestampToUtc,
   timeSeries as timeSeriesBase,
   timeSeriesFromCustomInterval,
-  findMinGranularityDimension
+  findMinGranularityDimension,
+  watermarkParam,
+  watermarkParamGroup,
+  WatermarkScope,
+  WATERMARK_PARAM_PREFIX,
 } from '@cubejs-backend/shared';
 
+import type { LRUCache } from 'lru-cache';
 import type { CompilerCache } from '../compiler/CompilerCache';
 import type {
   CaseLabel,
@@ -337,8 +343,27 @@ export class BaseQuery {
 
     this.orderHashToString = this.orderHashToString.bind(this);
     this.defaultOrder = this.defaultOrder.bind(this);
+    // A subquery shares its parent's param allocator, and its options come from the checked parent
+    if (!this.options.paramAllocator) {
+      BaseQuery.assertNoWatermarkParams([this.options.filters, this.options.timeDimensions, this.options.expressionParams, this.options.contextSymbols]);
+    }
     this.paramAllocator = this.options.paramAllocator || this.newParamAllocator(this.options.expressionParams);
     this.initFromOptions();
+  }
+
+  /**
+   * Only `WATERMARKS` renders a watermark param. A caller's value that looks like one would make
+   * the orchestrator replace it with a refresh group's watermark, of any group the caller names.
+   */
+  protected static assertNoWatermarkParams(value: unknown): void {
+    if (watermarkParamGroup(value)) {
+      throw new UserError(`A query value can't start with '${WATERMARK_PARAM_PREFIX}'`);
+    }
+    if (Array.isArray(value)) {
+      value.forEach(item => BaseQuery.assertNoWatermarkParams(item));
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(item => BaseQuery.assertNoWatermarkParams(item));
+    }
   }
 
   public extractDimensionsAndMeasures(filters: any[] = []) {
@@ -1365,6 +1390,13 @@ export class BaseQuery {
         }
       );
       const sqlAndParams = lambdaQuery.buildSqlAndParams();
+      // The live tail reads the newest source data, so it has no refresh group state to read as of
+      if (sqlAndParams[1].some(param => watermarkParamGroup(param))) {
+        throw new UserError(
+          `Rollup lambda '${this.preAggregations.preAggregationId(preAggForQuery)}' unions source data ` +
+          'of a cube that uses WATERMARKS, which the live source query can\'t read: remove union_with_source_data'
+        );
+      }
       const cacheKeyQueries = this.evaluateSymbolSqlWithContext(
         () => this.cacheKeyQueries(),
         { preAggregationQuery: true }
@@ -4742,7 +4774,10 @@ export class BaseQuery {
       if (cubeFromPath.refreshKey) {
         if (cubeFromPath.refreshKey.sql) {
           return [
-            this.evaluateSql(cube, cubeFromPath.refreshKey.sql),
+            this.withoutWatermark(
+              `the refresh_key of cube '${cube}'`,
+              () => this.evaluateSql(cube, cubeFromPath.refreshKey.sql),
+            ),
             {
               external: false,
               renewalThreshold: cubeFromPath.refreshKey.every
@@ -5599,16 +5634,11 @@ export class BaseQuery {
       () => {
         if (preAggregation.refreshKey) {
           if (preAggregation.refreshKey.sql) {
-            return [
-              (queryForSqlEvaluation.paramAllocator.buildSqlAndParams(
-                queryForSqlEvaluation.evaluateSql(cube, preAggregation.refreshKey.sql)
-              ) as any[]).concat({
-                external: false,
-                renewalThreshold: preAggregation.refreshKey.every
-                  ? this.refreshKeyRenewalThresholdForInterval(preAggregation.refreshKey, false)
-                  : this.defaultRefreshKeyRenewalThreshold(),
-              })
-            ];
+            return [this.sqlRefreshKeyQuery(
+              queryForSqlEvaluation,
+              queryForSqlEvaluation.evaluateSql(cube, preAggregation.refreshKey.sql),
+              preAggregation.refreshKey,
+            )];
           }
 
           // eslint-disable-next-line prefer-const
@@ -5640,18 +5670,14 @@ export class BaseQuery {
               ? {}
               : this.localRefreshKeyOptions(preAggregation.refreshKey, refreshKeyQuery);
 
-            return [
-              (refreshKeyQuery.paramAllocator.buildSqlAndParams(this.refreshKeySelect(refreshKey)) as any[]).concat({
-                external: refreshKeyExternal,
-                renewalThreshold,
-                incremental: preAggregation.refreshKey.incremental,
-                updateWindowSeconds: preAggregation.refreshKey.updateWindow &&
-                  this.parseSecondDuration(preAggregation.refreshKey.updateWindow),
-                renewalThresholdOutsideUpdateWindow: preAggregation.refreshKey.incremental &&
-                  24 * 60 * 60,
-                ...localRefreshKeyOptions
-              })
-            ];
+            return [this.everyRefreshKeyQuery(refreshKeyQuery, refreshKey, refreshKeyExternal, renewalThreshold, {
+              incremental: preAggregation.refreshKey.incremental,
+              updateWindowSeconds: preAggregation.refreshKey.updateWindow &&
+                this.parseSecondDuration(preAggregation.refreshKey.updateWindow),
+              renewalThresholdOutsideUpdateWindow: preAggregation.refreshKey.incremental &&
+                24 * 60 * 60,
+              ...localRefreshKeyOptions
+            })];
           }
         }
 
@@ -5701,6 +5727,195 @@ export class BaseQuery {
       },
       { inputProps: { collectOriginalSqlPreAggregations: [] }, cache: this.queryCache }
     );
+  }
+
+  /**
+   * The watermark query of a refresh group, rendered in the dialect of the cube that defines it.
+   * It is the group's refresh key, and one of a pre-aggregation's own when its SQL reads it.
+   */
+  public refreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
+    return this.cacheValue(
+      ['refreshGroupInvalidateKeyQueries', groupPath],
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupQueriesCacheInstance(),
+        groupPath,
+        () => this.renderRefreshGroupInvalidateKeyQueries(groupPath),
+      ),
+      { cache: this.queryCache }
+    );
+  }
+
+  /**
+   * The version a refresh group's snapshot is kept by: a hash of its watermark query and of what
+   * each of its pre-aggregations is built as. A security context the SQL renders differently in
+   * has a version of its own.
+   */
+  public refreshGroupVersion(groupPath: string): string {
+    return this.cacheValue(
+      ['refreshGroupVersion', groupPath],
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupVersionsCacheInstance(),
+        groupPath,
+        () => this.renderRefreshGroupVersion(groupPath),
+      ),
+      { cache: this.queryCache }
+    );
+  }
+
+  /**
+   * Rendering takes queries of the group's cubes, so a value is kept for the compiled model, keyed
+   * by every option the group's SQL renders differently with.
+   */
+  protected compiledRefreshGroupValue<T extends {}>(cache: LRUCache<string, T>, groupPath: string, render: () => T): T {
+    const key = JSON.stringify([
+      groupPath,
+      this.options.queryFactory ? null : this.constructor.name,
+      this.options.timezone,
+      this.options.contextSymbols,
+      this.options.preAggregationsSchema,
+      this.options.cubeStorePreAggregationsSchema,
+      this.options.useOriginalSqlPreAggregationsInPreAggregation,
+      this.options.localRefreshKey,
+    ]);
+    let value = cache.get(key);
+    if (value === undefined) {
+      value = render();
+      cache.set(key, value);
+    }
+    return value;
+  }
+
+  protected renderRefreshGroupVersion(groupPath: string): string {
+    const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
+    if (!group) {
+      throw new UserError(`Refresh group '${groupPath}' is not defined`);
+    }
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true });
+    const members = this.cubeEvaluator.refreshGroupMembers(groupPath)
+      .map(({ cube, preAggregationName }) => query.preAggregations.refreshGroupMemberStructure(cube, preAggregationName));
+    return crypto.createHash('md5')
+      .update(JSON.stringify([this.refreshGroupInvalidateKeyQueries(groupPath), members]))
+      .digest('hex');
+  }
+
+  protected renderRefreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
+    const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
+    if (!group) {
+      throw new UserError(`Refresh group '${groupPath}' is not defined`);
+    }
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true });
+    const { watermark } = group;
+    const watermarkQuery = query.sqlRefreshKeyQuery(
+      query,
+      query.evaluateSymbolSqlWithContext(() => query.evaluateSql(group.cube, watermark.sql), { preAggregationQuery: true }),
+      watermark,
+    );
+    if ((watermarkQuery[1] as unknown[]).some(param => watermarkParamGroup(param))) {
+      throw new UserError(`The watermark of refresh group '${groupPath}' can't use WATERMARKS`);
+    }
+    return [watermarkQuery];
+  }
+
+  /**
+   * Where `WATERMARKS` is being evaluated and can't be used: the queries of a cube's refresh key
+   * run on their own, with no refresh group state to read the watermark from.
+   */
+  protected watermarkRefusedIn: string | undefined;
+
+  protected withoutWatermark<T>(where: string, fn: () => T): T {
+    const previous = this.watermarkRefusedIn;
+    this.watermarkRefusedIn = where;
+
+    try {
+      return fn();
+    } finally {
+      this.watermarkRefusedIn = previous;
+    }
+  }
+
+  /**
+   * The param `WATERMARKS.<group>` renders as in the SQL of `cubeName`: the orchestrator
+   * replaces it with the watermark of that refresh group of the cube.
+   */
+  public watermarkParam(cubeName: string, group: string): string {
+    if (this.watermarkRefusedIn) {
+      throw new UserError(`WATERMARKS.${group} can't be used in ${this.watermarkRefusedIn}`);
+    }
+    return this.paramAllocator.allocateParam(watermarkParam(BaseQuery.cubeRefreshGroupId(this.cubeEvaluator, cubeName, group)));
+  }
+
+  /**
+   * The group `WATERMARKS.<group>` names: one of the cube's groups, by name alone or by
+   * `cube.group` path.
+   */
+  protected static cubeRefreshGroupId(cubeEvaluator: CubeEvaluator, cubeName: string, group: string): string {
+    const groupIds = cubeEvaluator.cubeRefreshGroupIds(cubeName);
+    const matches = groupIds.filter(id => id === group || id.substring(id.lastIndexOf('.') + 1) === group);
+    if (matches.length > 1) {
+      throw new UserError(
+        `WATERMARKS.${group} in cube '${cubeName}' could be any of refresh groups ${matches.join(', ')}: ` +
+        'name one as WATERMARKS.<cube>.<group>'
+      );
+    }
+    if (!matches.length) {
+      throw new UserError(`WATERMARKS.${group} is used in cube '${cubeName}', which isn't in refresh group '${group}'`);
+    }
+    return matches[0];
+  }
+
+  /**
+   * The watermark query and version of each refresh group a `WATERMARKS` param of `paramLists`
+   * stands for: the version names the snapshot the watermark is read from.
+   */
+  public watermarkQueries(...paramLists: (unknown[] | undefined)[]): Record<string, { query: unknown[], version: string }> | undefined {
+    const groupIds = new Set(paramLists.flatMap(params => (params || []).map(watermarkParamGroup).filter(Boolean) as string[]));
+    if (!groupIds.size) {
+      return undefined;
+    }
+    return Object.fromEntries([...groupIds].map(groupId => [
+      groupId,
+      { query: this.refreshGroupInvalidateKeyQueries(groupId)[0], version: this.refreshGroupVersion(groupId) },
+    ]));
+  }
+
+  /**
+   * What, along with the group, names the record a query that reads none of its group's
+   * pre-aggregations reads WATERMARKS from: the one its pre-aggregations would be served from.
+   */
+  public watermarkScope(): WatermarkScope {
+    return {
+      timezone: this.options.timezone,
+      preAggregationsSchema: this.preAggregationSchema(),
+    };
+  }
+
+  /**
+   * A refresh key's `sql`, evaluated in `query`, with its options. Shared by pre-aggregations and
+   * refresh groups, so the same key renews the same way in both.
+   */
+  // `any`: callers pass a pre-aggregation's or a refresh group's refresh key
+  protected sqlRefreshKeyQuery(query: BaseQuery, sql: string, refreshKey: any): unknown[] {
+    return (query.paramAllocator.buildSqlAndParams(sql) as any[]).concat({
+      external: false,
+      renewalThreshold: refreshKey.every
+        ? this.refreshKeyRenewalThresholdForInterval(refreshKey, false)
+        : this.defaultRefreshKeyRenewalThreshold(),
+    });
+  }
+
+  /** The query of an `every` refresh key, from `everyRefreshKeySql`, with its options. */
+  protected everyRefreshKeyQuery(
+    refreshKeyQuery: BaseQuery,
+    refreshKeySql: string,
+    external: boolean,
+    renewalThreshold: number,
+    options: Record<string, unknown>,
+  ): unknown[] {
+    return (refreshKeyQuery.paramAllocator.buildSqlAndParams(this.refreshKeySelect(refreshKeySql)) as any[]).concat({
+      external,
+      renewalThreshold,
+      ...options,
+    });
   }
 
   // `any`: preAggregationInvalidateKeyQueries() passes a refresh key whose `every` is optional, tested as a string here
@@ -5753,6 +5968,7 @@ export class BaseQuery {
           urlEncode: this.urlEncode.bind(this)
         },
         queryContext: CubeSymbols.queryContextUnavailable(),
+        watermark: (cubeName: string, group: string) => this.watermarkParam(cubeName, group),
       }, R.map(
         (symbols) => this.contextSymbolsProxy(symbols),
         this.contextSymbols
@@ -5771,6 +5987,7 @@ export class BaseQuery {
       },
       securityContext: CubeSymbols.contextSymbolsProxyFrom({}, allocateParam),
       queryContext: CubeSymbols.queryContextUnavailable(),
+      watermark: (cubeName: string, group: string) => allocateParam(watermarkParam(BaseQuery.cubeRefreshGroupId(cubeEvaluator, cubeName, group))),
     };
   }
 
@@ -5789,8 +6006,19 @@ export class BaseQuery {
   // it under recording proxies and returns the produced template plus the
   // dependencies it touched. The recording logic is a standalone, stateless
   // module so it can be unit-tested in isolation.
-  public compileMemberSql(sqlFn: Parameters<typeof compileMemberSql>[0], securityContext: unknown, argNames: string[]) {
-    return compileMemberSql(sqlFn, argNames, securityContext, this.sqlUtilsForRust());
+  public compileMemberSql(sqlFn: Parameters<typeof compileMemberSql>[0], securityContext: unknown, argNames: string[], cubeName?: string) {
+    return compileMemberSql(
+      sqlFn,
+      argNames,
+      securityContext,
+      this.sqlUtilsForRust(),
+      (group: string) => {
+        if (!cubeName) {
+          throw new UserError('WATERMARKS needs a newer version of the native SQL planner');
+        }
+        return watermarkParam(BaseQuery.cubeRefreshGroupId(this.cubeEvaluator, cubeName, group));
+      },
+    );
   }
 
   public evaluateQueryContextCondition(conditionFn: QueryContextConditionFn, cubeName: string, queryContext: QueryContextData): boolean {

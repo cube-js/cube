@@ -1,6 +1,6 @@
 ---
 title: Context variables
-description: Context variables like CUBE, FILTER_PARAMS, SQL_UTILS, and COMPILE_CONTEXT are available within cube definitions for dynamic SQL and model generation.
+description: Make a cube's SQL change with the query, the tenant, the data model or the state of its source data.
 ---
 
 Context variables are objects you can use in the SQL of a data model and in
@@ -9,6 +9,7 @@ dynamic data models:
 - [`CUBE`](#cube) for [referencing columns and members][ref-syntax-references] of the same cube.
 - [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) for optimizing generated SQL queries.
 - [`SQL_UTILS`](#sql_utils) for time zone conversion.
+- [`WATERMARKS`](#watermarks) for reading the watermark of one of the cube's [refresh groups][ref-refresh-group].
 - [`COMPILE_CONTEXT`](#compile_context) for creation of [dynamic data models][ref-dynamic-data-models].
 
 ## `CUBE`
@@ -108,18 +109,13 @@ This is useful for hinting your database optimizer to use a specific index
 or filter out partitions or shards in your cloud data warehouse so you won't
 be billed for scanning those. It can also be useful for constructing [links][ref-links].
 
-<Warning>
+<Info>
 
-Heavy usage of `FILTER_PARAMS` is considered a bad practice. It usually
-leads to hard-to-maintain data models. Good rule of thumb is to use
-`FILTER_PARAMS` only for predicate pushdown performance optimizations.
+Use `FILTER_PARAMS` for these optimizations and for links. Other
+transformations built on it make data models hard to maintain, so move them
+upstream.
 
-If you find yourself relying a lot on `FILTER_PARAMS`, it might mean that
-you need to rethink your approach to data modeling and potentially move
-some transformations upstream. Also, you might reconsider the choice of the
-data source.
-
-</Warning>
+</Info>
 
 `FILTER_PARAMS` has to be a top-level expression in `WHERE` and it has the
 following syntax:
@@ -446,13 +442,13 @@ binding always renders as `1 = 1`.
 If you use `FILTER_PARAMS` in your query more than once, you must wrap them
 with `FILTER_GROUP`.
 
-<Warning>
+<Info>
 
 Otherwise, if you combine `FILTER_PARAMS` with any logical operators other than
 `AND` in SQL or if you use filters with [boolean operators][ref-filter-boolean]
 in your Cube queries, incorrect SQL might be generated.
 
-</Warning>
+</Info>
 
 `FILTER_GROUP` has to be a top-level expression in `WHERE` and it has the
 following syntax:
@@ -505,8 +501,7 @@ cube(`cube_name`, {
 
 ### Example
 
-To understand the value of `FILTER_GROUP`, consider the following data model
-where two `FILTER_PARAMS` are combined in SQL using the `OR` operator:
+In the following data model, two `FILTER_PARAMS` are combined in SQL using the `OR` operator:
 
 <CodeGroup>
 
@@ -742,13 +737,13 @@ member SQL you can use `SQL_UTILS.convertTz()` method. Note that Cube will
 automatically convert timezones for `timeDimensions` fields in
 [queries](/reference/core-data-apis/rest-api/query-format#query-properties).
 
-<Warning>
+<Info>
 
 Dimensions that use `SQL_UTILS.convertTz()` should not be used as
 `timeDimensions` in queries. Doing so will apply the conversion multiple times
 and yield wrong results.
 
-</Warning>
+</Info>
 
 In case the same database field needs to be queried in `dimensions` and
 `timeDimensions`, create dedicated dimensions in the cube definition for the
@@ -764,7 +759,7 @@ cubes:
     dimensions:
       # Do not use in timeDimensions query property
       - name: created_at_converted
-        sql: "{SQL_UTILS.convertTz(`created_at`)}"
+        sql: "{SQL_UTILS.convertTz('created_at')}"
         type: time
 
       # Use in timeDimensions query property
@@ -795,16 +790,139 @@ cube(`visitors`, {
 
 </CodeGroup>
 
+## `WATERMARKS`
+
+`WATERMARKS.<group>` holds the watermark of the cube's [refresh
+group][ref-refresh-group] `<group>`: the value its `watermark` query returned for
+the data a query reads. Use it in the cube's `sql` and `sql_table`, and in the
+`sql` of its pre-aggregations' refresh keys and build ranges, for example to read
+a table as of the last finished load. It's passed as a query parameter. When
+the query runs, Cube sets it to the watermark as a string, or `NULL` when the
+`watermark` query returns `NULL` or no rows. SQL you get without running the
+query, such as from [`/v1/sql`](/reference/core-data-apis/rest-api/reference#base_path/v1/sql),
+shows the parameter as `__cube_watermark__:<cube>.<group>`.
+
+Name a group of the cube's `refresh_group` by its name, such as
+`WATERMARKS.nightly_load`. When two of the cube's groups share a name, such as
+`orders.etl` and `returns.etl`, name it as `WATERMARKS.<cube>.<group>`. It's an error to
+name a group the cube isn't in. You can't use `WATERMARKS` in the cube's
+`refresh_key`, in a group's `watermark`, or in the source data that a
+`rollup_lambda` with `union_with_source_data` reads.
+
+A pre-aggregation whose SQL reads `WATERMARKS` is built with the group's
+watermark value at the time of the build. A query reads the watermark value of
+the tables the refresh group serves it. A query that none of the group's
+pre-aggregations serve, such as one Cube runs against the source data, reads the
+last value every pre-aggregation of the group was current for. See [When queries read the latest
+tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
+for when it reads the group's current value instead.
+
+These examples read Iceberg tables with Trino's time-travel syntax:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql: >
+      SELECT * FROM lake.orders
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+    refresh_group: nightly_load
+    refresh_groups:
+      - name: nightly_load
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM etl_runs
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql: `
+    SELECT * FROM lake.orders
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+  `,
+  refresh_group: `nightly_load`,
+  refresh_groups: [
+    {
+      name: `nightly_load`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM etl_runs`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+A cube in several groups reads each group's watermark by its name:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql: >
+      SELECT * FROM orders
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.sales} AS timestamp(6) with time zone)
+      JOIN regions
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.etl} AS timestamp(6) with time zone)
+      USING (region_id)
+    refresh_group: [etl, sales]
+    refresh_groups:
+      - name: etl
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM etl_runs
+      - name: sales
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(loaded_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM sales_loads
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql: `
+    SELECT * FROM orders
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.sales} AS timestamp(6) with time zone)
+    JOIN regions
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.etl} AS timestamp(6) with time zone)
+    USING (region_id)
+  `,
+  refresh_group: [`etl`, `sales`],
+  refresh_groups: [
+    {
+      name: `etl`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM etl_runs`
+      }
+    },
+    {
+      name: `sales`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(loaded_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM sales_loads`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
 ## `COMPILE_CONTEXT`
 
-<Warning>
+<Info>
 
-`COMPILE_CONTEXT` is evaluated only once per each key generated by `context_to_app_id`.
-The `securityContext` defined in `COMPILE_CONTEXT` doesn't change
-its value for different users, however, it will change for
-different tenants as defined in `context_to_app_id`.
+`COMPILE_CONTEXT` is evaluated once per key that `context_to_app_id` returns, so
+its `securityContext` is the same for every user of a tenant.
 
-</Warning>
+</Info>
 
 A global `COMPILE_CONTEXT` contains `securityContext` and any other variables provided by
 [`extend_context`][ref-config-ext-ctx].
@@ -827,86 +945,8 @@ cube(`users`, {
 
 </CodeGroup>
 
-## `SECURITY_CONTEXT`
-
-<Warning>
-
-**`SECURITY_CONTEXT` is deprecated and can be removed without further notice.**
-Use [`query_rewrite`][ref-config-queryrewrite] instead.
-
-</Warning>
-
-`SECURITY_CONTEXT` global variable holds a security context that is passed to Cube via API.
-Please read the [Security Context page][ref-sec-ctx] for more information on how
-to provide security context to Cube.
-
-
-```javascript
-cube(`orders`, {
-  sql: `
-    SELECT *
-    FROM orders
-    WHERE ${SECURITY_CONTEXT.email.filter("email")}
-  `,
-
-  dimensions: {
-    date: {
-      sql: `date`,
-      type: `time`
-    }
-  }
-})
-```
-
-To ensure filter value presents for all requests `requiredFilter` can be used:
-
-```javascript
-cube(`orders`, {
-  sql: `
-    SELECT *
-    FROM orders
-    WHERE ${SECURITY_CONTEXT.email.requiredFilter("email")}
-  `,
-
-  dimensions: {
-    date: {
-      sql: `date`,
-      type: `time`
-    }
-  }
-})
-```
-
-You can access values of context variables directly in JavaScript in order to
-use it during your SQL generation. For example:
-
-<Warning>
-
-Use of this feature entails SQL injection security risk. Use it with caution.
-
-</Warning>
-
-```javascript
-cube(`orders`, {
-  sql: `
-    SELECT *
-    FROM ${
-      SECURITY_CONTEXT.type.unsafeValue() === "employee" ? "employee" : "public"
-    }.orders
-  `,
-
-  dimensions: {
-    date: {
-      sql: `date`,
-      type: `time`
-    }
-  }
-})
-```
-
+[ref-refresh-group]: /reference/data-modeling/cube#refresh_group
 [ref-config-ext-ctx]: /reference/configuration/config#extend_context
-[ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
-[ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-syntax-references]: /docs/data-modeling/concepts/syntax#cube-variable
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic/jinja

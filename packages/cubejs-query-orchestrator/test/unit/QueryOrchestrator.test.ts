@@ -1,10 +1,11 @@
 import { Readable } from 'stream';
 import type { QueryColumnsResult, QuerySchemasResult, QueryTablesResult, TableStructure } from '@cubejs-backend/base-driver';
-import { pausePromise, testLogger } from '@cubejs-backend/shared';
+import { pausePromise, testLogger, watermarkParam } from '@cubejs-backend/shared';
 import type { OmitKnown } from '@cubejs-backend/shared';
 import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
 import { LocalCacheDriver } from '../../src/orchestrator/LocalCacheDriver';
-import { asDriver } from './mocks';
+import { ContinueWaitError } from '../../src/orchestrator/ContinueWaitError';
+import { asDriver, partialMock } from './mocks';
 import type { QueryBody, QueryWithParams } from '../../src/orchestrator/QueryCache';
 import type { PreAggregationDescription, QueryDateRange } from '../../src/orchestrator/PreAggregations';
 
@@ -28,6 +29,10 @@ class TestQueryOrchestrator extends QueryOrchestrator {
   public loadRefreshKeys(queryBody: TestQueryBody) {
     return super.loadRefreshKeys(queryBody as QueryBody);
   }
+
+  public resultFromCacheIfExists(queryBody: TestQueryBody) {
+    return super.resultFromCacheIfExists(queryBody as QueryBody);
+  }
 }
 
 type MockTable = {
@@ -46,6 +51,11 @@ class MockDriver {
   public tablesReady: string[] = [];
 
   public executedQueries: MockQuery[] = [];
+
+  public executedValues: { query: MockQuery, values?: unknown[] }[] = [];
+
+  // What `SELECT max(loaded_at)` returns: the last load an ETL recorded
+  public loadedAt: string = '2024-01-01T00:00:00.000Z';
 
   public cancelledQueries: MockQuery[] = [];
 
@@ -83,8 +93,9 @@ class MockDriver {
     this.tablesObj = [];
   }
 
-  public query(query: MockQuery, _values?: unknown[]): CancelableQuery<unknown[]> {
+  public query(query: MockQuery, values?: unknown[]): CancelableQuery<unknown[]> {
     this.executedQueries.push(query);
+    this.executedValues.push({ query, values });
 
     // Handle metadata operations - check if query is an array with metadata operation
     if (Array.isArray(query) && query.length > 0 && typeof query[0] === 'string') {
@@ -142,6 +153,10 @@ class MockDriver {
 
     if (query.match(/^SELECT MIN\(timestamp\)/)) {
       promise = promise.then(() => [{ min: new Date('2021-05-01T00:00:00.000Z').toJSON() }]);
+    }
+
+    if (query.match(/^SELECT max\(loaded_at\)/)) {
+      promise = promise.then(() => [{ max: this.loadedAt }]);
     }
 
     if (query.match(/^SELECT MAX\(created_at\)/)) {
@@ -661,6 +676,192 @@ describe('QueryOrchestrator', () => {
     console.log(result.data[0]);
     expect(fooMockDriver.executedQueries.join(',')).toMatch(/CREATE TABLE stb_pre_aggregations.orders/);
     expect(mockDriver.executedQueries.length).toEqual(0);
+  });
+
+  test('a query no pre-aggregation serves renders WATERMARKS with its refresh group\'s recorded watermark', async () => {
+    // `every: 1 second`
+    const watermarkQuery: QueryWithParams = ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }];
+    const sourceQuery = 'SELECT * FROM orders FOR TIMESTAMP AS OF $1';
+    const sourceQueryBody = (requestId: string, version: string): TestQueryBody => ({
+      query: sourceQuery,
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': { query: watermarkQuery, version } },
+      watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
+      cacheMode: 'must-revalidate',
+      // Past the result cache, which is keyed by the watermark the query reads
+      forceNoCache: true,
+      requestId,
+    });
+    // The value the source query ran with
+    const sourceValues = async (requestId: string, version = 'v1') => {
+      mockDriver.executedValues = [];
+      await queryOrchestrator.fetchQuery(sourceQueryBody(requestId, version));
+      return mockDriver.executedValues.filter(q => q.query === sourceQuery).map(q => q.values);
+    };
+
+    // Before the group has finished a refresh: the current watermark
+    expect(await sourceValues('before')).toEqual([['2024-01-01T00:00:00.000Z']]);
+
+    // The group finishes a refresh for it
+    const preAggregation = partialMock<PreAggregationDescription>({
+      preAggregationsSchema: 'stb_pre_aggregations',
+      tableName: 'stb_pre_aggregations.orders_totals',
+      loadSql: ['CREATE TABLE stb_pre_aggregations.orders_totals AS SELECT count(*) FROM orders', []],
+      invalidateKeyQueries: [['SELECT 1', []]],
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [watermarkQuery], version: 'v1' }],
+    });
+    await queryOrchestrator.getPreAggregations().loadAllPreAggregationsIfNeeded(partialMock<QueryBody>({
+      query: 'SELECT 1', values: [], preAggregations: [preAggregation], requestId: 'build', scheduledRefresh: true,
+    }));
+    const snapshot = await queryOrchestrator.getPreAggregations().updateRefreshGroupSnapshot(
+      preAggregation.refreshGroups![0],
+      [{ preAggregation, partitions: [preAggregation] }],
+      'record',
+    );
+    expect(snapshot?.refreshKeyValues).toEqual([[{ max: '2024-01-01T00:00:00.000Z' }]]);
+
+    // A newer load is recorded, and the watermark's `every` passes
+    mockDriver.loadedAt = '2024-02-01T00:00:00.000Z';
+    await pausePromise(1100);
+
+    // The group reads the newer load only once it's refreshed for it
+    expect(await sourceValues('recorded')).toEqual([['2024-01-01T00:00:00.000Z']]);
+    // A changed group has a new version, which has finished no refresh yet: the query reads the
+    // current watermark
+    expect(await sourceValues('new version', 'v2')).toEqual([['2024-02-01T00:00:00.000Z']]);
+  });
+
+  test('a query reads one version of a refresh group\'s snapshot for pre-aggregations in different schemas', async () => {
+    const group = { id: 'orders.etl', invalidateKeyQueries: [['SELECT max(loaded_at) FROM loads', []] as QueryWithParams], version: 'v1' };
+    // `cubeStorePreAggregationsSchema` moves a pre-aggregation to its own schema, keeping the source one
+    const preAggregation = (schema: string, name: string) => partialMock<PreAggregationDescription>({
+      preAggregationsSchema: schema,
+      sourcePreAggregationsSchema: 'stb_pre_aggregations',
+      tableName: `${schema}.${name}`,
+      loadSql: [`CREATE TABLE ${schema}.${name} AS SELECT count(*) FROM orders`, []],
+      invalidateKeyQueries: [['SELECT 1', []]],
+      refreshGroups: [group],
+    });
+    const preAggregations = queryOrchestrator.getPreAggregations();
+    const getRefreshGroupSnapshot = jest.spyOn(preAggregations, 'getRefreshGroupSnapshot');
+
+    try {
+      await preAggregations.loadAllPreAggregationsIfNeeded(partialMock<QueryBody>({
+        query: 'SELECT 1',
+        values: [],
+        preAggregations: [preAggregation('stb_pre_aggregations', 'orders_totals'), preAggregation('cube_store_schema', 'orders_counts')],
+        requestId: 'two schemas',
+      }));
+      // A second read could see the snapshot switch in between
+      expect(getRefreshGroupSnapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      getRefreshGroupSnapshot.mockRestore();
+    }
+  });
+
+  test('a query that reads WATERMARKS finds its cached result when it is too slow to renew', async () => {
+    const queryBody: TestQueryBody = {
+      query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
+      cacheMode: 'stale-if-slow',
+      requestId: 'slow',
+    };
+    await queryOrchestrator.fetchQuery({ ...queryBody });
+    // A later run times out before it has replaced its params, e.g. while a pre-aggregation builds:
+    // its fallback reads the result the previous run cached
+    expect(queryBody.values).toEqual([watermarkParam('orders.etl')]);
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
+
+    const set = jest.spyOn(queryOrchestrator.getQueryCache().getCacheDriver(), 'set');
+
+    try {
+      await queryOrchestrator.fetchQuery(queryBody);
+      // A run with the values the last one remembered writes nothing
+      expect(set.mock.calls.filter(([key]) => key.includes('SQL_QUERY_WATERMARK_VALUES'))).toEqual([]);
+    } finally {
+      set.mockRestore();
+    }
+
+    // The watermark moves, and a run times out while it queries the source with the new value
+    mockDriver.loadedAt = '2024-02-01T00:00:00.000Z';
+    await pausePromise(1100);
+    const cachedQueryResult = jest.spyOn(queryOrchestrator.getQueryCache(), 'cachedQueryResult')
+      .mockRejectedValue(new ContinueWaitError());
+
+    try {
+      await expect(queryOrchestrator.fetchQuery(queryBody)).rejects.toThrow(ContinueWaitError);
+    } finally {
+      cachedQueryResult.mockRestore();
+    }
+    // Its fallback still reads the result of the last run that finished
+    expect(queryBody.values).toEqual([watermarkParam('orders.etl')]);
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
+  });
+
+  test('a query that reads WATERMARKS falls back only to values remembered for its own scope', async () => {
+    const queryBody = (preAggregationsSchema: string): TestQueryBody => ({
+      query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
+      watermarkScope: { preAggregationsSchema },
+      cacheMode: 'stale-if-slow',
+      requestId: preAggregationsSchema,
+    });
+    await queryOrchestrator.fetchQuery(queryBody('tenant_b_pre_aggregations'));
+
+    // Another tenant's record can hold another watermark
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody('tenant_a_pre_aggregations'))).toBeNull();
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody('tenant_b_pre_aggregations'))).not.toBeNull();
+  });
+
+  test('a query whose SQL reads no WATERMARKS runs no watermark query', async () => {
+    mockDriver.executedQueries = [];
+    await queryOrchestrator.fetchQuery({
+      query: 'SELECT * FROM customers',
+      values: [],
+      // As the SQL API sends for one scan of a statement whose other scan reads the group
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
+      watermarkScope: { preAggregationsSchema: 'stb_pre_aggregations' },
+      cacheMode: 'must-revalidate',
+      requestId: 'no watermark params',
+    });
+    expect(mockDriver.executedQueries).not.toContainEqual(expect.stringMatching(/max\(loaded_at\)/));
+  });
+
+  test('a query that reads WATERMARKS has no fallback before any run of it has finished', async () => {
+    const queryBody: TestQueryBody = {
+      query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': { query: ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }], version: 'v1' } },
+      cacheMode: 'stale-if-slow',
+      requestId: 'first run',
+    };
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).toBeNull();
+  });
+
+  test('a build that fails to record its refresh group key values fails and drops its touch key', async () => {
+    const preAggregations = queryOrchestrator.getPreAggregations();
+    const preAggregation = partialMock<PreAggregationDescription>({
+      preAggregationsSchema: 'stb_pre_aggregations',
+      tableName: 'stb_pre_aggregations.orders_group_key_failure',
+      loadSql: ['CREATE TABLE stb_pre_aggregations.orders_group_key_failure AS SELECT count(*) FROM orders', []],
+      invalidateKeyQueries: [['SELECT 1', []]],
+      refreshGroups: [{ id: 'orders.etl', invalidateKeyQueries: [['SELECT 2', []]], version: 'v1' }],
+    });
+    const setKeyValues = jest.spyOn(preAggregations, 'setRefreshGroupTableKeyValues').mockRejectedValue(new Error('cache write failed'));
+
+    try {
+      await expect(preAggregations.loadAllPreAggregationsIfNeeded(partialMock<QueryBody>({
+        query: 'SELECT 1', values: [], preAggregations: [preAggregation], requestId: 'group key failure', scheduledRefresh: true,
+      }))).rejects.toThrow('cache write failed');
+
+      const [table] = setKeyValues.mock.calls[0];
+      expect(await preAggregations.getPreAggregationBuildStatus(table)).toMatchObject({ status: 'failure', error: 'cache write failed' });
+      expect(await preAggregations.tablesTouched()).not.toContain(table);
+    } finally {
+      setKeyValues.mockRestore();
+    }
   });
 
   test('non default data source query', async () => {

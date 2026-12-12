@@ -32,10 +32,10 @@ unless `NODE_ENV` is `production`. The Cube Docker images set `NODE_ENV` to
 `production`, so in them, only the instances where you set
 `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
 
-A numeric [`scheduled_refresh_timer`][ref-scheduled-refresh-timer] in the
-configuration file also makes an instance a refresh worker, even one with
-`CUBEJS_REFRESH_WORKER=false`. If your API instances share the configuration
-file with the refresh worker, set
+A [`scheduled_refresh_timer`][ref-scheduled-refresh-timer] of `true` or a
+number in the configuration file also makes an instance a refresh worker, even
+one with `CUBEJS_REFRESH_WORKER=false`. If your API instances share the
+configuration file with the refresh worker, set it to a number and set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
 to `true` on every instance: the number then only sets the interval, and only
 the instances with `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
@@ -63,7 +63,7 @@ the refresh worker:
 | [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema) | The schema that holds pre-aggregation tables. | `dev_pre_aggregations` in development mode, `prod_pre_aggregations` otherwise |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query to the data source, including a build query, can run. | `10m` |
 | [`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time) | The longest wait, in seconds, between retries of a failed build. | `600` |
-| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that the refresh worker no longer checks or rebuilds. | `true` |
+| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that nothing touched within `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`: no rebuild, refresh worker check or unforced build job. | `true` |
 
 Set the same `CUBEJS_PRE_AGGREGATIONS_SCHEMA` on API instances, so that they
 look for the tables where the refresh worker builds them. List every time zone
@@ -124,15 +124,21 @@ builds connect to that host with the driver's default user and password.
 
 [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema),
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder),
-[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time)
-and [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
+[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time),
+[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
+and [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router)
 share the prefix but don't turn on the dedicated connection. Other variables
-with the prefix do (see [Limitations](#limitations)).
+with the prefix do.
 
 A custom [`driver_factory`][ref-config-driver-factory] takes precedence over
 these variables. If you configure both, Cube builds pre-aggregations over the
 `driver_factory` connection and logs a `Pre-aggregation driver conflict`
 warning.
+
+## Refresh groups
+
+The refresh worker also checks [refresh groups](/docs/pre-aggregations/refresh-groups),
+which keep several pre-aggregations at a consistent state across a batch load.
 
 ## Troubleshooting
 
@@ -168,16 +174,6 @@ To reduce the load:
 - With multitenancy, split the tenants across several Cube deployments, each
   with its own refresh worker. In Cube, a [Multi-cluster
   deployment][ref-production-multi-cluster] does this for you.
-
-
-## Limitations
-
-- Setting
-  [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router),
-  which configures pre-aggregation queues rather than a connection, also turns
-  on the dedicated pre-aggregation connection for the default data source. If
-  you set it, also configure the dedicated connection in full.
-
 
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet

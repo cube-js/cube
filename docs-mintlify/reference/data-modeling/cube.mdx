@@ -1,6 +1,6 @@
 ---
 title: Cubes
-description: Cubes represent tables of data. Each cube contains measures, dimensions, joins, pre-aggregations, and access policies.
+description: "Options for defining a cube: its SQL, refresh key, refresh groups and other parameters."
 ---
 
 Cubes are typically declared in separate files with one cube per file.
@@ -229,7 +229,7 @@ cube(`extended_order_facts`, {
 
 Each cube can have its own `data_source` name to support scenarios where data
 should be fetched from multiple databases. The value of the `data_source`
-parameter will be passed to the [`driverFactory()`][ref-config-driverfactory]
+parameter will be passed to the [`driver_factory`][ref-config-driverfactory]
 function as part of the `context` parameter. By default, each cube has a
 `default` value for its `data_source`; to override it you can use:
 
@@ -611,6 +611,114 @@ measures][ref-time-shift] follow a custom calendar. A calendar cube usually also
 [overrides granularities][ref-calendar-cubes-granularities], which works in any
 cube.
 
+### `refresh_groups`
+
+The `refresh_groups` parameter defines groups of pre-aggregations that queries
+read at a consistent state. Once every partition of a group is current for the
+same `watermark` value, a query doesn't mix tables refreshed for different
+values. See
+[Refresh groups](/docs/pre-aggregations/refresh-groups)
+for the exceptions.
+
+A cube joins a group with its [`refresh_group`](#refresh_group) parameter. A
+single pre-aggregation joins with its own
+[`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group). Any
+cube, or pre-aggregation of a cube, in the same data source as the cube that
+defines the group can join it: the group's `watermark` query runs in that data
+source.
+
+Each group has a `name` and a `watermark`. The `name` is an identifier unique
+within the cube, and can't be `then`, `toJSON`, `toString`, `valueOf` or
+`_objectWithResolvedProperties`. The watermark's `sql` returns how far the source data has got, such as the time of the last finished load. Give it a
+default with `COALESCE`, as in the example below, for when there's no load yet
+(see [Set up a refresh group](/docs/pre-aggregations/refresh-groups#set-up-a-refresh-group)
+for what the default costs).
+
+`every` sets how often the `watermark` query runs: a number and a unit of
+`second`, `minute`, `hour`, `day` or `week`, such as `1 hour`. By default it
+runs every 10 seconds. On Athena, BigQuery, Databricks,
+Firebolt, Hive, Pinot, Presto, Snowflake and Trino, it runs every 2 minutes.
+CRON expressions and a `timezone` aren't supported here.
+
+This example reads an Iceberg table with Trino's time-travel syntax:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # Reads the table as of the last finished load
+    sql: >
+      SELECT * FROM lake.orders
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+    refresh_group: nightly_load
+    # ...
+
+    refresh_groups:
+      - name: nightly_load
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM etl_runs
+          every: 5 minutes
+
+    pre_aggregations:
+      - name: orders_by_day
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.created_at
+        granularity: day
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // Reads the table as of the last finished load
+  sql: `
+    SELECT * FROM lake.orders
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+  `,
+  refresh_group: `nightly_load`,
+  // ...
+
+  refresh_groups: [
+    {
+      name: `nightly_load`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM etl_runs`,
+        every: `5 minutes`
+      }
+    }
+  ],
+
+  pre_aggregations: {
+    orders_by_day: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
+      granularity: `day`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `refresh_group`
+
+Puts the cube into one or more [refresh groups](#refresh_groups): a group, or a
+list of them such as `[etl, sales]`. Reference a group of the same cube by its
+name, or a group of another cube as `cube_name.group_name`.
+
+The cube's `rollup` and `original_sql` pre-aggregations join each of these
+groups, unless they set
+[`scheduled_refresh`](/reference/data-modeling/pre-aggregations#scheduled_refresh)
+to `false`. A pre-aggregation of the cube that sets its own
+`refresh_group` must list all of them.
+
+The cube's SQL can read a group's watermark with [`WATERMARKS`][ref-watermarks]. A
+cube whose pre-aggregations join a group only through their own `refresh_group`
+can't read its watermark.
+
 ### `pre_aggregations`
 
 The `pre_aggregations` parameter is used to configure [pre-aggregations][ref-ref-pre-aggs].
@@ -675,6 +783,7 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-ref-joins]: /reference/data-modeling/joins
+[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
 [ref-ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-syntax-cube-sql]: /docs/data-modeling/concepts/syntax#cubesql-function

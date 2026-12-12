@@ -24,6 +24,7 @@ import {
 import type { ErrorReporter } from './ErrorReporter';
 import { TranspilerSymbolResolver } from './transpilers';
 import { CompilerInterface } from './PrepareCompiler';
+import { watermarksProxy } from './WatermarksProxy';
 
 export const SHARED_DIMENSION_TYPES = ['string', 'number', 'boolean', 'time'];
 
@@ -134,6 +135,8 @@ type BasePreAggregationDefinition = {
   timeDimensionReference?: (...args: any[]) => ToString;
   indexes?: Record<string, any>;
   refreshKey?: CubeRefreshKey;
+  /** The refresh groups the pre-aggregation is served with: `cube.group` paths once CubeEvaluator resolves them */
+  refreshGroup?: string | string[];
   ownedByCube?: boolean;
 };
 
@@ -161,6 +164,19 @@ export type PreAggregationDefinitionRollup = BasePreAggregationDefinition & {
 // PreAggregationDefinition is widely used in the codebase, but it's assumed to be rollup,
 // originalSql is not refreshed and so on.
 export type PreAggregationDefinition = PreAggregationDefinitionRollup;
+
+/**
+ * Pre-aggregations of a refresh group are served from the tables they had at the end of the
+ * same completed refresh, so a query never mixes tables refreshed at different times.
+ */
+export type RefreshGroupDefinition = {
+  name: string;
+  /** Where the source data has reached: the group moves to a new value once every member is current for it */
+  watermark: {
+    sql: (...args: any[]) => string;
+    every?: string;
+  };
+};
 
 export type JoinDefinition = {
   name: string,
@@ -280,6 +296,13 @@ export interface CubeDefinition {
   // eslint-disable-next-line camelcase
   pre_aggregations?: Record<string, PreAggregationDefinitionRollup | PreAggregationDefinitionOriginalSql>;
   joins?: JoinDefinition[];
+  refreshGroups?: RefreshGroupDefinition[];
+  // eslint-disable-next-line camelcase
+  refresh_groups?: RefreshGroupDefinition[];
+  /** The cube's refresh groups, each as `cube.group` or a group name of the cube */
+  refreshGroup?: string | string[];
+  // eslint-disable-next-line camelcase
+  refresh_group?: string | string[];
   accessPolicy?: AccessPolicyDefinition[];
   // eslint-disable-next-line camelcase
   access_policy?: any[];
@@ -350,6 +373,7 @@ export const CONTEXT_SYMBOLS = {
   FILTER_GROUP: 'filterGroup',
   SQL_UTILS: 'sqlUtils',
   QUERY_CONTEXT: 'queryContext',
+  WATERMARKS: 'watermark',
 };
 
 export const CURRENT_CUBE_CONSTANTS = ['CUBE', 'TABLE'];
@@ -521,6 +545,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     let accessPolicy: CubeDefinition['accessPolicy'];
     let folders: CubeDefinition['folders'];
     let cubes: CubeDefinition['cubes'];
+    let refreshGroups: CubeDefinition['refreshGroups'];
 
     const cubeObject: CubeDefinitionExtended = Object.assign({
       allDefinitions(type: 'measures' | 'dimensions' | 'segments' | 'hierarchies') {
@@ -689,6 +714,28 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         configurable: true,
         get(this: CubeDefinitionExtended) {
           return this.rawCubes();
+        },
+        set(_v) {
+          // Dont allow to modify
+        },
+      });
+    }
+
+    if (!cubeDefinition.isView && (cubeDefinition.extends || cubeDefinition.refreshGroups || cubeDefinition.refresh_groups)) {
+      // A cube inherits the refresh groups of the cube it extends and overrides them by name
+      Object.defineProperty(cubeObject, 'refreshGroups', {
+        enumerable: true,
+        configurable: true,
+        get(this: CubeDefinitionExtended) {
+          if (!refreshGroups) {
+            // Unfortunately, cube is not camelized yet at this point :(
+            const localRefreshGroups = cubeDefinition.refreshGroups || cubeDefinition.refresh_groups || [];
+            const parentRefreshGroups: RefreshGroupDefinition[] = (cubeDefinition.extends && Object.getPrototypeOf(this).refreshGroups) || [];
+            const localNames = new Set(localRefreshGroups.map(group => group.name));
+
+            refreshGroups = [...parentRefreshGroups.filter(group => !localNames.has(group.name)), ...localRefreshGroups];
+          }
+          return refreshGroups.length ? refreshGroups : undefined;
         },
         set(_v) {
           // Dont allow to modify
@@ -1987,6 +2034,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         convertTz: (f: string) => f
       },
       queryContext: CubeSymbols.queryContextUnavailable(),
+      watermark: () => '',
     };
   }
 
@@ -2085,6 +2133,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     const { sqlResolveFn, contextSymbols, collectJoinHints, depsResolveFn, currResolveIndexFn } = this.resolveSymbolsCallContext || {};
     if (name === 'USER_CONTEXT') {
       throw new Error('Support for USER_CONTEXT was removed, please migrate to SECURITY_CONTEXT.');
+    }
+
+    if (name === 'WATERMARKS') {
+      if (contextSymbols && !contextSymbols.watermark) {
+        throw new UserError('WATERMARKS is only available in the SQL of cubes and their pre-aggregations');
+      }
+      // Renders as the param standing for the watermark of a refresh group of the cube
+      return watermarksProxy(group => (contextSymbols ? contextSymbols.watermark(cubeName, group) : ''));
     }
 
     if (CONTEXT_SYMBOLS[name as keyof typeof CONTEXT_SYMBOLS]) {

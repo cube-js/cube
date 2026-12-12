@@ -29,6 +29,8 @@ import {
 } from './PreAggregations';
 import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import { replaceWatermarksInQuery } from './Watermarks';
+import type { WatermarkValues } from './Watermarks';
 
 const DEFAULT_TS_FORMAT = 'YYYY-MM-DDTHH:mm:ss.SSS';
 
@@ -51,6 +53,11 @@ export interface PreAggsPartitionRangeLoaderOpts {
   dryRun?: boolean;
   buildsJobTarget?: boolean;
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
+  /**
+   * Renders WATERMARKS in the queries the loader runs itself. Its descriptions keep the param, so a
+   * build replaces it with the watermark its group key versions the table with.
+   */
+  watermarkValues?: WatermarkValues;
 }
 
 export class PreAggregationPartitionRangeLoader {
@@ -93,7 +100,7 @@ export class PreAggregationPartitionRangeLoader {
   }
 
   protected async loadRangeQuery(rangeQuery: QueryWithParams, partitionRange?: QueryDateRange) {
-    const [query, values, queryOptions]: QueryWithParams = rangeQuery;
+    const [query, values, queryOptions]: QueryWithParams = replaceWatermarksInQuery(rangeQuery, this.options.watermarkValues || {});
     const invalidate = QueryCache.buildRangeInvalidateKey(this.preAggregation);
 
     return this.queryCache.cacheQueryResult(
@@ -132,7 +139,12 @@ export class PreAggregationPartitionRangeLoader {
       invalidateKeyQueries.map(
         (sqlQuery) => (
           this.loadCache.keyQueryResult(
-            this.replacePartitionSqlAndParams(sqlQuery, partitionRange, partitionTableName), this.waitForRenew, this.priority(QueuePriority.Interactive)
+            replaceWatermarksInQuery(
+              this.replacePartitionSqlAndParams(sqlQuery, partitionRange, partitionTableName),
+              this.options.watermarkValues || {},
+            ),
+            this.waitForRenew,
+            this.priority(QueuePriority.Interactive)
           )
         )
       )
@@ -225,12 +237,14 @@ export class PreAggregationPartitionRangeLoader {
     const sealAt = addSecondsToLocalTimestamp(
       loadRange[1], this.preAggregation.timezone, this.preAggregation.updateWindowSeconds || 0
     ).toISOString();
-    const structureVersionLoadSql = this.preAggregation.loadSql &&
-      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, partitionRange, partitionTableName);
+    // A description with WATERMARKS replaced keeps its SQL as written for the structure version
+    const structureVersionLoadSql = this.preAggregation.loadSql && this.replacePartitionSqlAndParams(
+      this.preAggregation.structureVersionLoadSql || this.preAggregation.loadSql, partitionRange, partitionTableName
+    );
+    const partitionLoadSql = () => this.preAggregation.loadSql &&
+      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, clipped ? partitionLoadRange : partitionRange, partitionTableName);
     // Reuse the SQL tuple for unclipped partitions to reduce computation and memory allocations.
-    const loadSql = clipped
-      ? this.preAggregation.loadSql && this.replacePartitionSqlAndParams(this.preAggregation.loadSql, partitionLoadRange, partitionTableName)
-      : structureVersionLoadSql;
+    const loadSql = clipped || this.preAggregation.structureVersionLoadSql ? partitionLoadSql() : structureVersionLoadSql;
     return {
       ...this.preAggregation,
       tableName: partitionTableName,
