@@ -4,7 +4,7 @@ description: Review every user's chats with the agent in a deployment, to debug 
 ---
 
 Chat history lists every user's chats with the agent in a deployment, from
-Analytics Chat, Slack, MCP clients, scheduled tasks and the Chat API. Use it to
+Cube and embedded Cube, Slack, MCP clients, scheduled tasks and the Chat API. Use it to
 find out why the agent gave a slow or wrong answer, and to see what people ask
 it.
 
@@ -41,7 +41,8 @@ narrow the list down with these filters:
 - **User**: chats of one member of your account. Search by name or email.
 - **User type**: **Internal** for members of your account, **External** for
   users who chat through [embedded][ref-embedding] Cube.
-- **Source**: where the chat started. **Web** covers Analytics Chat and the
+- **Source**: where the chat started. **Web** is any chat started in Cube or
+  in embedded Cube, such as Analytics Chat, a dashboard's agent panel and the
   Excel and Google Sheets add-in panes. The other sources are **MCP**,
   **Slack**, **Scheduled** and **API**. A chat started in Slack and continued in
   Cube still counts as **Slack**.
@@ -85,8 +86,10 @@ Opening the link requires the same access as **Monitoring → Chat history**.
 ## Read chat history through the API
 
 To read chats from a script, use the [Chat History API][ref-chat-history-api].
-Only admins can call it, and it's part of [chat history
-export][ref-chat-history-export], which is in preview. To list the chats of one
+Only admins can call it. The API is part of [chat history
+export][ref-chat-history-export], which is in preview, and returns `404` until
+chat history export is turned on for your account. Ask the [Cube support
+team][ref-support] to turn it on. To list the chats of one
 dashboard, filter `GET /api/v1/deployments/{deploymentId}/chat-history/threads`
 by `dashboardPublicId`. You can repeat the parameter up to 100 times.
 
@@ -107,3 +110,4 @@ history export][ref-chat-history-export].
 [ref-multi-agent]: /admin/ai/multi-agent
 [ref-auto]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
+[ref-support]: /admin/account-billing/support

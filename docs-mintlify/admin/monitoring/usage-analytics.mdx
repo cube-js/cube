@@ -32,8 +32,7 @@ In the sidebar, click **Admin**, then **Usage Analytics**.
 
 ## Pre-built dashboards
 
-Usage Analytics comes with the seven dashboards in the table below. Each one
-covers one area of your usage.
+Usage Analytics comes with the seven dashboards in the table below.
 
 <Frame>
   <img
@@ -155,7 +154,7 @@ administrator. If Usage Analytics isn't available on your account, for example
 on a plan below Premium, the endpoint returns `404`.
 
 ```bash
-curl -X POST https://your-account.cubecloud.dev/api/v1/usage-analytics/token \
+curl -X POST https://your-tenant.cubecloud.dev/api/v1/usage-analytics/token \
   -H "Authorization: Bearer <api-key>"
 ```
 
@@ -171,14 +170,15 @@ it to, and an `expiresAt` timestamp:
 }
 ```
 
-Send the token as `Authorization: Bearer <token>` to `apiUrl`. The token is
-scoped to your account, the same way the Usage Analytics page is, so queries
-see only your own data. It expires after 1 hour, so issue a new one for each
-session or scheduled refresh instead of caching it.
+Send the token as `Authorization: Bearer <token>` to the REST (JSON) API
+endpoints under `apiUrl`, such as `<apiUrl>/load`. The token is scoped to your
+account, the same way the Usage Analytics page is, so queries see only your own
+data. It expires after 1 hour, so issue a new one each time your script runs
+instead of caching it.
 
 ## Data freshness and isolation
 
-Usage Analytics data arrives with a delay, so it isn't real-time. To inspect
+Usage Analytics data arrives with a delay. To inspect
 individual queries as they run, use [Query History](/admin/monitoring/query-history).
 
 Usage Analytics views don't appear in your data model.

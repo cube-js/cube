@@ -21,19 +21,19 @@ on, an admin sets `auditLogEnabled` to `true` with the [Update tenant
 settings][ref-api-tenant-settings] endpoint:
 
 ```bash
-curl -X PUT https://YOUR_CUBE_HOST/api/v1/tenant/settings \
-  -H "Authorization: Bearer YOUR_API_KEY" \
+curl -X PUT https://your-tenant.cubecloud.dev/api/v1/tenant/settings \
+  -H "Authorization: Bearer <api-key>" \
   -H "Content-Type: application/json" \
   -d '{"auditLogEnabled": true}'
 ```
 
-Replace `YOUR_API_KEY` with an admin's [API key][ref-api-keys] and
-`YOUR_CUBE_HOST` with your account's host, such as `your-account.cubecloud.dev`.
+Replace `<api-key>` with an admin's [API key][ref-api-keys] and
+`your-tenant.cubecloud.dev` with your account's host.
 You can also ask the [Cube support team][ref-support] to turn it on. Set
 `auditLogEnabled` to `false` to stop recording.
 
-While Audit Log is on, it consumes CCUs every hour at the rate of your
-account's [Audit Log tier][ref-tiers]. If you turn it off, it's still billed until the end of the
+While Audit Log is on, it consumes CCUs every hour, at the rate on the
+[pricing page][ref-tiers]. If you turn it off, it's still billed until the end of the
 month.
 
 ## Open the audit log
