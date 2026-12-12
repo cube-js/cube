@@ -11,9 +11,8 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 
 <Info>
 
-If the **Scheduled** page shows the **Scheduled has moved to Automations**
-banner, use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-to create a new alert. If your workspace still offers **Create alert** in a
+Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+in **Automations** to create a new alert. If your workspace still offers **Create alert** in a
 published chart’s menu, you can also use it to choose a measure, rule, and
 recipients.
 
@@ -87,7 +86,8 @@ the check can't run and nothing is sent.
 ### Which charts an alert can watch
 
 An alert checks a single measure. A chart broken down by another dimension
-returns multiple values. Use a KPI or a chart without that breakdown.
+returns multiple values, so the check cannot run. Use a KPI or a chart without
+that breakdown when creating a replacement alert.
 An alert can't watch a chart built from a Python analysis or SQL.
 
 ## What a dashboard alert checks {#what-an-alert-checks}
@@ -147,7 +147,7 @@ returned no rows or is now split by a dimension), or when it found the condition
 met but its notification reached no one. The next check then compares with the
 same earlier value.
 
-Pausing the schedule keeps the remembered values. Republishing the
+Republishing the
 dashboard keeps them, as long as the new version applies the schedule's [added
 controls][ref-added-controls] and cross-filters as the previous one did: if you
 change the chart's filters and republish, the next check compares the new value
@@ -330,7 +330,7 @@ banner, a paused alert cannot be turned back on. To change the rule or its chart
 replacement with [Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
-are paused. They resume when you restore it.
+do not run. They run again when you restore it.
 
 ## Find alerts from chat {#managing-alerts-from-chat}
 

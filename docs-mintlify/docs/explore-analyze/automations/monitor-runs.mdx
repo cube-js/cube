@@ -39,8 +39,9 @@ in the automation's **Settings**. You can also narrow the instructions so
 the run has less work to do.
 
 Use **Pause** to stop automatic runs while you investigate. In Cube, use
-**Run now** to start a run while paused. The Platform API returns `409` if
-you request a run while the automation is paused. Resume
+**Run now** to start a run while paused. The
+[Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` while the automation is paused. Resume
 automatic runs after you confirm the fix. Use **If it fails** in the editor
 to configure failure notifications and pause the automation after a number
 of consecutive failures.

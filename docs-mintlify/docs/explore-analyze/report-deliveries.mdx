@@ -13,8 +13,7 @@ activate this feature for your account.
 
 <Info>
 
-If the **Scheduled** page shows the **Scheduled has moved to Automations**
-banner, use **Deliver a report to Google Sheets** in
+Use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 For deliveries already listed on the **Scheduled** page, see
 [Manage deliveries](#manage-deliveries). If your workspace still offers
@@ -231,8 +230,8 @@ don't run. Scheduled runs pick up again when you restore the workbook.
 
 ## Retries and failures
 
-If the delivery still has an **Edit** action, you can change its settings
-to fix destination or scheduling errors directly.
+If the delivery still has an **Edit** action, use it for the destination or
+schedule changes below. Otherwise, create a replacement automation for those changes.
 
 Cube retries temporary errors, such as Google or data source rate limits, timeouts, and
 unavailable services, up to 5 times over roughly 7 minutes before the run fails. A run
@@ -244,11 +243,11 @@ Common failures:
 | --- | --- |
 | The owner's Google account can't open the spreadsheet | Share the spreadsheet with that account as an editor. |
 | Reconnect the delivery owner's Google account | The owner reconnects on **Connected accounts**. |
-| Writing would overwrite filled cells | Clear the cells next to the block or create a replacement automation with a different start cell. |
+| Writing would overwrite filled cells | Clear the cells next to the block or use a different start cell. |
 | The query no longer returns a column | Restore the column in the report or create a replacement automation. |
 | The report’s columns no longer match the header (append) | Restore the report’s previous columns or create a replacement automation. |
-| The tab or the delivery’s named range is missing | Restore the tab or create a replacement automation with a new destination. |
-| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or create a replacement automation that writes to another spreadsheet. |
+| The tab or the delivery’s named range is missing | Restore the tab or use a new destination. |
+| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or use another spreadsheet. |
 
 ## Limits
 

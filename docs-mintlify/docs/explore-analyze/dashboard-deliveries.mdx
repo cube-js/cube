@@ -13,10 +13,10 @@ Existing dashboard refreshes, deliveries, and alerts are available on
 Cube can refresh a published dashboard, deliver a snapshot, or check an alert
 condition on a schedule.
 
-If the **Scheduled** page shows the **Scheduled has moved to Automations**
-banner, use **Refresh a dashboard**, **Deliver a dashboard**, or the metric
-alert template in [Automations](/docs/explore-analyze/automations/create) to
-set up new recurring work. You can run, pause, or delete existing schedules.
+Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric changes**
+in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
+If **Scheduled** shows the **Scheduled has moved to Automations** banner,
+you can run, pause, or delete existing schedules.
 If your workspace still offers **Create schedule**, open the [sidebar](#accessing-scheduled-refreshes)
 and select it to set the cadence, dashboard controls, and notification options.
 Open an existing schedule’s **Edit** action to change those settings.
@@ -48,7 +48,6 @@ your permission on the workbook:
 
 ## Existing schedule settings {#creating-a-schedule}
 
-See [Managing schedules](#managing-schedules) for the fields on each sidebar card.
 ### Schedule {#frequency}
 
 A schedule runs hourly, daily, weekly, monthly, or on a custom cron
@@ -88,13 +87,13 @@ removed or cross-filtering is off.
 
 ### Alert condition {#alert-condition}
 
-See [Alerts][ref-alerts] for how the saved rule determines whether to send a notification.
+The schedule stores the chart, measure, and rule used for each check.
 
 ### Notification {#notifications}
 
 #### Send by: Email and Slack {#delivery-channel}
 
-See [Recipients](#recipients) for how Cube expands email groups.
+A delivery uses its saved email or Slack channels. The sidebar card shows which channels it uses.
 
 #### Recipients
 
@@ -190,7 +189,7 @@ not get the delivery", or "…did not get the alert" for an alert.
   [Following an alert in the sidebar][ref-following-alert].
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its schedules
-are paused. They resume when you restore it.
+do not run. They run again when you restore it.
 
 ### Actions
 
@@ -228,7 +227,9 @@ workbooks you don't own. A schedule on a workbook you have no access to is not
 listed, even when that workbook sits in a folder you can see. Admins see every
 schedule in the deployment. Each row shows:
 
-- **Schedule switch** — turn it off to pause an active schedule.
+- **Schedule switch** — turn it off to pause an active schedule. If the
+  **Scheduled has moved to Automations** banner is visible, the switch cannot
+  turn it back on.
 - **Dashboard** — the dashboard's title. When you have **Edit** or
   **Manage** permission on the workbook, hovering on the row reveals an **Edit**
   button that opens the dashboard builder. The title itself is plain text, not a link. A title too long
@@ -279,8 +280,10 @@ access. It can notify recipients by Inbox, email, or Slack. If a task has a
 [metric condition][ref-alerts], a scheduled run notifies when that condition
 starts to hold.
 
-Open **Scheduled → Tasks** to inspect existing tasks. If a task has moved,
-look for it by name in **Automations**. People a task is shared with can
+Cube moves tasks that use the **Deployment default** agent, have no metric
+condition, and notify nobody or only their owner in Inbox. Look for those tasks
+by name in **Automations**. Other tasks stay under **Scheduled → Tasks** with
+their settings. People a task is shared with can
 view it. **View all scheduled tasks** grants access to every task in the
 deployment and its run history. **Settings** shows the
 saved options, including notification channels. **History** shows past runs.
