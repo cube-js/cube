@@ -435,9 +435,11 @@ do something wrong, or miss something they can use?** If so, it needs docs.
   semantics enough that readers reason differently.
 - **Usually no:** performance, internals, version bumps; copy or styling on an
   existing control (refresh a screenshot it makes misleading); a fix that
-  restores what the docs already say; better agent answers with no new control.
+  restores what the docs already say; one more data source for a capability
+  documented as covering all; better agent answers with no new control.
 - **Ask:** stricter validation or a visible change of default, which can break
-  existing users; behavior for one driver that may apply to others.
+  existing users; behavior for one driver that may apply to others; a tool the
+  docs don't cover yet.
 
 A `fix:` or "polish" label doesn't decide; the question does.
 
@@ -449,8 +451,9 @@ pages and the product link to it, so structure changes rarely and never moves
 files.
 
 1. **Edit the page that owns it.** A change goes into the page of the thing it
-   affects: its place in the [Product Taxonomy](#product-taxonomy). Options,
-   parameters and endpoints go into reference pages.
+   affects: its place in the [Product Taxonomy](#product-taxonomy) and in
+   [Where pages live](#where-pages-live). Options, parameters and endpoints go
+   into reference pages.
 2. **Add a page** only for a new thing or entry point (a screen, an API
    resource, a CLI command group) that carries at least one complete task.
    Anything smaller is a section of its parent's page. A new catalog item, such
@@ -531,6 +534,22 @@ wrong.
   ```
 
 - **Do not** add an H1 in the body — the `title` is the page heading.
+
+## Where pages live
+
+| Area | Path |
+| --- | --- |
+| Explore, workbooks, dashboards, charts, alerts | `docs/explore-analyze/`, `docs/organize-content/` |
+| AI agent, skills, rules, MCP, models | `admin/ai/` (configuring), `docs/explore-analyze/` (using) |
+| Users, permissions, SSO, billing | `admin/users-and-permissions/`, `admin/sso/`, `admin/account-billing/` |
+| Deployments, monitoring, customization, time zones | `admin/deployment/`, `admin/monitoring/`, `admin/customization/`, `admin/time-zones.mdx` |
+| Getting started, inbox, preferences | `docs/getting-started/`, `docs/inbox.mdx`, `docs/preferences.mdx` |
+| Integrations: BI tools, spreadsheets, Slack, dbt, MCP server | `docs/integrations/` |
+| Embedding | `embedding/` |
+| Data modeling, pre-aggregations | `docs/data-modeling/`, `docs/pre-aggregations/` |
+| Data sources | `admin/connect-to-data/` |
+| Parameters, config, environment variables, APIs, SDK | `reference/`, `api-reference/` |
+| Self-hosting Cube Core | `cube-core/` |
 
 ## Navigation
 
@@ -644,12 +663,3 @@ and video first. Prefer PNG for UI screenshots and SVG for logos.
 
 **Every upload gets a new URL.** To change an image, upload the new file and update the
 reference in the same PR.
-
-## AI / agent docs structure
-
-The agent configuration (code-first, developer-facing) lives under `admin/ai/`:
-`rules.mdx`, `certified-queries.mdx`, `skills.mdx`, `memory-isolation.mdx`,
-`multi-agent.mdx`, `bring-your-own-model.mdx`. The end-user chat experience
-(explorer/viewer-facing) lives under `docs/explore-analyze/` (e.g. `analytics-chat.mdx`,
-`skills.mdx`). Keep authoring docs in `admin/ai/` and usage docs in `docs/explore-analyze/`,
-and cross-link the two.
