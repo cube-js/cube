@@ -233,13 +233,15 @@ In the dashboard builder, clicking the warning icon opens the filter's settings,
 
 A string filter's value list shows the dimension's values in alphabetical order. It loads them 100 at a time: the second 100 load as soon as the list opens, and each next 100 load as you scroll toward the end, up to 10,000 values. The list loads nothing past the 10,000th value, so you reach a value further down by searching for it. When you reach the end before the next values arrive, a *Loading…* row shows below the last value. The values you've selected are listed first.
 
+{/* TODO: screenshot — a string filter's open value list with a search typed and its matches listed */}
+
 A filter on a [`switch` dimension](#switch-dimensions) is the exception: it lists every value the data model declares at once, in the declared order.
 
-Typing in the list searches every value of the dimension, not only the ones loaded so far. Once you pause typing, Cube asks the data source for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is the case when the list has loaded to its end before reaching 10,000 values, or when an earlier search has loaded all of its matches and the new text contains that search's text, such as `Client 024` after `Client 02`. Either way, the list shows the first 100 matches, and scrolling shows the next 100.
+Typing in the list searches every value of the dimension, not only the ones loaded so far. Once you pause typing, Cube asks the data source for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is so once the list has loaded to its end below 10,000 values. It is also so when you extend a search whose matches have all loaded, such as typing `Client 024` after `Client 02`. Whether the search runs in your browser or queries the data source, the list shows its first 100 matches, and scrolling shows the next 100.
 
 When the next values fail to load, the ones already listed stay, and the bottom of the list reads *Couldn't load more values*. Click **Try again** to load them.
 
-The value list and its search are queries on the filter's dimension alone, with no measure. A [rollup pre-aggregation][ref-pre-aggregations] that includes the filter's dimension, and every dimension the list is narrowed by, such as the dimensions of a [faceted filter](#faceted-filters)'s sources, serves them without reading the source table. See [Matching queries with pre-aggregations][ref-matching-pre-aggregations].
+The value list and its search group by the filter's dimension only, with no measure. A [rollup pre-aggregation][ref-pre-aggregations] serves them without querying the data source when its `dimensions` include the filter's dimension and every dimension that narrows the list. For a [faceted filter](#faceted-filters), that is the dimension of each source on the same semantic view and, for a source on another view, the dimension you [matched it to](#sources-on-another-semantic-view). A date source narrows the list with a filter, not a time dimension, so its dimension goes under `dimensions` too, not only under `time_dimension`. See [Matching queries with pre-aggregations][ref-matching-pre-aggregations].
 
 ### When the value list fails to load
 
