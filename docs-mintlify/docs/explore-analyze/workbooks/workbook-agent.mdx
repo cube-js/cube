@@ -1,71 +1,118 @@
 ---
 title: Workbook Agent
-description: Use the AI agent inside a workbook to build reports, create and edit dashboards, and run analysis with natural language.
+description: Ask the AI agent inside a workbook to build and edit its reports and dashboard, and to fix a report that fails.
 ---
 
-Inside a [workbook][ref-workbooks], the AI agent is a full **authoring**
-assistant. Where the read-only [Dashboard Agent][ref-dashboard-agent] only
-answers questions about a published dashboard, the workbook agent can act on
-your behalf — it builds reports, and assembles and edits dashboards, all from
-plain-language requests.
+Inside a [workbook][ref-workbooks], the agent works on the workbook itself. Ask it
+in plain language to add a report, change a tab's query or chart, or build and
+publish the workbook's dashboard, and it makes the change for you. It knows every
+tab of the workbook and its dashboard draft, so you can refer to them by name.
 
-<Note>
-  **Workbook Agent vs. [Analytics Chat][ref-analytics-chat].** Analytics Chat is
-  a standalone, chat-first analytics experience for asking questions and saving
-  results into a workbook. The Workbook Agent lives **inside a workbook** and is
-  oriented around authoring the workbook's own reports and dashboards. Both run
-  read-only queries against your semantic model; the Workbook Agent additionally
-  creates and edits workbook content.
-</Note>
+On a published dashboard, the [Dashboard Agent][ref-dashboard-agent] answers
+questions about the dashboard and can change it, in its draft or in your own
+copy. In
+[Analytics Chat][ref-analytics-chat], you start from a question rather than from
+a workbook.
 
-## What the Workbook Agent can do
+## Opening the agent
 
-In addition to everything the read-only [Dashboard Agent][ref-dashboard-agent]
-can do (answer questions, run read-only semantic-layer queries, explain metric
-and dimension definitions), the Workbook Agent can:
+Click the chat icon at the right end of a tab's toolbar, **Show chat**, to open the
+chat beside the tab, and click it again, **Hide chat**, to close it. A dot on the
+icon shows that the agent is still working, so you can close the chat and come
+back when it's done. In the
+[dashboard builder][ref-dashboards], the same icon is in the builder's toolbar. On
+an empty tab, **Ask Cube agent** on the [new tab page][ref-new-tab-page] opens the
+chat too.
 
-- **Create and save reports** in the workbook from a natural-language request
-- **Search existing reports** to find and reuse work already in the workbook
-- **Build and edit dashboards** — add and configure chart, KPI, filter,
-  time-grain, field switcher, parent control, and text widgets, plus stack and
-  grid layout containers
-- **Publish dashboards**, except a dashboard that requires
-  [review](/docs/explore-analyze/dashboards/reviews)
+{/* TODO: screenshot — workbook tab with the chat open beside it, the Hide chat icon in the tab's toolbar, and the open tab's chip above the chat input */}
+
+### What goes with your message
+
+The agent always sees the workbook's tabs and its dashboard draft. On the
+**Workbook** view, the open tab goes with each message, as a chip above the chat
+input, so "this report" means that tab. Click the chip to leave the tab out of
+your message, and click it again to include it. When the open tab is empty, the
+agent puts the query it builds into that tab instead of adding a new one.
+
+On the **Builder** view of an [app][ref-apps], the elements you select in the
+app's preview go with your message as chips. Remove a chip to leave its element
+out.
+
+Queries the agent runs use the [security context][ref-security-context] you set
+in the workbook's header.
+
+## What the agent can do
+
+The agent can:
+
+- **Answer questions** with live queries against your data model.
+- **Create reports** as new tabs, each with a query and a chart.
+- **Edit existing reports:** change a tab's query, its chart, or both.
+- **Reuse existing work:** besides the workbook's own tabs, it searches reports
+  and [certified queries][ref-certified-queries] across the deployment.
+- **Build and edit the dashboard:** add and configure charts, KPIs, text,
+  [filters, time granularity switchers, field switchers, parent controls and a
+  Dynamic controls widget][ref-controls], and stack, grid and tabs containers.
+  It also adds [drill-throughs][ref-drill-through] and changes dashboard
+  settings, such as turning on [cross-filtering][ref-cross-filtering].
+- **Publish the dashboard,** unless it requires [review][ref-reviews]: then you
+  request a review in the dashboard builder.
+- **Build and edit apps;** see [Apps][ref-apps].
+- **Run [Python analysis][ref-python-analysis]** on a report's result, for
+  forecasting, regression and other analysis that SQL can't express. Python
+  analysis is in preview.
+- **Work with source SQL:** on a [Source SQL tab][ref-source-sql-tabs], it can
+  browse the data source's schemas, tables and columns, and write and run SQL
+  against it. Running SQL needs the **Access SQL Runner**
+  [permission][ref-custom-roles].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/workbook-agent/agent-adds-report-light.png" alt="Workbook with the chat sidebar where the agent answers a request for a report of orders by status for the cities in the current report, next to the stacked bar chart of the report it added" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/workbook-agent/agent-adds-report-dark.png" alt="Workbook with the chat sidebar where the agent answers a request for a report of orders by status for the cities in the current report, next to the stacked bar chart of the report it added" />
 </Frame>
 
-## How charts get added to a dashboard
+### How charts get on the dashboard
 
-When the agent adds a chart to a dashboard, the chart widget references a
-**report in the workbook**, not a one-off query. So to put a new chart on a
-dashboard, the agent first saves the query as a report in the workbook, then
-adds a widget that points at that report. This keeps every dashboard chart
-backed by a reusable, governed report.
+A chart on a dashboard always shows a report from the workbook, not a one-off
+query. So to add a chart to the dashboard, the agent first saves its query as a
+tab, then adds a chart widget that shows that tab's report. You can open and edit
+that tab like any other.
 
-## Getting help with Cube
+## Fixing a failed report
 
-While working in a workbook, you can also ask the agent questions about Cube
-itself — it can answer using the Cube documentation, which is handy for
-"how do I…" questions without leaving your analysis.
+When a tab's query fails, the tab shows the error with two buttons:
+
+- **Fix in chat** opens the chat with a request to fix the error and update the
+  report, with the error included. Edit the request if you like, and send it.
+- **Undo** reverts your last change to the workbook, such as the query edit that
+  caused the error. It's shown when there is a change to undo.
+
+When the error is a connection problem rather than a problem with the query, the
+tab offers only **Undo**.
+
+{/* TODO: screenshot — failed workbook tab with the query error and the Fix in chat and Undo buttons */}
 
 ## Limitations
 
-- **Report search covers published reports only.** When the agent searches for
-  existing reports to reuse, it sees published reports.
-
-## Learn more
-
-- [Dashboard Agent][ref-dashboard-agent] — the read-only Q&A assistant on
-  published and embedded dashboards
-- [Querying data in workbooks][ref-querying-data] — point-and-click, AI agent,
-  and Semantic SQL
-- [Analytics Chat][ref-analytics-chat] — the standalone conversational
-  analytics experience
+- The agent's search of existing reports covers only reports on published
+  dashboards. To reuse a report from an unpublished workbook, copy its tab into
+  this workbook (see [Copying and pasting tabs][ref-copying-tabs]).
+- On a Source SQL tab, the agent browses the data source and runs SQL only when
+  your role can also edit the data model, even if it has **Access SQL Runner**.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
+[ref-copying-tabs]: /docs/explore-analyze/workbooks#copying-and-pasting-tabs
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-apps]: /docs/explore-analyze/apps
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
-[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-certified-queries]: /admin/ai/certified-queries
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
