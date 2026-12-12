@@ -32,15 +32,22 @@ const context = {
 } as any;
 
 describe('Dedicated pre-aggregation driver', () => {
-  const originalEnv = process.env;
   const cores: TestServerCore[] = [];
 
+  // Change process.env in place: getEnv keeps a reference to the original object.
+  const originalCubeEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.startsWith('CUBEJS_'))
+  );
+
+  function resetCubeEnv(env: NodeJS.ProcessEnv = {}) {
+    Object.keys(process.env)
+      .filter((key) => key.startsWith('CUBEJS_'))
+      .forEach((key) => delete process.env[key]);
+    Object.assign(process.env, env);
+  }
+
   async function getDrivers(env: Record<string, string>) {
-    process.env = {
-      ...Object.fromEntries(Object.entries(originalEnv).filter(([key]) => !key.startsWith('CUBEJS_'))),
-      CUBEJS_DB_TYPE: 'postgres',
-      ...env,
-    };
+    resetCubeEnv({ CUBEJS_DB_TYPE: 'postgres', ...env });
 
     // No driverFactory option: a custom driverFactory always takes precedence over the env vars.
     const core = new TestServerCore(<any>{ apiSecret: 'secret' });
@@ -61,7 +68,7 @@ describe('Dedicated pre-aggregation driver', () => {
   afterEach(async () => {
     await Promise.all(cores.splice(0).map(core => core.releaseConnections()));
 
-    process.env = originalEnv;
+    resetCubeEnv(originalCubeEnv);
   });
 
   test('builds share the query connection when no PRE_AGGREGATIONS var is set', async () => {

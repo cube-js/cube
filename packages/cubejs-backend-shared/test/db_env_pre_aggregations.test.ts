@@ -144,17 +144,21 @@ describe('Pre-aggregation env vars (multi datasource)', () => {
 });
 
 describe('hasPreAggregationsEnvVars', () => {
-  const originalEnv = process.env;
+  // Change process.env in place: getEnv keeps a reference to the original object.
+  const originalCubeEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.startsWith('CUBEJS_'))
+  );
 
-  beforeEach(() => {
-    process.env = Object.fromEntries(
-      Object.entries(originalEnv).filter(([key]) => !key.startsWith('CUBEJS_'))
-    );
-  });
+  function resetCubeEnv(env: NodeJS.ProcessEnv = {}) {
+    Object.keys(process.env)
+      .filter((key) => key.startsWith('CUBEJS_'))
+      .forEach((key) => delete process.env[key]);
+    Object.assign(process.env, env);
+  }
 
-  afterEach(() => {
-    process.env = originalEnv;
-  });
+  beforeEach(() => resetCubeEnv());
+
+  afterEach(() => resetCubeEnv(originalCubeEnv));
 
   test('returns false when no PRE_AGGREGATIONS vars set', () => {
     expect(hasPreAggregationsEnvVars('default')).toBe(false);
