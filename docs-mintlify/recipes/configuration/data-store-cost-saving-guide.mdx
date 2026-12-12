@@ -24,11 +24,12 @@ reaching your data source.
 To find the queries that still reach your data source, open [Query
 History][ref-query-history] and look for the crossed-out bolt next to a
 request's **Duration**: it marks the **No cache** [cache type][ref-cache-type].
-On Premium and above, the **Requests by cache type** chart in [Performance
-Insights][ref-performance-cache-type] shows how many requests each cache type
-served over time. Then [add pre-aggregations][ref-getting-started-pre-aggs] that match them. Queries served
-by **Pre-aggregations in the data source** reach it too, because these
-pre-aggregations are stored there.
+[Add pre-aggregations][ref-getting-started-pre-aggs] that match those queries.
+Queries served by **Pre-aggregations in the data source** reach the data source
+too, because these pre-aggregations are stored there.
+On [Premium and above plans](https://cube.dev/pricing), the **Requests by cache
+type** chart in [Performance Insights][ref-performance-cache-type] shows how many
+requests each cache type served over time.
 
 {/* TODO: screenshot — Query History list without the Cache filter, with a No cache bolt icon */}
 <Frame>

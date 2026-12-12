@@ -46,10 +46,10 @@ with DuckDB.
 
 Add a sink with the `query-history` input to the [`vector.toml`
 file][ref-vector-configuration] and commit it to the main branch of the
-deployment. The sink below writes gzipped JSON files to the
-`cube-query-history-export-demo` bucket, and also prints each record to the
-Vector agent's standard output. Any other storage that Vector supports works
-too.
+deployment. The `aws_s3` sink below writes gzipped JSON files to the
+`cube-query-history-export-demo` bucket. The `my_console` sink prints each record
+to the Vector agent's standard output, so you can check the export before files
+arrive. Any other storage that Vector supports works too.
 
 ```toml
 [sinks.aws_s3]

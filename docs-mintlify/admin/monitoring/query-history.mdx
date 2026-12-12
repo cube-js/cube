@@ -48,9 +48,8 @@ you read it; **Play live mode** resumes it.
 
 ## Find queries {#exploring-queries}
 
-The **API** tab lists requests to the Core Data APIs. The **Database** tab lists the
-SQL queries Cube sent to your data sources (see
-[Inspect a database query](#inspecting-database-queries)).
+The **API** tab lists requests to the Core Data APIs. The **Database** tab is
+covered in [Inspect a database query](#inspecting-database-queries).
 
 Above the list, the **Requests** chart shows successful and failed requests over
 time, and **Average response time** shows how long they took. Use them to spot a
@@ -319,9 +318,9 @@ that was running the same query.
 
 ## Read Query History from a script {#reading-query-history-programmatically}
 
-To read Query History from a script or an agent, use the [Cube
-CLI][ref-cli-query-history] or the [Platform API][ref-platform-api]. Both cover a
-deployment's production REST, WS, GraphQL and SQL requests that read data.
+The [Cube CLI][ref-cli-query-history] and the [Platform API][ref-platform-api]
+both cover a deployment's production REST, WS, GraphQL and SQL requests that read
+data.
 
 Reading Query History this way uses no CCUs and doesn't count toward any usage.
 The only cost is the deployment's [Query History
