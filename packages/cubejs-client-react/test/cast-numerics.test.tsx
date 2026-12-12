@@ -46,7 +46,7 @@ type Case = {
   name: string;
   client?: boolean;
   provider?: boolean;
-  hook?: boolean;
+  hook?: boolean | number;
   expected: unknown;
 };
 
@@ -59,6 +59,8 @@ const cases: Case[] = [
   { name: 'the hook over the client', client: true, hook: false, expected: '12.5' },
   { name: 'the hook over the provider', provider: false, hook: true, expected: 12.5 },
   { name: 'the hook over the provider and the client', client: true, provider: true, hook: false, expected: '12.5' },
+  // A value that isn't a boolean, possible from untyped code, falls through
+  { name: 'the provider when the hook is 0', provider: true, hook: 0, expected: 12.5 },
 ];
 
 describe('useCubeQuery castNumerics', () => {
@@ -66,10 +68,10 @@ describe('useCubeQuery castNumerics', () => {
   let root: Root;
   let hookResult: UseCubeQueryInternalResult;
 
-  function TestComponent({ hook, subscribe }: { hook?: boolean; subscribe: boolean }) {
+  function TestComponent({ hook, subscribe }: { hook?: boolean | number; subscribe: boolean }) {
     hookResult = useCubeQuery(query, {
       subscribe,
-      ...(hook === undefined ? {} : { castNumerics: hook }),
+      ...(hook === undefined ? {} : { castNumerics: hook as boolean }),
     });
 
     return null;
