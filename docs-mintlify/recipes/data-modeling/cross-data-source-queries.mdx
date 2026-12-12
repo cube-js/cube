@@ -1,36 +1,32 @@
 ---
 title: Querying across data sources
-description: Union, join, and query views over cubes that live in different databases through the SQL API, and know which query shapes work and why.
+description: Union, join, and query views over cubes that live in different databases, through the SQL API or from pre-aggregations in Cube Store, and know which query shapes work.
 ---
 
 ## Use case
 
 Some datasets are spread across more than one database. Take an online store:
 its orders live in the store's own database, while customer records, and the
-orders placed before the store went online, live in an ERP system. Reports need
-both: revenue by customer, revenue by country, and all orders, old and new,
-in one result set.
+orders placed before the store went online at the start of 2024, live in an ERP
+system. Reports need both: revenue by customer, revenue by country, and all
+orders, old and new, in one result set.
 
-The [SQL API](/reference/core-data-apis/sql-api) can query across these
-databases, but only in some query shapes. This recipe shows every shape, which
-ones work, and why.
+A Cube query runs against one data source, so a regular join of cubes from two
+databases fails. A query can still span data sources in one of three ways:
 
-## How Cube queries across data sources
+- **Post-processing in the SQL API.** The [SQL API][ref-sql-api] splits the query
+  into several Cube queries, one per `SELECT` or subquery, and combines their results in
+  [query post-processing][ref-qpp]. This works for a union, and for a join of
+  grouped results.
+- **A `rollup_join` pre-aggregation.** A [`rollup_join`][ref-rollup-join] joins
+  rollups from different data sources in [Cube Store][ref-cube-store], so one
+  Cube query can read members of cubes from both. `rollup_join` is in preview,
+  and its API may change.
+- **A `rollup_lambda` pre-aggregation.** A [`rollup_lambda`][ref-rollup-lambda]
+  appends the rows of rollups from different data sources in Cube Store, so one
+  cube can return the rows of both.
 
-Without a `rollup_join`, a single Cube query runs against one data source. A query
-that spans data sources works only in one of two ways:
-
-- **Post-processing.** The SQL API splits the query into several Cube queries,
-  each against one data source, and combines their results in [query
-  post-processing][ref-qpp]. This works for a union, and for a join of grouped
-  results.
-- **Pre-aggregations.** A [`rollup_join`][ref-rollup-join] pre-aggregation joins
-  rollups from different data sources in Cube Store, so one Cube query can read
-  members of both data sources. `rollup_join` is currently in Preview, and its
-  API may change.
-
-Everything else fails, including a regular join of two cubes from different data
-sources.
+This table lists each query shape and whether it works:
 
 | Query shape | Result |
 | --- | --- |
@@ -40,13 +36,15 @@ sources.
 | [Join of cubes in one Cube query](#joining-cubes-in-one-query) | Fails, unless a `rollup_join` covers the query |
 | [View query whose members and join path use one data source](#querying-a-view-that-spans-data-sources) | Works, as one Cube query |
 | [View query with members of both data sources](#querying-a-view-that-spans-data-sources) | Fails, unless a `rollup_join` covers the query |
-| [Pushed-down expression over both data sources](#expressions-over-both-data-sources) | Fails, unless a `rollup_join` covers the query |
+| [Expression over members of both data sources](#expressions-over-both-data-sources) | Fails, unless a `rollup_join` covers the query |
+| [Query to a cube whose `rollup_lambda` lists rollups from both data sources](#appending-rows-in-one-cube) | Works, as one Cube query, if the `rollup_lambda` covers the query. Otherwise, returns only the rows of the cube's own data source |
 
 ## Configuration
 
 Define the two connections as [multiple data sources][ref-multiple-data-sources].
-The default source needs no name. Every other source gets one, and the full list
-goes in `CUBEJS_DATASOURCES`:
+List the names of all data sources in `CUBEJS_DATASOURCES`, starting with
+`default`. The variables of the default data source have no prefix, and those of
+another data source start with `CUBEJS_DS_<NAME>_`:
 
 ```dotenv
 CUBEJS_DATASOURCES=default,erp
@@ -62,23 +60,26 @@ CUBEJS_DS_ERP_DB_NAME=erp
 # ...
 ```
 
-A `rollup_join` also needs [Cube Store][ref-cube-store].
+The `rollup_join` and `rollup_lambda` pre-aggregations also need Cube Store.
 
 ## Data modeling
 
-The model has three cubes and one view:
+The model has four cubes and one view:
 
 - `orders` reads the store's orders from the default data source.
-- `legacy_orders` reads the older orders from the `erp` data source. It has the
-  same members as `orders`, so the two can be appended.
-- `customers` reads customer records from the `erp` data source. Point a cube at
-  a named data source with [`data_source`][ref-data-source].
+- `legacy_orders` reads the older orders from the `erp` data source. Point a cube
+  at a named data source with [`data_source`][ref-data-source]. It has the same
+  members as `orders`, so the two can be appended.
+- `all_orders` [extends][ref-extends] `legacy_orders` and adds a `rollup_lambda`
+  that appends the rollups of both data sources.
+- `customers` reads customer records from the `erp` data source.
 - The `sales` view includes members of `orders` and `customers`, so it spans both
   data sources.
 
 The `source` dimension is a constant that tells which database a row came from.
-The pre-aggregations at the bottom of `orders` and `customers` define a
-`rollup_join` that serves revenue by status and country:
+The `orders_by_customer` and `customers_by_id` rollups feed the `orders_by_country`
+`rollup_join`, which serves revenue by status and country. The two `batch` rollups
+feed the `lambda` pre-aggregation of `all_orders`:
 
 <CodeGroup>
 
@@ -130,6 +131,10 @@ cubes:
         measures:
           - count
           - revenue
+        indexes:
+          - name: customer_index
+            columns:
+              - customer_id
 
       - name: orders_by_country
         type: rollup_join
@@ -142,6 +147,18 @@ cubes:
         rollups:
           - orders_by_customer
           - customers.customers_by_id
+
+      - name: batch
+        dimensions:
+          - status
+        measures:
+          - count
+          - revenue
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+        build_range_start:
+          sql: SELECT '2024-01-01'::timestamp
 
   - name: legacy_orders
     sql_table: orders
@@ -176,6 +193,28 @@ cubes:
       - name: revenue
         sql: amount
         type: sum
+
+  - name: all_orders
+    extends: legacy_orders
+
+    pre_aggregations:
+      - name: lambda
+        type: rollup_lambda
+        rollups:
+          - batch
+          - orders.batch
+
+      - name: batch
+        dimensions:
+          - status
+        measures:
+          - count
+          - revenue
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+        build_range_end:
+          sql: SELECT '2024-01-01'::timestamp
 
   - name: customers
     sql_table: customers
@@ -280,7 +319,12 @@ cube(`orders`, {
   pre_aggregations: {
     orders_by_customer: {
       dimensions: [CUBE.customer_id, CUBE.status],
-      measures: [CUBE.count, CUBE.revenue]
+      measures: [CUBE.count, CUBE.revenue],
+      indexes: {
+        customer_index: {
+          columns: [CUBE.customer_id]
+        }
+      }
     },
 
     orders_by_country: {
@@ -288,6 +332,17 @@ cube(`orders`, {
       dimensions: [CUBE.status, customers.country],
       measures: [CUBE.count, CUBE.revenue],
       rollups: [CUBE.orders_by_customer, customers.customers_by_id]
+    },
+
+    batch: {
+      dimensions: [CUBE.status],
+      measures: [CUBE.count, CUBE.revenue],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `month`,
+      build_range_start: {
+        sql: `SELECT '2024-01-01'::timestamp`
+      }
     }
   }
 })
@@ -332,6 +387,28 @@ cube(`legacy_orders`, {
     revenue: {
       sql: `amount`,
       type: `sum`
+    }
+  }
+})
+
+cube(`all_orders`, {
+  extends: legacy_orders,
+
+  pre_aggregations: {
+    lambda: {
+      type: `rollup_lambda`,
+      rollups: [CUBE.batch, orders.batch]
+    },
+
+    batch: {
+      dimensions: [CUBE.status],
+      measures: [CUBE.count, CUBE.revenue],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `month`,
+      build_range_end: {
+        sql: `SELECT '2024-01-01'::timestamp`
+      }
     }
   }
 })
@@ -395,8 +472,9 @@ view(`sales`, {
 
 ## Querying
 
-Connect to the [SQL API](/reference/core-data-apis/sql-api) to run the queries
-below.
+Connect to the [SQL API][ref-sql-api] to run the queries below. The queries that
+a `rollup_join` or a `rollup_lambda` serves also work through the [REST (JSON)
+API][ref-rest-api] and the other APIs.
 
 ### Appending rows with `UNION ALL`
 
@@ -412,7 +490,7 @@ FROM legacy_orders
 GROUP BY 1, 2
 ```
 
-```
+```text
  source |  status   | revenue
 --------+-----------+---------
  shop   | completed |    1470
@@ -422,7 +500,7 @@ GROUP BY 1, 2
 ```
 
 Each `SELECT` runs against its own database, and the SQL API appends the results.
-A `WHERE` clause in a `SELECT` reaches that database, so it limits what the
+A `WHERE` clause in a `SELECT` is sent to that database, so it limits what the
 database scans.
 
 Wrap the union in a CTE to aggregate over both databases:
@@ -443,7 +521,7 @@ GROUP BY 1
 ORDER BY 2 DESC
 ```
 
-```
+```text
   status   | revenue
 -----------+---------
  completed |    1595
@@ -452,15 +530,11 @@ ORDER BY 2 DESC
 
 `UNION`, an outer `ORDER BY`, and an outer `LIMIT` also work.
 
-<Warning>
-
-**Only additive measures can be combined across data sources.** Summing a `sum`
-or a `count` from each data source is correct. Non-additive measures, such as
-`count_distinct`, `avg`, or percentiles, cannot be combined from per-source
+**Combine only additive measures across data sources.** Summing a `sum` or a
+`count` from each data source is correct. Non-additive measures, such as
+`count_distinct`, `avg`, or percentiles, can't be combined from per-source
 results: summing distinct counts double-counts values present in both databases.
-No error is raised, so report these measures per data source.
-
-</Warning>
+Cube raises no error, so report these measures per data source.
 
 ### Joining grouped results
 
@@ -484,7 +558,7 @@ GROUP BY 1
 ORDER BY 2 DESC
 ```
 
-```
+```text
    name   | revenue
 ----------+---------
  Acme     |     500
@@ -495,7 +569,7 @@ ORDER BY 2 DESC
 ```
 
 Each subquery is a separate Cube query, and the SQL API joins their results. Both
-subqueries need `GROUP BY`. If either subquery is **ungrouped**, as in
+subqueries need `GROUP BY`. If either subquery is ungrouped, as in
 `SELECT customer_id, revenue FROM orders`, the query fails with `Use
 __cubeJoinField to join Cubes`.
 
@@ -511,13 +585,13 @@ CROSS JOIN customers
 GROUP BY 1
 ```
 
-```
+```text
 To join across data sources use rollupJoin with Cube Store. If rollupJoin is
 defined, this error indicates it doesn't match the query.
 ```
 
-The same query works when it uses only members that the `orders_by_country`
-`rollup_join` covers. Cube Store then serves it from the joined rollups:
+A join of the same cubes works when it uses only members that the
+`orders_by_country` `rollup_join` covers. Cube Store then serves it from the joined rollups:
 
 ```sql
 SELECT customers.country, MEASURE(orders.revenue) AS revenue
@@ -527,7 +601,7 @@ GROUP BY 1
 ORDER BY 2 DESC
 ```
 
-```
+```text
  country | revenue
 ---------+---------
  US      |     840
@@ -536,13 +610,16 @@ ORDER BY 2 DESC
 ```
 
 To relate members that no `rollup_join` covers, such as `customers.name`, [join
-grouped results](#joining-grouped-results) instead.
+grouped results](#joining-grouped-results) instead. A `rollup_join` has
+requirements on its rollups and its join SQL. See [Joining data from multiple
+data sources][ref-rollup-join-recipe] for them and for the errors you get without
+them.
 
 ### Querying a view that spans data sources
 
-A view member takes the data source of its cube. A query to the `sales` view that
-uses only members of `orders` reads one data source, so it works, and the SQL API
-runs it as one Cube query:
+A view query reads the data source of every cube on the join path to its members.
+A query to the `sales` view that uses only members of `orders` reads one data
+source, so it works as one Cube query:
 
 ```sql
 SELECT status, MEASURE(revenue) AS revenue
@@ -550,7 +627,7 @@ FROM sales
 GROUP BY 1
 ```
 
-```
+```text
   status   | revenue
 -----------+---------
  completed |    1470
@@ -558,9 +635,9 @@ GROUP BY 1
 ```
 
 A query that uses members of both data sources, such as `customers_name` and
-`revenue`, fails with the same `rollupJoin` error as a join of cubes. It works only
-when a `rollup_join` covers all of its members, as `orders_by_country` covers
-`customers_country` and `revenue`:
+`revenue`, fails with the `To join across data sources use rollupJoin with Cube
+Store` error. It works only when a `rollup_join` covers all of its members, as
+`orders_by_country` covers `customers_country` and `revenue`:
 
 ```sql
 SELECT customers_country, MEASURE(revenue) AS revenue
@@ -569,7 +646,7 @@ GROUP BY 1
 ORDER BY 2 DESC
 ```
 
-```
+```text
  customers_country | revenue
 -------------------+---------
  US                |     840
@@ -577,32 +654,14 @@ ORDER BY 2 DESC
  FR                |     460
 ```
 
-A view query reads the data sources of every cube on the join path to its
-members, not only the cubes of those members. A query that uses only
-`customers_name` also fails, because the `sales` view reaches `customers` through
-`orders`.
+A query that uses only `customers_name` also fails, because the `sales` view
+reaches `customers` through `orders`. To get revenue by customer name, [join grouped
+results](#joining-grouped-results) of the cubes instead.
 
 ### Expressions over both data sources
 
-The SQL API runs an expression such as `CASE` or `LOWER` over a
-view through SQL pushdown, which sends the expression to the data source together
-with the query. Pushdown targets one data source, so an expression that reads
-members of both data sources fails:
-
-```sql
-SELECT
-  CASE WHEN customers_name = 'Acme' THEN 'key account' ELSE 'other' END AS segment,
-  MEASURE(revenue) AS revenue
-FROM sales
-GROUP BY 1
-```
-
-```
-Can't detect Cube query and it may be not supported yet.
-```
-
-It works when a `rollup_join` covers the members, because Cube Store then runs the
-expression:
+An expression such as `CASE` or `LOWER` over members of both data sources works
+only when a `rollup_join` covers them, because Cube Store then runs it:
 
 ```sql
 SELECT
@@ -612,12 +671,71 @@ FROM sales
 GROUP BY 1
 ```
 
-```
+```text
     market     | revenue
 ---------------+---------
  domestic      |     840
  international |    1260
 ```
+
+Without a `rollup_join`, the SQL API sends an expression in a query with a measure
+to the data source together with the query, through SQL pushdown. Pushdown targets
+one data source, so the same query over `customers_name` fails with `Can't detect
+Cube query and it may be not supported yet`.
+
+### Appending rows in one cube
+
+A `UNION ALL` needs the SQL API and a query that names both cubes. To query the
+old and new orders as one cube, through any API, query `all_orders`. Its `lambda`
+pre-aggregation appends the `batch` rollup of the ERP orders and the `batch`
+rollup of `orders`:
+
+```sql
+SELECT status, MEASURE(revenue) AS revenue
+FROM all_orders
+GROUP BY 1
+ORDER BY 2 DESC
+```
+
+```text
+  status   | revenue
+-----------+---------
+ completed |    1595
+ shipped   |     780
+```
+
+The same query through the [`/v1/load`][ref-load] endpoint of the REST (JSON) API
+returns the same rows:
+
+```json
+{
+  "measures": ["all_orders.revenue"],
+  "dimensions": ["all_orders.status"],
+  "order": {
+    "all_orders.revenue": "desc"
+  }
+}
+```
+
+Three things make the `rollup_lambda` work across data sources:
+
+- **The older data comes first.** `rollups` lists the rollups in time order, so
+  the ERP rollup comes first, and the `rollup_lambda` goes in the cube of that
+  first rollup. A `rollup_lambda` with the same `rollups` in `orders` never
+  matches a query. `all_orders` extends `legacy_orders` rather than changing it,
+  so that `legacy_orders` keeps returning only the ERP rows for the `UNION ALL`
+  above.
+- **The build ranges meet on a partition boundary.** Cube serves each partition
+  from the first rollup that covers it, and the next rollup serves the partitions
+  after it. Here, the ERP rollup ends and the store's rollup starts on
+  `2024-01-01`. The ERP data doesn't change, so the ranges need no overlap, unlike
+  the moving ranges in [Lambda pre-aggregations][ref-lambda-pre-aggs]. Both
+  rollups follow the rules on that page, such as the same members and a
+  `partition_granularity`.
+- **The rollups hold every member that queries use.** A query that the
+  `rollup_lambda` doesn't cover runs against the data source of `all_orders`, and
+  returns only the ERP rows, with no error. For example, a query by `customer_id`
+  returns only the two ERP orders.
 
 ### Checking how a query runs
 
@@ -643,7 +761,7 @@ FROM legacy_orders
 GROUP BY 1, 2
 ```
 
-```
+```text
 Union
   CubeScan: request={
   "measures": ["orders.revenue"],
@@ -657,59 +775,47 @@ Union
 }
 ```
 
-A `CubeScan` with a request names each cube, not its data source. Read it together
-with the `data_source` of each cube. A pushed-down query names where it runs: in the
-physical plan, its `CubeScanExecutionPlan, SQL:` line ends with JSON, and the SQL
-follows on the next lines:
+A `CubeScan` names each cube, not its data source, so read it together with the
+`data_source` of each cube. For a pushed-down query, find the
+`CubeScanExecutionPlan, SQL:` line in the `physical_plan` row of the `EXPLAIN`
+output. The JSON at its end names where the SQL runs, and the SQL follows on the
+next lines:
 
-```
+```text
 CubeScanExecutionPlan, SQL: {"dataSource":"default","external":false,"preAggregations":[]}
 ```
 
 `dataSource` is the data source that runs the SQL, and `preAggregations` lists the
-IDs of the pre-aggregations it reads, such as `orders.main`. When Cube Store runs it,
-`external` is `true` and `dataSource` is `null`.
+IDs of the pre-aggregations it reads, such as `orders.orders_by_customer`. When
+Cube Store runs it, `external` is `true` and `dataSource` is `null`.
 
 ## Limitations
 
-- **Each Cube query is capped by the [row limit][ref-row-limit].** Post-processing
-  combines the results of separate Cube queries, and each of them returns at most
-  [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`][ref-sql-row-limit] rows. It
-  defaults to [`CUBEJS_DB_QUERY_LIMIT`][ref-query-limit], which is `50,000`. The
-  cap applies before the results are combined. With [streaming
-  mode][ref-stream-mode] enabled, a query with no `LIMIT` is streamed and not
-  capped, unless Cube Store serves it from a pre-aggregation. Either way,
-  aggregate inside each `SELECT` or subquery, as in the examples above. Do not
-  union or join raw rows.
-- **SQL pushdown targets one data source.** A union, a join, or an expression
-  cannot be pushed down across data sources. A union and a join of grouped results
-  run in post-processing instead. An expression over both data sources needs a
-  `rollup_join`.
-- **Non-additive measures cannot be combined across data sources.** See the
-  [warning above](#appending-rows-with-union-all).
-- **The joined rollup of a `rollup_join` needs an index on the join key.** Without
-  the `id_index` on `customers_by_id`, Cube Store fails with `Can't find index to
-  join table`.
-- **The join SQL of a `rollup_join` must reference members.** Write
-  `{CUBE.customer_id} = {customers.id}`, not `{CUBE}.customer_id =
-  {customers}.id`. A join on raw columns fails with `From members are not found in
-  join`.
-- **A cube name that starts with `pg_` needs a schema.** The SQL API routes such a
-  name to `pg_catalog`, and the query fails with `Table or CTE with name 'pg_...'
-  not found`. Qualify the name with the schema that holds cubes, or avoid the
-  prefix.
+- **Each Cube query in post-processing returns at most the [row
+  limit][ref-row-limit].** The cap is
+  [`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`][ref-sql-row-limit], `50,000` by
+  default, and it applies to each `SELECT` or subquery before the SQL API combines
+  them. So aggregate inside each `SELECT` or subquery, as in the examples above,
+  rather than union or join raw rows.
+- **In [streaming mode][ref-stream-mode], a streamed query skips Cube Store.** The
+  SQL API streams a query with no `LIMIT`, or with one above the cap, and doesn't
+  cap it. A streamed query reads the data sources, so a query that needs a
+  `rollup_join` fails, and a query to `all_orders` returns only the ERP rows. Add
+  a `LIMIT` at or below the cap to such queries.
 
-See [Joining data from multiple data sources][ref-rollup-join-recipe] for a
-`rollup_join` walkthrough.
-
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-qpp]: /reference/core-data-apis/sql-api/query-format#query-post-processing
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-rollup-lambda]: /reference/data-modeling/pre-aggregations#rollup_lambda
 [ref-rollup-join-recipe]: /recipes/pre-aggregations/joining-multiple-data-sources
+[ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-recent-data
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source]: /reference/data-modeling/cube#data_source
-[ref-cube-store]: /docs/pre-aggregations/running-in-production
+[ref-extends]: /reference/data-modeling/cube#extends
+[ref-cube-store]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
-[ref-query-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
 [ref-sql-row-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
 [ref-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
