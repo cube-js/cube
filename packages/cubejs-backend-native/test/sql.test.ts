@@ -186,6 +186,7 @@ describe('SQLInterface', () => {
             meta: {
               protocol: 'postgres',
               apiType: 'sql',
+              appName: null,
               database: 'test',
             },
             method: expect.any(String),
@@ -249,6 +250,7 @@ describe('SQLInterface', () => {
           meta: {
             protocol: 'postgres',
             apiType: 'sql',
+            appName: null,
             database: 'test',
           },
           method: expect.any(String),
