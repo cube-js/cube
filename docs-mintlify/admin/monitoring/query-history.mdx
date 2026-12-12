@@ -174,8 +174,11 @@ waited for a pre-aggregation build.
 
 To run the same query in [Explore][ref-explore], click **Open in Explore** in the
 header. The button shows on REST, WS and GraphQL requests when your role can
-use Explore. Clicking it switches your session to the request's security
-context, so Explore returns the data the original caller saw.
+use Explore. Clicking it applies the request's security context to your session,
+so Explore queries with the caller's claims. Your own `email`, groups and user
+attributes still apply. The context stays on for your workbooks, dashboards and
+the agent until you change it in the [Security
+context][ref-testing-security-context] dialog.
 
 ### Query
 
@@ -389,6 +392,7 @@ returns `400`, and a request older than it returns `404`.
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-playground]: /docs/explore-analyze/playground
 [ref-explore]: /docs/explore-analyze/explore
+[ref-testing-security-context]: /docs/explore-analyze/workbooks/security-context
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-cli-query-history]: /reference/cli#query-history-commands
 [ref-api-list-requests]: /api-reference/query-history/list-query-history-requests
