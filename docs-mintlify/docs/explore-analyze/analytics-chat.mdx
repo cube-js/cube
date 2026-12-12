@@ -27,9 +27,13 @@ If more than one [agent](/admin/ai/multi-agent) is available to you, pick one
 with the agent picker next to **+** before you send the first message. The
 picker starts on the agent you picked last in this browser. Until you pick one,
 it starts on the deployment's
-[default agent](/admin/ai/multi-agent#default-agent-and-auto), if an admin set
-one. In the chat of a published dashboard, pick the agent marked
-**recommended** to use the dashboard's own agent.
+[default agent](/admin/ai/multi-agent#default-agent-and-auto). With no default
+agent, it starts on the first agent in the list.
+
+In the chat of a published dashboard, a new chat starts on the dashboard's own
+agent, or on the chart's agent after **Ask a follow up question**. The picker
+marks that agent **recommended**. With neither set, the chat starts on the
+default agent, or on **Auto** when there is no default.
 
 Once you send the first message, the picker turns into the agent's name, which
 you can't change. To ask another agent, start a new chat.
@@ -97,17 +101,15 @@ Who can certify depends on where the agent's configuration lives:
 - With [code-first agent configuration](/admin/ai#agent-configuration), anyone
   who can edit the data model can. **Certify** saves the query to a file under
   `agents/certified_queries/` on a development branch.
-- Otherwise, admins can, when the agent belongs to a
-  [space](/admin/ai/multi-agent#spaces). **Certify** adds the query to that
-  space.
+- Otherwise, admins can. **Certify** adds the query to the agent's
+  [space](/admin/ai/multi-agent#spaces). A chat on **Auto** has no space, so it
+  has no **Certify**.
 
 ## Copying and rating an answer
 
 Point to a finished answer to see **Copy**, 👍 and 👎 under it. On touch
 screens, they're always visible. Your own messages have **Copy** too. If you
 stopped an answer, click **Continue** under it to let the agent finish.
-
-{/* TODO: video — the actions under a chat answer: Copy with the result tables, and rating the whole answer (GTM-258) */}
 
 <Frame>
   <img
@@ -128,6 +130,8 @@ Click **Copy** to copy the answer as Markdown, for example to paste it into a
 document or a message. Each query result becomes a Markdown table in the place
 of its result card, with the card's columns and values formatted as the card
 shows them.
+
+{/* TODO: video — the actions under a chat answer: Copy with the result tables, and rating the whole answer */}
 
 **Copy** leaves the tables out in two cases:
 
@@ -260,6 +264,8 @@ Linux. To change it, go to **Preferences → Voice input → Dictation shortcut*
 You can pick Right Command (⌘) on macOS or Right Alt on Windows and Linux, or
 turn the shortcut off. The choice is stored in your browser.
 
+{/* TODO: screenshot — Preferences with the Voice input section and the Dictation shortcut picker open */}
+
 ### Recording limit
 
 A recording can be up to 2 minutes long. The level bars in the message input
@@ -348,7 +354,8 @@ rename it.
 In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
 **Chat history** in the panel header to reopen an earlier chat. In a workbook
 or a dashboard, it lists the chats started there and the chats not tied to a
-workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
+workbook. In the Semantic Model IDE, it lists all your chats in the deployment
+except those from the Google Sheets add-on and the Microsoft Excel add-in.
 Chats from the Google Sheets add-on or the Microsoft Excel add-in are under
 **Chat History** in the
 [Google Sheets](/docs/integrations/google-sheets#chat) or
@@ -375,16 +382,6 @@ pick users or user groups, or set **General access** to **Organization** to
 let everyone in your account view the chat. Click **Copy link**, next to
 **Share** or in the dialog, to copy the chat's address.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/PxiwXanme7o"
-  title="Analytics Chat Sharing"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -402,6 +399,16 @@ People you share a chat with can read the whole conversation, expand the
 agent's reasoning and tool calls, and work with its charts and tables. They
 can't send messages: only the owner continues the chat, and viewers see new
 messages the next time they open it.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/PxiwXanme7o"
+  title="Analytics Chat Sharing"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
 Someone without access to the chat sees **Chat not available**, and can
 [request access](/docs/organize-content/sharing#requesting-access) from its
