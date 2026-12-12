@@ -4,10 +4,10 @@ description: Add your first pre-aggregations to a cube, check that queries use t
 ---
 
 A pre-aggregation is a summary table that Cube builds from your data ahead of
-time and stores in [Cube Store][ref-cube-store]. When a query asks for data that
-a pre-aggregation holds, Cube reads the summary instead of querying your data
-source. The summary has far fewer rows than the source table, so the query
-returns faster.
+time. The ones on this page are stored in [Cube Store][ref-cube-store]. When a
+query asks for data that a pre-aggregation holds, Cube reads the summary instead
+of querying your data source. The summary has far fewer rows than the source
+table, so the query returns faster.
 
 This page walks you through two pre-aggregations on one cube: one for a list of
 values and one for a metric over time. Then you check that queries use them and
@@ -203,7 +203,9 @@ holds one row per month instead of one per order:
 This pre-aggregation also serves the same query by quarter or by year, because
 Cube can add up months. It can't serve a query by day or by any other granularity
 finer than a month: such a query goes to your data source. So set the granularity
-to the finest one your queries use.
+to the finest one your queries use. If they use `week` along with `month` or a
+coarser granularity, set it to `day`: weeks don't add up to months, so a `week`
+pre-aggregation serves only queries by week.
 
 Adding up works for measures such as `count` and `sum`. A `count_distinct`
 measure can't be added up, so a pre-aggregation serves it only at its own

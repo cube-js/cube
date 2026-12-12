@@ -17,12 +17,12 @@ it, or against your data source if none can:
 ```mermaid actions={false}
 flowchart TB
   accTitle: How Cube serves a query
-  accDescr: When a query arrives, Cube returns the cached result if the in-memory cache holds an up-to-date one. Otherwise, Cube runs the query against a pre-aggregation in Cube Store if one can serve it, or against the data source if none can, caches the result and returns it.
+  accDescr: When a query arrives, Cube returns the cached result if the in-memory cache holds an up-to-date one. Otherwise, Cube runs the query against a pre-aggregation if one can serve it, or against the data source if none can, caches the result and returns it.
   A(["<b>A query arrives</b>"]):::start
   Q1{{"Is an up-to-date result<br/>in the in-memory cache?"}}:::ask
   Q2{{"Can a pre-aggregation<br/>serve the query?"}}:::ask
   R1["<b>Return the cached result</b>"]:::out
-  R2["<b>Run the query against the<br/>pre-aggregation in Cube Store,<br/>cache the result, return it</b>"]:::out
+  R2["<b>Run the query against<br/>the pre-aggregation,<br/>cache the result, return it</b>"]:::out
   R3["<b>Run the query against<br/>the data source,<br/>cache the result, return it</b>"]:::out
   A -.-> Q1
   Q1 -.->|<b class=yes>Yes</b>| R1
@@ -37,9 +37,10 @@ A pre-aggregation is a table of data rolled up by the members and the time
 granularity you choose. You define it in a cube, and Cube builds it from your data
 source. Cube stores a rollup pre-aggregation in [Cube Store][ref-cube-store],
 while an `original_sql` one stays in your data source. One pre-aggregation can
-serve many queries, such as the same measures at a coarser granularity. Such a
-query reads a few rows from the pre-aggregation instead of scanning the source
-table. [Matching queries with pre-aggregations][ref-matching] has the rules.
+serve many queries, such as the same measures at a coarser granularity that its
+own adds up to. Such a query reads a few rows from the pre-aggregation instead
+of scanning the source table. [Matching queries with
+pre-aggregations][ref-matching] has the rules.
 
 For example, this pre-aggregation holds the total amount of orders per month. It
 serves queries for the total amount by month, quarter or year, but not by day:
@@ -134,8 +135,7 @@ How long Cube reuses a cached result depends on what the query ran against:
 - **A query to the data source** is cached until the [refresh key](#refresh-keys)
   of a cube in the query changes. By default, that happens every 2 minutes on
   Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino,
-  and every 10 seconds on other data sources. So a result is at most about that
-  old.
+  and every 10 seconds on other data sources.
 - **A query that a pre-aggregation serves** is cached until Cube rebuilds the
   pre-aggregation. By default, Cube rebuilds a rollup pre-aggregation every hour,
   so its results can be up to about an hour behind your data source. An
@@ -282,8 +282,7 @@ result was cached and the times its pre-aggregations were built. See the
 
 ### Cache type
 
-Each query that Cube serves has one of these cache types. For the slower types,
-the list says how to make similar queries faster:
+Each query that Cube serves has one of these cache types:
 
 - **Pre-aggregations in Cube Store.** A [pre-aggregation](#pre-aggregations) in
   Cube Store served the query, so it didn't reach the data source.
