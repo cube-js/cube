@@ -89,27 +89,27 @@ first.
 ## Use a palette on a chart {#apply-a-palette-to-a-chart}
 
 In a workbook, open the chart, click **Design**, and open the **Style** tab. Pick the palette in
-the palette menu: custom palettes come first, under **Custom**. A chart with several broken-down
-measures has a palette menu for each of them. A chart on a dashboard takes its palette from the
-chart in its workbook. See
+the measure's **Palette** chip, or in the **Palette** dropdown of a pie, funnel or sankey chart:
+custom palettes come first, under **Custom**. Measures that share a **Break down by** field share
+one palette. A chart on a dashboard takes its palette from the chart in its workbook. See
 [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes).
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://lgo0ecceic.ucarecd.net/02621d2e-40a0-432e-8390-68bc87b97d4b/-/format/auto/-/quality/smart/chart-style-palette-menu-light.png"
-    alt="Style tab of a pie chart with the palette menu open, listing a custom palette under Custom above the built-in palettes"
+    alt="Style tab of a pie chart with the Palette dropdown open, listing a custom palette under Custom above the built-in palettes"
   />
   <img
     className="hidden dark:block"
     src="https://lgo0ecceic.ucarecd.net/6d56a15b-c2e1-49b6-b1a8-1033fd0420c5/-/format/auto/-/quality/smart/chart-style-palette-menu-dark.png"
-    alt="Style tab of a pie chart with the palette menu open, listing a custom palette under Custom above the built-in palettes"
+    alt="Style tab of a pie chart with the Palette dropdown open, listing a custom palette under Custom above the built-in palettes"
   />
 </Frame>
 
 A palette gives one color to each category, so custom palettes apply to charts that color by
-category. A chart that colors by a number, such as a heatmap, takes its gradient from a color
-scale instead (see [Set a color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale)).
+category. A chart that colors by a number or a date, such as a heatmap whose **Color** field is
+a measure, takes its gradient from a color scale instead (see [Set a color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale)).
 
 In dark mode, Cube shifts each palette color slightly so it reads on a dark background. Each
 color keeps its hue, so a series keeps its color across modes.
@@ -117,5 +117,5 @@ color keeps its hue, so a series keeps its color across modes.
 ## Limitations
 
 - A pie chart that used a deleted palette goes back to the colors the palette had when you
-  picked it for the chart, instead of the default palette. Its palette menu shows the built-in
-  **Default**. Pick a palette in that menu to recolor the chart.
+  picked it for the chart, instead of the default palette. Its **Palette** dropdown shows the
+  built-in **Default**. Pick a palette in it to recolor the chart.
