@@ -109,8 +109,7 @@ MySQL supports one way to [build pre-aggregations][ref-caching-using-preaggs-bui
 
 ### Batching
 
-Cube builds pre-aggregations from MySQL with batching. It needs no
-configuration.
+Batching needs no configuration.
 
 ### Export bucket
 
@@ -135,11 +134,11 @@ source][ref-recipe-enable-ssl].
   that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the sum
   of the query and pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize`
   from `driver_factory`.
-- With `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` set to `false`, as MySQL 5.7
-  or earlier needs, a query that groups a rolling window measure by a time
-  dimension granularity fails with `Date range is required for time series`
-  unless it has a date range, and a partitioned pre-aggregation with a rolling
-  window measure fails to build.
+- With `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` set to `false`, which MySQL
+  5.7 or earlier needs, Cube can't build a time series without a date range:
+  - A query that groups a rolling window measure by a granularity fails with
+    `Date range is required for time series`. Add a date range to the query.
+  - A partitioned pre-aggregation with a rolling window measure fails to build.
 
 [mysql]: https://www.mysql.com/
 [mysql-tz-support]: https://dev.mysql.com/doc/refman/8.4/en/time-zone-support.html
