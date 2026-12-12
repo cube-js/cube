@@ -263,8 +263,8 @@ export class QueryOrchestrator {
     // The body as the caller built it, with the WATERMARKS params this run replaces
     const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
     if (values) {
-      // On the caller's body too: a stale-if-slow fallback after this point reads these values
-      queryBody.values = values;
+      // A copy: a stale-if-slow fallback finds a WATERMARKS query's last result by the caller's params
+      queryBody = { ...queryBody, values };
     }
 
     const usedPreAggregations: Record<string, unknown> = R.mapObjIndexed(

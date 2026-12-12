@@ -4,6 +4,7 @@ import { pausePromise, testLogger, watermarkParam } from '@cubejs-backend/shared
 import type { OmitKnown } from '@cubejs-backend/shared';
 import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
 import { LocalCacheDriver } from '../../src/orchestrator/LocalCacheDriver';
+import { ContinueWaitError } from '../../src/orchestrator/ContinueWaitError';
 import { asDriver, partialMock } from './mocks';
 import type { QueryBody, QueryWithParams } from '../../src/orchestrator/QueryCache';
 import type { PreAggregationDescription, QueryDateRange } from '../../src/orchestrator/PreAggregations';
@@ -783,8 +784,20 @@ describe('QueryOrchestrator', () => {
     } finally {
       set.mockRestore();
     }
-    // A fallback after this run has replaced them reads the result under its own values
-    expect(queryBody.values).toEqual(['2024-01-01T00:00:00.000Z']);
+
+    // The watermark moves, and a run times out while it queries the source with the new value
+    mockDriver.loadedAt = '2024-02-01T00:00:00.000Z';
+    await pausePromise(1100);
+    const cachedQueryResult = jest.spyOn(queryOrchestrator.getQueryCache(), 'cachedQueryResult')
+      .mockRejectedValue(new ContinueWaitError());
+
+    try {
+      await expect(queryOrchestrator.fetchQuery(queryBody)).rejects.toThrow(ContinueWaitError);
+    } finally {
+      cachedQueryResult.mockRestore();
+    }
+    // Its fallback still reads the result of the last run that finished
+    expect(queryBody.values).toEqual([watermarkParam('orders.etl')]);
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
   });
 
