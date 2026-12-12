@@ -239,10 +239,11 @@ permanently, and the confirmation says which items go where.
 Full access to a folder gives you Full access to everything inside it.
 Deleting the workbooks inside also takes a [role][ref-roles] that can create
 and edit workbooks. If yours can't, as with the Viewer role, deleting a folder
-that holds workbooks is blocked entirely and nothing is deleted.
+with workbooks in it or in any of its subfolders is blocked entirely and
+nothing is deleted.
 
 Asking [Analytics Chat](/docs/explore-analyze/analytics-chat), the Excel or Google
-Sheets chat pane, an MCP client, or the [REST API](/api-reference/folders/delete-a-folder)
+Sheets chat pane, an MCP client, or the [Platform API](/api-reference/folders/delete-a-folder)
 to delete a folder removes only the folder itself. Its contents move to the
 workspace root, instead of going to the Trash or being deleted permanently. A
 folder that still has subfolders can't be deleted this way.
@@ -250,7 +251,7 @@ folder that still has subfolders can't be deleted this way.
 <Warning>
 
 These paths only check that you have **Full access** (**manage** access, for
-the REST API) to the folder itself, even when your role can't delete workbooks.
+the Platform API) to the folder itself, even when your role can't delete workbooks.
 The contents moved to the workspace root lose all access that came from this
 folder and the folders above it.
 
