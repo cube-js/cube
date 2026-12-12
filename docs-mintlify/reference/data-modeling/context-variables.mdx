@@ -162,8 +162,6 @@ a string or a function returning a string.
 
 ### Example with string
 
-See the example below for the case when a string is passed to `filter()`:
-
 <CodeGroup>
 
 ```yaml title="YAML"
@@ -209,18 +207,7 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-This will generate the following SQL...
-
-```sql
-SELECT COUNT(*) AS order_facts__count
-FROM orders
-WHERE
-  date >= '2018-01-01 00:00:00' AND
-  date <= '2018-12-31 23:59:59'
-```
-
-...for the `['2018-01-01', '2018-12-31']` date range passed for the
-`order_facts.date` dimension as in following query:
+For this query on `order_facts.date` with a date range...
 
 ```json
 {
@@ -232,6 +219,19 @@ WHERE
     }
   ]
 }
+```
+
+...Cube puts the date range into the cube's SQL and also applies it to the
+outer query:
+
+```sql
+SELECT count(*) "order_facts__count"
+FROM (
+  SELECT *
+  FROM orders
+  WHERE (date >= '2018-01-01T00:00:00.000Z' AND date <= '2018-12-31T23:59:59.999Z')
+) AS "order_facts"
+WHERE ("order_facts".date >= '2018-01-01T00:00:00.000Z' AND "order_facts".date <= '2018-12-31T23:59:59.999Z')
 ```
 
 ### Example with function
@@ -807,7 +807,7 @@ different tenants as defined in `context_to_app_id`.
 </Warning>
 
 A global `COMPILE_CONTEXT` contains `securityContext` and any other variables provided by
-[`extendContext`][ref-config-ext-ctx].
+[`extend_context`][ref-config-ext-ctx].
 
 Use [Jinja][ref-dynamic-jinja] `{{ }}` syntax to access `COMPILE_CONTEXT` variable.
 
