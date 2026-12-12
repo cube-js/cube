@@ -1,0 +1,47 @@
+---
+title: Downloading results
+description: Download a workbook report's results as a CSV file, or its chart or results table as a PNG image or a PDF.
+---
+
+You can download a workbook report's results as a CSV file, to work with them
+in a spreadsheet or another tool, or its chart or results table as a PNG image
+or a PDF, to share it as it looks.
+
+Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The button is disabled until the report has rows to write. The **Download** button shows only to users who may [download data][ref-data-download-controls], for every format. Each file is named after the report, whatever its format.
+
+## Downloading a CSV file {#download-as-csv}
+
+With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows, as the file will have them.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/ok75BJeJcAM"
+  title="Export as CSV from Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+{/* TODO: screenshot — Download settings dialog on CSV, with Headers, Values and the preview */}
+
+- **Headers** — **Column titles** (the default) or **Member names**.
+  - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane doesn't change the headers, so the same report gives the same file in every browser.
+  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. It applies to member names only, so it's disabled while **Column titles** is picked, and when no column has a granularity.
+- **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes them as the query returns them, for example `2026-09-01T00:00:00.000`.
+
+If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
+
+The file holds only the rows of the [first block](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit), so the [row limit](/docs/explore-analyze/workbooks/querying-data#limiting) also limits the file. Columns hidden in the chart aren't written.
+
+## Downloading a PNG or PDF {#download-as-png-or-pdf}
+
+With **PNG** or **PDF** picked, the file is a picture of the report when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table. Tables keep the column titles and the value formats the report shows, and the file uses your theme, language and time zone. Running the report again after you click **Download** doesn't change the file.
+
+On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout** row. **Snapshot** (the default) is the table as styled on your screen, on its first page, whatever page you're on. **Print version** prints every row of the [first block](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit) on A4 pages, with the column headers repeated on each page. It's PDF only. Other charts have no **Layout** row.
+
+{/* TODO: screenshot — Download settings dialog on PDF for the Results tab, with the Layout row on Snapshot and Print version */}
+
+Cube renders PNG and PDF files on the server. A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. If the print version's PDF file would exceed the size limit, a notice asks you to lower the report's [row limit](/docs/explore-analyze/workbooks/querying-data#limiting) and try again.
+
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads

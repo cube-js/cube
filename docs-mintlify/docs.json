@@ -51,7 +51,16 @@
                 "group": "Workbooks",
                 "root": "docs/explore-analyze/workbooks/index",
                 "pages": [
-                  "docs/explore-analyze/workbooks/querying-data",
+                  {
+                    "group": "Querying data",
+                    "root": "docs/explore-analyze/workbooks/querying-data",
+                    "pages": [
+                      "docs/explore-analyze/workbooks/filtering",
+                      "docs/explore-analyze/workbooks/semantic-sql",
+                      "docs/explore-analyze/workbooks/downloading-results",
+                      "docs/explore-analyze/workbooks/security-context"
+                    ]
+                  },
                   "docs/explore-analyze/workbooks/calculated-fields",
                   "docs/explore-analyze/workbooks/sql-parameters",
                   "docs/explore-analyze/workbooks/source-sql-tabs",

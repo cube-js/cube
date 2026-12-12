@@ -1,0 +1,100 @@
+---
+title: Testing a security context
+description: Query as a given end user would — apply a security context to your workbook, dashboard and Explore queries, or ask the agent to run one query under it.
+---
+
+A [security context][ref-security-context] holds the claims, groups and user
+attributes that your data model's access control reads. Query under one to
+see the data a given end user would see.
+
+## Applying a security context
+
+Developers and admins can apply a security context to their queries, in a
+workbook, on a dashboard or in [Explore][ref-explore]. Use it to check [access
+control][ref-access-control] and multitenancy without leaving Cube, or to find
+out why a query fails or returns no rows because the data model expects values
+your session lacks. Setting a security context needs edit access to the
+deployment, and overriding groups and user attributes needs the admin role.
+Without edit access, you always query with the context from your own session.
+
+Open the **Security context** dialog from the padlock in the page header. Cube
+uses the values you set instead of the claims from your session when it creates
+the token for your queries. The [agent][ref-analytics-chat] runs its queries
+under the same context, in the workbook and in the IDE, unless you [ask it for
+another one](#asking-the-agent-for-a-security-context) for a single query. That
+lets you check that it sees what the end user would.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/V1dhvFGi-NI"
+  title="Testing groups and attributes with a security context in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+<video
+  autoPlay
+  muted
+  loop
+  playsInline
+  className="w-full h-auto rounded-xl block dark:hidden"
+  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/0b8ed4a8.mp4"
+></video>
+<video
+  autoPlay
+  muted
+  loop
+  playsInline
+  className="w-full h-auto rounded-xl hidden dark:block"
+  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/172af2cd.mp4"
+></video>
+
+### What you can override
+
+- **Claims** — enter the security context as **JSON**, such as
+  `{"tenant_id": 45}`, or paste a **Token**.
+- **Groups** — **Inherit** keeps the Cube groups resolved from your session,
+  **Custom** queries as the groups you pick, and **None** queries with no
+  groups.
+- **User attributes** — keep the attributes resolved from your session, or
+  override them.
+
+{/* TODO: screenshot — Security context dialog with the JSON and Token fields, Groups (Inherit, Custom, None) and User attributes */}
+
+You can't use a security context to impersonate another user: the `email`
+claim always comes from your own session.
+
+## Asking the agent for a security context
+
+You can ask the agent in chat to run one query under a given security context, such as
+"Show revenue by region for `tenant_id` 45." The context applies to that query
+only: it doesn't change the dialog, and later queries don't use it. For that
+query, it replaces the context set in the dialog, so the query runs with your
+session's claims and the context you asked for.
+
+The query card shows the context, such as **Security context: tenant_id = 45**.
+
+{/* TODO: screenshot — chat query card with Security context: tenant_id = 45 and Load all */}
+
+**Load all** loads the rows under the same context. **Explore** isn't offered
+on such a card, because Explore doesn't carry the context over.
+
+The agent can set claims such as `tenant_id`, Cube groups and user attributes,
+under the same access rules as the dialog.
+If it can't use the context you asked for, it reports an error and never runs
+the query under another context. It can't use a security context:
+
+- to save a report: a saved report always runs under each viewer's own context;
+- in [embedded chat][ref-embedding] or with [Cube token
+  authentication][ref-chat-api-cube-token];
+- to set the `email`, `scope` or `cubeCloudScope` claims, or any `cubeCloud`
+  key other than `groups` and `userAttributes`.
+
+[ref-access-control]: /docs/data-modeling/access-control
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-embedding]: /embedding
+[ref-explore]: /docs/explore-analyze/explore
+[ref-security-context]: /docs/data-modeling/access-control/context

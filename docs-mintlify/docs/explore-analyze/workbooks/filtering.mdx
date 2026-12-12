@@ -1,0 +1,273 @@
+---
+title: Filtering
+description: Narrow a workbook query to the rows you need — filter on dimensions and measures, keep the top N, combine conditions with AND and OR, and seed default filters on a view.
+---
+
+Filters narrow a [semantic query][ref-querying-data] in a workbook to the rows
+you need, such as completed orders in the last 30 days, or the 10 cities with
+the most orders. You can filter on any member of the semantic view, whether or
+not the query selects it.
+
+## Adding a filter
+
+Pick **Filter** in a member's menu in the data pane, or in a result column's
+menu. The filter bar then shows above the results, with **Add filter** for more
+filters.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+</Frame>
+
+Each filter is a chip with its member, operator and value. Click the chip to
+edit it. A filter without a value yet is highlighted and left out of the query
+until you complete it.
+
+The chip's **⋮** menu offers:
+
+- **Convert to advanced filter** — puts the filter in a group, so you can add
+  filters joined with OR (see [Combining filters](#combining-filters)).
+- **Unwrap group**, on a group — removes the group and keeps its filters.
+- **Clear filter** — removes the filter. On a filter you haven't completed,
+  it reads **Discard filter**.
+
+{/* TODO: screenshot — filter chip ⋮ menu with Convert to advanced filter and Clear filter */}
+
+A filter on a dimension keeps or drops rows before aggregation, as a SQL
+`WHERE` condition. A filter on a measure applies after aggregation, as a
+`HAVING` condition: `revenue greater than 1000` keeps the groups whose total
+exceeds 1000, not the orders that do.
+
+## Operators
+
+The operators depend on the member's data type:
+
+| Data type | Operators |
+| --- | --- |
+| String | is, is not, contains, not contains, starts with, not starts with, ends with, not ends with, top, bottom, is null, is not null, is empty, is not empty |
+| Number | is, is not, greater than, greater than or equal, less than, less than or equal, between, top, bottom, is null, is not null |
+| Time | is, is not, after, after or on, before, before or on, between, in the month, not in the month, in the quarter, not in the quarter, in the year, not in the year, is null, is not null |
+| Boolean | is, is not, is null, is not null |
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/el26UiMKMOo"
+  title="New filter operators in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+On a number member, the chip shows the comparisons as `=`, `≠`, `>`, `≥`, `<`
+and `≤`. **top** and **bottom** are offered on dimensions only; see
+[Top N and Bottom N](#top-n-and-bottom-n).
+
+## Values
+
+- **is** and **is not** take several values: **is** keeps the rows that match any
+  of them, and **is not** drops those rows. On a string
+  member, the value picker lists the member's own values and searches them on
+  the server, so you pick from what the data contains. When the member has null
+  rows, the list ends with **(null)**: with **is**, it also matches the null
+  rows, and with **is not**, it excludes them. **is not** without **(null)**
+  keeps null rows.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-light.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-dark.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
+  </Frame>
+
+- **contains**, **starts with**, **ends with** and their negations match a
+  substring, prefix or suffix, ignoring case.
+- **between** includes both bounds. A range from `start of …` or `now` to the
+  start of a period, such as **Last month**, stops just before that period; see
+  [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
+  that excludes its end, such as one carried from a dashboard, is named by the
+  days it includes, such as **Jan 1 – Jan 2**. If an end falls inside a day, the
+  name includes the time, such as **Jan 1, 12:00 PM – 1:00 PM**. The value's
+  editor shows the stored bounds.
+- **is null**, **is not null**, **is empty** and **is not empty** take no
+  value. Empty means the empty string, which is not null.
+- The period operators take any date in the period: **in the year** with
+  `2026-03-14` matches all of 2026.
+- A date is picked in a popover with a search field and the **Presets**,
+  **Relative** and **Fixed** tabs. **between** picks a range, such as **Last
+  month** or **Past 30 days**; its **Up to now** or **From now** box ends or
+  starts the range now instead of at midnight. The search field also [reads a
+  typed range][ref-time-filter-values], such as "past 5 years" or "Q1 2026",
+  and, with AI features, ranges such as "Q3" or "since Black Friday". **after**,
+  **before** and their "or on" variants pick one moment, such as **Start of
+  last month**, and **is** and **is not** pick a day, such as **Yesterday**. A
+  preset or relative value resolves each time the query runs, so the window
+  rolls forward. The [dashboard filter][ref-time-filter-values] uses the same
+  popover.
+
+  {/* TODO: screenshot — date value popover with the search field and the Presets, Relative and Fixed tabs */}
+
+- With a range set, the chip reads like *Created at* **is** *last month*, with
+  the dates in a tooltip. A single date reads like *Created at* **before**
+  *start of last month*.
+
+Instead of a fixed value, a filter can take a workbook [SQL
+parameter][ref-sql-parameters-filter], so a dashboard filter or the report's
+parameter chip sets it.
+
+## Top N and Bottom N
+
+**top** and **bottom** keep the N members of a dimension with the highest or
+lowest value of a measure, such as the 10 cities with the most orders. They're
+offered on string and number dimensions, in their own section of the operator
+menu.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/a7BMtuhSTAw"
+  title="Top N in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Set these in the filter's popover, then click **Apply**:
+
+{/* TODO: screenshot — Top N filter popover with Number of values, Ranked by and Ranked within */}
+
+
+- **Number of values** — N, a whole number of at least 1. It starts at 10.
+- **Ranked by** — the measure to rank by. It's filled in when the view has one
+  measure.
+- **Ranked within** — **Whole report** ranks across the report. Pick other
+  dimensions of the report, time dimensions at their granularity included, to
+  keep N members in each group, such as the top 3 products in each city.
+
+The chip reads like *City* **top** *10 by Count*, or *Product* **top** *3 by
+Count per City*.
+
+Members are ranked among the rows the report shows: every other filter in the
+bar, measure filters included, applies first. Ties go to the lower member
+value. A null measure value or a null member never takes a slot, so **bottom**
+can return fewer than N members. The ranking keeps the same members across the
+report: [totals][ref-totals], subtotals and
+[sparklines](/docs/explore-analyze/charts/chart-types/table#sparklines) add up
+the ranked members only, and a [period
+comparison][ref-period-comparison] shows the same members in the
+previous period.
+
+**top** and **bottom** aren't offered on calculated fields, bins and value
+groups, or inside a filter group. To show the top N members and group the rest
+under one label, use a [Top N field][ref-calculated-fields-top-n]. A data model
+author can seed a ranking with [`default_ui_filters`][ref-default-ui-filters].
+
+A report can rank several dimensions with several filters. Next to a Top N
+field, though, a filter can rank only the field's dimension, within the same
+**Ranked within** dimensions. For any other ranking, **Apply** is disabled and
+the popover names the ranking in the way.
+
+## Combining filters
+
+The filters in the bar are combined with AND. For OR, or a nested condition,
+use **Add advanced filter** in the filter picker's footer, or **Convert to
+advanced filter** on a chip. Either creates a group, shown as its own chip,
+with its operator as a toggle between its filters: click the toggle to switch
+the group between AND and OR. Groups can hold groups, so you can build
+`status is completed AND (country is US OR city contains San)`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-light.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-dark.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
+</Frame>
+
+A group holds either dimension filters or measure filters, because the two
+apply at different stages of the query. Its **Add filter** offers only the kind
+of member the group already holds.
+
+## Custom SQL filters
+
+For a condition the operators can't express, use **Add custom SQL** in the
+filter picker's footer. Type the condition in the **Custom SQL expression**
+editor and click **Apply**. Cube adds the condition as written to the `WHERE`
+clause of the report's [Semantic SQL][ref-semantic-sql], so write it the same
+way: in the Postgres dialect, with each member as `view.member`, such as
+`orders_view.status = 'completed'`. Like a filter on a dimension, it applies
+before aggregation.
+
+{/* TODO: screenshot — Custom SQL filter chip open on the Custom SQL expression editor with Discard and Apply */}
+
+## Default filters
+
+A data model author can give a semantic view default filters with the
+[`meta.default_ui_filters`][ref-default-ui-filters] parameter. When you pick the
+view for an empty query, the workbook adds them to the query, and you can edit or
+remove them like your own. [Cube for Sheets][ref-sheets] and [Cube for
+Excel][ref-excel] add them too.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_view
+
+    cubes:
+      - join_path: orders
+        includes: "*"
+
+    meta:
+      default_ui_filters:
+        - member: created_at
+          operator: between
+          values: ["7 days ago", "today"]
+        - member: status
+          operator: is
+          values: ["completed"]
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: `*`
+    }
+  ],
+
+  meta: {
+    default_ui_filters: [
+      {
+        member: `created_at`,
+        operator: `between`,
+        values: [`7 days ago`, `today`]
+      },
+      {
+        member: `status`,
+        operator: `is`,
+        values: [`completed`]
+      }
+    ]
+  }
+});
+```
+
+</CodeGroup>
+
+A relative range, such as `7 days ago` to `today`, resolves each time the query
+runs. Its popover opens on **Relative** for a range that only that tab offers,
+and on **Presets** otherwise, such as for `["start of 1 month ago", "this
+month"]` (last month). A range that isn't a preset is listed above the presets.
+
+**Reset the report** clears the default filters with the rest of the query. To
+add them back, click the view's name at the top of the data pane and pick the
+same view. Switching to another view replaces
+them with the new view's default filters.
+
+[ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
+[ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
+[ref-excel]: /docs/integrations/microsoft-excel
+[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
+[ref-sheets]: /docs/integrations/google-sheets
+[ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
+[ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
+[ref-totals]: /docs/explore-analyze/workbooks/querying-data#totals
