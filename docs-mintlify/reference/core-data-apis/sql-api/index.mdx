@@ -203,10 +203,9 @@ environment variable to `true`.
 
 <Info>
 
-When the streaming mode is enabled, the maximum [row limit][ref-queries-row-limit]
-does not apply to SQL API queries with an explicit `LIMIT` clause.
-
-A streamed query without a `LIMIT` clause isn't capped and returns every row.
+In streaming mode, the maximum [row limit][ref-queries-row-limit] doesn't
+apply: a query whose `LIMIT` is above it returns up to its `LIMIT`, and a query
+without a `LIMIT` returns every row.
 
 </Info>
 

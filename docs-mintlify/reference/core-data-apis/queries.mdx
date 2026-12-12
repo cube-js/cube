@@ -310,7 +310,7 @@ GROUP BY 1, 2;
 
 A compare date range query is a special case of a [regular
 query](#regular-query): it includes lists of dimensions and measures, filters,
-etc., and returns a result set.
+etc.
 
 Unlike a regular query, it returns measure values for *more than one date
 range* of a time dimension.
@@ -353,8 +353,7 @@ For the SQL API, you can write an equivalent query using the `UNION ALL` stateme
 ### Total query
 
 A total query is a special case of a [regular query](#regular-query): it
-includes lists of dimensions and measures, filters, etc., and returns a result
-set.
+includes lists of dimensions and measures, filters, etc.
 
 It also returns the total number of rows in the result set as if no [row
 limit](#row-limit) or offset were set in the query. This is useful for creating user interfaces with
@@ -366,9 +365,9 @@ API][ref-rest-api-query-format-options].
 ### Ungrouped query
 
 An ungrouped query is a [regular query](#regular-query) without `GROUP BY`: it
-includes lists of dimensions and measures, filters, etc., and returns a result
-set, but the SQL that Cube generates for an upstream data source has no
-grouping. It returns raw rows after filtering and joining, without grouping.
+includes lists of dimensions and measures, filters, etc., but the SQL that Cube
+generates for an upstream data source has no grouping. It returns raw rows
+after filtering and joining.
 Measures are rendered as their `sql` without aggregation. Time dimensions are
 truncated by granularity as usual, but not grouped by.
 

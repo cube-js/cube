@@ -905,8 +905,11 @@ The authentication token to use when connecting to Presto/Trino. It will be sent
 
 ## `CUBEJS_DB_QUERY_TIMEOUT`
 
-The timeout value for any queries made to the database by Cube. Set via
-**Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout).
+How long Cube waits for a query to the default data source before it cancels
+it. Set via **Query timeout** in [Model
+configuration](/docs/data-modeling/configuration#query-timeout). Named data
+sources and pre-aggregation builds with separate credentials read their own
+variables; see [Limitations](/docs/data-modeling/configuration#limitations).
 
 | Possible Values                          | Default in Development | Default in Production |
 | ---------------------------------------- | ---------------------- | --------------------- |
