@@ -362,10 +362,8 @@ These cells show plain text and request nothing: empty cells, totals and subtota
 and URLs that aren't `https` or `data:image/*`. An image that fails to load leaves an empty
 box of the same size. Copying a cell or downloading the table gives the URL.
 
-A thumbnail is a link only when the dimension also declares
-[`links`](/docs/data-modeling/dimensions#links). Viewers' browsers fetch `https` images
-directly, so they must be publicly reachable: Cube doesn't proxy or cache them. `data:image/*`
-values need no network access.
+Viewers' browsers fetch `https` images directly, so they must be publicly reachable: Cube
+doesn't proxy or cache them. `data:image/*` values need no network access.
 
 <Frame>
   <img

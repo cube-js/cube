@@ -251,13 +251,20 @@ When the result reaches its row limit, **Next** on the last page fetches the nex
 rows, as when you
 [page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit)
 in the **Results** table. This works in the **Chart** tab and on dashboards. Until the last
-row is reached, the page picker shows no total, for example **Page 20**. A table pages only
-through the rows it has already fetched when it groups rows, has a dimension in
-**Columns** of its pivot, has **Measures** in **Rows**, as the
-[Vertical records](#pivot-presets) layout does, or was
-[sorted from its column headers](#sorting) on a dashboard. A query that stops at the row
-limit in the **Results** table stops at it here too. Downloads and printed dashboards hold
-the first block only.
+row is reached, the page picker shows no total, for example **Page 20**. Downloads and
+printed dashboards hold the first block only.
+
+A table pages only through the rows it has already fetched when it:
+
+- groups rows;
+- has a dimension in **Columns** of its pivot;
+- has **Measures** in **Rows**, as the [Vertical records](#pivot-presets) layout does;
+- was [sorted from its column headers](#sorting) on a dashboard.
+
+A query that stops at the row limit in the **Results** table, such as one with a
+[period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries),
+stops at it here too.
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
 [pivot](#pivots), has a simpler pager: a **Page Size** picker, the rows on the page, such as
