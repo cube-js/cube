@@ -5,8 +5,9 @@ description: Run the refresh worker that builds pre-aggregations and keeps them 
 
 The _refresh worker_ is the Cube instance that builds pre-aggregations and
 rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes. By
-default, API instances only read the pre-aggregations it has built. Running it
-as a separate instance keeps builds from slowing down queries.
+default, API instances only read the pre-aggregations that the refresh worker
+has built. Running the refresh worker as a separate instance keeps builds from
+slowing down queries.
 
 In Cube, Dedicated and Multi-cluster [deployments][ref-deployment-types] run
 their own refresh worker. Shared deployments don't, and build pre-aggregations
@@ -24,7 +25,7 @@ so that API instances read the tables it builds. [Deployment][ref-core-deploymen
 shows a full setup.
 
 A refresh worker also answers queries sent to it, so a single instance can do
-both, for example while you try Cube out. In production, run them separately.
+both, for example while you try Cube out.
 
 When `CUBEJS_REFRESH_WORKER` isn't set, an instance refreshes pre-aggregations
 unless `NODE_ENV` is `production`. The Cube Docker images set `NODE_ENV` to
@@ -39,7 +40,8 @@ file with the refresh worker, set
 to `true` on every instance: the number then only sets the interval, and only
 the instances with `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
 
-An API instance doesn't build pre-aggregations. If the pre-aggregation that
+Outside development mode and Shared deployments, an API instance doesn't build
+pre-aggregations. If the pre-aggregation that
 matches a query hasn't been built yet, the query fails with [`No
 pre-aggregation partitions were built yet`][ref-no-partitions-built] until the
 refresh worker builds it. To let an API instance build pre-aggregations on
@@ -48,8 +50,7 @@ demand, set
 to `true` on it. It then builds a missing pre-aggregation while it answers the
 query, and answers from an outdated one while it rebuilds it in the background.
 Don't combine it with [rollup-only mode][ref-rollup-only]: Cube rejects that
-configuration on an API instance. In development mode, every instance builds
-pre-aggregations.
+configuration on an API instance.
 
 ## Configuration
 

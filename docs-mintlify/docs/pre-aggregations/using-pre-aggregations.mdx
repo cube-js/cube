@@ -95,11 +95,9 @@ cube(`orders`, {
 Here, Cube runs `SELECT MAX(updated_at) FROM orders` once an hour and rebuilds
 `revenue_by_month` when the result differs from the last run. With `every`
 alone, Cube rebuilds the pre-aggregation once per interval. With `sql` alone,
-Cube runs the query at most every 10 seconds, or every 2 minutes on Athena,
-BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino. The
-refresh worker
-checks refresh keys on each of its runs, every 30 seconds by default, so a
-`refresh_key` is checked no more often than that.
+the refresh worker runs the query on each of its runs, every 30 seconds by
+default, but no more often than every 2 minutes on Athena, BigQuery, Databricks,
+Firebolt, Hive, Pinot, Presto, Snowflake and Trino.
 
 A `rollup` pre-aggregation without a `refresh_key` uses the
 [`refresh_key`][ref-cube-refresh-key] of its cube. If the cube has none, Cube
@@ -200,8 +198,7 @@ at all, then iterate:
 - To check build times, use [Build History][ref-build-history], and to check the
   load on Cube Store workers, use [Performance Insights][ref-perf-insights].
 
-Too many partitions consume memory and CPU. If a long build range needs many
-partitions, use [lambda pre-aggregations][ref-lambda-preaggs] instead.
+If a long build range needs many partitions, use [lambda pre-aggregations][ref-lambda-preaggs] instead.
 
 ### Partitioning by other dimensions {#partitioning-by-non-time-dimension}
 
@@ -251,10 +248,15 @@ SELECT * FROM information_schema.tables;
 
 During development, the Cube Store that Cube starts for you listens on port
 `13306`, so add `-P 13306` to the command, and keeps its tables as Parquet
-files in the `.cubestore/` folder of your project. In Cube, you can query Cube Store from a Source SQL tab
-instead. [Cube Store SQL
-commands][ref-cubestore-sql-commands] covers connecting, both ways, and every
-command.
+files in the `.cubestore/` folder of your project.
+
+In Cube, open a [Source SQL tab][ref-source-sql-tabs] instead and pick
+**Cube Store** as the data source.
+
+{/* TODO: screenshot — Source SQL tab with Cube Store selected */}
+
+[Cube Store SQL commands][ref-cubestore-sql-commands] covers connecting, both
+ways, and every command.
 
 ### `EXPLAIN` queries {#explain-queries}
 
@@ -483,6 +485,7 @@ limit.
 [ref-cubestore-auto-partitioning]: /docs/pre-aggregations/cube-store-architecture#auto-partitioning
 [ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-architecture#storage-limits
 [ref-cubestore-sql-commands]: /reference/cubestore/sql-commands
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
 [ref-cubestore-sql-commands-explain]: /reference/cubestore/sql-commands#explain
 [ref-member-sql]: /reference/data-modeling/dimensions#sql
 [ref-incremental-refresh-recipe]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range

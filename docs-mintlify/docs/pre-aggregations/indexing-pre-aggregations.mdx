@@ -239,8 +239,7 @@ aggregating indexes are maintained.
 
 Cube Store writes a newly built pre-aggregation as many small files and merges
 them in the background, which can take from seconds to minutes for large
-partitions. Until then, queries read more files and run slower. A query that
-reads a fitting index is barely affected. [Compaction in detail][ref-cubestore-compaction]
+partitions. Until then, queries read more files and run slower. [Compaction in detail][ref-cubestore-compaction]
 explains the process.
 
 
