@@ -1,171 +1,112 @@
 ---
 title: ksqlDB
-description: ksqlDB is a purpose-built database for stream processing applications, ingesting data from Apache Kafka.
+description: Connect Cube to ksqlDB to serve real-time data from Kafka streams through streaming pre-aggregations, alone or together with batch data from a data warehouse.
 ---
-
-[ksqlDB](https://ksqldb.io) is a purpose-built database for stream processing
-applications, ingesting data from [Apache Kafka](https://kafka.apache.org).
 
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
-[Contact us](https://cube.dev/contact) for details.
 
 </Note>
 
-See how you can use ksqlDB and Cube Cloud to power real-time analytics in Power BI:
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/RD_HZ7xE8G0"
-  title="YouTube video"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<Info>
-
-In this video, the SQL API is used to connect to Power BI.
-Currently, it's recommended to use the DAX API.
-
-</Info>
+[ksqlDB](https://ksqldb.io) is a database for stream processing on top of
+[Apache Kafka](https://kafka.apache.org). Connect it to Cube to serve
+real-time data from its streams and tables through streaming pre-aggregations,
+alone or together with batch data from your data warehouse.
 
 ## Prerequisites
 
-- Hostname for the ksqlDB server
-- Username and password (or an API key) to connect to ksqlDB server
+- The URL of the ksqlDB REST API, with the port.
+- A user name and password for ksqlDB. On
+  [Confluent Cloud](https://www.confluent.io/confluent-cloud/), use an API key
+  for the ksqlDB cluster: the key is the user name, and the secret is the
+  password.
+- For [Kafka streams mode](#kafka-streams-mode), the addresses of the Kafka
+  brokers and a user name and password for them. On Confluent Cloud, that's a
+  separate API key for the Kafka cluster.
 
-### Confluent Cloud
+To create both Confluent Cloud API keys with the Confluent CLI, installed here
+with Homebrew:
 
-If you are using [Confluent Cloud](https://www.confluent.io/confluent-cloud/),
-you need to generate an API key and use the API key name as your username and
-the API key secret as your password.
-
-You can generate an API key by installing `confluent-cli` and running the
-following commands in the command line:
-
-```sh
+```bash
 brew install --cask confluent-cli
 confluent login
 confluent environment use <YOUR-ENVIRONMENT-ID>
 confluent ksql cluster list
 confluent api-key create --resource <YOUR-KSQL-CLUSTER-ID>
+confluent kafka cluster list
+confluent api-key create --resource <YOUR-KAFKA-CLUSTER-ID>
 ```
 
 ## Setup
 
-### Manual
+### Connection form
 
-Add the following to a `.env` file in your Cube project:
+In Cube, the connection form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. Pick **ksqlDB**
+and fill in all three fields:
+
+- **URL**: the URL of the ksqlDB REST API, with the port, such as
+  `https://xxxxxx-xxxxx.us-west4.gcp.confluent.cloud:443`.
+- **Username**: the ksqlDB user name, or the API key on Confluent Cloud.
+- **Password**: the ksqlDB password, or the API secret on Confluent Cloud.
+
+{/* TODO: screenshot — the ksqlDB connection form with the URL, Username and Password fields */}
+
+If your ksqlDB server accepts connections only from known IP addresses, add
+Cube's IP addresses to its allowlist. The wizard lists them on the **Set up a
+database connection** step, and **Settings → Data sources** has them under
+**Allow queries from these IPs**. See [Egress IP addresses][ref-egress-ips] for
+the addresses of your infrastructure. On [BYOC][ref-byoc], connections leave
+through your own cloud network, so allowlist the egress addresses you
+configured there. In [Kafka streams
+mode](#kafka-streams-mode), Cube Store connects to your Kafka brokers directly,
+so add the same addresses to the brokers' allowlist too.
+
+{/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
+
+The form has no Kafka fields. To use [Kafka streams mode](#kafka-streams-mode),
+add the Kafka variables on the deployment's **Settings → Environment
+variables** page.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+### Cube Core
+
+Add the following to the `.env` file of your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=ksql
 CUBEJS_DB_URL=https://xxxxxx-xxxxx.us-west4.gcp.confluent.cloud:443
-CUBEJS_DB_USER=username
-CUBEJS_DB_PASS=password
+CUBEJS_DB_USER=ksql_api_key
+CUBEJS_DB_PASS=ksql_api_secret
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable | Description                                                                   | Possible Values           | Required |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url)      | The host URL for ksqlDB with port                                             | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the ksqlDB. API key for Confluent Cloud.      | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the ksqlDB. API secret for Confluent Cloud.   | A valid database password |    ✅    |
-| [`CUBEJS_DB_KAFKA_HOST`](/reference/configuration/environment-variables#cubejs_db_kafka_host) | Kafka broker host(s) for [Kafka streams mode](#kafka-streams-mode). Multiple brokers can be comma-separated. | A valid Kafka broker URL  |    ❌    |
-| [`CUBEJS_DB_KAFKA_USER`](/reference/configuration/environment-variables#cubejs_db_kafka_user) | Username for Kafka broker authentication (SASL PLAIN)                         | A valid Kafka username    |    ❌    |
-| [`CUBEJS_DB_KAFKA_PASS`](/reference/configuration/environment-variables#cubejs_db_kafka_pass) | Password for Kafka broker authentication (SASL PLAIN)                         | A valid Kafka password    |    ❌    |
-| [`CUBEJS_DB_KAFKA_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_kafka_use_ssl) | If `true`, enables TLS for the Kafka connection. The username and password are used only when it is enabled | `true`, `false`           |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The URL of the ksqlDB REST API, with the port | A valid URL | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The ksqlDB user name. On Confluent Cloud, the API key of the ksqlDB cluster | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The ksqlDB password. On Confluent Cloud, the API secret of the ksqlDB cluster | A valid password | ✅ |
+| [`CUBEJS_DB_KAFKA_HOST`](/reference/configuration/environment-variables#cubejs_db_kafka_host) | The Kafka brokers, comma-separated. Setting it turns on [Kafka streams mode](#kafka-streams-mode) | One or more `host:port` addresses, such as `broker1:9092,broker2:9092` | ❌ |
+| [`CUBEJS_DB_KAFKA_USER`](/reference/configuration/environment-variables#cubejs_db_kafka_user) | The user name for the Kafka brokers (SASL PLAIN). Cube Store uses it only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid user name | ❌ |
+| [`CUBEJS_DB_KAFKA_PASS`](/reference/configuration/environment-variables#cubejs_db_kafka_pass) | The password for the Kafka brokers (SASL PLAIN). Cube Store uses it only when `CUBEJS_DB_KAFKA_USE_SSL` is `true` | A valid password | ❌ |
+| [`CUBEJS_DB_KAFKA_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_kafka_use_ssl) | If `true`, Cube Store connects to the Kafka brokers over TLS. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to ksqlDB. Default: `1`. | A valid number | ❌ |
 
-## Pre-Aggregations Support
-
-ksqlDB supports only
-[streaming pre-aggregations][ref-streaming-pre-aggs].
+To connect to ksqlDB over TLS, use an `https://` URL in `CUBEJS_DB_URL`.
 
 ## Kafka streams mode
 
-By default, Cube connects to ksqlDB via its REST API. ksqlDB uses its REST
-API both for metadata (discovering tables and streams) and for streaming
-data into Cube Store during pre-aggregation builds.
-
-In this default mode, Cube may create tables and streams in ksqlDB as part
-of the pre-aggregation build process (e.g., `CREATE TABLE ... AS SELECT`
-statements for non-read-only pre-aggregations).
-
-When **Kafka streams mode** is enabled, Cube reads data directly from the
-underlying Kafka topics instead of going through the ksqlDB REST API for
-data streaming. ksqlDB is still used for metadata operations such as
-discovering tables, streams, and their schemas, but Cube Store subscribes
-to the backing Kafka topic directly.
-
-In this mode, Cube does not create any tables or streams in ksqlDB. All
-pre-aggregations use the read-only refresh path: Cube discovers the
-existing ksqlDB objects and their backing Kafka topics, then streams data
-directly from Kafka into Cube Store.
-
-### When to use Kafka streams mode
-
-Kafka streams mode is useful when:
-
-- You want to prevent Cube from creating any objects in ksqlDB
-- You need higher throughput for data ingestion by reading Kafka directly
-- Your ksqlDB environment has restricted permissions that don't allow
-  creating tables or streams
-- You prefer Cube Store to consume from Kafka topics without an
-  intermediary
-
-### Enabling Kafka streams mode
-
-<Note>
-
-Kafka streams mode is not available in Cube Store builds for Windows.
-
-</Note>
-
-Set the `CUBEJS_DB_KAFKA_HOST` environment variable to the address of your
-Kafka broker(s). This activates Kafka streams mode automatically:
-
-```dotenv
-CUBEJS_DB_TYPE=ksql
-CUBEJS_DB_URL=https://xxxxxx-xxxxx.us-west4.gcp.confluent.cloud:443
-CUBEJS_DB_USER=ksql_username
-CUBEJS_DB_PASS=ksql_password
-CUBEJS_DB_KAFKA_HOST=pkc-xxxxx.us-west4.gcp.confluent.cloud:9092
-CUBEJS_DB_KAFKA_USER=kafka_api_key
-CUBEJS_DB_KAFKA_PASS=kafka_api_secret
-CUBEJS_DB_KAFKA_USE_SSL=true
-```
-
-Multiple Kafka brokers can be specified as a comma-separated list:
-
-```dotenv
-CUBEJS_DB_KAFKA_HOST=broker1:9092,broker2:9092,broker3:9092
-```
-
-<Info>
-
-When using [Confluent Cloud](https://www.confluent.io/confluent-cloud/),
-the Kafka credentials are separate from the ksqlDB credentials. Generate
-an API key for the Kafka cluster (not the ksqlDB cluster) and use it as
-`CUBEJS_DB_KAFKA_USER` and `CUBEJS_DB_KAFKA_PASS`.
-
-</Info>
-
-### How it works
-
-With Kafka streams mode enabled:
-
-1. Cube uses the ksqlDB REST API to discover available tables and streams
-   and to retrieve their schemas via `DESCRIBE`.
-2. For each table or stream, Cube resolves the backing Kafka topic name
-   from the ksqlDB metadata.
-3. Instead of streaming data through ksqlDB, Cube Store connects directly
-   to the Kafka broker(s) and consumes from the resolved topic.
-4. Pre-aggregation builds use the read-only refresh strategy. Cube does
-   not issue any `CREATE TABLE` or `CREATE STREAM` statements to ksqlDB.
+Use Kafka streams mode to keep ingestion load off your ksqlDB cluster. In this
+mode, Cube Store reads the Kafka topic behind a ksqlDB stream or table directly
+from the brokers. By default, it reads the data through push queries to the
+ksqlDB REST API instead. In both modes, Cube uses ksqlDB to discover streams
+and tables, their schemas and their topics.
 
 ```mermaid actions={false}
 flowchart TB
@@ -182,16 +123,88 @@ flowchart TB
   KF -->|"Kafka streams mode:<br/>consume topics directly"| CS
 ```
 
-### Data modeling
+To turn it on, set `CUBEJS_DB_KAFKA_HOST` to your brokers, and add their
+credentials:
 
-ksqlDB is typically used as an additional data source alongside a primary
-data warehouse. To use Kafka streams mode, configure ksqlDB as a named
-data source using [decorated environment variables][ref-decorated-env-vars]
-and point your cubes to it with the
-[`data_source`][ref-cube-data-source] property.
+```dotenv
+CUBEJS_DB_TYPE=ksql
+CUBEJS_DB_URL=https://xxxxxx-xxxxx.us-west4.gcp.confluent.cloud:443
+CUBEJS_DB_USER=ksql_api_key
+CUBEJS_DB_PASS=ksql_api_secret
+CUBEJS_DB_KAFKA_HOST=pkc-xxxxx.us-west4.gcp.confluent.cloud:9092
+CUBEJS_DB_KAFKA_USER=kafka_api_key
+CUBEJS_DB_KAFKA_PASS=kafka_api_secret
+CUBEJS_DB_KAFKA_USE_SSL=true
+```
 
-First, declare the data sources and configure the ksqlDB connection with
-Kafka credentials:
+With `CUBEJS_DB_KAFKA_HOST` set, Cube's connection test checks the brokers as
+well as ksqlDB. A passing test doesn't show that Cube Store can log in to the
+brokers: the test sends the Kafka user name and password with or without TLS,
+and Cube Store sends them only over TLS (see [Limitations](#limitations)).
+
+In Kafka streams mode, a [read-only rollup](#streaming-pre-aggregations) needs
+the ksqlDB stream or table to have the same name as its Kafka topic, including
+case (see [Troubleshooting](#topic-name-matching)).
+
+## Streaming pre-aggregations
+
+Cube serves ksqlDB data only from [streaming
+pre-aggregations][ref-streaming-pre-aggs], which Cube Store keeps up to date as
+events arrive. A query that no pre-aggregation matches fails.
+
+A streaming rollup either reads the cube's stream as is, or has ksqlDB
+aggregate it first:
+
+- **With the primary key dimension** in the rollup's `dimensions`, the rollup
+  is read-only. Cube creates nothing in ksqlDB, and Cube Store reads the stream
+  or table that the cube's `sql` references. Cube Store can't aggregate rows as
+  they stream in, so it stores one row per event and aggregates measures at
+  query time; the primary key tells Cube that the rollup's rows need no
+  `GROUP BY`. This page's examples use this setup.
+- **Without the primary key dimension** and without `read_only: true`, Cube
+  creates a ksqlDB table with `CREATE TABLE ... AS SELECT` for each build,
+  ksqlDB aggregates the rows, and Cube Store reads that table. Cube Store then keeps one row per group instead
+  of one per event, but Cube needs permission to create tables in ksqlDB and to
+  drop them with their topics. The stream rollup in the [lambda pre-aggregation
+  example][ref-lambda-pre-aggs] uses this setup.
+
+In Kafka streams mode, the sections below on the message key, message fields,
+timestamps and expressions describe a read-only rollup. For a rollup that Cube
+creates as a ksqlDB table, ksqlDB evaluates the `sql` of the rollup's members,
+and Cube Store reads that table's topic as is. In Kafka streams mode, each
+message value must be a JSON object in both setups: a table that Cube creates
+keeps its source's value format.
+
+These parameters configure a streaming pre-aggregation:
+
+- `read_only`: not needed when the rollup has the primary key dimension, which
+  already makes it read-only. Without the primary key dimension,
+  `read_only: true` leaves a `GROUP BY` in the rollup's SQL, which Cube Store
+  rejects in Kafka streams mode.
+- `stream_offset`: where Cube Store starts reading the topic the first time.
+  `latest`, the default, reads only messages that arrive after the
+  pre-aggregation is created; `earliest` reads the topic from the beginning.
+  Later refreshes resume from the last offset read.
+- `unique_key_columns`: the columns that identify a row, used to deduplicate
+  rows (see [Unique key columns and
+  deduplication](#unique-key-columns-and-deduplication)). Default: every
+  dimension of the rollup, the time dimension included.
+- `output_column_types`: the column types of the Cube Store table, required for
+  a read-only rollup (see [Output column types](#output-column-types)).
+- `build_range_start` and `build_range_end`: required with
+  `partition_granularity`. Cube runs these queries in Cube Store, not in
+  ksqlDB, so write them with functions that Cube Store supports, such as
+  `NOW()` and `CURRENT_TIMESTAMP`.
+
+### Combine streaming and batch data {#data-modeling}
+
+ksqlDB usually runs as a second data source next to a data warehouse. In Cube,
+add it as a named data source, such as `ksql`, on **Settings → Data sources**
+(see [Connecting to multiple data sources][ref-multiple-data-sources]). Then
+add the Kafka variables with the data source's prefix, such as
+`CUBEJS_DS_KSQL_DB_KAFKA_HOST`, on **Settings → Environment variables**. In
+Cube Core, declare both data sources with [decorated environment
+variables][ref-decorated-env-vars]:
 
 ```dotenv
 CUBEJS_DATASOURCES=default,ksql
@@ -210,17 +223,16 @@ CUBEJS_DS_KSQL_DB_KAFKA_PASS=kafka_api_secret
 CUBEJS_DS_KSQL_DB_KAFKA_USE_SSL=true
 ```
 
-Then, create cubes that reference your data. A common pattern is to
-combine a **batch cube** (reading historical data from your warehouse)
-with a **streaming cube** (reading real-time data from ksqlDB via Kafka)
-using a [lambda pre-aggregation][ref-lambda-pre-aggs].
-
-The batch cube queries the warehouse and builds daily partitions
-incrementally. The streaming cube points at an existing ksqlDB stream
-with `data_source: ksql` and uses a read-only streaming pre-aggregation
-that consumes from the backing Kafka topic directly. The lambda
-pre-aggregation in the batch cube merges both, serving historical data
-from the warehouse rollup and real-time data from the streaming rollup:
+Then point a cube at an existing ksqlDB stream with
+[`data_source`][ref-cube-data-source]. In the example below, the
+`order_events` cube reads historical orders from the warehouse, and the
+`order_events_stream` cube reads new ones from the `ORDER_EVENTS_STREAM` stream.
+The [lambda pre-aggregation][ref-lambda-pre-aggs] in `order_events` serves
+both: older data from the `batch` rollup, and real-time data from the read-only
+`stream` rollup. Each message in the stream is an event, so the unique key is
+every dimension, `created_at_second` included. That's also the default, and
+the example lists the columns to show how they're named: a repeated delivery of an event replaces the earlier copy, and a status change
+counts as a new event.
 
 <CodeGroup>
 
@@ -228,18 +240,7 @@ from the warehouse rollup and real-time data from the streaming rollup:
 cubes:
   - name: order_events
     data_source: default
-    sql: >
-      SELECT
-        order_id,
-        user_id,
-        status,
-        amount,
-        created_at
-      FROM ecommerce.order_events
-      WHERE {FILTER_PARAMS.order_events.created_at.filter(
-        (from, to) =>
-        `created_at >= ${from} AND created_at < ${to}`
-      )}
+    sql_table: ecommerce.order_events
 
     measures:
       - name: count
@@ -299,11 +300,6 @@ cubes:
           every: 8 hour
           update_window: 1 day
           incremental: true
-        indexes:
-          - name: user_status
-            columns:
-              - CUBE.user_id
-              - CUBE.status
 
   - name: order_events_stream
     data_source: ksql
@@ -342,7 +338,6 @@ cubes:
     pre_aggregations:
       - name: stream
         type: rollup
-        read_only: true
         measures:
           - CUBE.count
           - CUBE.total_amount
@@ -359,9 +354,8 @@ cubes:
         time_dimension: CUBE.created_at
         granularity: second
         partition_granularity: day
-        # ksqlDB does not support NOW(); use CURRENT_TIMESTAMP with INTERVAL arithmetic instead.
         build_range_start:
-          sql: "SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')"
+          sql: "SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '2 day')"
         build_range_end:
           sql: "SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'"
         refresh_key:
@@ -373,7 +367,7 @@ cubes:
             columns:
               - CUBE.user_id
               - CUBE.status
-              - orders__created_at_second
+              - CUBE.created_at.second
         stream_offset: latest
         output_column_types:
           - member: CUBE.order_id
@@ -395,19 +389,7 @@ cubes:
 ```javascript title="JavaScript"
 cube("order_events", {
   data_source: "default",
-
-  sql: `
-    SELECT
-      order_id,
-      user_id,
-      status,
-      amount,
-      created_at
-    FROM ecommerce.order_events
-    WHERE ${FILTER_PARAMS.order_events.created_at.filter(
-      (from, to) => `created_at >= ${from} AND created_at < ${to}`
-    )}
-  `,
+  sql_table: `ecommerce.order_events`,
 
   measures: {
     count: {
@@ -475,11 +457,6 @@ cube("order_events", {
         update_window: `1 day`,
         incremental: true,
       },
-      indexes: {
-        user_status: {
-          columns: [CUBE.user_id, CUBE.status],
-        },
-      },
     },
   },
 });
@@ -531,7 +508,6 @@ cube("order_events_stream", {
   pre_aggregations: {
     stream: {
       type: `rollup`,
-      read_only: true,
       measures: [CUBE.count, CUBE.total_amount, CUBE.failed_count],
       dimensions: [CUBE.order_id, CUBE.user_id, CUBE.status],
       unique_key_columns: [
@@ -543,9 +519,8 @@ cube("order_events_stream", {
       time_dimension: CUBE.created_at,
       granularity: `second`,
       partition_granularity: `day`,
-      // ksqlDB does not support NOW(); use CURRENT_TIMESTAMP with INTERVAL arithmetic instead.
       build_range_start: {
-        sql: `SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')`,
+        sql: `SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '2 day')`,
       },
       build_range_end: {
         sql: `SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'`,
@@ -557,7 +532,11 @@ cube("order_events_stream", {
       },
       indexes: {
         user_status: {
-          columns: [CUBE.user_id, CUBE.status, `orders__created_at_second`],
+          columns: [
+            CUBE.user_id,
+            CUBE.status,
+            CUBE.created_at.second,
+          ],
         },
       },
       stream_offset: `latest`,
@@ -577,134 +556,28 @@ cube("order_events_stream", {
 
 </CodeGroup>
 
-Key properties for the streaming pre-aggregation:
-
-- `read_only: true` — Cube will not create any objects in ksqlDB. The
-  data is consumed directly from the backing Kafka topic.
-- `stream_offset` — controls where Cube Store starts consuming from in
-  the Kafka topic. Set to `"latest"` to only consume new messages
-  arriving after the pre-aggregation is created. Set to `"earliest"` to
-  replay the topic from the beginning. Defaults to `"latest"` if not
-  specified. On subsequent refreshes, Cube Store automatically resumes
-  from the last processed offset regardless of this setting.
-- `unique_key_columns` — columns that uniquely identify a record, used
-  for deduplication (see [below](#unique-key-columns-and-deduplication)).
-- `output_column_types` — declares the output column types for the Cube
-  Store table, required for Kafka streams mode (see
-  [below](#output-column-types)).
-
-#### Primary key and ungrouped queries
-
-For the streaming pre-aggregation to work in read-only mode, the
-generated SQL must not contain a `GROUP BY` clause — Cube Store's stream
-post-processing engine does not support aggregation.
-
-Cube automatically omits the `GROUP BY` clause when the dimensions
-included in the pre-aggregation contain a primary key. In that case, the
-generated query becomes a simple `SELECT ... FROM ...` without grouping,
-and measures are passed through as raw expressions rather than
-aggregated. This is what makes the pre-aggregation eligible for the
-read-only streaming path.
-
-You must include **all** primary key columns of the cube in the
-streaming pre-aggregation's `dimensions` list. If any primary key
-dimension is missing, the query may not be recognized as ungrouped
-and will fail to use the streaming path.
-
-The `sql_table` or `sql` value should reference an existing ksqlDB stream
-or table. Cube discovers its schema automatically. With Kafka streams
-mode enabled, the streaming pre-aggregation reads the backing Kafka topic
-directly — no objects are created in ksqlDB.
-
-#### Topic name matching {#topic-name-matching}
-
-In Kafka streams mode, Cube Store parses the `select_statement`
-(generated from the cube's `sql` property) and matches the `FROM` table
-name against the actual Kafka topic name. On managed platforms like
-Confluent Cloud, the Kafka topic name often differs from the ksqlDB
-stream or table name — for example, a ksqlDB stream called
-`ORDER_EVENTS_STREAM` might be backed by a Kafka topic named
-`pksqlc-abc123ORDER_EVENTS_STREAM`.
-
-The cube's `sql` property must reference the **ksqlDB stream or table
-name** (not the Kafka topic), because Cube uses ksqlDB `DESCRIBE` to
-discover the schema and resolve the backing topic. However, Cube does
-not currently rewrite the `FROM` clause in the generated
-`select_statement` to use the resolved Kafka topic name. If the ksqlDB
-object name differs from the Kafka topic name, Cube Store will fail
-with:
-
-> Topic table ORDER_EVENTS_STREAM is not found
-
-<Warning>
-
-**The ksqlDB stream (or table) name and the backing Kafka topic name
-MUST be identical, including case.** Kafka streams mode will fail if
-they differ in any way.
-
-Take this into account when creating the stream — explicitly set the
-topic name to match the stream name (and vice versa). For example:
-
-```sql
-CREATE STREAM ORDER_EVENTS_STREAM (...)
-  WITH (KAFKA_TOPIC='ORDER_EVENTS_STREAM', VALUE_FORMAT='JSON', ...);
-```
-
-The match is **case-sensitive**: `OrderEvents` and `ORDEREVENTS` are
-treated as different names and will cause the build to fail with
-`Topic table ... is not found`.
-
-This is a known limitation of Kafka streams mode. It does not occur
-when the ksqlDB object name and the Kafka topic name are the same,
-which is the default behavior when ksqlDB creates a stream or table
-with the default topic naming strategy.
-
-</Warning>
-
 ### Unique key columns and deduplication
 
-When `unique_key_columns` is set, Cube Store appends an internal
-sequence column (`__seq`) to the table, populated from the Kafka
-partition offset. The unique key columns together with `__seq` form the
-sort key for all indexes on this table.
+Cube Store keeps only the row that arrived last for each unique key, so
+queries return a message delivered twice only once. The diagram below shows
+how in Kafka streams mode.
 
-Entries in `unique_key_columns` are strings, not member references. Use
-the dimension's own name (for example, `user_id`). To include the time
-dimension as part of the unique key, use the form
-`<time_dimension_name>_<granularity>` — for example, `created_at_second`
-when `granularity` is `second`.
+List the columns as strings, by the dimension's name, such as `user_id`. Name
+the time dimension `<time_dimension>_<granularity>`, such as
+`created_at_second` for a `second` granularity. In `indexes`, reference the
+time dimension as a member with its granularity, such as
+`CUBE.created_at.second`.
 
-<Warning>
+Every column of every index must be in `unique_key_columns`, because Cube Store
+sorts each index by the unique key.
 
-The naming convention for the time dimension inside `unique_key_columns`
-is **not** the same as the column name used in
-[`indexes`](/reference/data-modeling/pre-aggregations#indexes). Indexes
-expect the fully-qualified alias from the generated `select_statement`
-(`<cube_name>__<time_dimension_name>_<granularity>`), while
-`unique_key_columns` expects only `<time_dimension_name>_<granularity>`.
-
-</Warning>
-
-If the pre-aggregation defines `indexes`, every dimension referenced by
-any index must also be listed in `unique_key_columns`. Cube Store uses
-`unique_key_columns` (plus `__seq`) as the sort key for all indexes, so
-an index column that is not part of the unique key cannot be sorted on
-during compaction and the pre-aggregation build will fail.
-
-Deduplication is not applied at ingestion time — all incoming records are
-appended as they arrive. Instead, Cube Store deduplicates during
-**reads** and **compaction**: rows are sorted by the unique key columns
-and then by `__seq`, and only the **last row per unique key** (the one
-with the highest sequence number) is kept. This means that if the same
-key appears multiple times in the stream, the most recent version is
-always the one returned by queries.
-
-For Kafka messages, unique key column values can come from either the
-message **payload** (the JSON value) or the message **key**. If a column
-listed in `unique_key_columns` is missing from the payload, Cube Store
-falls back to the Kafka message key. The key must be a JSON object with
-field names matching the unique key columns, even for a single column:
-a key that does not start with `{` is ignored, and the column is `null`.
+In Kafka streams mode, a unique key column that's missing from the message
+value comes from the message key. The key must be a JSON object whose field
+names are the ksqlDB columns that the unique key dimensions use in `sql`, such
+as `ORDER_ID`, with the same case as in the message value. A key field named
+after the dimension, such as `order_id`, doesn't match, and the column is
+`null`. Cube Store ignores a key that doesn't start with `{`, and the column is
+then `null` too.
 
 ```mermaid actions={false}
 flowchart TB
@@ -713,7 +586,7 @@ flowchart TB
   A(["<b>A Kafka message arrives</b>"]):::start
   Q{{"Is the unique key column<br/>in the payload?"}}:::ask
   P["<b>Take it from the payload</b>"]:::tile
-  K["<b>Take it from the message key</b><br/>the key must be a JSON object with matching field names"]:::tile
+  K["<b>Take it from the message key</b><br/>the key must be a JSON object with the ksqlDB column names"]:::tile
   S["<b>Append the row</b><br/><code>__seq</code> is the partition offset"]:::tile
   R["<b>Sort by unique key columns and <code>__seq</code></b><br/>on reads and compaction"]:::tile
   O["<b>Keep the last row per unique key</b>"]:::out
@@ -728,147 +601,32 @@ flowchart TB
 
 ### Output column types
 
-In Kafka streams mode, Cube Store creates its internal pre-aggregation
-table based on column type information. By default, column types are
-inferred from the source ksqlDB stream using `DESCRIBE`. However, the
-pre-aggregation's `select_statement` (generated from the rollup
-definition) renames and transforms columns — for example, a source
-column `CREATED_AT` becomes `order_events_stream__created_at_second` in
-the output.
+A read-only rollup needs `output_column_types`, so that Cube Store can create
+its table with the column names of the generated query, such as
+`order_events_stream__created_at_second`. Without it, Cube Store names the
+columns after the ksqlDB source columns, such as `CREATED_AT`, and the build
+fails.
 
-When this renaming happens, the raw source column types no longer match
-the output column names, causing errors like:
+Each entry has two properties:
 
-> Key column `order_events_stream__id` not found among column definitions
+- `member`: a reference to a dimension or measure of the pre-aggregation, such
+  as `CUBE.user_id`. Reference the time dimension with its granularity, such as
+  `CUBE.created_at.second`.
+- `type`: the Cube Store column type, such as `text`, `int`, `bigint`,
+  `decimal`, `float`, `boolean` or `timestamp`.
 
-To fix this, define `output_column_types` on the streaming
-pre-aggregation. This tells Cube the exact output column types to use
-for the Cube Store table, and separately passes the source schema so
-Cube Store can deserialize the raw Kafka messages correctly.
+List every dimension and measure of the pre-aggregation. You can leave out the
+time dimension, whose column is always a `timestamp`. See the `stream`
+rollup in the [example above](#data-modeling).
 
-<CodeGroup>
+### Message format {#stream-format}
 
-```yaml title="YAML"
-pre_aggregations:
-  - name: stream
-    type: rollup
-    read_only: true
-    measures:
-      - CUBE.count
-      - CUBE.total_amount
-      - CUBE.failed_count
-    dimensions:
-      - CUBE.order_id
-      - CUBE.user_id
-      - CUBE.status
-    unique_key_columns:
-      - order_id
-    time_dimension: CUBE.created_at
-    granularity: second
-    partition_granularity: day
-    # ksqlDB does not support NOW(); use CURRENT_TIMESTAMP with INTERVAL arithmetic instead.
-    build_range_start:
-      sql: "SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')"
-    build_range_end:
-      sql: "SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'"
-    refresh_key:
-      every: 1 minute
-      update_window: 1 hour
-      incremental: true
-    stream_offset: latest
-    output_column_types:
-      - member: CUBE.order_id
-        type: text
-      - member: CUBE.user_id
-        type: text
-      - member: CUBE.status
-        type: text
-      - member: CUBE.created_at.second
-        type: timestamp
-      - member: CUBE.count
-        type: int
-      - member: CUBE.total_amount
-        type: decimal
-      - member: CUBE.failed_count
-        type: int
-```
-
-```javascript title="JavaScript"
-pre_aggregations: {
-  stream: {
-    type: `rollup`,
-    read_only: true,
-    measures: [CUBE.count, CUBE.total_amount, CUBE.failed_count],
-    dimensions: [CUBE.order_id, CUBE.user_id, CUBE.status],
-    unique_key_columns: [`order_id`],
-    time_dimension: CUBE.created_at,
-    granularity: `second`,
-    partition_granularity: `day`,
-    // ksqlDB does not support NOW(); use CURRENT_TIMESTAMP with INTERVAL arithmetic instead.
-    build_range_start: {
-      sql: `SELECT date_trunc('day', CURRENT_TIMESTAMP - INTERVAL '5 hour')`,
-    },
-    build_range_end: {
-      sql: `SELECT CURRENT_TIMESTAMP + INTERVAL '15 minute'`,
-    },
-    refresh_key: {
-      every: `1 minute`,
-      update_window: `1 hour`,
-      incremental: true,
-    },
-    stream_offset: `latest`,
-    output_column_types: [
-      { member: CUBE.order_id, type: `text` },
-      { member: CUBE.user_id, type: `text` },
-      { member: CUBE.status, type: `text` },
-      { member: CUBE.created_at.second, type: `timestamp` },
-      { member: CUBE.count, type: `int` },
-      { member: CUBE.total_amount, type: `decimal` },
-      { member: CUBE.failed_count, type: `int` },
-    ],
-  },
-},
-```
-
-</CodeGroup>
-
-Each entry in `output_column_types` has two properties:
-
-- `member` — a reference to a dimension or measure included in the
-  pre-aggregation. This must be a `CUBE` member reference (for example,
-  `CUBE.user_id`), not a string. For the time dimension, reference it
-  with the rollup granularity attached — for example,
-  `CUBE.created_at.second` when `granularity` is `second`.
-- `type` — the Cube Store column type. Common values: `text`, `int`,
-  `bigint`, `decimal`, `float`, `boolean`, `timestamp`.
-
-Include an entry for every dimension and measure in the pre-aggregation.
-The time dimension must also be listed, with `type: timestamp` and the
-granularity suffix on the member reference as shown above.
-
-When `output_column_types` is defined, Cube uses the aliased column
-names (matching the `select_statement`) for the Cube Store table
-definition and passes the raw source schema separately via
-`source_table`, so Cube Store knows how to deserialize incoming Kafka
-messages. Without it, column names come from the raw ksqlDB `DESCRIBE`
-output and will not match the aliased names in the `select_statement`
-or `unique_key_columns`.
-
-<Warning>
-
-`output_column_types` is required for Kafka streams mode when the
-pre-aggregation uses `unique_key_columns`. Without it, the unique key
-column names will not match the table column definitions, causing the
-pre-aggregation build to fail.
-
-</Warning>
-
-### Stream format
-
-Cube Store expects Kafka messages to have a **JSON object** as their
-value payload, with field names matching the column names defined in the
-cube. For example, given the streaming cube above, each Kafka message
-value should look like:
+In Kafka streams mode, each Kafka message value must be a JSON object. Its
+field names match the column names that the cube's dimensions and measures use
+in `sql`, including case. A missing field is `null`, unless it's a unique key
+column that the message key holds (see [Unique key columns and
+deduplication](#unique-key-columns-and-deduplication)). For the
+`order_events_stream` cube above, a message looks like this:
 
 ```json
 {
@@ -880,155 +638,205 @@ value should look like:
 }
 ```
 
-Field names are case-sensitive and must match the column names used in
-the `sql` property of each dimension and measure definition. Missing
-fields default to `null`.
+#### Timestamps {#timestamp-handling}
 
-The message key is optional. When present and the value starts with `{`,
-it is parsed as a JSON object and used as a fallback source for unique
-key column values (see [above](#unique-key-columns-and-deduplication)).
+For a field that ksqlDB declares as `TIMESTAMP`, Cube Store accepts two kinds
+of values:
 
-#### Timestamp handling
+- **A string** in an ISO 8601 or RFC 3339 format, such as
+  `2025-01-15T10:30:00.000Z`, `2025-01-15T10:30:00Z`,
+  `2025-01-15 10:30:00.000 UTC`, `2025-01-15T10:30:00`, `2025-01-15 10:30:00`
+  or `2025-01-15`.
+- **A number** of milliseconds since the Unix epoch. For example,
+  `1736939400000` is `2025-01-15T10:30:00.000Z`.
 
-For dimensions with `type: time`, Cube Store accepts timestamp values in
-two formats:
+To read a string in another format, convert it with `PARSE_TIMESTAMP` in the
+time dimension's `sql`:
 
-- **String** — parsed using ISO 8601 / RFC 3339 formats. Supported
-  patterns include:
-  - `2025-01-15T10:30:00.000Z`
-  - `2025-01-15T10:30:00Z`
-  - `2025-01-15 10:30:00.000 UTC`
-  - `2025-01-15T10:30:00`
-  - `2025-01-15 10:30:00`
-  - `2025-01-15`
-- **Number** — interpreted as **epoch milliseconds** (not seconds, not
-  microseconds). For example, `1736939400000` represents
-  `2025-01-15T10:30:00.000Z`.
+<CodeGroup>
 
-If your Kafka topic produces timestamps as strings in a non-standard
-format, you can use `PARSE_TIMESTAMP` in the cube's `sql` property to
-convert them. In that case, define the source column as `type: string`
-in a `source_table` and use the `select_statement` to transform it:
-
-```javascript
-sql: `SELECT PARSE_TIMESTAMP(TIMESTAMP_STR,
-  'yyyy-MM-dd''T''HH:mm:ss.SSSX', 'UTC') AS created_at,
-  ORDER_ID, USER_ID, STATUS, AMOUNT
-  FROM ORDER_EVENTS_STREAM`,
+```yaml title="YAML"
+dimensions:
+  - name: created_at
+    sql: "PARSE_TIMESTAMP(TIMESTAMP_STR, 'yyyy-MM-dd''T''HH:mm:ss.SSSX', 'UTC')"
+    type: time
 ```
 
-Time dimension truncation (controlled by the `granularity` property of
-the pre-aggregation) is handled automatically. Cube generates the
-appropriate `PARSE_TIMESTAMP(FORMAT_TIMESTAMP(CONVERT_TZ(...)))`
-expression chain to truncate timestamps to the configured granularity
-(e.g., `day`, `hour`, `minute`). Cube Store evaluates these expressions
-natively on each micro-batch during ingestion. Standard SQL functions
-like `date_trunc` are also available in the `select_statement`.
-
-##### Converting `bigint` timestamps
-
-When a source column stores a timestamp as a `bigint` (a common pattern
-in Kafka topics — for example, a `created_at` field with values like
-`1778800167128`), the value must be converted to a timestamp before it
-can be used as a time dimension.
-
-The conversion depends on the unit of the `bigint` value:
-
-- **Milliseconds** (most common, e.g. `Date.now()` in JavaScript, Java's
-  `System.currentTimeMillis()`) — multiply by `1000` before casting,
-  because `CAST(... AS TIMESTAMP(6))` interprets numeric input as
-  **microseconds**. Without the multiplication, a millisecond value like
-  `1778800167128` is read as microseconds and produces a timestamp in
-  1970 instead of the intended date.
-- **Microseconds** — cast directly to `TIMESTAMP(6)`.
-- **Seconds** — multiply by `1000000` before casting.
-
-Apply the conversion in the time dimension's `sql` property:
-
-```javascript
+```javascript title="JavaScript"
 dimensions: {
   created_at: {
-    sql: `CAST(${CUBE}.created_at * 1000 AS TIMESTAMP(6))`,
+    sql: `PARSE_TIMESTAMP(TIMESTAMP_STR, 'yyyy-MM-dd''T''HH:mm:ss.SSSX', 'UTC')`,
     type: `time`
   }
 }
 ```
 
-The cast runs first; any granularity truncation generated by Cube
-(`PARSE_TIMESTAMP(FORMAT_TIMESTAMP(CONVERT_TZ(...)))`) then operates on
-the resulting `TIMESTAMP(6)` value.
+</CodeGroup>
 
-<Tip>
-  When debugging a `bigint` timestamp issue, temporarily remove
-  `partition_granularity` from the pre-aggregation. This skips
-  partitioned builds and makes it easier to verify the conversion is
-  correct before re-enabling partitioning.
-</Tip>
+In Kafka streams mode, a field that ksqlDB declares as `BIGINT` stays a number,
+even if it holds a timestamp. If it holds milliseconds, declare it as
+`TIMESTAMP` in the ksqlDB stream instead, so that Cube Store reads the number
+as milliseconds.
+
+If the field holds seconds or microseconds, or you can't change the stream,
+cast the field in the time dimension's `sql`.
+Cube Store runs the cast, and `CAST(... AS TIMESTAMP(6))` reads a number as
+microseconds, so convert the value to microseconds first: multiply milliseconds
+by `1000`, and seconds by `1000000`. For milliseconds, such as from
+`Date.now()` in JavaScript:
+
+<CodeGroup>
+
+```yaml title="YAML"
+dimensions:
+  - name: created_at
+    sql: "CAST({CUBE}.CREATED_AT * 1000 AS TIMESTAMP(6))"
+    type: time
+```
+
+```javascript title="JavaScript"
+dimensions: {
+  created_at: {
+    sql: `CAST(${CUBE}.CREATED_AT * 1000 AS TIMESTAMP(6))`,
+    type: `time`
+  }
+}
+```
+
+</CodeGroup>
+
+Then set `unique_key_columns` on the rollup, and leave the time dimension out
+of it and out of `indexes`. Cube Store rejects a unique key column whose `sql`
+contains a `CAST`, and the default unique key includes the time dimension.
 
 ### Filtering on the stream
 
-When the streaming cube defines a `sql` property with a `SELECT`
-statement (rather than `sql_table`), Cube Store applies the projection
-and any `WHERE` filters from that statement directly on each micro-batch
-of incoming Kafka messages. This filtering happens inside Cube Store
-using its query engine — it does not require ksqlDB to process the
-filter. Only rows that pass the filter are ingested into the
-pre-aggregation table.
+To ingest only part of a stream, filter it in ksqlDB: create a stream from it
+with a `WHERE` clause, give the new stream a topic of the same name, and point
+the cube's `sql` at it.
 
-This allows you to define a streaming cube that only ingests a subset of
-the data from the underlying Kafka topic without creating any
-server-side filter objects in ksqlDB.
+```sql
+CREATE STREAM COMPLETED_ORDER_EVENTS
+  WITH (KAFKA_TOPIC='COMPLETED_ORDER_EVENTS') AS
+  SELECT * FROM ORDER_EVENTS_STREAM
+  WHERE STATUS = 'completed';
+```
 
-#### Supported SQL syntax
+Keep the cube's `sql` as `SELECT * FROM <stream>`. Cube wraps any other `sql`,
+such as one with a `WHERE` clause or a column list, in a subquery, and Cube
+Store rejects a subquery in a streaming pre-aggregation.
 
-The `SELECT` statement must follow a strict shape. Cube Store only
-accepts plans that resolve to **Projection > Filter > TableScan** (where
-the filter is optional). Any other query plan shape is rejected.
+### Expressions in Kafka streams mode
 
-**Supported:**
+For a read-only rollup in Kafka streams mode, Cube Store, not ksqlDB, evaluates
+the `sql` of the rollup's dimensions and measures on each batch of incoming
+messages. You can use:
 
-- `SELECT` with column references (e.g., `SELECT col1, col2 FROM topic`)
-- `SELECT *` wildcard
-- Column aliases (`SELECT col1 AS my_alias`)
-- `WHERE` clause with comparison operators (`=`, `!=`, `<`, `>`, `<=`,
-  `>=`)
-- Boolean logic in `WHERE` (`AND`, `OR`, `NOT`)
-- `IS NULL` and `IS NOT NULL`
-- `IN` lists (`col IN (1, 2, 3)`)
-- `BETWEEN` expressions
-- `CASE ... WHEN ... THEN ... ELSE ... END` expressions
-- `CAST(expr AS type)` type conversions
-- `EXTRACT(field FROM expr)` for date/time parts
-- `SUBSTRING(expr FROM start FOR length)`
-- Scalar functions (e.g., `COALESCE`, `CONCAT`, arithmetic)
-- `CONVERT_TZ` for timezone conversion (internally rewritten for
-  compatibility)
-- `PARSE_TIMESTAMP` and `FORMAT_TIMESTAMP` for timestamp parsing and
-  formatting using ksql-style format strings (e.g.,
-  `yyyy-MM-dd'T'HH:mm:ss.SSS`)
-- Nested expressions with parentheses
-- `date_trunc` for timestamp truncation
+- column references;
+- comparison operators (`=`, `!=`, `<`, `>`, `<=`, `>=`), `AND`, `OR` and
+  `NOT`;
+- `IS NULL`, `IS NOT NULL`, `IN` lists and `BETWEEN`;
+- `CASE ... WHEN ... THEN ... ELSE ... END`, `CAST(expr AS type)`,
+  `EXTRACT(field FROM expr)` and `SUBSTRING(expr FROM start FOR length)`;
+- scalar functions, such as `COALESCE`, `CONCAT` and arithmetic, and nested
+  expressions in parentheses;
+- `CONVERT_TZ`, `date_trunc`, and `PARSE_TIMESTAMP` and `FORMAT_TIMESTAMP`
+  with ksqlDB format strings, such as `yyyy-MM-dd'T'HH:mm:ss.SSS`.
 
-**Not supported:**
+You can't use subqueries, aggregate functions or window functions.
 
-- `JOIN` clauses — only a single `FROM` table is allowed
-- Subqueries in `SELECT` or `WHERE`
-- `GROUP BY`, `HAVING`, or aggregate functions (`SUM`, `COUNT`, `AVG`,
-  etc.)
-- `ORDER BY` (rows are consumed in stream order)
-- `LIMIT` and `OFFSET`
-- `UNION`, `INTERSECT`, `EXCEPT`
-- Window functions (`OVER`, `PARTITION BY`)
-- Multiple `FROM` or multiple `WHERE` clauses
-- Common Table Expressions (`WITH ... AS`)
+The `sql` of a dimension in `unique_key_columns` must be a plain column, or a
+scalar function of one column, such as `LOWER(ORDER_ID)`. It can't be or
+contain a `CAST` or arithmetic.
 
-All column expressions in the `SELECT` list that are not simple column
-references must have explicit aliases. Unique key columns may reference
-the source column through a scalar function (e.g.,
-`CAST(id AS VARCHAR) AS id`), but not through arbitrary expressions.
+## Troubleshooting
+
+### `Select queries for ksql allowed only from Cube Store`
+
+The query matched no streaming pre-aggregation, so Cube sent it to ksqlDB.
+Add a pre-aggregation that matches the query (see [Streaming
+pre-aggregations](#streaming-pre-aggregations)).
+
+### `Topic table ... is not found` {#topic-name-matching}
+
+In Kafka streams mode, a read-only rollup reads a ksqlDB stream or table whose
+name differs from its Kafka topic. On Confluent Cloud, a topic often has a
+prefix, such as `pksqlc-abc123ORDER_EVENTS_STREAM` behind the
+`ORDER_EVENTS_STREAM` stream. Cube Store looks up the topic by the name in the
+`FROM` clause, and the match is case-sensitive.
+
+Create the stream or table with a topic of the same name:
+
+```sql
+CREATE STREAM ORDER_EVENTS_STREAM (...)
+  WITH (KAFKA_TOPIC='ORDER_EVENTS_STREAM', VALUE_FORMAT='JSON', ...);
+```
+
+### `Only Projection > [Filter] > TableScan plans are allowed for streaming`
+
+The rollup's SQL isn't a flat `SELECT` with an optional `WHERE`, which is all
+Cube Store accepts for a stream. Check these causes:
+
+- The cube's `sql` isn't `SELECT * FROM <stream>`, so Cube wrapped it in a
+  subquery. Filter the stream in ksqlDB instead (see [Filtering on the
+  stream](#filtering-on-the-stream)).
+- The rollup sets `read_only: true` but has no primary key dimension, so its
+  SQL has a `GROUP BY` (see [Streaming
+  pre-aggregations](#streaming-pre-aggregations)).
+- A dimension or measure uses an aggregate or window function in its `sql`.
+
+### `multiple FROM are found in select SQL`
+
+In the default mode, the cube's `sql` isn't `SELECT * FROM <stream>`, so Cube
+wrapped it in a subquery, which Cube Store doesn't accept for a stream. Filter
+the stream in ksqlDB instead (see [Filtering on the
+stream](#filtering-on-the-stream)).
+
+### `Key column ... not found among column definitions`
+
+The rollup has no `output_column_types`, so the unique key columns, named
+after the generated query, don't match the table's columns, named after the
+ksqlDB source. Add [`output_column_types`](#output-column-types).
+
+### `Column '...' in index '...' is out of unique key`
+
+An index has a column that isn't in `unique_key_columns`. Add the column to
+`unique_key_columns`, or remove it from the index.
+
+### Timestamps in 1970
+
+In Kafka streams mode, a number was read in the wrong unit. Either of these
+causes it (see [Timestamps](#timestamp-handling)):
+
+- A `BIGINT` timestamp in milliseconds was cast to `TIMESTAMP(6)` as is, and
+  read as microseconds. Multiply it by `1000` first.
+- A field that holds seconds was declared as `TIMESTAMP` in the ksqlDB stream,
+  and read as milliseconds. Declare it as `BIGINT`, and cast it multiplied by
+  `1000000`.
+
+To check the conversion faster, remove `partition_granularity` from the
+pre-aggregation while you debug, so that Cube builds one partition.
+
+## Limitations
+
+- In Kafka streams mode, a read-only rollup needs the ksqlDB stream or table to
+  have the same name as its Kafka topic, including case. Create it with
+  `KAFKA_TOPIC` set to its name (see [Troubleshooting](#topic-name-matching)).
+- For a read-only rollup in Kafka streams mode, a time dimension whose `sql` is
+  a `CAST`, such as a `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in
+  `unique_key_columns`, so two events that differ only in time count as one.
+  If the field holds milliseconds, declare it as `TIMESTAMP` in the ksqlDB
+  stream instead, and drop the `CAST` (see [Timestamps](#timestamp-handling)).
+- Cube Store sends the Kafka user name and password only over TLS, so brokers
+  that require SASL without TLS (`SASL_PLAINTEXT`) aren't supported. Set
+  `CUBEJS_DB_KAFKA_USE_SSL` to `true`.
+- Kafka streams mode doesn't work in Cube Store builds for Windows.
 
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-streaming-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations
 [ref-decorated-env-vars]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-cube-data-source]: /reference/data-modeling/cube#data_source
-[ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-byoc]: /admin/deployment/infrastructure#byoc

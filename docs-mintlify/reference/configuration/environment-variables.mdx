@@ -975,12 +975,11 @@ is set to `CDH`.
 
 ## `CUBEJS_DB_KAFKA_HOST`
 
-Kafka broker host(s) for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
-Multiple brokers can be comma-separated.
+Kafka brokers for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
 
-| Possible Values          | Default in Development | Default in Production |
-| ------------------------ | ---------------------- | --------------------- |
-| A valid Kafka broker URL | N/A                    | N/A                   |
+| Possible Values                                    | Default in Development | Default in Production |
+| -------------------------------------------------- | ---------------------- | --------------------- |
+| One or more `host:port` addresses, comma-separated | N/A                    | N/A                   |
 
 ## `CUBEJS_DB_KAFKA_USER`
 
@@ -1000,8 +999,10 @@ Password for Kafka broker authentication (SASL PLAIN).
 
 ## `CUBEJS_DB_KAFKA_USE_SSL`
 
-If `true`, enables TLS for the Kafka connection. The username and password
-are used only when it is enabled.
+If `true`, Cube Store connects to the Kafka brokers over TLS, and only then
+sends the [`CUBEJS_DB_KAFKA_USER`](#cubejs_db_kafka_user) and
+[`CUBEJS_DB_KAFKA_PASS`](#cubejs_db_kafka_pass) credentials. Cube's connection
+test sends them whenever they're set.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
