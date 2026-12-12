@@ -262,12 +262,17 @@ explore its data, but Cube saves none of your changes. You can't add, rename,
 reorder or delete tabs, or paste a tab.
 
 To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
-and edit the copy, if your role allows it. To edit the workbook itself, you
-need **Can edit** access. If the workbook has a published dashboard, click
-**Request access** in the dashboard's header, optionally add a message, and
-click **Send**. The request asks for **Can edit** on the workbook, and the
-button reads **Access requested** until someone answers it. Otherwise, ask someone with **Full access** on the workbook. As a Viewer, ask
-an admin for a role that can edit instead.
+and edit the copy, if your role allows it.
+
+To edit the workbook itself, you need a role that can edit workbooks, such as
+Explorer, and **Can edit** access. As a Viewer, first ask an admin for such a
+role. Then, if the workbook has a published dashboard, click **Request access**
+in the dashboard's header, optionally add a message, and click **Send**. The
+request asks for **Can edit** on the workbook, and the button reads **Access
+requested** until someone answers it. Otherwise, ask someone with **Full
+access** on the workbook to give you **Can edit**.
+
+{/* TODO: screenshot — published dashboard header with Request access open, the message field and Send */}
 
 A workbook in the [Trash][ref-trash] opens read-only too.
 [Restore it](/docs/organize-content/trash#restoring-items) to edit it again.
@@ -374,8 +379,8 @@ copy and republishes the dashboard. A later promotion into a copy whose dashboar
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/copy-to-another-deployment-dark.png" alt="Copy workbook to another deployment dialog with the Production destination deployment, the preview of 6 report tabs, the Overwrite destination changes checkbox and the Copy and publish button" />
 </Frame>
 
-You need read access to the source workbook and access to the target deployment;
-once a linked copy exists there, you also need edit access to it. If someone
+You need **Can view** on the source workbook and access to the target
+deployment; once a linked copy exists there, you also need **Can edit** on it. If someone
 edited the destination copy since the last promotion, the promotion is blocked
 until you check **Overwrite destination changes** to replace those edits with the
 source's. A promotion never
@@ -409,8 +414,7 @@ In the workbook header, click the version button next to **Publish** (it reads
 </Frame>
 
 <Warning>
-Restoring a version replaces **all tabs** in the workbook with the tabs from that
-version. Work in the workbook that you haven't published is lost.
+Work in the workbook that you haven't published is lost.
 </Warning>
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
