@@ -1,9 +1,63 @@
 ---
 title: Series mapping
-description: Assign query columns to chart channels — X axis, Y axis, color, size, and tooltips.
+description: Choose what a bar, line, area or scatter chart plots — its measures, the series each one splits into, the dimension they are drawn against, and the axis each measure uses.
 ---
 
-Series mapping controls which query columns are assigned to which chart channels. This is done in the **Fields** tab of the chart configuration panel.
+On the **Fields** tab of a bar, line, area or scatter chart, you choose what
+the chart plots: the measures, the series each measure splits into, and the dimension
+they're drawn against. Every picker on the tab lists only the fields of the
+query in the workbook tab, so to plot a field, add it to the query first.
+
+Other chart types map their fields on their own **Fields** tab, described on
+the chart type's page: [pie](/docs/explore-analyze/charts/chart-types/pie),
+[funnel](/docs/explore-analyze/charts/chart-types/funnel),
+[heatmap](/docs/explore-analyze/charts/chart-types/heatmap),
+[boxplot](/docs/explore-analyze/charts/chart-types/boxplot),
+[Sankey](/docs/explore-analyze/charts/chart-types/sankey) and
+[map](/docs/explore-analyze/charts/chart-types/map).
+
+## Plot measures
+
+Each measure on the chart has its own **Measure** section. Pick the measure in
+the section's first picker. Next to it is the mark type picker, which draws the
+measure as a **Bar**, **Line**, **Area** or **Point** (see
+[series configuration](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-mapping/measure-picker-light.png"
+    alt="Fields tab with the Orientation control, and the measure picker of Measure 1 open on Count and Line Items Sum Price, next to the mark type picker and the Left axis and Right axis icons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-mapping/measure-picker-dark.png"
+    alt="Fields tab with the Orientation control, and the measure picker of Measure 1 open on Count and Line Items Sum Price, next to the mark type picker and the Left axis and Right axis icons"
+  />
+</Frame>
+
+To add a measure to the chart, click **⋮** next to a **Measure** section and
+choose **Add measure**. A new section appears below the others. To take a measure off
+the chart, choose **Remove measure** in its **⋮** menu, or click **×** in its
+picker. A chart with one measure offers only **Add measure**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eac54af6-cfa6-4a70-8b1d-c0f8f6a39ee9/-/format/auto/-/quality/smart/chart-config-measure-menu-light.png" alt="Measure 1 section of the Fields tab with its ⋮ menu open, offering Add measure and Remove measure" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46b5a243-47f5-4be1-8d63-7638fe6d5b19/-/format/auto/-/quality/smart/chart-config-measure-menu-dark.png" alt="Measure 1 section of the Fields tab with its ⋮ menu open, offering Add measure and Remove measure" />
+</Frame>
+
+With two or more measures, the sections are numbered **Measure 1**,
+**Measure 2** and so on. You can drag a section by the grip next to its title to
+change the order of the measures. A measure's place in the order sets its default line
+style, and its default shape when it's drawn as points.
+
+## Split a measure into series
+
+To draw one series for each value of a dimension, such as one line for each
+status, pick the dimension in **Break down by** under the measure. For example,
+break **Count** down by **Status** to get one bar segment or one line for each
+status. Click **×** in
+the picker to draw the measure as one series again.
 
 <Frame>
   <img
@@ -18,43 +72,77 @@ Series mapping controls which query columns are assigned to which chart channels
   />
 </Frame>
 
-## Chart channels
+Each measure has its own breakdown, so you can split two measures on one chart
+by different dimensions, or split one and not the other. The series of a
+broken-down measure take their colors from a palette (see
+[color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking)).
 
-| Channel | Description | Applicable chart types |
-|---|---|---|
-| **X** | The horizontal axis dimension or time field | Bar, line, area, scatter, heatmap, boxplot |
-| **Y** | The vertical axis measure | Bar, line, area, scatter, boxplot |
-| **Color** | Creates one series per unique value; controls stacking behavior | All Vega-based types |
-| **Size** | Scales point radius by a numeric measure | Scatter, map |
-| **Split by** | Repeats the chart once per unique value, as a grid of panels — see [small multiples](/docs/explore-analyze/charts/configuration/small-multiples) | Bar, line, area, scatter |
-| **Tooltip** | Fields shown on hover, checked in the **Tooltips** list rather than dragged — see [tooltips](/docs/explore-analyze/charts/configuration/tooltips) | All types |
-| **Theta** (pie) | The measure that determines slice size | Pie |
-| **Source** / **Target** (sankey) | The dimensions holding the node each flow leaves and enters | Sankey |
-| **Value** (sankey) | The measure that determines ribbon thickness | Sankey |
+On a bar or area measure, the icons next to **Break down by** choose how the
+series are placed: stacked, side by side, overlaid or stacked to 100% (see
+[stacking override](/docs/explore-analyze/charts/configuration/series-configuration#stacking-override)).
 
-## Assigning fields
+## Choose the dimension
 
-Drag a field from the **Available fields** list at the bottom of the Fields tab into the target channel slot. You can also drag an already-assigned field between channels.
+In the **Dimension** section, you pick the field every measure is drawn against: the
+categories along the X axis, or along the Y axis on a horizontal chart. Most
+often it's a time dimension, such as **Created at (Month)**, or a category, such
+as **Status**.
 
-Fields can appear in more than one channel simultaneously — drag from **Available fields** to add a field to a second channel without removing it from the first. The tooltip is the exception: you don't drag fields into it, you check them in the **Tooltips** row.
+Depending on the dimension, rows to adjust it appear under the picker:
+
+- **Sort**, for a category: **None** keeps the order of the query result,
+  **Ascending** and **Descending** sort by the dimension's values, and
+  **Y-axis ascending** and **Y-axis descending** sort by the measure.
+- **Time unit**, for a time dimension the query doesn't group by a
+  granularity: the unit the axis groups values by, such as **Month** or
+  **Year**.
+
+To plot one measure against another instead, pick a measure here, as described
+below.
+
+## Plot one measure against another
+
+To plot one measure against another, pick the second measure in the
+**Dimension** picker. You can do this on a bar, line or area chart too: the
+chart becomes a scatter chart, the section is renamed **Other measure**, and
+the other measure goes along the X axis. Two more sections appear:
+
+- **Points**, where **One point per** chooses what each point stands for:
+  **Each row** of the result, which is the default, or each value of the
+  dimensions you pick.
+- **Size**, where a third measure sets the size of each point.
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-mapping/measure-picker-light.png"
-    alt="Measure picker in the Fields tab listing the Count and Line Items Sum Price measures"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-mapping/measure-picker-dark.png"
-    alt="Measure picker in the Fields tab listing the Count and Line Items Sum Price measures"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c07dd930-8819-44e3-a715-6943d37037dc/-/format/auto/-/quality/smart/chart-config-scatter-fields-light.png" alt="Fields tab of a scatter chart with Line Items Sum Price as the measure broken down by Status, Count as the other measure, and the Points and Size sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d5c7f899-d6b3-4281-9041-c79f563444c8/-/format/auto/-/quality/smart/chart-config-scatter-fields-dark.png" alt="Fields tab of a scatter chart with Line Items Sum Price as the measure broken down by Status, Count as the other measure, and the Points and Size sections" />
 </Frame>
 
-## Multiple measures on Y
+See the [scatter chart](/docs/explore-analyze/charts/chart-types/scatter) page
+for more on this kind of chart.
 
-To plot multiple measures as separate series, drag additional measures into the **Y** channel. Each measure renders as its own series, with independent color and style settings in [series configuration](/docs/explore-analyze/charts/configuration/series-configuration).
+## Put a measure on the right axis
 
-## Removing a field
+With two or more measures, each **Measure** section has a pair of axis icons
+next to the mark type: **Left axis** and **Right axis**. Put a measure on the
+right axis when its values are on a different scale from the others, such as
+revenue next to an order count. On a horizontal chart, the pair is
+**Bottom axis** and **Top axis**. The icons are visible on both measures in the
+first image on this page.
 
-Drag a field out of its channel slot back to **Available fields**, or click the **×** on the field token to remove it.
+The **Style** tab then has a section for each axis in use. See
+[axes](/docs/explore-analyze/charts/configuration/axes) for the settings of the
+second axis.
+
+## Turn the chart sideways
+
+**Orientation** at the top of the **Fields** tab turns the whole chart:
+**Vertical** draws the measures up the Y axis, and **Horizontal** draws them
+along the X axis, with the dimension down the Y axis. The control is
+unavailable until the chart has a measure and a dimension.
+
+## Split the chart into panels and pick tooltip fields
+
+The last two sections of the **Fields** tab split the chart into a grid of panels
+and choose the fields shown on hover. See
+[small multiples](/docs/explore-analyze/charts/configuration/small-multiples)
+and [tooltips](/docs/explore-analyze/charts/configuration/tooltips).

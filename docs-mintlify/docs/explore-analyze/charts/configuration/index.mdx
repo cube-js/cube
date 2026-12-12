@@ -1,16 +1,44 @@
 ---
 title: Configure charts
-description: Reference for chart configuration options — series mapping, color, axes, tooltips, and data labels.
+description: Find the chart settings you need — the configuration panel's tabs for each chart type, and the pages for fields, colors, axes, tooltips, labels and number formats.
 ---
 
-The chart configuration panel has two tabs — **Fields** and **Style** — available for every chart type. Configuration options are divided into per-channel field assignments and per-chart style controls.
+The configuration panel is where you choose what a chart plots and how it looks.
+To open it, open the **Chart** tab in a workbook and click **Design**. The button
+at the top of the panel shows the chart type, and you can click it to switch
+types. Below it are the panel's tabs.
 
-| Page | What it covers |
-|---|---|
-| [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping) | Assigning query columns to chart channels (X, Y, color, size, tooltip) |
-| [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration) | Per-series mark type, color, and individual display options |
-| [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking) | Color palettes, stacking placement, and legend placement |
-| [Small multiples](/docs/explore-analyze/charts/configuration/small-multiples) | Splitting a chart into a grid of panels, one per value of a dimension |
-| [Axes](/docs/explore-analyze/charts/configuration/axes) | Axis titles, grid lines, label formatting, dual Y-axis, reference lines, and reference bands |
-| [Tooltips](/docs/explore-analyze/charts/configuration/tooltips) | Which fields appear on hover and how they are formatted |
-| [Data labels](/docs/explore-analyze/charts/configuration/data-labels) | Labels shown on chart marks — positioning, formatting, and stacked totals |
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/74fc82fc-01b3-439f-9cb7-0ddbfa988d29/-/format/auto/-/quality/smart/chart-config-configuration-panel-light.png" alt="Workbook Chart tab with the Design button pressed and the configuration panel open on the Fields tab of a bar chart, with the Bar chart type button above it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/80f90043-5fdb-4a9c-bb9c-83538c317ff3/-/format/auto/-/quality/smart/chart-config-configuration-panel-dark.png" alt="Workbook Chart tab with the Design button pressed and the configuration panel open on the Fields tab of a bar chart, with the Bar chart type button above it" />
+</Frame>
+
+## Tabs for each chart type
+
+The tabs depend on the chart type. On most charts, **Fields** picks the query
+fields the chart plots, and **Style** sets how they look.
+
+| Chart type | Tabs |
+| --- | --- |
+| [Bar](/docs/explore-analyze/charts/chart-types/bar) (and [bullet](/docs/explore-analyze/charts/chart-types/bullet), which you build from a bar chart), [line](/docs/explore-analyze/charts/chart-types/line), [area](/docs/explore-analyze/charts/chart-types/area), [scatter](/docs/explore-analyze/charts/chart-types/scatter) | **Fields** and **Style**, covered by the pages in this group |
+| [Pie](/docs/explore-analyze/charts/chart-types/pie), [funnel](/docs/explore-analyze/charts/chart-types/funnel), [heatmap](/docs/explore-analyze/charts/chart-types/heatmap), [boxplot](/docs/explore-analyze/charts/chart-types/boxplot), [Sankey](/docs/explore-analyze/charts/chart-types/sankey), [map](/docs/explore-analyze/charts/chart-types/map) | **Fields** and **Style**, covered on the chart type's page |
+| [Table](/docs/explore-analyze/charts/chart-types/table) | **Fields**, **Style** and **Formatting** |
+| [KPI](/docs/explore-analyze/charts/chart-types/kpi) | No tabs for the whole chart. Each block has its own **Data** and **Style** tabs. |
+| [HTML](/docs/explore-analyze/charts/chart-types/html) | No tabs: the panel holds the editor for the chart's HTML and Markdown. |
+
+## Pages in this group
+
+These pages cover the settings of bar, line, area and scatter charts. **Number
+formatting** also covers the format popover that other chart types and the
+**Results** table open.
+
+| Page | What you can do there |
+| --- | --- |
+| [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping) | Choose the measures a chart plots, split each into series, pick the dimension, and put a measure on the right axis. |
+| [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration) | Set each measure's mark type, color, line style, point shape, interpolation, trend line and stacking. |
+| [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking) | Pick palettes and colors, stack series, and place the legend. |
+| [Small multiples](/docs/explore-analyze/charts/configuration/small-multiples) | Split a chart into a grid of panels, one for each value of a dimension. |
+| [Axes](/docs/explore-analyze/charts/configuration/axes) | Set axis titles, labels, grid lines and scales, and add reference lines and bands. |
+| [Tooltips](/docs/explore-analyze/charts/configuration/tooltips) | Choose the fields shown when you hover over a mark. |
+| [Data labels](/docs/explore-analyze/charts/configuration/data-labels) | Show values on the chart's marks. |
+| [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting) | Change how numbers and dates read in charts and in the **Results** table. |
