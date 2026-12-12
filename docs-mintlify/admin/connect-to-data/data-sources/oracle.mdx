@@ -1,6 +1,6 @@
 ---
 title: Oracle
-description: The driver for Oracle is community-supported and is not maintained by Cube or the database vendor.
+description: Connect Cube to Oracle Database with a host name, service name and user credentials, and build in-database pre-aggregations in a schema you create.
 ---
 
 <Warning>
@@ -9,55 +9,69 @@ The driver for Oracle is community-supported and is not maintained by Cube or th
 
 </Warning>
 
+Connect Cube to [Oracle Database][oracle] to query its tables from your data
+model.
+
 ## Prerequisites
 
-- The hostname for the [Oracle][oracle] database server
-- The username/password for the [Oracle][oracle] database server
-- The name of the database to use within the [Oracle][oracle] database server
-
-<Info>
-
-The driver uses [`node-oracledb`][node-oracledb] in Thin mode, which supports Oracle Database
-12.1 and later. Older servers (e.g. 11g) require [Thick mode][node-oracledb-thick], which the
-driver does not currently enable — [track this issue](https://github.com/cube-js/cube/issues/10756).
-
-</Info>
+- Oracle Database 12.1 or later (see [Limitations](#limitations))
+- The host name of the database server, and its port if it isn't `1521`
+- The service name of the database, such as `ORCLPDB1`
+- A user name and password for the database
 
 ## Setup
 
-### Manual
+### Connection form
+
+In Cube, the **Oracle** form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. Fill in every
+field:
+
+- **Hostname:** the host name or IP address of the database server, without a
+  scheme or a port.
+- **Port:** the listener port. The form fills in `1521`.
+- **Database:** the service name of the database.
+- **Username** and **Password:** the credentials Cube logs in with.
+
+{/* TODO: screenshot — Oracle connection form with Hostname, Port, Database, Username and Password */}
+
+If your database only accepts connections from known addresses, add Cube's
+IPs to its allowlist. You can copy them under **Allow queries from these IPs**
+on **Settings → Data sources**.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=oracle
 CUBEJS_DB_HOST=my.oracle.host
-CUBEJS_DB_NAME=my_oracle_database
+CUBEJS_DB_NAME=ORCLPDB1
 CUBEJS_DB_USER=oracle_user
 CUBEJS_DB_PASS=**********
 ```
 
-## Environment Variables
+Cube connects to `<CUBEJS_DB_HOST>:<CUBEJS_DB_PORT>/<CUBEJS_DB_NAME>`, an
+Oracle Easy Connect string.
 
-| Environment Variable | Description                                                                         | Possible Values           | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)     | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)     | The port for the database connection                                                | A valid port number       |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)     | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the database                                        | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the database                                        | A valid database password |    ✅    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)      | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`           |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number            |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+## Environment variables
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the database server | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The listener port. Default: `1521`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The service name of the database | A valid service name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name Cube logs in with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password Cube logs in with | A valid password | ✅ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections to the database that Cube keeps in its pool. Default: `50`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-## Pre-Aggregations
+## Build pre-aggregations in Oracle {#pre-aggregations}
 
-By default, pre-aggregations are [stored in Cube Store][ref-preaggs-storage] and
-need no setup in Oracle. Pre-aggregations with `external: false` are built inside
-Oracle, in a schema that you create first. Cube can't create it because an Oracle
-schema is a user account.
+By default, pre-aggregations are [stored in Cube Store][ref-preaggs-storage]
+and need no setup in Oracle. To build pre-aggregations with `external: false`
+inside Oracle, create a schema for them first. Cube can't create it, because
+an Oracle schema is a user account.
 
 1. Create a dedicated user for pre-aggregations. Replace `users` with the
    tablespace that should hold the pre-aggregation tables:
@@ -67,20 +81,28 @@ schema is a user account.
      DEFAULT TABLESPACE users QUOTA UNLIMITED ON users;
    ```
 
-2. Let `CUBEJS_DB_USER` create, index, drop and read tables in that schema. On
-   Oracle 23ai and later, grant this on that schema only:
+   `NO AUTHENTICATION` needs Oracle 18c or later. On 12c, write
+   `IDENTIFIED BY <password> ACCOUNT LOCK` in its place.
+
+2. Let the user Cube logs in as (**Username**, or `CUBEJS_DB_USER`) create,
+   index, drop and read tables in that schema. On Oracle 23ai and later, grant
+   this on that schema only:
 
    ```sql
    GRANT CREATE ANY TABLE, CREATE ANY INDEX, DROP ANY TABLE, SELECT ANY TABLE
      ON SCHEMA cube_preaggs TO oracle_user;
    ```
 
-   Earlier releases only have database-wide `CREATE ANY TABLE`, `CREATE ANY INDEX`,
-   `DROP ANY TABLE` and `SELECT ANY TABLE` privileges. They let the user read and
-   drop tables in every schema.
+   Earlier releases only have these privileges database-wide, so they let the
+   user read and drop tables in every schema:
+
+   ```sql
+   GRANT CREATE ANY TABLE, CREATE ANY INDEX, DROP ANY TABLE, SELECT ANY TABLE
+     TO oracle_user;
+   ```
 
 3. Set [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema)
-   to that user, e.g., `cube_preaggs`.
+   to that user, such as `cube_preaggs`.
 
 <Warning>
 
@@ -89,15 +111,20 @@ current pre-aggregation tables, so never point it at a schema that holds your da
 
 </Warning>
 
-## SSL
+## Limitations
 
-To enable SSL-encrypted connections between Cube and Oracle, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
+  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
+  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+- Cube has no setting to encrypt connections to Oracle: the driver reads no SSL
+  variables, such as `CUBEJS_DB_SSL`.
+- Cube connects with [`node-oracledb`][node-oracledb] in Thin mode, which
+  supports Oracle Database 12.1 and later. Older servers, such as 11g, need
+  [Thick mode][node-oracledb-thick], which the driver doesn't enable
+  ([#10756](https://github.com/cube-js/cube/issues/10756)).
 
-[oracle]: https://www.oracle.com/uk/index.html
+[oracle]: https://www.oracle.com/database/
 [node-oracledb]: https://node-oracledb.readthedocs.io/en/latest/user_guide/introduction.html#architecture
 [node-oracledb-thick]: https://node-oracledb.readthedocs.io/en/latest/user_guide/initialization.html#enabling-node-oracledb-thick-mode
-[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-preaggs-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
