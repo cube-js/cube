@@ -280,15 +280,16 @@ export type CubeApiOptions = {
    * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
    */
   fetchTimeout?: number;
+  // `apiUrl` is optional above so that it can be read from either member below
 } & ({ transport: ITransport<any> } | { apiUrl: string });
+
+type CubeApiToken = string | (() => Promise<string>) | undefined;
 
 /**
  * Main class for accessing Cube API
  */
 class CubeApi {
-  private readonly apiToken: string | (() => Promise<string>) | (CubeApiOptions & any[]) | undefined;
-
-  private readonly apiUrl: string | undefined;
+  private readonly apiToken: CubeApiToken | (CubeApiOptions & any[]);
 
   private readonly method: TransportOptions['method'];
 
@@ -308,7 +309,7 @@ class CubeApi {
 
   private updateAuthorizationPromise: Promise<any> | null;
 
-  public constructor(apiToken: string | (() => Promise<string>) | undefined, options: CubeApiOptions);
+  public constructor(apiToken: CubeApiToken, options: CubeApiOptions);
 
   public constructor(options: CubeApiOptions);
 
@@ -334,7 +335,7 @@ class CubeApi {
    * ```
    */
   public constructor(
-    apiToken: string | (() => Promise<string>) | undefined | CubeApiOptions,
+    apiToken: CubeApiToken | CubeApiOptions,
     options?: CubeApiOptions
   ) {
     if (apiToken && !Array.isArray(apiToken) && typeof apiToken === 'object') {
@@ -342,31 +343,26 @@ class CubeApi {
       apiToken = undefined;
     }
 
-    if (!options) {
-      throw new Error('The `apiUrl` option is required');
-    }
-
-    this.apiToken = apiToken;
-    this.apiUrl = options.apiUrl;
-    this.method = options.method;
-    this.headers = options.headers || {};
-    this.credentials = options.credentials;
-
-    if (options.transport) {
+    if (options?.transport) {
       this.transport = options.transport;
-    } else if (options.apiUrl) {
+    } else if (options?.apiUrl) {
       this.transport = new HttpTransport({
         authorization: typeof apiToken === 'string' ? apiToken : undefined,
         apiUrl: options.apiUrl,
-        method: this.method,
-        headers: this.headers,
-        credentials: this.credentials,
+        method: options.method,
+        headers: options.headers || {},
+        credentials: options.credentials,
         fetchTimeout: options.fetchTimeout,
         signal: options.signal
       });
     } else {
       throw new Error('The `apiUrl` option is required');
     }
+
+    this.apiToken = apiToken;
+    this.method = options.method;
+    this.headers = options.headers || {};
+    this.credentials = options.credentials;
 
     this.pollInterval = options.pollInterval || 5;
     this.parseDateMeasures = options.parseDateMeasures;
@@ -1094,9 +1090,9 @@ class CubeApi {
   }
 }
 
-function cube(apiToken: string | (() => Promise<string>) | undefined, options: CubeApiOptions): CubeApi;
+function cube(apiToken: CubeApiToken, options: CubeApiOptions): CubeApi;
 function cube(options: CubeApiOptions): CubeApi;
-function cube(...args: [string | (() => Promise<string>) | undefined, CubeApiOptions] | [CubeApiOptions]): CubeApi {
+function cube(...args: [CubeApiToken, CubeApiOptions] | [CubeApiOptions]): CubeApi {
   return args.length === 1 ? new CubeApi(args[0]) : new CubeApi(args[0], args[1]);
 }
 
