@@ -37,14 +37,9 @@ address). Connect with the MySQL CLI client:
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
-<Warning>
-
-Only Linux and Mac OS versions of MySQL client are supported as of right now.
-You can install one on ubuntu using `apt-get install default-mysql-client`
-command or `brew install mysql-client` on Mac OS. Windows versions of the MySQL
-client aren't supported.
-
-</Warning>
+Use the MySQL client on Linux or macOS: install it with
+`apt-get install default-mysql-client` on Ubuntu or `brew install mysql-client`
+on macOS. The Windows client isn't supported.
 
 <Note>
 
@@ -57,11 +52,11 @@ tab](/docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-i
 in Explore](/docs/explore-analyze/explore#querying-source-data), pick **Cube
 Store** (or the `cache` data source in the [SQL
 Runner](/docs/data-modeling/sql-runner)) and run `EXPLAIN` or `EXPLAIN ANALYZE`
-against Cube Store. That path only
-accepts read-only statements, so the [cache and queue](#cache-and-queue) and
+against Cube Store. Unless **Enable DDL operations in SQL** is on in the
+deployment's settings, that path accepts only read-only statements, so the
+[cache and queue](#cache-and-queue) and
 [store maintenance and recovery](#store-maintenance-and-recovery) commands below
-are rejected before they reach Cube Store. If you need one of those, contact
-support.
+are rejected before they reach Cube Store.
 
 Avoid `DUMP` there. It wraps a `SELECT`, so it reads as a query and gets through,
 but it writes to the router's local disk and nothing cleans it up.

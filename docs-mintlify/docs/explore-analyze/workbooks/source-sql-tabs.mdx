@@ -31,14 +31,16 @@ Open a Source SQL tab in one of these ways:
 
 - **From a new tab,** open **Source tables**, then pick a data source, a schema
   and a table. The tab starts with a query that selects the first 100 rows of
-  that table. **Source tables** shows only when it's enabled for the
-  [new tab page][ref-new-tab-page].
+  that table. Click **Run** to see them. **Source tables** shows only when it's
+  enabled for the [new tab page][ref-new-tab-page].
 - **From a new tab,** open the dropdown next to **Paste semantic SQL query**
   and select **Paste source SQL query** to start with an empty editor.
 - **From a tab with a view picked but no query yet,** click **Query source
   data**.
 
-{/* TODO: screenshot — new tab with Query source data and the Paste source SQL query item in the dropdown next to Paste semantic SQL query */}
+{/* TODO: screenshot — new tab with the Paste source SQL query item in the dropdown next to Paste semantic SQL query */}
+
+{/* TODO: screenshot — tab with a view picked and no query yet, showing Query source data */}
 
 To turn any tab into a Source SQL tab, pick **Source SQL query** in the query
 type picker at the top of the data pane. Switching the type clears the tab's
@@ -65,8 +67,9 @@ tab**. The SQL opens in a new Source SQL tab. To use **Open in new tab**, you
 need edit access to the workbook.
 
 Before you run the new tab, pick the data source the query ran on in the
-**Source schemas** pane: the new tab starts on the data source listed first
-there (see [Limitations](#limitations)).
+**Source schemas** pane. The legend under **Generated SQL** names it (see
+[Where each part runs][ref-where-each-part-runs]). The new tab starts on the
+data source listed first in the pane.
 
 {/* TODO: screenshot — Generated SQL tab of a semantic query's SQL panel with the Open in new tab button */}
 
@@ -106,9 +109,9 @@ To see a data source, schema or table added after the pane loaded, click
 
 To start from a table, hover over it in a schema's list of tables and click
 **Query table**. In a table's list of columns, click **Query** at the top
-instead. This replaces the tab's query with
-one that selects the first 100 rows of the table, with the names quoted the way
-the data source expects.
+instead. Either one replaces the tab's query with one that selects the first
+100 rows of the table, with the names quoted the way the data source expects.
+Click **Run** to run it.
 
 To copy a name into your query, hover over a schema, table or column and click
 **Copy name**. A schema copies as `schema`, a table as `schema.table`, and a
@@ -152,9 +155,10 @@ operations in SQL** in the deployment's **Settings → Configuration**.
 
 <Warning>
 
-With **Enable DDL operations in SQL** on, everyone with **Access SQL Runner**
-can change and drop tables in your data sources, as far as the data source
-credentials allow.
+With **Enable DDL operations in SQL** on, everyone with **Access SQL Runner**,
+and the agent working for them, can change and drop tables in your data
+sources, as far as the data source credentials allow. They can also drop the
+tables of built pre-aggregations in Cube Store.
 
 </Warning>
 
@@ -162,9 +166,9 @@ credentials allow.
 
 To have the [agent][ref-workbook-agent] write the query, open the chat with
 **Show chat** and describe what you need, such as "Find the table with orders
-and show the 10 largest ones". The agent can query Cube Store too: it looks up
-data sources, schemas, tables and columns, then writes the query and runs it in
-the tab.
+and show the 10 largest ones". The agent looks up data sources, schemas,
+tables and columns, then writes the query and runs it in the tab. It can query
+Cube Store too.
 
 When a query fails, click **Fix in chat** under the error. The chat opens with
 a request to fix the error, ready for you to send. To undo the last change to
@@ -226,10 +230,8 @@ access to source SQL** in its place. To share a chart with them, build it on a
 
 ## Limitations
 
-- **Open in new tab** doesn't carry over where the generated SQL runs: the new
-  tab runs on the data source listed first in the **Source schemas** pane. If the query ran on another
-  data source or on Cube Store, pick that one in the **Source schemas** pane
-  before you run the tab. If parts of the query ran in
+- **Open in new tab** doesn't carry over where the generated SQL ran, so the
+  new tab starts on the data source listed first. If parts of the query ran in
   [different places][ref-where-each-part-runs], run each part in its own tab.
 - In results, a JSON or other structured value is cut to its first 100
   characters. To see all of it, cast it to text in the query, such as
