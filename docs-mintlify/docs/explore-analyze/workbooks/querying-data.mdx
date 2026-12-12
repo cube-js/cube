@@ -1,13 +1,17 @@
 ---
 title: Querying data
-description: Build a semantic query in a workbook tab, then filter, pivot, sort, limit and format its results, check the SQL it runs, and download them.
+description: Build a semantic query in a workbook tab, then pivot, sort, limit, total, compare and format its results, and check how fresh they are.
 ---
 
 A Semantic Query tab in a workbook queries your data through the semantic layer.
 You pick a semantic view, add its measures and dimensions, and the workbook runs
 the query and shows the rows in the **Results** tab. Use it to answer a question
 with the metrics your data model defines, to shape the result for a chart or a
-dashboard, and to check the SQL that Cube runs for it.
+dashboard, and to check how fresh it is. To narrow the rows, see
+[Filtering][ref-filtering]. To read or edit the query's SQL, see [Semantic
+SQL][ref-semantic-sql]. To query as a given end user, see [Testing a security
+context][ref-security-context-testing]. To take the results out, see
+[Downloading results][ref-downloading-results].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
@@ -71,8 +75,7 @@ change a filter or a sort. To stop that on a slow or expensive query, click the
 auto-run button, the pause icon next to **Run** (**Disable auto-run**). Click
 it again to turn auto-run back on (**Enable auto-run**). While auto-run is off,
 your edits mark the results **Outdated**, and the query runs only when you
-click **Run**. To undo
-the edits you haven't run, click **Revert to last run**, the arrow next to the
+click **Run**. To undo the edits you haven't run, click **Revert to last run**, the arrow next to the
 **Outdated** tag. The auto-run setting applies to the current tab.
 
 While a query runs, the **Run** button shows a spinner. Click it to stop the
@@ -102,231 +105,30 @@ results are outdated or the last run failed.
   allowFullScreen
 />
 
-A data model author can set whether a view's tabs start with auto-run on or off,
-with the [`meta.auto_run`][ref-auto-run] parameter. An admin can turn auto-run
-off for every tab in the deployment, under [Auto-run
-queries][ref-configuration-auto-run] in **Model configuration**. The view's
-setting and the auto-run button on a tab take precedence over the deployment's
-default. If auto-run is off for either reason, turn it on for a tab with the
-auto-run button.
+A data model author can set whether a view's tabs start with auto-run on or
+off, with the [`meta.auto_run`][ref-auto-run] parameter. An admin can turn auto-run off for every
+tab in the deployment, under [Auto-run queries][ref-configuration-auto-run] in
+**Model configuration**. The view's setting and the auto-run button on a tab
+take precedence over the deployment's default. If auto-run is off for either
+reason, turn it on for a tab with the auto-run button.
 
 ## Filtering
 
-Filter on a dimension or a measure to focus on the rows you need. Pick
-**Filter** in a member's menu in the data pane, or in a result column's menu.
-The filter bar then shows above the results, with **Add filter** for more
-filters. You can filter on any member of the view, whether or not the query
-selects it.
+To focus on the rows you need, filter the query on any member of the view: pick
+**Filter** in a member's menu or in a column's menu. See
+[Filtering][ref-filtering] for the operators, AND and OR groups, custom SQL
+and default filters.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
-</Frame>
+### Filter values {#values}
 
-Each filter is a chip with its member, operator and value. Click the chip to
-edit it. A filter without a value yet is highlighted and left out of the query
-until you complete it.
-
-The chip's **⋮** menu offers:
-
-- **Convert to advanced filter** — puts the filter in a group, so you can add
-  filters joined with OR (see [Combining filters](#combining-filters)).
-- **Unwrap group**, on a group — removes the group and keeps its filters.
-- **Clear filter** — removes the filter. On a filter you haven't completed,
-  it reads **Discard filter**.
-
-{/* TODO: screenshot — filter chip ⋮ menu with Convert to advanced filter and Clear filter */}
-
-A filter on a dimension keeps or drops rows before aggregation, as a SQL
-`WHERE` condition. A filter on a measure applies after aggregation, as a
-`HAVING` condition: `revenue greater than 1000` keeps the groups whose total
-exceeds 1000, not the orders that do.
-
-### Operators
-
-The operators depend on the member's data type:
-
-| Data type | Operators |
-| --- | --- |
-| String | is, is not, contains, not contains, starts with, not starts with, ends with, not ends with, top, bottom, is null, is not null, is empty, is not empty |
-| Number | is, is not, greater than, greater than or equal, less than, less than or equal, between, top, bottom, is null, is not null |
-| Time | is, is not, after, after or on, before, before or on, between, in the month, not in the month, in the quarter, not in the quarter, in the year, not in the year, is null, is not null |
-| Boolean | is, is not, is null, is not null |
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/el26UiMKMOo"
-  title="New filter operators in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-On a number member, the chip shows the comparisons as `=`, `≠`, `>`, `≥`, `<`
-and `≤`. **top** and **bottom** are offered on dimensions only; see
-[Top N and Bottom N](#top-n-and-bottom-n).
-
-### Values
-
-- **is** and **is not** take several values: **is** keeps the rows that match
-  any of them, and **is not** drops those rows. On a string member, the value
-  picker lists the member's own values and searches them on the server, so you
-  pick from what the data contains. When the member has null rows, the list ends
-  with **(null)**: with **is**, it also matches the null rows, and with
-  **is not**, it excludes them. **is not** without **(null)** keeps null rows.
-
-  <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-light.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-values-picker-dark.png" alt="Value picker of a Users City is filter with a search field, Clear, and the ten selected cities checked at the top of the list" />
-  </Frame>
-
-- **contains**, **starts with**, **ends with** and their negations match a
-  substring, prefix or suffix, ignoring case.
-- **between** includes both bounds. A range from `start of …` or `now` to the
-  start of a period, such as **Last month**, stops just before that period; see
-  [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
-  that excludes its end, such as one carried from a dashboard, is named by the
-  days it includes, such as **Jan 1 – Jan 2**. If an end falls inside a day, the
-  name includes the time, such as **Jan 1, 12:00 PM – 1:00 PM**. The value's
-  editor shows the stored bounds.
-- **is null**, **is not null**, **is empty** and **is not empty** take no
-  value. Empty means the empty string, which is not null.
-- The period operators take any date in the period: **in the year** with
-  `2026-03-14` matches all of 2026.
-- A date is picked in a popover with a search field and the **Presets**,
-  **Relative** and **Fixed** tabs. **between** picks a range, such as **Last
-  month** or **Past 30 days**; its **Up to now** or **From now** box ends or
-  starts the range now instead of at midnight. The search field also [reads a
-  typed range][ref-time-filter-values], such as "past 5 years" or "Q1 2026",
-  and, with AI features, ranges such as "Q3" or "since Black Friday". **after**,
-  **before** and their "or on" variants pick one moment, such as **Start of
-  last month**, and **is** and **is not** pick a day, such as **Yesterday**. A
-  preset or relative value resolves each time the query runs, so the window
-  rolls forward. The [dashboard filter][ref-time-filter-values] uses the same
-  popover.
-
-  {/* TODO: screenshot — date value popover with the search field and the Presets, Relative and Fixed tabs */}
-
-- With a range set, the chip reads like *Created at* **is** *last month*, with
-  the dates in a tooltip. A single date reads like *Created at* **before**
-  *start of last month*.
-
-Instead of a fixed value, a filter can take a workbook [SQL
-parameter][ref-sql-parameters-filter], so a dashboard filter or the report's
-parameter chip sets it.
+What each operator takes, such as several values or a date range, is under
+[Values][ref-filtering-values] on the Filtering page.
 
 ### Top N and Bottom N
 
-**top** and **bottom** keep the N members of a dimension with the highest or
-lowest value of a measure, such as the 10 cities with the most orders. They're
-offered on string and number dimensions, in their own section of the operator
-menu.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/a7BMtuhSTAw"
-  title="Top N in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Set these in the filter's popover, then click **Apply**:
-
-{/* TODO: screenshot — Top N filter popover with Number of values, Ranked by and Ranked within */}
-
-
-- **Number of values** — N, a whole number of at least 1. It starts at 10.
-- **Ranked by** — the measure to rank by. It's filled in when the view has one
-  measure.
-- **Ranked within** — **Whole report** ranks across the report. Pick other
-  dimensions of the report, time dimensions at their granularity included, to
-  keep N members in each group, such as the top 3 products in each city.
-
-The chip reads like *City* **top** *10 by Count*, or *Product* **top** *3 by
-Count per City*.
-
-Members are ranked among the rows the report shows: every other filter in the
-bar, measure filters included, applies first. Ties go to the lower member
-value. A null measure value or a null member never takes a slot, so **bottom**
-can return fewer than N members. The ranking keeps the same members across the
-report: [totals](#totals), subtotals and
-[sparklines](/docs/explore-analyze/charts/chart-types/table#sparklines) add up
-the ranked members only, and a [period
-comparison](#period-over-period-comparison) shows the same members in the
-previous period.
-
-**top** and **bottom** aren't offered on calculated fields, bins and value
-groups, or inside a filter group. To show the top N members and group the rest
-under one label, use a [Top N field][ref-calculated-fields-top-n]. A data model
-author can seed a ranking with [`default_ui_filters`][ref-default-ui-filters].
-
-A report can rank several dimensions with several filters. Next to a Top N
-field, though, a filter can rank only the field's dimension, within the same
-**Ranked within** dimensions. For any other ranking, **Apply** is disabled and
-the popover names the ranking in the way.
-
-### Combining filters
-
-The filters in the bar are combined with AND. For OR, or a nested condition,
-use **Add advanced filter** in the filter picker's footer, or **Convert to
-advanced filter** on a chip. Either creates a group, shown as its own chip,
-with its operator as a toggle between its filters: click the toggle to switch
-the group between AND and OR. Groups can hold groups, so you can build
-`status is completed AND (country is US OR city contains San)`.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-light.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-group-dark.png" alt="Filter bar with a group chip next to a Status filter, and the group open on two Users Age filters joined by the OR toggle, with an Add filter button" />
-</Frame>
-
-A group holds either dimension filters or measure filters, because the two
-apply at different stages of the query. Its **Add filter** offers only the kind
-of member the group already holds.
-
-### Custom SQL filters
-
-For a condition the operators can't express, use **Add custom SQL** in the
-filter picker's footer. It passes your SQL condition into the query as written.
-
-{/* TODO: screenshot — custom SQL filter editor opened from Add custom SQL */}
-
-### Default filters
-
-A data model author can give a semantic view default filters with the
-[`meta.default_ui_filters`][ref-default-ui-filters] parameter. When you pick the
-view for an empty query, the workbook adds them to the query, and you can edit or
-remove them like your own. The Google Sheets and Excel add-ins add them too.
-
-```yaml
-views:
-  - name: orders_view
-
-    cubes:
-      - join_path: orders
-        includes: "*"
-
-    meta:
-      default_ui_filters:
-        - member: created_at
-          operator: between
-          values: ["7 days ago", "today"]
-        - member: status
-          operator: is
-          values: ["completed"]
-```
-
-A relative range, such as `7 days ago` to `today`, resolves each time the query
-runs. Its popover opens on **Relative** for a range that only that tab offers,
-and on **Presets** otherwise, such as for `["start of 1 month ago", "this
-month"]` (last month). A range that isn't a preset is listed above the presets.
-
-**Reset the report** clears the default filters with the rest of the query. To
-add them back, click the view's name at the top of the data pane and pick the
-same view. Switching to another view replaces them with the new view's default
-filters.
+To keep the N members with the highest or lowest value of a measure, use the
+**top** and **bottom** operators. See [Top N and Bottom
+N][ref-filtering-top-n].
 
 ## Sorting
 
@@ -382,11 +184,11 @@ Each block is a query of its own, sorted by every dimension after the sort you
 picked, so no row repeats or goes missing between blocks. Results with a
 [pivot](#pivoting), a [period comparison](#period-over-period-comparison) or
 [missing rows filled in](#filling-in-missing-rows), and results of [advanced
-semantic queries](#advanced-semantic-queries), stop at the row limit. A table
+semantic queries][ref-advanced-queries], stop at the row limit. A table
 chart with **Pagination** turned on also pages past the limit, in the **Chart**
 tab and on dashboards, with the exceptions under
 [Pagination][ref-table-pagination].
-[Downloads](#download-as-csv) hold the first block only.
+[Downloads][ref-downloading-results] hold the first block only.
 
 ## Pivoting
 
@@ -519,10 +321,10 @@ turns the comparison off. To turn a comparison off at once, pick its preset
 under **Compare periods** again. Comparisons are saved with the report and
 apply to its charts, totals and [dashboards][ref-dashboards]. Cube fetches the
 previous values with a second query whose date filters are shifted back; you
-can [inspect it](#inspecting-queries).
+can [inspect it][ref-inspecting-queries].
 
 The second query takes the report's [row limit](#limiting) and any `OFFSET` in
-its [Semantic SQL](#editing-semantic-sql-by-hand), so either can cut rows from
+its [Semantic SQL][ref-editing-semantic-sql], so either can cut rows from
 the previous period: with a row limit of 10, the 10 rows of the previous month
 may not be the same 10 as this month's. Then a row with no partner shows empty
 comparison columns, not `0`, while rows that found theirs keep their values. In
@@ -631,313 +433,72 @@ Query History.
 
 ## Inspecting queries
 
-To see the query a tab runs, click **SQL** in the toolbar, next to **Results**
-and **Chart**. Use it to check what runs where, to debug a slow query, or to
-copy the query into your own application.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-light.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-dark.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
-</Frame>
-
-The SQL panel has two tabs:
-
-- **Semantic SQL** — the query against the semantic layer: views, measures,
-  dimensions and `MEASURE()` calls. This is what the workbook stores. Its
-  dropdown shows the same query in the formats of the [Core Data
-  APIs][ref-core-data-apis], to reuse it from your application: **Semantic
-  JSON** for the [REST (JSON) API][ref-rest-api] and **Semantic GraphQL** for
-  the [GraphQL API][ref-graphql-api].
-- **Generated SQL** — the SQL that Cube compiles from it and runs in your data
-  sources, in Cube Store or in its own post-processing; see [Where each part
-  runs](#where-each-part-runs). To see it, you need the [**Access SQL
-  Runner**][ref-custom-roles-deployment] permission.
-
-To edit and run the generated SQL against the data source yourself, click
-**Open in new tab** on **Generated SQL**. It opens the SQL in a new [Source SQL
-tab][ref-source-sql-tabs]. It needs edit access to the workbook.
-
-**Copy** copies the query in the format on screen. To see a tab's query with
-its [lineage][ref-chart-lineage], pick **Inspect** in the tab's menu (the
-chevron on the tab in the footer).
+To see the SQL a query runs, click **SQL** in the toolbar. See [Inspecting
+queries][ref-inspecting-queries] on the Semantic SQL page.
 
 ### Where each part runs
 
-A query can run in more than one place: part in a data source, part in
-[Cube Store][ref-cube-store] when a pre-aggregation serves it, and the rest in
-Cube's post-processing. The **Generated SQL** tab shows where each part runs.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/aCT21gpWL8s"
-  title="Inspecting queries in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-light.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-dark.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
-</Frame>
-
-- A legend under the SQL names each place: a data source by its name, or
-  **Cube Store**. Hover over or focus an item to see the pre-aggregations that
-  serve it.
-- When a query runs in more than one place, each part is tinted in its place's
-  color, and the post-processed parts stay untinted. `default` is always green
-  and Cube Store always amber. Other data sources get one of four more colors,
-  in name order, repeating past four. A query that runs in one place isn't
-  tinted, and the legend still names the place.
-- On Cube versions that don't report where a pushed-down query runs, that part
-  is gray and listed as **Unknown data source**. When Cube can't name any place,
-  there's no legend.
-- A data source shows its logo only to users with the **Access SQL Runner**
-  permission. Playground and embedded apps can show the tab without it, with a
-  generic database icon instead of the logo.
-
-**Copy** keeps a comment line before each part that names its place, such as
-`-- <executed in data source: default>` or
-`-- <executed in Cube Store; pre-aggregation: orders.main>`. The SQL still runs
-as copied.
+The **Generated SQL** tab shows which part of a query runs in a data source,
+in Cube Store or in Cube. See [Where each part runs][ref-where-each-part-runs].
 
 ## Editing Semantic SQL by hand
 
-Edit the Semantic SQL to change the query directly, such as its `ORDER BY`, or
-to write what the controls can't, such as a CTE. Click **Save and run** to
-apply your edit, or **Discard** to drop it.
-
-Semantic SQL uses the [Postgres dialect][ref-sql-dialect], whatever the data
-source. It can use the workbook's [SQL parameters][ref-sql-parameters] as
-`:name` placeholders.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/9gYLxAec9gw"
-  title="SQL formatting in the Semantic SQL editor and custom SQL filters in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-light.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-dark.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
-</Frame>
-
-The data pane, filter, sort and pivot controls follow your edit when they can
-show it. When they can't, the query is an [advanced semantic
-query](#advanced-semantic-queries).
+To change a query directly, or to write what the controls can't, such as a
+CTE, edit its Semantic SQL. See
+[Editing Semantic SQL by hand][ref-editing-semantic-sql].
 
 ### Function reference
 
-The editor completes functions, semantic views and members as you type. The
-functions are those of the [SQL API][ref-sql-functions], the same ones that
-[calculated fields][ref-calculated-fields-expression] use.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/DHwqs0xicnw"
-  title="SQL function reference in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Completion offers:
-
-- **Functions**, each with its signature and a short description that links to
-  its category in the SQL API reference.
-- **Semantic views** and their **members**. Inside `MEASURE(`, only measures.
-- **Keywords**, such as `SELECT`, `WHERE` and `GROUP BY`. Keywords that change
-  data, such as `INSERT`, `UPDATE` and `DELETE`, aren't offered.
-
-Picking a function inserts its call with a placeholder for each argument. Press
-**Tab** to move to the next one. Inside a call, a hint shows the signature with
-the current argument in bold.
-
-To browse the functions by category, click **Insert function** in the SQL
-panel's toolbar. Search by name or by what a function does, such as `round` or
-`average`, and pick one to insert it at the cursor. **Insert function** shows
-only while you can edit the Semantic SQL: not on **Generated SQL**, **Semantic
-JSON** or **Semantic GraphQL**, or in a read-only report.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-light.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-dark.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
-</Frame>
+The Semantic SQL editor completes and inserts SQL functions. See [Function
+reference][ref-function-reference].
 
 ## Advanced semantic queries
 
-A Semantic SQL query that the data pane can't show, such as one with a CTE, a
-union, a subquery or several semantic views, is an advanced query. The data
-pane shows an **Advanced query** banner, and the controls that would change the
-query, such as clicking members, filtering and sorting, are disabled. You edit
-the query in the SQL panel, or ask the agent to change it.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-dark.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
-</Frame>
-
-You can put an advanced query on a dashboard. Dashboard filters apply to its
-chart when the query names a single semantic view; see [Charts on advanced
-queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries).
+A query that the data pane can't show, such as one with a CTE, a union, a
+subquery or several semantic views, is an advanced query: the controls that
+would change it, such as clicking members, filtering and sorting, are disabled.
+See [Advanced semantic queries][ref-advanced-queries].
 
 ## Downloading results as CSV, PNG, or PDF {#download-as-csv}
 
-Click the **Download** button (the download icon) in the report's toolbar. It opens the **Download settings** dialog, whose **Format** row offers **CSV**, **PNG** and **PDF**. The button is disabled until the report has rows to write. The **Download** button shows only to users who may [download data][ref-data-download-controls], for every format.
-
-With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows, as the file will have them.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/ok75BJeJcAM"
-  title="Export as CSV from Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-{/* TODO: screenshot — Download settings dialog on CSV, with Headers, Values and the preview */}
-
-- **Headers** — **Column titles** (the default) or **Member names**.
-  - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane doesn't change the headers, so the same report gives the same file in every browser.
-  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. It applies to member names only, so it's disabled while **Column titles** is picked, and when no column has a granularity.
-- **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes them as the query returns them, for example `2026-09-01T00:00:00.000`.
-
-If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
-
-The file holds only the rows of the [first block](#paging-past-the-row-limit), so the [row limit](#limiting) also limits the file. Columns hidden in the chart aren't written.
-
-### PNG and PDF of a report {#download-as-png-or-pdf}
-
-With **PNG** or **PDF** picked, the file is a picture of the report when you click **Download**: on the **Chart** tab its chart, and on the **Results** tab its results table from its first row, whatever page you're on. It holds the rows of the [first block](#paging-past-the-row-limit) under the column titles and in the value formats the report shows, in your theme, language and time zone. Running the report again after you click **Download** doesn't change the file. The file is named after the report, as its CSV is.
-
-On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout** row. **Snapshot** (the default) is the table as styled on your screen, from its first row. **Print version** prints every row of the first block on A4 pages, with the column headers repeated on each page. It's PDF only. Other charts have no **Layout** row.
-
-Cube renders PNG and PDF files on the server. A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. If the print version's PDF file would exceed the size limit, a notice asks you to lower the report's [row limit](#limiting) and try again.
+To take the results out of Cube, click **Download** in the report's toolbar.
+See [Downloading results][ref-downloading-results] for the CSV settings and the
+PNG and PDF layouts.
 
 ## Applying a security context
 
-To see the data a given end user would see, developers and admins can apply a
-[security context][ref-security-context] to their queries, in a workbook, on a
-dashboard or in [Explore][ref-explore]. Open the **Security context** dialog
-from the padlock in the page header. Cube uses the values you set instead of
-the claims from your session when it creates the token for your queries.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/V1dhvFGi-NI"
-  title="Testing Groups and Attributes with Cube Cloud Security Context"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Use it to check [access control][ref-access-control] and multitenancy without
-leaving Cube, or when a query fails or returns no rows because the data model
-expects values your session lacks. The [agent][ref-analytics-chat] runs its
-queries under the same context, in the workbook and in the IDE, unless you [ask
-it for another one](#asking-the-agent-for-a-security-context) for a single
-query. That lets you check that it sees what the end user would.
-
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full h-auto rounded-xl block dark:hidden"
-  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/0b8ed4a8.mp4"
-></video>
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full h-auto rounded-xl hidden dark:block"
-  src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/172af2cd.mp4"
-></video>
-
-### What you can override
-
-- **Claims** — enter the security context as **JSON**, such as
-  `{"tenant_id": 45}`, or paste a **Token**.
-- **Groups** — **Inherit** keeps the Cube groups resolved from your session,
-  **Custom** queries as the groups you pick, and **None** queries with no
-  groups.
-- **User attributes** — keep the attributes resolved from your session, or
-  override them.
-
-Setting a security context needs edit access to the deployment, and overriding
-groups and user attributes needs the admin role. Without edit access, you
-always query with the context from your own session.
-
-You can't use a security context to impersonate another user: the `email`
-claim always comes from your own session.
+To see the data a given end user would see, developers and admins can query
+under a security context. See [Testing a security
+context][ref-security-context-testing].
 
 ### Asking the agent for a security context
 
-You can ask the agent to run one query under a given security context, such as
-"Show revenue by region for `tenant_id` 45." The context applies to that query
-only: it doesn't change the dialog, and later queries don't use it. For that
-query, it replaces the context set in the dialog, so the query runs with your
-session's claims and the context you asked for.
+You can ask the agent to run one query under a given security context. See
+[Asking the agent for a security
+context][ref-asking-agent-security-context].
 
-The query card shows the context, such as **Security context: tenant_id = 45**.
-**Load all** loads the rows under the same context. **Explore** isn't offered
-on such a card, because Explore doesn't carry the context over.
-
-{/* TODO: screenshot — chat query card with the Security context: tenant_id = 45 label and Load all */}
-
-The agent can set claims such as `tenant_id`, Cube groups and user attributes,
-under the same access rules as the dialog, except for the claims listed below.
-If it can't use the context you asked for, it reports an error and never runs
-the query under another context. It can't use a security context:
-
-- to save a report: a saved report always runs under each viewer's own context;
-- in [embedded chat][ref-embedding] or with [Cube token
-  authentication][ref-chat-api-cube-token];
-- to set the `email`, `scope` or `cubeCloudScope` claims, or any `cubeCloud`
-  key other than `groups` and `userAttributes`.
-
-[ref-core-data-apis]: /reference/core-data-apis
-[ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-configuration]: /docs/data-modeling/configuration
-[ref-security-context]: /docs/data-modeling/access-control/context
-[ref-access-control]: /docs/data-modeling/access-control
-[ref-dashboards]: /docs/explore-analyze/dashboards
-[ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
-[ref-mcp-period-comparisons]: /docs/integrations/mcp-server#period-comparisons
-[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-period-comparisons
-[ref-explore]: /docs/explore-analyze/explore
-[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
-[ref-embedding]: /embedding
-[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
-[ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
-[ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
-[ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
-[ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
-[ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
-[ref-dimension-links]: /docs/data-modeling/dimensions#links
-[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
-[ref-calculated-fields-expression]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
-[ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators
-[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
-[ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
-[ref-sql-parameters-filter]: /docs/explore-analyze/workbooks/sql-parameters#using-a-parameter-in-a-filter
-[ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-asking-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-auto-run]: /reference/data-modeling/view#auto_run
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
+[ref-configuration]: /docs/data-modeling/configuration
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
-[ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
-[ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
-[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
-[ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-dimension-links]: /docs/data-modeling/dimensions#links
+[ref-downloading-results]: /docs/explore-analyze/workbooks/downloading-results
+[ref-editing-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
+[ref-filtering]: /docs/explore-analyze/workbooks/filtering
+[ref-filtering-top-n]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
+[ref-filtering-values]: /docs/explore-analyze/workbooks/filtering#values
+[ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
+[ref-mcp-period-comparisons]: /docs/integrations/mcp-server#period-comparisons
+[ref-security-context-testing]: /docs/explore-analyze/workbooks/security-context
+[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
+[ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
+[ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
+[ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
-[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-period-comparisons
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs

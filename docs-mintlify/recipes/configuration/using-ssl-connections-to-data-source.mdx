@@ -13,7 +13,7 @@ Which of the SSL environment variables a data source supports depends on its dri
 
 | Data source | Supported variables |
 | --- | --- |
-| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB | All [variables](#variables) on this page |
+| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, SingleStore, Presto, Trino, QuestDB | All [variables](#variables) on this page |
 | Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
 | Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 | Vertica | None. Set `V_TLS_MODE` instead (see the [Vertica page][ref-vertica-ssl]). Vertica ignores these variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |

@@ -739,7 +739,7 @@ row limit: on a table you [paged past the limit][ref-table-pagination], it holds
 the first block only. With **CSV** picked, the dialog's **CSV settings**
 choose the headers and the value format, with a preview of the file. See
 [Downloading results as
-CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv). While the
+CSV](/docs/explore-analyze/workbooks/downloading-results#download-as-csv). While the
 chart is loading or reloading its rows, for example while live refresh runs, the
 preview and **Download** say "The data is still loading", and when the chart has
 no rows, "There is no data to download". **Download** enables by itself once the
@@ -761,9 +761,7 @@ picks the values the dashboard's controls take in the file:
   opens on, each starting on **Use default**: the controls on the dashboard
   itself, and those [placed in a tab][ref-controls-in-a-tab] the file opens. A
   **Snapshot** opens the tabs you have open. A **Print version** opens each tabs
-  container's default tab, so it lists the same rows a schedule lists under
-  [Control values][ref-schedule-controls], and a control in any other tab
-  prints at its own default. A control in a tab has its row titled with the
+  container's default tab. A control in any other tab prints at its own default. A control in a tab has its row titled with the
   tab's name in parentheses, such as **Status (Retail — EU)**. A row on **Use
   default** takes the dashboard's published default, **Set to** takes the value
   you pick, and **Clear** leaves the control unset. Your cross-filters are not
@@ -873,8 +871,9 @@ fails with a message asking you to narrow the dashboard's filters.
 
 The print version takes the values the dialog's **Control values** row picks,
 as a **Snapshot** does, and requires the same permission. A
-[notification][ref-notifications] can attach it too: choose **PDF** under
-**Attach dashboard as** and **Print version** under **Layout**. The [Control
+[notification][ref-notifications] can attach it if its saved attachment uses
+the print layout. If **Scheduled** does not show **Scheduled has moved to Automations**, select
+**PDF** under **Attach dashboard as** and **Print version** under **Layout**. The [Control
 Plane API][ref-control-plane-api] offers it as `layout: print` on a PDF
 dashboard export.
 
@@ -927,7 +926,6 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-control-plane-api]: /reference/control-plane-api#apiv1deploymentsdeployment_iddashboard-exports
 [ref-parent]: /docs/explore-analyze/dashboards/widgets/controls#parent
-[ref-schedule-controls]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
 [ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
 [ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards

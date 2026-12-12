@@ -1,0 +1,184 @@
+---
+title: Semantic SQL
+description: See the SQL a workbook query runs and where each part runs, reuse the query from the Core Data APIs, and edit its Semantic SQL by hand.
+---
+
+Each [semantic query][ref-querying-data] in a workbook is stored as Semantic
+SQL, a SQL query against the semantic layer. Read it to see what the query
+asks for, read the SQL that Cube generates from it to see what runs in your
+data sources, and edit it to go beyond what the query controls offer.
+
+## Inspecting queries
+
+To see the query a tab runs, click **SQL** in the toolbar, next to **Results**
+and **Chart**. Use it to check what runs where, to debug a slow query, or to
+copy the query into your own application.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-light.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-dark.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
+</Frame>
+
+The SQL panel has two tabs:
+
+- **Semantic SQL** — the query against the semantic layer: views, measures,
+  dimensions and `MEASURE()` calls. This is what the workbook stores. Its
+  dropdown shows the same query in the formats of the [Core Data
+  APIs][ref-core-data-apis], to reuse it from your application: **Semantic
+  JSON** for the [REST (JSON) API][ref-rest-api] and **Semantic GraphQL** for
+  the [GraphQL API][ref-graphql-api].
+- **Generated SQL** — the SQL that Cube compiles from it and runs in your data
+  sources, in Cube Store or in its own post-processing; see [Where each part
+  runs](#where-each-part-runs). In a workbook, the tab shows only to users with
+  the [**Access SQL Runner**][ref-custom-roles-deployment] permission.
+  Playground can show it without the permission, and in embedded apps it
+  follows the [**Show generated SQL**][ref-creator-mode-sql] setting instead.
+
+To edit and run the generated SQL against the data source yourself, click
+**Open in new tab** on **Generated SQL**. It opens the SQL in a new [Source SQL
+tab][ref-source-sql-tabs]. It needs edit access to the workbook.
+
+**Copy** copies the query in the format on screen. To see a tab's query with
+its [lineage][ref-chart-lineage], pick **Inspect** in the tab's menu (the
+chevron on the tab in the footer).
+
+### Where each part runs
+
+A query can run in more than one place: part in a data source, part in
+[Cube Store][ref-cube-store] when a pre-aggregation serves it, and the rest in
+Cube's post-processing. The **Generated SQL** tab shows where each part runs.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/aCT21gpWL8s"
+  title="Inspecting queries in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-light.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-dark.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+</Frame>
+
+- A legend under the SQL names each place: a data source by its name, or
+  **Cube Store**. Hover over or focus an item to see the pre-aggregations that
+  serve it.
+- When a query runs in more than one place, each part is tinted in its place's
+  color, and the post-processed parts stay untinted. `default` is always green
+  and Cube Store always amber. Other data sources get one of four more colors,
+  in name order, repeating past four. A query that runs in one place isn't
+  tinted, and the legend still names the place.
+- On Cube versions that don't report where a pushed-down query runs, that part
+  is gray and listed as **Unknown data source**. When Cube can't name any place,
+  there's no legend.
+- A data source shows its logo only to users with the **Access SQL Runner**
+  permission. Elsewhere, it shows a generic database icon.
+
+**Copy** keeps a comment line before each part that names its place, such as
+`-- <executed in data source: default>` or
+`-- <executed in Cube Store; pre-aggregation: orders.main>`. The SQL still runs
+as copied.
+
+## Editing Semantic SQL by hand
+
+Edit the Semantic SQL to change the query directly, such as its `ORDER BY`, or
+to write what the query controls can't, such as a CTE. Click **Save and run** to
+apply your edit, or **Discard** to drop it.
+
+Semantic SQL uses the [Postgres dialect][ref-sql-dialect], whatever the data
+source. It can use the workbook's [SQL parameters][ref-sql-parameters] as
+`:name` placeholders.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/9gYLxAec9gw"
+  title="SQL formatting in the Semantic SQL editor and custom SQL filters in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-light.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-dark.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
+</Frame>
+
+The data pane, filter, sort and pivot controls follow your edit when they can
+show it. When they can't, the query is an [advanced semantic
+query](#advanced-semantic-queries).
+
+### Function reference
+
+The editor completes functions, semantic views and members as you type. The
+functions are those of the [SQL API][ref-sql-functions], the same ones that
+[calculated fields][ref-calculated-fields-expression] use.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/DHwqs0xicnw"
+  title="SQL function reference in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Completion offers:
+
+- **Functions**, each with its signature and a short description that links to
+  its category in the SQL API reference.
+- **Semantic views** and their **members**. Inside `MEASURE(`, only measures.
+- **Keywords**, such as `SELECT`, `WHERE` and `GROUP BY`. Keywords that change
+  data, such as `INSERT`, `UPDATE` and `DELETE`, aren't offered.
+
+Picking a function inserts its call with a placeholder for each argument. Press
+**Tab** to move to the next one. Inside a call, a hint shows the signature with
+the current argument in bold.
+
+To browse the functions by category, click **Insert function** in the SQL
+panel's toolbar. Search by name or by what a function does, such as `round` or
+`average`, and pick one to insert it at the cursor. **Insert function** shows
+only while you can edit the Semantic SQL: not on **Generated SQL**, **Semantic
+JSON** or **Semantic GraphQL**, or in a read-only report.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-light.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-dark.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+</Frame>
+
+## Advanced semantic queries
+
+A Semantic SQL query that the [data pane][ref-building-a-query] can't show,
+such as one with a CTE, a union, a subquery or several semantic views, is an
+advanced query. The data pane shows an **Advanced query** banner, and the
+controls that would change the query, such as clicking members, filtering and
+sorting, are disabled. You edit the query in the SQL panel, or ask the agent
+to change it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-dark.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
+</Frame>
+
+You can put an advanced query on a dashboard. Dashboard filters apply to its
+chart when the query names a single semantic view; see [Charts on advanced
+queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries).
+
+[ref-calculated-fields-expression]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
+[ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
+[ref-core-data-apis]: /reference/core-data-apis
+[ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
+[ref-creator-mode-sql]: /embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility
+[ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
+[ref-sql-functions]: /reference/core-data-apis/sql-api/reference#sql-functions-and-operators
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-building-a-query]: /docs/explore-analyze/workbooks/querying-data#building-a-query

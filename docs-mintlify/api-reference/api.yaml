@@ -39,6 +39,12 @@ tags:
   - name: Dashboard Exports
   - name: Notifications
   - name: Email
+  - name: Automations
+  - name: Automation Capabilities
+  - name: Automation Run Files
+  - name: Automation Settings
+  - name: Change Requests
+  - name: Change Request Merging
   - name: Scheduled Tasks
   - name: Workspace
   - name: Agents
@@ -209,6 +215,62 @@ paths:
         content: >-
           Stream the account audit log for a date range as a CSV attachment. Requires the
           `AuditLogManage` action.
+
+
+          An API key scoped to specific deployments answers `403` here.
+  /api/v1/automation-settings:
+    get:
+      operationId: getAutomationSettings
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationSettingsResponse'
+          description: ''
+      summary: Get automation settings
+      tags:
+        - Automation Settings
+      x-mint:
+        content: >-
+          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
+          key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          The limits every automation run in the account stops at, how often and how many scheduled
+          automations may run, and how many change requests each automation may keep open.
+
+
+          An API key scoped to specific deployments answers `403` here.
+    put:
+      operationId: updateAutomationSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAutomationSettingsInput'
+        description: UpdateAutomationSettingsInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationSettingsResponse'
+          description: ''
+      summary: Update automation settings
+      tags:
+        - Automation Settings
+      x-mint:
+        content: >-
+          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
+          key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          Replaces the account's automation limits: an omitted run limit goes back to its loosest
+          value, an omitted schedule limit no longer applies, and an omitted change request limit
+          goes back to its default. A run already going keeps the limits it started with, and an
+          automation already saved keeps its schedule.
 
 
           An API key scoped to specific deployments answers `403` here.
@@ -408,6 +470,999 @@ paths:
       summary: Get agent suggestions
       tags:
         - Agents
+  /api/v1/deployments/{deploymentId}/automation-capabilities:
+    get:
+      operationId: getAutomationCapabilities
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationCapabilitiesResponse'
+          description: ''
+      summary: Get automation run capabilities
+      tags:
+        - Automation Capabilities
+      x-mint:
+        content: >-
+          Whom a run of an automation the caller owns may email, whether it can post to Slack, and
+          the limits it stops at. The result describes capabilities for runs using the caller's
+          access. Changes nothing.
+  /api/v1/deployments/{deploymentId}/automation-runs:
+    get:
+      operationId: listAutomationRuns
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: subjectKey
+          schema:
+            description: Only runs about this subject, e.g. `pr:88`.
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/GetDeploymentAutomationRunsQueryStatus'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunsListResponse'
+          description: ''
+      summary: List automation runs
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Newest first. Filter by `subjectKey` for every run about one subject, or by `status`, e.g.
+          `queued`. Runs of every automation the caller sees. Unless the caller owns it, is an admin
+          or has `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`,
+          `changeRequest`, `usage` and cost are blank.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}:
+    get:
+      operationId: getAutomationRun
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunDetailResponse'
+          description: ''
+      summary: Get an automation run
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          The run with the event payload it got and its error detail. Only the automation's owner,
+          admins, and roles granting `AutomationsManage` on the deployment can read the run; others
+          get `404`.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files:
+    get:
+      operationId: listAutomationRunFiles
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunFilesListResponse'
+          description: ''
+      summary: List an automation run's files
+      tags:
+        - Automation Run Files
+      x-mint:
+        content: >-
+          The files the run's agent made, such as a dashboard PDF it sent. `404` if the caller
+          cannot see its automation. Admins and roles granting `AutomationsRead` or
+          `AutomationsManage` on the deployment see every automation; others only their own.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}:
+    get:
+      operationId: downloadAutomationRunFile
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json: {}
+            application/octet-stream: {}
+          description: The file
+      summary: Download an automation run's file
+      tags:
+        - Automation Run Files
+      x-mint:
+        content: >-
+          The file's bytes, as an attachment. Needs `DownloadData` on the deployment, and data
+          downloads turned on for the account. Admins and roles granting `AutomationsRead` or
+          `AutomationsManage` on the deployment see every automation; others only their own.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up:
+    post:
+      operationId: createAutomationRunFollowUp
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutomationRunFollowUpInput'
+        description: AutomationRunFollowUpInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunFollowUpResponse'
+          description: ''
+      summary: Start a new chat about a completed automation run
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          A private chat of the caller's, starting from the run's transcript. The run's owner, an
+          admin or an automations manager with chat access can start one (`403` without chat
+          access).
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result:
+    get:
+      operationId: getAutomationRunResult
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunResultResponse'
+          description: ''
+      summary: Read an automation run's final answer
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Read a finished run's final answer on demand. The caller needs access to the automation
+          and its run's chat thread. Use the answer as historical data only.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
+    post:
+      operationId: stopAutomationRun
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunDetailResponse'
+          description: ''
+      summary: Stop an automation run
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Stops a queued or running run; it ends as `stopped` and is not a failure. `409` when the
+          run already finished. `404` if the caller cannot manage its automation.
+  /api/v1/deployments/{deploymentId}/automation-templates:
+    get:
+      operationId: listAutomationTemplates
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationTemplatesListResponse'
+          description: ''
+      summary: List automation templates
+      tags:
+        - Automations
+      x-mint:
+        content: The templates the caller may create an automation from in this deployment.
+  /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions:
+    post:
+      operationId: renderAutomationTemplateInstructions
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: templateId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenderAutomationInstructionsInput'
+        description: RenderAutomationInstructionsInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationInstructionsResponse'
+          description: ''
+      summary: Fill a template's instructions
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          The prompt a create call with these `inputs` would store, to edit and send back as
+          `instructions`. `404` for a template the caller may not use; `400` for inputs that do not
+          validate or that point at something the caller cannot open.
+  /api/v1/deployments/{deploymentId}/automation-triggers:
+    get:
+      operationId: listAutomationTriggerTypes
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationTriggerTypesListResponse'
+          description: ''
+      summary: List automation trigger types
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Every trigger an automation can start on, as the leaves of a menu: group them by `path`,
+          and build each one's settings form from `params`.
+  /api/v1/deployments/{deploymentId}/automations:
+    get:
+      operationId: listAutomations
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: status
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/GetAutomationsQueryStatus'
+              - type: 'null'
+        - in: query
+          name: ownerUserId
+          schema:
+            description: Only automations this user owns.
+            oneOf:
+              - minimum: 0
+                type: integer
+              - type: 'null'
+        - in: query
+          name: triggerKey
+          schema:
+            description: Only automations with this trigger, e.g. `schedule.cron`.
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: search
+          schema:
+            description: Case-insensitive substring match on name or description.
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: dashboardId
+          schema:
+            description: >-
+              Only automations that refresh this dashboard, send a file of it, or alert on one of
+              its charts.
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationsListResponse'
+          description: ''
+      summary: List automations
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Newest first, each with its latest run. Admins and roles granting `AutomationsRead` or
+          `AutomationsManage` on the deployment see every automation; others only their own.
+    post:
+      operationId: createAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAutomationInput'
+        description: CreateAutomationInput
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Create an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Copies a template into a new automation the caller owns, or, without `templateId`, creates
+          a blank one from `name`, `instructions` and a trigger (Manual only when omitted). `404`
+          for a template the caller may not use; `400` for inputs or a trigger that do not validate,
+          a blank automation without a name or instructions, a report, dashboard, spreadsheet or tab
+          the caller cannot open, a missing name when the template has none, or a schedule that runs
+          more often than the account allows; `403` without `AutomationsCreate` on the deployment;
+          `409` when the caller already has the account's limit of active scheduled automations in
+          this deployment.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}:
+    delete:
+      operationId: deleteAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+        '204':
+          description: Automation deleted.
+      summary: Delete an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Stops it for good: its schedule, webhook and events start no more runs, and it leaves the
+          list. Its past runs stay. A draft is deleted outright.
+    get:
+      operationId: getAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Get an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          `404` if the caller cannot see it. Admins and roles granting `AutomationsRead` or
+          `AutomationsManage` on the deployment see every automation; others only their own.
+    patch:
+      operationId: updateAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAutomationInput'
+        description: UpdateAutomationInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Update an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Saves a new version with the fields sent. Pass `inputs` to update the settings of a
+          structured dashboard action. Only the owner may update an automation. Schedule, event, and
+          webhook runs use the owner's access. `400` for an invalid trigger or a schedule that runs
+          more often than allowed. `409` when a new schedule would pass the account's limit of
+          active scheduled automations.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft:
+    put:
+      operationId: saveAutomationDraft
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveAutomationDraftInput'
+        description: SaveAutomationDraftInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Save an automation draft
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Creates the caller's draft under a uuid the client picks, so the first save waits for
+          nothing, or updates it: a field left out keeps its saved value. A draft is seen only by
+          its owner and never runs; create it with this `uuid` to start it. Nothing in it needs to
+          be complete. `403` without `AutomationsCreate` on the deployment; `409` when the uuid
+          belongs to another automation.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check:
+    put:
+      operationId: recordInstructionsCheck
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordInstructionsCheckInput'
+        description: RecordInstructionsCheckInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationInstructionsCheckResponse'
+          description: ''
+      summary: Record an instructions check
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Replaces the latest dry-run check of a draft's or an automation's instructions. Saves no
+          new version. Only the owner may record one.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause:
+    post:
+      operationId: pauseAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Pause an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API
+          returns `409` if you request a run while the automation is paused. Saves no new version.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume:
+    post:
+      operationId: resumeAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Resume an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Lets its trigger start runs again; runs it missed while paused are not made up. `409` when
+          a schedule would pass the account's limit of active scheduled automations.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs:
+    get:
+      operationId: listRunsOfAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: subjectKey
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/GetAutomationRunsQueryStatus'
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunsListResponse'
+          description: ''
+      summary: List an automation's runs
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Newest first. Filter by `subjectKey` to find previous runs about one subject. `404` if the
+          caller cannot see the automation. Unless the caller owns it, is an admin or has
+          `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`, `changeRequest`,
+          `usage` and cost are blank.
+    post:
+      operationId: runAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunAutomationInput'
+        description: RunAutomationInput
+        required: false
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunStartResponse'
+          description: ''
+      summary: Run an automation now
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Starts a run whatever the automation's trigger, acting as the caller: their access, their
+          chat. The caller must own the automation or be an admin or automations manager, and have
+          chat access (`403` otherwise). `data` reaches the run as context. Without `data`, a call
+          while the caller's own Run now is queued joins it and returns that run's `runId`. `202`
+          with `status` `started` or `accepted` (queued, start not yet confirmed). `400` for a body
+          key other than `data`. `409` when it is paused or has no owner or prompt; `413` for `data`
+          over 64 KB; `503` when the run could not start.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
+    post:
+      operationId: takeOverAutomation
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationResponse'
+          description: ''
+      summary: Take over an automation
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Makes the caller its owner, so its runs act with the caller's access. `409` when a
+          schedule would pass the caller's limit of active scheduled automations.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook:
+    delete:
+      operationId: deleteAutomationWebhook
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json: {}
+          description: Successful response
+        '204':
+          description: Webhook deleted.
+      summary: Delete an automation webhook
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Its URL stops accepting events at once and its secret is deleted. Only the automation's
+          owner, an admin or a role granting `AutomationsManage` on the deployment may do this;
+          others get `403`.
+    get:
+      operationId: getAutomationWebhook
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationWebhookResponse'
+          description: ''
+      summary: Get an automation's webhook
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Its URL, public id and timestamps; never the secret. `404` if the caller cannot see the
+          automation or it has no webhook. Admins and roles granting `AutomationsRead` or
+          `AutomationsManage` on the deployment see every automation; others only their own.
+    post:
+      operationId: createAutomationWebhook
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationWebhookCreatedResponse'
+          description: ''
+      summary: Create an automation webhook
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          For an automation with the `webhook.inbound` trigger. Returns its URL and its secret,
+          which is shown only once. `409` if it already has one; `400` for another trigger. Only the
+          automation's owner, an admin or a role granting `AutomationsManage` on the deployment may
+          do this; others get `403`.
+
+
+          **Starting a run.** POST to `url` with `Authorization: Bearer <secret>` and any body of at
+          most 64 KB. A JSON body reaches the run as context; any other body is ignored. An optional
+          `Webhook-Id` header names the event: a retry that repeats it starts no second run.
+
+
+          ```
+
+          curl -X POST <url> -H "Authorization: Bearer <secret>" -H "Content-Type: application/json"
+          -H "Webhook-Id: <unique id>" --data '{"event":"order.created"}'
+
+          ```
+
+
+          `202` with `status` `started`, `absorbed` (a queued run took it) or `accepted` (queued,
+          start not yet confirmed), and the `runId`; or `duplicate`, with no `runId`, for a
+          `Webhook-Id` already delivered.
+
+
+          Errors carry an `error` code:
+
+
+          - `400` `body_invalid`: a JSON body that does not parse.
+
+          - `400` `webhook_id_invalid`: a `Webhook-Id` that is not 1 to 128 printable ASCII
+          characters without spaces.
+
+          - `401` `unauthorized`: a missing or wrong bearer secret.
+
+          - `404` `not_found`: the URL does not start a run, whatever the reason.
+
+          - `409` `paused`, `no_owner` or `no_prompt`: the automation cannot run now.
+
+          - `409` `in_progress`: a repeat of a `Webhook-Id` whose first delivery is still starting
+          its run; retry after `Retry-After`.
+
+          - `413` `body_too_large`: over 64 KB.
+
+          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (past 50 runs in 24
+          hours), with `Retry-After`.
+
+          - `503` `start_failed`: the run could not start; retry later.
+  /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret:
+    post:
+      operationId: regenerateAutomationWebhookSecret
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: automationUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationWebhookSecretResponse'
+          description: ''
+      summary: Regenerate an automation webhook's secret
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Returns a new secret, shown only once. The URL stays; the old secret stops working at
+          once. `404` if it has no webhook. Only the automation's owner, an admin or a role granting
+          `AutomationsManage` on the deployment may do this; others get `403`.
   /api/v1/deployments/{deploymentId}/build-status:
     get:
       operationId: buildStatus
@@ -433,6 +1488,188 @@ paths:
       summary: Latest build/compile status for a branch (production build or dev-mode)
       tags:
         - Deployments
+  /api/v1/deployments/{deploymentId}/change-requests:
+    get:
+      operationId: listChangeRequests
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: status
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/GetChangeRequestsQueryStatus'
+              - type: 'null'
+        - in: query
+          name: automationUuid
+          schema:
+            description: Only the requests this automation proposed.
+            oneOf:
+              - format: uuid
+                type: string
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestsListResponse'
+          description: ''
+      summary: List change requests
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          Data model changes automations propose, newest first. Results include only requests for
+          automations the caller owns. Admins and roles granting `AutomationsManage` see every
+          request in the deployment.
+  /api/v1/deployments/{deploymentId}/change-requests/count:
+    get:
+      operationId: countChangeRequests
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: status
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/CountChangeRequestsQueryStatus'
+              - type: 'null'
+        - in: query
+          name: automationUuid
+          schema:
+            description: Only the requests this automation proposed.
+            oneOf:
+              - format: uuid
+                type: string
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestsCountResponse'
+          description: ''
+      summary: Count change requests
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          How many match the filters, without listing them. Results include only requests for
+          automations the caller owns. Admins and roles granting `AutomationsManage` see every
+          request in the deployment.
+  /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}:
+    get:
+      operationId: getChangeRequest
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Get a change request
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          With its revisions, oldest first. Only requests of automations the caller owns, or every
+          one for admins and roles granting `AutomationsManage` on the deployment; others get `404`.
+  /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close:
+    post:
+      operationId: closeChangeRequest
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseChangeRequestInput'
+        description: CloseChangeRequestInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Close a change request
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          Its branch stays. An optional note says why, and the automation's later runs read it.
+          `409` when it is not open. Only requests of automations the caller owns, or every one for
+          admins and roles granting `AutomationsManage` on the deployment; others get `404`.
+  /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen:
+    post:
+      operationId: reopenChangeRequest
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Reopen a change request
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          Opens a closed request again. `409` when it is not closed, its branch was deleted, or
+          another request is open on its branch. Only requests of automations the caller owns, or
+          every one for admins and roles granting `AutomationsManage` on the deployment; others get
+          `404`.
   /api/v1/deployments/{deploymentId}/chat-history/threads:
     get:
       operationId: listChatHistoryThreads
@@ -2203,6 +3440,10 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`.
+
+
           Creates a scheduled notification — a recurring run of a dashboard whose rendered result is
           delivered to its recipients. The cadence is set by `scheduleType` plus the relevant time
           fields (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) or a raw `customCron` expression when
@@ -2315,6 +3556,10 @@ paths:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation accepts
+          only `{"isEnabled": false}` to pause the notification. Other updates return `403`.
 
 
           Updates a notification’s schedule definition. Any subset of the schedule fields may be
@@ -2454,6 +3699,10 @@ paths:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
+
+
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`.
 
 
           Subscribes one or more recipients (1–1000 per request) to a notification. Each recipient
@@ -2883,6 +4132,10 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.
+
+
           In preview: ask Cube support to enable it. Writes a report’s results into a Google Sheets
           tab from `destination.anchorCell`. The caller owns it: their Google account writes, with
           their data access. Needs read access to the report.
@@ -2980,6 +4233,11 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
+          replacement.
+
+
           In preview: ask Cube support to enable it. Omitted fields stay unchanged; `destination`
           and `schedule` are replaced whole, and `schedule: null` removes it. A new `reportId` needs
           read access to that report; `ownerUserId` transfers the delivery.
@@ -3011,8 +4269,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Its schedule stops firing until it is resumed;
-          a run can still be started by hand. Pausing a paused delivery changes nothing.
+          In preview: ask Cube support to enable it. Its schedule stops firing. You can resume the
+          delivery if the Scheduled page does not show **Scheduled has moved to Automations**. A run
+          can still be started by hand. Pausing a paused delivery changes nothing.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume:
     post:
       operationId: resumeReportDelivery
@@ -3041,6 +4300,11 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
+          replacement.
+
+
           In preview: ask Cube support to enable it. Its schedule fires again from the next due
           time; the fires missed while paused are not run.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs:
@@ -3745,8 +5009,13 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Scheduled task creation is retired. Create recurring work in
-          [Automations](/docs/explore-analyze/automations/create). This endpoint returns `403`.
+          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          `403`.
+
+
+          Saves a prompt the agent runs as the caller on `cronExpression` in `timezone`, or on
+          demand. Needs `ScheduledTasksCreate` (`403` otherwise). A cron fires at most hourly (`400`
+          otherwise), and a user can have 20 active tasks (`409` past that).
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}:
     delete:
       operationId: deleteScheduledTask
@@ -3834,9 +5103,14 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Pause an existing scheduled task by sending the JSON body `{"isEnabled": false}`. The
-          creator, an admin, or a role with `ScheduledTasksManage` can pause the task. Other updates
-          return `403`.
+          If the Scheduled page shows **Scheduled has moved to Automations**, only updates that
+          pause the task with `{"isEnabled": false}` are accepted. Other updates return `403`.
+
+
+          Changes the fields sent; `cronExpression: null` makes the task Manual. Only the creator,
+          an admin or a role granting `ScheduledTasksManage` on the deployment may do this (`403`
+          otherwise). A cron fires at most hourly (`400` otherwise), and a user can have 20 active
+          tasks (`409` past that).
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}/run:
     post:
       operationId: runScheduledTask
@@ -8170,6 +9444,130 @@ paths:
           active while the branch is viewed in Cube Cloud. Enabled branches are the ones listed by
           `GET /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
           qualify — personal dev branches and the deploy branch are rejected.
+  /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge:
+    post:
+      operationId: approveAndMerge
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveChangeRequestInput'
+        description: ApproveChangeRequestInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Approve and merge a change request
+      tags:
+        - Change Request Merging
+      x-mint:
+        content: >-
+          Squash-merges its branch into the deploy branch and deletes the branch. `409` when it is
+          not open or has no branch left; when its branch moved past `headHash` (`code:
+          "change_request_moved"`); when the merge conflicts (`"change_request_conflicting"`); or
+          when the deploy branch moved after the merge was checked (`"merge_target_moved"`: review
+          again, then merge). `400` when the deployment turns merging off or its repository accepts
+          changes only through a pull request. `500` when Cube couldn't check how it merges: try
+          again. Only requests of automations the caller owns, or every one for admins and roles
+          granting `AutomationsManage` on the deployment; others get `404`.
+  /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
+    get:
+      operationId: getConflicts
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestConflictsResponse'
+          description: ''
+      summary: Read a change request's merge conflicts
+      tags:
+        - Change Request Merging
+      x-mint:
+        content: >-
+          The files merging the deploy branch into the request's branch leaves conflicted, each with
+          git conflict markers and the common base of each conflict, the deploy branch commits the
+          request lacks, and the deploy branch commit it read. Resolve them with Update a change
+          request branch. Empty `files` when it merges cleanly. `409` when it is not open, has no
+          branch left, or more than 100 files or 5 MB of text conflict (`code:
+          "too_many_conflicts"`: a person resolves those). Only requests of automations the caller
+          owns, or every one for admins and roles granting `AutomationsManage` on the deployment;
+          others get `404`.
+  /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch:
+    post:
+      operationId: updateBranch
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChangeRequestBranchInput'
+        description: UpdateChangeRequestBranchInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Update a change request branch
+      tags:
+        - Change Request Merging
+      x-mint:
+        content: >-
+          Merges the deploy branch into the request's branch as one merge commit, a new revision to
+          review. When both changed the same lines, it refuses and moves neither branch, unless
+          `resolutions` resolves every conflicted file the conflicts read returned. `200` with the
+          request unchanged when it is already up to date. `403` when an automation run calls it for
+          a request of another automation. `409` when it is not open, has no branch left, conflicts
+          with the deploy branch without resolutions (`code: "change_request_conflicting"`), or a
+          branch moved since the conflicts read: the deploy branch past `resolutions.targetHash`
+          (`"merge_target_moved"`) or the request's past `resolutions.headHash`
+          (`"merge_head_moved"`); read the conflicts again. `400` when a resolution leaves a
+          conflicted file out, names a file that isn't conflicted or keeps conflict markers, or the
+          deployment's repository can't update a branch from Cube (merge with git instead). Only
+          requests of automations the caller owns, or every one for admins and roles granting
+          `AutomationsManage` on the deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/commit:
     post:
       operationId: commitChanges
@@ -9388,6 +10786,1097 @@ components:
         - expectedSourceHash
         - idempotencyKey
       type: object
+    ApproveChangeRequestInput:
+      properties:
+        headHash:
+          description: The latest revision's `headHash`, as reviewed. `409` when the branch has moved past it.
+          minLength: 1
+          type: string
+      required:
+        - headHash
+      type: object
+    AutomationCapabilitiesResponse:
+      properties:
+        email:
+          $ref: '#/components/schemas/AutomationEmailCapabilityResponse'
+        maxOpenChangeRequests:
+          description: Change requests one automation may keep open at once unless it sets a lower limit.
+          type: integer
+        runLimits:
+          $ref: '#/components/schemas/AutomationRunLimitsResponse'
+          description: What a run stops at unless its automation sets lower limits.
+        slack:
+          $ref: '#/components/schemas/AutomationSlackCapabilityResponse'
+      required:
+        - email
+        - slack
+        - runLimits
+        - maxOpenChangeRequests
+      type: object
+    AutomationChangeRequestLimitsResponse:
+      properties:
+        maxOpenPerAutomation:
+          description: Change requests one automation may keep open at once; a run past it revises an open one.
+          type: integer
+      required:
+        - maxOpenPerAutomation
+      type: object
+    AutomationEmailCapabilityResponse:
+      properties:
+        enabled:
+          description: Whether agents may send email in this workspace at all.
+          type: boolean
+        recipients:
+          $ref: '#/components/schemas/AutomationEmailCapabilityResponseRecipients'
+          description: >-
+            Whom the caller's runs may email: no one, only the caller, or active workspace members.
+            Never an address outside the workspace.
+      required:
+        - enabled
+        - recipients
+      type: object
+    AutomationEmailCapabilityResponseRecipients:
+      enum:
+        - none
+        - self
+        - workspaceMembers
+      type: string
+    AutomationInstructionsCheckResponse:
+      properties:
+        checkedAt:
+          format: date-time
+          type: string
+        instructionsHash:
+          description: The hash the check was recorded with.
+          type: string
+        passed:
+          type: boolean
+      required:
+        - instructionsHash
+        - passed
+        - checkedAt
+      type: object
+    AutomationInstructionsResponse:
+      properties:
+        instructions:
+          description: The template's prompt with its inputs filled, in Markdown.
+          type: string
+      required:
+        - instructions
+      type: object
+    AutomationLastRunResponse:
+      properties:
+        finishedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/AutomationLastRunResponseStatus'
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - uuid
+        - status
+      type: object
+    AutomationLastRunResponseStatus:
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+        - skipped
+        - timed_out
+        - budget_exceeded
+        - stopped
+      type: string
+    AutomationLimitsSettings:
+      properties:
+        fixMergeConflicts:
+          description: >-
+            Whether a deploy-branch push that conflicts one of its change requests starts a run that
+            merges it in and resolves the conflict. On by default.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        maxCostMicrodollars:
+          description: Cost at which a run stops as `budget_exceeded`.
+          oneOf:
+            - maximum: 10000000
+              type: integer
+              minimum: 10000
+            - type: 'null'
+        maxDurationSec:
+          description: Seconds a run may take before it stops as `timed_out`.
+          oneOf:
+            - maximum: 1800
+              type: integer
+              minimum: 60
+            - type: 'null'
+        maxOpenChangeRequests:
+          description: Its change requests open at once.
+          oneOf:
+            - maximum: 20
+              type: integer
+              minimum: 1
+            - type: 'null'
+        maxRunsPerDay:
+          description: Event runs it may start in 24 hours, under its trigger’s own cap.
+          oneOf:
+            - maximum: 1000
+              type: integer
+              minimum: 1
+            - type: 'null'
+      type: object
+    AutomationOnFailureSettings:
+      properties:
+        channels:
+          description: How they are told. `slack` is a Slack DM to each of them.
+          items:
+            enum:
+              - inbox
+              - email
+              - slack
+            type: string
+          type: array
+        notifyOnRecovery:
+          description: Also tell them when the next run succeeds.
+          type: boolean
+        pauseAfter:
+          description: Failures in a row that pause the automation; `null` never pauses it.
+          oneOf:
+            - maximum: 100
+              type: integer
+              minimum: 1
+            - type: 'null'
+        slackChannelIds:
+          description: Slack channels told about a failed run, by id, beside the users.
+          oneOf:
+            - items:
+                pattern: ^[CG][A-Z0-9]+$
+                type: string
+              type: array
+              maxItems: 50
+            - type: 'null'
+        userIds:
+          description: The users told about a failed run.
+          items:
+            type: integer
+          maxItems: 50
+          type: array
+      required:
+        - userIds
+        - channels
+        - notifyOnRecovery
+      type: object
+    AutomationResponse:
+      properties:
+        action:
+          $ref: '#/components/schemas/AutomationStageResponse'
+          description: What the agent is asked to do on each run.
+        condition:
+          description: The "only if" check after the trigger; `null` when there is none.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        deliveryDestinationKeys:
+          description: Configured delivery destinations on the automation detail.
+          oneOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        instructionsCheck:
+          description: The latest dry-run check of the instructions; `null` before the first.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationInstructionsCheckResponse'
+            - type: 'null'
+        lastRun:
+          description: The newest run; `null` before the first.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationLastRunResponse'
+            - type: 'null'
+        limits:
+          $ref: '#/components/schemas/AutomationLimitsSettings'
+          description: The limits it sets for itself; a `null` bound is not set.
+        name:
+          type: string
+        onFailure:
+          description: Who hears about a failed run; `null` when unset.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationOnFailureSettings'
+            - type: 'null'
+        openChangeRequestUuid:
+          description: Its change request waiting for review, if any.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        ownerUserId:
+          description: Who the automation runs as; `null` until someone takes it over.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        pausedAt:
+          description: When it was paused.
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+              format: date-time
+            - type: 'null'
+        pausedReason:
+          description: Why the automation is paused, when it is.
+          oneOf:
+            - type: string
+            - type: 'null'
+        runsLast30Days:
+          description: Runs created in the last 30 days.
+          type: integer
+        status:
+          $ref: '#/components/schemas/AutomationResponseStatus'
+        template:
+          description: The template it was created from.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationTemplateRefResponse'
+            - type: 'null'
+        trigger:
+          $ref: '#/components/schemas/AutomationStageResponse'
+        triggerKey:
+          description: The key of `trigger`, e.g. `schedule.cron`.
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        uuid:
+          format: uuid
+          type: string
+        versionNumber:
+          type: integer
+      required:
+        - uuid
+        - name
+        - status
+        - triggerKey
+        - trigger
+        - action
+        - versionNumber
+        - limits
+        - createdAt
+        - updatedAt
+        - runsLast30Days
+      type: object
+    AutomationResponseStatus:
+      enum:
+        - active
+        - paused
+        - draft
+      type: string
+    AutomationRunChangeRequestLinkResponse:
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        diffStat:
+          description: Saved change counts at this revision, if measured.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestDiffStatResponse'
+            - type: 'null'
+        headHash:
+          type: string
+        number:
+          type: integer
+        revisionNumber:
+          description: The revision of the change request this run made.
+          type: integer
+        sourceBranch:
+          type: string
+        summary:
+          oneOf:
+            - type: string
+            - type: 'null'
+        title:
+          type: string
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - uuid
+        - revisionNumber
+        - number
+        - sourceBranch
+        - headHash
+        - title
+        - createdAt
+      type: object
+    AutomationRunDetailResponse:
+      properties:
+        automationUuid:
+          format: uuid
+          type: string
+        changeRequest:
+          description: The change request this run proposed changes in.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunChangeRequestLinkResponse'
+            - type: 'null'
+        chatThreadUuid:
+          description: The chat thread with the transcript and answer.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        costMicrodollars:
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        durationMs:
+          description: '`null` until the run has started and finished.'
+          oneOf:
+            - type: integer
+            - type: 'null'
+        errorCode:
+          oneOf:
+            - type: string
+            - type: 'null'
+        errorDetail:
+          description: Why the run failed, in detail; `null` when not recorded.
+          oneOf:
+            - {}
+            - type: 'null'
+        eventAt:
+          description: When the newest event it took happened.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        finishedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        instructions:
+          description: >-
+            The instructions the run started with, from its automation version; `null` before it
+            started.
+          oneOf:
+            - type: string
+            - type: 'null'
+        kind:
+          $ref: '#/components/schemas/AutomationRunDetailResponseKind'
+          description: How the run was asked for.
+        limits:
+          description: The limits the run started with.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunLimitsResponse'
+            - type: 'null'
+        number:
+          description: >-
+            A short id to refer to the run by. It grows with every run in the tenant, so one
+            automation's runs skip numbers.
+          type: integer
+        outcome:
+          description: Why it ended as it did, such as a skip reason.
+          oneOf:
+            - type: string
+            - type: 'null'
+        queuedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        requestedByUserId:
+          description: The user who started a manual or API run.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/AutomationRunDetailResponseStatus'
+        stoppedByUserId:
+          description: The user who stopped a `stopped` run.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        subjectKey:
+          description: What the run is about, e.g. `pr:88`.
+          oneOf:
+            - type: string
+            - type: 'null'
+        triggerKey:
+          oneOf:
+            - type: string
+            - type: 'null'
+        triggerPayload:
+          description: The facts the run got; `null` when there were none.
+          oneOf:
+            - {}
+            - type: 'null'
+        usage:
+          description: Tokens the agent used; absent before it ran.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunUsageResponse'
+            - type: 'null'
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - uuid
+        - number
+        - automationUuid
+        - status
+        - kind
+        - costMicrodollars
+        - createdAt
+      type: object
+    AutomationRunDetailResponseKind:
+      enum:
+        - schedule
+        - event
+        - manual
+        - api
+        - test
+      type: string
+    AutomationRunDetailResponseStatus:
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+        - skipped
+        - timed_out
+        - budget_exceeded
+        - stopped
+      type: string
+    AutomationRunFileResponse:
+      properties:
+        columnCount:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        createdAt:
+          pattern: \d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d.\d+Z?
+          type: string
+        expiresAt:
+          description: After this time the file is no longer served; `null` keeps it.
+          oneOf:
+            - pattern: \d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d.\d+Z?
+              type: string
+            - type: 'null'
+        id:
+          format: uuid
+          type: string
+        mimeType:
+          type: string
+        name:
+          type: string
+        pageCount:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        pixelHeight:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        pixelWidth:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        rowCount:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        size:
+          description: Bytes.
+          type: integer
+      required:
+        - id
+        - name
+        - mimeType
+        - size
+        - createdAt
+      type: object
+    AutomationRunFilesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationRunFileResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
+    AutomationRunFollowUpInput:
+      properties:
+        message:
+          maxLength: 20000
+          minLength: 1
+          type: string
+        requestId:
+          format: uuid
+          type: string
+      required:
+        - requestId
+        - message
+      type: object
+    AutomationRunFollowUpResponse:
+      properties:
+        chatUuid:
+          format: uuid
+          type: string
+      required:
+        - chatUuid
+      type: object
+    AutomationRunLimitsResponse:
+      properties:
+        maxCostMicrodollars:
+          description: At this cost the run stops as `budget_exceeded`.
+          type: integer
+        maxDurationSec:
+          description: At this many seconds the run stops as `timed_out`.
+          type: integer
+      required:
+        - maxDurationSec
+        - maxCostMicrodollars
+      type: object
+    AutomationRunResponse:
+      properties:
+        automationUuid:
+          format: uuid
+          type: string
+        changeRequest:
+          description: The change request this run proposed changes in.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunChangeRequestLinkResponse'
+            - type: 'null'
+        chatThreadUuid:
+          description: The chat thread with the transcript and answer.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        costMicrodollars:
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        durationMs:
+          description: '`null` until the run has started and finished.'
+          oneOf:
+            - type: integer
+            - type: 'null'
+        errorCode:
+          oneOf:
+            - type: string
+            - type: 'null'
+        eventAt:
+          description: When the newest event it took happened.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        finishedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        kind:
+          $ref: '#/components/schemas/AutomationRunResponseKind'
+          description: How the run was asked for.
+        limits:
+          description: The limits the run started with.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunLimitsResponse'
+            - type: 'null'
+        number:
+          description: >-
+            A short id to refer to the run by. It grows with every run in the tenant, so one
+            automation's runs skip numbers.
+          type: integer
+        outcome:
+          description: Why it ended as it did, such as a skip reason.
+          oneOf:
+            - type: string
+            - type: 'null'
+        queuedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        requestedByUserId:
+          description: The user who started a manual or API run.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/AutomationRunResponseStatus'
+        stoppedByUserId:
+          description: The user who stopped a `stopped` run.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        subjectKey:
+          description: What the run is about, e.g. `pr:88`.
+          oneOf:
+            - type: string
+            - type: 'null'
+        triggerKey:
+          oneOf:
+            - type: string
+            - type: 'null'
+        usage:
+          description: Tokens the agent used; absent before it ran.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunUsageResponse'
+            - type: 'null'
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - uuid
+        - number
+        - automationUuid
+        - status
+        - kind
+        - costMicrodollars
+        - createdAt
+      type: object
+    AutomationRunResponseKind:
+      enum:
+        - schedule
+        - event
+        - manual
+        - api
+        - test
+      type: string
+    AutomationRunResponseStatus:
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+        - skipped
+        - timed_out
+        - budget_exceeded
+        - stopped
+      type: string
+    AutomationRunResultResponse:
+      description: A finished automation run's saved answer.
+      properties:
+        text:
+          description: The final answer, or null when no answer is available.
+          oneOf:
+            - type: string
+            - type: 'null'
+        truncated:
+          description: Whether the answer was clipped to the response size limit.
+          type: boolean
+      required:
+        - truncated
+      type: object
+    AutomationRunStartResponse:
+      properties:
+        runId:
+          format: uuid
+          type: string
+        status:
+          $ref: '#/components/schemas/AutomationRunStartResponseStatus'
+          description: '`accepted`: the run is queued, its start not yet confirmed.'
+      required:
+        - status
+        - runId
+      type: object
+    AutomationRunStartResponseStatus:
+      enum:
+        - started
+        - accepted
+      type: string
+    AutomationRunUsageResponse:
+      properties:
+        cacheReadTokens:
+          description: Input tokens read from the prompt cache.
+          type: integer
+        cacheWriteTokens:
+          description: Input tokens written to the prompt cache.
+          type: integer
+        inputTokens:
+          description: Uncached input tokens the model calls used.
+          type: integer
+        outputTokens:
+          description: Output tokens the model calls produced.
+          type: integer
+      required:
+        - inputTokens
+        - outputTokens
+        - cacheWriteTokens
+        - cacheReadTokens
+      type: object
+    AutomationRunsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationRunResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
+    AutomationScheduleLimitsResponse:
+      properties:
+        maxActivePerUser:
+          description: Active scheduled automations one user may own in a deployment; `null` when not limited.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        minIntervalMinutes:
+          description: The shortest time between two runs of one schedule, in minutes; `null` when not limited.
+          oneOf:
+            - type: integer
+            - type: 'null'
+      type: object
+    AutomationSettingsResponse:
+      properties:
+        changeRequestLimits:
+          $ref: '#/components/schemas/AutomationChangeRequestLimitsResponse'
+          description: How many change requests each automation may keep open.
+        runLimits:
+          $ref: '#/components/schemas/AutomationRunLimitsResponse'
+          description: What every automation run in the account stops at.
+        scheduleLimits:
+          $ref: '#/components/schemas/AutomationScheduleLimitsResponse'
+          description: How often a scheduled automation may run, and how many each user may keep active.
+      required:
+        - runLimits
+        - scheduleLimits
+        - changeRequestLimits
+      type: object
+    AutomationSlackCapabilityResponse:
+      properties:
+        installed:
+          description: >-
+            Whether Cube is installed in a Slack workspace, so a run can post to a channel or DM the
+            caller.
+          type: boolean
+      required:
+        - installed
+      type: object
+    AutomationStageResponse:
+      properties:
+        key:
+          description: What the stage is, e.g. `schedule.cron`.
+          type: string
+        params:
+          description: The settings, as the stage defines them.
+          oneOf:
+            - {}
+            - type: 'null'
+        v:
+          description: The version of the stage's settings.
+          type: integer
+      required:
+        - key
+        - v
+      type: object
+    AutomationTemplateInputResponse:
+      properties:
+        default:
+          description: >-
+            An input without a default is required. A text default may hold `{{input}}` or
+            `{{input.label}}` of the inputs above it.
+          oneOf:
+            - oneOf:
+                - type: string
+                - type: number
+                - type: boolean
+                - type: array
+                  items:
+                    oneOf:
+                      - type: string
+                      - type: number
+                      - type: boolean
+                  maxItems: 20
+            - type: 'null'
+        id:
+          type: string
+        multiple:
+          description: The value is a list of one or more.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        of:
+          description: >-
+            The input above it this one is picked within: a tab of a spreadsheet, a widget of a
+            dashboard, a measure of a widget.
+          oneOf:
+            - type: string
+            - type: 'null'
+        optionTexts:
+          description: How the prompt words each of `options`, in the same order.
+          oneOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+        options:
+          description: The values a `choice` accepts.
+          oneOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AutomationTemplateInputResponseType'
+          description: >-
+            A `report`, `dashboard` or `google-sheet-tab` takes an id, a `dashboard-widget` a widget
+            id, a `measure` a widget column, a `google-spreadsheet` a link or ID, a `slack-channel`
+            a channel id, an `email` `user:<id>` or `group:<id>`, a `destination` `email:user:<id>`,
+            `email:group:<id>` or `slack:<channel id>`, a `choice` one of `options`.
+      required:
+        - id
+        - type
+      type: object
+    AutomationTemplateInputResponseType:
+      enum:
+        - text
+        - number
+        - boolean
+        - cell
+        - choice
+        - destination
+        - report
+        - dashboard
+        - dashboard-widget
+        - measure
+        - google-spreadsheet
+        - google-sheet-tab
+        - email
+        - slack-channel
+      type: string
+    AutomationTemplateRefResponse:
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+      required:
+        - id
+        - version
+      type: object
+    AutomationTemplateResponse:
+      properties:
+        category:
+          type: string
+        featured:
+          description: Whether the gallery shows it under Featured.
+          type: boolean
+        icon:
+          type: string
+        id:
+          type: string
+        inputs:
+          description: 'In fill order: an input may use only the inputs above it.'
+          items:
+            $ref: '#/components/schemas/AutomationTemplateInputResponse'
+          type: array
+        name:
+          description: The name an automation gets when the caller passes none, filled from the inputs.
+          oneOf:
+            - type: string
+            - type: 'null'
+        prompt:
+          description: The instructions, with `{{input}}` and `{{user.name}}` where values go.
+          type: string
+        trigger:
+          $ref: '#/components/schemas/AutomationStageResponse'
+          description: The trigger an automation gets unless the caller picks one.
+        version:
+          type: integer
+      required:
+        - id
+        - version
+        - category
+        - icon
+        - featured
+        - inputs
+        - trigger
+        - prompt
+      type: object
+    AutomationTemplatesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationTemplateResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
+    AutomationTriggerInput:
+      properties:
+        key:
+          description: The trigger, e.g. `schedule.cron`.
+          minLength: 1
+          type: string
+        params:
+          description: The trigger's settings, e.g. `{ cron, timezone }`.
+          not:
+            type: 'null'
+      required:
+        - key
+        - params
+      type: object
+    AutomationTriggerTypeResponse:
+      properties:
+        key:
+          description: Stored as the trigger `key`, e.g. `dataModel.buildFinished`.
+          type: string
+        params:
+          additionalProperties: true
+          description: >-
+            The settings an automation stores as `trigger.params`. `x-input: users` marks a list of
+            user ids, `x-input: branches` a list of branch names.
+          type: object
+        path:
+          description: >-
+            Menu segments, source first, e.g. `["dataModel", "buildFinished"]`. Leaves sharing a
+            prefix share a menu.
+          items:
+            type: string
+          type: array
+        payload:
+          additionalProperties: true
+          description: The facts a run of this trigger gets.
+          type: object
+        v:
+          description: The settings version a new automation stores.
+          type: integer
+      required:
+        - key
+        - v
+        - path
+        - params
+        - payload
+      type: object
+    AutomationTriggerTypesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationTriggerTypeResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
+    AutomationWebhookCreatedResponse:
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        publicId:
+          description: The last segment of `url`.
+          type: string
+        secret:
+          description: >-
+            Sent as `Authorization: Bearer <secret>`. Returned only now, and only its encrypted copy
+            is kept: store it.
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        url:
+          description: Where a sender POSTs to start a run.
+          type: string
+      required:
+        - secret
+        - publicId
+        - url
+        - createdAt
+        - updatedAt
+      type: object
+    AutomationWebhookResponse:
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        publicId:
+          description: The last segment of `url`.
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        url:
+          description: Where a sender POSTs to start a run.
+          type: string
+      required:
+        - publicId
+        - url
+        - createdAt
+        - updatedAt
+      type: object
+    AutomationWebhookSecretResponse:
+      properties:
+        secret:
+          description: >-
+            The new secret; the old one no longer works. Sent as `Authorization: Bearer <secret>`.
+            Returned only now, and only its encrypted copy is kept: store it.
+          type: string
+      required:
+        - secret
+      type: object
+    AutomationsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
     BranchDiffFile:
       properties:
         binary:
@@ -9783,6 +12272,438 @@ components:
         - max
         - geo
       type: string
+    ChangeRequestCheckResponse:
+      properties:
+        checkedAt:
+          format: date-time
+          type: string
+        key:
+          $ref: '#/components/schemas/ChangeRequestCheckResponseKey'
+          description: What Cube checked.
+        message:
+          description: The first error, or why the check could not run.
+          oneOf:
+            - type: string
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ChangeRequestCheckResponseStatus'
+          description: '`unavailable` when the check could not run, such as with no running environment.'
+      required:
+        - key
+        - status
+        - checkedAt
+      type: object
+    ChangeRequestCheckResponseKey:
+      enum:
+        - compile
+      type: string
+    ChangeRequestCheckResponseStatus:
+      enum:
+        - passed
+        - failed
+        - unavailable
+      type: string
+    ChangeRequestConflictedFileResponse:
+      properties:
+        content:
+          description: >-
+            Its text after merging. Each conflict shows the request's lines, then the common base
+            (after `|||||||`), then the deploy branch's. When one side deleted it, the other side's
+            text; null when neither left it in place.
+          oneOf:
+            - type: string
+            - type: 'null'
+        deletedOn:
+          description: >-
+            Which side deleted it while the other changed it: `branch` for the request, `target` for
+            the deploy branch. Null when both kept it.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestConflictedFileResponseDeletedOn'
+            - type: 'null'
+        path:
+          description: Its path from the repository root.
+          type: string
+      required:
+        - path
+      type: object
+    ChangeRequestConflictedFileResponseDeletedOn:
+      enum:
+        - branch
+        - target
+      type: string
+    ChangeRequestConflictsResponse:
+      properties:
+        files:
+          description: Empty when the deploy branch merges in cleanly.
+          items:
+            $ref: '#/components/schemas/ChangeRequestConflictedFileResponse'
+          type: array
+        headHash:
+          description: >-
+            The request branch's commit the deploy branch was merged into. Send it back with the
+            resolutions.
+          type: string
+        targetCommits:
+          description: >-
+            The deploy branch's commits the request lacks, newest first, at most 50: why the other
+            side changed.
+          items:
+            $ref: '#/components/schemas/ChangeRequestTargetCommitResponse'
+          type: array
+        targetHash:
+          description: The deploy branch commit merged in. Send it back with the resolutions.
+          type: string
+      required:
+        - targetHash
+        - headHash
+        - files
+        - targetCommits
+      type: object
+    ChangeRequestDetailResponse:
+      properties:
+        automationName:
+          description: That automation's name.
+          oneOf:
+            - type: string
+            - type: 'null'
+        automationUuid:
+          description: The automation that proposed the change.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        checks:
+          description: Checks Cube ran on the latest revision's head.
+          items:
+            $ref: '#/components/schemas/ChangeRequestCheckResponse'
+          type: array
+        closeNote:
+          description: Why the person who closed it did.
+          oneOf:
+            - type: string
+            - type: 'null'
+        conflictFix:
+          description: >-
+            Whether a run of its automation fixes its merge conflicts: `fixing` now, `off` in the
+            automation's settings, or `on`. Null when it is not open or no automation's; only
+            getting the request returns it.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestDetailResponseConflictFix'
+            - type: 'null'
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          description: The latest revision's summary of what changed.
+          oneOf:
+            - type: string
+            - type: 'null'
+        diffStat:
+          description: >-
+            What the request changes against its target's fork point, as of its latest revision;
+            null until measured.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestDiffStatResponse'
+            - type: 'null'
+        mergeability:
+          $ref: '#/components/schemas/ChangeRequestMergeabilityResponse'
+        number:
+          description: Shown as `#12`; the API takes it in place of the UUID.
+          type: integer
+        resolvedByUserId:
+          description: Who merged or closed it; null when it ended on its own.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        revisions:
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/ChangeRequestRevisionResponse'
+          type: array
+        sourceBranch:
+          description: The branch with the proposed change.
+          type: string
+        status:
+          $ref: '#/components/schemas/ChangeRequestDetailResponseStatus'
+        targetBranch:
+          description: 'The branch it merges into: the deploy branch.'
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - revisions
+        - uuid
+        - number
+        - title
+        - status
+        - sourceBranch
+        - targetBranch
+        - checks
+        - mergeability
+        - createdAt
+        - updatedAt
+      type: object
+    ChangeRequestDetailResponseConflictFix:
+      enum:
+        - fixing
+        - 'off'
+        - 'on'
+      type: string
+    ChangeRequestDetailResponseStatus:
+      enum:
+        - open
+        - merged
+        - closed
+        - superseded
+      type: string
+    ChangeRequestDiffStatResponse:
+      properties:
+        commits:
+          description: Commits on the branch since it forked, at most 100.
+          type: integer
+        deletions:
+          description: Lines removed.
+          type: integer
+        files:
+          description: Files changed.
+          type: integer
+        insertions:
+          description: Lines added.
+          type: integer
+      required:
+        - files
+        - insertions
+        - deletions
+        - commits
+      type: object
+    ChangeRequestMergeabilityResponse:
+      properties:
+        state:
+          $ref: '#/components/schemas/ChangeRequestMergeabilityResponseState'
+          description: >-
+            How the latest revision merges into the deployment's branch now: `behind` merges once
+            the branch is updated, `conflicting` needs the conflict resolved. `unknown` when no
+            check holds at both branches' current tips, or the request is not open.
+      required:
+        - state
+      type: object
+    ChangeRequestMergeabilityResponseState:
+      enum:
+        - up_to_date
+        - behind
+        - conflicting
+        - unknown
+      type: string
+    ChangeRequestResolutionsInput:
+      properties:
+        files:
+          description: One entry for every conflicted file, and only those.
+          items:
+            $ref: '#/components/schemas/ResolvedFileInput'
+          maxItems: 100
+          type: array
+        headHash:
+          description: The `headHash` the conflicts read returned. `409` when the request branch moved since.
+          minLength: 1
+          type: string
+        targetHash:
+          description: The `targetHash` the conflicts read returned. `409` when the deploy branch moved since.
+          minLength: 1
+          type: string
+      required:
+        - targetHash
+        - headHash
+        - files
+      type: object
+    ChangeRequestResponse:
+      properties:
+        automationName:
+          description: That automation's name.
+          oneOf:
+            - type: string
+            - type: 'null'
+        automationUuid:
+          description: The automation that proposed the change.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        checks:
+          description: Checks Cube ran on the latest revision's head.
+          items:
+            $ref: '#/components/schemas/ChangeRequestCheckResponse'
+          type: array
+        closeNote:
+          description: Why the person who closed it did.
+          oneOf:
+            - type: string
+            - type: 'null'
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          description: The latest revision's summary of what changed.
+          oneOf:
+            - type: string
+            - type: 'null'
+        diffStat:
+          description: >-
+            What the request changes against its target's fork point, as of its latest revision;
+            null until measured.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestDiffStatResponse'
+            - type: 'null'
+        mergeability:
+          $ref: '#/components/schemas/ChangeRequestMergeabilityResponse'
+        number:
+          description: Shown as `#12`; the API takes it in place of the UUID.
+          type: integer
+        resolvedByUserId:
+          description: Who merged or closed it; null when it ended on its own.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        sourceBranch:
+          description: The branch with the proposed change.
+          type: string
+        status:
+          $ref: '#/components/schemas/ChangeRequestResponseStatus'
+        targetBranch:
+          description: 'The branch it merges into: the deploy branch.'
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        uuid:
+          format: uuid
+          type: string
+      required:
+        - uuid
+        - number
+        - title
+        - status
+        - sourceBranch
+        - targetBranch
+        - checks
+        - mergeability
+        - createdAt
+        - updatedAt
+      type: object
+    ChangeRequestResponseStatus:
+      enum:
+        - open
+        - merged
+        - closed
+        - superseded
+      type: string
+    ChangeRequestRevisionMergeResponse:
+      properties:
+        resolvedPaths:
+          description: The files the merge conflicted on, as the revision resolved them; empty when clean.
+          items:
+            type: string
+          type: array
+        targetHash:
+          description: The deploy branch commit the revision merged in.
+          type: string
+      required:
+        - targetHash
+        - resolvedPaths
+      type: object
+    ChangeRequestRevisionResponse:
+      properties:
+        baseHash:
+          description: The branch commit before this revision; null when the revision created the branch.
+          oneOf:
+            - type: string
+            - type: 'null'
+        checks:
+          description: Checks Cube ran on the revision's head; empty until one finishes.
+          items:
+            $ref: '#/components/schemas/ChangeRequestCheckResponse'
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        createdByUserId:
+          description: Who committed it, when a person did; null for the automation's own revision.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        headHash:
+          description: The branch commit this revision proposes.
+          type: string
+        merge:
+          description: >-
+            Set when the revision's head merged the deploy branch in, by Update a change request
+            branch.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestRevisionMergeResponse'
+            - type: 'null'
+        revisionNumber:
+          type: integer
+        runUuid:
+          description: The automation run that made the revision.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
+        summary:
+          description: 'The rest of the commit message: why it changed.'
+          oneOf:
+            - type: string
+            - type: 'null'
+        title:
+          description: The first line of the revision's commit message.
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - revisionNumber
+        - headHash
+        - checks
+        - createdAt
+      type: object
+    ChangeRequestTargetCommitResponse:
+      properties:
+        hash:
+          type: string
+        message:
+          description: Its full message.
+          type: string
+      required:
+        - hash
+        - message
+      type: object
+    ChangeRequestsCountResponse:
+      properties:
+        count:
+          description: How many change requests match the filters.
+          type: integer
+      required:
+        - count
+      type: object
+    ChangeRequestsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ChangeRequestResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
     ChatHistoryDashboard:
       properties:
         publicId:
@@ -10119,6 +13040,15 @@ components:
         - internal
         - external
       type: string
+    CloseChangeRequestInput:
+      properties:
+        note:
+          description: Why it is closed. The automation's later runs read it, so they don't propose it again.
+          oneOf:
+            - maxLength: 2000
+              type: string
+            - type: 'null'
+      type: object
     ColumnFormatOverride:
       properties:
         decimalPlaces:
@@ -10359,6 +13289,13 @@ components:
             - type: string
             - type: 'null'
       type: object
+    CountChangeRequestsQueryStatus:
+      enum:
+        - open
+        - merged
+        - closed
+        - superseded
+      type: string
     CreateApiKeyInput:
       properties:
         allowedEndpoints:
@@ -10382,6 +13319,91 @@ components:
             - type: 'null'
       required:
         - name
+      type: object
+    CreateAutomationInput:
+      properties:
+        active:
+          description: '`false` creates it paused. Defaults to `true`.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        agentId:
+          description: >-
+            The agent its runs use, one of the deployment's the caller may use; `null` follows the
+            deployment's default agent.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        description:
+          description: Shown under the name in the automations list.
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        inputs:
+          description: >-
+            Values for the template's inputs; an omitted one takes its default. A `multiple` input
+            takes a list.
+          oneOf:
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+                  - type: array
+                    items:
+                      oneOf:
+                        - type: string
+                        - type: number
+                        - type: boolean
+                    maxItems: 20
+            - type: 'null'
+        instructions:
+          description: >-
+            What the agent does on each run, in Markdown. Replaces a template's own; the template's
+            inputs still fill its deliveries.
+          oneOf:
+            - maxLength: 20000
+              type: string
+              pattern: \S
+            - type: 'null'
+        limits:
+          description: Lower limits for its runs than the account’s.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationLimitsSettings'
+            - type: 'null'
+        name:
+          description: Required for a blank automation, and unless the template has a `name` of its own.
+          oneOf:
+            - maxLength: 255
+              type: string
+              pattern: \S
+            - type: 'null'
+        onFailure:
+          description: Who hears about a failed run, and how.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationOnFailureSettings'
+            - type: 'null'
+        templateId:
+          description: Leave out for a blank automation, which needs `instructions`.
+          oneOf:
+            - minLength: 1
+              type: string
+            - type: 'null'
+        trigger:
+          description: Replaces the template's trigger.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationTriggerInput'
+            - type: 'null'
+        uuid:
+          description: >-
+            The uuid of the caller's draft to create it from; the draft is replaced. A new uuid is
+            generated when omitted.
+          oneOf:
+            - format: uuid
+              type: string
+            - type: 'null'
       type: object
     CreateBranchRequest:
       properties:
@@ -15316,6 +18338,41 @@ components:
       required:
         - sessionId
       type: object
+    GetAutomationRunsQueryStatus:
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+        - skipped
+        - timed_out
+        - budget_exceeded
+        - stopped
+      type: string
+    GetAutomationsQueryStatus:
+      enum:
+        - active
+        - paused
+        - draft
+      type: string
+    GetChangeRequestsQueryStatus:
+      enum:
+        - open
+        - merged
+        - closed
+        - superseded
+      type: string
+    GetDeploymentAutomationRunsQueryStatus:
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+        - skipped
+        - timed_out
+        - budget_exceeded
+        - stopped
+      type: string
     GetDeploymentEnvironmentsQueryType:
       enum:
         - production
@@ -16999,6 +20056,20 @@ components:
         - dataSource
         - cubeStore
       type: string
+    RecordInstructionsCheckInput:
+      properties:
+        instructionsHash:
+          description: A hash of the checked instructions and trigger, chosen by the client.
+          maxLength: 64
+          minLength: 1
+          type: string
+        passed:
+          description: Whether a run can follow the instructions.
+          type: boolean
+      required:
+        - instructionsHash
+        - passed
+      type: object
     RefreshReportInput:
       properties:
         anchorCell:
@@ -17149,6 +20220,26 @@ components:
           type: array
       required:
         - files
+      type: object
+    RenderAutomationInstructionsInput:
+      properties:
+        inputs:
+          description: The same `inputs` a create call takes.
+          oneOf:
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+                  - type: array
+                    items:
+                      oneOf:
+                        - type: string
+                        - type: number
+                        - type: boolean
+                    maxItems: 20
+            - type: 'null'
       type: object
     ReplaceJsonConfigTextInput:
       properties:
@@ -18013,6 +21104,20 @@ components:
         - items
         - data
       type: object
+    ResolvedFileInput:
+      properties:
+        content:
+          description: Its resolved text, with no conflict markers left; null deletes it.
+          oneOf:
+            - type: string
+            - type: 'null'
+        path:
+          description: A conflicted file's path, as the conflicts read named it.
+          minLength: 1
+          type: string
+      required:
+        - path
+      type: object
     ResourceOwner:
       properties:
         email:
@@ -18245,6 +21350,16 @@ components:
         - items
         - pageInfo
       type: object
+    RunAutomationInput:
+      properties:
+        data:
+          description: >-
+            Any JSON value, passed to the run as context the agent treats as untrusted. At most 64
+            KB.
+          oneOf:
+            - {}
+            - type: 'null'
+      type: object
     RunScheduledTaskResponse:
       properties:
         chatThreadUuid:
@@ -18252,6 +21367,61 @@ components:
           type: string
       required:
         - chatThreadUuid
+      type: object
+    SaveAutomationDraftInput:
+      properties:
+        activeOnCreate:
+          description: Whether the editor is set to activate this automation on creation.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        agentId:
+          description: >-
+            The agent its runs use, one of the deployment's the caller may use; `null` follows the
+            deployment's default agent.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        description:
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        inputs:
+          description: The form's picks for the template's inputs, stored as sent and checked only on create.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        instructions:
+          oneOf:
+            - maxLength: 20000
+              type: string
+            - type: 'null'
+        limits:
+          oneOf:
+            - $ref: '#/components/schemas/AutomationLimitsSettings'
+            - type: 'null'
+        name:
+          oneOf:
+            - maxLength: 255
+              type: string
+            - type: 'null'
+        onFailure:
+          oneOf:
+            - $ref: '#/components/schemas/AutomationOnFailureSettings'
+            - type: 'null'
+        templateId:
+          description: The template the draft started from.
+          oneOf:
+            - minLength: 1
+              type: string
+            - type: 'null'
+        trigger:
+          description: Kept only when it validates; otherwise the last one stays.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationTriggerInput'
+            - type: 'null'
       type: object
     SaveDatabricksMetricViewIntegrationInput:
       properties:
@@ -19507,6 +22677,131 @@ components:
             - type: string
             - type: 'null'
       type: object
+    UpdateAutomationChangeRequestLimitsInput:
+      properties:
+        maxOpenPerAutomation:
+          description: At most 20. Omit for 5.
+          oneOf:
+            - maximum: 20
+              type: integer
+              minimum: 1
+            - type: 'null'
+      type: object
+    UpdateAutomationInput:
+      properties:
+        agentId:
+          description: >-
+            The agent its runs use, one of the deployment's the caller may use; `null` follows the
+            deployment's default agent.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        description:
+          description: Empty clears it.
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        inputs:
+          description: Editable inputs for a structured dashboard action.
+          oneOf:
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+                  - type: array
+                    items:
+                      oneOf:
+                        - type: string
+                        - type: number
+                        - type: boolean
+                    maxItems: 20
+            - type: 'null'
+        instructions:
+          description: What the agent does on each run, in Markdown.
+          oneOf:
+            - maxLength: 20000
+              type: string
+              pattern: \S
+            - type: 'null'
+        limits:
+          description: Replaces its own limits; `null` goes back to the account’s.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationLimitsSettings'
+            - type: 'null'
+        name:
+          oneOf:
+            - maxLength: 255
+              type: string
+              pattern: \S
+            - type: 'null'
+        onFailure:
+          description: Who hears about a failed run, and how; `null` unsets it.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationOnFailureSettings'
+            - type: 'null'
+        trigger:
+          oneOf:
+            - $ref: '#/components/schemas/AutomationTriggerInput'
+            - type: 'null'
+      type: object
+    UpdateAutomationRunLimitsInput:
+      properties:
+        maxCostMicrodollars:
+          description: In microdollars (1 000 000 = $1), at most 10000000. Omit to use the maximum.
+          oneOf:
+            - maximum: 10000000
+              type: integer
+              minimum: 10000
+            - type: 'null'
+        maxDurationSec:
+          description: In seconds, at most 1800. Omit to use the maximum.
+          oneOf:
+            - maximum: 1800
+              type: integer
+              minimum: 60
+            - type: 'null'
+      type: object
+    UpdateAutomationScheduleLimitsInput:
+      properties:
+        maxActivePerUser:
+          description: At most 20. Omit for no cap.
+          oneOf:
+            - maximum: 20
+              type: integer
+              minimum: 1
+            - type: 'null'
+        minIntervalMinutes:
+          description: In minutes, from 60 to 10080. Omit for no minimum.
+          oneOf:
+            - maximum: 10080
+              type: integer
+              minimum: 60
+            - type: 'null'
+      type: object
+    UpdateAutomationSettingsInput:
+      properties:
+        changeRequestLimits:
+          description: Omit to allow 5 open change requests per automation.
+          oneOf:
+            - $ref: '#/components/schemas/UpdateAutomationChangeRequestLimitsInput'
+              type: object
+            - type: 'null'
+        runLimits:
+          description: Omit to use the maximum limits.
+          oneOf:
+            - $ref: '#/components/schemas/UpdateAutomationRunLimitsInput'
+              type: object
+            - type: 'null'
+        scheduleLimits:
+          description: Omit to limit neither how often nor how many.
+          oneOf:
+            - $ref: '#/components/schemas/UpdateAutomationScheduleLimitsInput'
+              type: object
+            - type: 'null'
+      type: object
     UpdateCalculatedFieldInput:
       properties:
         description:
@@ -19571,6 +22866,14 @@ components:
         - max
         - geo
       type: string
+    UpdateChangeRequestBranchInput:
+      properties:
+        resolutions:
+          description: How the conflicts are resolved; without it, a conflicting merge is refused.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestResolutionsInput'
+            - type: 'null'
+      type: object
     UpdateDashboardEmbeddingInput:
       properties:
         allowEmbed:
