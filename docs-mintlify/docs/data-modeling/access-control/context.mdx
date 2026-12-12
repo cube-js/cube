@@ -1,6 +1,6 @@
 ---
 title: Security context
-description: How Cube derives verified user claims from inbound JWTs and where those claims plug into query rewrite and compile-time logic.
+description: Use the verified claims from a request's JWT to filter queries, compile a data model per tenant, and control access to cubes and views.
 ---
 
 Your authentication server issues JWTs to your client application, which, when
@@ -28,6 +28,21 @@ inside:
   Cube configuration  file.
 - the [`COMPILE_CONTEXT`][ref-cubes-compile-ctx] global, which is used to
   support [multi-tenant deployments][link-multitenancy].
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: How the security context is used
+  accDescr: A request carries a JWT, which is verified and decoded into the security context. query_rewrite runs for every query and adds filters to the query, which Cube then compiles to SQL. context_to_app_id maps the security context to an app ID, and the data model is compiled once per app ID with COMPILE_CONTEXT.
+  T(["<b>Request with a JWT</b>"]):::start
+  SC["<b>Security context</b><br/>verified claims from the JWT"]:::tile
+  QR["<code>query_rewrite</code><br/>runs for every query"]:::tile
+  AID["<code>context_to_app_id</code><br/>maps it to an app ID"]:::tile
+  SQL["<b>Rewritten query</b><br/>with the added filters"]:::out
+  DM["<b>Data model</b><br/>compiled once per app ID,<br/>with <code>COMPILE_CONTEXT</code>"]:::out
+  T -->|verified and decoded| SC
+  SC --> QR --> SQL
+  SC --> AID --> DM
+```
 
 ## Contents
 
@@ -274,13 +289,13 @@ In the example below, the `customers` view would only be visible to a subset
 of [tenants][ref-multitenancy] that have the `team` property set to `marketing`
 in the security context: 
 
-```ymltitle="model/views/customers.yml"
+```yaml title="model/views/customers.yml"
 views:
   - name: customers
     public: "{{ is_accessible_by_team('marketing', COMPILE_CONTEXT) }}"
 ```
 
-```pythontitle="model/globals.py"
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
@@ -547,8 +562,8 @@ view(`total_revenue_per_customer`, {
 [ref-config-sched-refresh]: /reference/configuration/config#scheduledrefreshcontexts
 [ref-config-sec-ctx]: /reference/configuration/config#securitycontext
 [ref-cubes-compile-ctx]: /reference/data-modeling/context-variables#compile_context
-[ref-devtools-playground]: /docs/explore-analyze/playground#editing-the-security-context
-[ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
+[ref-devtools-playground]: /docs/explore-analyze/playground#switching-the-security-context
+[ref-auth-integration]: #authentication-integration
 [ref-extend-context]: /reference/configuration/config#extend_context
 [ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
 [ref-multitenancy]: /embedding/multitenancy

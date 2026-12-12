@@ -478,7 +478,6 @@
                 "group": "Authentication",
                 "pages": [
                   "embedding/authentication/jwt",
-                  "embedding/authentication/security-context",
                   "embedding/authentication/auth0",
                   "embedding/authentication/aws-cognito"
                 ]
@@ -1729,6 +1728,10 @@
     {
       "source": "/docs/pre-aggregations/running-in-production",
       "destination": "/cube-core/running-in-production"
+    },
+    {
+      "source": "/embedding/authentication/security-context",
+      "destination": "/docs/data-modeling/access-control/context"
     }
   ]
 }
