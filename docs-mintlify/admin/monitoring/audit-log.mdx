@@ -136,7 +136,9 @@ secret it replaced, such as `[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 To keep a copy of events for a compliance review, click **CSV** at the top of
 the page. It downloads the events of the selected time range as a CSV file. If
 you picked a **User email**, it downloads only that user's events. The search
-and the other filters don't apply to the download.
+and the other filters don't apply to the download. To download only some
+events, such as the changes to a deployment's environment variables, use the
+[Export the audit log][ref-api-export] endpoint with `eventName` or `search`.
 
 ### Export events through the API {#exporting-events-via-api}
 
