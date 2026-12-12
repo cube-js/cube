@@ -1229,9 +1229,9 @@ paths:
       x-mint:
         content: >-
           Newest first. Filter by `subjectKey` to find previous runs about one subject. `404` if the
-          caller cannot see the automation. Runs of every automation the caller sees. Unless the
-          caller owns it, is an admin or has `AutomationsManage`, a run's `outcome`, `subjectKey`,
-          `chatThreadUuid`, `changeRequest`, `usage` and cost are blank.
+          caller cannot see the automation. Unless the caller owns it, is an admin or has
+          `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`, `changeRequest`,
+          `usage` and cost are blank.
     post:
       operationId: runAutomation
       parameters:
