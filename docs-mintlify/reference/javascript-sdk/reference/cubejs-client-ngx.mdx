@@ -137,7 +137,7 @@ and pass it a `CubeClient` with `setCubeClient`:
 
 ```typescript
 import { Component, OnInit } from "@angular/core"
-import { isQueryPresent } from "@cubejs-client/core"
+import { isQueryPresent, Query } from "@cubejs-client/core"
 import { CubeClient, QueryBuilderService } from "@cubejs-client/ngx"
 import { filter, switchMap } from "rxjs/operators"
 
@@ -164,7 +164,8 @@ export class ExplorerComponent implements OnInit {
     this.queryBuilder.state
       .pipe(
         filter((state) => isQueryPresent(state.query)),
-        switchMap((state) => this.cube.load(state.query))
+        // isQueryPresent doesn't narrow the type of state.query
+        switchMap((state) => this.cube.load(state.query as Query))
       )
       .subscribe((resultSet) => {
         // Render the chart
