@@ -103,9 +103,8 @@ every region granted by every matching policy:
   the visible rows are the **union** of the row filters of the policies that
   grant that member (a policy with no row filter adds no restriction). A row is
   returned only when it is visible for **every** queried member.
-- **A member is masked** when no granting policy gives it unconditional full
-  access through `member_level`, but some matching policy lists it under
-  `member_masking`.
+- **A member is masked** when no granting policy gives it full access without
+  a row filter, but some matching policy lists it under `member_masking`.
 - **Access is denied** (an empty result) only when a queried member is granted
   by **no** matching policy at all.
 
@@ -333,12 +332,13 @@ dimension in your query.
 #### Masking across multiple policies
 
 Because member access is [unioned](#the-permission-space), **full access wins
-over masking**. If any matching policy grants a member unconditional full access
-through `member_level` (with no `row_level` filter), the user sees the **real**
-value — even if another matching policy lists that member under `member_masking`.
+over masking**. If any matching policy gives a member full access with no
+`row_level` filter (it lists the member in `member_level`, or has no
+`member_level` at all), the user sees the **real** value — even if another
+matching policy lists that member under `member_masking`.
 
-Masking only takes effect when **no** matching policy grants unconditional full
-access. There are two sub-cases:
+Masking only takes effect when **no** matching policy gives full access without
+a row filter. There are two sub-cases:
 
 - **Masked only.** The member is exposed solely through `member_masking`. The
   member is masked for **all** rows.
