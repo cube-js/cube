@@ -1,18 +1,20 @@
 ---
 title: Implementing pagination
-description: Recipe for paged tables over Cube queries using `limit`, `offset`, and deterministic ordering on a sample orders model.
+description: Show a large result set page by page with the limit, offset and total query fields, sorted by a unique key so that no row repeats or goes missing.
 ---
 
 ## Use case
 
-We want to display a table of data with hundreds of rows. To make the table
-easier to digest and to improve the performance of the query, we'll use
-pagination. With the recipe below, we'll get the orders list sorted by the order
-number. Every page will have 5 orders.
+A table lists 10,000 orders, five per page. Each page loads only its own rows,
+and the page switcher needs the total number of rows to show how many pages
+there are. Pagination also lets you read every row of a result set that is
+larger than the [maximum row limit][ref-row-limit], 50,000 rows by default
+([`CUBEJS_DB_QUERY_LIMIT`][ref-env-limit]): `limit` can't go over that
+maximum, but `offset` has no maximum.
 
 ## Data modeling
 
-We have the following data model:
+The `orders` cube has an `id` primary key:
 
 <CodeGroup>
 
@@ -21,39 +23,33 @@ cubes:
   - name: orders
     sql_table: orders
 
-    measures:
-      - name: count
-        type: count
-
     dimensions:
-      - name: number
-        sql: number
+      - name: id
+        sql: id
         type: number
+        primary_key: true
+        public: true
 
-      - name: created_at
-        sql: created_at
-        type: time
+      - name: status
+        sql: status
+        type: string
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql_table: `orders`,
 
-  measures: {
-    count: {
-      type: `count`
-    }
-  },
-
   dimensions: {
-    number: {
-      sql: `number`,
-      type: `number`
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true,
+      public: true
     },
 
-    created_at: {
-      sql: `created_at`,
-      type: `time`
+    status: {
+      sql: `status`,
+      type: `string`
     }
   }
 })
@@ -61,104 +57,129 @@ cube(`orders`, {
 
 </CodeGroup>
 
+A primary key is hidden from queries by default, so `public: true` lets the
+query select `id` (see [`public`][ref-public]).
+
 ## Query
 
-To select orders that belong to a particular page, we can use the `limit` and
-`offset` query properties. First, let's get the number of all orders that we
-have.
+Every page sends the same query with three fields set:
 
-```json
-{
-  "measures": ["orders.count"]
-}
+- `limit` is the page size.
+- `offset` is the number of rows to skip: the page number minus one, times the
+  page size.
+- `order` sorts by `orders.id`. Sort by a unique key, such as the primary key:
+  rows with equal sort values can come back in any order, so a row could show
+  up on two pages or on none.
+
+Add `total: true` to the query for the first page. The response then carries
+`total`, the number of rows the query returns without `limit` and `offset`.
+Cube runs a second query to count them, so request `total` once rather than
+with every page. See [total query][ref-total-query].
+
+The first page:
+
+<CodeGroup>
+
+```sql title="SQL"
+SELECT id, status
+FROM orders
+GROUP BY 1, 2
+ORDER BY 1 ASC
+LIMIT 5;
 ```
 
-Then, let's retrieve first batch (page) of five orders:
-
-```json
+```json title="JSON"
 {
-  "dimensions": ["orders.number"],
+  "dimensions": ["orders.id", "orders.status"],
   "order": {
-    "orders.number": "asc"
+    "orders.id": "asc"
   },
-  "limit": 5
+  "limit": 5,
+  "total": true
 }
 ```
 
-Now, let's retrieve the second batch (page) of five orders:
+</CodeGroup>
 
-```json
+The second page:
+
+<CodeGroup>
+
+```sql title="SQL"
+SELECT id, status
+FROM orders
+GROUP BY 1, 2
+ORDER BY 1 ASC
+LIMIT 5
+OFFSET 5;
+```
+
+```json title="JSON"
 {
-  "dimensions": ["orders.number"],
+  "dimensions": ["orders.id", "orders.status"],
   "order": {
-    "orders.number": "asc"
+    "orders.id": "asc"
   },
   "limit": 5,
   "offset": 5
 }
 ```
 
+</CodeGroup>
+
+The SQL API has no `total` field. Count the rows with a query that wraps the
+page query without `LIMIT` and `OFFSET`:
+
+```sql
+SELECT COUNT(*)
+FROM (
+  SELECT id, status
+  FROM orders
+  GROUP BY 1, 2
+) AS page_rows;
+```
+
 ## Result
 
-We have received five orders per query and can use them as we want.
+The REST (JSON) API response for the first page carries five rows in `data`
+and the row count in `total`, among other fields:
 
-```javascript
-// Orders count:
-
-[
-  {
-    "orders.count": "10000"
-  }
-]
+```json
+{
+  "data": [
+    { "orders.id": "1", "orders.status": "completed" },
+    { "orders.id": "2", "orders.status": "shipped" },
+    { "orders.id": "3", "orders.status": "completed" },
+    { "orders.id": "4", "orders.status": "shipped" },
+    { "orders.id": "5", "orders.status": "processing" }
+  ],
+  "total": 10000
+}
 ```
 
-```javascript
-// The first five orders:
+So the table has 10,000 / 5 = 2,000 pages. In the
+[JavaScript SDK][ref-js-sdk-resultset], `resultSet.totalRows()` returns
+`total`.
 
-[
-  {
-    "orders.number": 1
-  },
-  {
-    "orders.number": 2
-  },
-  {
-    "orders.number": 3
-  },
-  {
-    "orders.number": 4
-  },
-  {
-    "orders.number": 5
-  }
-]
+The response for the second page carries the next five orders in `data`:
+
+```json
+{
+  "data": [
+    { "orders.id": "6", "orders.status": "completed" },
+    { "orders.id": "7", "orders.status": "processing" },
+    { "orders.id": "8", "orders.status": "shipped" },
+    { "orders.id": "9", "orders.status": "completed" },
+    { "orders.id": "10", "orders.status": "completed" }
+  ]
+}
 ```
 
-```javascript
-// The next five orders:
+An `offset` past the last row returns an empty `data` array.
 
-[
-  {
-    "orders.number": 6
-  },
-  {
-    "orders.number": 7
-  },
-  {
-    "orders.number": 8
-  },
-  {
-    "orders.number": 9
-  },
-  {
-    "orders.number": 10
-  }
-]
-```
 
-## Source code
-
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/pagination)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
+[ref-total-query]: /reference/core-data-apis/queries#total-query
+[ref-public]: /reference/data-modeling/dimensions#public
+[ref-js-sdk-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
