@@ -149,10 +149,10 @@ the files divided by the number of workers, kept between
 `CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
 loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
-When `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` is set and
+Cube Store can wait to split a new table's partitions until its imports finish. It
+does so when `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD` is set, unless
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
-is on, its default, Cube Store doesn't split a new table's partitions while its
-imports run. When they finish, it splits each partition into its final partitions in
+is turned off. When the imports finish, it splits each partition into its final partitions in
 one compaction, with no 16-partition cap. If a partition has more than
 `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks, Cube Store first merges the
 smallest ones. That compaction reads at most
@@ -208,12 +208,12 @@ A compaction pass works like this:
    transaction, so a query sees either the old files or the new ones, never a
    mix. Cube Store deletes the old files a few minutes later.
 
-A new table under the deferred build (see
-[Partition splits](#partition-splits)) follows different rules. Its first
-compaction starts for every partition with chunks as soon as the table's last
-import finishes, whatever their count, rows or age. It reads up to
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, with no limit on file size.
+A new table whose split waits for its imports (see
+[Partition splits](#partition-splits)) is compacted on different terms. While its
+imports run, Cube Store only merges the freshly imported chunks of a partition, once
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` of them pile up. When the last import
+finishes, Cube Store compacts every partition that has chunks, whatever their count,
+rows or age, with no limit on file size.
 
 ```mermaid actions={false}
 flowchart TB
