@@ -18,9 +18,17 @@ When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
 the data source. In rollup-only mode, Cube answers queries only from
 pre-aggregations and never queries the data source for them. Use it to keep end
 users' queries off your data warehouse, for example to suspend the warehouse
-between pre-aggregation builds. To turn it on, set
+between pre-aggregation builds.
+
+In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
+**Configuration flags**:
+
+{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
+
+In Cube Core, set
 [`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only)
-to `true`.
+to `true`, and [run a refresh worker][ref-prod-list-refresh]: without one,
+nothing builds pre-aggregations in production, and every query fails.
 
 In this mode, a query that no pre-aggregation matches fails with this error:
 
@@ -473,6 +481,7 @@ limit.
 [ref-schema-ref-preaggs-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-prod-list-refresh]: /cube-core/deployment#set-up-refresh-worker
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
 [ref-cache-refresh-keys]: /docs/pre-aggregations/index#refresh-keys
 [ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
