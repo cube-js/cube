@@ -338,8 +338,8 @@ to the data source.
 
 ### Naming a granularity defined with `sql`
 
-A granularity defined with `sql` must be named after a default granularity, in
-lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
+A granularity defined with `sql` must be named after a default granularity:
+`second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
 The `sql` parameter changes what an existing unit of time means; it can't introduce a
 new one. A granularity under a name of your own, such as `fiscal_week`, doesn't
 compile:
@@ -471,9 +471,6 @@ measures][ref-matching-time-shift].
 
 ## Limitations
 
-- A granularity named `Week` or `MONTH` compiles, but Cube never applies it. A query
-  with `week` uses `DATE_TRUNC`, and a query with `Week` fails. Name the granularity
-  in lowercase.
 - Cube matches a measure's `type` and `interval` to the first calendar entry with the
   same `type` and `interval`, including named entries. List an entry with `type`,
   `interval` and `sql` before any named entry with the same `type` and `interval`.
