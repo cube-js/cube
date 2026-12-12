@@ -5,9 +5,9 @@ description: Create custom chart palettes in your brand colors, and set the defa
 
 A chart palette is a set of colors that a chart gives to its categories, such as one
 color per order status. Besides the built-in palettes, you can create custom palettes, for
-example in your brand colors, and use them on any chart in [workbooks][ref-workbooks] and
-[dashboards][ref-dashboards]. You can also make a custom palette the default, so every chart
-whose palette nobody picked uses it.
+example in your brand colors, and use them on any chart that colors by category in
+[workbooks][ref-workbooks] and [dashboards][ref-dashboards]. You can also make a custom palette
+the default, so every such chart whose palette nobody picked uses it.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -60,8 +60,8 @@ delete or set as default only a custom palette, from the menu on its row.
   />
 </Frame>
 
-The palette is available right away on every chart in the account, in every deployment (see
-[Use a palette on a chart](#apply-a-palette-to-a-chart)).
+The palette is available right away on every chart that colors by category, in every
+deployment (see [Use a palette on a chart](#apply-a-palette-to-a-chart)).
 
 ## Edit a custom palette
 
@@ -70,7 +70,8 @@ and click **Save**. Every chart that uses the palette shows the new colors.
 
 ## Set a default palette
 
-The default palette colors every chart whose palette nobody picked. A chart where someone picked
+The default palette colors every chart that colors by category and whose palette nobody
+picked. A chart where someone picked
 a palette, even the built-in **Default**, keeps that palette. The default palette also sets the
 chart colors of [apps](/admin/customization/app-theme#apps). Until you set one, the default is
 the built-in **Default** palette.

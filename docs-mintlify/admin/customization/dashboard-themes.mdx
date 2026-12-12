@@ -33,8 +33,8 @@ A theme saves every setting of the **Theme** tab in the dashboard builder:
 | **Widgets** | The card background color and padding of widgets, with **Borders** (color, radius, style, width), **Titles** (color, font size, font weight, font family) and **Text** (color, secondary color, body and code font families of text widgets) |
 | **Controls** | The card background color and padding of controls, such as filters, with **Borders** and **Titles** like the widgets' |
 
-Each field takes a CSS value: a color as a hex code, `rgb()` or a name, such as `#FFFFFF`; a
-length such as `16px`; a border style of `solid`, `dashed`, `dotted`, `double` or `none`. See
+Each field takes a CSS value: a color as a hex code (`#FFFFFF`), `rgb()` or a name (`white`);
+a length such as `16px`; a border style of `solid`, `dashed`, `dotted`, `double` or `none`. See
 [Styling](/docs/explore-analyze/dashboards/styling#options) for more on the settings.
 
 <Frame>
@@ -95,15 +95,17 @@ change it.
 
 To go back to the theme's values, select **Reset** in the menu next to the theme picker.
 
-Viewers and embedded dashboards see the new look once you publish the dashboard.
+Viewers and embedded dashboards see the new look once you
+[publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard.
 
 ## Update a theme
 
 To restyle every dashboard that uses a theme, change it from one of them:
 
 1. On the **Theme** tab of a dashboard that uses the theme, change the settings.
-2. Click **Save** next to the theme picker, then **Save changes**. Custom themes
-   have **Save**, and you can click it once the dashboard has changes of its own.
+2. Click **Save** next to the theme picker, then **Save changes**. **Save** appears only
+   when the dashboard uses a custom theme. You can click it once the dashboard has changes of
+   its own.
 
 The dashboard's changes become part of the theme. Every dashboard that uses the theme shows
 them in the builder, except for settings that dashboard changed on its own. **A published dashboard keeps its old look until you publish it
