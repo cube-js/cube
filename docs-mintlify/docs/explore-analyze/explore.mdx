@@ -110,7 +110,8 @@ the rows you drilled into.
 </Frame>
 
 In the [Semantic Model IDE][ref-ide], click **Explore** in the header to query your data
-model without leaving the IDE. Both open the [Explore dialog](#the-explore-dialog).
+model without leaving the IDE. **Explore from here** and the IDE's **Explore** both open
+the [Explore dialog](#the-explore-dialog).
 
 {/* TODO: screenshot — Semantic Model IDE header with the Explore button */}
 
@@ -151,8 +152,8 @@ the chart of this exploration in place and runs the query. To go back to what yo
 Explore lets you check how the data model answers a query before you use it in a
 dashboard or in your application:
 
-- **Inspect the query.** Open the SQL panel to see the query as semantic SQL and as
-  a REST (JSON) or GraphQL API query. With the
+- **Inspect the query.** Click **SQL** in the toolbar to see the query as semantic SQL
+  and as a REST (JSON) or GraphQL API query. With the
   [**Access SQL Runner**][ref-custom-roles] permission, the panel also has a
   **Generated SQL** tab with the SQL that Cube generates for your data source; see
   [Inspecting queries][ref-inspecting-queries].
@@ -277,10 +278,10 @@ paste the exploration as a new tab.
 
 ## Delivering to Google Sheets
 
-To keep a spreadsheet up to date with the exploration's results, open the menu next to
-**Convert to workbook** and select **Deliver to Sheets**. It appears when Google Sheets
-deliveries, a preview feature, are turned on for your account; see
-[Report deliveries][ref-report-deliveries].
+To keep a spreadsheet up to date with the exploration's results, save the exploration,
+then create an [automation][ref-automations-create] from the
+**Deliver a report to Google Sheets** template. Google Sheets deliveries are a preview
+feature; see [Report deliveries][ref-report-deliveries].
 
 ## Read-only explorations
 
@@ -338,3 +339,4 @@ available**. Ask an administrator for the Explorer role.
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-exploration-time-zone]: /admin/time-zones#exploration-time-zone
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-automations-create]: /docs/explore-analyze/automations/create
