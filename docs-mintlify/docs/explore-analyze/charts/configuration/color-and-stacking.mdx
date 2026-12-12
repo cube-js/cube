@@ -29,7 +29,8 @@ without a **Break down by** field has a single color swatch instead (see [Pick a
   />
 </Frame>
 
-Series take the palette's colors in the order the legend lists them, which is ascending by value.
+Series take the palette's colors in the order the legend lists them, which is ascending by the
+value of the **Break down by** field.
 Sorting the query doesn't change which series gets which color. Measures that share a **Break down
 by** field share one palette, so picking a palette on one of them repaints the others too, and each
 value keeps one color across the chart.
@@ -167,8 +168,8 @@ On a bar or area chart, the series of a measure with a **Break down by** field s
 the dimension axis. You decide how they share it with the icons next to **Break down by** on the
 Fields tab. The icons are disabled until you choose a **Break down by** field.
 
-When you pick **Bar** for a query with two dimensions, the chart breaks the measure down by the
-second one and places its series **Side by side**. On an area chart, and on any **Break down by**
+When you switch a chart whose query has two dimensions to the **Bar** chart type, the chart breaks
+the measure down by the second dimension and places its series **Side by side**. On an area chart, and on any **Break down by**
 field you add yourself, series start as **Stacked**.
 
 | Placement | Bar | Area | What you see |
