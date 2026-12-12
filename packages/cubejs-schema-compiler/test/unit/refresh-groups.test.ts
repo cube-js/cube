@@ -264,6 +264,26 @@ cube('orders', {
       expect(CountingQuery.renders).toEqual(2);
     });
 
+    it('is computed once per security context array the watermark query filters on', async () => {
+      const groupFor = await counting(`
+cube('orders', {
+  sql_table: 'orders',
+  refresh_groups: [{
+    name: 'etl',
+    watermark: { sql: () => \`SELECT MAX(loaded_at) FROM etl_runs WHERE \${SECURITY_CONTEXT.regions.filter('region')}\` },
+  }],
+  measures: { count: { type: 'count' } },
+  dimensions: { created_at: { sql: 'created_at', type: 'time' } },
+  pre_aggregations: { daily: { measures: [CUBE.count], time_dimension: CUBE.created_at, granularity: 'day', refresh_group: 'etl' } },
+});
+`, false, true);
+
+      const eu = groupFor({ securityContext: { userId: 'a', regions: ['eu'] } });
+      expect(groupFor({ securityContext: { userId: 'b', regions: ['eu'] } })).toEqual(eu);
+      expect(CountingQuery.renders).toEqual(1);
+      expect(groupFor({ securityContext: { userId: 'c', regions: ['us'] } }).version).not.toEqual(eu.version);
+    });
+
     it('reads a Date and a Map of the security context as they are', async () => {
       const groupFor = await counting(`
 cube('orders', {

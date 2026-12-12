@@ -25,6 +25,26 @@ describe('ContextReads', () => {
     expect(key({ tenant: { id: 2 } })).not.toEqual(key({ tenant: { id: 1 } }));
   });
 
+  it('keys an inherited method by the type of its object', () => {
+    const paths = read({ securityContext: { groups: ['a'] } }, symbols => (symbols.securityContext.groups as string[]).filter(g => g));
+    const key = (securityContext: unknown) => ContextReads.valuesKey({ securityContext }, paths);
+
+    expect(key({ groups: ['a'] })).toBeDefined();
+    expect(key({ groups: ['b'] })).not.toEqual(key({ groups: ['a'] }));
+    expect(key({ groups: { filter: 'own' } })).not.toEqual(key({ groups: ['a'] }));
+  });
+
+  it('keys a check for a property an object lacks by whether it has it', () => {
+    const paths = read(
+      { securityContext: { tenant: { id: 1 } } },
+      symbols => Object.getOwnPropertyDescriptor(symbols.securityContext.tenant, 'filter')
+    );
+    const key = (securityContext: unknown) => ContextReads.valuesKey({ securityContext }, paths);
+
+    expect(key({ tenant: { id: 2 } })).toEqual(key({ tenant: { id: 1 } }));
+    expect(key({ tenant: { filter: 'x' } })).not.toEqual(key({ tenant: { id: 1 } }));
+  });
+
   it('can\'t key a value JSON doesn\'t tell apart', () => {
     const paths = read({ securityContext: { regions: new Map() } }, symbols => symbols.securityContext.regions);
 

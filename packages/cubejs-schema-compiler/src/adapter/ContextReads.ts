@@ -5,8 +5,12 @@
  */
 export type ContextPath = string[];
 
-// `typeOnly`: only whether the value is an object, an array or neither was read, as by passing it on
-export type ContextRead = { path: ContextPath, typeOnly?: true };
+/**
+ * `type`: only whether the value is an object, an array or neither was read, as by passing it on.
+ * `own`: a property that may come from the prototype, such as an array's `filter`: an inherited
+ * one is the same for every value of its object's type.
+ */
+export type ContextRead = { path: ContextPath, kind?: 'type' | 'own' };
 
 export class ContextReads {
   protected readonly paths = new Map<string, ContextRead>();
@@ -43,9 +47,15 @@ export class ContextReads {
    * None when a value doesn't serialise to JSON one to one, such as a `Map`: it can't be keyed.
    */
   public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextRead[]): string | undefined {
-    const values = paths.map(({ path, typeOnly }) => {
+    const values = paths.map(({ path, kind }) => {
+      if (kind === 'own') {
+        const parent = ContextReads.valueAt(contextSymbols, path.slice(0, -1));
+        if (parent !== null && typeof parent === 'object' && !Object.prototype.hasOwnProperty.call(parent, path[path.length - 1])) {
+          return `inherited:${ContextReads.typeOf(parent)}`;
+        }
+      }
       const value = ContextReads.valueAt(contextSymbols, path);
-      return typeOnly && value !== undefined ? ContextReads.typeOf(value) : value;
+      return kind === 'type' && value !== undefined ? ContextReads.typeOf(value) : value;
     });
     if (!values.every(value => value === undefined || ContextReads.isJsonFaithful(value))) {
       return undefined;
@@ -96,8 +106,8 @@ export class ContextReads {
     return Array.isArray(value) || proto === Object.prototype || proto === null;
   }
 
-  protected record(path: ContextPath, typeOnly = false) {
-    const read: ContextRead = typeOnly ? { path, typeOnly } : { path };
+  protected record(path: ContextPath, kind?: ContextRead['kind']) {
+    const read: ContextRead = kind ? { path, kind } : { path };
     this.paths.set(JSON.stringify(read), read);
   }
 
@@ -125,10 +135,10 @@ export class ContextReads {
         const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
         if (ContextReads.isPlain(value) && !(descriptor && !descriptor.configurable && !descriptor.writable)) {
           // A render can branch on it being there without reading into it
-          this.record(propPath, true);
+          this.record(propPath, 'type');
           return this.wrap(value, propPath);
         }
-        this.record(propPath);
+        this.record(propPath, descriptor ? undefined : 'own');
         return value;
       },
       has: (obj, prop) => {
@@ -146,7 +156,7 @@ export class ContextReads {
       // A proxy over this one asks for a descriptor to check what it returns: a read of that property
       getOwnPropertyDescriptor: (obj, prop) => {
         if (!root && typeof prop !== 'symbol') {
-          this.record([...path, prop]);
+          this.record([...path, prop], Object.prototype.hasOwnProperty.call(obj, prop) ? undefined : 'own');
         }
         return Reflect.getOwnPropertyDescriptor(obj, prop);
       },
