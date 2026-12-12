@@ -142,6 +142,10 @@ the partition has grown past either threshold:
 - a main file larger than
   `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
 
+When [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
+takes effect, the first compaction after a table's imports finish splits it into as
+many partitions as its rows need, with no 16-partition cap.
+
 Most pre-aggregation builds are loaded into Cube Store from files, and a
 table loaded that way gets its own row threshold: the estimated row count of
 the files divided by the number of workers, kept between

@@ -2432,9 +2432,9 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 If `true`, a table that is still being created is not split into partitions while
 its imports run. Cube Store only merges imported chunks into larger chunks once
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, Cube Store splits the table straight into its
-final partitions instead of splitting each partition again as more rows arrive. This
-cuts the rewrites of large imported tables. Takes effect only when
+of them pile up. After the last import, Cube Store builds the table's final
+partitions in one pass, instead of splitting each partition again as more rows arrive.
+This cuts the rewrites of large imported tables. Takes effect only when
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set.
 
@@ -2444,8 +2444,11 @@ is set.
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
-The maximum number of chunks a single build reads at once when
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled.
+The maximum number of chunks Cube Store reads at once when it builds a table's final
+partitions with [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build),
+which applies only when
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set.
 When a partition has more chunks, Cube Store first merges its smallest chunks into
 larger ones. Larger values use more memory per build; values below `2` are raised to
 `2`.
@@ -2456,9 +2459,11 @@ larger ones. Larger values use more memory per build; values below `2` are raise
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
-The maximum number of rows a single build or chunk merge rewrites when
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled, so
-that each job finishes within the job timeout and merged chunks stay bounded. Rows
+The maximum number of rows that one build of a table's final partitions, or one
+chunk merge, rewrites with
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), so that each job
+finishes within [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) and
+merged chunks stay bounded. Rows
 beyond it are moved into the built partitions afterwards and compacted the regular
 way.
 
