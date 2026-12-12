@@ -129,9 +129,9 @@ a dashboard.
 
 - `formatDate` renders nothing without a format. Always pass one, such as
   `"yyyy-MM-dd"`.
-- `coalesce` takes one value and a fallback. Given more values, as in the **Handlebars
-  reference** tab, it returns the second one. Nest it instead:
-  `(coalesce a (coalesce b "fallback"))`.
+- `coalesce` takes one value and a fallback, and ignores any other arguments, such as those in
+  the **Handlebars reference** tab's example. `coalesce a b c` returns `b` when `a` is empty,
+  even if `b` is empty too. Nest it instead: `(coalesce a (coalesce b "fallback"))`.
 - [Pivoting](/docs/explore-analyze/workbooks/querying-data#pivoting) the query of an HTML chart
   stops the workbook from responding. Keep the query unpivoted, and loop over its rows in the
   template.
