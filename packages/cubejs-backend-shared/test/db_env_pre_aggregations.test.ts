@@ -144,57 +144,90 @@ describe('Pre-aggregation env vars (multi datasource)', () => {
 });
 
 describe('hasPreAggregationsEnvVars', () => {
-  afterEach(() => {
-    delete process.env.CUBEJS_PRE_AGGREGATIONS_DB_HOST;
-    delete process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA;
-    delete process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER;
-    delete process.env.CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME;
-    delete process.env.CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH;
-    delete process.env.CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_HOST;
-    delete process.env.CUBEJS_DATASOURCES;
-  });
+  // Change process.env in place: getEnv keeps a reference to the original object.
+  const originalCubeEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.startsWith('CUBEJS_'))
+  );
+
+  function resetCubeEnv(env: NodeJS.ProcessEnv = {}) {
+    Object.keys(process.env)
+      .filter((key) => key.startsWith('CUBEJS_'))
+      .forEach((key) => delete process.env[key]);
+    Object.assign(process.env, env);
+  }
+
+  beforeEach(() => resetCubeEnv());
+
+  afterEach(() => resetCubeEnv(originalCubeEnv));
 
   test('returns false when no PRE_AGGREGATIONS vars set', () => {
     expect(hasPreAggregationsEnvVars('default')).toBe(false);
   });
 
-  test('returns true when a PRE_AGGREGATIONS var is set for default', () => {
+  test.each([
+    'CUBEJS_PRE_AGGREGATIONS_DB_HOST',
+    'CUBEJS_PRE_AGGREGATIONS_DB_EXPORT_BUCKET',
+    'CUBEJS_PRE_AGGREGATIONS_JDBC_URL',
+    'CUBEJS_PRE_AGGREGATIONS_AWS_REGION',
+    'CUBEJS_PRE_AGGREGATIONS_DATABASE',
+    'CUBEJS_PRE_AGGREGATIONS_DATABASE_SECRET_ARN',
+    'CUBEJS_PRE_AGGREGATIONS_FIREBOLT_ENGINE_NAME',
+  ])('returns true for the default data source when %s is set', (key) => {
+    process.env[key] = 'value';
+    expect(hasPreAggregationsEnvVars('default')).toBe(true);
+  });
+
+  test.each([
+    'CUBEJS_PRE_AGGREGATIONS_SCHEMA',
+    'CUBEJS_PRE_AGGREGATIONS_BUILDER',
+    'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
+    'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
+    'CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER',
+    'CUBEJS_PRE_AGGREGATIONS_DB_TYPE',
+  ])('returns false for the default data source when only %s is set', (key) => {
+    process.env[key] = 'true';
+    expect(hasPreAggregationsEnvVars('default')).toBe(false);
+  });
+
+  test('returns true when a connection var is set alongside other PRE_AGGREGATIONS vars', () => {
+    process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER = 'true';
+    process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER = 'true';
     process.env.CUBEJS_PRE_AGGREGATIONS_DB_HOST = 'some-host';
     expect(hasPreAggregationsEnvVars('default')).toBe(true);
   });
 
-  test('returns true when a PRE_AGGREGATIONS var is set for named datasource', () => {
-    process.env.CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_HOST = 'some-host';
+  test.each([
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_HOST',
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_JDBC_URL',
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_AWS_REGION',
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DATABASE',
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_FIREBOLT_ENGINE_NAME',
+  ])('returns true for a named data source when %s is set', (key) => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics';
+    process.env[key] = 'value';
     expect(hasPreAggregationsEnvVars('analytics')).toBe(true);
   });
 
-  test('ignores CUBEJS_PRE_AGGREGATIONS_SCHEMA', () => {
-    process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA = 'my_preaggs';
-    expect(hasPreAggregationsEnvVars('default')).toBe(false);
+  test.each([
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_SCHEMA',
+    'CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_TYPE',
+  ])('returns false for a named data source when only %s is set', (key) => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics';
+    process.env[key] = 'value';
+    expect(hasPreAggregationsEnvVars('analytics')).toBe(false);
   });
 
-  test('ignores CUBEJS_PRE_AGGREGATIONS_BUILDER', () => {
-    process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER = 'true';
-    expect(hasPreAggregationsEnvVars('default')).toBe(false);
-  });
-
-  test('returns false when only non-credential PRE_AGGREGATIONS vars are set', () => {
-    process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA = 'my_preaggs';
-    process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER = 'true';
-    process.env.CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME = '600';
-    process.env.CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH = 'true';
-    expect(hasPreAggregationsEnvVars('default')).toBe(false);
-  });
-
-  test('returns true when credential var is set alongside non-credential vars', () => {
-    process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER = 'true';
-    process.env.CUBEJS_PRE_AGGREGATIONS_DB_HOST = 'some-host';
-    expect(hasPreAggregationsEnvVars('default')).toBe(true);
-  });
-
-  test('returns false for non-matching datasource', () => {
+  test('does not mix up data sources', () => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics,other';
     process.env.CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_HOST = 'some-host';
     expect(hasPreAggregationsEnvVars('default')).toBe(false);
     expect(hasPreAggregationsEnvVars('other')).toBe(false);
+    expect(hasPreAggregationsEnvVars('analytics')).toBe(true);
+  });
+
+  test('does not count the default data source vars for a named data source', () => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics';
+    process.env.CUBEJS_PRE_AGGREGATIONS_DB_HOST = 'some-host';
+    expect(hasPreAggregationsEnvVars('analytics')).toBe(false);
   });
 });

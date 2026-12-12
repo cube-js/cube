@@ -101,6 +101,17 @@ export function assertDataSource(dataSource = 'default'): string {
 }
 
 /**
+ * Families of connection environment variables, such as `DB_HOST` in `CUBEJS_DB_HOST`.
+ * A dedicated pre-aggregation connection reads them with the `PRE_AGGREGATIONS_` segment added.
+ */
+const CONNECTION_VAR_FAMILIES = 'DB_|JDBC_|AWS_|DATABASE|FIREBOLT_';
+
+const DS_CONNECTION_VAR = new RegExp(`^(CUBEJS_DS_[A-Z0-9_]+?_)(${CONNECTION_VAR_FAMILIES})(.*)`);
+
+// DB_TYPE is not a connection setting: the dedicated connection always uses the data source's driver.
+const PRE_AGGREGATIONS_CONNECTION_VAR = new RegExp(`^(?!DB_TYPE$)(${CONNECTION_VAR_FAMILIES})`);
+
+/**
  * Returns data source specific environment variable name.
  */
 export function keyByDataSource(origin: string, dataSource?: string, preAggregations?: boolean): string {
@@ -128,7 +139,7 @@ export function keyByDataSource(origin: string, dataSource?: string, preAggregat
   }
 
   if (preAggregations) {
-    const dsMatch = key.match(/^(CUBEJS_DS_[A-Z0-9_]+?_)(DB_|JDBC_|AWS_|DATABASE|FIREBOLT_)(.*)/);
+    const dsMatch = key.match(DS_CONNECTION_VAR);
     if (dsMatch) {
       return `${dsMatch[1]}PRE_AGGREGATIONS_${dsMatch[2]}${dsMatch[3]}`;
     }
@@ -144,37 +155,18 @@ export function keyByDataSource(origin: string, dataSource?: string, preAggregat
 type DataSourceOpts = { dataSource: string, preAggregations?: boolean };
 
 /**
- * Checks if at least one PRE_AGGREGATIONS env var is set for a given data source.
+ * Checks if a connection env var with the PRE_AGGREGATIONS segment is set for a given data source,
+ * which makes pre-aggregation builds use a dedicated connection. Other CUBEJS_PRE_AGGREGATIONS_*
+ * vars, such as CUBEJS_PRE_AGGREGATIONS_SCHEMA, are not connection settings.
  */
 export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boolean {
-  if (dataSource === 'default') {
-    /**
-     * Non-credential env vars that share the CUBEJS_PRE_AGGREGATIONS_ prefix
-     * but should NOT trigger separate pre-aggregation credentials.
-     */
-    const PRE_AGGREGATIONS_NON_CREDENTIAL_KEYS = new Set([
-      'CUBEJS_PRE_AGGREGATIONS_SCHEMA',
-      'CUBEJS_PRE_AGGREGATIONS_BUILDER',
-      'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
-      'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
-    ]);
+  const prefix = dataSource === 'default'
+    ? 'CUBEJS_PRE_AGGREGATIONS_'
+    : `CUBEJS_DS_${dataSource.toUpperCase()}_PRE_AGGREGATIONS_`;
 
-    for (const key of Object.keys(process.env)) {
-      if (key.startsWith('CUBEJS_PRE_AGGREGATIONS_') && !PRE_AGGREGATIONS_NON_CREDENTIAL_KEYS.has(key)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  for (const key of Object.keys(process.env)) {
-    if (key.startsWith(`CUBEJS_DS_${dataSource.toUpperCase()}_PRE_AGGREGATIONS_`)) {
-      return true;
-    }
-  }
-
-  return false;
+  return Object.keys(process.env).some(
+    (key) => key.startsWith(prefix) && PRE_AGGREGATIONS_CONNECTION_VAR.test(key.slice(prefix.length))
+  );
 }
 
 function asPortOrSocket(input: string, envName: string): number | string {
