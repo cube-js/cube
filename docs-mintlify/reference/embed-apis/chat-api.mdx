@@ -390,11 +390,10 @@ in **Admin → Agents**, or — for the deployment form — from
 - **`input`** (string): User message or query to send to the AI agent, e.g. "What is our revenue last month?". If omitted, returns current state of thread with provided `chatId`.
 - **`chatId`** (string): Chat thread ID. If omitted, a new thread is created automatically. If provided, it should match the previously returned `chatId` from a message with id `__cutoff__`.
 - **`messageId`** (string): Client-provided identifier for the user message. Must match the format `<timestamp>-message` (a 13+ digit Unix timestamp in milliseconds followed by `-message`), e.g. `1717500000000-message`. Used to make requests idempotent — see [Idempotency](#idempotency).
-- **`sessionSettings`** (object, required for API key authentication; ignored
-  with Cube token authentication, where identity comes from the token claims,
-  except for `timezone`, and for `securityContext` (see
-  [Security context in the request body](#security-context-in-the-request-body))):
-  Session configuration for the user
+- **`sessionSettings`** (object): Session configuration for the user. Required
+  with API key authentication. With Cube token authentication, identity comes
+  from the token claims, and only `timezone` and `securityContext` are read (see
+  [Security context in the request body](#security-context-in-the-request-body)).
   - **`externalId`** (string): Unique identifier for the external user. Either `externalId` or `internalId` should be provided.
   - **`internalId`** (string): Email address of an internal Cube Cloud user. The user must already exist. Either `externalId` or `internalId` should be provided.
   - **`email`** (string): User's email address

@@ -42,7 +42,7 @@ POST https://{accountName}.cubecloud.dev/api/v1/embed/generate-session
 | `email`                    | string   | No          | Email to attach to the provisioned external user. Used only with `externalId`.                                                                                                          |
 | `userProfile`              | object   | No          | Display name and profile picture to attach to the external user. See [User profile](#user-profile). Not allowed with `internalId`.                                                      |
 | `embedTenantName`          | string   | No          | Embed tenant to scope content to. Lowercase, 5–36 chars, must start with a letter and end with a letter or digit, only `a-z`, `0-9`, `-`. Defaults to the current tenant.               |
-| `creatorMode`              | boolean  | No          | When `true`, mints a [creator-mode][ref-creator-mode] session and resolves groups/attributes against the embed tenant's scoped tables. Requires the `useCreatorMode` tenant flag.       |
+| `creatorMode`              | boolean  | No          | When `true`, mints a [creator-mode][ref-creator-mode] session and resolves groups/attributes against the embed tenant's scoped tables. Requires Creator Mode to be activated for your account. |
 | `userAttributes`           | array    | No          | Attribute values for row-level security. See [User attributes](#user-attributes). Not allowed with `internalId`.                                                                        |
 | `groups`                   | string[] | No          | Group memberships for the user. See [Groups](#groups). Not allowed with `internalId`.                                                                                                   |
 | `userAttributeDefinitions` | array    | No          | Idempotently upsert attribute definitions before applying values. Requires `creatorMode: true`. See [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).   |
@@ -262,7 +262,7 @@ Both fields:
 
 - Require `creatorMode: true`.
 - Require an `embedTenantName` (definitions are only meaningful inside an embed tenant).
-- Require the `useCreatorMode` tenant flag — contact support to enable.
+- Require Creator Mode to be activated for your account. Reach out to the [Cube support team](/admin/account-billing/support) to activate it.
 - Land in the embed-tenant scope only — they never modify tenant-wide groups or attributes.
 - Are idempotent: running the same request twice produces the same end state.
 
