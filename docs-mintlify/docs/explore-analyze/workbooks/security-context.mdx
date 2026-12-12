@@ -10,26 +10,29 @@ see the data a given end user would see.
 ## Applying a security context
 
 Developers and admins can apply a security context to their queries, in a
-workbook, on a dashboard or in [Explore][ref-explore]. Open the **Security context** dialog
-from the padlock in the page header. Cube uses the values you set instead of
-the claims from your session when it creates the token for your queries.
+workbook, on a dashboard or in [Explore][ref-explore]. Use it to check [access
+control][ref-access-control] and multitenancy without leaving Cube, or to find
+out why a query fails or returns no rows because the data model expects values
+your session lacks. Setting a security context needs edit access to the
+deployment, and overriding groups and user attributes needs the admin role.
+Without edit access, you always query with the context from your own session.
+
+Open the **Security context** dialog from the padlock in the page header. Cube
+uses the values you set instead of the claims from your session when it creates
+the token for your queries. The [agent][ref-analytics-chat] runs its queries
+under the same context, in the workbook and in the IDE, unless you [ask it for
+another one](#asking-the-agent-for-a-security-context) for a single query. That
+lets you check that it sees what the end user would.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/V1dhvFGi-NI"
-  title="Testing Groups and Attributes with Cube Cloud Security Context"
+  title="Testing groups and attributes with a security context in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-Use it to check [access control][ref-access-control] and multitenancy without
-leaving Cube, or when a query fails or returns no rows because the data model
-expects values your session lacks. The [agent][ref-analytics-chat] runs its
-queries under the same context, in the workbook and in the IDE, unless you [ask
-it for another one](#asking-the-agent-for-a-security-context) for a single
-query. That lets you check that it sees what the end user would.
 
 <video
   autoPlay
@@ -59,10 +62,6 @@ query. That lets you check that it sees what the end user would.
   override them.
 
 {/* TODO: screenshot — Security context dialog with the JSON and Token fields, Groups (Inherit, Custom, None) and User attributes */}
-
-Setting a security context needs edit access to the deployment, and overriding
-groups and user attributes needs the admin role. Without edit access, you
-always query with the context from your own session.
 
 You can't use a security context to impersonate another user: the `email`
 claim always comes from your own session.
