@@ -183,7 +183,7 @@ a BigQuery service account, even for the same Google Cloud project. See
 
 ### Check the exported volume
 
-The **Usage** card on the same page shows how much data the deployment exported
+The **Usage** card on the **Monitoring integrations** page shows how much data the deployment exported
 this month and in the last 30 days. Compare it with your tier to see whether you
 need a larger one.
 
@@ -192,7 +192,8 @@ need a larger one.
 ## Export logs
 
 Choose the components whose logs a sink receives with its `inputs` option, then
-send them to any Vector sink that accepts logs.
+send them to any Vector sink that accepts logs. Logs come only from the
+production environment of the deployment.
 
 ### Inputs for logs
 
@@ -311,7 +312,8 @@ records](#pre-aggregation-builds-export) to the team that owns it.
 ## Export metrics
 
 Metrics show the resource usage of a deployment and the requests it serves. Use
-them to chart load and latency, and to alert on errors.
+them to chart load and latency, and to alert on errors. Metrics come only from
+the production environment of the deployment.
 
 ### Inputs for metrics
 
@@ -442,16 +444,12 @@ tools, for example:
   allowFullScreen
 />
 
-<Warning>
-
 Query History export needs the **Medium (Up to 50 GB/mo)** [Monitoring
 Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers);
 deployments start on **X-Small (Up to 10 GB/mo)**. On a lower tier, the export
 fails silently: no records reach any sink, and no error is logged. If you can't
 choose the tier on the **Monitoring integrations** page, ask your Cube contact or
 the [Cube support team][ref-support] to set it.
-
-</Warning>
 
 To set up Query History export, add the `query-history` input to a sink. This sink
 writes Query History to the standard output of the Vector agent:
@@ -466,8 +464,8 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-Each record is one finished data query. Records cover every environment of the
-deployment, not only the production one.
+Each record is one finished data query. Unlike logs and metrics, records cover
+every environment of the deployment, not only the production one.
 
 To keep personal data out of your monitoring tools, turn on **Redact filter
 values in Query History Export** on the **Monitoring integrations** page. With it,
@@ -629,14 +627,10 @@ Pre-aggregation builds export sends the result of each
 * Track build durations over time.
 * Keep build history for longer than [Build History][ref-build-history] shows it.
 
-<Warning>
-
 Pre-aggregation builds export needs the **Medium (Up to 50 GB/mo)** [Monitoring
 Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers),
 as [Query History export](#query-history-export) does. On a lower tier, no
 records reach any sink, and no error is logged.
-
-</Warning>
 
 To set up pre-aggregation builds export, add the `pre-aggregation-builds` input
 to a sink. A sink without `inputs` doesn't export pre-aggregation builds.
@@ -652,7 +646,8 @@ encoding = { codec = "json" }
 ```
 
 Each record is one finished build of a pre-aggregation partition: successful,
-failed, or cancelled. Builds that are queued or still running aren't exported,
+failed, or cancelled. As with Query History, records cover every environment of
+the deployment. Builds that are queued or still running aren't exported,
 and neither are builds that finished before you added the input.
 
 Delivery is best-effort, and a build can occasionally be sent more than once.

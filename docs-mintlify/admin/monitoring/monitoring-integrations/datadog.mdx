@@ -60,7 +60,9 @@ appear under **Logs** in Datadog:
 Cube adds the `ddsource` and `ddtags` fields that Datadog uses for attribution.
 To add your own tags, or to route alerts per pre-aggregation, see [Datadog
 attributes][ref-datadog-attributes]. To send Query History, chat history or
-pre-aggregation builds as well, add their [inputs][ref-inputs] to the sink.
+pre-aggregation builds as well, set the **Monitoring Integrations Tier** to
+**Medium (Up to 50 GB/mo)** and add their [inputs][ref-inputs] to the sink. Chat
+history also needs **Export chat history** turned on.
 
 ## Export metrics {#exporting-metrics}
 
