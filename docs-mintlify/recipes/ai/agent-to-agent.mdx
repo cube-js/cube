@@ -205,18 +205,20 @@ The tool fills in two `sessionSettings` fields:
   filter on, such as the user's region. Each attribute must exist in **Admin →
   Attributes** before you send it.
 
-With these attributes, a sales manager who asks about revenue gets the figures
-for their territory, and a VP gets the whole company. Your agent's code is the
-same for both. The [request body reference][ref-chat-api-request] lists the
+With these attributes, a sales manager in EMEA who asks about revenue gets the
+EMEA figures only. Your agent's code is the same for every user. The [request
+body reference][ref-chat-api-request] lists the
 other `sessionSettings` fields, such as `email` and `groups`.
 
 If your application already signs Cube tokens for its users, you can turn on
 [Cube token authentication][ref-cube-token] and send the user's token in the
 `X-Cube-Auth-Token` header instead of the API key. The token must include
 `chat` in its `scope` and identify the user in its `externalId` or `sub` claim.
-The Cube agent then takes the user and their security context from the token,
-and the Chat API ignores the identity fields in `sessionSettings`, such as
-`externalId` and `userAttributes`.
+The Cube agent then takes the user and their security context from the token.
+Of the `sessionSettings` fields, the Chat API still reads `timezone`, and
+`securityContext` if [the security context in the request body][ref-body-security-context]
+is enabled for your account. It ignores the rest, such as `externalId` and
+`userAttributes`.
 
 ### Ask follow-up questions
 
@@ -294,6 +296,7 @@ can tell the user.
 [ref-chat-api-response]: /reference/embed-apis/chat-api#response-format
 [ref-chat-api-request]: /reference/embed-apis/chat-api#request-body
 [ref-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-body-security-context]: /reference/embed-apis/chat-api#security-context-in-the-request-body
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-multi-agent]: /admin/ai/multi-agent
