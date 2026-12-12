@@ -316,7 +316,7 @@ Each page has one type:
 | --- | --- | --- |
 | Guide | How do I get this done? | Tasks, each from the job to the result. |
 | Concept | How does this work, and why? | The model a reader needs to reason about the feature. |
-| Reference | What are all the options, values and defaults? | One short entry per item: what it is, its values and default, a link to the guide. |
+| Reference | What are all the current options, values and defaults? | One short entry per item: what it is, its values and default, a link to the guide. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
 | Tutorial | Where do I start? | A guided path through several tasks, in order. |
 | Recipe | How do I solve this specific problem? | *Use case*, *Data modeling*, *Query*, *Result*. |
