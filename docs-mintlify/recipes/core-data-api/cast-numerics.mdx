@@ -171,6 +171,12 @@ const sums = resultSet
 decimals with more digits, keep the strings, or parse them with a decimal
 arithmetic library.
 
+## Limitations
+
+- `castNumerics` throws a `TypeError` when the query sets `responseFormat` to
+  `compact` or `columnar`. Leave `castNumerics` off for those queries and
+  convert the values yourself.
+
 [ref-js-sdk]: /reference/javascript-sdk/reference/cubejs-client-core
 [ref-load-options]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
 [ref-auth]: /reference/core-data-apis/rest-api#authentication
