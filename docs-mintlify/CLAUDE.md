@@ -519,7 +519,7 @@ on a touched page, including ones from before the change.
    I make a dashboard open on last month?"). Then read only the page. Raise a
    question whose answer isn't near the start of a section.
 2. **Check it against [Writing](#writing):** what matters most, the page type,
-   and the common mistakes.
+   legacy ways left out, and the common mistakes.
 3. **Check facts against the page and the site:** numbers or counts that
    disagree, a term used for two things or two terms for one thing (see
    [Naming conventions](#naming-conventions)), headings whose anchor no longer
