@@ -207,7 +207,7 @@ embed users may see **Semantic SQL** (shown by default) and **Generated SQL**
 ## Analytics Chat parameters
 
 The standalone [Analytics Chat](/embedding/iframe/analytics-chat) embed has three
-URL parameters of its own.
+URL parameters that hide parts of its UI.
 
 | Parameter | Effect |
 | --- | --- |
@@ -216,11 +216,12 @@ URL parameters of its own.
 | `showChatHistory=false` | Hides the **Chat history** button. |
 
 They follow the same rule as every other `show…` parameter: only the literal
-`false` hides. Each also has an older `hide…` spelling that still works — see
-[Analytics Chat → Customize the chat](/embedding/iframe/analytics-chat#customize-the-chat).
+`false` hides (see [How values are parsed](#parsing)). [Analytics Chat → Customize
+the chat](/embedding/iframe/analytics-chat#customize-the-chat) shows what each
+control is for.
 
-Whether the chat surface is available at all is a session question, not a URL
-one: `settings.allowAi: false` withholds it.
+To withhold the chat entirely, set `settings.allowAi: false` in the session, or
+turn off **Allow AI features in embeds** for the account.
 
 ## What hiding does and does not do {#what-hiding-does-and-does-not-do}
 
