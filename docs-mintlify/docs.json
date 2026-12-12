@@ -1033,6 +1033,79 @@
                 ]
               },
               {
+                "group": "Automations",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
+                  "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
+                  "GET /api/v1/deployments/{deploymentId}/automation-templates",
+                  "POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions",
+                  "GET /api/v1/deployments/{deploymentId}/automation-triggers",
+                  "GET /api/v1/deployments/{deploymentId}/automations",
+                  "POST /api/v1/deployments/{deploymentId}/automations",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "PATCH /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft",
+                  "PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret"
+                ]
+              },
+              {
+                "group": "Automation Capabilities",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-capabilities"
+                ]
+              },
+              {
+                "group": "Automation Run Files",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}"
+                ]
+              },
+              {
+                "group": "Automation Settings",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/automation-settings",
+                  "PUT /api/v1/automation-settings"
+                ]
+              },
+              {
+                "group": "Change Requests",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/change-requests",
+                  "GET /api/v1/deployments/{deploymentId}/change-requests/count",
+                  "GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen"
+                ]
+              },
+              {
+                "group": "Change Requests Build",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge",
+                  "GET /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts",
+                  "POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch"
+                ]
+              },
+              {
                 "group": "Scheduled Tasks",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [

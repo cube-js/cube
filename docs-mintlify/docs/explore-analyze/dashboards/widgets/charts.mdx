@@ -58,12 +58,9 @@ The sort doesn't apply to a table with [grouped rows][ref-row-grouping]. Downloa
 
 Charts on a published dashboard reflect the most recent published version of the workbook. To change the query, switch the chart type, or restyle the visualization, edit the underlying report in the workbook and publish a new version of the dashboard.
 
-The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart** and **Create alert**, then **Edit in workbook**.
+The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart**, then **Edit in workbook**.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
-</Frame>
+{/* TODO: screenshot — published dashboard chart menu */}
 
 **Inspect** in the chart's settings menu shows the chart's query and its lineage. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
 
@@ -71,7 +68,7 @@ The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** 
 
 **Comment on this chart** in the chart's settings menu opens the [comments][ref-comments] panel with only this chart's threads.
 
-**Create alert** in the chart's settings menu opens a new [alert][ref-data-alerts] with this chart already picked, or an upgrade dialog on a plan without dashboard deliveries. In the builder it is enabled only once the chart is in the published dashboard — see [From a chart's menu][ref-data-alerts-menu].
+To alert on a chart, [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 **Edit in workbook** in the chart's settings menu opens that report directly, on its own workbook tab.
 
@@ -189,7 +186,6 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-data-alerts]: /docs/explore-analyze/alerts
-[ref-data-alerts-menu]: /docs/explore-analyze/alerts#from-a-charts-menu
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries

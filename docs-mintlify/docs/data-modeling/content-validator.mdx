@@ -5,7 +5,7 @@ description: Find workbook reports and scheduled tasks that reference data model
 
 The Content Validator finds workbook reports whose queries reference data model
 members — individual fields or whole views — that no longer exist in your
-current data model. It also finds [scheduled tasks](/docs/explore-analyze/automations#existing-scheduled-tasks) whose
+current data model. It also finds scheduled tasks whose
 conditions reference such members. Use it to catch and fix broken content
 while you are changing the model, before the change ships and breaks live
 [dashboards][ref-dashboards] or scheduled tasks.
@@ -112,14 +112,12 @@ published dashboard snapshot, or a scheduled task:
   their dashboard is republished. Published findings offer only an **Open**
   action; to fix one, update the draft report in its workbook and republish
   the dashboard.
-- **Scheduled tasks** offer only an **Open** action. Open the task to see its
-  measure, time dimension, or instructions. The task’s settings are read-only.
-  To keep monitoring a metric, add a chart with a valid measure and time
-  dimension to a dashboard, then [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
-  If the task also runs agent instructions, create an automation with
-  instructions to check the measure and act when it meets your rule.
-  [Pause the original task](/docs/explore-analyze/automations#check-a-task-that-still-runs)
-  before creating its replacement.
+- **Scheduled tasks** offer only an **Open** action. Their settings are read-only.
+  [Pause the task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks),
+  then [create an automation](/docs/explore-analyze/automations/create) with
+  instructions that use valid model members. If you only need a metric
+  notification, add a chart with a valid measure and time dimension to a
+  dashboard and [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 ### Open
 

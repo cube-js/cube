@@ -7,7 +7,7 @@ description: Notify only when a number crosses a threshold, changes by a percent
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 to create a new alert in **Automations**. This guide covers existing alerts on
-dashboard deliveries. The legacy creation instructions describe retired controls.
+dashboard deliveries and metric conditions on existing scheduled tasks.
 
 </Info>
 
@@ -20,19 +20,17 @@ the previous month, or when this week's sign-ups look unusual.
 | Carrier | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
 | A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. A dashboard delivery with a condition is called an **alert**. |
-| A [scheduled task](/docs/explore-analyze/automations#existing-scheduled-tasks) | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
+| A scheduled task | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
 For a dashboard delivery, see [Sending now or checking the condition](#sending-now-or-checking-the-condition).
-For a scheduled task, see [Check a task that still runs](/docs/explore-analyze/automations#check-a-task-that-still-runs).
+For a scheduled task, choose **Check condition** on its detail page, then read
+**Last check** for the outcome.
 
-<Info>
+<Note>
 
-Alerts on dashboards are available wherever [dashboard
-deliveries][ref-deliveries] are: on [Premium and Enterprise
-plans](https://cube.dev/pricing), for users with at least the
-[Explorer][ref-roles] role and Edit or Manage permission on the workbook.
+Existing dashboard alerts are available on [Premium and above plans](https://cube.dev/pricing).
 
-</Info>
+</Note>
 
 ## Rule types
 
@@ -52,98 +50,11 @@ Wherever a condition is listed, it is summarized in the same words, for example
 "Revenue is above 1,000 in the last complete month", "Revenue increases by ≥
 10 % vs the previous month", or "Revenue is unusual for a month".
 
-## Legacy alert setup reference {#creating-a-data-alert}
+## Create a metric alert {#creating-a-data-alert}
 
-The steps and screenshots below describe the original setup for existing alerts.
-
-1. Open the [sidebar][ref-accessing] of a published dashboard and click
-   **Create schedule**, or edit an existing schedule.
-2. In the **Alert condition** card, set **How** to **Alert on condition**. The
-   card shows its fields.
-3. In **Chart**, pick the chart or KPI to watch. The list holds every chart and
-   KPI widget on the published dashboard, including those inside grid, stack,
-   and tabs containers. A chart that can't carry an alert is listed but
-   disabled; hover it to see why (see
-   [Which charts support which rule](#which-charts-support-which-rule)).
-4. In **Measure**, pick the value to read. The chart's first measure is
-   selected for you. **Measure** and **Condition** stay disabled until you pick
-   a chart.
-5. Under **Condition**, choose the [rule type](#rule-types) and fill in its
-   fields.
-6. Click **Add notification** and tick **Email** with recipients picked,
-   **Slack** with at least one channel picked, or both. An alert needs someone
-   to notify, so **Save** stays disabled until it has one.
-7. Click **Save**. The dialog's title reads **Create alert**, and the toast
-   "Alert created".
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-light.png"
-    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-condition-card-dark.png"
-    alt="Alert condition card with How set to Alert on condition, the Orders chart, the Count measure, and the condition is above 1,000"
-  />
-</Frame>
-
-While something is missing, the dialog footer says what it is — for example,
-"Enter the value to compare with." or "An alert needs a notification: add
-recipients or a Slack channel."
-
-On a dashboard with no charts, the card reads "This dashboard has no charts to
-check." and the footer reads "This dashboard has no charts to check. Choose
-“Every time” to save."
-
-You can also create an alert from the [Refreshes, deliveries and
-alerts][ref-all-schedules] tab of the **Scheduled** page. Its **Create
-schedule** dialog shows the **How** choice from the start, disabled with "Select
-a dashboard to add an alert condition." until you pick a **Dashboard**. After
-that, it works as it does in the sidebar.
-
-### From a chart's menu {#from-a-charts-menu}
-
-To watch a particular chart, open that chart or KPI's menu (`⋮`) on the
-published dashboard and choose **Create alert**. The **Create alert** dialog
-opens with **How** already on **Alert on condition**, that chart in **Chart**,
-and its first measure in **Measure**; continue from step 5 of the list above.
-Everything outside the card starts as it does for **Create schedule** in the
-sidebar. When you save, the dialog closes with "Alert created", and the new
-alert is listed in the [sidebar][ref-accessing].
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/chart-menu-create-alert-light.png"
-    alt="Menu of the Orders KPI on a published dashboard, with Create alert under Comment on this chart"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/chart-menu-create-alert-dark.png"
-    alt="Menu of the Orders KPI on a published dashboard, with Create alert under Comment on this chart"
-  />
-</Frame>
-
-**Create alert** is offered only to people with Edit or Manage permission on the
-workbook, and never on an [embedded dashboard][ref-embedding], published or in
-[Creator Mode][ref-creator-mode]. On a plan without dashboard deliveries (see
-the note at the top of this page), it is still listed, but pressing it opens
-the **Dashboard deliveries** upgrade dialog instead of **Create alert**.
-
-In the [dashboard builder][ref-workbooks], a chart's menu offers **Create
-alert** too. An alert reads the published dashboard, so the item is enabled
-only on a chart that is in the published version. On a chart added since the
-last publish, or on every chart of a dashboard that has never been published,
-it is disabled, and hovering it shows "Publish the dashboard to create an alert
-on this chart." Once you publish, the item is enabled.
-
-If the chart can't carry an alert — it is split by a dimension, or Cube can't
-read its query — the dialog still opens on it, disables every rule type, shows
-the reason under them, and keeps **Save** disabled with, for example, "This
-chart has no single value to check. Choose another chart." Pick another chart
-in **Chart** to continue.
+Use the [metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+to select a published dashboard, chart, and measure, then set the rule and
+recipients.
 
 ## How a dashboard alert reads its chart
 
@@ -179,25 +90,11 @@ the check can't run and nothing is sent.
 
 ### Which charts support which rule
 
-The dialog offers a chart and a rule type only where the chart has the value it
-reads, and says why when it doesn't:
-
-- A chart or KPI **without a time dimension** supports every rule type.
-  **changes by** and **is unusual** compare its value with the values the alert
-  read on its previous checks, and the dialog says so under the condition:
-  "Compares with the values this alert read on its previous checks."
-- A chart **split by a dimension** besides its time dimension — a bar chart by
-  category, or a line chart with one line per status — has no single value to
-  check, so it is disabled in the **Chart** list. Its tooltip says why, for
-  example "“Orders by month and status” is split by Status, so it has no single
-  value to check. Pick a KPI or a chart without a breakdown." A chart with
-  several measures and no breakdown is fine: you pick one measure.
-- A chart whose query Cube can't read, such as a Python analysis or a chart
-  built from SQL, is disabled in the **Chart** list too.
-
-If the chart an alert already watches can no longer carry one — for example, it
-is now split by a dimension — **Edit** keeps that chart in **Chart**, disables
-every rule type, and shows the reason under them.
+An alert checks a single measure. A chart broken down by another dimension
+returns multiple values. Use a KPI or a chart without that breakdown.
+For a chart without a time dimension, a **changes by** or **is unusual**
+rule uses earlier checks for comparison. Charts backed by Python analysis or
+SQL may have queries that Cube cannot read for an alert.
 
 ## What a dashboard alert checks {#what-an-alert-checks}
 
@@ -313,19 +210,6 @@ of a conditional task:
   while the condition holds notifies once. Its result shows in the **Last
   check**; after it, leave the sidebar or the task page open: the result
   appears by itself, with no reload. A run can take a few minutes.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-light.png"
-    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-dark.png"
-    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
-  />
-</Frame>
 
 **Run now** takes the place of **Send now** on something that notifies nobody:
 a [refresh][ref-deliveries], or a scheduled task that notifies no one. Like
@@ -455,25 +339,14 @@ example:
   check yet or its previous check read 0, or an **is unusual** rule has fewer
   than 8 earlier checks.
 
-When the chart or measure is gone, **Edit** shows the alert with the missing
-field flagged, for example "Count is no longer in “Orders by month”. Pick
-another measure."
+## Pause or replace an alert {#editing-duplicating-and-deleting}
 
-## Editing, duplicating, and deleting
+Use the schedule switch to pause an existing alert, or use **Delete** to
+remove it. To change the rule or its chart, pause the alert and create a
+replacement with [Automations](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
-Edit an alert to change or remove its condition: set **How** to **Every time**
-and save to make it a plain dashboard delivery again. [Duplicating a
-schedule][ref-duplicate] copies its condition, and deleting a schedule deletes
-its condition.
-
-While a dashboard or its workbook is in the [Trash][ref-trash], its alerts are
-paused. They resume when you restore it.
-
-If alerts are turned off for your account, schedules keep their conditions but
-send nothing while they do. Editing such a schedule shows only the **Alert
-condition** switch in place of the **How** choice; turn it off and save to
-remove the condition. When alerts are turned back on, they resume where they
-left off.
+While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
+are paused. They resume when you restore it.
 
 ## Managing alerts from chat
 
@@ -481,28 +354,17 @@ To find existing alerts, ask the agent in [Analytics Chat][ref-chat]
 which alerts are on a dashboard. To create an alert, use the
 [metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
-## Managing alerts through the API
+## Read an alert through the API {#managing-alerts-through-the-api}
 
-The [Platform API][ref-api-update] sets an alert through a notification's
-`alert` field. An alert needs notifications switched on and at least one
-recipient, so create the notification, add its recipients, and then update it
-with `alert`. Setting `alert` to `null` removes the alert and keeps the
-notification.
+Read the saved condition from the notification’s `alert` field in the
+[Platform API](/api-reference/introduction#platform-api).
 
-[ref-accessing]: /docs/explore-analyze/dashboard-deliveries#accessing-scheduled-refreshes
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
-[ref-api-update]: /api-reference/notifications/update-a-scheduled-notification
 [ref-chat]: /docs/explore-analyze/analytics-chat
-[ref-chat-schedules]: /docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat
 [ref-all-schedules]: /docs/explore-analyze/dashboard-deliveries#viewing-all-scheduled-refreshes
 [ref-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-schedule-cross-filters]: /docs/explore-analyze/dashboard-deliveries#cross-filters
-[ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
-[ref-duplicate]: /docs/explore-analyze/dashboard-deliveries#duplicating-a-schedule
-[ref-embedding]: /embedding/iframe/dashboards
-[ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-switcher
-[ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-trash]: /docs/organize-content/trash
