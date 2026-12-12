@@ -122,11 +122,10 @@ module.exports = {
 
 </CodeGroup>
 
-If your tenants' databases share a server and differ only in name, have
-`driver_factory` return one `host` and build `database` from the tenant, such as
-`ecom_avocado` for `avocado`. Keep the tenant names in `databases`:
-`scheduled_refresh_contexts` lists them, and `driver_factory` rejects tenants
-that aren't there. Keep the other options as they are.
+If your tenants' databases share a server and differ only in name, give every
+entry in `databases` the same `host`, `user` and `password`, and set `database`
+to the tenant's database, such as `ecom_avocado` for `avocado`. Keep the other
+options as they are.
 
 ## Data modeling
 
