@@ -42,7 +42,7 @@ POST https://{accountName}.cubecloud.dev/api/v1/embed/generate-session
 | `email`                    | string   | No          | Email to attach to the provisioned external user. Used only with `externalId`.                                                                                                          |
 | `userProfile`              | object   | No          | Display name and profile picture to attach to the external user. See [User profile](#user-profile). Not allowed with `internalId`.                                                      |
 | `embedTenantName`          | string   | No          | Embed tenant to scope content to. Lowercase, 5–36 chars, must start with a letter and end with a letter or digit, only `a-z`, `0-9`, `-`. Defaults to the current tenant.               |
-| `creatorMode`              | boolean  | No          | When `true`, mints a [creator-mode][ref-creator-mode] session and resolves groups/attributes against the embed tenant's scoped tables. Requires the `useCreatorMode` tenant flag.       |
+| `creatorMode`              | boolean  | No          | When `true`, mints a [creator-mode][ref-creator-mode] session and resolves groups/attributes against the embed tenant's scoped tables. Requires Creator Mode to be activated for your account. |
 | `userAttributes`           | array    | No          | Attribute values for row-level security. See [User attributes](#user-attributes). Not allowed with `internalId`.                                                                        |
 | `groups`                   | string[] | No          | Group memberships for the user. See [Groups](#groups). Not allowed with `internalId`.                                                                                                   |
 | `userAttributeDefinitions` | array    | No          | Idempotently upsert attribute definitions before applying values. Requires `creatorMode: true`. See [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).   |
@@ -86,9 +86,10 @@ you revoke it sooner; see [Revoke a session](#revoke-a-session).
 
 `settings` is an object of per-session overrides for embed behavior, applied to
 every embed opened with this session. Omit a key to inherit what the layer below
-says — the account-wide setting under **Embed → Settings** for the AI keys (except
-`allowChatWorkspaceAuthoring`, which has none) and for `locale`/`timezone`, the
-built-in default for the rest.
+says. For the AI keys (except `allowChatWorkspaceAuthoring`, which has none) and
+`locale`, that is the account-wide setting under **Embed → Settings**. For `timezone`,
+it is the next source in [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
+For the rest, it is the built-in default.
 
 The switches are **tri-state**: `true`/`false` pins the behavior for this session,
 taking precedence over whatever the layer below would have said. `locale` and
@@ -123,7 +124,7 @@ account-wide settings and the iframe URL parameters.
 | `showMemberNames` | boolean | No | The **Show member names** item in the workbook data pane's more-actions menu. Member names are the data model's own identifiers, so this is schema protection in the same family as **Show generated SQL**. `false` hides the item **and** pins the pane to titles, returning a user who had already switched to names. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/downloading-results#download-as-csv), so the file always has column titles. Shown by default. |
 | `showGroupByCube` | boolean | No | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. Shown by default. |
 | `locale` | string | No | UI language for every embed opened with this session, as a BCP-47 code — a full code (`es-ES`), a short code (`es`), or a regional variant all resolve to a shipped language. Sits below a runtime [`cube:action:set-locale`](/embedding/iframe/events#cube-action-set-locale) message and the per-iframe `?locale=` parameter, both of which still win, and above the account-wide default under **Embed → Settings**. A language Cube does not ship falls through to that default rather than failing the session. See [Localization](/embedding/iframe/localization). |
-| `timezone` | string | No | IANA time zone the agent runs its queries in for every embed opened with this session (e.g. `America/New_York`). Below a runtime [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message and the per-iframe `?timezone=` parameter, and above the account-wide default — and above a zone a dashboard's author pinned, so every dashboard this session opens is bucketed in it. Stays subject to the account's user-time-zone policy; a bare UTC offset or an unknown name falls through rather than failing the session. See [Time zones](/embedding/iframe/time-zones). |
+| `timezone` | string | No | IANA time zone that every embed opened with this session runs its queries in (e.g. `America/New_York`). Below a runtime [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message and the per-iframe `?timezone=` parameter, and above the [embed default](/embedding/iframe/time-zones#account-wide-default) — and above a zone a dashboard's author pinned, so every dashboard this session opens is bucketed in it. Applies only while user time zones are turned on (see [Time zones](/admin/time-zones#turn-it-on)); a bare UTC offset or an unknown name falls through rather than failing the session. See [Time zones](/embedding/iframe/time-zones). |
 
 <Note>
 Chrome that belongs to a **placement** rather than to a viewer — the dashboard
@@ -137,10 +138,10 @@ both layers together and the rule for choosing between them.
 The [Chat API](/reference/embed-apis/chat-api) has no `settings` object of its
 own. Of the keys above, its `sessionSettings` object accepts
 `allowChatWorkspaceAuthoring` and `timezone`, which mean the same thing there as
-`settings.allowChatWorkspaceAuthoring` and `settings.timezone` do here — except
-`sessionSettings.timezone` has no `cube:action:set-timezone` message, `?timezone=`
-parameter, or dashboard-pinned zone above it to lose to; an unusable value still
-falls through to the deployment default rather than failing the session.
+`settings.allowChatWorkspaceAuthoring` and `settings.timezone` do here — except that
+`sessionSettings.timezone` applies whether user time zones are on or off, and an
+omitted or unusable value falls back as described in the
+[Chat API](/reference/embed-apis/chat-api) reference.
 </Note>
 
 ## Branch selection
@@ -224,7 +225,7 @@ Practical guidance:
 **Attribute definition lookup**:
 
 - **Read-only mode** (`creatorMode` omitted or `false`): names are resolved against the tenant-wide attribute catalog (managed in **Settings → User Attributes** or via the admin GraphQL API). Any name not present there fails with `User attributes not found`.
-- **Creator mode** (`creatorMode: true`): names are resolved against the embed tenant's scoped catalog (`embed_user_attributes`). Use `userAttributeDefinitions` in the same request to upsert definitions on the fly — see [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).
+- **Creator mode** (`creatorMode: true`): names are resolved against the embed tenant's own user attributes. Use `userAttributeDefinitions` in the same request to upsert definitions on the fly — see [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).
 
 **Rules**:
 
@@ -250,7 +251,7 @@ Practical guidance:
 **Group definition lookup**:
 
 - **Read-only mode**: names are resolved against tenant-wide groups (managed in **Settings → Groups** or via the admin GraphQL API). The membership row references the global group.
-- **Creator mode**: names are resolved against the embed tenant's scoped groups (`embed_user_groups`). Use `groupDefinitions` in the same request to upsert them.
+- **Creator mode**: names are resolved against the embed tenant's own groups. Use `groupDefinitions` in the same request to upsert them.
 
 If any name in `groups` cannot be resolved, the request fails with `Groups with names <missing> not found`.
 
@@ -262,7 +263,7 @@ Both fields:
 
 - Require `creatorMode: true`.
 - Require an `embedTenantName` (definitions are only meaningful inside an embed tenant).
-- Require the `useCreatorMode` tenant flag — contact support to enable.
+- Require Creator Mode to be activated for your account. Reach out to the [Cube support team](/admin/account-billing/support) to activate it.
 - Land in the embed-tenant scope only — they never modify tenant-wide groups or attributes.
 - Are idempotent: running the same request twice produces the same end state.
 

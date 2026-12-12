@@ -229,8 +229,8 @@ dashboard pages inside the app do not emit it.
 
 #### `cube:event:download` {#cube-event-download}
 
-Emitted when a viewer exports something — a widget's data as CSV, or a widget
-as a PNG or PDF image. Reports _that_ an export happened and its shape — never
+Emitted when a viewer exports something: a widget's data as CSV or XLSX, or a widget
+or the whole dashboard as PNG or PDF. Reports _that_ an export happened and its shape — never
 the exported rows themselves.
 
 | Field | Type | Description |
@@ -453,12 +453,14 @@ sendAction("cube:action:set-locale", { locale: "es" });
 #### `cube:action:set-timezone` {#cube-action-set-timezone}
 
 Switch the time zone the embed's queries run in — which day a row falls into, and what
-`today` means. Takes precedence over the `?timezone=` URL parameter and the account
-default. See [Time zones](/embedding/iframe/time-zones) for the other ways to set it.
+`today` means. Takes precedence over every other source, including the `?timezone=` URL
+parameter, a session's `settings.timezone`, a zone the dashboard's author pinned and the
+[embed default](/embedding/iframe/time-zones#account-wide-default). See
+[Time zones](/embedding/iframe/time-zones) for the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `timezone` | `string` | An [IANA time zone name](/admin/time-zones#valid-time-zone-values), e.g. `Asia/Tokyo`. Bare UTC offsets are ignored. |
+| `timezone` | `string` | An [IANA time zone name](/admin/time-zones#valid-time-zone-values), e.g. `Asia/Tokyo`. Bare UTC offsets and unknown names are ignored. |
 
 ```js
 sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });

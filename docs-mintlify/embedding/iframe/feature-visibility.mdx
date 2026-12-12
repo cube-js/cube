@@ -104,7 +104,7 @@ viewer-editable URL parameter is allowed to override them.
 | Setting | Governs |
 | --- | --- |
 | `locale` | The embed's UI language, as a BCP-47 code. A full code (`es-ES`), a short code (`es`), and an unshipped regional variant all resolve to a shipped language; one Cube does not ship falls through to the account default rather than failing the session. See [Localization](/embedding/iframe/localization). |
-| `timezone` | The IANA zone the agent runs its queries in (`America/New_York`). It outranks a zone the dashboard's author pinned, so every dashboard this session opens is bucketed in it — set it when the viewer's zone should win, not to nudge a default. Still subject to the account's user-time-zone policy, and a bare UTC offset or unknown name falls through. See [Time zones](/embedding/iframe/time-zones). |
+| `timezone` | The IANA zone every embed opened with this session runs its queries in (`America/New_York`). It outranks a zone the dashboard's author pinned, so every dashboard this session opens is bucketed in it — set it when the viewer's zone should win, not to nudge a default. Applies only while [user time zones](/admin/time-zones) are turned on, and a bare UTC offset or unknown name falls through. See [Time zones](/embedding/iframe/time-zones). |
 
 ### Creator Mode controls
 
@@ -144,7 +144,7 @@ they are ignored outside `/embed/*`.
 | `showDashboardDuplicateButton=false` | Hides the **Duplicate** action. | Creator Mode |
 | `showWorkbookBackButton=false` | Hides the back button in the Creator Mode **workbook** header. The rest of that header is the authoring flow (name, tabs, Publish, Share), so there is no master switch for it. The workbook actions menu keeps its **View all** item, which reaches the same place. | Creator Mode |
 | `locale=es-MX` | Sets the embed's UI language, overriding `settings.locale`. See [Localization](/embedding/iframe/localization). | All |
-| `timezone=America/New_York` | Sets the time zone agent queries run in, overriding `settings.timezone`. See [Time zones](/embedding/iframe/time-zones). | All |
+| `timezone=America/New_York` | Sets the time zone the embed's queries run in, overriding `settings.timezone`. See [Time zones](/embedding/iframe/time-zones). | All |
 
 The dashboard header switches govern the header of a dashboard opened in Creator
 Mode, with its back button, title, Edit, Duplicate, and download-menu controls. A
