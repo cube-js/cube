@@ -352,6 +352,22 @@ first.
 Cutting text never removes a surface. When you drop narration of a screen,
 keep its screenshot and one sentence on what the reader does there.
 
+### Leave out legacy ways
+
+The product still accepts some old ways to do what the docs show a better way
+for: an older spelling of a parameter, a deprecated option, an alternative the
+code calls discouraged. Leave them out, so readers learn one way. Don't add a
+`<Note>` mapping them to the current way either: that note is for a replaced
+feature readers will notice, such as a moved screen. An audit of what the docs
+cover lists a legacy way as left out on purpose, not as missing. When you can't
+tell whether a way is legacy, ask.
+
+Left out on purpose:
+
+- `view_group` and `view_groups` on a view or cube: list the view in the group's
+  `includes`.
+- `views` on a view group: use `includes`.
+
 ### Common mistakes
 
 - **UI objects acting like people.** ❌ "The card reads *Last check: not run
