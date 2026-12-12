@@ -98,138 +98,42 @@ const SCHEMA: &str = indoc! {r#"
               - visit_count
 "#};
 
-const PK_REQUIRED: &str = "One or more Primary key is required for 'customers' cube";
-
 fn context() -> TestContext {
     TestContext::new(MockSchema::from_yaml(SCHEMA).unwrap()).unwrap()
 }
 
-fn error(query: &str) -> String {
-    match context().build_sql(query) {
-        Ok(sql) => panic!("expected an error, got SQL:\n{sql}"),
-        Err(e) => e.message,
+#[test]
+fn test_join_back_without_primary_key_fails() {
+    let ctx = context();
+    for query in [
+        // `max`, `min` and `string` measures on the multiplied side of a join
+        "measures: [customers.max_age]\ndimensions: [orders.status]",
+        "measures: [customers.min_age]\ndimensions: [orders.status]",
+        "measures: [customers.names]\ndimensions: [orders.status]",
+        // The same through a view
+        "measures: [orders_view.max_age]\ndimensions: [orders_view.status]",
+        // A rollup build
+        "measures: [customers.max_age]\ndimensions: [orders.status]\npre_aggregation_query: true",
+        // A subquery dimension, alone, with a measure, in a filter, in a view
+        "dimensions: [customers.visit_count]",
+        "measures: [orders.count]\ndimensions: [customers.visit_count]",
+        "measures: [orders.count]\nfilters: [{member: customers.visit_count, operator: gt, values: ['1']}]",
+        "dimensions: [orders_view.visit_count]",
+    ] {
+        assert_eq!(
+            ctx.build_sql(query).unwrap_err().message,
+            "One or more Primary key is required for 'customers' cube",
+            "{query}"
+        );
     }
 }
 
 #[test]
-fn test_multiplied_max_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - customers.max_age
-        dimensions:
-          - orders.status
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
-fn test_multiplied_min_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - customers.min_age
-        dimensions:
-          - orders.status
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
-fn test_multiplied_string_measure_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - customers.names
-        dimensions:
-          - orders.status
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
-fn test_subquery_dimension_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - orders.count
-        dimensions:
-          - customers.visit_count
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
-fn test_subquery_dimension_alone_without_primary_key_fails() {
-    let message = error(indoc! {"
-        dimensions:
-          - customers.visit_count
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-// Rows that are not multiplied need no key: these queries keep working.
-
-#[test]
-fn test_max_without_primary_key_on_own_cube() {
-    let sql = context()
-        .build_sql(indoc! {"
-            measures:
-              - customers.max_age
-            dimensions:
-              - customers.age
-        "})
-        .unwrap();
-    assert!(!sql.contains("1 = 1"), "{sql}");
-}
-
-#[test]
-fn test_count_distinct_without_primary_key_under_multiplication() {
-    let sql = context()
-        .build_sql(indoc! {"
-            measures:
-              - customers.unique_ages
-            dimensions:
-              - orders.status
-        "})
-        .unwrap();
-    assert!(!sql.contains("1 = 1"), "{sql}");
-}
-
-#[test]
-fn test_measure_of_keyed_cube_by_dimension_of_cube_without_primary_key() {
-    let sql = context()
-        .build_sql(indoc! {"
-            measures:
-              - orders.count
-            dimensions:
-              - customers.age
-        "})
-        .unwrap();
-    assert!(!sql.contains("1 = 1"), "{sql}");
-}
-
-#[test]
-fn test_view_member_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - orders_view.max_age
-        dimensions:
-          - orders_view.status
-    "});
-    assert_eq!(message, PK_REQUIRED);
-
-    let message = error(indoc! {"
-        dimensions:
-          - orders_view.visit_count
-    "});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
 fn test_aliased_join_names_the_target_cube() {
-    let message = error(indoc! {"
-        measures:
-          - orders.buyer.max_age
-        dimensions:
-          - orders.status
-    "});
+    let message = context()
+        .build_sql("measures: [orders.buyer.max_age]\ndimensions: [orders.status]")
+        .unwrap_err()
+        .message;
     assert_eq!(
         message,
         "One or more Primary key is required for 'people' cube"
@@ -237,27 +141,17 @@ fn test_aliased_join_names_the_target_cube() {
 }
 
 #[test]
-fn test_subquery_dimension_in_filter_without_primary_key_fails() {
-    let message = error(indoc! {r#"
-        measures:
-          - orders.count
-        filters:
-          - member: customers.visit_count
-            operator: gt
-            values:
-              - "1"
-    "#});
-    assert_eq!(message, PK_REQUIRED);
-}
-
-#[test]
-fn test_pre_aggregation_build_without_primary_key_fails() {
-    let message = error(indoc! {"
-        measures:
-          - customers.max_age
-        dimensions:
-          - orders.status
-        pre_aggregation_query: true
-    "});
-    assert_eq!(message, PK_REQUIRED);
+fn test_rows_that_are_not_multiplied_need_no_primary_key() {
+    let ctx = context();
+    for query in [
+        // The cube queried alone
+        "measures: [customers.max_age]\ndimensions: [customers.age]",
+        // A distinct count stays in the main query under multiplication
+        "measures: [customers.unique_ages]\ndimensions: [orders.status]",
+        // Its dimensions with a measure of a keyed cube
+        "measures: [orders.count]\ndimensions: [customers.age]",
+    ] {
+        let sql = ctx.build_sql(query).unwrap();
+        assert!(!sql.contains("1 = 1"), "{query}\n{sql}");
+    }
 }
