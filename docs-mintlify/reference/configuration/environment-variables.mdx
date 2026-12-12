@@ -1000,8 +1000,10 @@ Password for Kafka broker authentication (SASL PLAIN).
 
 ## `CUBEJS_DB_KAFKA_USE_SSL`
 
-If `true`, enables TLS for the Kafka connection. The username and password
-are used only when it is enabled.
+If `true`, Cube Store connects to the Kafka brokers over TLS, and only then
+sends the [`CUBEJS_DB_KAFKA_USER`](#cubejs_db_kafka_user) and
+[`CUBEJS_DB_KAFKA_PASS`](#cubejs_db_kafka_pass) credentials. Cube's connection
+test sends them whenever they're set.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |

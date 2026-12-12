@@ -54,11 +54,12 @@ and fill in all three fields:
 {/* TODO: screenshot — the ksqlDB connection form with the URL, Username and Password fields */}
 
 If your ksqlDB server accepts connections only from known IP addresses, add
-your deployment's [egress IP addresses][ref-egress-ips] to its allowlist. Copy
-them from **Allow queries from these IPs** in **Settings → Data sources**, or
-from **Cube IPs** next to the connection form on the wizard step. On
-[BYOC][ref-byoc], connections leave through your own cloud network, so
-allowlist the egress addresses you configured there. In [Kafka streams
+Cube's IP addresses to its allowlist. The wizard lists them on the **Set up a
+database connection** step, and **Settings → Data sources** has them under
+**Allow queries from these IPs**. See [Egress IP addresses][ref-egress-ips] for
+the addresses of your infrastructure. On [BYOC][ref-byoc], connections leave
+through your own cloud network, so allowlist the egress addresses you
+configured there. In [Kafka streams
 mode](#kafka-streams-mode), Cube Store connects to your Kafka brokers directly,
 so add the same addresses to the brokers' allowlist too.
 
@@ -160,9 +161,9 @@ aggregate it first:
   they stream in, so it stores one row per event and aggregates measures at
   query time; the primary key tells Cube that the rollup's rows need no
   `GROUP BY`. This page's examples use this setup.
-- **Without the primary key dimension**, Cube creates a ksqlDB table with
-  `CREATE TABLE ... AS SELECT` for each build, ksqlDB aggregates the rows, and
-  Cube Store reads that table. Cube Store then keeps one row per group instead
+- **Without the primary key dimension** and without `read_only: true`, Cube
+  creates a ksqlDB table with `CREATE TABLE ... AS SELECT` for each build,
+  ksqlDB aggregates the rows, and Cube Store reads that table. Cube Store then keeps one row per group instead
   of one per event, but Cube needs permission to create tables in ksqlDB and to
   drop them with their topics. The stream rollup in the [lambda pre-aggregation
   example][ref-lambda-pre-aggs] uses this setup.
@@ -558,10 +559,8 @@ cube("order_events_stream", {
 ### Unique key columns and deduplication
 
 Cube Store keeps only the row that arrived last for each unique key, so
-queries return a message delivered twice only once. It appends every row
-as it arrives, with its Kafka offset in a `__seq` column, and drops the older
-rows for a key when it reads or compacts the table. The diagram below shows
-this in Kafka streams mode.
+queries return a message delivered twice only once. The diagram below shows
+how in Kafka streams mode.
 
 List the columns as strings, by the dimension's name, such as `user_id`. Name
 the time dimension `<time_dimension>_<granularity>`, such as
