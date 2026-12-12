@@ -1,0 +1,107 @@
+---
+title: Table style
+description: Set the colors, text format, alignment, row banding and borders of a table chart, for example to make it read like a financial report.
+---
+
+The **Style** tab of a [table chart](/docs/explore-analyze/charts/chart-types/table) sets
+how the whole table looks: the headers, the values, the totals and the borders. Use it to
+match a dashboard's look or a report's conventions, such as a bold header and a thick line
+above the totals. To style one column apart from the rest, use its card in the **Columns**
+section; see [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
+
+The tab has these sections: **Headers**, **Values**,
+[**Row grouping**](/docs/explore-analyze/charts/chart-types/table#row-grouping),
+[**Totals**](/docs/explore-analyze/charts/chart-types/table#totals), **Borders**,
+[**Pagination**](/docs/explore-analyze/charts/chart-types/table#pagination) and
+[**Columns**](/docs/explore-analyze/charts/chart-types/table/columns). This page covers
+the **Headers**, **Values** and **Borders** sections and the **Totals** toolbar; the links
+lead to the others. Once you change a section, a **Reset** button shows next to its title.
+It clears every setting of the **Headers**, **Values**, **Totals** and **Borders**
+sections; in **Columns**, it restores only the widths and freezing.
+
+## Styling headers, values and totals
+
+The **Headers**, **Values** and **Totals** sections each have a toolbar for that part of
+the table:
+
+- **Aa** — opens the **Foreground** (text) and **Background** colors. Without a color of your own, the theme's
+  color applies, in light and dark mode. The picker is described in
+  [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+- **Bold**, **Italic** and **Underline**. Headers and totals are bold by default.
+- **Wrap text** — wraps long text onto several lines, and the rows grow to fit it
+  (**Headers** and **Values**). With it
+  off, long text is cut off with an ellipsis, and hovering a value shows all of it.
+- Alignment: left, center or right.
+- Vertical alignment: top, middle or bottom (**Values** only).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-light.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-dark.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
+</Frame>
+
+By default, values follow their data type: numbers align right, everything else left.
+Headers line up with their column's values, totals align right, and pivot group headers,
+which span several columns, align left. No **Headers** or **Values** alignment button is
+pressed until you pick one. The one you pick applies to every column without an alignment of
+its own. To go back to the defaults, use the section's **Reset**. A column's own alignment,
+set on its card, wins over all three sections.
+
+Values sit in the middle of their cells by default. Vertical alignment matters once a row
+is taller than one line, for example with **Wrap text** on: it places the shorter cells
+beside a wrapped value at the top, middle or bottom. A column's own setting wins over the
+table's.
+
+The **Totals** toolbar is unavailable until a total is on; see
+[Totals](/docs/explore-analyze/charts/chart-types/table#totals).
+
+## Row numbers, hover and banding
+
+The **Values** section also holds three buttons for the rows:
+
+- **Row numbers** — shows or hides the column of row numbers.
+- **Hover row** — highlights the row under the pointer.
+- **Row banding** — gives every other row a background color. The **Aa** button right
+  after it sets the banded rows' text and background colors, once banding is on.
+
+## Borders
+
+The **Borders** section sets which lines the table draws. Each of the five borders is a row
+with a button that turns it on or off, a color, and a width from 1 to 10 pixels:
+
+| Border | Lines | Default |
+|---|---|---|
+| **Horizontal** | Between value rows | On |
+| **Vertical** | Between columns, through the header, values and totals | Off |
+| **Header** | Under the header row | On |
+| **Totals** | Above the totals row | On |
+| **Outer** | Around the whole table | Off |
+
+The color and width are available while a border is on. Without a color of your own, a
+border takes the theme's border color. The link button next to the first width keeps all
+widths the same: while it's on, changing that width changes every border's. It turns on by
+itself when all borders share a width, and off when they differ.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-light.png"
+    alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-dark.png"
+    alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
+  />
+</Frame>
+
+### Border presets
+
+The **⋮** menu of the **Borders** section sets all five borders at once, which you can
+adjust afterwards:
+
+- **Rows (default)** — lines between rows, under the header and above the totals.
+- **Full grid** — every border, like a spreadsheet.
+- **Minimal** — dark lines under the header and above the totals, nothing else.
+- **Accounting** — thin, light lines between rows, and thick, dark lines under the header,
+  above the totals and around the table, like a financial statement.
+- **None** — no borders.
