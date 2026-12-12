@@ -100,13 +100,12 @@ The type decides what the default and every value must be:
 | **Boolean** | `boolean` | `true` or `false` |
 | **SQL expression** | `expr` | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')`. See [SQL expression parameters](#sql-expression-parameters). |
 
-When the report runs, Cube sends String, Number and Boolean values and a fixed
-Date and time value with the query as bound parameters, apart from the SQL
-text, so a value can't change the SQL around it. A fixed Date value goes into
-the SQL as a cast, such as `CAST('2026-01-31' AS DATE)`. A relative Date or
-Date and time value goes in as an expression that the query resolves when it
-runs. A SQL expression goes in as written, in
-parentheses.
+When the report runs, Cube sends **String**, **Number**, **Boolean** and fixed
+**Date and time** values with the query as bound parameters, apart from the SQL
+text, so a value can't change the SQL around it. A fixed **Date** value goes
+into the SQL as a cast, such as `CAST('2026-01-31' AS DATE)`. A relative
+**Date** or **Date and time** value goes in as an expression that the query
+resolves when it runs. A **SQL expression** goes in as written, in parentheses.
 
 A parameter holds a single value. There is no list type, so a parameter can't
 stand for the values of an `IN (…)` list. A **SQL expression** parameter can
