@@ -1,49 +1,33 @@
 ---
 title: Explore
-description: Self-serve data exploration from Analytics Chat, dashboards, or any semantic view — governed by your data model, shareable via URL.
+description: Explore data in your semantic layer by point and click or with the agent, without creating a workbook, then share, save or convert the exploration.
 ---
 
-Explore is a quick way to explore data in your semantic layer either by point and click or with an AI agent. Unlike workbooks, Explore doesn't require you to create a workbook—you can start exploring immediately from a dashboard, Analytics Chat, or any semantic view.
+In Explore, you query your semantic layer by point and click or with the agent. Unlike a
+workbook, an exploration needs no setup: you can start from the
+sidebar, from an answer in Analytics Chat, or from a chart on a dashboard. Use it to
+answer a one-off question, to look deeper into a chart, or to check what a query returns
+before you build on it.
 
-Explore leverages your data model definitions, ensuring that all queries use consistent metrics, respect access control policies, and benefit from pre-aggregations for fast performance.
+Explore queries the [views][ref-views] of your data model, so every query uses the
+metrics your data model defines, follows its access control, and uses its
+pre-aggregations.
 
-## Using Explore
+You need the Explorer, Developer, or Admin [role][ref-roles] to explore data. With the
+Viewer role, you can open explorations that others share with you,
+[read-only](#read-only-explorations).
 
-You can start exploring from three places in Cube:
+## Starting an exploration
 
-### Exploring from Analytics Chat
+### From the sidebar
 
-When the AI agent returns a query result in Analytics Chat, click **Explore** to open that result in an exploration. This allows you to further analyze and visualize the data returned by the AI agent.
+Click **Explore** in the sidebar. It reopens your last unsaved exploration, kept per
+deployment and per browser, or starts a new one. Open saved explorations from the
+[workspace][ref-folders].
 
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full aspect-video rounded-xl"
-  src="https://static.cube.dev/docs/explore-analyze/explore/edf19a6e.mp4"
-></video>
-
-### Exploring from a published dashboard
-
-Hover over a chart widget in a published dashboard, and click **Explore**. The exploration will use the same view and data that feeds into the visualization, giving you access to all measures and dimensions available in that view.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-light.png"
-    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-dark.png"
-    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
-  />
-</Frame>
-
-### Starting a new exploration from scratch
-
-Navigate to the **Explore** page in the sidebar. From here, you can select any semantic view as the data source and start building visualizations from scratch.
+A new exploration opens on the [new tab page][ref-new-tab-page], the same one that
+starts a new workbook tab. Search across your data model, or pick a starting point on
+the **View groups**, **Views**, **Workbooks**, or **Source tables** tab.
 
 <Frame>
   <img
@@ -58,22 +42,119 @@ Navigate to the **Explore** page in the sidebar. From here, you can select any s
   />
 </Frame>
 
+{/* TODO: screenshot — retake: the new tab page now has a View groups tab and the Paste semantic SQL query and Ask Cube agent buttons, which this image lacks */}
 
-## Explore functionality
+To start from a query you already have, click **Paste semantic SQL query**, or open the
+menu next to it:
 
-The functionality in Explore is similar to when working with semantic views in workbooks. You can build visualizations, pivot tables, and tables by selecting measures and dimensions from your semantic views, apply filters, group and aggregate data.
+- **Paste JSON query** takes a [REST (JSON) API query][ref-rest-query-format], either the
+  query object or a `/load` request body. Members must be named after their view, such
+  as `orders.count`.
+- **Paste GraphQL query** takes a [GraphQL API][ref-graphql-api] query.
+- **Paste source SQL query** takes SQL for your data source; see
+  [Querying source data](#querying-source-data).
 
-Explore state is also saved in the URL, making it easy to share your exploration with other users by simply copying and sharing the link.
+Cube converts a JSON or GraphQL query to semantic SQL and opens it as a new exploration.
 
-If you have developer or admin access, you can [apply a security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context) to an exploration to verify what a specific end user—or an AI agent querying on their behalf—would see.
+### From Analytics Chat
 
-Explore results carry the same [freshness and pre-aggregation indicators](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance) as workbook reports.
+When the agent returns a query result in [Analytics Chat][ref-analytics-chat], click
+**Explore** on the result to keep working on it in the [Explore dialog](#the-explore-dialog).
+The dialog can't save; to keep your work, convert it to a workbook, copy it to the
+clipboard, or copy a link to it.
+
+<video
+  autoPlay
+  muted
+  loop
+  playsInline
+  className="w-full aspect-video rounded-xl"
+  src="https://static.cube.dev/docs/explore-analyze/explore/edf19a6e.mp4"
+></video>
+
+### From a published dashboard
+
+Hover over a chart on a published [dashboard][ref-dashboards], and click **Explore**. The
+[Explore dialog](#the-explore-dialog) opens on the chart's query, with the dashboard's
+current filters applied, and every measure and dimension of its view is available.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-light.png"
+    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/explore/explore-from-dashboard-dark.png"
+    alt="Published dashboard with the pointer over the Orders by status chart, showing its Explore button"
+  />
+</Frame>
+
+### From a drill-down or the data model IDE
+
+In the [drill-down][ref-drill-down] of a table, click **Explore from here** to explore
+the rows you drilled into. In the [data model IDE][ref-ide], click **Explore** in the
+header to query your data model without leaving the IDE. Both open the
+[Explore dialog](#the-explore-dialog).
+
+## Building a query
+
+You build an exploration the same way as a report in a workbook: pick measures and
+dimensions in the data pane, then filter, pivot, sort, and chart the results. See
+[Querying data][ref-querying-data] for each of these.
+
+The URL holds the whole exploration, and each change adds an entry to your browser
+history. To undo a change, press **Cmd+Z** (macOS) or **Ctrl+Z**
+(Windows/Linux), or use the browser's back button. To redo it, press **Cmd+Shift+Z** or
+**Ctrl+Shift+Z**.
+
+To clear the query and start over in the same view, click **Reset the report** next to
+the view's name at the top of the data pane.
+
+## Exploring with the agent
+
+The agent can build and change the exploration for you. Click the chat icon
+(**Show chat**) in the toolbar to open the chat next to the results; click it again
+(**Hide chat**) to close it. You can
+also click **Ask Cube agent** on a new exploration, or **Fix in chat** when a query
+fails.
+
+Each message you send carries the exploration as you see it: its query, its chart, and
+whether the result is up to date. So you can ask for changes in your own words, such as
+"break this down by month" or "show it as a bar chart". The agent changes the query and
+the chart of this exploration in place and runs the query. To go back to what you had,
+[undo](#building-a-query) the change.
+
+{/* TODO: screenshot — Explore page with the chat open next to a chart, and the Show chat / Hide chat toggle in the toolbar */}
+
+## Checking a query against the data model
+
+Explore lets you check how the data model answers a query before you use it in a
+dashboard or in your application:
+
+- **Inspect the query.** Open the SQL panel to see the query as semantic SQL, as
+  a REST (JSON) or GraphQL API query, and as the SQL that Cube generates for your data
+  source; see [Inspecting queries][ref-inspecting-queries].
+- **See if a pre-aggregation served it.** If you can open
+  [Query History][ref-query-history], hover over the leaf icon next to the result. It
+  says **Served from a pre-aggregation** when one did; see
+  [Result freshness and provenance][ref-freshness].
+- **See which pre-aggregation.** The **Generated SQL** tab of the SQL panel names the
+  pre-aggregation that serves each part of the query; see
+  [Where each part runs][ref-where-each-part-runs]. The tab requires the
+  [**Access SQL Runner**][ref-custom-roles] permission.
+- **Query under a security context.** With the Developer or Admin role, click the
+  padlock icon at the right of the header to
+  [apply a security context][ref-security-context]. Explore then shows the data that
+  users with that context, or the agent acting for them, would see.
 
 ## Querying source data
 
 You can also query your data sources directly with SQL, bypassing the
 semantic layer. Pick **Source SQL query** in the query type picker at the top
-of the data pane, or click **Query source data** in an empty exploration.
+of the data pane, or click **Query source data** in an exploration with no query yet.
+Querying source data requires the [**Access SQL Runner**][ref-custom-roles] permission.
 
 <Frame>
   <img
@@ -88,39 +169,33 @@ of the data pane, or click **Query source data** in an empty exploration.
   />
 </Frame>
 
-Source SQL in Explore works the same way as [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs)
-in workbooks, including querying [**Cube Store**](/docs/explore-analyze/workbooks/source-sql-tabs#data-sources)
-to check pre-aggregation contents. The difference is that Source SQL
-explorations can't be saved, converted to a workbook, or copied to the
-clipboard. To share one, use **Copy shareable link**. To keep a query, use a
-Source SQL tab in a workbook.
+Source SQL in Explore works the same way as [Source SQL tabs][ref-source-sql-tabs] in
+workbooks, including querying [**Cube Store**][ref-source-sql-data-sources] to check
+what a pre-aggregation holds. A source SQL exploration can't be saved, converted to a
+workbook, or copied to the clipboard. To share one, use
+[**Copy shareable link**](#sharing-a-link). To keep a query, use a Source SQL tab in a
+workbook.
+
+## Sharing a link
+
+Click **Copy shareable link** in the header to copy a link to the exploration as it is
+now. Anyone in your account with access to the data can open it. The link opens a copy:
+what they change doesn't change your exploration, and what you change later doesn't
+reach them. Viewers open the link [read-only](#read-only-explorations).
+
+{/* TODO: screenshot — Explore header with Copy shareable link, Save, Convert to workbook, and the security context padlock */}
 
 ## Saving explorations
 
-You can save an exploration so you can return to it later without
-re-building your query. An exploration is the same kind of object as a
-workbook [report](/docs/explore-analyze/workbooks) — the only difference is
-whether it belongs to a workbook. [Analytics Chat](/docs/explore-analyze/analytics-chat)
-and the Cube MCP `createReport` tool save a standalone exploration the same
-way: by leaving the workbook unset.
+Save an exploration to come back to it later without rebuilding the query. A saved
+exploration is the same kind of object as a [report][ref-workbooks] in a workbook,
+filed in a [folder][ref-folders] of your workspace instead. The agent in Analytics Chat saves
+one when you ask it to save a result, and so does the
+[MCP server][ref-mcp-server]'s `createReport` tool.
 
-- **Save** — For an unsaved exploration, click **Save** to open the
-  **Save exploration** dialog. Cube fills in a name based on the query;
-  keep it or type your own. Under **Folder**, pick where the exploration
-  goes, then click **Save**. The exploration is now persisted and appears
-  in that [folder](/docs/organize-content/folders) of your workspace.
-- **Save (existing)** — After you modify a previously saved exploration,
-  click **Save** to update it in place.
-- **Save as** — For a saved exploration, open the chevron menu next to
-  **Save** and choose **Save as...** to create a copy under a new name.
-
-The **Folder** field shows your workspace's folders. You can pick any folder
-you can edit; the others are dimmed. It starts on the folder you last saved
-an exploration to in this deployment, with its parent folders expanded, or on
-**Workspace**, the root of your workspace, the first time you save. **Save
-as...** starts on the folder of the exploration you copy. If the starting
-folder was deleted or you can no longer edit it, the field starts on
-**Workspace**.
+To save a new exploration, click **Save**. In the **Save exploration** dialog, Cube
+suggests a name based on the query; keep it or type your own. Under **Folder**, pick
+where the exploration goes, then click **Save**.
 
 <Frame>
   <img
@@ -135,21 +210,31 @@ folder was deleted or you can no longer edit it, the field starts on
   />
 </Frame>
 
-You can also rename a saved exploration at any time by clicking its title
-in the header and typing a new name.
+**Folder** lists your workspace's folders. You can pick any folder you can edit; the
+others are dimmed. The first time you save, it starts on **Workspace**, the root of
+your workspace. After that, it starts on the last folder you saved an exploration to in this
+deployment. If that folder is gone or you can't edit it, it starts on **Workspace**.
+
+Once an exploration is saved:
+
+- **Save** updates it in place with your changes.
+- **Save as...**, in the menu next to **Save**, saves a copy under a new name. The
+  **Folder** field starts on the folder of the exploration you copy.
+- Click its name in the header to rename it.
+- **Time zone** in the header sets the time zone its queries use, when your account
+  has [user time zones][ref-exploration-time-zone] turned on. It's saved as soon as
+  you pick it.
 
 ## Converting to a workbook
 
-When you're ready to build a more permanent analysis, you can convert
-your exploration to a [workbook](/docs/explore-analyze/workbooks). Click
-**Convert to workbook** to create a new workbook with your exploration
-as its first tab.
+To build a lasting analysis, such as a [dashboard][ref-dashboards], from your
+exploration, click **Convert to workbook**. Cube creates a [workbook][ref-workbooks]
+with the exploration as its first tab and opens it.
 
 ## Copying to clipboard
 
-You can copy an exploration to your clipboard and paste it as a new tab
-in any [workbook](/docs/explore-analyze/workbooks). Click the chevron
-next to **Convert to workbook** and select **Copy to clipboard**.
+To add the exploration to a workbook you already have, open the menu next to
+**Convert to workbook** and select **Copy to clipboard**.
 
 <Frame>
   <img
@@ -164,5 +249,69 @@ next to **Convert to workbook** and select **Copy to clipboard**.
   />
 </Frame>
 
-Then navigate to the target workbook and press **Cmd+V** (macOS) or
-**Ctrl+V** (Windows/Linux) to paste the exploration as a new tab.
+Then open the workbook and press **Cmd+V** (macOS) or **Ctrl+V** (Windows/Linux) to
+paste the exploration as a new tab.
+
+## Delivering to Google Sheets
+
+To keep a spreadsheet up to date with the exploration's results, open the menu next to
+**Convert to workbook** and select **Deliver to Sheets**. It appears when Google Sheets
+deliveries, a preview feature, are turned on for your account; see
+[Report deliveries][ref-report-deliveries].
+
+## Read-only explorations
+
+When you can open an exploration but not change it, **Read only** shows next to its
+name in the header:
+
+- **With the Viewer role,** you see the result only. The data pane, the chat, **Save**,
+  and **Convert to workbook** are hidden.
+- **When you can't edit a saved exploration,** for example in a folder shared with you
+  as **Can view**, you can still change the query, but **Save** is disabled and the name
+  and **Time zone** can't be changed. To keep your changes, use **Save as...** to save
+  your own copy.
+
+{/* TODO: screenshot — header of a saved exploration with the Read only marker next to its name */}
+
+## The Explore dialog
+
+From Analytics Chat, a dashboard, a drill-down, or the data model IDE, Explore opens as a
+full-screen dialog over the page, so you can explore without leaving it. Everything on
+this page works there too, with these differences:
+
+- **Undo** and **Redo** are buttons in the header, and **Cmd+Z** and **Cmd+Shift+Z**
+  (**Ctrl+Z** and **Ctrl+Shift+Z** on Windows and Linux) work as well.
+- The dialog has no **Save**. To keep your work, **Convert to workbook**, **Copy to
+  clipboard**, or **Copy shareable link** and open the link to save it from the Explore
+  page.
+- Closing the dialog discards your changes. In the data model IDE, the dialog reopens
+  where you left it until you leave the IDE.
+
+{/* TODO: screenshot — Explore dialog opened from Analytics Chat, with Undo, Redo, Copy shareable link, Convert to workbook, and the close button in its header */}
+
+With the Viewer role, the dialog says **Explore is not available**. Ask an
+administrator for the Explorer role.
+
+[ref-views]: /docs/data-modeling/views
+[ref-query-history]: /admin/monitoring/query-history
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-folders]: /docs/organize-content/folders
+[ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-drill-down]: /docs/explore-analyze/charts/chart-types/table#cell-menu
+[ref-ide]: /docs/data-modeling/data-model-ide
+[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
+[ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/querying-data#where-each-part-runs
+[ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-source-sql-data-sources]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-mcp-server]: /docs/integrations/mcp-server
+[ref-exploration-time-zone]: /admin/time-zones#exploration-time-zone
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
