@@ -215,7 +215,8 @@ If your application already signs Cube tokens for its users, you can turn on
 `X-Cube-Auth-Token` header instead of the API key. The token must include
 `chat` in its `scope` and identify the user in its `externalId` or `sub` claim.
 The Cube agent then takes the user and their security context from the token,
-and the Chat API ignores `sessionSettings` apart from `securityContext`.
+and the Chat API ignores the identity fields in `sessionSettings`, such as
+`externalId` and `userAttributes`.
 
 ### Ask follow-up questions
 
