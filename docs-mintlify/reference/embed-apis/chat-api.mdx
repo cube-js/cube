@@ -1,246 +1,271 @@
 ---
 title: Chat API
-description: The Chat API enables real-time conversations with AI agents for analytics and data exploration.
+description: Send questions to the agent from your application and stream back its answers, tool calls and charts.
 ---
 
 <Note>
 
-The Chat API is available on [Premium and Enterprise plans](https://cube.dev/pricing).
+Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
+With the Chat API, your application sends a user's question to the agent and
+streams back its answer, tool calls and charts. Use it to build your own chat UI
+for [headless embedding][ref-headless-embedding]. To embed Cube's own chat UI
+instead, use [Analytics Chat][ref-analytics-chat].
+
+The agent answers with text, tables and charts. In a Chat API session, it never
+creates or changes workspace content, such as explorations, workbooks or
+dashboards, whatever the user's role allows.
+
 ## Endpoint
 
-The endpoint can be addressed either by agent or by deployment.
-
-Addressed by agent, it talks to that specific agent:
-
 ```text
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/stream-chat-state
+POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/stream-chat-state
+POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/stream-chat-state
 ```
 
-Copy the exact URL from your agent settings (**Chat API URL** field) in **Admin → Agents**.
+The first URL talks to one agent. Copy it from the agent's **Chat API URL**
+field in **Admin → Agents**:
 
-Addressed by deployment, it talks to the deployment's Auto agent, or to its
-[default agent](/admin/ai/multi-agent#default-agent-and-auto) when an admin has
-turned Auto off:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9952e190-0141-495b-86c5-3b61c50c82bf/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-dark.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+</Frame>
 
-```text
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/stream-chat-state
-```
+The second URL talks to the deployment's Auto agent, or to its
+[default agent][ref-default-agent] when an admin has turned Auto off. Copy it
+from the deployment's **Settings → API credentials → Chat API** tab, which shows
+it once [Cube token authentication](#cube-token-authentication) is turned on.
 
-Copy the exact URL from the deployment's **Settings → API credentials → Chat API**
-tab, also reachable from the **Chat** entry on the deployment's **Status** page.
+{/* TODO: screenshot — Settings → API credentials, Chat API tab with the Chat API URL, with Cube token authentication turned on */}
 
-The two forms differ in which authentication they accept:
+The second URL accepts only Cube token authentication, because an API key
+doesn't name an agent:
 
-| URL form | [API key](#api-key-authentication) | [Cube token](#cube-token-authentication) |
+| URL | [API key](#api-key-authentication) | [Cube token](#cube-token-authentication) |
 |---|:---:|:---:|
 | `/agents/{agentId}/…` | ✓ | ✓ |
 | `/deployments/{deploymentId}/…` | — | ✓ |
 
-The deployment form is served **only** through the Cube token exchange, which is
-what resolves the deployment's agent — an API key carries no agent, so a request without
-`{agentId}` in the path is rejected with `403 agentId is required for Api-Key
-authentication`. Because [Cube token authentication](#cube-token-authentication)
-is disabled by default, the deployment form works only once it is enabled in
-**Settings** → **Configuration** → **Use Cube authentication for Chat and
-embedding APIs**. Request body and streaming response are identical for both.
+Path parameters:
 
+- `cloudRegion`: the region of your account, e.g. `gcp-us-central1`.
+- `accountName`: your account name, e.g. `acme` for `https://acme.cubecloud.dev`.
+- `agentId`: the agent's ID, e.g. `1`. It is in the agent's URL in
+  **Admin → Agents**.
+- `deploymentId`: the deployment's ID, e.g. `9` for
+  `https://acme.cubecloud.dev/d/9`.
 
-## Overview
+The request body and the response are the same for both URLs. The API
+reference has the endpoint's schema: [Stream chat state][ref-api-stream].
 
-The Chat API enables real-time streaming conversations with Cube's AI agents. This endpoint allows applications to integrate AI-powered analytics conversations directly into their user interfaces.
+### Send a message
 
-## Authentication
+Each request sends one message and streams the response as newline-delimited
+JSON (NDJSON): one JSON object per line. The examples use an
+[API key](#api-key-authentication). Set `CHAT_API_URL` to the agent's Chat API
+URL and `API_KEY` to an admin's API key:
 
-<Warning>
-Accounts are limited to 10,000 non-ephemeral external users. To increase this limit, please contact support.
-</Warning>
+<CodeGroup>
 
-<Info>
-All users created using this API are ephemeral by default and will be removed after `sessionSettings.ephemeralTtlSeconds` (1 week by default). If users need to be persisted, pass `isEphemeral: false` in `sessionSettings`. Ephemeral users are guaranteed to not live longer than `sessionSettings.ephemeralTtlSeconds`.
-</Info>
+```bash title="cURL"
+curl -N -X POST "$CHAT_API_URL" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Api-Key $API_KEY" \
+  -d '{
+    "input": "What were total sales by month in the last 6 months?",
+    "sessionSettings": {
+      "externalId": "user@example.com"
+    }
+  }'
+```
 
-The Chat API supports two authentication methods:
+```python title="Python"
+import json
+import requests
 
-- [API key authentication](#api-key-authentication) — pass a Cube [API key][ref-api-keys] in the `Authorization` header.
-- [Cube token authentication](#cube-token-authentication) — pass your deployment's own [Cube token][ref-jwt-auth] (JWT) in the `X-Cube-Auth-Token` header.
-
-### API key authentication
-
-Pass your [API key][ref-api-keys] directly to the Chat API endpoint. The session will be created automatically based on the `externalId` provided:
-
-```javascript
-// Copy the Chat API URL from your agent settings (Admin → Agents → Chat API URL field)
-const CHAT_API_URL = 'YOUR_CHAT_API_URL';
-
-const response = await fetch(
-  CHAT_API_URL,
-  {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Api-Key ${API_KEY}',
+response = requests.post(
+    CHAT_API_URL,
+    headers={"Authorization": f"Api-Key {API_KEY}"},
+    json={
+        "input": "What were total sales by month in the last 6 months?",
+        "sessionSettings": {"externalId": "user@example.com"},
     },
-    body: JSON.stringify({
-      input: 'What were the total sales last month?',
-      sessionSettings: {
-        externalId: 'user@example.com',
-        email: 'user@example.com', // optional
-        userAttributes: [ // optional
-          {
-            name: 'city',
-            value: 'San Francisco'
-          }
-        ]
-      }
-    }),
+    stream=True,
+)
+
+for line in response.iter_lines():
+    if line:
+        message = json.loads(line)
+        print(message)
+```
+
+```javascript title="JavaScript"
+// Yields one line of an NDJSON stream at a time. A network chunk can end
+// in the middle of a line, so keep the tail until the next chunk completes it.
+async function* readLines(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    yield* lines;
   }
-);
+  if (buffer) yield buffer;
+}
 
-// Handle streaming response
-const reader = response.body.getReader();
-const decoder = new TextDecoder();
+const response = await fetch(CHAT_API_URL, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Api-Key ${API_KEY}`,
+  },
+  body: JSON.stringify({
+    input: 'What were total sales by month in the last 6 months?',
+    sessionSettings: { externalId: 'user@example.com' },
+  }),
+});
 
-while (true) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  console.log(decoder.decode(value));
+for await (const line of readLines(response.body)) {
+  if (!line) continue;
+  const message = JSON.parse(line);
+  console.log(message);
 }
 ```
 
+</CodeGroup>
+
+The JavaScript examples below use the `readLines` function from this example.
+
+To continue the conversation, send the next message with the `chatId` from the
+`__cutoff__` frame (see [Response format](#response-format)).
+
+## Authentication
+
+The Chat API accepts two kinds of credentials:
+
+- [API key authentication](#api-key-authentication): pass a Cube
+  [API key][ref-api-keys] in the `Authorization` header, and identify the user
+  in `sessionSettings`.
+- [Cube token authentication](#cube-token-authentication): pass your
+  deployment's own [Cube token][ref-jwt-auth] (JWT) in the `X-Cube-Auth-Token`
+  header. The token identifies the user.
+
+### API key authentication
+
+Send the key as `Authorization: Api-Key <key>`. The key must belong to an admin,
+because each request acts on behalf of another user.
+
+With an API key, the request body must include `sessionSettings` with one of:
+
+- `externalId`: a user of your application. Cube creates the user on their
+  first request and updates them on later ones. The ID must be lowercase, with
+  no leading or trailing whitespace.
+- `internalId`: the username of an existing Cube user. The agent queries with
+  that user's own permissions.
+
+See [Request body](#request-body) for the other `sessionSettings` fields.
+
 ### Cube token authentication
 
-<Note>
+Cube token authentication lets your application issue one kind of token for
+[headless embedding][ref-headless-embedding]: the same token works with the
+Core Data APIs and the Chat API. Cube validates it with the deployment's
+existing [authentication][ref-jwt-auth] configuration: the API secret, JWKS, or
+a custom [`check_auth`][ref-config-check-auth] implementation.
 
-Cube token authentication for the Chat API is disabled by default. You can
-enable it in your deployment settings: **Settings** → **Configuration** →
-**Use Cube authentication for Chat and embedding APIs**.
+It is turned off by default. To turn it on, go to the deployment's
+**Settings → Configuration** and turn on **Use Cube authentication for Chat
+and embedding APIs**:
 
-</Note>
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c21d1e07-207f-48f3-9f95-b8239dd2baf0/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-light.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dd61a4bd-d135-4540-996b-d790f7a4682b/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-dark.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
+</Frame>
 
-Instead of an API key, the Chat API can authenticate requests with your
-deployment's own [Cube authentication][ref-jwt-auth] — the same JSON Web
-Tokens (JWTs) your application already uses with the Core Data APIs. Cube
-validates the token using the deployment's existing authentication
-configuration: the API secret, JWKS, or a custom
-[`check_auth`][ref-config-check-auth] implementation.
+The token's payload must include these claims:
 
-This is useful for [headless embedding][ref-headless-embedding]: your
-application issues a single kind of token, and the same token works for both
-data queries and AI-powered conversations.
-
-Pass the token in the `X-Cube-Auth-Token` header instead of the
-`Authorization` header:
+- `externalId`: the ID of the user of your application. Cube converts it to
+  lowercase and trims it, so IDs that differ only in casing are the same user.
+  If the token has no `externalId`, Cube uses the standard `sub` claim. One of
+  them is required.
+- `scope` (required): an array of scopes that includes `chat`.
+- `email` (optional): the email address to store on the user.
 
 ```javascript
-// Copy the Chat API URL from your agent settings (Admin → Agents → Chat API URL field)
-const CHAT_API_URL = 'YOUR_CHAT_API_URL';
+import jwt from 'jsonwebtoken';
 
-const response = await fetch(
-  CHAT_API_URL,
+const cubeToken = jwt.sign(
   {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Cube-Auth-Token': CUBE_TOKEN,
-    },
-    body: JSON.stringify({
-      input: 'What were the total sales last month?'
-    }),
-  }
+    externalId: 'user@example.com',
+    scope: ['chat'],
+    // Security context claims, e.g.:
+    tenant_id: 'acme',
+  },
+  process.env.CUBEJS_API_SECRET,
+  { expiresIn: '1h' }
 );
 ```
 
-<Warning>
-
-If the request also carries an `Authorization` header, it takes precedence
-and the `X-Cube-Auth-Token` header is ignored. Send exactly one of the two.
-
-</Warning>
-
-To be accepted by the Chat API, the token must be valid for the deployment and
-include the following claims in its payload:
-
-- `externalId` (required) — unique identifier for the external user.
-  Normalized to lowercase, so ids that differ only in casing map to the same
-  user. When `externalId` is not present, the standard JWT `sub` claim is
-  used instead.
-- `scope` (required) — an array of scopes that must include `chat`.
-- `email` (optional) — email address to store on the provisioned external
-  user.
+Send the token in the `X-Cube-Auth-Token` header, and don't send an
+`Authorization` header: when a request has both, Cube uses `Authorization` and
+ignores the token.
 
 ```javascript
-const jwt = require("jsonwebtoken")
-
-const cubeToken = jwt.sign(
-  {
-    externalId: "user@example.com",
-    scope: ["chat"],
-    // Security context claims, e.g.:
-    tenant_id: "acme"
+const response = await fetch(CHAT_API_URL, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-Cube-Auth-Token': cubeToken,
   },
-  process.env.CUBEJS_API_SECRET,
-  { expiresIn: "1h" }
-)
+  body: JSON.stringify({
+    input: 'What were total sales by month in the last 6 months?',
+  }),
+});
 ```
 
-<Info>
+Cube checks the `chat` scope on the token's resolved security context. With
+the default JWT authentication, that is the token's payload. If a custom
+`check_auth` rewrites the security context, keep `scope: ["chat"]` in the
+security context it returns.
 
-The `chat` scope is asserted on the token's *resolved security context*.
-With the default JWT authentication the security context is simply the
-token payload, so including `scope: ["chat"]` in the token is enough. If
-your deployment uses a custom [`check_auth`][ref-config-check-auth]
-implementation that rewrites the security context, make sure the resolved
-security context carries `scope: ["chat"]` for tokens that should be
-allowed to use the Chat API.
+With a Cube token:
 
-</Info>
-
-When Cube token authentication is used:
-
-- The external user is identified by the `externalId` (or `sub`) claim, and
-  their security context is resolved from the token claims — so you don't
-  need to pass identity fields in `sessionSettings`; users are provisioned
-  automatically from the token.
-- The agent queries the deployment with the same token you sent, so
-  row-level security and any other security-context-based access controls
-  apply to the conversation exactly as they apply to your direct API queries.
-  The exception is a [security context in the request
-  body](#security-context-in-the-request-body).
-- Tokens that are invalid for the deployment, miss the `externalId` (or
-  `sub`) claim, or don't carry the `chat` scope are rejected.
+- Cube creates the user from the token's claims on their first request, so
+  you don't send `sessionSettings` to identify them.
+- The agent queries the deployment with the token you sent, so row-level
+  security and other access rules apply exactly as they do to your own Core
+  Data API queries. The exception is a
+  [security context in the request body](#security-context-in-the-request-body).
+- Cube rejects a token that is invalid for the deployment, has neither
+  `externalId` nor `sub`, or lacks the `chat` scope.
 
 #### Security context in the request body
 
-<Note>
+A security context can be too large to fit in a token, for example when it lists
+thousands of account IDs. Servers, proxies and load balancers limit the size of
+request headers, commonly to 8–16 KB, and the token travels in a header. For
+these cases, the Chat API accepts the security context in the request body as
+`sessionSettings.securityContext`, up to 64 KB (65,536 bytes of JSON).
 
-Passing a security context in the request body with Cube token authentication
-is not enabled by default. To use it, contact the Cube team. Until it is
-enabled, a `sessionSettings.securityContext` sent with a Cube token is ignored.
-
-</Note>
-
-With Cube token authentication, the security context comes from the token
-claims, and that covers almost every use case. Rarely, the security context is
-too large to fit in a token. The token travels in the `X-Cube-Auth-Token`
-header, and servers, proxies and load balancers limit the size of request
-headers, commonly to 8–16 KB. A security context that lists thousands of
-account IDs, for example, can exceed that limit.
-
-For these cases, the Chat API accepts the security context in the request body
-as `sessionSettings.securityContext`, up to 64 KB (65,536 bytes of JSON):
+This is turned off by default. To turn it on for your account, contact the Cube
+team. Until then, Cube ignores a `sessionSettings.securityContext` sent with a
+Cube token.
 
 ```javascript
 const cubeToken = jwt.sign(
   {
-    externalId: "user@example.com",
-    scope: ["chat", "chat-security-context"]
+    externalId: 'user@example.com',
+    scope: ['chat', 'chat-security-context'],
   },
   process.env.CUBEJS_API_SECRET,
-  { expiresIn: "1h" }
-)
+  { expiresIn: '1h' }
+);
 
 const response = await fetch(CHAT_API_URL, {
   method: 'POST',
@@ -249,801 +274,545 @@ const response = await fetch(CHAT_API_URL, {
     'X-Cube-Auth-Token': cubeToken,
   },
   body: JSON.stringify({
-    input: 'What were the total sales last month?',
+    input: 'What were total sales by month in the last 6 months?',
     sessionSettings: {
       securityContext: {
-        tenant_id: "acme",
-        account_ids: ["acc_00000001", "acc_00000002" /* , … */]
-      }
-    }
+        tenant_id: 'acme',
+        account_ids: ['acc_00000001', 'acc_00000002' /* , … */],
+      },
+    },
   }),
 });
 ```
 
-This is how it works:
+How it works:
 
 - The token must include `chat-security-context` in its `scope`, in addition
-  to `chat`. Like `chat`, the scope is checked on the token's resolved
-  security context. A token without it that sends a security context in the
-  body is rejected.
-- Cube stores the security context on the external user identified by the
-  token's `externalId` (or `sub`) claim, and the agent's queries for that user
-  run with it. It **replaces** the token claims as the security context of
-  these queries, so include every claim your data model, access policies and
-  `query_rewrite` read.
-- Later requests that omit `securityContext`, or send `null`, reuse the stored
-  security context, so you don't need to send it with every message.
-- Sending a new object replaces the stored security context. Sending `{}`
-  clears it, and the agent goes back to querying with the token you send.
+  to `chat`. Cube checks it on the resolved security context, as with `chat`.
+  A request that sends a security context with a token that lacks the scope is
+  rejected.
+- Cube stores the security context on the token's user, and the agent's queries
+  for that user run with it. It replaces the token claims as the security
+  context of these queries, so include every claim your data model, access
+  policies and `query_rewrite` read.
+- A later request that omits `securityContext`, or sends `null`, reuses the
+  stored one. A new object replaces it, and `{}` clears it, so the agent goes
+  back to querying with the token.
 - The stored security context outlives the token: a new token doesn't refresh
   it. When a user's access changes, send the new security context, or `{}`,
-  before their next message. Sending it on the first request of each session
-  keeps it current.
-- The stored security context is used only while the token carries the
-  `chat-security-context` scope. A token without the scope that omits the
-  security context is accepted, and the agent queries with that token.
-- The token still authenticates every request and is validated with the
-  deployment's authentication configuration, including a custom
-  [`check_auth`][ref-config-check-auth].
-- Claims Cube reserves are dropped from the stored security context: `scope`,
+  before their next message. To keep it current, send it on the first request of
+  each session.
+- Cube uses the stored security context only while the token carries the
+  `chat-security-context` scope. Without the scope, the agent queries with the
+  token.
+- Cube drops the claims it reserves from the stored security context: `scope`,
   `cubeCloudScope`, `cubeCloud`, `requestSource`, `override`, `iat`, `exp`,
   `aud`, `iss` and `sub`.
-- After the security context changes, the agent's queries can keep using the
-  previous one for up to 15 seconds.
-- The stored security context applies to the agent's queries only. A query your
-  application runs itself with the token, for example when
+- Cube caches each user's resolved security context for about 15 seconds, so it
+  doesn't resolve it again for every query. For that long after a change, the
+  agent's queries can still use the previous security context.
+- The stored security context applies only to the agent's queries. A query your
+  application runs with the token, for example when
   [loading all results](#loading-all-results), uses the token claims.
 
 A request that can't store the security context fails before the turn starts,
-with an error in the stream, e.g.:
+with an [error](#errors) such as:
 
 ```json
 {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Cube auth failed: sessionSettings.securityContext must not exceed 65536 bytes"}}
 ```
 
-**Request Body Fields:**
+## Request body
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `input` | string | No | The user's message or question. If omitted returns current state of thread with provided chatId. |
-| `chatId` | string | No | Chat thread ID. If omitted, a new thread is created automatically. If provided, it should match the previously returned `chatId` from a message with id `__cutoff__` sent as the `state.chatId` field. |
-| `messageId` | string | No | Client-provided identifier for the user message. Must match the format `<timestamp>-message` (a 13+ digit Unix timestamp in milliseconds followed by `-message`), e.g. `1717500000000-message`. Used to make requests idempotent — see [Idempotency](#idempotency). |
-| `sessionSettings.externalId` | string | No | Unique identifier for the external user, lowercase and without spaces. Either `externalId` or `internalId` should be provided. |
-| `sessionSettings.internalId` | string | No | Email address of an internal Cube Cloud user. Either `externalId` or `internalId` should be provided. |
-| `sessionSettings.email` | string | No | User's email address |
-| `sessionSettings.userAttributes` | array | No | Array of `{name, value}` pairs for row-level security. Not allowed with `internalId`. |
-| `sessionSettings.groups` | string[] | No | Array of group names the user belongs to. Not allowed with `internalId`. |
-| `sessionSettings.securityContext` | object | No | Custom security context object passed to Cube queries. Not allowed with `internalId`. With Cube token authentication, see [Security context in the request body](#security-context-in-the-request-body). |
-| `sessionSettings.allowChatWorkspaceAuthoring` | boolean | No | Restricts this session from creating or modifying persistent workspace content when set to `false`. Ad-hoc analysis and inline tables/charts remain available, but the agent cannot save or update standalone explorations/reports, create or modify workbooks, or create or publish dashboards. Omitted or `true` never grants more than the user's role allows. An `externalId` session is never in [Creator Mode](/embedding/iframe/creator-mode) (`creatorMode`), so its agent does not author workspace content either way; an `internalId` session keeps the user's role-derived authoring. |
-| `sessionSettings.timezone` | string | No | IANA time zone of this session's user, e.g. `America/New_York`. Queries the agent runs are executed in it. Must be set explicitly — never inferred from `securityContext` or `userAttributes`. Omitted or unusable falls back to the deployment's default time zone rather than failing the session. |
-| `activeBranchName` | string | No | Name of a development branch to use for the chat session. When provided, queries run against the specified branch instead of the main branch. |
-| `isDefaultBranch` | boolean | No | Whether the specified `activeBranchName` is the default branch. Defaults to `true` when `activeBranchName` is not set, and `false` when it is. Set to `true` if passing the main/production branch name. |
-| `streamRunStatus` | boolean | No | When `true`, the stream reports the setup phase of the turn as `__status__` frames — see [Run Status](#run-status). Defaults to `false`. |
+All fields are optional, except `sessionSettings` with
+[API key authentication](#api-key-authentication).
 
-<Info>
+| Field | Type | Description |
+|-------|------|-------------|
+| `input` | string | The user's message. Omit it to read the thread given in `chatId`: the response streams the thread's messages and sends no new one. |
+| `chatId` | string | The thread to send the message to: `state.chatId` from the `__cutoff__` frame of an earlier response. Omit it to start a new thread. |
+| `messageId` | string | Your ID for the message, in the format `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds with 13 or more digits, e.g. `1717500000000-message`. Makes the request [idempotent](#idempotency). |
+| `images` | array | Images to send with the message, each `{ mimeType, data, name }`: the MIME type, such as `image/png`, the base64-encoded image without a `data:` prefix, and an optional file name. |
+| `sessionSettings` | object | The user the request acts for. Required with an API key. With a Cube token, the user comes from the token, and only `securityContext` and `timezone` are used. |
+| `sessionSettings.externalId` | string | ID of a user of your application, lowercase with no leading or trailing whitespace. Send `externalId` or `internalId`. |
+| `sessionSettings.internalId` | string | Username of an existing Cube user. The agent uses that user's own permissions, so `userAttributes`, `groups` and `securityContext` are rejected with it. |
+| `sessionSettings.email` | string | The user's email address. |
+| `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
+| `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
+| `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
+| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without it, or with a value Cube can't use, queries run in the deployment's default time zone. |
+| `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
+| `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
+| `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
+| `streamShortAnswer` | boolean | Set to `true` to end a finished turn with a one-line answer in a `__summary__` frame. See [Short answer](#short-answer). Defaults to `false`. |
 
-When using `internalId`, the user must already exist in Cube Cloud. You cannot specify `roles`, `groups`, `userAttributes`, or `securityContext` with `internalId` — the internal user's existing permissions are used instead.
+### User attributes
 
-</Info>
+User attributes filter the data the agent can query through row-level security
+access policies, which read them as `userAttributes.{name}`. Each attribute is a
+`{ name, value }` pair, and its name must match an attribute
+[configured in Cube][ref-user-attributes]:
 
-### User Attributes
-
-User attributes allow you to pass contextual information about the user to the AI agent. This enables personalized responses and automatic data filtering based on user permissions through row-level security policies.
-
-<Info>
-User attributes must first be configured in your Cube admin panel before they can be used. See the [User Attributes documentation](/admin/users-and-permissions/user-attributes) for setup instructions.
-</Info>
-
-**Supported Fields:**
-- `externalId` (optional): Unique identifier for the external user. Either `externalId` or `internalId` should be provided.
-- `internalId` (optional): Email address of an internal Cube Cloud user. The user must already exist. Either `externalId` or `internalId` should be provided.
-- `email` (optional): User's email address  
-- `userAttributes` (optional): Array of key-value pairs containing user metadata. Only available with `externalId`.
-
-**User Attribute Structure:**
 ```javascript
-{
-  name: 'string',    // Must match an attribute name configured in admin panel
-  value: 'string'    // Attribute value (e.g., 'San Francisco', 'Engineering')
+sessionSettings: {
+  externalId: 'user@example.com',
+  userAttributes: [
+    { name: 'city', value: 'San Francisco' },
+  ],
 }
 ```
-
-**How User Attributes Work:**
-1. **Row-Level Security**: Automatically filter data based on user attributes through access policies
-2. **Personalized Responses**: AI agent can tailor responses based on user context
-3. **Access Control**: Restrict data access to only what the user should see
-
-**Example Use Cases:**
-- Filter sales data by user's assigned territory
-- Show only customers from user's city
-- Limit financial data based on user's department
-- Personalize dashboards by user role
-
-The attributes passed during session generation become available as `userAttributes.{attributeName}` for use in access policies.
-
-## Endpoint Reference
-
-**POST**
-
-```text
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/stream-chat-state
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/stream-chat-state
-```
-
-<Info>
-
-Copy the complete Chat API URL from your agent settings (**Chat API URL** field)
-in **Admin → Agents**, or — for the deployment form — from
-**Settings → API credentials → Chat API**.
-
-</Info>
-
-### Path Parameters
-
-- **`cloudRegion`** (string): The cloud region identifier (e.g., "gcp-us-central1")
-- **`accountName`** (string, required): The account identifier (e.g., "acme"). It is in your account URL, e.g. https://acme.cubecloud.dev
-- **`agentId`** (string, required for the agent form): The AI agent identifier (e.g., "1"). You can find it in **Admin → Agents → Click on Agent row in the table**.
-- **`deploymentId`** (string, required for the deployment form): The deployment identifier (e.g., "9"). It is in the deployment URL, e.g. https://acme.cubecloud.dev/d/9. Resolves to the deployment's Auto agent, or to its [default agent](/admin/ai/multi-agent#default-agent-and-auto) when Auto is turned off.
-
-### Request Body
-
-- **`input`** (string): User message or query to send to the AI agent, e.g. "What is our revenue last month?". If omitted, returns current state of thread with provided `chatId`.
-- **`chatId`** (string): Chat thread ID. If omitted, a new thread is created automatically. If provided, it should match the previously returned `chatId` from a message with id `__cutoff__`.
-- **`messageId`** (string): Client-provided identifier for the user message. Must match the format `<timestamp>-message` (a 13+ digit Unix timestamp in milliseconds followed by `-message`), e.g. `1717500000000-message`. Used to make requests idempotent — see [Idempotency](#idempotency).
-- **`sessionSettings`** (object, required for API key authentication; ignored
-  with Cube token authentication, where identity comes from the token claims,
-  except for `securityContext` — see
-  [Security context in the request body](#security-context-in-the-request-body)):
-  Session configuration for the user
-  - **`externalId`** (string): Unique identifier for the external user. Either `externalId` or `internalId` should be provided.
-  - **`internalId`** (string): Email address of an internal Cube Cloud user. The user must already exist. Either `externalId` or `internalId` should be provided.
-  - **`email`** (string): User's email address
-  - **`userAttributes`** (array): Array of `{name, value}` pairs for row-level security. Not allowed with `internalId`.
-  - **`groups`** (string[]): Array of group names for user. Not allowed with `internalId`.
-  - **`securityContext`** (object): Custom security context object passed to Cube queries. Not allowed with `internalId`. With Cube token authentication, see [Security context in the request body](#security-context-in-the-request-body).
-- **`activeBranchName`** (string): Name of a development branch to use for the chat session. When provided, queries run against the specified branch instead of the main branch.
-- **`isDefaultBranch`** (boolean): Whether the specified `activeBranchName` is the default branch. Defaults to `true` when `activeBranchName` is not set, and `false` when it is. Set to `true` if passing the main/production branch name.
-- **`streamRunStatus`** (boolean): When `true`, the stream reports the setup phase of the turn as `__status__` frames — see [Run Status](#run-status). Defaults to `false`.
 
 ## Idempotency
 
-You can pass a client-provided `messageId` in the request body to make Chat API
-requests idempotent. The value must match the format `<timestamp>-message`,
-where `<timestamp>` is a Unix timestamp in milliseconds with 13 or more digits,
-e.g. `1717500000000-message`.
+Send a `messageId` with every message, so a retry doesn't run the turn twice:
 
-If a request with the same `messageId` arrives while a stream for that message
-is still active on the thread, the API resubscribes the new request to the
-existing stream instead of starting a new one. This is useful for retrying
-after a dropped connection: the client can replay the same request and resume
-receiving the stream from the current point without producing duplicate
-assistant messages. If the message was [suspended](#suspended-runs) by a server
-restart, the same request resumes it.
+- If a request with the same `messageId` arrives while the message's turn is
+  still streaming, the API attaches the new request to that stream instead of
+  starting another turn. After a dropped connection, resend the request to
+  get the stream from the current point.
+- If the turn was [suspended](#suspended-runs), the same request resumes it.
 
-Without a matching `messageId`, sending a new message to a thread that is
-already streaming returns a `Streaming for thread is in progress` error.
+## Response format
 
-## Response Format
+The response is NDJSON: each line is one JSON object, called a frame. Most
+frames are messages, with `role` set to `"user"` or `"assistant"`. Frames whose
+`id` is wrapped in double underscores, such as `__cutoff__`, report the state of
+the stream. Leave those out of anything you render as a chat message.
 
-<Info>
-The API returns streaming JSON responses. Each line contains a separate JSON object representing a chat message, a state update, or a usage frame.
-</Info>
+An assistant message arrives in several frames with the same `id`. While
+`isDelta` is `true`, each frame's `content` and `thinking` hold the next chunk
+of text, so append them. The message's last frame has `isDelta: false` and
+`isInProcess: false`, and holds the whole message. So keep the latest frame for
+each `id`, and append the chunks only while `isDelta` is `true`.
 
-### Response Fields
+### Response fields
 
-- **`id`** (string): Unique message identifier. Sentinel values: `__cutoff__`, `__state__`, `__status__`, `__aborted__`, `__suspended__`, and `__usage__`
-- **`role`** (string): Message sender: `"user"` or `"assistant"`. Absent on error lines and on the `__status__` and `__usage__` frames
-- **`error`** (string): Present on the `__aborted__` and `__suspended__` frames, and on error lines — mid-stream failures arrive as a standalone `{ "error": "<message>" }` line rather than a non-200 status, and such a line carries no message fields
-- **`content`** (string): Message content (streamed incrementally for assistant messages)
-- **`thinking`** (string): Agent's internal reasoning process (visible in development mode)
-- **`toolCall`** (object): Information about tool calls made by the agent during processing
-  - **`name`** (string): Name of the tool being called
-  - **`input`** (string): JSON string containing the input parameters for the tool
-  - **`result`** (string): JSON string containing the tool's response (only present when tool call is complete)
-- **`graphPath`** (string[]): Identifies which node of the agent graph produced this message. For example, `["cube_data_analyst_agent"]` for the main agent node or `["cube_data_analyst_agent", "tools"]` for tool calls. Messages with `graphPath[0] === "final"` represent the final consolidated answer.
-- **`isDelta`** (boolean): Whether this is an incremental content update
-- **`isInProcess`** (boolean): Whether the message is still being generated
-- **`sort`** (number): Message ordering sequence number. Absent on the `__status__` and `__usage__` frames
-- **`state`** (object): Current streaming state information
-- **`type`** (string): Present only on the `__status__` (`"status"`), `__aborted__` (`"abort"`), `__suspended__` (`"suspend"`) and `__usage__` (`"usage"`) frames
-- **`status`** (string): Present only on the `__status__` frame — the setup phase of the turn: `"waiting_for_deployment"`, `"initializing"`, or `"running"`
-- **`code`** (string): Present only on the `__aborted__` (`"chat_aborted"`) and `__suspended__` (`"chat_suspended"`) frames
-- **`retryable`** (boolean): Present only on the `__suspended__` frame, always `true`
-- **`messageId`** (string): Present only on the `__suspended__` frame — the `messageId` of the suspended turn, to resend
-- **`usage`** (object): Present only on the `__usage__` frame — `models` (string[]), `llmCalls`, `inputTokens`, `outputTokens`, `cacheWriteTokens`, `cacheReadTokens`, `totalTokens` (numbers)
+- `id` (string): the message's ID, or one of the frame IDs `__cutoff__`,
+  `__state__`, `__status__`, `__queued__`, `__summary__`, `__aborted__`,
+  `__suspended__`, `__interrupted__` and `__usage__`.
+- `role` (string): `"user"` or `"assistant"`. Absent on the `__status__`,
+  `__queued__`, `__summary__`, `__aborted__`, `__suspended__` and `__usage__`
+  frames, and on error lines.
+- `content` (string): the message's text.
+- `thinking` (string): the model's reasoning before it answers. It is empty
+  when the model doesn't reason.
+- `toolCall` (object): a tool the agent called. See [Tool calls](#tool-calls).
+  - `name` (string): the tool's name.
+  - `input` (string): the tool's input, as a JSON string.
+  - `result` (string): the tool's result, as a JSON string. Present once the
+    call has finished.
+- `graphPath` (string[]): the node of the agent graph that produced the
+  message. Tool calls have `"tools"` as the last item.
+- `isDelta` (boolean): whether the frame holds only the next chunk of the
+  message.
+- `isInProcess` (boolean): whether the agent is still writing the message.
+- `isStructuredResponse` (boolean): `true` on text produced inside a tool, such
+  as a sub-agent's output. It isn't meant for the user.
+- `sort` (number): the message's position in the thread. Absent on the
+  `__status__`, `__queued__`, `__summary__`, `__aborted__`, `__suspended__` and
+  `__usage__` frames.
+- `state` (object): on the `__state__` frame, the run's internal state, which
+  your application can ignore. On the `__cutoff__` frame, the thread's state:
+  - `chatId` (string): the thread's ID. Send it as `chatId` with the next
+    message.
+  - `isStreaming` (boolean): whether a turn is running on the thread.
+  - `suspended` (object): present when a turn is [suspended](#suspended-runs),
+    with the `messageId` to resend.
+- `type` (string): on the `__status__` (`"status"`), `__queued__` (`"queued"`),
+  `__summary__` (`"summary"`), `__aborted__` (`"abort"`), `__suspended__`
+  (`"suspend"`) and `__usage__` (`"usage"`) frames.
+- `status` (string): on the `__status__` frame, the setup phase of the turn.
+  See [Run status](#run-status).
+- `queuedMessage` (object): on the `__queued__` frame, the queued message's
+  `id`, `content` and `createdAt`. See [Queued messages](#queued-messages).
+- `summary` (string): on the `__summary__` frame, a one-line answer. See
+  [Short answer](#short-answer).
+- `code` (string): on the `__aborted__` (`"chat_aborted"`), `__suspended__`
+  (`"chat_suspended"`) and [`__interrupted__`](#interrupted-runs)
+  (`"chat_run_interrupted"`) frames.
+- `retryable` (boolean): on the `__suspended__` frame, always `true`.
+- `messageId` (string): on the `__suspended__` frame, the `messageId` of the
+  suspended turn, to resend.
+- `usage` (object): on the `__usage__` frame. See [Usage](#usage).
+- `error` (string): on the `__aborted__`, `__suspended__` and `__interrupted__`
+  frames, and on [error lines](#errors).
 
-The stream always ends with one additional frame, `id: "__usage__"` (see the Usage Message example below). Treat it like the `__cutoff__`, `__state__`, `__status__`, `__aborted__` and `__suspended__` frames: filter it out of anything rendered as a chat message.
+### Response examples
 
-### Response Examples
+A response first replays the thread's messages, up to and including the
+message you sent. Then it sends the `__cutoff__` frame, and then it streams the
+agent's turn. A turn that answers with a chart streams these frames, shortened
+here. The user's message comes last in the replay:
 
-The API returns a series of JSON objects, each on a separate line. Here's what a typical conversation looks like:
-
-**Initial State Message:**
 ```json
-{
-  "id": "__cutoff__",
-  "role": "assistant",
-  "state": {
-    "isStreaming": false
-  },
-  "sort": 0
-}
+{"id":"1797073377392-message","role":"user","content":"What were total sales by month in the last 6 months?","sort":1}
 ```
 
-**User Message Echo:**
+The `__cutoff__` frame carries the thread's ID:
+
 ```json
-{
-  "id": "1732512345678-message",
-  "role": "user",
-  "content": "Show me revenue trends for the last 6 months",
-  "isDelta": false,
-  "sort": 1
-}
+{"id":"__cutoff__","role":"assistant","state":{"isStreaming":true,"chatId":"cedf535b-43fc-47a3-aa34-a0b16692ff0a"},"sort":0}
 ```
 
-**Assistant Response Start:**
+The agent's messages stream as chunks:
+
 ```json
-{
-  "id": "cdfe1a84-08d7-40b9-8b1c-e7e3a698647e",
-  "role": "assistant",
-  "content": "",
-  "thinking": "",
-  "graphPath": ["cube_data_analyst_agent"],
-  "isStructuredResponse": false,
-  "isInProcess": true,
-  "isDelta": true,
-  "sort": 2
-}
+{"id":"01a269eb-f08d-7119-a249-92101e807007","role":"assistant","content":"The chart sh","thinking":"","graphPath":["cube_data_analyst_agent","cube_analytics_agent","ChatAnthropic"],"isStructuredResponse":false,"isInProcess":true,"isDelta":true,"sort":566}
 ```
 
-**Thinking Process:**
+A tool call arrives first without a result, then again with it:
+
 ```json
-{
-  "id": "cdfe1a84-08d7-40b9-8b1c-e7e3a698647e",
-  "role": "assistant",
-  "content": "",
-  "thinking": "The user wants to see revenue trends for the last 6 months. I need to query the revenue data and create a visualization.",
-  "graphPath": ["cube_data_analyst_agent"],
-  "isStructuredResponse": false,
-  "isInProcess": true,
-  "isDelta": true,
-  "sort": 3
-}
+{"id":"toolu_01","role":"assistant","toolCall":{"name":"cubeSqlApi","input":"{\"sqlQuery\":\"SELECT …\",\"purpose\":\"answer\",…}","result":"{\"sqlQuery\":\"SELECT …\",\"schema\":[…],\"data\":[…],…}"},"graphPath":["cube_data_analyst_agent","cube_analytics_agent","tools"],"isStructuredResponse":false,"isInProcess":false,"isDelta":false,"sort":39}
 ```
 
-**Content Streaming:**
+Each message ends with a frame that holds all of it:
+
 ```json
-{
-  "id": "cdfe1a84-08d7-40b9-8b1c-e7e3a698647e",
-  "role": "assistant",
-  "content": "I'll help you analyze revenue trends for the last 6 months. Let me query the data and create a visualization.",
-  "thinking": "",
-  "graphPath": ["cube_data_analyst_agent"],
-  "isStructuredResponse": false,
-  "isInProcess": true,
-  "isDelta": true,
-  "sort": 4
-}
+{"id":"01a269eb-f08d-7119-a249-92101e807007","role":"assistant","content":"The chart shows total sales by month for June to November 2023. …","thinking":"","graphPath":["cube_data_analyst_agent","cube_analytics_agent","ChatAnthropic"],"isStructuredResponse":false,"isInProcess":false,"isDelta":false,"sort":611}
 ```
 
-**Tool Call Initiated:**
-```json
-{
-  "id": "4849adb2-b55d-4afe-946b-fc117bcadaf5",
-  "role": "assistant",
-  "toolCall": {
-    "name": "cubeMeta",
-    "input": "{\"searchQuery\":\"revenue trends\"}"
-  },
-  "isInProcess": true,
-  "graphPath": ["cube_data_analyst_agent", "tools"],
-  "isStructuredResponse": false,
-  "isDelta": false,
-  "sort": 5
-}
-```
+The [`__usage__`](#usage) frame comes last.
 
-**Tool Call Result:**
-```json
-{
-  "id": "4849adb2-b55d-4afe-946b-fc117bcadaf5",
-  "role": "assistant",
-  "toolCall": {
-    "name": "cubeMeta",
-    "input": "{\"searchQuery\":\"revenue trends\"}",
-    "result": "{\"cubes\":[{\"name\":\"Revenue\",\"measures\":[\"Revenue.totalRevenue\",\"Revenue.monthlyGrowth\"]}]}"
-  },
-  "isInProcess": false,
-  "graphPath": ["cube_data_analyst_agent", "tools"],
-  "isStructuredResponse": false,
-  "isDelta": false,
-  "sort": 6
-}
-```
-
-**SQL Query Tool Call:**
-```json
-{
-  "id": "a1b2c3d4-e5f6-7890-ab12-cd34ef567890",
-  "role": "assistant",
-  "toolCall": {
-    "name": "cubeSqlApi",
-    "input": "{\"query\":\"SELECT Revenue.totalRevenue, Revenue.month FROM Revenue WHERE Revenue.dateRange BETWEEN '2024-01-01' AND '2024-06-30' ORDER BY Revenue.month\"}"
-  },
-  "isInProcess": true,
-  "graphPath": ["cube_data_analyst_agent", "tools"],
-  "isStructuredResponse": false,
-  "isDelta": false,
-  "sort": 7
-}
-```
-
-**SQL Query Result:**
-```json
-{
-  "id": "a1b2c3d4-e5f6-7890-ab12-cd34ef567890",
-  "role": "assistant",
-  "toolCall": {
-    "name": "cubeSqlApi",
-    "input": "{\"query\":\"SELECT Revenue.totalRevenue, Revenue.month FROM Revenue WHERE Revenue.dateRange BETWEEN '2024-01-01' AND '2024-06-30' ORDER BY Revenue.month\"}",
-    "result": "{\"data\":[{\"Revenue.totalRevenue\":1800000,\"Revenue.month\":\"2024-01\"},{\"Revenue.totalRevenue\":1950000,\"Revenue.month\":\"2024-02\"},{\"Revenue.totalRevenue\":2300000,\"Revenue.month\":\"2024-03\"},{\"Revenue.totalRevenue\":2100000,\"Revenue.month\":\"2024-04\"},{\"Revenue.totalRevenue\":2250000,\"Revenue.month\":\"2024-05\"},{\"Revenue.totalRevenue\":2400000,\"Revenue.month\":\"2024-06\"}],\"annotation\":{\"measures\":{\"Revenue.totalRevenue\":{\"title\":\"Total Revenue\",\"type\":\"number\"}},\"dimensions\":{\"Revenue.month\":{\"title\":\"Month\",\"type\":\"time\"}}}}"
-  },
-  "isInProcess": false,
-  "graphPath": ["cube_data_analyst_agent", "tools"],
-  "isStructuredResponse": false,
-  "isDelta": false,
-  "sort": 8
-}
-```
-
-**Final Complete Message:**
-```json
-{
-  "id": "cdfe1a84-08d7-40b9-8b1c-e7e3a698647e",
-  "role": "assistant",
-  "content": "I'll help you analyze revenue trends for the last 6 months. Let me query the data and create a visualization.\n\nBased on your revenue data, here are the key trends:\n\n📈 **Overall Growth**: 15% increase over the 6-month period\n💰 **Peak Month**: March 2024 with $2.3M revenue\n📊 **Steady Growth**: Consistent month-over-month growth of 2-3%\n\nWould you like me to break this down by product category or region?",
-  "thinking": "",
-  "graphPath": ["cube_data_analyst_agent"],
-  "isStructuredResponse": false,
-  "isInProcess": false,
-  "isDelta": false,
-  "sort": 9
-}
-```
-
-**Thread State Snapshot:**
-```json
-{
-  "id": "__state__",
-  "role": "assistant",
-  "state": {
-    "messages": [{
-      "lc": 1,
-      "type": "constructor",
-      "id": ["langchain_core", "messages", "HumanMessage"],
-      "kwargs": {
-        "content": "Show me revenue trends for the last 6 months"
-      }
-    }]
-  },
-  "isDelta": false,
-  "sort": 10
-}
-```
-
-**Usage Message:**
-```json
-{
-  "id": "__usage__",
-  "type": "usage",
-  "usage": {
-    "models": ["claude-sonnet-5"],
-    "llmCalls": 7,
-    "inputTokens": 18412,
-    "outputTokens": 2280,
-    "cacheWriteTokens": 31006,
-    "cacheReadTokens": 264118,
-    "totalTokens": 315816
-  }
-}
-```
-
-This is always the last frame on the stream, sent whether the run completed, was aborted, or errored — when the request is rejected before any LLM call, the counts are all `0` and `models` is empty. `usage.models` lists the distinct models used, and for a [BYOM](/admin/ai/bring-your-own-model) model is normalized to strip infrastructure detail (e.g. a Bedrock inference-profile ARN is reduced to its model name) rather than the raw configured identifier. The frame reports tokens only — there is no cost field.
-
-### Run Status
+### Run status
 
 When the request sets `streamRunStatus: true`, the stream reports the setup
-phase of the turn as `__status__` frames:
+phase of the turn as `__status__` frames, one for each phase, in this order:
+
+- `waiting_for_deployment`: the request has started, and the Cube deployment
+  hasn't answered yet.
+- `initializing`: the agent loads its rules, skills, certified queries and
+  docs before its first model call.
+- `running`: the agent has started, and the setup is over.
 
 ```json
-{
-  "id": "__status__",
-  "type": "status",
-  "status": "waiting_for_deployment"
-}
+{"id":"__status__","type":"status","status":"waiting_for_deployment"}
 ```
 
-The stream sends one frame for each setup phase of the turn, in this order:
+Use these frames to show progress before the first assistant message arrives.
+They are live only: a later read of the thread doesn't include them.
 
-- `waiting_for_deployment` — sent when the request starts, until the Cube deployment answers.
-- `initializing` — the agent sets up (rules, skills, certified queries, docs) before its first model call.
-- `running` — the agent has started; the setup ends.
+### Short answer
 
-Use these frames to show progress before the first assistant message arrives,
-and filter them out of anything rendered as a chat message. They are live-only:
-a later read of the thread does not include them.
-
-### Suspended Runs
-
-When the server running a chat shuts down (for example, during a deployment or
-a scale-down), the run is stopped at the next step boundary with its progress
-saved, and the stream emits a `__suspended__` frame before it closes:
+When the request sets `streamShortAnswer: true`, a finished turn ends with a
+one-line answer of about 40 characters, right before the `__usage__` frame:
 
 ```json
-{
-  "id": "__suspended__",
-  "type": "suspend",
-  "code": "chat_suspended",
-  "retryable": true,
-  "messageId": "1732512345678-message",
-  "error": "The server restarted before the agent finished responding; retry the same request to resume"
-}
+{"id":"__summary__","type":"summary","summary":"3,346 orders have completed status in total"}
 ```
 
-The HTTP status is still `200`, and the content received so far is partial.
-Scan the stream for this frame rather than checking only the last line — the
-`__usage__` frame still follows it.
+Use it where the full answer doesn't fit, such as a status line. The stream
+sends none when the run was stopped or failed, or when the agent asks the user a
+question back. The short answer
+comes from an extra call to the agent's [small LLM][ref-small-llm], the model
+that writes chat titles, and isn't counted in `__usage__`. It is live only: a
+later read of the thread doesn't include it.
 
-To continue the turn, resend the **same** request — the same `chatId`, `input`
-and `messageId`. If the original request had no `chatId`, add the one returned
-as `state.chatId` on its `__cutoff__` frame. The run picks up where it stopped
-instead of starting over: the response replays the thread and then streams the
-rest of the turn. `input`
-may be omitted — `chatId` plus the suspended `messageId` is enough. Sending a
-different message instead ends the suspended turn, and the new run builds on
-what that turn already did. A suspended turn stays resumable for 24 hours.
-After that, resending the request neither reruns the turn nor fails: it returns
-the thread as it stands, with the partial turn, and a new message continues
-from there.
+### Queued messages
 
-A read of the thread (a request with `chatId` but no `input` and no
-`messageId`) reports a pending suspension as `state.suspended.messageId` on the
-`__cutoff__` frame, so a client that lost the stream can still find the turn to
-resume.
+When you send a message to a thread whose turn is still running, the API queues
+the message instead of starting a second turn. The response holds a
+`__queued__` frame and the `__usage__` frame:
 
-<Tip>
+```json
+{"id":"__queued__","type":"queued","queuedMessage":{"id":"c1af6158-e06f-483b-902b-5e352b8c436f","content":"Break it down by category","createdAt":"2026-12-12T11:04:18.290Z"}}
+```
 
-Always send a `messageId` (see [Idempotency](#idempotency)) so a suspended turn
-can be resumed with the exact same request.
+The agent answers queued messages when the running turn ends, or during it,
+after its next tool call. That answer streams on the running turn's response
+when it is still open. Otherwise, [read the thread](#request-body) (send
+`chatId` without `input`) to get it. After an [abort](#abort-endpoint), queued
+messages wait, and the agent answers them with the user's next message.
 
-</Tip>
+A thread holds up to 50 queued messages. A message over the limit is rejected
+with `400 Bad Request`.
+
+### Suspended runs
+
+When the server running a chat shuts down, for example during a release or a
+scale-down, the run stops at its next step with its progress saved. The stream sends a
+`__suspended__` frame and closes:
+
+```json
+{"id":"__suspended__","type":"suspend","code":"chat_suspended","retryable":true,"messageId":"1732512345678-message","error":"The server restarted before the agent finished responding; retry the same request to resume"}
+```
+
+The HTTP status is still `200`, and the content you received is partial. The
+`__usage__` frame follows, so look for `__suspended__` anywhere in the stream,
+not only on the last line.
+
+To continue the turn, resend the same request: the same `chatId`, `input`
+and `messageId`. If the first request had no `chatId`, add the one from its
+`__cutoff__` frame. The run continues where it stopped: the response replays
+the thread, then streams the rest of the turn. `chatId` and the suspended
+`messageId` are enough, so you can leave out `input`. Sending a different
+message ends the suspended turn instead, and the new turn builds on what the
+suspended one did.
+
+A suspended turn stays resumable for 24 hours. After that, resending the request
+returns the thread with the partial turn and doesn't run it again. A new message
+continues from there.
+
+When a read of the thread (`chatId` without `input` or `messageId`) finds a
+suspended turn, its `__cutoff__` frame has `state.suspended.messageId`, so a
+client that lost the stream can find the turn to resume.
+
+To resume a suspended turn automatically, resend the same body until the turn
+completes:
 
 ```javascript
 async function streamChat(body) {
   const response = await fetch(CHAT_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Api-Key ${API_KEY}` },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Api-Key ${API_KEY}` },
     body: JSON.stringify(body),
   });
 
   let suspended = null;
   for await (const line of readLines(response.body)) {
     if (!line) continue;
-    const msg = JSON.parse(line);
-    // A new thread's id arrives on __cutoff__; keep it so a resend resumes that thread
-    if (msg.id === "__cutoff__" && msg.state?.chatId) body.chatId = msg.state.chatId;
-    if (msg.id === "__suspended__") suspended = msg;
-    // ...handle other messages. A resumed response replays the thread first,
-    // so upsert by `id` (don't append) before rendering
+    const message = JSON.parse(line);
+    // Keep a new thread's ID, so that a resend resumes that thread
+    if (message.id === '__cutoff__' && message.state?.chatId) body.chatId = message.state.chatId;
+    if (message.id === '__suspended__') suspended = message;
+    // A resumed response replays the thread first, so upsert messages by `id`
   }
   return suspended;
 }
 
-const body = { input: "What is our revenue last month?", messageId: `${Date.now()}-message`, sessionSettings };
-// Resend the same body until the turn completes (a few attempts at most)
+const body = {
+  input: 'What were total sales by month in the last 6 months?',
+  messageId: `${Date.now()}-message`,
+  sessionSettings: { externalId: 'user@example.com' },
+};
+// Resend the same body until the turn completes, a few times at most
 let attempts = 0;
 while ((await streamChat(body)) && ++attempts < 3) {}
 ```
 
-### Getting the Final Assistant Message
+### Interrupted runs
 
-When consuming the streamed NDJSON response, you may want to extract only
-the final answer that the agent produced — for example, to display it in a
-chat UI or to store it for later reference.
-
-The agent graph emits many intermediate messages (thinking steps, tool calls,
-incremental deltas, state updates, etc.). To isolate the **final answer**,
-filter the streamed messages using these two conditions:
-
-1. `role === "assistant"` — only assistant messages.
-2. `graphPath[0] === "final"` **and** `graphPath.length <= 2` — messages
-   produced by the "final" node of the agent graph.
-
-The **last** message that satisfies both conditions is the final answer.
-
-```javascript
-// Collect all streamed messages first
-const messages = [];
-
-for await (const line of readLines(response.body)) {
-  if (line) {
-    messages.push(JSON.parse(line));
-  }
-}
-
-// Filter for final-answer messages
-const finalMessages = messages.filter(
-  (msg) =>
-    msg.role === "assistant" &&
-    Array.isArray(msg.graphPath) &&
-    msg.graphPath[0] === "final" &&
-    msg.graphPath.length <= 2
-);
-
-// The last one is the definitive final answer
-const finalAnswer = finalMessages[finalMessages.length - 1];
-console.log("Final answer:", finalAnswer?.content);
-```
-
-<Info>
-
-The `graphPath` property is an array of strings that traces the path through
-the agent's internal execution graph. Intermediate nodes (e.g.,
-`["cube_data_analyst_agent"]` or `["cube_data_analyst_agent", "tools"]`)
-produce working messages, while the `"final"` node emits the consolidated
-response that should be presented to the user.
-
-</Info>
-
-### Tool Calls
-
-When the AI agent performs actions like querying data or searching metadata, tool calls are included in the response stream. These provide transparency into the agent's reasoning and data retrieval process.
-
-<Info>
-All tool results are returned as **JSON strings** within the `toolCall.result` field, not as parsed JSON objects. You must parse these strings to access the structured data.
-</Info>
-
-**Key Points:**
-- `toolCall.input` - JSON string containing tool parameters
-- `toolCall.result` - JSON string containing tool response (only present when `isInProcess: false`)
-- Both input and result contain escaped JSON that requires parsing
-- Results may contain nested JSON structures, especially for complex data queries
-- Error responses are also JSON strings with consistent error formatting
-
-**Parsing Example:**
-```javascript
-// Parse the tool result JSON string
-const toolResult = JSON.parse(message.toolCall.result);
-
-if (toolResult.error) {
-  console.error('Tool error:', toolResult.error);
-} else {
-  // Handle successful result based on tool type
-  if (message.toolCall.name === 'cubeSqlApi') {
-    const data = toolResult.data;
-    const annotation = toolResult.annotation;
-    const isAnswer = toolResult.purpose === 'answer'; // see "Picking the answer"
-  }
-}
-```
-
-#### cubeMeta
-
-Searches cube metadata and schema information
-
-The `cubeMeta` tool returns cube schema information as a JSON string. When successful, the result contains:
+When the server running a turn fails, the turn stops, and Cube records an
+`__interrupted__` frame in the thread:
 
 ```json
-{
-  "toolCall": {
-    "name": "cubeMeta",
-    "input": "...",
-    "result": "..."
-  }
-}
+{"id":"__interrupted__","role":"assistant","code":"chat_run_interrupted","error":"The response stopped before it finished (chat_run_interrupted)"}
 ```
 
-**Input Structure:**
+The content of the turn is partial. Unlike a [suspended](#suspended-runs) turn,
+an interrupted one can't be resumed. To continue, send a new message.
+
+### Usage
+
+Every streamed response ends with a `__usage__` frame, whether the run
+completed, was aborted or failed:
+
 ```json
-{
-  "searchQuery": "sales pipeline revenue"
+{"id":"__usage__","type":"usage","usage":{"models":["claude-sonnet-5-5"],"llmCalls":5,"inputTokens":12,"outputTokens":2435,"cacheWriteTokens":48285,"cacheReadTokens":175163,"totalTokens":225895}}
+```
+
+`usage.models` lists the distinct models the turn used. A
+[BYOM][ref-byom] model appears under its model name, without infrastructure
+details such as a Bedrock inference profile ARN. The other fields count LLM
+calls and tokens. When the response made no LLM call, such as a read of the
+thread, they are all `0`, and `models` is empty. The frame has no cost field.
+
+## Get the final answer
+
+The final answer of a turn is its last assistant message that has `content` and
+no `toolCall`, once its frame with `isInProcess: false` arrives. Skip messages
+with `isStructuredResponse: true`. The turn's earlier messages hold what the
+agent wrote between tool calls, such as "Let me check what date range the data
+covers."
+
+A turn is the messages after the last user message. A message arrives in
+several frames, so keep the last frame for each `id` first:
+
+```javascript
+// `messages`: every parsed line of the response
+const latest = new Map();
+for (const m of messages) latest.set(m.id, m);
+const thread = [...latest.values()];
+const turn = thread.slice(thread.findLastIndex((m) => m.role === 'user') + 1);
+
+const answer = turn
+  .filter((m) => m.role === 'assistant' && m.content && !m.toolCall)
+  .filter((m) => !m.isStructuredResponse && !m.isInProcess)
+  .at(-1);
+
+console.log(answer?.content);
+```
+
+Don't pick the answer by `graphPath`: its last item names the model class,
+which depends on the agent's [model][ref-byom].
+
+## Tool calls
+
+Each tool the agent calls appears in the stream as a message with `toolCall`,
+for example when it searches the data model or runs a query. This section
+describes `cubeMeta` and `cubeSqlApi`, whose results your application can use.
+The agent also calls other tools, such as `searchDimensionValues`. Every tool
+call's `input` and `result` are JSON strings, so parse them:
+
+```javascript
+const result = JSON.parse(message.toolCall.result);
+
+if (result.error) {
+  console.error('Tool error:', result.error);
+} else if (message.toolCall.name === 'cubeSqlApi') {
+  const { schema, data } = result;
 }
 ```
 
-**Input Fields:**
-- `searchQuery` (string): Search query for data model
+A tool call can stream several frames before its result arrives. Read the
+result from the frame with `isInProcess: false`.
 
-**Result Structure:**
+### cubeMeta
+
+`cubeMeta` searches the data model for the cubes and views that match the
+user's question.
+
+Its input has `searchQueries`, the search phrases:
+
+```json
+{"searchQueries":["total sales revenue","order date"]}
+```
+
+Its result has the matching `cubes`, each with its `name`, `type` (`cube` or
+`view`), `title`, `description` and `members`, and the `searchQueries` it ran.
+Each member has a `name`, `title`, `description` and `type`, and a measure has
+its `aggType`:
+
 ```json
 {
   "cubes": [
     {
-      "name": "sales_pipeline_view",
+      "name": "sales",
       "type": "view",
-      "title": "Sales Pipeline View",
+      "title": "Sales",
+      "description": "Order line items with their orders, products and customers",
       "members": [
-        {
-          "name": "sales_pipeline_view.company_name",
-          "title": "Company Name",
-          "description": "Name of the company/prospect",
-          "type": "string"
-        },
-        {
-          "name": "sales_pipeline_view.deal_amount",
-          "title": "Deal Amount",
-          "description": "Total deal value",
-          "type": "number"
-        },
-        {
-          "name": "sales_pipeline_view.stage",
-          "title": "Sales Stage",
-          "description": "Current stage of the deal (Lead, Demo, Negotiation, Won, Lost, etc.)",
-          "type": "string"
-        },
-        {
-          "name": "sales_pipeline_view.count",
-          "title": "Deal Count",
-          "description": "Total number of deals",
-          "type": "number",
-          "aggType": "count"
-        }
-      ]
-    },
-    {
-      "name": "revenue_view",
-      "type": "view",
-      "title": "Revenue View",
-      "members": [
-        {
-          "name": "revenue_view.total_amount",
-          "title": "Total Revenue",
-          "description": "Sum of all revenue",
-          "type": "number",
-          "aggType": "sum"
-        },
-        {
-          "name": "revenue_view.month",
-          "title": "Revenue Month",
-          "description": "Month of revenue recognition",
-          "type": "time"
-        },
-        {
-          "name": "revenue_view.is_recurring",
-          "title": "Is Recurring Revenue",
-          "description": "Whether this is recurring or one-time revenue",
-          "type": "boolean"
-        }
+        { "name": "sales.orders_created_at", "title": "Orders Created at", "type": "time" },
+        { "name": "sales.price", "title": "Price", "type": "number", "aggType": "sum" }
       ]
     }
   ],
-  "searchQuery": "sales pipeline revenue"
+  "searchQueries": ["total sales revenue", "order date"]
 }
 ```
 
-**Result Fields:**
-- `cubes` (array): Available cube/view definitions with members
-- `searchQuery` (string): The original search query used
+### cubeSqlApi
 
-#### cubeSqlApi
+`cubeSqlApi` runs a query through the [SQL API][ref-sql-api] and, when the agent
+draws a chart, returns its Vega-Lite spec.
 
-Executes SQL queries against cube data
+Input fields:
 
-The `cubeSqlApi` tool executes SQL queries and returns data with metadata. The input typically includes additional context fields:
-
+- `sqlQuery` (string): the query.
+- `queryTitle` (string): a title for the query.
+- `description` (string): what the query returns.
+- `userRequest` (string): the user's request that the query serves.
+- `purpose` (string): why the agent runs the query. See
+  [Picking the answer](#picking-the-answer).
+  - `answer`: the agent shows the query's rows to the user.
+  - `lookup`: the query finds something a later query needs, such as an ID, a
+    name or which values exist.
+- `chartCategory` (string): the kind of chart the agent drew: `vega`, `table`,
+  `kpi`, `html`, `map` or `sankey`. Only a `vega` chart comes as a standard
+  spec, in `vegaSpec`.
+- `vegaSpec` (object): the chart's Vega-Lite spec, when the agent draws one.
+- `periodComparisons` (array): the period comparisons the agent asked for, such
+  as month over month, each with `measure`, `timeDimension`, `offset` and
+  `outputs`. Present when the user asks to compare periods. See
+  [Period comparisons][ref-mcp-period-comparisons].
 
 ```json
 {
-  "toolCall": {
-    "name": "cubeSqlApi",
-    "input": "...",
-    "result": "..."
+  "sqlQuery": "SELECT DATE_TRUNC('month', orders_created_at) AS orders_created_at_month, MEASURE(price) AS total_sales FROM sales WHERE orders_created_at >= '2023-06-01' GROUP BY 1 ORDER BY 1 LIMIT 5000",
+  "queryTitle": "Total sales by month",
+  "description": "Total sales for each month from June to November 2023",
+  "userRequest": "Total sales by month in the last 6 months, as a chart",
+  "purpose": "answer",
+  "chartCategory": "vega",
+  "vegaSpec": {
+    "data": { "name": "table" },
+    "mark": { "type": "bar" },
+    "encoding": {
+      "x": { "field": "orders_created_at_month", "type": "ordinal", "timeUnit": "yearmonth", "title": "Month" },
+      "y": { "field": "total_sales", "type": "quantitative", "title": "Total sales" }
+    }
   }
 }
 ```
 
-**Input Structure:**
+Result fields:
+
+- `sqlQuery`, `queryTitle`, `description`, `userRequest`, `purpose`,
+  `chartCategory` and `vegaSpec`: as in the input.
+- `schema` (array): the result's columns, each with its `name` and
+  `column_type`.
+- `data` (array): the rows, each an array of values in the order of `schema`.
+  Values are strings.
+- `totalRows` (number): the number of rows the query returned.
+- `truncated` (boolean): `true` when `data` holds fewer rows than `totalRows`.
+  See [Loading all results](#loading-all-results).
+- `periodComparisonColumns` (array): the period comparison columns added to
+  `schema` and `data`, each with its `name`, `title`, `measure`,
+  `timeDimension`, `offset` and `output`. Present when the query has period
+  comparisons.
+- `periodComparisonErrors` (string[]): why a period comparison couldn't be
+  computed, or why it may be incomplete. A comparison that couldn't be computed
+  has no columns, and the rest of the result is unaffected. A comparison may be
+  incomplete when a `LIMIT` or `OFFSET` in `sqlQuery` cut off its earlier
+  period: its columns stay, and rows with no earlier-period row read `null`.
+  See [Period comparisons][ref-mcp-period-comparisons].
+- `uuid` (string): the result's ID.
+
 ```json
 {
-  "sqlQuery": "SELECT deals_view.company_name, deals_view.deal_name FROM deals_view WHERE deals_view.stage = 'Negotiation' LIMIT 10",
-  "queryTitle": "Sales Pipeline Overview",
-  "description": "Retrieving deal information from the deals view for current negotiations",
-  "userRequest": "show me current deals in negotiation",
+  "sqlQuery": "SELECT DATE_TRUNC('month', orders_created_at) AS orders_created_at_month, MEASURE(price) AS total_sales FROM sales WHERE orders_created_at >= '2023-06-01' GROUP BY 1 ORDER BY 1 LIMIT 5000",
+  "queryTitle": "Total sales by month",
   "purpose": "answer",
-  "memoryId": "a1b2c3d4-5e6f-7g8h-9i0j-k1l2m3n4o5p6",
-  "vegaSpec": "vega lite v5 visualization spec as JSON string"
-}
-```
-
-
-**Input Fields:**
-- `sqlQuery` (string): The SQL query to execute
-- `queryTitle` (string): Human-readable title for the query
-- `description` (string): Detailed description of what the query does
-- `userRequest` (string): Original user request that triggered this query
-- `purpose` (string): Why the agent runs this query — see [Picking the answer](#picking-the-answer):
-  - `answer`: the agent presents this query's rows to the user
-  - `lookup`: the query only finds something a later query needs, such as an ID, a name or which values exist
-- `memoryId` (string): Reference to previous analysis or context
-- `vegaSpec` (string): Vega-Lite v5 visualization specification as JSON string (when visualization is generated)
-- `periodComparisons` (array): Period comparisons the agent asked for, e.g., month over month, with `measure`, `timeDimension`, `offset` and `outputs`. Present when the user asks to compare periods — see [Period comparisons][ref-mcp-period-comparisons]
-
-**Result Structure:**
-```json
-{
-  "sqlQuery": "SELECT deals_view.company_name, deals_view.name AS deal_name...",
-  "queryTitle": "Current Deals Overview",
-  "description": "Retrieving deals showing company names, deal names, stages...",
-  "userRequest": "show me deals",
-  "purpose": "answer",
-  "schema": [
-    {
-      "name": "company_name",
-      "column_type": "String"
-    },
-    {
-      "name": "deal_name", 
-      "column_type": "String"
-    },
-    {
-      "name": "stage",
-      "column_type": "String"
-    },
-    {
-      "name": "tenant_name",
-      "column_type": "String"
-    },
-    {
-      "name": "activity_score",
-      "column_type": "Double"
-    },
-    {
-      "name": "deal_count",
-      "column_type": "Int64"
+  "chartCategory": "vega",
+  "vegaSpec": {
+    "data": { "name": "table" },
+    "mark": { "type": "bar" },
+    "encoding": {
+      "x": { "field": "orders_created_at_month", "type": "ordinal", "timeUnit": "yearmonth", "title": "Month" },
+      "y": { "field": "total_sales", "type": "quantitative", "title": "Total sales" }
     }
+  },
+  "schema": [
+    { "name": "orders_created_at_month", "column_type": "Timestamp" },
+    { "name": "total_sales", "column_type": "Double" }
   ],
   "data": [
-    ["Acme Corp", "Enterprise Solution", "Negotiation", "acme-workspace", "245", "1"],
-    ["Beta Industries", "Analytics Platform", "Testing", "beta-analytics", "189", "1"],
-    ["Gamma LLC", "Data Pipeline", "Demo", "gamma-data", "156", "1"]
+    ["2023-06-01T00:00:00.000", "56844"],
+    ["2023-07-01T00:00:00.000", "49015"],
+    ["2023-08-01T00:00:00.000", "52684"],
+    ["2023-09-01T00:00:00.000", "55636"],
+    ["2023-10-01T00:00:00.000", "58797"],
+    ["2023-11-01T00:00:00.000", "4411"]
   ],
-  "totalRows": 25,
-  "uuid": "a1b2c3d4-5e6f-7g8h-9i0j-k1l2m3n4o5p6",
-  "vegaSpec": "vega lite v5 visualization spec as JSON string"
+  "totalRows": 6,
+  "truncated": false,
+  "uuid": "671f20af-a820-443f-8e41-4df3c25ba491"
 }
 ```
-
-**Result Fields:**
-- `sqlQuery` (string): The executed SQL query
-- `queryTitle` (string): Human-readable title for the query
-- `description` (string): Detailed description of what the query does
-- `userRequest` (string): Original user request that triggered this query
-- `purpose` (string): `answer` or `lookup`, as set in the input
-- `schema` (array): Column definitions with `name` and `column_type` for each field
-- `data` (array): Query result rows as arrays of values
-- `totalRows` (number): Total number of rows returned
-- `truncated` (boolean): `true` when `data` holds fewer rows than `totalRows` — see [Loading all results](#loading-all-results)
-- `periodComparisonColumns` (array): Period comparison columns added to `schema` and `data`, each with its `name`, `title`, `measure`, `timeDimension`, `offset` and `output`. Present when the query has period comparisons
-- `periodComparisonErrors` (array of strings): Why a period comparison couldn't be computed, or why it may be incomplete. A comparison that couldn't be computed has its columns left out; the rest of the result is unaffected. A comparison may be incomplete when a `LIMIT` or `OFFSET` in `sqlQuery` cut its earlier period: its columns stay, and rows without an earlier-period partner read `null` — see [Period comparisons][ref-mcp-period-comparisons]
-- `uuid` (string): Unique identifier for this query result
-- `vegaSpec` (string): Vega-Lite v5 visualization specification as JSON string (when visualization is generated)
 
 #### Picking the answer
 
-One chat turn can run several `cubeSqlApi` queries: lookups that find an ID or a
-name, and the queries whose rows answer the question. Use the results with
-`purpose: "answer"`. There can be more than one, e.g., when the answer is two
-tables. Do not take the last result: it can be a lookup.
+One turn can run several `cubeSqlApi` queries: lookups that find an ID or a
+name, and the queries whose rows answer the question. Show the results with
+`purpose: "answer"`. There can be more than one, for example when the answer is
+two tables. Don't take the last result: it can be a lookup. Results in older
+chats can have no `purpose`. For those, take the last result.
 
-Results in older chats can have no `purpose`. For those, fall back to the last
-result.
-
-Look only at the current turn. A resumed response and a read of the thread
-replay the earlier turns too, and a message can arrive in several frames. Keep
-the last frame for each `id`, then take the messages after the last user
-message.
+Look only at the current turn, as in [Get the final answer](#get-the-final-answer).
+A resumed response and a read of the thread replay the earlier turns too:
 
 ```javascript
-// `messages`: every parsed line of the response stream
+// `messages`: every parsed line of the response
 const latest = new Map();
 for (const m of messages) latest.set(m.id, m);
 const thread = [...latest.values()];
@@ -1061,42 +830,42 @@ const answers = results.some((r) => r.purpose)
 
 #### Loading all results
 
-<Warning>
-`data` holds at most **100 rows**: the rows the agent reads to write its answer. When `truncated` is `true`, the query returned `totalRows` rows in total.
-</Warning>
+`data` holds at most 100 rows: the rows the agent reads to write its answer.
+When `truncated` is `true`, the query returned `totalRows` rows in total.
 
-To get every row, run the result's `sqlQuery` through the SQL API's
-[`/v1/cubesql` endpoint][ref-cubesql] as the same user. Your application gets the
-full result, the agent's context stays small, and the user's row-level security
-still applies.
+To get every row, run the result's `sqlQuery` through the
+[`/v1/cubesql`][ref-cubesql] endpoint as the same user. Your application gets
+the full result, the agent's context stays small, and the user's row-level
+security still applies.
 
 `sqlQuery` keeps the `LIMIT` the agent wrote, e.g. `LIMIT 5000`, so `totalRows`
-never exceeds it. To fetch more, raise the `LIMIT` before running the query; the
-deployment's [row limit][ref-row-limit] still applies. Period comparison columns are not part of
-`sqlQuery`, so the SQL API returns the rows without them. With API key
-authentication, if you set `sessionSettings.timezone`, pass the same value as
+never exceeds it. To fetch more rows, raise the `LIMIT` before you run the
+query. The deployment's [row limit][ref-row-limit] still applies. Period
+comparison columns aren't part of `sqlQuery`, so the SQL API returns the rows
+without them. If you set `sessionSettings.timezone`, pass the same value as
 `timezone` to `/v1/cubesql`.
 
-Find `DEPLOYMENT_URL` under the deployment's **Settings → API credentials**, e.g.
+`DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`.
 
 <Tabs>
 <Tab title="Cube token authentication">
 
-If you call the Chat API with a [Cube token](#cube-token-authentication), send the
-same token to the SQL API:
+If you call the Chat API with a [Cube token](#cube-token-authentication), send
+the same token to the SQL API:
 
 ```javascript
 const result = JSON.parse(message.toolCall.result);
 
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', Authorization: CUBE_TOKEN },
-  body: JSON.stringify({ query: result.sqlQuery }),
+  headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
+  // `sessionSettings` is the object you sent to the Chat API, if any
+  body: JSON.stringify({ query: result.sqlQuery, timezone: sessionSettings?.timezone }),
 });
 ```
 
-The response is newline-delimited JSON, parsed as in `loadAllRows` in the
+The response is NDJSON. Parse it as `loadAllRows` does in the
 **API key authentication** tab.
 
 </Tab>
@@ -1109,17 +878,17 @@ same user.
 <Step title="Create a session for the user">
 Call [Generate Session][ref-generate-session] with the same API key and the same
 `externalId` or `internalId`, `email`, `userAttributes`, `groups` and
-`securityContext` you pass in `sessionSettings`, so the token resolves to the same
-user and access rules.
+`securityContext` you pass in `sessionSettings`, so the token resolves to the
+same user and access rules.
 </Step>
 <Step title="Exchange it for an embed token">
 POST the `sessionId` to [`/api/v1/embed/session/token`][ref-session-token]. A
-session id is single-use and expires 5 minutes after it is created.
+session ID works once and expires 5 minutes after it's created.
 </Step>
 <Step title="Get a Cube API token">
 POST to [`/api/v1/deployments/{deploymentId}/token`][ref-deployment-token] with
-`Authorization: Bearer <embed token>`. The `cubeApiToken` it returns carries the
-user's security context. `expiresIn` (60–86400 seconds) sets its lifetime.
+`Authorization: Bearer <embed token>`. The `cubeApiToken` it returns carries
+the user's security context. `expiresIn` (60–86400 seconds) sets its lifetime.
 </Step>
 <Step title="Run the query">
 POST `sqlQuery` to `{DEPLOYMENT_URL}/cubejs-api/v1/cubesql` with
@@ -1179,7 +948,7 @@ async function getCubeApiToken({
   return cubeApiToken;
 }
 
-// The SQL API answers with newline-delimited JSON: a schema line, then chunks of rows.
+// The SQL API answers with NDJSON: a schema line, then chunks of rows.
 // A failed query still returns 200, with an `error` line instead.
 async function loadAllRows(sqlQuery, cubeApiToken, timezone) {
   const response = await postJson(
@@ -1217,410 +986,222 @@ if (result.truncated) {
 
 #### Displaying charts
 
-The `cubeSqlApi` tool call returns `vegaSpec` that can be used to display data.
+When the result has a `vegaSpec`, it holds a
+[Vega-Lite](https://vega.github.io/vega-lite/) spec without the data. To render
+it, turn each row of `data` into an object keyed by the column names in
+`schema`, and pass the rows as the spec's data:
 
-Note that it doesn't contain data. You need to use the data from `toolCall.result.data`.
+```javascript
+import vegaEmbed from 'vega-embed';
 
-#### Styling charts
+const result = JSON.parse(message.toolCall.result);
+const values = result.data.map((row) =>
+  Object.fromEntries(result.schema.map((column, i) => [column.name, row[i]]))
+);
 
-When rendering Vega charts, you can apply custom styling to match the look and feel of your application.
-This includes adjusting colors, fonts, and other visual elements.
-
-Here's a configuration example that mimics Cube's default styling: 
-
-```json
-{
-  // Your Vega configuration
-
-  "config": {
-    "background": "#ffffff",
-    "padding": 16,
-    "view": {
-      "stroke": "transparent"
-    },
-    "axis": {
-      "domainColor": "#E0E0E0",
-      "gridColor": "#F5F5F5",
-      "grid": true,
-      "labelFont": "Inter, sans-serif",
-      "labelFontSize": 12,
-      "labelColor": "#43436B",
-      "titleFont": "Inter, sans-serif",
-      "titleFontSize": 12,
-      "titleColor": "#43436B",
-      "titlePadding": 8
-    },
-    "numberFormat": "s",
-    "timeFormat": "%Y-%m",
-    "format": {
-      "number": {
-        "format": "s",
-        "formatType": "number"
-      },
-      "time": {
-        "format": "%Y-%m",
-        "formatType": "time"
-      }
-    },
-    "legend": {
-      "labelFont": "Inter, sans-serif",
-      "titleFont": "Inter, sans-serif",
-      "labelColor": "#43436B",
-      "titleColor": "#43436B",
-      "labelFontSize": 12,
-      "titleFontSize": 12,
-      "titlePadding": 8,
-      "padding": 8
-    },
-    "line": {
-      "strokeWidth": 3,
-      "strokeCap": "round",
-      "point": true
-    },
-    "text": {
-      "color": "#43436B"
-    },
-    "point": {
-      "filled": true,
-      "size": 60
-    },
-    "range": {
-      "category": [
-        "#4E79A7",
-        "#F28E2B",
-        "#E15759",
-        "#76B7B2",
-        "#59A14F",
-        "#EDC948",
-        "#B07AA1",
-        "#FF9DA7",
-        "#9C755F",
-        "#BAB0AC"
-      ],
-      "heatmap": [
-        "#eff6ff",
-        "#1e40af"
-      ]
-    },
-    "scale": {
-      "band": {
-        "padding": 0.1,
-        "round": true
-      },
-      "linear": {
-        "nice": true,
-        "zero": true
-      },
-      "ordinal": {
-        "type": "band",
-        "padding": 0.1
-      },
-      "time": {
-        "type": "utc",
-        "nice": true
-      },
-      "log": {
-        "base": 10,
-        "domain": {
-          "data": "table",
-          "field": "x"
-        },
-        "range": {
-          "data": "table",
-          "field": "y"
-        }
-      },
-      "range": [
-        "#4E79A7",
-        "#F28E2B"
-      ]
-    }
-  }
+if (result.vegaSpec) {
+  await vegaEmbed('#chart', { ...result.vegaSpec, data: { values } });
 }
 ```
 
+Other kinds of charts, and some `vega` charts, such as a funnel, come without a
+`vegaSpec`. Show their `data` in your own way, for example as a table.
 
-#### Error Handling
+#### Styling charts
 
-When a tool encounters an error, the result field contains structured error information as a JSON string:
+To match the look of your application, set the spec's `config` before you
+render it. For example, with `values` from the previous example:
 
-**Standard Error Format:**
+```javascript
+const spec = {
+  ...result.vegaSpec,
+  data: { values },
+  config: {
+    background: '#ffffff',
+    padding: 16,
+    view: { stroke: 'transparent' },
+    axis: {
+      labelFont: 'Inter, sans-serif',
+      labelColor: '#43436B',
+      titleFont: 'Inter, sans-serif',
+      titleColor: '#43436B',
+      domainColor: '#E0E0E0',
+      gridColor: '#F5F5F5',
+    },
+    legend: {
+      labelFont: 'Inter, sans-serif',
+      labelColor: '#43436B',
+      titleFont: 'Inter, sans-serif',
+      titleColor: '#43436B',
+    },
+    range: {
+      category: ['#4E79A7', '#F28E2B', '#E15759', '#76B7B2', '#59A14F'],
+    },
+  },
+};
+```
 
-When an error occurs, the `result` property of the toolCall will contain an `error` property.
+See [Config](https://vega.github.io/vega-lite/docs/config.html) in the
+Vega-Lite docs for every option.
+
+### Tool errors
+
+When a tool fails, its `result` holds an `error`:
 
 ```json
 {
   "toolCall": {
     "name": "cubeMeta",
-    "input": "{\"searchQuery\":\"opportunities deals\"}",
-    "result": "{\n  \"error\": \"Error: BadRequestError: Bad branch\"\n}"
+    "input": "{\"searchQueries\":[\"opportunities deals\"]}",
+    "result": "{\"error\":\"Error: BadRequestError: Bad branch\"}"
   },
   "isInProcess": false
 }
 ```
 
-## Abort Endpoint
+The agent reads the error and usually tries again, so a tool error doesn't end
+the turn.
 
-The Abort endpoint stops an in-progress chat stream. This is useful when the
-user cancels a request or navigates away while the agent is still generating a
-response.
+## Abort endpoint
 
-### Endpoint
-
-**POST**
+The abort endpoint stops a running turn, for example when the user cancels a
+question or leaves the chat:
 
 ```text
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/abort
-https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/abort
+POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/abort
+POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/abort
 ```
 
-The abort URL is derived from the Chat API URL by replacing `/stream-chat-state`
-with `/abort` — for whichever form, agent or deployment, you used to start the
-stream.
+To get its URL, replace `/stream-chat-state` with `/abort` in the URL that
+started the turn. It takes the same [authentication](#authentication), and the
+`/deployments/{deploymentId}/…` URL again accepts only a Cube token. The API
+reference has the endpoint's schema: [Abort chat stream][ref-api-abort].
 
-### Authentication
+The request body has:
 
-Supports the same authentication methods as the Chat API: an
-[API key](#api-key-authentication) or, when enabled for your deployment, a
-[Cube token](#cube-token-authentication). As with `stream-chat-state`, the
-`/deployments/{deploymentId}/…` form accepts only a Cube token.
+- `chatId` (string, required): the thread to stop.
+- `sessionSettings` (object): with an API key, the same user as in
+  `stream-chat-state`. Required with an API key.
 
-### Request Body
+The endpoint answers `204 No Content`, with no body, as soon as it has sent the
+abort. It also answers `204` when the turn has already finished, or was
+already aborted.
 
-- **`chatId`** (string, required): The chat thread ID to abort. This must match
-  the `chatId` of an active or recently completed chat session.
-- **`sessionSettings`** (object): Same session settings as `stream-chat-state`
-  to authenticate the request.
-  - **`externalId`** (string): Unique identifier for the external user.
-
-### Response
-
-- **`204 No Content`**: Chat streaming was aborted successfully.
-- **`403 Forbidden`**: The authenticated user does not own the specified chat
-  thread.
-- **`404 Not Found`**: The specified `chatId` does not exist.
-
-<Info>
-
-The abort endpoint answers `204 No Content` as soon as the abort is published;
-the response has no body. The aborted `stream-chat-state` request itself does
-not fail with an HTTP error — the streaming response already returned `200 OK`
-when the stream opened. Instead, that stream emits a terminal frame before it
-closes:
+The aborted turn's response has already returned `200`, so it doesn't fail.
+Instead, its stream sends an `__aborted__` frame:
 
 ```json
-{
-  "id": "__aborted__",
-  "type": "abort",
-  "code": "chat_aborted",
-  "error": "Chat streaming was aborted before the agent finished responding"
-}
+{"id":"__aborted__","type":"abort","code":"chat_aborted","error":"Chat streaming was aborted before the agent finished responding"}
 ```
 
-Its presence means the content received is partial. Scan the stream for it
-rather than checking only the last line — the run winds down concurrently, so
-a late message, the `__state__` snapshot and the `__usage__` frame can still
-follow it. Calling the abort endpoint again, or on a finished chat, also
-answers `204`.
-
-</Info>
-
-### Code Examples
+It means that the content you received is partial. The run stops in the
+background, so a late message, a `__state__` frame and the `__usage__` frame
+can follow it. Look for `__aborted__` anywhere in the stream, not only on the
+last line.
 
 <CodeGroup>
 
-```python title="Python" Python
-import requests
-
-CHAT_API_URL = "YOUR_CHAT_API_URL"
-ABORT_URL = CHAT_API_URL.replace("/stream-chat-state", "/abort")
-API_KEY = "YOUR_API_KEY"
-
-response = requests.post(
-    ABORT_URL,
-    headers={
-        "Content-Type": "application/json",
-        "Authorization": f"Api-Key {API_KEY}"
-    },
-    json={
-        "chatId": "CHAT_ID_TO_ABORT",
-        "sessionSettings": {
-            "externalId": "user@example.com"
-        }
-    }
-)
-
-if response.status_code == 204:
-    print("Chat streaming aborted successfully")
-```
-
-```bash title="Bash" cURL
-# Derive the abort URL from your Chat API URL by replacing /stream-chat-state with /abort
-ABORT_URL="${CHAT_API_URL/stream-chat-state/abort}"
-
-curl -X POST "$ABORT_URL" \
+```bash title="cURL"
+curl -X POST "${CHAT_API_URL/stream-chat-state/abort}" \
   -H "Content-Type: application/json" \
-  -H "Authorization: Api-Key YOUR_API_KEY" \
+  -H "Authorization: Api-Key $API_KEY" \
   -d '{
-    "chatId": "CHAT_ID_TO_ABORT",
+    "chatId": "cedf535b-43fc-47a3-aa34-a0b16692ff0a",
     "sessionSettings": {
       "externalId": "user@example.com"
     }
   }'
 ```
 
-```javascript title="JavaScript" JavaScript
-const CHAT_API_URL = 'YOUR_CHAT_API_URL';
+```python title="Python"
+import requests
+
+ABORT_URL = CHAT_API_URL.replace("/stream-chat-state", "/abort")
+
+response = requests.post(
+    ABORT_URL,
+    headers={"Authorization": f"Api-Key {API_KEY}"},
+    json={
+        "chatId": "cedf535b-43fc-47a3-aa34-a0b16692ff0a",
+        "sessionSettings": {"externalId": "user@example.com"},
+    },
+)
+```
+
+```javascript title="JavaScript"
 const ABORT_URL = CHAT_API_URL.replace(/\/stream-chat-state$/, '/abort');
-const API_KEY = 'YOUR_API_KEY';
 
 const response = await fetch(ABORT_URL, {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-    'Authorization': `Api-Key ${API_KEY}`
+    'Authorization': `Api-Key ${API_KEY}`,
   },
   body: JSON.stringify({
-    chatId: 'CHAT_ID_TO_ABORT',
-    sessionSettings: {
-      externalId: 'user@example.com'
-    }
-  })
+    chatId: 'cedf535b-43fc-47a3-aa34-a0b16692ff0a',
+    sessionSettings: { externalId: 'user@example.com' },
+  }),
 });
-
-if (response.status === 204) {
-  console.log('Chat streaming aborted successfully');
-}
 ```
 
 </CodeGroup>
 
-## Code Examples
+## Errors
 
-<CodeGroup>
+Errors arrive in three forms.
 
-```python title="Python" Python
-import requests
-import json
+**Authentication and session errors** arrive as a JSON-RPC error object, with
+HTTP status `200`, as the only line of the response. They cover a missing or
+invalid credential, a missing `sessionSettings`, an unknown agent, a `chatId`
+that doesn't exist or belongs to another user, and a rejected
+`sessionSettings` field:
 
-# Copy the Chat API URL from your agent settings (Admin → Agents → Chat API URL field)
-CHAT_API_URL = "YOUR_CHAT_API_URL"
-API_KEY = "YOUR_API_KEY"
-
-headers = {
-    "Content-Type": "application/json",
-    "Authorization": f"Api-Key {API_KEY}"
-}
-
-data = {
-    "input": "What are our top performing products?",
-    "sessionSettings": {
-        "externalId": "user@example.com",
-        "email": "user@example.com",  # optional
-        "userAttributes": [  # optional
-            {
-                "name": "city",
-                "value": "San Francisco"
-            }
-        ]
-    }
-}
-
-response = requests.post(CHAT_API_URL, headers=headers, json=data, stream=True)
-
-for line in response.iter_lines():
-    if line:
-        message = json.loads(line.decode('utf-8'))
-        print("Received:", message)
+```json
+{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"sessionSettings are required when using Api-Key authentication"}}
 ```
 
-```bash title="Bash" cURL
-# Copy YOUR_CHAT_API_URL from your agent settings (Admin → Agents → Chat API URL field)
-curl -X POST "YOUR_CHAT_API_URL" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Api-Key YOUR_API_KEY" \
-  -d '{
-    "input": "Show me revenue trends for the last 6 months",
-    "sessionSettings": {
-      "externalId": "user@example.com"
-    }
-  }'
+The `code` is `-32600` when Cube refuses the credential or what it carries, for
+example an API key used with the `/deployments/{deploymentId}/…` URL, an API key
+that doesn't belong to an admin, a Cube token without the `chat` scope, or a
+[security context](#security-context-in-the-request-body) over 64 KB. It is
+`-32603` for the rest.
+
+**HTTP errors** arrive before the stream starts:
+
+- `400 Bad Request`: an invalid request body, such as a `messageId` in the
+  wrong format, or a thread with 50 [queued messages](#queued-messages).
+- `403 Forbidden`: AI features are turned off for the account.
+- `429 Too Many Requests`: the account has reached its AI usage limit.
+- `503 Service Unavailable`: the server is shutting down. Retry the request
+  after the number of seconds in the `Retry-After` header.
+
+**Error lines** arrive in the stream, with HTTP status `200`, when the turn
+fails after it has started. An error line has only an `error` field, and the
+`__usage__` frame follows it:
+
+```json
+{"error":"Error: Streaming for thread is in progress."}
 ```
 
-```javascript title="JavaScript" JavaScript
-// Copy the Chat API URL from your agent settings (Admin → Agents → Chat API URL field)
-const CHAT_API_URL = 'YOUR_CHAT_API_URL';
-const API_KEY = 'YOUR_API_KEY';
+## Limitations
 
-const response = await fetch(
-  CHAT_API_URL,
-  {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Api-Key ${API_KEY}`
-    },
-    body: JSON.stringify({
-      input: 'Hello, how can you help me analyze our data?',
-      sessionSettings: {
-        externalId: 'user@example.com',
-        email: 'user@example.com', // optional
-        userAttributes: [ // optional
-          {
-            name: 'city',
-            value: 'San Francisco'
-          }
-        ]
-      }
-    })
-  }
-);
-
-// Handle streaming response
-const reader = response.body.getReader();
-const decoder = new TextDecoder();
-
-while (true) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  
-  const chunk = decoder.decode(value);
-  const lines = chunk.trim().split('\n');
-  
-  lines.forEach(line => {
-    if (line) {
-      const message = JSON.parse(line);
-      console.log('Received:', message);
-      
-      // Handle different message types
-      if (message.role === 'assistant' && message.content) {
-        updateChatUI(message);
-      }
-    }
-  });
-}
-```
-
-</CodeGroup>
-
-## Error Handling
-
-- **204 No Content**: (Abort endpoint only) Chat streaming was aborted successfully.
-- **400 Bad Request**: Invalid request body or parameters. Check required fields and data types.
-- **Authentication errors**: Returned as a JSON-RPC error object in an HTTP 200
-  response. Verify your API key is correct and has the necessary permissions.
-  For Cube token authentication, verify the token is valid for the agent's
-  deployment, identifies a user via `externalId` (or `sub`), and carries the
-  `chat` scope.
-- **403 Forbidden**: (Abort endpoint only) The authenticated user does not own the specified chat thread.
-- **404 Not Found**: Agent, tenant, or chat thread not found. Verify the Chat API URL from your agent settings and the `chatId`.
-- **500 Internal Server Error**: Server processing error. Contact support if the issue persists.
-
+- Your account can have up to 50,000 external users. Chat API users count
+  toward the limit together with the users that
+  [Generate Session][ref-generate-session] creates without an `embedTenantName`.
+  To raise the limit, contact support.
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-jwt-auth]: /embedding/authentication/jwt
 [ref-config-check-auth]: /reference/configuration/config#check_auth
 [ref-headless-embedding]: /embedding#headless-embedding
+[ref-analytics-chat]: /embedding/iframe/analytics-chat
+[ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
+[ref-api-stream]: /api-reference/chat/stream-chat-state
+[ref-api-abort]: /api-reference/chat/abort-chat-stream
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-small-llm]: /admin/ai/bring-your-own-model#small-llm
+[ref-byom]: /admin/ai/bring-your-own-model
+[ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-mcp-period-comparisons]: /docs/integrations/mcp-server#period-comparisons
