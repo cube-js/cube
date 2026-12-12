@@ -7,6 +7,13 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-12" description="v0.36.0" tags={["Added"]}>
+  ### Added
+
+  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. It only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and `400`, writing nothing, for a request with no grants and no `organizationLevel`, a grant naming neither or both of `userId` and `groupId`, a grantee that doesn't exist, a system group granted more than `VIEW`, or more than 500 grant writes (items × grants, plus one per item for `organizationLevel`). New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`.
+  - `ownerIds` on `GET /api/v1/deployments/{deploymentId}/workspace`: lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
+</Update>
+
 <Update label="2026-12-11" description="v0.35.0" tags={["Added","Changed"]}>
   ### Added
 
@@ -252,7 +259,7 @@ rss: true
 <Update label="2026-09-23" description="v0.14.0" tags={["Added","Changed"]}>
   ### Added
 
-  - Public REST parity for API key management (CORE-730): `GET` / `POST /api/v1/api-keys` and `GET` / `DELETE /api/v1/api-keys/{id}` (`ApiKeysPublicController.listApiKeys` / `createApiKey` / `getApiKey` / `deleteApiKey`), matching the `cube api-keys list/create/get/delete` CLI commands, which previously had no REST route to target. Admin-only. List and get responses omit the real secret — only a SHA-256 hash is persisted — so only the create response carries the one-time-revealed `token`. New schemas: `ApiKeyResponse`, `ApiKeyCreatedResponse`, `ApiKeysListResponse`, `CreateApiKeyInput`.
+  - Public REST parity for API key management: `GET` / `POST /api/v1/api-keys` and `GET` / `DELETE /api/v1/api-keys/{id}` (`ApiKeysPublicController.listApiKeys` / `createApiKey` / `getApiKey` / `deleteApiKey`), matching the `cube api-keys list/create/get/delete` CLI commands, which previously had no REST route to target. Admin-only. List and get responses omit the real secret — only a SHA-256 hash is persisted — so only the create response carries the one-time-revealed `token`. New schemas: `ApiKeyResponse`, `ApiKeyCreatedResponse`, `ApiKeysListResponse`, `CreateApiKeyInput`.
 
   ### Changed
 
@@ -321,7 +328,7 @@ rss: true
 
   ### Fixed
 
-  - `DatabricksMetricViewPublicationPublicController.startPreview` and the new Databricks Metric View integration endpoints no longer name the internal `useDatabricksMetricViewsPush` feature flag (or an internal codename) in their descriptions — both now point readers at the Cube support team to activate the preview feature, matching every other preview-gated endpoint.
+  - `DatabricksMetricViewPublicationPublicController.startPreview` and the new Databricks Metric View integration endpoints no longer name an internal feature flag (or an internal codename) in their descriptions — both now point readers at the Cube support team to activate the preview feature, matching every other preview-gated endpoint.
 </Update>
 
 <Update label="2026-09-11" description="v0.8.0" tags={["Added"]}>
