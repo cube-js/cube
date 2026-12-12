@@ -134,8 +134,9 @@ event's deployment, click **Open deployment** next to its name.
 
 ### How secrets are hidden {#sanitization}
 
-Audit Log detects sensitive values, such as passwords and tokens, in
-event-specific attributes and hides or masks them. On the screenshot above, the
+Audit Log uses heuristics to find sensitive values, such as passwords and
+tokens, in event-specific attributes and hides or masks them. A secret it
+doesn't recognize can still appear in an attribute. On the screenshot above, the
 value of `CUBEJS_API_SECRET` is shown as `[HIDDEN]`, and the value of another
 environment variable as `[REDACTED]`.
 
