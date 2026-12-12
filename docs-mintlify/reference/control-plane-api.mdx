@@ -245,9 +245,9 @@ Example response:
 
 Send a `PUT` request to enable or disable a branch, i.e. to control whether its
 [staging environment][ref-environments-staging] stays always active. Disabled
-(the default), a staging environment is only active while the branch is viewed
-in the Cube UI; enabled, it remains active and accessible regardless of user
-activity, and it is reported by
+(the default), a staging environment is only active while someone has the
+branch selected in the Cube UI; enabled, it remains active and accessible
+regardless of user activity, and it is reported by
 [`/api/v1/deployments/{deployment_id}/environments`](#apiv1deploymentsdeployment_idenvironments)
 as a `staging` environment.
 
