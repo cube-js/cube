@@ -21,7 +21,7 @@ JWTs can also be used to pass additional information about the user, known as a
 current user that the Cube server can use to ensure that users only have access
 to the data that they are authorized to access.
 
-It will be accessible as the [`securityContext`][ref-config-sec-ctx] property
+It will be accessible as the `securityContext` property
 inside:
 
 - The [`query_rewrite`][ref-config-queryrewrite] configuration option in your
@@ -84,13 +84,11 @@ with filters. For example, let's take the following query:
 }
 ```
 
-We'll also use the following as a JWT payload; `user_id`, `sub` and `iat` will
-be injected into the security context:
+We'll also use the following as a JWT payload; its `user_id` claim will be
+injected into the security context:
 
 ```json
 {
-  "sub": "1234567890",
-  "iat": 1516239022,
   "user_id": 42
 }
 ```
@@ -175,13 +173,14 @@ const cubeToken = jwt.sign({ user_id: 42 }, CUBE_API_SECRET, {
 </CodeGroup>
 
 Using this token, we authorize our request to the Cube API by passing it in the
-Authorization HTTP header.
+Authorization HTTP header. Here, the token is in the `CUBE_TOKEN` environment
+variable:
 
 ```bash
 curl \
-  -H "Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1Ijp7ImlkIjo0Mn0sImlhdCI6MTU1NjAyNTM1MiwiZXhwIjoxNTU4NjE3MzUyfQ._8QBL6nip6SkIrFzZzGq2nSF8URhl5BSSSGZYp7IJZ4" \
+  -H "Authorization: $CUBE_TOKEN" \
   -G \
-  --data-urlencode 'query={"measures":["orders.count"]}' \
+  --data-urlencode 'query={"measures":["orders_view.count"],"dimensions":["orders_view.status"]}' \
   http://localhost:4000/cubejs-api/v1/load
 ```
 
@@ -251,7 +250,7 @@ cubes:
 
     dimensions:
       - name: last_name
-        sql: {{ masked('LAST_NAME', COMPILE_CONTEXT.securityContext) }}
+        sql: "{{ masked('LAST_NAME', COMPILE_CONTEXT.securityContext) }}"
         type: string
 ```
 
@@ -276,9 +275,8 @@ def masked(sql, security_context):
 
 ### Usage with pre-aggregations
 
-To generate pre-aggregations that rely on `COMPILE_CONTEXT`, [configure
-`scheduledRefreshContexts` in your `cube.js` configuration
-file][ref-config-sched-refresh].
+To build pre-aggregations that rely on `COMPILE_CONTEXT`, configure
+[`scheduled_refresh_contexts`][ref-config-sched-refresh].
 
 ### Usage for member-level security
 
@@ -306,7 +304,7 @@ def is_accessible_by_team(team: str, ctx: dict) -> bool:
 ```
 
 If you'd like to keep a data model entity public but prevent access to it
-anyway, you can use the [`query_rewrite` configuration option][ref-query-rewrite] for that.
+anyway, you can use the [`query_rewrite` configuration option][ref-config-queryrewrite] for that.
 
 ## Testing during development
 
@@ -500,7 +498,7 @@ module.exports = {
 
 ### Controlling access to cubes and views
 
-You can use `extend_context` and `COMPILE_CONTEXT` to control access to cubes and views based on user properties from the security context.
+You can use `extend_context`, `context_to_app_id` and `COMPILE_CONTEXT` to control access to cubes and views based on user properties from the security context.
 
 For example, to make a view accessible only to users with a `department` claim set to `finance`:
 
@@ -517,6 +515,10 @@ def extend_context(ctx: dict) -> dict:
       'isFinance': ctx['securityContext'].get('department') == 'finance'
     }
   }
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext'].get('isFinance', False)}"
 ```
 
 ```javascript title="JavaScript"
@@ -528,13 +530,15 @@ module.exports = {
         isFinance: securityContext.department === "finance"
       }
     }
-  }
+  },
+  contextToAppId: ({ securityContext }) => `CUBE_APP_${!!securityContext.isFinance}`
 }
 ```
 
 </CodeGroup>
 
-Then in your data model, use `COMPILE_CONTEXT` to control visibility:
+`context_to_app_id` compiles a separate data model for finance users and for
+everyone else. Then in your data model, use `COMPILE_CONTEXT` to control visibility:
 
 <CodeGroup>
 
@@ -559,8 +563,7 @@ view(`total_revenue_per_customer`, {
   https://auth0.com/docs/tokens/json-web-tokens/json-web-key-sets
 [link-multitenancy]: /embedding/multitenancy
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
-[ref-config-sched-refresh]: /reference/configuration/config#scheduledrefreshcontexts
-[ref-config-sec-ctx]: /reference/configuration/config#securitycontext
+[ref-config-sched-refresh]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-cubes-compile-ctx]: /reference/data-modeling/context-variables#compile_context
 [ref-devtools-playground]: /docs/explore-analyze/playground#switching-the-security-context
 [ref-auth-integration]: #authentication-integration
