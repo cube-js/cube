@@ -10,7 +10,7 @@ every database. You want one Cube deployment and one data model to serve all
 customers, with each customer's queries going only to its own database.
 
 In this recipe, the `avocado` and `mango` tenants each have a Postgres database
-on a separate server. Your backend puts the tenant's name in the `tenant`
+on a separate server. Your backend puts the tenant's name in the `tenant_id`
 property of the [security context][ref-security-context].
 
 ## Configuration
@@ -57,7 +57,7 @@ databases = {
 
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
-  tenant = ctx['securityContext']['tenant']
+  tenant = ctx['securityContext']['tenant_id']
 
   if tenant not in databases:
     raise Exception(f"Unknown tenant: {tenant}")
@@ -66,19 +66,19 @@ def driver_factory(ctx: dict) -> dict:
 
 @config('context_to_orchestrator_id')
 def context_to_orchestrator_id(ctx: dict) -> str:
-  return f"CUBE_APP_{ctx['securityContext']['tenant']}"
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('pre_aggregations_schema')
 def pre_aggregations_schema(ctx: dict) -> str:
-  return f"pre_aggregations_{ctx['securityContext']['tenant']}"
+  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_app_id')
 def context_to_app_id(ctx: dict) -> str:
-  return f"CUBE_APP_{ctx['securityContext']['tenant']}"
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('scheduled_refresh_contexts')
 def scheduled_refresh_contexts() -> list[dict]:
-  return [{'securityContext': {'tenant': tenant}} for tenant in databases]
+  return [{'securityContext': {'tenant_id': tenant}} for tenant in databases]
 ```
 
 ```javascript title="JavaScript"
@@ -99,34 +99,34 @@ const databases = {
 
 module.exports = {
   driverFactory: ({ securityContext }) => {
-    if (!Object.hasOwn(databases, securityContext.tenant)) {
-      throw new Error(`Unknown tenant: ${securityContext.tenant}`)
+    if (!Object.hasOwn(databases, securityContext.tenant_id)) {
+      throw new Error(`Unknown tenant: ${securityContext.tenant_id}`)
     }
 
-    return { type: 'postgres', ...databases[securityContext.tenant] }
+    return { type: 'postgres', ...databases[securityContext.tenant_id] }
   },
 
   contextToOrchestratorId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.tenant}`,
+    `CUBE_APP_${securityContext.tenant_id}`,
 
   preAggregationsSchema: ({ securityContext }) =>
-    `pre_aggregations_${securityContext.tenant}`,
+    `pre_aggregations_${securityContext.tenant_id}`,
 
   contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.tenant}`,
+    `CUBE_APP_${securityContext.tenant_id}`,
 
   scheduledRefreshContexts: () =>
-    Object.keys(databases).map((tenant) => ({ securityContext: { tenant } }))
+    Object.keys(databases).map((tenant) => ({ securityContext: { tenant_id: tenant } }))
 }
 ```
 
 </CodeGroup>
 
 If your tenants' databases share a server and differ only in name, have
-`driver_factory` build the database name from the tenant instead of reading it
-from `databases`. Keep the other options and the list of tenants:
-`scheduled_refresh_contexts` needs the list, and `driver_factory` uses it to
-reject unknown tenants. See [multitenancy][ref-multitenancy-multiple-dbs].
+`driver_factory` build the database name from the tenant, and keep only the
+tenant names in `databases`: `scheduled_refresh_contexts` needs them, and
+`driver_factory` uses them to reject unknown tenants. Keep the other options as
+they are. See [multitenancy][ref-multitenancy-multiple-dbs].
 
 ## Data modeling
 
@@ -198,11 +198,11 @@ tenant's [JSON Web Token][ref-jwt]:
 ```
 
 Here's the token's payload for `avocado`. The tokens for `mango` and for
-`peach`, a tenant that isn't configured, differ only in `tenant`:
+`peach`, a tenant that isn't configured, differ only in `tenant_id`:
 
 ```json
 {
-  "tenant": "avocado",
+  "tenant_id": "avocado",
   "iat": 1000000000,
   "exp": 5000000000
 }
