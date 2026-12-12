@@ -13,6 +13,10 @@ class TestTransport extends WebSocketTransport {
   public initSocket() {
     return super.initSocket();
   }
+
+  public get socket() {
+    return this.ws;
+  }
 }
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -163,6 +167,47 @@ describe('WebSocketTransport', () => {
 
       expect(resultSet.rawData()).toEqual([{ 'Orders.count': '1' }]);
       expect(server.connections).toBe(2);
+    });
+  });
+
+  describe('unsubscribe', () => {
+    it('reaches the server when called within 100 ms of a subscription result', async () => {
+      const api = new CubeApi({ apiUrl: server.apiUrl, transport });
+
+      await new Promise<void>((resolve) => {
+        const subscription = api.subscribe(query, {}, async () => {
+          // The subscription has re-queued its request, which the server already has
+          await subscription.unsubscribe();
+          resolve();
+        });
+      });
+      await sleep(SETTLE_MS);
+
+      expect(server.received).toContainEqual({ unsubscribe: 1 });
+    });
+
+    it('reaches the server when the heartbeat sent the request while it was queued', async () => {
+      await transport.initSocket();
+
+      const request = transport.request('load', { query });
+      request.subscribe(async response => response);
+      transport.socket.reconcile();
+      await request.unsubscribe!();
+      await sleep(SETTLE_MS);
+
+      expect(server.received).toContainEqual(expect.objectContaining({ messageId: 1, method: 'load' }));
+      expect(server.received).toContainEqual({ unsubscribe: 1 });
+    });
+
+    it('cancels a request that was never sent without sending anything', async () => {
+      await transport.initSocket();
+
+      const request = transport.request('load', { query });
+      request.subscribe(async response => response);
+      await request.unsubscribe!();
+      await sleep(SETTLE_MS);
+
+      expect(server.received.filter(m => !('authorization' in m))).toEqual([]);
     });
   });
 
