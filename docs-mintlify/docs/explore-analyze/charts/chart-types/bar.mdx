@@ -21,8 +21,9 @@ to show what makes up each total.
 
 1. Add at least one measure and one dimension to the query, such as `Count` and `Created at` by
    month.
-2. On the **Chart** tab, pick **Bar** in the chart picker. If the chart already has a type,
-   click the type at the top of the design panel to open the picker.
+2. On the **Chart** tab, pick **Bar** in the chart type picker. If the chart already has a type,
+   click **Design** to open the configuration panel, then click the chart type button at the top
+   of it to open the picker.
 3. On the **Fields** tab, check the fields Cube picked: the measure in **Measure** and the
    dimension in **Dimension**. If the query has a second dimension, Cube puts it in
    **Break down by** and places the bars side by side (see [stacking](#stacking)).
@@ -129,11 +130,11 @@ and [put a measure on the right axis](/docs/explore-analyze/charts/configuration
 A bar chart can show the biggest categories and group the rest into one `Other` bar. You build it
 from a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields):
 
-1. Add a measure, such as `Count`, and a dimension with many values, such as `Users City`, to the
-   query.
-2. Open the dimension's **⋮** menu, in the sidebar or in its column header on the **Results** tab,
-   and choose **Top N…**. Set the number of values to show, for example 5, and choose **Create**.
-   The Top N field replaces the dimension in the query.
+1. Add a measure, such as `Count`, and a string dimension with many values, such as `Users City`,
+   to the query.
+2. Open the dimension's **⋮** menu, in the data pane or in its column header on the **Results**
+   tab, and choose **Top N…**. Set the number of values to show, for example 5, and choose
+   **Create**. The Top N field replaces the dimension in the query.
 3. On the **Chart** tab, pick **Bar**.
 
 The chart has a bar for each top value and one `Other` bar for the rest, so the bars cover every
@@ -152,7 +153,6 @@ To split the bars of another dimension by the top values, add that dimension to 
 `Status`, and set the Top N field as the measure's **Break down by** field. The legend has one
 entry for each top value and one for `Other`. To pick the top values separately for each bar, open
 the Top N field's **⋮** menu, choose **Edit Top N…** and set **Ranked within** to that dimension.
-**Ranked within** lists the other dimensions of the query, so add the dimension first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8eab30d6-aff9-41a5-b374-55f59ace11a5/-/format/auto/-/quality/smart/bar-top-n-dialog-light.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
@@ -176,8 +176,8 @@ size. See [data labels](/docs/explore-analyze/charts/configuration/data-labels) 
 
 To put the bars in another order, pick a **Sort** under **Dimension** on the **Fields** tab, such
 as **Y-axis descending** to put the largest bar first. It's **Ascending** by default, which sorts by
-the dimension's values. A [Top N field](#top-n-with-other) starts at **None** and keeps the order of
-the results. See [choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
+the dimension's values, or **None** for a [Top N field](#top-n-with-other). See
+[choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
 for every order. Bars over a time dimension are always in time order.
 
 Each value of the dimension gets its own evenly spaced slot, numeric dimensions too. A value that
