@@ -160,4 +160,31 @@ describe('QueryRenderer castNumerics', () => {
       expect(resultSet?.rawData()).toEqual([{ 'Orders.amount': expected }]);
     });
   });
+
+  it('takes the value from the client without a provider', async () => {
+    const cubeApi = cube('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+      transport: createTransport(),
+      castNumerics: true,
+    });
+
+    let resultSet: ResultSet | null = null;
+    let error: unknown;
+
+    await act(async () => {
+      root.render(
+        <QueryRenderer
+          cubeApi={cubeApi}
+          query={query}
+          render={(props) => {
+            ({ resultSet, error } = props);
+            return null;
+          }}
+        />
+      );
+    });
+
+    expect(error).toBeFalsy();
+    expect((resultSet as ResultSet | null)?.rawData()).toEqual([{ 'Orders.amount': 12.5 }]);
+  });
 });
