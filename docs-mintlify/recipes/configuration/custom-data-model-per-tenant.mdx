@@ -479,14 +479,6 @@ list of dictionaries with `fileName` and `content`. In JavaScript, return an
 object whose async `dataSchemaFiles()` method returns that list. See the
 [`repository_factory` reference][ref-repository-factory] for an example.
 
-## Limitations
-
-- **In Python, `file_repository` tells files apart by name only.** When two
-  files in a tenant's folder have the same name, such as `cubes/products.yml`
-  and `views/products.yml`, Cube compiles only one of them and reports no
-  error. Give every data model file in a tenant's folder a unique name.
-  `FileRepository` in JavaScript doesn't have this limitation.
-
 
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-config-files]: /admin#cube-py-and-cube-js-files
