@@ -159,14 +159,20 @@ When the token is ready, call
 `cubeConfig$.next({ token, options: { apiUrl: CUBE_API_URL } })`. Call it again
 with each new token.
 
-Until the first config arrives, `CubeClient` methods throw an error. So start
-your first query after `ready$` emits `true`:
+Until the first config arrives, `CubeClient` methods throw an error. So, in the
+component's constructor, start your first query after `ready$` emits `true`:
 
 ```typescript
 import { filter, switchMap, take } from "rxjs"
 
 this.cube.ready$
-  .pipe(filter(Boolean), take(1), switchMap(() => this.cube.load(query)))
+  .pipe(
+    filter(Boolean),
+    take(1),
+    switchMap(() =>
+      this.cube.load({ measures: ["orders.count"], dimensions: ["orders.status"] })
+    )
+  )
   .subscribe((resultSet) => this.rows.set(resultSet.tablePivot()))
 ```
 
