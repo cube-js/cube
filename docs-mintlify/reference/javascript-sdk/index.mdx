@@ -1,135 +1,188 @@
 ---
-title: npm
-description: "Use Cube's JavaScript client and React, Vue, or Angular bindings to build data-driven UIs."
+title: JavaScript SDK
+sidebarTitle: Overview
+description: "Query Cube from a browser or Node.js app and shape the results for your charts and tables, with or without React, Vue or Angular."
 ---
 
- JavaScript SDK
+The JavaScript SDK is a set of npm packages that query Cube through the
+[REST (JSON) API][ref-rest-api] from a browser or a Node.js app. You can use it
+to build your own charts, tables and dashboards with any charting library: the
+SDK loads the data and turns each result into the shape that the library
+expects.
 
-Cube is visualization-agnostic, so you can build any user interface for your
-application.
+| Package | Use it for | Guide | Reference |
+| --- | --- | --- | --- |
+| `@cubejs-client/core` | Running queries and shaping results in any JavaScript app. The other packages build on it. | This page | [`@cubejs-client/core`][ref-core] |
+| `@cubejs-client/react` | Querying from React components with hooks | [React][ref-react] | [`@cubejs-client/react`][ref-core-react] |
+| `@cubejs-client/vue3` | Querying from Vue 3 components | [Vue][ref-vue] | [`@cubejs-client/vue3`][ref-core-vue] |
+| `@cubejs-client/ngx` | Querying from Angular 20 or later through an injectable service | [Angular][ref-angular] | [`@cubejs-client/ngx`][ref-core-ngx] |
+| `@cubejs-client/ws-transport` | Getting real-time updates over WebSockets | [Real-time data fetch][ref-real-time] | [`@cubejs-client/ws-transport`][ref-core-ws] |
 
-You can directly query Cube using the
-JSON [query format](/reference/core-data-apis/rest-api/query-format) via the [REST (JSON) API](/reference/core-data-apis/rest-api/reference)
-or
-[WebSockets](/recipes/core-data-api/real-time-data-fetch)
-and visualize analytical data with tools of your choice. However, it's much
-easier to use the Cube JavaScript client and bindings for popular frameworks
-such as React, Angular, and Vue.
+## Install
 
-The client has methods to communicate with Cube API Gateway and retrieve and
-process data. It is designed to work with existing charting libraries including
-Chart.js, D3.js, and more.
-
-## Cube JavaScript Client
-
-The client provides methods to solve common tasks:
-
-**Abstract from the transport and query data.** You can
-[fetch data](/reference/javascript-sdk/reference/cubejs-client-core#load) from Cube Backend or
-subscribe to
-[real-time updates](/recipes/core-data-api/real-time-data-fetch)
-regardless of the protocol, be it HTTP or WebSockets.
-
-**Transform data for visualization.** You can
-[pivot](/reference/javascript-sdk/reference/cubejs-client-core#pivot) the result set to display
-as a [chart](/reference/javascript-sdk/reference/cubejs-client-core#chartpivot) or as a
-[table](/reference/javascript-sdk/reference/cubejs-client-core#tablepivot), split into
-[series](/reference/javascript-sdk/reference/cubejs-client-core#series) or
-[table columns](/reference/javascript-sdk/reference/cubejs-client-core#tablecolumns).
-
-**Simplify work with complex query types.** You can build
-[drill down](/reference/javascript-sdk/reference/cubejs-client-core#drilldown) queries and
-[decompose](/reference/javascript-sdk/reference/cubejs-client-core#decompose) the results of
-[compare date range queries][ref-compare-date-range]
-or [data blending](/docs/data-modeling/concepts/data-blending) queries.
-
-[Learn more](/reference/javascript-sdk/reference/cubejs-client-core) in the documentation for
-the `@cubejs-client/core` package.
-
-## Example Usage
-
-Here are the typical steps to query and visualize analytical data:
-
-- **Import the `@cubejs-client/core` package.** This package provides all the
-  necessary methods.
-- **Create an instance of Cube JavaScript Client.** The client is initialized
-  with Cube API URL. In development mode, the default URL is
-  [http://localhost:4000/cubejs-api/v1](http://localhost:4000/cubejs-api/v1).
-  The client is also initialized with an [API token](/docs/data-modeling/access-control), but it
-  takes effect outside
-  [development mode](/reference/configuration/environment-variables#cubejs_dev_mode),
-  which bypasses authentication outright and is intended for local development
-  machines only.
-- **Query data from Cube Backend.** The client accepts a query, which is a plain
-  JavaScript object. See
-  [Query Format](/reference/core-data-apis/rest-api/query-format) for details.
-- **Transform data for visualization.** The result set has convenient methods,
-  such as `series` and `chartPivot`, to prepare data for charting.
-- **Visualize the data.** Use tools of your choice to draw charts and create
-  visualizations.
-
-See an example of using Cube with vanilla JavaScript and Chart.js library. Note
-that you can always use a different charting library that suits your needs:
-
-<iframe
-  src="https://codesandbox.io/embed/131ymrj8vl?fontsize=14&hidenavigation=1&theme=dark"
-  style={{
-    width: "100%",
-    height: 500,
-    border: 0,
-    borderRadius: 4,
-    overflow: "hidden",
-  }}
-  sandbox="allow-modals allow-forms allow-popups allow-scripts allow-same-origin"
-></iframe>
-
-## Getting Started
-
-You can install Cube JavaScript Client with npm or Yarn:
+Install `@cubejs-client/core`, the package your code imports the client from:
 
 ```bash
-# npm
-npm install --save @cubejs-client/core
-
-# Yarn
-yarn add @cubejs-client/core
+npm install @cubejs-client/core
 ```
 
-Now you can build your application from scratch or connect to one of our
-[supported data visualization tools](/admin/connect-to-data/visualization-tools).
+To use a framework package, install it alongside the core package, for
+example:
 
-## Data format
+```bash
+npm install @cubejs-client/core @cubejs-client/react
+```
 
-The [REST (JSON) API][ref-rest-api] uses JSON to serialize and transfer result sets.
-Numbers, e.g., values of numeric measures, are represented as strings.
+## Connect to Cube
 
-By default, JavaScript SDK also returns numbers as strings because an automatic
-conversion might lead to a precision loss. In JavaScript, only numbers between
-[`Number.MAX_SAFE_INTEGER`][link-max-safe-int] and `Number.MIN_SAFE_INTEGER`
-can be safely parsed from strings. However, there's no guarantee that a measure
-value or a column value from a supported [data source][ref-data-sources] would
-not be outside of this range. 
-
-If you'd like Cube to convert strings to numbers anyway, you can use the
-[`castNumerics` option][ref-ref-loadmethodoptions] for that:
+Create a client with a token and the API URL of your deployment:
 
 ```javascript
-import cube from '@cubejs-client/core'
- 
-const cubeApi = cube(CUBE_API_TOKEN, {
+import cube from "@cubejs-client/core"
+
+const cubeApi = cube(CUBE_TOKEN, {
   apiUrl: CUBE_API_URL
 })
+```
 
-const resultSet = await cubeApi.load(query, {
+- **API URL.** In Cube, copy the endpoint from the **REST API** tab in
+  **Settings → API credentials** of your deployment (see
+  [API endpoints][ref-api-endpoints]). For Cube Core, the URL is
+  `http://<host>:4000/cubejs-api/v1`.
+- **Token.** A [JSON Web Token][ref-jwt] signed with your API secret. Its
+  payload is the [security context][ref-security-context] of every query the
+  client runs, so generate it on your server for each user. Keep the API
+  secret on the server.
+
+To replace tokens that expire, pass a function that returns the token instead
+of the token itself. The client calls it before each request:
+
+```javascript
+const cubeApi = cube(
+  async () => {
+    const response = await fetch("/api/cube-token")
+    return response.text()
+  },
+  { apiUrl: CUBE_API_URL }
+)
+```
+
+## Query data
+
+Pass a query in the [query format][ref-query-format] to
+[`load`][ref-core-load]. It returns a [`ResultSet`][ref-core-resultset]:
+
+```javascript
+const resultSet = await cubeApi.load({
+  measures: ["orders.count"],
+  timeDimensions: [
+    {
+      dimension: "orders.created_at",
+      granularity: "month",
+      dateRange: ["2024-01-01", "2024-03-31"]
+    }
+  ]
+})
+```
+
+Then turn the result set into the shape your chart or table needs:
+
+- [`chartPivot`][ref-core-chartpivot] gives one row per point on the x-axis,
+  with measure values as numbers. Most charting libraries take this shape.
+- [`series`][ref-core-series] gives one series per measure, for libraries that
+  draw each series from its own array.
+- [`tablePivot`][ref-core-tablepivot] gives one object per row, and
+  [`tableColumns`][ref-core-tablecolumns] the matching column headers.
+
+For the query above, `resultSet.chartPivot()` returns:
+
+```javascript
+[
+  { x: "2024-01-01T00:00:00.000", xValues: ["2024-01-01T00:00:00.000"], "orders.count": 2 },
+  { x: "2024-02-01T00:00:00.000", xValues: ["2024-02-01T00:00:00.000"], "orders.count": 2 },
+  { x: "2024-03-01T00:00:00.000", xValues: ["2024-03-01T00:00:00.000"], "orders.count": 2 }
+]
+```
+
+To choose which dimensions go on the x-axis and which become series, pass a
+[pivot config][ref-core-pivotconfig]. To show the rows behind a data point,
+build a query with [`drillDown`][ref-core-drilldown]. A
+[compare date range query][ref-compare-date-range] returns one result set for
+all date ranges; split it into one result set per range with
+[`decompose`][ref-core-decompose].
+
+## Get real-time updates
+
+To keep a chart up to date, [subscribe][ref-core-subscribe] to a query instead
+of loading it once. The callback gets a new result set for each update.
+
+How the updates arrive depends on the transport. With the
+[`@cubejs-client/ws-transport`][ref-core-ws] package, the client talks to Cube
+over WebSockets, and Cube pushes a new result when the data changes. Over HTTP,
+the default, the client runs the query again every 5 seconds. To change that,
+set the `pollInterval` option of the client in seconds. The
+[real-time data fetch][ref-real-time] recipe shows the WebSocket setup.
+
+## Get numbers as numbers {#data-format}
+
+The REST (JSON) API returns numeric values as strings, and `load` keeps them as
+strings. This way, a value outside the range that JavaScript numbers hold
+exactly, from `Number.MIN_SAFE_INTEGER` to
+[`Number.MAX_SAFE_INTEGER`][link-max-safe-int], doesn't lose precision.
+`chartPivot` and `series` still return measure values as numbers.
+
+If your values stay within that range, set `castNumerics` on the client to get
+numbers from every query that you run with it:
+
+```javascript
+const cubeApi = cube(CUBE_TOKEN, {
+  apiUrl: CUBE_API_URL,
   castNumerics: true
 })
 
+const resultSet = await cubeApi.load({
+  measures: ["orders.count"],
+  dimensions: ["orders.status"]
+})
+
 console.log(resultSet.tablePivot())
+// [
+//   { "orders.status": "completed", "orders.count": 4 },
+//   { "orders.status": "shipped", "orders.count": 2 },
+//   { "orders.status": "processing", "orders.count": 1 }
+// ]
 ```
 
+To cast the values of one query only, pass `castNumerics` to `load` in its
+[options][ref-core-loadmethodoptions]. For React, see
+[Get numbers as numbers in React][ref-react-numbers].
 
-[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
+[ref-api-endpoints]: /admin/deployment/environments#api-endpoints
+[ref-jwt]: /embedding/authentication/jwt
+[ref-security-context]: /embedding/authentication/security-context
+[ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-react]: /reference/javascript-sdk/react
+[ref-react-numbers]: /reference/javascript-sdk/react#get-numbers-as-numbers
+[ref-vue]: /reference/javascript-sdk/vue
+[ref-angular]: /reference/javascript-sdk/angular
+[ref-core]: /reference/javascript-sdk/reference/cubejs-client-core
+[ref-core-react]: /reference/javascript-sdk/reference/cubejs-client-react
+[ref-core-vue]: /reference/javascript-sdk/reference/cubejs-client-vue
+[ref-core-ngx]: /reference/javascript-sdk/reference/cubejs-client-ngx
+[ref-core-ws]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
+[ref-core-load]: /reference/javascript-sdk/reference/cubejs-client-core#load
+[ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-resultset]: /reference/javascript-sdk/reference/cubejs-client-core#resultset
+[ref-core-chartpivot]: /reference/javascript-sdk/reference/cubejs-client-core#chartpivot
+[ref-core-series]: /reference/javascript-sdk/reference/cubejs-client-core#series
+[ref-core-tablepivot]: /reference/javascript-sdk/reference/cubejs-client-core#tablepivot
+[ref-core-tablecolumns]: /reference/javascript-sdk/reference/cubejs-client-core#tablecolumns
+[ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-core-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
+[ref-core-decompose]: /reference/javascript-sdk/reference/cubejs-client-core#decompose
+[ref-core-loadmethodoptions]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
 [link-max-safe-int]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
-[ref-data-sources]: /admin/connect-to-data/data-sources
-[ref-ref-loadmethodoptions]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
