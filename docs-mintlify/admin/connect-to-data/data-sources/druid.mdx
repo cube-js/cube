@@ -1,46 +1,96 @@
 ---
 title: Druid
-description: The driver for Druid is community-supported and is not maintained by Cube or the database vendor.
+description: Connect Cube to Apache Druid through its SQL API, in Cube or in a self-hosted Cube Core deployment.
 ---
 
-<Warning>
+[Apache Druid][druid] is a real-time analytics database. Cube connects to the
+Druid SQL API over HTTP, so you can build a data model on top of Druid
+datasources and query them through Cube's APIs.
 
-The driver for Druid is community-supported and is not maintained by Cube or the database vendor.
+<Info>
 
-</Warning>
+The Druid driver is community-supported. Neither Cube nor the database vendor
+maintains it.
+
+</Info>
 
 ## Prerequisites
 
-- The URL for the [Druid][druid] database
-- The username/password for the [Druid][druid] database server
+- The URL of a Druid Router or Broker that serves the SQL API, or its host name
+  and port
+- A user name and password, if your cluster has authentication enabled
 
 ## Setup
 
-### Manual
+### Connection form
+
+In Cube, the connection form is the same in the deployment wizard's **Set up a
+database connection** step and on the deployment's **Settings → Data sources**
+page. Pick **Druid** and fill in these fields:
+
+- **URL**: the URL of the Druid Router or Broker, with the scheme and port, such
+  as `https://my.druid.host:8282`.
+- **Username** and **Password**: the credentials of a Druid user.
+
+The form requires all three fields. If your cluster has no authentication, add
+the variables from [Cube Core](#cube-core), without `CUBEJS_DB_USER` and
+`CUBEJS_DB_PASS`, to the **Data source configuration** list on the deployment's
+[**Settings → Environment variables**][ref-deployment-env-vars] page instead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+If your cluster accepts connections only from known addresses, add Cube's IPs
+to its allowlist. The connection form lists them under **Allow queries from
+these IPs**. See [Egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses)
+for which addresses apply to your infrastructure.
+
+{/* TODO: screenshot — Druid connection form with the URL, Username and Password fields */}
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=druid
-CUBEJS_DB_URL=https://my.druid.host:8082
+CUBEJS_DB_URL=https://my.druid.host:8282
 CUBEJS_DB_USER=druid
 CUBEJS_DB_PASS=**********
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable | Description                                                                         | Possible Values                | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | ------------------------------ | :------: |
-| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url)      | The URL for a database                                                              | A valid database URL for Druid |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the database                                        | A valid database username      |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the database                                        | A valid database password      |    ✅    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number                 |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The URL of the Druid Router or Broker, with the scheme and port. | A valid URL | ✅ unless `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT` are set |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the Druid Router or Broker, without a scheme. Used only when `CUBEJS_DB_URL` isn't set. | A valid host name | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Druid Router or Broker. Used only when `CUBEJS_DB_URL` isn't set. | A valid port number | ❌ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS when it builds the URL from `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name for HTTP basic authentication. Cube sends credentials only when both `CUBEJS_DB_USER` and `CUBEJS_DB_PASS` are set. | A valid user name | ❌ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password for HTTP basic authentication. | A valid password | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 ## SSL
 
-Cube does not require any additional configuration to enable SSL as Druid
-connections are made over HTTPS.
+To connect over HTTPS, start `CUBEJS_DB_URL` with `https://`. If you set
+`CUBEJS_DB_HOST` and `CUBEJS_DB_PORT` instead, set `CUBEJS_DB_SSL=true`.
+
+If the server certificate is signed by a private CA, set
+[`NODE_EXTRA_CA_CERTS`][ref-env-node-extra-ca-certs] to the path of a PEM file
+with the CA certificate, and restart Cube. In Cube, commit the file to your
+data model's repository, e.g., as `certs/ca.pem`, and set the variable to
+`/cube/conf/certs/ca.pem`.
+
+## Limitations
+
+- Cube can't send a client certificate to Druid, so it can't connect to a
+  cluster that requires one. Cube reads no certificate variables for Druid.
+- Cube doesn't test the connection to Druid when you save the connection. A
+  wrong URL or wrong credentials show up as an error on the first query.
 
 [druid]: https://druid.apache.org/
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
+[ref-deployment-env-vars]: /admin/deployment#environment-variables

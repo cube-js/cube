@@ -407,24 +407,25 @@ views][ref-recipe-control-access-cubes-views].
 
 ### `refresh_key`
 
-Cube's caching layer uses `refresh_key` queries to get the current version of
-content for a specific cube. If a query result changes, Cube will invalidate all
-queries that rely on that cube.
+Cube runs a cube's `refresh_key` query to check whether its data changed. When
+the result changes, Cube invalidates the cached results of all queries that use
+that cube.
 
-The default values for `refresh_key` are:
+If you don't set `refresh_key`, Cube uses a default that depends on the
+database:
 
-- `every: '2 minute'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot, and
-  Firebolt.
-- `every: '10 second'` for all other databases.
+- `every: '2 minutes'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot,
+  and Firebolt.
+- `every: '10 seconds'` for all other databases.
 
-On Hive and Databricks, Cube checks this default every 2 minutes.
+Cube checks the default every 10 seconds. On the databases in the first item,
+and on Hive and Databricks, it checks every 2 minutes.
 
 You can set up a custom refresh check SQL by changing the `refresh_key` parameter.
 For OLTP data, `MAX(updated_at_timestamp)` often works. Otherwise, query a
 metadata table of the system that loads the data for the time it last ran.
-Cube runs this SQL every 10 seconds, or every 2 minutes on BigQuery, Athena,
-Snowflake, Presto, Trino, Pinot, Firebolt, Hive, and Databricks. Set `every` to
-change how often.
+Cube runs this SQL as often as it checks the default. Set `every` to change how
+often.
 
 <CodeGroup>
 
@@ -476,8 +477,9 @@ The `every` parameter guarantees that the refresh key runs at least once during
 the interval, not that it runs at most once.
 
 Use `every` with `sql` to cut the load of the refresh key query, not the
-number of refreshes. Write the SQL so that its result changes only when the
-data does.
+number of refreshes. With `sql`, Cube checks your SQL about once per `every`
+interval instead of on the default schedule. Write the SQL so that its result
+changes only when the data does.
 
 `every` takes an interval in `second`, `minute`, `hour`, `day` or `week`
 units. Without `sql`, it can also take a cron string, and you can set the
@@ -516,11 +518,11 @@ ranges and lists aren't supported. Cube supports the standard cron format and
 an advanced format with seconds, shown under
 [Supported cron formats](#supported-cron-formats).
 
-Cube converts an `every` refresh key to a SQL query whose value changes at
-least once per interval. Cube checks it about ten times per interval, but not
-more often than once per second and not less often than once every 5 minutes.
-For example, Cube checks a `10 minute` refresh key every 60 seconds, and its SQL
-on Postgres is:
+When you set `every` without `sql`, Cube converts it to a SQL query whose value
+changes at least once per interval. Cube checks it about ten times per interval,
+but not more often than once per second and not less often than once every 5
+minutes. For example, Cube checks a `10 minute` refresh key every 60 seconds,
+and its SQL on Postgres is:
 
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 600)
@@ -532,6 +534,10 @@ SQL is:
 ```sql
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 ```
+
+So an explicit `every` equal to the default makes Cube check more often than
+the default does. On BigQuery, for example, the default is checked every 2
+minutes, but `every: '2 minutes'` is checked every 12 seconds.
 
 #### Supported cron formats
 
