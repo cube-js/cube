@@ -174,8 +174,12 @@ module.exports = {
 </CodeGroup>
 
 In multitenant deployments, you can use the [security
-context](/docs/data-modeling/access-control/context) to pass per-tenant headers, for example
-to forward a user token from the API request down to Trino:
+context](/docs/data-modeling/access-control/context) to pass headers per user, for
+example to forward a user token from the API request down to Trino. Cube calls
+`driver_factory` once per orchestrator ID, so also define
+[`context_to_orchestrator_id`](/reference/configuration/config#context_to_orchestrator_id)
+to return a value per user. Otherwise, every request reuses the headers of the
+first one:
 
 <CodeGroup>
 
@@ -192,6 +196,10 @@ def driver_factory(ctx: dict) -> dict:
       'X-Custom-User-Token': security_context['token']
     }
   }
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_USER_{ctx['securityContext']['user_id']}"
 ```
 
 ```javascript title="JavaScript"
@@ -202,7 +210,9 @@ module.exports = {
       "X-Trino-Client-Tags": `user=${securityContext.user_id}`,
       "X-Custom-User-Token": securityContext.token
     }
-  })
+  }),
+  contextToOrchestratorId: ({ securityContext }) =>
+    `CUBE_USER_${securityContext.user_id}`
 };
 ```
 

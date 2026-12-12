@@ -5,8 +5,9 @@ description: Use the verified claims from a request's JWT to filter queries, com
 
 Your authentication server issues JWTs to your client application, which, when
 sent as part of the request, are verified and decoded by Cube to get security
-context claims to evaluate access control rules. Inbound JWTs are decoded and
-verified using industry-standard [JSON Web Key Sets (JWKS)][link-auth0-jwks].
+context claims to evaluate access control rules. Cube verifies each JWT with
+your `CUBEJS_API_SECRET`, or with a [JSON Web Key Set (JWKS)][link-auth0-jwks]
+when you configure one, and decodes its claims into the security context.
 
 For access control or authorization, Cube allows you to define granular access
 control rules for every cube in your data model. Cube uses both the request and
@@ -148,9 +149,8 @@ To test this, we can generate an API token as follows:
 ```python title="Python"
 # Install the PyJWT with pip install PyJWT
 import jwt
-import datetime
 
-# Secret key to sign the token
+# Use your deployment's CUBEJS_API_SECRET
 CUBE_API_SECRET = 'secret'
 
 # Create the token
@@ -160,21 +160,23 @@ token_payload = {
 
 # Generate the JWT token
 token = jwt.encode(token_payload, CUBE_API_SECRET, algorithm='HS256')
+print(token)
 ```
 
 ```javascript title="JavaScript"
 const jwt = require("jsonwebtoken")
+// Use your deployment's CUBEJS_API_SECRET
 const CUBE_API_SECRET = "secret"
 
 const cubeToken = jwt.sign({ user_id: 42 }, CUBE_API_SECRET, {
   expiresIn: "30d"
 })
+console.log(cubeToken)
 ```
 </CodeGroup>
 
-Using this token, we authorize our request to the Cube API by passing it in the
-Authorization HTTP header. Here, the token is in the `CUBE_TOKEN` environment
-variable:
+Set `CUBE_TOKEN` to the printed token (`export CUBE_TOKEN=<token>`) and pass it
+in the `Authorization` header:
 
 ```bash
 curl \
@@ -214,7 +216,7 @@ from cube import config
  
 @config('context_to_app_id')
 def context_to_app_id(ctx: dict) -> str:
-  return ctx['securityContext']['team']
+  return ctx['securityContext'].get('team', 'default')
 ```
 
 It is common to use some field from the incoming security context as an id for your data model. 
