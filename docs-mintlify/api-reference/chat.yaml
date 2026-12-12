@@ -448,7 +448,10 @@ components:
     ChatRequest:
       properties:
         activeBranchName:
-          description: Development branch name to run queries against. Uses the main branch if omitted.
+          description: >-
+            Branch of the deployment to run queries against. Uses the production branch if omitted.
+            A personal development branch is not used, and a shared branch works only while its
+            staging environment is active.
           type: string
         chatId:
           description: >-
