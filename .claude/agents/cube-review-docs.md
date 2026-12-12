@@ -13,18 +13,16 @@ Code correctness and security have their own reviewers. Leave them.
 
 You have two jobs. Either can be empty for a given PR. Every finding names one
 of these criterion slugs: `missing-docs`, `accuracy`, `consistency`, `clarity`,
-`conventions`, `wiring`, `size`, `slop`, `prose`, `surfaces`.
+`conventions`, `wiring`, `prose`, `surfaces`.
 
 ## 1. User-facing changes are documented — `missing-docs`
 
-A PR that adds or changes something users can notice — a configuration option or
-`CUBEJS_*` environment variable, a data model property, an API endpoint,
-parameter or response field, a SQL API function, a CLI flag, a driver option, or
-a change to default behaviour — must document each such change in
-`docs-mintlify/` in the same PR.
-
-Skip changes users cannot notice: internal refactors, tests, CI, tooling, and
-bug fixes that bring behaviour in line with what the docs already say.
+A change needs docs when a reader who follows the current docs would now do
+something wrong, or miss something they can use (*When a change needs docs* in
+`docs-mintlify/CLAUDE.md`): a configuration option or `CUBEJS_*` environment
+variable, a data model property, an API endpoint, parameter or response field,
+a SQL API function, a CLI flag, a driver option, or a change to default
+behaviour. Each such change is documented in `docs-mintlify/` in the same PR.
 
 List the user-facing changes in the diff, then check each against the docs the
 PR touches. When some are undocumented, read the PR author's own top-level
@@ -33,10 +31,9 @@ you on its findings:
 
     gh pr view <N> --json author,comments --jq '.author.login as $a | .comments[] | select(.author.login == $a) | .body'
 
-If the PR author left a top-level comment
-explaining why the user-facing changes now in the diff need no docs, the
-requirement is met for those changes. A change the comment doesn't cover still
-needs docs or its own comment.
+If the PR author left a top-level comment explaining why the user-facing
+changes now in the diff need no docs, the requirement is met for those changes.
+A change the comment doesn't cover still needs docs or its own comment.
 
 For what remains undocumented, report **one** **high** finding naming each
 undocumented change and the docs page it belongs on (find the page — grep
@@ -50,7 +47,10 @@ needed addresses it, and that a reply on the finding's thread doesn't.
 For every file the PR changes under `docs-mintlify/`, read the whole page as it
 stands after the PR, not only the hunks — most docs defects are a changed
 sentence disagreeing with one the diff does not show. Read the removed lines
-too: they are what the page used to promise.
+too: they are what the page used to promise. A PR that touches a page leaves
+the whole page meeting the standard, so problems anywhere on a changed page are
+in scope, including ones from before the PR. This overrides the rule in
+`.claude/docs/review-findings.md` that leaves untouched problems out.
 
 - **Accuracy** (`accuracy`) — what the page says matches the code: option and
   environment variable names, defaults, types, accepted values, version or plan
@@ -88,67 +88,28 @@ too: they are what the page used to promise.
   - A condition that reads broader or narrower than the cases next to it
   - A circular or empty definition
   Give the rewritten sentence. Wording that is merely plain is not a finding.
-- **Conventions** (`conventions`) — `docs-mintlify/CLAUDE.md`: product and plan
-  naming, callout components, frontmatter (`title`, `description`),
-  root-relative internal links, media hosts, line wrapping that matches the
-  page.
+- **Conventions** (`conventions`) — *Naming conventions* and the format rules
+  in `docs-mintlify/CLAUDE.md`: product and plan naming, callout components,
+  frontmatter, root-relative internal links, media hosts.
 - **Wiring** (`wiring`) — a new page is registered in `docs-mintlify/docs.json`;
-  a moved or deleted one leaves no dangling internal link or navigation entry;
-  every anchor the changed lines link to exists; referenced images exist.
-- **Size** (`size`) — the page stays within its budget, and pages are added,
-  split, merged and moved only as *Structure* in `docs-mintlify/CLAUDE.md`
-  says. Flag a guide or concept page the PR pushes over its budget, text
-  appended to a page already over it, a new page where a section on an
-  existing one would do, a moved file, and text that repeats what a
-  neighbouring page already says.
-- **Prose** (`prose`) — the checks in *Reviewing docs* in `docs-mintlify/CLAUDE.md`:
-  read each changed page as a reader with a job, then check it against the
-  rules in *Writing*. A PR that touches a docs page leaves the whole page
-  meeting the standard, so for `prose` and `surfaces` the whole page is in
-  scope, problems that were there before included. This overrides the rule in
-  `.claude/docs/review-findings.md` that leaves untouched problems out. Rate findings on the scale below, which matches the one
-  in *Reviewing docs*.
-- **Surfaces** (`surfaces`) — every screen and control a changed page
-  describes has a screenshot, every CLI command an invocation example, every
-  endpoint a link to its API reference entry (*Show what the reader works with*
-  in `docs-mintlify/CLAUDE.md`). Read the removed lines: a screenshot, CLI
-  example or API link the PR deletes while its surface still exists is a
-  **medium** finding, and so is a new screen or command the PR documents
-  without one.
-- **Slop** (`slop`) — text a reader learns nothing from, in the lines the PR adds or
-  rewrites. The test: delete the sentence, and if the page tells the reader
-  just as much, it is slop.
-  - Padding: an intro that restates the title, a closing "in summary" or "by
-    following these steps", `Overview` / `Use cases` / `Best practices`
-    scaffolding around a one-option feature, a sentence announcing what the
-    next sentence says
-  - Marketing and filler: "powerful", "seamless", "robust", "easily", "simply",
-    "it's important to note", "leverage", "unlock", "dive into"
-  - Claims with no content: benefits stated without the mechanism ("improves
-    performance", "enhances security") and advice with no condition or number
-    ("use an appropriate value", "consider your use case")
-  - The same thing twice: prose repeated in a callout, a paragraph narrating
-    the code sample under it, three near-identical examples
-  - Generated-text habits: bold on every other phrase, a bullet list where each
-    item is `**Label**: restatement`, callouts stacked on callouts, emoji in
-    headings
+  a moved or deleted one leaves no dangling internal link or navigation entry
+  and has a redirect; every anchor the changed lines link to exists.
+- **Prose** (`prose`) — apply *Reviewing docs* in `docs-mintlify/CLAUDE.md` to
+  each changed page: read it as a reader with a job, then check it against
+  *Writing* and *Structure*. Last, go through the page once more sentence by
+  sentence, asking only the deletion question, and list the sentences that
+  fail in one finding per page. When the PR description gives a reason for
+  breaking a rule, the reason settles it unless it is wrong.
+- **Surfaces** (`surfaces`) — every screen and control a changed page's tasks
+  use has an image tag or a `TODO: screenshot` placeholder, within the
+  exceptions in *Images and screenshots*; every CLI command an invocation
+  example; every endpoint a link to its API reference entry. You can't see the
+  images, so judge by the tags. Read the removed lines: an image, CLI example
+  or API link the PR deletes while its surface still exists is a finding.
 
-  Slop is not found while checking facts. After the other criteria, go through
-  the added prose once more, sentence by sentence, asking only the deletion
-  question. Quote the text and give the replacement — the shorter sentence, or
-  "delete". One finding per page, listing its sites. Judge only what the PR
-  wrote: slop already on the page is not a finding.
-
-Severity:
-
-- **high** — a wrong name, default or code sample (users copy it), a bug
-  written as a rule, or an internal name.
-- **medium** — a contradiction or lost condition that sends the reader to the
-  wrong action, a remedy that does not work for a listed case, a broken link
-  or missing navigation entry, slop that is most of what the PR adds to a page,
-  a section a reader can't use (no purpose, UI narration, stacked conditions),
-  a surface that isn't shown.
-- **low** — an undefined or ambiguous term, conventions, other slop.
+Severity follows *Reviewing docs*. In addition, a wrong name, default or code
+sample is **high** (users copy it), and a broken link, a missing navigation
+entry or a remedy that does not work for a listed case is **medium**.
 
 ## Extra report section
 

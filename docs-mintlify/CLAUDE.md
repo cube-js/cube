@@ -71,12 +71,12 @@ A deployment of any type runs on top of one of these infrastructure options:
 - **Multi-tenant infrastructure** — deployments share compute and network with
   other customers. Legacy: "Shared infrastructure".
 - **Single-tenant infrastructure** — deployments run in a dedicated VPC inside
-  a Cube Cloud account; not shared with any other customer. Legacy: "Dedicated
+  a cloud account that Cube runs; not shared with any other customer. Legacy: "Dedicated
   infrastructure".
 - **Single-tenant infrastructure with CSPS** — same as single-tenant, but
   data at-rest is stored in a customer-supplied object store. Legacy:
   "Dedicated infrastructure with CSPS".
-- **BYOC (Bring Your Own Cloud)** — Cube Cloud data plane is fully hosted in
+- **BYOC (Bring Your Own Cloud)** — the Cube data plane is fully hosted in
   the customer's cloud account.
 
 Guidance:
@@ -152,7 +152,7 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
       - Core Data APIs
         - SQL API
         - DAX API
-        - REST (JSON) API (transitional name; previously "REST API", will eventually become "JSON API")
+        - REST (JSON) API (see [REST (JSON) API](#rest-json-api))
         - GraphQL API
       - Management APIs
         - Orchestration API
@@ -185,25 +185,17 @@ string, such as a URL parameter or an API field.
 
 ### Embedding Terminology
 
-When categorizing embedding approaches, use these three parallel terms:
+Iframe, SDK and headless embedding are the three approaches in the
+[Product Taxonomy](#product-taxonomy): with iframes Cube ships the full UI, with
+the SDK Cube ships components you compose, and headless you build the UI.
 
-- **Iframe embedding** — drop-in via iframes; Cube ships the full UI
-- **SDK embedding** — via the React Embed SDK; Cube ships components, you compose
-- **Headless embedding** — via Embed APIs and Core Data APIs; you build the UI
-
-Notes:
 - Do not use `-based` suffixes (e.g., "iframe-based embedding", "API-based embedding"). Prefer the bare terms above.
 - Use **Iframe** (capitalized at sentence start, lowercase mid-sentence). Do not use "iFrame".
 - "API-based embedding" is ambiguous because **API** has specific product meaning (Embed APIs, Core Data APIs, Management APIs, Orchestration API). Use **Headless embedding** instead.
 
-#### Iframe embedding axes
+#### Iframe embedding
 
-Iframe embedding has two independent axes:
-
-- **What you embed** (primary axis): Dashboards, Analytics Chat, Creator Mode
-- **Authentication** (secondary, cross-cutting axis): Private embedding, Signed embedding
-
-Compatibility matrix:
+What you embed and how it authenticates are independent:
 
 |                  | Private embedding | Signed embedding |
 |------------------|:-----------------:|:----------------:|
@@ -218,8 +210,6 @@ Page naming inside the **Iframe embedding** group:
   - Use **Private embedding**, **Signed embedding** for the auth-mode pages (the word "embedding" is part of the product term itself).
 
 ### Core Data API Naming
-
-The Core Data APIs are: **SQL API**, **DAX API**, **REST (JSON) API**, and **GraphQL API**.
 
 #### REST (JSON) API
 
@@ -285,26 +275,57 @@ open on last month, find out why a query misses a pre-aggregation. Every page
 and every section helps with a job. A page that describes the product
 accurately but never says what to do with it has failed.
 
-### Before you write
+### What matters most
 
-Write down, in the PR description, who reads the page, what they want to get
-done, and what they would do without this feature. If you can say what the
-feature does but not why someone would use it, ask before writing. Don't infer
-the purpose from the code.
+1. **Say what the reader can do, and why, before how.** Open each page and
+   section with what the feature is and what you can use it for: "Audit Log
+   collects, stores, and displays security-related events across all
+   deployments. You can use it to keep a record of activity for compliance."
+   Head guide sections with tasks in the reader's words ("Open a filter on the
+   latest value"). When you mention a screen or option, say what the reader can
+   decide or do with it.
+2. **Write only what you verified, as it works now.** Check every claim on a
+   running build or in the product, not from the code alone. Describe the
+   current state; history belongs in the changelog.
+3. **Maintain the page; never append.** A page is the source of truth for how
+   the product works now (see
+   [Changing an existing page](#changing-an-existing-page)).
+4. **Show everything the reader works with** (see
+   [Show what the reader works with](#show-what-the-reader-works-with)).
+5. **Every sentence earns its place.** Delete a sentence: if the page tells
+   the reader just as much without it, it goes. That covers padding, marketing
+   words ("powerful", "seamless", "simply"), claims with no mechanism ("improves
+   performance"), and saying a point twice, in prose and again in a callout or
+   in a code sample.
+
+These rules call for judgment, not counting. Good examples:
+`admin/monitoring/query-history.mdx`, `docs/explore-analyze/explore.mdx` and
+`embedding/iframe/auth/signed.mdx`. If following a rule here makes a page worse
+for its reader, break it and say why in the PR description.
+
+Before you write, know who reads the page and what they want to get done. If
+you can say what a feature does but not why someone would use it, ask. Don't
+infer the purpose from the code.
 
 ### Page types
 
-Each page is one type. Don't mix them, with two exceptions. A guide may end
-with reference tables for the options it covers (for example, a permissions
-table on a roles page). Those tables don't count toward the guide's budget.
-And any page may end with a *Troubleshooting* section and *Known limitations*.
+Each page has one type:
 
-| Type | Answers | Budget |
+| Type | Answers | Shape |
 | --- | --- | --- |
-| Guide | How do I get this done? | About 1,500 words of prose. Cut back to it; split only as [Structure](#structure) says. |
-| Concept | How does this work, and why? | About 1,500 words, as for a guide. |
-| Reference | What are all the options, values and defaults? | None. One short entry per item, such as an error code: what it means and what to do. |
+| Guide | How do I get this done? | Tasks, each from the job to the result. |
+| Concept | How does this work, and why? | The model a reader needs to reason about the feature. |
+| Reference | What are all the options, values and defaults? | One short entry per item: what it is, its values and default, a link to the guide. |
 | Troubleshooting | Why doesn't this work, and how do I fix it? | One problem per section. |
+| Tutorial | Where do I start? | A guided path through several tasks, in order. |
+| Recipe | How do I solve this specific problem? | *Use case*, *Data modeling*, *Query*, *Result*. |
+| Catalog item | How do I use this one data source, chart type or integration? | The same shape as its siblings. |
+| Landing | What's in this group? | A short intro and links to the group's pages. |
+
+A guide may end with reference tables for the options it covers. Any page may
+end with *Troubleshooting* and *Limitations*. Guides and concepts read best
+under about 1,500 words of prose; past about 2,000, look for what to cut or
+split (see [Structure](#structure)), and say in the PR which you chose.
 
 ### Show what the reader works with
 
@@ -320,83 +341,64 @@ CLI command and every API endpoint. Show each one the way the reader meets it:
   request example and a response example. A guide links to the entry and
   shows a payload only when the task needs one.
 
-When the same capability has more than one surface, such as a CLI command and
-an API endpoint, show each one in its own tab, with the CLI first. Readers pick
-the one they use.
+When a capability has more than one surface, such as a CLI command and an API
+endpoint, show each in its own tab, CLI first: readers pick the one they use.
+Data model code that works in YAML and JavaScript goes in a `<CodeGroup>`, YAML
+first.
 
 Cutting text never removes a surface. When you drop narration of a screen,
 keep its screenshot and one sentence on what the reader does there.
 
-### Rules
+### Common mistakes
 
-1. **Open with the job.** In the first two sentences, say what the feature is
-   and what you can use it for: "Audit Log collects, stores, and displays
-   security-related events across all deployments. You can use it to keep a
-   record of activity for compliance." The frontmatter `description` names the
-   job too.
-2. **The reader is the subject.** In instructions, write "you…" or "Cube…".
-   "You" is the person doing the page's task. Name other people by their role
-   ("viewers"). A sentence that defines a thing can start with it ("The base
-   role decides…"). But screens, cards, dialogs and fields don't read, ask,
-   say, hold, take or remember anything. ❌ "The card reads *Last check: not
-   run yet*." ✅ "You can see when the alert last ran on its card."
-3. **Head guide sections with tasks**, in the reader's words: "Open a filter
-   on the latest value", not "Defaults resolved from the data".
-4. **Tie every UI element to its outcome.** When you describe a chart, panel
-   or option, say what the reader can decide or do with it: "You can use this
-   chart to fine-tune auto-scaling." If there's no outcome to name, drop the
-   description, not the element: the screenshot still shows it.
-5. **Stop a procedure at the result.** Don't narrate dialog titles, toasts,
-   tooltips, counters or disabled states: the screenshot shows them. Quote UI
-   text only when the reader must find that exact text.
-6. **Give the main path and the best way.** When there's more than one way to
-   do something on the same surface, document the best one. Different surfaces
-   for one capability aren't alternatives: show each (see
-   [Show what the reader works with](#show-what-the-reader-works-with)). An edge case is behavior a reader meets only in an
-   unusual combination of settings. What an option or permission covers is
-   not an edge case: it belongs with the option. Document an edge case only if
-   it changes what the reader does or pays, and put it in a *Troubleshooting*
-   section or in *Known limitations*. Leave out every other edge case, even
-   one you verified.
-7. **Bugs are not behavior.** Don't write accidental behavior (a cut-off after
-   N items, the Nth value instead of the last, a stale value for N seconds) as
-   a rule. If readers must know about it, list it under *Known limitations*
-   (below). Behavior that is intended but surprising stays on the main path,
-   with its reason (rule 8). Use a `<Warning>` only where the main path risks
-   losing data, access or money, and for the preview callout (see
-   [Preview features](#preview-features)).
-8. **Explain surprising behavior with a reason, not more branches:** "This is
-   consistent with how column-level security works in SQL databases."
-9. **One idea per sentence.** Allow at most one condition per sentence. Keep
-   sentences under 25 words (20 in a procedure step) and paragraphs under 5
-   sentences.
-10. **Keep verbs as verbs.** Write "clearing the filter", not "a clear", and
-    "after you reload", not "a reload".
-11. **Format UI labels in bold and code in backticks**, and nothing else for
-    either. Otherwise, use bold only for the takeaway of a paragraph or as the
-    lead-in of a list item.
-12. **Show one realistic example, and say what to conclude from it:** "So,
-    increase the minimum auto-scaling limit to 6 API instances." One good
-    example beats three near-identical ones.
-13. **Describe the current state only.** Don't write "now", "new" or
-    "previously": that belongs in the changelog.
-14. **Name no internals:** class or controller names, internal libraries and
-    services, feature-flag names, release dates.
-15. **Say it once.** Don't repeat a point in a callout, and don't explain what
-    a code sample already shows. The preview callout is the one exception (see
-    [Preview features](#preview-features)).
+- **UI objects acting like people.** ❌ "The card reads *Last check: not run
+  yet*." ✅ "You can see when the alert last ran on its card." The reader is
+  "you"; name other people by role ("viewers").
+- **Narrating what the screenshot shows:** dialog titles, toasts, tooltips.
+  Quote UI text only when the reader must find that exact text. Explain a
+  disabled control only with why it's disabled and what to do.
+- **Edge cases on the main path.** Move behavior a reader meets only in an
+  unusual combination of settings to the option's reference entry,
+  *Troubleshooting* or *Limitations*. What an option covers belongs with the
+  option. Don't delete verified behavior: only bugs and narration go.
+- **Several ways on the same surface.** Document the best one. Different
+  surfaces for one capability aren't alternatives: show each.
+- **Bugs written as rules.** Accidental behavior (a cut-off after N items, a
+  stale value for N seconds) is not a rule. If readers must work around it,
+  list it under *Limitations*. Intended but surprising behavior stays on the
+  main path, with its reason: "This is consistent with how column-level
+  security works in SQL databases."
+- **Stacked conditions.** One idea and at most one condition per sentence.
+- **Verbs turned into nouns.** Write "clearing the filter", not "a clear".
+- **Formatting for emphasis.** UI labels go in bold and code in backticks.
+  Otherwise use bold only for a paragraph's takeaway or a list item's lead-in.
+- **Three near-identical examples.** Show one realistic example and say what
+  to conclude from it: "So, increase the minimum auto-scaling limit to 6 API
+  instances."
+- **History in the page.** "Now", "new", "previously" and release dates belong
+  in the changelog. When a feature replaces an old way, show the new way
+  everywhere and keep one short `<Note>` that maps old to new.
+- **Internals:** class or controller names, internal services, feature-flag
+  names.
+- **Warnings for everything.** Use a `<Warning>` only where the main path risks
+  losing data, access or money, and for the preview callout (see
+  [Preview features](#preview-features)).
+- **Scaffolding:** *Overview* or *Best practices* sections around a small
+  feature. Saying what a feature is for is not scaffolding.
+- **Hedging.** Write "use X", not "it's recommended to use X".
 
-### Known limitations
+Give every code block a language (` ```yaml`, ` ```text`), and put identifiers
+in backticks (`accessible_views`). Put prerequisites under `## Prerequisites`.
 
-A limitation that readers must work around goes in a `## Known limitations`
-section. It is the last section of the page, after any reference tables, so
-readers know where to look.
-Write each limitation as a list item that gives the limitation and the
-workaround, if there is one. Don't invent a workaround. Link the GitHub issue
-when there is one:
+### Limitations
+
+A limitation that readers must work around goes in a `## Limitations` section,
+the last section of the page. Write each one as a list item with the
+limitation and the workaround, if there is one. Don't invent a workaround. Link
+the GitHub issue when there is one:
 
 ```mdx
-## Known limitations
+## Limitations
 
 - With the **Database** sort order, a filter offers only the first 100 values,
   so **Last value of dimension** may not be the last one. Use the **Natural**
@@ -409,56 +411,65 @@ Remove the item once the limitation is fixed.
 
 ### Changing an existing page
 
-A docs page is the source of truth for how the product works now, not a log of
-changes. Every change maintains each page it touches as a whole:
+Every change maintains each page it touches as a whole:
 
 - Read the whole page before you write. Rewrite the sections the change affects
   so they read as if they were written today. Don't append a paragraph.
-- Fix the rest of the page too: anything the change makes untrue, and anything
-  that doesn't meet this standard. When you're done, the whole page passes
-  [Reviewing docs](#reviewing-docs), not only the lines you changed.
-- If the page goes over its budget, cut it back. Split it only as
-  [Structure](#structure) says.
+- Fix the rest of the page too, so the whole page meets this standard. If the
+  page fails throughout, the change becomes its rewrite.
+- Every fact you keep or move in that rewrite is verified like a new one. List
+  what you cut and where you moved things in the PR description.
 
-Aim for the shortest page that gets the reader's jobs done, not for the
-smallest diff. The first change to a page written before this standard may
-become a rewrite. Later changes stay small, because the page is already in
-shape.
+The first change to a page written before this standard may become a rewrite.
+Later changes stay small, because the page is already in shape.
 
-Don't add generic scaffolding (*Overview*, *Best practices*). Saying what a
-feature is for is not scaffolding: it is rule 1.
+### When a change needs docs
+
+Ask of each product change: **would a reader who follows the current docs now
+do something wrong, or miss something they can use?** If so, it needs docs.
+
+- **Usually yes:** a new or changed data model parameter, config option or
+  environment variable, CLI command, API endpoint, parameter or field, or SDK
+  option; a new or changed screen or control; a plan tier change; a new item in
+  a list the docs enumerate; a fix that changes generated SQL, output or
+  semantics enough that readers reason differently.
+- **Usually no:** performance, internals, version bumps; copy or styling on an
+  existing control (refresh a screenshot it makes misleading); a fix that
+  restores what the docs already say; better agent answers with no new control.
+- **Ask:** stricter validation or a visible change of default, which can break
+  existing users; behavior for one driver that may apply to others.
+
+A `fix:` or "polish" label doesn't decide; the question does.
 
 ### Structure
 
 The structure of the docs changes only when one of these rules fires on a
-change. Most changes fire none. A URL comes from the file path, and other pages
-and the product link to it, so structure changes rarely and never moves files.
+change, and most changes fire none. A URL comes from the file path, and other
+pages and the product link to it, so structure changes rarely and never moves
+files.
 
 1. **Edit the page that owns it.** A change goes into the page of the thing it
-   affects, the thing's place in the [Product Taxonomy](#product-taxonomy).
-   Options, parameters and endpoints go into reference pages.
+   affects: its place in the [Product Taxonomy](#product-taxonomy). Options,
+   parameters and endpoints go into reference pages.
 2. **Add a page** only for a new thing or entry point (a screen, an API
-   resource, a CLI command group) with at least 400 words of prose or two
-   tasks. Anything smaller is a section of its parent's page. A new item of a
-   catalog, such as a data source, chart type, identity provider or monitoring
-   integration, always gets its own page, shaped like the catalog's others.
-3. **Split a page** only when it's over 3,000 words of prose, or has three or
-   more sections that each cover a different thing. Split it by task into
-   child pages in the same group. The original page becomes the group's first
-   page and keeps every anchor that other pages or the product link to, each
-   with a short section that links to the new page.
-4. **Merge a thin page.** A page under 150 words of prose merges into the page
-   whose job it serves, with a redirect. Catalog items, a group's first page
-   and recipes are exempt.
-5. **Keep sidebar groups between 3 and 15 items.** A group with fewer than 3
-   items dissolves: its pages stay separate pages and move up into the parent
-   group. A group with more than 15 items, catalogs aside, gets sub-groups by
-   job. The sidebar is never deeper than tab, group, sub-group, page.
+   resource, a CLI command group) that carries at least one complete task.
+   Anything smaller is a section of its parent's page. A new catalog item, such
+   as a data source, chart type or identity provider, always gets its own page.
+3. **Split a page** by task when it covers several jobs or has grown too long
+   to scan. The original page becomes the group's first page and keeps every
+   anchor that other pages or the product link to, each with a short section
+   that links on.
+4. **Merge a page** that carries no complete task of its own into the page
+   whose job it serves, with a redirect. Catalog items, landing pages and
+   recipes are exempt.
+5. **Regroup the sidebar** when a group has only one or two items, or has grown
+   hard to scan. Regrouping moves sidebar entries, not content: every page stays
+   a page. The sidebar is never deeper than tab, group, sub-group, page.
 6. **Regroup in `docs.json`, never on disk.** Moving a page to another group or
    tab changes only `docs.json`, so its URL stays. A URL changes only when a
-   page merges or is deleted, always with a redirect and with its linked
-   anchors kept. Every published page is in the sidebar, or `hidden: true` and
-   not in `docs.json`.
+   page merges or is deleted, always with a redirect and its linked anchors
+   kept. Every published page is in the sidebar, or `hidden: true` and not in
+   `docs.json`.
 7. **A new tab or top-level group** comes only with a new reader role or a new
    product line.
 
@@ -467,52 +478,32 @@ thing for the same reader, rule 5 and rule 7 need a human decision: propose
 the change with the current and the proposed sidebar, and don't make it in the
 same change.
 
-### Tone and format
-
-- Address the reader as "you". Be direct, and don't hedge: write "use X", not
-  "it's recommended to use X".
-- One H1 comes from the frontmatter `title`. Start body sections at `##`.
-- Give every code block a language (` ```yaml`, ` ```text`). Use inline
-  backticks for identifiers (`accessible_views`, `agents/rules/`).
-
 ## Reviewing docs
 
 These checks apply to every `.mdx` page under `docs-mintlify/` that a change
-touches, whoever wrote it. Check the whole page, not only the changed lines:
-the page is what the reader sees, and a change leaves it meeting this standard
-as a whole (see [Changing an existing page](#changing-an-existing-page)). So
-raise problems anywhere on a touched page, including ones that were there
-before the change.
+touches, whoever wrote it. Check the whole page: it's what the reader sees, and
+a change leaves it meeting this standard as a whole. So raise problems anywhere
+on a touched page, including ones from before the change.
 
 1. **Read it as a reader.** Before reading the page, write two or three
-   questions a reader would bring to it ("How do I make a dashboard open on
-   last month?"). Then read only the page. If you can't answer a question from
-   the first lines of a section, raise it. Prerequisites (*Before you start*)
-   may come first.
-2. **Check it against the rules in [Writing](#writing).** The most common
-   failures are:
-   - a page or section that never says what it is for (rule 1);
-   - UI objects as sentence subjects, or human verbs for UI objects (rule 2);
-   - narration of tooltips, toasts, counters or disabled states (rule 5);
-   - edge cases on the main path (rule 6), and bugs written as rules (rule 7);
-   - sentences that stack several conditions (rule 9);
-   - verbs used as nouns (rule 10);
-   - internal names (rule 14).
-3. **Check facts against the page and the site.** Raise numbers or counts that
+   questions a reader would bring to it, from its title and headings ("How do
+   I make a dashboard open on last month?"). Then read only the page. Raise a
+   question whose answer isn't near the start of a section.
+2. **Check it against [Writing](#writing):** what matters most, the page type,
+   and the common mistakes.
+3. **Check facts against the page and the site:** numbers or counts that
    disagree, a term used for two things or two terms for one thing (see
-   [Naming conventions](#naming-conventions)), and headings whose anchor no
-   longer matches.
-4. **Check the length and the structure.** A guide or concept page over its
-   budget should be cut back. Appending to a page that is already over budget
-   is a finding, and so is a new, split, merged or moved page that breaks
-   [Structure](#structure).
-5. **Check that every surface is shown** (see
-   [Show what the reader works with](#show-what-the-reader-works-with)): each
-   screen and control the page's tasks use has a screenshot, each CLI command
-   an invocation, each endpoint a link to its API reference entry. On a change
-   that removes text, compare with the page before it. A screenshot, CLI
-   example or API link that went away while its surface still exists is a
-   finding.
+   [Naming conventions](#naming-conventions)), headings whose anchor no longer
+   matches.
+4. **Check the structure.** A page added, split, merged or moved against
+   [Structure](#structure), or text appended to a page that should be cut or
+   split, is a finding.
+5. **Check that every surface is shown.** Each screen and control the page's
+   tasks use has a screenshot or a `TODO: screenshot` placeholder, within the
+   exceptions in [Images and screenshots](#images-and-screenshots). Each CLI
+   command has an invocation, and each endpoint a link to its API reference
+   entry. A screenshot, CLI example or API link that a change removes while its
+   surface still exists is a finding.
 
 Report each finding with its `path:line`, a short quote, the rule it breaks,
 and a rewrite of one or two sentences when the fix isn't obvious. Severity:
@@ -522,7 +513,9 @@ and a rewrite of one or two sentences when the fix isn't obvious. Severity:
   narration, stacked conditions), or a surface that isn't shown;
 - **low:** wording and formatting.
 
-Don't raise anything that only restates a rule without pointing at text.
+Don't raise anything that only restates a rule without pointing at text. An
+author's stated reason for breaking a rule settles it, unless the reason is
+wrong.
 
 ## File and frontmatter conventions
 
@@ -542,8 +535,8 @@ Don't raise anything that only restates a rule without pointing at text.
 ## Navigation
 
 Navigation is defined in `docs-mintlify/docs.json`. A new page only appears in the sidebar
-once its path (without the `.mdx` extension) is added to the appropriate `group` in
-`docs.json`. After adding a page, update `docs.json` and verify it is still valid JSON.
+once its path (without the `.mdx` extension) is added to the right `group`, at a curated
+position, not alphabetically (see [Structure](#structure)). Keep `docs.json` valid JSON.
 
 ## Components
 
@@ -574,7 +567,8 @@ to activate this feature for your account.
 </Warning>
 ```
 
-Adapt the "may still change" sentence per feature; the "in preview" + "reach out to
+The preview callout comes first, then any plan callout, then the page's opening
+sentences. Adapt the "may still change" sentence per feature; the "in preview" + "reach out to
 the Cube support team to activate it for your account" parts are required. Do not
 expose internal feature-flag names in public docs.
 
@@ -597,14 +591,37 @@ screen and its main controls:
 </Frame>
 ```
 
-When a screenshot is needed but not yet available, leave an MDX comment placeholder:
-`{/* TODO: screenshot — ... */}`.
+Give a screenshot to each section that describes a screen, dialog or control
+the reader works with, or what a chart or dashboard shows them. Skip it when:
 
-The `Docs` workflow runs `scripts/check_media_hosts.py`, which fails the PR when an
+- the section's only UI is one toggle, picker or menu item, and another image on
+  the page already shows that screen;
+- the screen belongs to another product, such as an identity provider, a cloud
+  console or a BI tool: the steps name its fields (keep existing ones until they
+  mislead);
+- the same form repeats across pages, such as the SAML form on each identity
+  provider's page: reuse one image.
+
+When a screenshot is needed but not yet available, leave a placeholder:
+`{/* TODO: screenshot — <what it shows> */}`.
+
+A surface that doesn't follow the Cube theme, such as a dashboard with a fixed
+custom theme or a spreadsheet, gets one image instead of a pair. Replace an
+existing screenshot only when it misleads: a renamed label, a missing or moved
+control, a visibly older design. Keep charts to about 10 categories, so labels
+never touch. Never put two images back to back: each sits right under the text
+it illustrates.
+
+Draw flows, branches and lifecycles as a ```` ```mermaid ```` diagram whose nodes
+use the classes in `style.css` (`:::start`, `:::ask`, `:::out`, `:::tile`,
+`:::hub`), never a `classDef`, and check it in both themes.
+
+`scripts/check_media_hosts.py` fails when an
 `<img>`, `<video>`, `<source>`, `poster`, `<Card img>` or Markdown image points anywhere other than
 `https://lgo0ecceic.ucarecd.net/` or `https://static.cube.dev/`, including files committed under `/images/`. Embeds in an
 `<iframe>` are allowed only from YouTube (on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as
-string literals: `src={url}` can't be checked, so the workflow fails it too.
+string literals: `src={url}` can't be checked, so the script fails it too. Run it
+before you open a PR.
 
 ### Uploading
 
