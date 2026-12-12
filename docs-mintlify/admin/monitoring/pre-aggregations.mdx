@@ -59,11 +59,6 @@ To see more about a pre-aggregation, click its name.
 
 ## Inspect a pre-aggregation
 
-A pre-aggregation's page shows how it's refreshed and, on its tabs, its
-partitions, definition, data, the queries it accelerated and its indexes. A
-[rollup join][ref-model-ref-preaggs-rollup-join] pre-aggregation is built from
-other pre-aggregations, so its page has only the **Definition** tab.
-
 The top of a pre-aggregation's page shows how it's refreshed:
 
 - its [refresh key][ref-model-ref-preaggs-refresh-key], with how long the
@@ -78,6 +73,9 @@ If the deployment builds pre-aggregations for more than one [time
 zone][ref-config-sched-refresh-tz], pick one with **Timezone** in the header.
 The **Partitions** and **Preview** tabs then show the partitions built for that
 time zone.
+
+A [rollup join][ref-model-ref-preaggs-rollup-join] pre-aggregation is built from
+other pre-aggregations, so its page has only the **Definition** tab.
 
 ### Partitions
 
@@ -184,8 +182,8 @@ becomes **Build N selected**:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f561d1a7-3902-48c2-8623-a20fc8a7ab59/-/format/auto/-/quality/smart/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
 </Frame>
 
-The labels next to the partitions show the builds' progress. While a production
-deployment isn't running, building is disabled: resume the deployment first.
+While a production deployment isn't running, building is disabled: resume the
+deployment first.
 
 Builds started from a staging or development environment land in the same
 pre-aggregations schema as production. Production never serves tables built
