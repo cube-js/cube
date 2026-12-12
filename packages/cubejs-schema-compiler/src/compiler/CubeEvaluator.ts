@@ -1305,7 +1305,8 @@ export class CubeEvaluator extends CubeSymbols {
       }
 
       members[memberName] = { ...members[memberName], ownedByCube };
-      // Both planners read `dir` as given, and `ORDER BY` sorts in ascending order without one
+      // Both planners need `dir`: the legacy one renders it as is, and Tesseract's bridge requires it.
+      // Fill in `asc`, the SQL default
       if (Array.isArray(member.orderBy)) {
         members[memberName].orderBy = member.orderBy.map(
           (order: MemberOrderBy) => ({ ...order, dir: order.dir ?? 'asc' })

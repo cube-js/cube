@@ -1,7 +1,6 @@
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from './PrepareCompiler';
 
-// An `order_by` entry without `dir` ranks in ascending order, as `ORDER BY` does in SQL.
 describe('Multi-stage measure order_by without dir', () => {
   const model = `
 cubes:
@@ -46,9 +45,11 @@ views:
           - product_rank
 `;
 
-  const buildSql = async (member: string, useNativeSqlPlanner: boolean) => {
-    const compilers = prepareYamlCompiler(model);
-    await compilers.compile();
+  const compilers = prepareYamlCompiler(model);
+
+  beforeAll(() => compilers.compile());
+
+  const buildSql = (member: string, useNativeSqlPlanner: boolean) => {
     const [cube] = member.split('.');
     const query = compilers.createQuery(PostgresQuery, {
       measures: [member],
@@ -66,18 +67,18 @@ views:
     ['Tesseract', true],
     ['legacy planner', false],
   ])('%s', (_planner, useNativeSqlPlanner) => {
-    it('ranks in ascending order', async () => {
-      const orderBy = rankOrderBy(await buildSql('orders.product_rank', useNativeSqlPlanner));
+    it('ranks in ascending order', () => {
+      const orderBy = rankOrderBy(buildSql('orders.product_rank', useNativeSqlPlanner));
       expect(orderBy).toMatch(/ asc$/);
     });
 
-    it('ranks in ascending order through a view', async () => {
-      const orderBy = rankOrderBy(await buildSql('orders_view.product_rank', useNativeSqlPlanner));
+    it('ranks in ascending order through a view', () => {
+      const orderBy = rankOrderBy(buildSql('orders_view.product_rank', useNativeSqlPlanner));
       expect(orderBy).toMatch(/ asc$/);
     });
 
-    it('keeps an explicit dir', async () => {
-      const orderBy = rankOrderBy(await buildSql('orders.product_rank_desc', useNativeSqlPlanner));
+    it('keeps an explicit dir', () => {
+      const orderBy = rankOrderBy(buildSql('orders.product_rank_desc', useNativeSqlPlanner));
       expect(orderBy).toMatch(/ desc$/);
     });
   });
