@@ -218,13 +218,13 @@ If your application already signs Cube tokens for its users, you can turn on
 [Cube token authentication][ref-cube-token] and send the user's token in the
 `X-Cube-Auth-Token` header instead of the API key. The token must include
 `chat` in its `scope` and identify the user in its `externalId` or `sub` claim.
-The Cube agent then takes the user from the token. It takes the user's
-security context from the token's claims, or from
-`sessionSettings.securityContext` when
-[the security context in the request body][ref-body-security-context] is
-enabled for your account. Of the other `sessionSettings` fields, the Chat API
-reads only `timezone`, and ignores the rest, such as `externalId` and
-`userAttributes`.
+The Cube agent then takes the user and their security context from the token.
+If [the security context in the request body][ref-body-security-context] is
+enabled for your account, you can send the security context in
+`sessionSettings.securityContext` instead. The token then needs
+`chat-security-context` in its `scope` as well as `chat`. Of the other
+`sessionSettings` fields, the Chat API reads only `timezone`, and ignores the
+rest, such as `externalId` and `userAttributes`.
 
 ### Ask follow-up questions
 
