@@ -538,12 +538,13 @@ lists every parameter of a link. How links work:
   that have a single value for each value of the dimension. Otherwise, a table
   splits each value of the dimension into several rows, one per address, and
   divides its measures among them.
-- **Secure each link dimension with the dimension that has the link.**
-  [Member-level security][ref-access-policies] treats a link dimension as a
-  member of its own, and its address can contain the dimension's value. So list
-  it next to its dimension in an access policy's `includes` and `excludes`. It's
-  public unless that dimension sets `public: false`, and a view that includes the
-  dimension gets its link dimensions too.
+- **A link dimension follows its dimension,** because its address can contain
+  the dimension's value. A view that includes the dimension gets its link
+  dimensions too, and one that excludes the dimension drops them. In an
+  [access policy][ref-access-policies], excluding or masking the dimension
+  excludes or masks its link dimensions. A policy's `includes` grants only the
+  members it lists, so list each link dimension there next to its dimension. A
+  link dimension is public unless its dimension sets `public: false`.
 - **The `primary` link renders inline,** as a clickable cell value. The cell menu
   still lists every link. A workbook table chart can render another link inline
   instead (see [Inline links][ref-inline-links]).
@@ -649,11 +650,9 @@ view(`users_view`, {
   `search_url` does above, or use the JavaScript form.
 - A primary key is hidden by default, but its link dimensions are public. Set
   `public: false` on the primary key to hide them too.
-- A view that excludes a dimension with links still includes its link
-  dimensions, and their addresses can contain the excluded value. List them in
-  the view's `excludes` too. A view with `includes: "*"` also shows helper
-  dimensions such as `search_url`, though they're `public: false` on the cube, so
-  exclude those as well.
+- A view with `includes: "*"` shows helper dimensions such as `search_url`,
+  though they're `public: false` on the cube. List them in the view's
+  `excludes`.
 - Except on Databricks, Presto, Trino and Amazon Athena, Cube escapes only `%`,
   `&`, `=`, `+` and spaces in `params` values. A value that contains `#` arrives
   cut off at the `#`.
