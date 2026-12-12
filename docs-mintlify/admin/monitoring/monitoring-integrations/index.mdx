@@ -262,8 +262,9 @@ Any Vector sink that accepts logs works, for example:
 The only exceptions are the `file` and `blackhole` sinks, which Cube doesn't
 accept.
 
-This sink sends all logs, Cube Store logs at every level included, to [Azure Blob
-Storage][vector-docs-sinks-azureblob]:
+This sink sends the logs of API instances, the refresh worker, the
+pre-aggregation warm-up, and Cube Store, with Cube Store logs at every level, to
+[Azure Blob Storage][vector-docs-sinks-azureblob]:
 
 ```toml
 [sinks.azure]

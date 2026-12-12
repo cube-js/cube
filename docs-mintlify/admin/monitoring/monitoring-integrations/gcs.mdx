@@ -87,8 +87,9 @@ With the healthcheck off, as in the example above, the sink starts and reports
 healthy even when it can't authenticate. Check the following:
 
 - The environment variable referenced by `credentials_base64` exists in the
-  deployment and holds a Base64-encoded JSON key. If the value doesn't decode to
-  JSON, Cube mounts no credentials file and the sink writes nothing.
+  deployment, its name starts with `CUBE_CLOUD_MONITORING_`, and it holds a
+  Base64-encoded JSON key. If the value is empty or doesn't decode to JSON, Cube
+  mounts no credentials file and the sink writes nothing.
 - `vector.toml` is committed to the production branch, and the build after it
   succeeded.
 - The name of the sink contains only lowercase letters, numbers, and dashes.
