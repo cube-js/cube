@@ -63,11 +63,13 @@ cube(`orders`, {
 `userAttributes` reads `cubeCloud.userAttributes` in the security context. On
 the Cube cloud platform, Cube also matches `group` against `cubeCloud.groups`.
 Cube Core doesn't read `cubeCloud.groups`, so a request has no groups until you
-return them from [`context_to_groups`][ref-context-to-groups]:
+return them from [`context_to_groups`][ref-context-to-groups] in your
+`cube.py` or `cube.js` file:
 
 <CodeGroup>
 
 ```python title="Python"
+# cube.py
 from cube import config
 
 @config('context_to_groups')
@@ -77,6 +79,7 @@ def context_to_groups(ctx: dict) -> list[str]:
 ```
 
 ```javascript title="JavaScript"
+// cube.js
 module.exports = {
   contextToGroups: ({ securityContext }) => {
     return securityContext?.cubeCloud?.groups ?? []
@@ -176,8 +179,9 @@ such as [`/v1/load`][ref-load], and with the [GraphQL API][ref-graphql-api].
 
 ## Query as a Cube user
 
-To apply a Cube user's own groups and attributes, authenticate as that user
-instead of passing groups and attributes in a token:
+On the Cube cloud platform, you can apply a Cube user's own groups and
+attributes by authenticating as that user instead of passing groups and
+attributes in a token:
 
 - **REST (JSON) API:** send the user's [personal Core Data API
   token][ref-personal-token] in the `Authorization` header.
@@ -202,9 +206,10 @@ The request reaches Cube with no groups. Check how it authenticates:
   [`check_sql_auth`][ref-check-sql-auth].
 - **Cube Core without `context_to_groups`.** Requests have no groups until you
   map them (see [Data modeling](#data-modeling)).
-- **A JWT without `cubeCloud.groups`.** Groups at the top level of the payload,
-  such as `{ "groups": ["marketing"] }`, don't match policies. Move them under
-  `cubeCloud`.
+- **A JWT without `cubeCloud.groups`.** The `context_to_groups` above, and the
+  Cube cloud platform's mapping, read groups only from `cubeCloud.groups`, so
+  groups at the top level of the payload, such as `{ "groups": ["marketing"] }`,
+  don't match policies. Move them under `cubeCloud`.
 - **A custom `context_to_groups` on the Cube cloud platform.** When your
   configuration defines [`context_to_groups`][ref-context-to-groups], Cube takes
   groups from it and not from `cubeCloud.groups`. Return

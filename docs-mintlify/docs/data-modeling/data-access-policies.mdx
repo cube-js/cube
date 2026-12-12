@@ -40,13 +40,6 @@ cube(`orders`, {
 
   access_policy: [
     {
-      // For all groups, restrict access entirely
-      group: `*`,
-      member_level: {
-        includes: []
-      }
-    },
-    {
       // For the `manager` group,
       //   allow access to all members
       //   but filter rows by the user's country
@@ -737,7 +730,7 @@ Cube users get them when they sign in, and a JWT you sign can carry them (see [t
 
 In Cube Core, requests have no groups until you map the security context to groups with [`context_to_groups`][ref-context-to-groups].
 The example below reads them from the `cubeCloud.groups` claim of your JWT, so the same tokens work in Cube Core and on the Cube cloud platform.
-On the Cube cloud platform, defining `context_to_groups` replaces the `cubeCloud.groups` mapping, so return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
+On the Cube cloud platform, `context_to_groups` replaces the `cubeCloud.groups` mapping. Return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
 
 <CodeGroup>
 

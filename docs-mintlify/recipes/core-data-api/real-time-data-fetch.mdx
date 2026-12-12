@@ -186,9 +186,8 @@ each request, whether the result changed or not. `pollInterval` is an
 
 The chart gets a new result within seconds of new orders landing in the
 database. Over the WebSocket transport, Cube re-runs every subscribed query
-every 5 seconds. To change that,
-set [`process_subscriptions_interval`][ref-process-subscriptions-interval] in
-milliseconds (5000 by default). Cube sends a result to the client only when it
+every [`process_subscriptions_interval`][ref-process-subscriptions-interval]
+milliseconds, 5000 by default. Cube sends a result to the client only when it
 differs from the last one it sent, so your callback runs only on a change.
 While the query fails, your callback gets the error on every run.
 
