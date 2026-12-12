@@ -136,9 +136,11 @@ const items = await memo(fetchCubes)
 ```
 
 Pass a key to share one result between several call sites or files. Also pass
-one when the call is inside a function or a loop, because its result depends
-on the arguments: `memo(["columns", table], () => fetchColumns(table))`.
-A keyless `memo(fn)` that runs more than once per compilation stage is an error.
+one when the call runs more than once per compilation stage, such as in a loop
+or in a helper that you call for each table, and build the key from the
+arguments: `memo(["columns", table], () => fetchColumns(table))`. Without a key,
+such a call is an error. An `asyncModule()` function runs once per stage, so a
+`memo()` call directly inside it needs no key.
 
 The function passed to `memo()` should only fetch and return data. Calling
 `cube()`, `view()`, `view_group()` or `asyncModule()` from it is an error,
