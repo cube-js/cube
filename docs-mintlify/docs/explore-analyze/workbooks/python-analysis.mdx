@@ -12,11 +12,11 @@ team](/admin/account-billing/support) to activate this feature for your account.
 </Warning>
 
 Python analysis runs a Python script over the result of a report's SQL query,
-its input SQL, and the report's chart shows what the script returns. Use it for
-analysis that SQL can't express: forecasting, regression, cohort analysis,
-statistical tests, clustering and anomaly detection. The script and its result
-are saved with the workbook report or exploration, so you can rerun the
-analysis, share it and put it on a dashboard.
+which this page calls the input SQL. The report's chart shows what the script
+returns. Use it for analysis that SQL can't express: forecasting, regression,
+cohort analysis, statistical tests, clustering and anomaly detection. The
+script and its result are saved with the workbook report or exploration, so you
+can rerun the analysis, share it and put it on a dashboard.
 
 <iframe
   width="100%"
@@ -104,8 +104,7 @@ The script runs in a sandbox, with this contract:
   and results table show these rows.
 
 A top-level JSON object is rejected, so flatten nested results into one array of
-rows with the same keys. In the Python panel, the **Script** tab holds the
-script, and the chart below it shows the output of its last run:
+rows with the same keys.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/python-analysis/code-panel-forecast-light.png" alt="Workbook report with the Python panel open on a Prophet forecast script, above a chart of actual monthly orders and the six-month forecast" />
@@ -150,16 +149,18 @@ installed, with their dependencies:
 | `scikit-learn` | Regression, classification, clustering, anomaly detection |
 | `statsmodels` | ARIMA, exponential smoothing, econometric models |
 | `prophet` | Time series forecasting with seasonality and holidays |
+| `matplotlib`, `seaborn`, `plotly` | Plotting, though a script can't return a figure (see [Limitations](#limitations)) |
 
 ## Run the script {#running-and-refreshing}
 
-Click **Run** to run the saved script over the result of the input SQL and save
-the new result with the report. Only **Run** changes the saved result: editing
-the script, opening the report and opening a dashboard leave it as it is.
-**Reset** puts the starter script back.
+Your edits to the script save with the report as you make them, and run
+nothing. Click **Run** to run the script over the result of the input SQL and
+save the new result with the report. Opening the report or a dashboard leaves
+the saved result as it is. **Reset** puts the starter script back.
 
-When the script or its input SQL has changed since the last run, the toolbar
-shows an **Outdated** tag. Click **Run** to refresh the result.
+When the script, its input SQL or the value of a SQL parameter it uses has
+changed since the last run, the toolbar shows an **Outdated** tag. Click
+**Run** to refresh the result.
 
 <Frame>
   <img
@@ -212,15 +213,13 @@ run, not the result saved with the report.
   isn't the all-regions forecast filtered to that region.
 - **Each viewer's own data.** The script runs under the viewer's security
   context (see [Who the analysis runs as](#who-the-analysis-runs-as)), and its
-  output isn't saved. A viewer's filters never change the result saved with the
-  report.
+  output isn't saved.
 - **The published version.** A published dashboard runs the script and input
   SQL it was [published](/docs/explore-analyze/dashboards#publishing-and-versions)
   with. The dashboard builder runs the report's current script.
 
-The widget shows a loading state while the script runs, and the error if the
-run fails. Cube reuses the output of earlier runs over the same rows, so opening
-a dashboard again usually doesn't wait for the script.
+Cube reuses the output of earlier runs over the same rows, so opening a
+dashboard again usually doesn't wait for the script.
 
 {/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
 
@@ -272,10 +271,11 @@ So have someone whose access matches the people you share the report with click
 | Output size | 2 MB |
 | Printed output | 16 KB each for stdout and stderr |
 
-A result over these limits can't be saved. **Run** fails and keeps the previous
-result, and in chat the agent shows the result without saving it. Aggregate in
-the script to stay under the limits: forecasts, cohorts and test statistics are
-small.
+A result over the output row or size limit can't be saved. **Run** fails and
+keeps the previous result, and in chat the agent shows the result without saving
+it. Aggregate in the script to stay under these limits: forecasts, cohorts and
+test statistics are small. Printed output past 16 KB is cut off, and the run
+still succeeds.
 
 ## Troubleshooting
 
@@ -288,11 +288,11 @@ code:
 
 - `output.json` holds a JSON object, or the script didn't write it. Write a flat
   array of rows, as [Write the script](#write-the-script) shows.
-- The output is over a limit in [Limits](#limits). Aggregate in the script.
+- The output is over the row or size limit in [Limits](#limits). Aggregate in
+  the script.
 - The input SQL or the script ran out of time. See [Limits](#limits).
 - A SQL parameter in the input SQL can't be filled, for example because the
-  workbook doesn't declare it. The run fails with the same error the report
-  shows, and nothing is saved. Declare the parameter in the workbook.
+  workbook doesn't declare it. Declare the parameter in the workbook.
 
 ### The report changed while the Python analysis was running
 
@@ -302,12 +302,11 @@ again.
 
 ## Limitations
 
-- The Python environment has only the packages in [Python
-  environment](#python-environment), and you can't add others.
-- A script can't return a figure. `matplotlib`, `seaborn` and `plotly` are
-  installed, but the chart is built from `output.json`, and files the script
-  writes are deleted with the sandbox. Return the rows, and choose a chart type
-  for the report.
+- You can't install packages beyond the ones in [Python
+  environment](#python-environment).
+- A script can't return a figure: the chart is built from `output.json`, and
+  files the script writes are deleted with the sandbox. Return the rows, and
+  choose a chart type for the report.
 - In Explore, the input SQL of a Python report is read-only.
 - In embedded [Creator Mode](/embedding/iframe/creator-mode), a workbook report
   has no **Run** button, so you can't refresh its saved result there.
