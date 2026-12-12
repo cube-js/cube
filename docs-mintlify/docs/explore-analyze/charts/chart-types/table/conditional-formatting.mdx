@@ -208,7 +208,10 @@ Under the button, each stop has a row that sets which value its color is pinned 
 - **Center**, on a three-stop scale — **Midpoint** by default, or **Average**, **Median**, a
   **Number** or a **Percentile**. **Disabled** turns the scale into a two-stop one.
 - **Stop 2**, **Stop 3** and so on up to the stop before **End**, on a scale with four or
-  more stops — the same choices as **Center**.
+  more stops — **Midpoint**, **Average**, **Median**, a **Number** or a **Percentile**, with
+  no **Disabled**. Each starts at a **Percentile** that spaces the stops evenly: on a
+  five-stop scale, `25`, `50` and `75`. Changing the number of stops resets them to these
+  percentiles.
 - **End** — **Maximum** of the column by default, or a **Number** or **Percentile**.
 
 | Anchor | Value |
