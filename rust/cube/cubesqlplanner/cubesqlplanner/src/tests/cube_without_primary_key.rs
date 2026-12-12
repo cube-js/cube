@@ -36,6 +36,9 @@ const SCHEMA: &str = indoc! {r#"
           - name: visits
             relationship: one_to_many
             sql: "{CUBE}.id = {visits.customer_id}"
+          - name: regions
+            relationship: many_to_one
+            sql: "{CUBE}.region_id = {regions.id}"
         dimensions:
           - name: id
             type: number
@@ -60,6 +63,13 @@ const SCHEMA: &str = indoc! {r#"
           - name: unique_ages
             type: count_distinct
             sql: age
+          - name: max_region_rank
+            type: max
+            sql: "{regions.rank}"
+          - name: max_age_stage
+            type: max
+            sql: "{max_age}"
+            multi_stage: true
 
       - name: visits
         sql: "SELECT * FROM visits"
@@ -74,6 +84,17 @@ const SCHEMA: &str = indoc! {r#"
         measures:
           - name: count
             type: count
+
+      - name: regions
+        sql: "SELECT * FROM regions"
+        dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: rank
+            type: number
+            sql: rank
 
       - name: people
         sql: "SELECT * FROM people"
@@ -110,6 +131,9 @@ fn test_join_back_without_primary_key_fails() {
         "measures: [customers.max_age]\ndimensions: [orders.status]",
         "measures: [customers.min_age]\ndimensions: [orders.status]",
         "measures: [customers.names]\ndimensions: [orders.status]",
+        // A measure that reads another cube, and a multi-stage measure
+        "measures: [customers.max_region_rank]\ndimensions: [orders.status]",
+        "measures: [customers.max_age_stage]\ndimensions: [orders.status]",
         // The same through a view
         "measures: [orders_view.max_age]\ndimensions: [orders_view.status]",
         // A rollup build
@@ -234,4 +258,18 @@ fn test_rollup_join_serves_cube_without_primary_key() {
     assert_eq!(pre_aggregations.len(), 1, "{sql}");
     assert!(sql.contains("customers__customers_rollup"), "{sql}");
     assert!(!sql.contains("1 = 1"), "{sql}");
+}
+
+#[test]
+fn test_rollup_join_that_does_not_match_still_fails() {
+    let ctx = TestContext::new(MockSchema::from_yaml(ROLLUP_JOIN_SCHEMA).unwrap()).unwrap();
+    // `customers.age` is in neither rollup
+    let message = ctx
+        .build_sql("measures: [customers.max_age]\ndimensions: [orders.status, customers.age]")
+        .unwrap_err()
+        .message;
+    assert_eq!(
+        message,
+        "One or more Primary key is required for 'customers' cube"
+    );
 }

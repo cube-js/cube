@@ -86,6 +86,11 @@ impl CommonUtils {
 
     /// Primary-key dimensions to join `cube_id`'s rows back on. Without a
     /// key, every row of the cube would match, so this is an error.
+    ///
+    /// Subquery dimensions check it while planning: no pre-aggregation can
+    /// serve one, since building it would need the same join. Multiplied
+    /// measures check it in the physical plan, after a rollup join may have
+    /// served them.
     pub fn join_back_keys(&self, cube_id: &CubeId) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
         let dims = self.primary_keys_dimensions(cube_id)?;
         if dims.is_empty() {
