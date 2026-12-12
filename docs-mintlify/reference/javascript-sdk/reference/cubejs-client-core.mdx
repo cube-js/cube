@@ -146,7 +146,7 @@ result has `queryType` (`regularQuery`, `compareDateRangeQuery` or
 ### `sql`
 
 ```typescript
-sql(query: Query | Query[], options?: LoadMethodOptions): Promise<SqlQuery | SqlQuery[]>
+sql(query: Query | Query[], options?: LoadMethodOptions): Promise<SqlQuery>
 ```
 
 Resolves with the SQL that Cube generates for a query, without running it, as a
@@ -531,11 +531,9 @@ ResultSet.getNormalizedPivotConfig(query?: PivotQuery, pivotConfig?: PivotConfig
 ```
 
 Returns `pivotConfig` with the defaults for `query` filled in: `x`, `y` and
-`fillMissingDates`. It also holds `joinDateRange`, `false` by default: pass it
-back as is. Use it to
-show the current axes in a pivot editor. Pass the query the client pivots:
-`resultSet.pivotQuery()`, or the `pivotQuery` of a [`dryRun`](#dryrun) result.
-For a query of `orders.count` by `orders.status`:
+`fillMissingDates`. Use it to show the current axes in a pivot editor. Pass the
+query the client pivots: `resultSet.pivotQuery()`, or the `pivotQuery` of a
+[`dryRun`](#dryrun) result. For a query of `orders.count` by `orders.status`:
 
 ```javascript
 const pivotConfig = ResultSet.getNormalizedPivotConfig(resultSet.pivotQuery())
@@ -728,7 +726,7 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 | `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
-| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube and returns `line`. That time dimension keeps the granularity and date range of the query's first time dimension; with no granularity there, it uses `sessionGranularity` (`day` by default). When that cube has no time dimension, it removes the time dimensions and returns `number`. |
+| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube and sets `chartType` to `line`. That time dimension keeps the granularity and date range of the query's first time dimension; with no granularity there, it uses `sessionGranularity` (`day` by default). When that cube has no time dimension, it removes the time dimensions and sets `chartType` to `number`. |
 | `movePivotItem(pivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis)` | Returns a `pivotConfig` with a member moved within or between the `x` and `y` axes. Use it for drag and drop in a pivot editor. |
 | `GRANULARITIES` | The time dimension granularities, each with a `name` and a `title`, for a granularity picker. The first one has no `name` and stands for no grouping. |
 
@@ -816,7 +814,7 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
-[ref-security]: /docs/data-modeling/access-control
+[ref-security]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-check-auth]: /reference/configuration/config#check_auth
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-request-id]: /reference/core-data-apis/rest-api#request-span-annotation
