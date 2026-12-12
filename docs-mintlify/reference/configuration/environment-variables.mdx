@@ -2396,9 +2396,9 @@ input order, so the merge is not necessary.
 
 ## `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
-If set, `CREATE TABLE` returns only after every partition of the new table has at
-most this many chunks, so the first queries on the table don't read many unmerged
-chunks. It must not be lower than
+If set, `CREATE TABLE ... LOCATION` for a table loaded from files returns only after
+every partition of the new table has at most this many chunks, so the first queries
+on the table don't read many unmerged chunks. Streaming tables don't wait. It must not be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube Store
 fails to start if it is, because compaction would never get a partition below that
 many chunks. See [compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
@@ -2433,10 +2433,11 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 If `true`, a table that is still being created is not split into partitions while
 its imports run. Cube Store only merges imported chunks into larger chunks once
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, Cube Store splits each partition in one
-compaction of up to
+of them pile up. After the last import, Cube Store compacts each partition once,
+reading up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows, with no 16-partition cap, instead of splitting it again as more rows arrive.
+rows and splitting it into as many partitions as its rows and size need, with no
+16-partition cap, instead of splitting it again as more rows arrive.
 This cuts the rewrites of large imported tables. Takes effect only when
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
@@ -2459,8 +2460,8 @@ larger ones. Larger values use more memory per build; values below `2` are raise
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
-The maximum number of rows that one build of a table's final partitions, or one
-chunk merge, rewrites with
+The maximum number of rows that the first split of a table's partitions after its
+imports, or one chunk merge, rewrites with
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). Rows beyond it
 are moved into the built partitions afterwards and compacted the regular way. Lower it
 if these jobs run longer than
@@ -2564,9 +2565,10 @@ this value.
 
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
-instead of all at once. Other jobs wait for such tables no longer than twice
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout), so 1,200 seconds with
-its default of `600`. This ordering never
+instead of all at once. A job of such a table goes ahead of another job only if it
+was queued less than twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after it: 1,200
+seconds with the default of `600`. This ordering never
 delays jobs of streaming tables.
 
 | Possible Values | Default in Development | Default in Production |
