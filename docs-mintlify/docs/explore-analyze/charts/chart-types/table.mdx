@@ -193,9 +193,11 @@ subtotal can therefore differ from the sum of the rows under it, and it stays co
 collapsed group.
 
 **Subtotals** needs grouping on and **Measures** in **Columns** of the pivot, so it's
-unavailable with the [Vertical records](#pivot-presets) layout. Measures built on window
-functions (`RUNNING_TOTAL`, `OFFSET` or a SQL `OVER` clause) stay empty on group headers,
-as they do in [query totals](/docs/explore-analyze/workbooks/querying-data#totals).
+unavailable with the [Vertical records](#pivot-presets) layout.
+[Calculations](/docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures)
+based on window functions, such as **Running total** and **% of previous**, stay empty on
+group headers, as they do in [query totals](/docs/explore-analyze/workbooks/querying-data#totals).
+So does a calculated field whose SQL has an `OVER` clause.
 Period-comparison columns stay empty on group headers too.
 
 ## Totals
@@ -295,7 +297,7 @@ A click on a cell only selects it. To open its menu:
 
 - **Click the selected cell**, or double-click any cell. The menu opens at the pointer.
   While it's open, a click on any cell closes it and selects that cell.
-- **Right-click a cell**, click it with two fingers on a trackpad, **Ctrl**+click it on a
+- **Right-click a cell**, click it with two fingers on a trackpad, <kbd>Ctrl</kbd>+click it on a
   Mac, or long-press it on a touch screen. This selects the cell and opens the menu at once.
   Inside a selected range, it keeps the range selected.
 - **From the keyboard**, press <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key on
@@ -334,8 +336,9 @@ a finer granularity.
 
 **Drill down** works in two ways:
 
-- On a **measure** cell whose data model defines drill members, it opens the rows behind
-  the value.
+- On a **measure** cell whose measure has
+  [`drill_members`](/reference/data-modeling/measures#drill_members), it opens the rows
+  behind the value.
 - On a **time dimension** cell, it opens a submenu of finer granularities. Pick one to see
   the same measures at that granularity for the period you clicked: drilling `2024` to
   **Quarter** shows the four quarters of 2024. You can keep drilling, then close the dialog
@@ -378,7 +381,7 @@ editor.
 
 - **One cell:** click it, then press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd> or choose
   **Copy value** in the [cell menu](#cell-menu).
-- **A range:** drag across the cells, or click one cell and **Shift**+click another. Then
+- **A range:** drag across the cells, or click one cell and <kbd>Shift</kbd>+click another. Then
   press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>, or right-click the range and choose
   **Copy values** or **Copy values with headers**, which adds a row of column titles. A plain
   click in the range selects that one cell.
