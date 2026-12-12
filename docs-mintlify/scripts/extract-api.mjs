@@ -539,6 +539,8 @@ const DROPPED_PARAMS = [
   const OP_PROSE = [
     ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
+    ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,
+      "A folder is visible when the user has been granted access to it or to a folder above it, created it or a folder above or inside it, or has been granted access to something inside it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't been granted access to doesn't surface the folders above it."],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
     const op = src.paths[p]?.[m];
