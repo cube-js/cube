@@ -151,11 +151,15 @@ compile error.
 
 Cube Store splits the left rollup into batches: the rollup of the cube where the
 join starts (`orders_rollup` above, since `orders` joins `users`), whatever the
-order of `rollups`. It joins each batch with all partitions of the joined rollup (`users_rollup`). A batch holds a limited number of partitions, 5 by default
-when you run Cube Store yourself, so a joined rollup with too many partitions
-makes the query fail (see
-[Troubleshooting](#max-number-of-joined-partitions-per-batch-limit-is-hit)). Cube Store skips partitions by the
-leading columns of the index it reads: a filter on the first column of the index
+order of `rollups`. It joins each batch with all Cube Store partitions of the
+joined rollup (`users_rollup`). A batch holds a limited number of Cube Store
+partitions, 5 by default when you run Cube Store yourself. Each
+[`partition_granularity`][ref-partition-granularity] partition of a rollup is a
+separate table with its own Cube Store partitions, so a joined rollup with too
+many Cube Store partitions in total makes the query fail (see
+[Troubleshooting](#max-number-of-joined-partitions-per-batch-limit-is-hit)),
+whether it has a `partition_granularity` or not. Cube Store skips partitions by
+the leading columns of the index it reads: a filter on the first column of the index
 prunes partitions, while a filter on a later column usually doesn't. So an index
 that starts with the join key gets no pruning from other filters.
 

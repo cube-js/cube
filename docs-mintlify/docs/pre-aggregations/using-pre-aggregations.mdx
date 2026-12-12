@@ -272,8 +272,9 @@ keeps them as Parquet files in [blob storage][ref-cube-store-storage] and loads
 them to run queries.
 
 [`original_sql`][ref-original-sql] pre-aggregations are stored in the data
-source. Keep them there: storing `original_sql` pre-aggregations in Cube Store
-isn't generally supported.
+source. You can set `external: true` on one, but Cube then uses it only when
+every cube in the query has an `original_sql` pre-aggregation in Cube Store;
+otherwise it reads the cube from the data source.
 
 ## Joins between pre-aggregations
 
@@ -299,9 +300,6 @@ sources first write the pre-aggregation to a temporary table in the data
 source, so their user needs permission to create tables. Amazon Redshift and
 Google BigQuery do this by default, and Presto and Trino do it with an export
 bucket.
-
-Build pre-aggregations on a [refresh worker][ref-refreshing], so that builds
-don't slow down queries on API instances.
 
 ### Simple
 
