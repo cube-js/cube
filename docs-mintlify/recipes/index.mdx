@@ -38,7 +38,7 @@ copy: a data model, a configuration file, an API call or a CLI pipeline.
     Model one table that holds several entity types as a base cube extended by a cube per type.
   </Card>
   <Card title="Reusing view measures" icon="copy" href="/recipes/data-modeling/reusing-view-measures">
-    Define a multi-fact measure once on a base view and give it to other views with extends.
+    Define a multi-fact measure once on a base view and give it to other views with `extends`.
   </Card>
   <Card title="Custom ordering" icon="sort-ascending-shapes" href="/recipes/data-modeling/custom-order">
     Define a custom sort order for categorical values like pipeline stages that don't sort alphabetically.
@@ -133,7 +133,7 @@ generate a family of members when the data model compiles instead, see
     Make averages and distinct counts additive, so one rollup serves queries at any level of detail.
   </Card>
   <Card title="Incremental builds" icon="grid-dots" href="/recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range">
-    Build partitions only from a chosen date, rebuild only the latest one, and keep each build of a SQL-defined cube to its own dates.
+    Build partitions only from a chosen date, rebuild only the latest one, and use `FILTER_PARAMS` so each partition's build reads only its own dates.
   </Card>
   <Card title="Disabling pre-aggregations" icon="toggle-left" href="/recipes/pre-aggregations/disabling-pre-aggregations">
     Turn a cube's pre-aggregations off with an environment variable, e.g., in every deployment except production.
@@ -182,7 +182,7 @@ generate a family of members when the data model compiles instead, see
     Get numeric values as JavaScript numbers with the JavaScript SDK's `castNumerics` option, and see when that loses precision.
   </Card>
   <Card title="Sorting NULL values" icon="sort-ascending-letters" href="/recipes/core-data-api/sorting">
-    Put NULL values first or last in a sorted result set, on any data source.
+    Put `NULL` values first or last in a sorted result set, on any data source.
   </Card>
   <Card title="Pagination" icon="book" href="/recipes/core-data-api/pagination">
     Show a large result set page by page with `limit`, `offset` and `total`, sorted by a unique key.
