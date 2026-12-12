@@ -257,6 +257,11 @@ conditions: [
 
 </CodeGroup>
 
+In an `if` expression, `groups` reads `cubeCloud.groups` in the security context,
+as `userAttributes` reads `cubeCloud.userAttributes`. It holds the user's groups
+when they come from `cubeCloud.groups`, as they do on the Cube cloud platform
+unless you [map groups yourself][ref-dap-custom-mapping].
+
 <Tip>
 
 Prefer decomposing a condition chained with logical AND into separate
@@ -265,14 +270,14 @@ but easier to read and maintain.
 
 </Tip>
 
-<Note>
+<Info>
 
 The set of operators supported in JavaScript data models is currently broader than
 in YAML data models. If you'd like to use additional operators in YAML, please
 request support by opening an issue on
 [GitHub](https://github.com/cube-js/cube/issues?q=is%3Aissue+label%3A%22data+modeling%3Aaccess+policies%22).
 
-</Note>
+</Info>
 
 ### `member_level`
 
@@ -588,6 +593,7 @@ cube(`orders`, {
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-mls]: /docs/data-modeling/data-access-policies#member-level-access
 [ref-dap-rls]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-custom-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
