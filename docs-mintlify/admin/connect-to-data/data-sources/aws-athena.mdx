@@ -77,6 +77,10 @@ store an access key in Cube.
 - **External ID**: the external ID that the role's trust policy requires, if
   any.
 
+{/* TODO: name the principal that the role's trust policy must trust without OIDC, and where to find it */}
+The role's trust policy must allow Cube to assume it. [Contact
+support][ref-support] for the principal to trust.
+
 #### OIDC workload identity federation
 
 <Note>
@@ -239,3 +243,4 @@ Athena connections always use HTTPS, so SSL needs no configuration.
 [ref-oidc]: /admin/deployment/oidc
 [ref-oidc-aws-athena]: /admin/deployment/oidc/aws#athena
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
+[ref-support]: /admin/account-billing/support

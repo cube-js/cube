@@ -211,7 +211,8 @@ the schema, or, if the schema exists, to create tables in it.
 For [large pre-aggregations][ref-caching-large-preaggs], have Redshift
 `UNLOAD` the data to an S3 bucket, and Cube Store loads it from there.
 
-Set the bucket, its region, and one of two kinds of credentials:
+Set the bucket, its region, and credentials for Redshift to write the files
+and for Cube to read them:
 
 - **An IAM role** in `CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`. Redshift assumes
   this role to write the files, so the role needs write access to the bucket,
@@ -219,14 +220,14 @@ Set the bucket, its region, and one of two kinds of credentials:
   with the AWS SDK's default credentials. In Cube, those come from the
   deployment's `AWS_ROLE_ARN`, which [OIDC workload identity
   federation](#oidc-workload-identity-federation) sets. The [AWS OIDC
-  guide][ref-oidc-aws-s3] shows the bucket permissions. In Cube without OIDC,
-  also set the key pair so that Cube can read the files.
+  guide][ref-oidc-aws-s3] shows the bucket permissions.
 - **An AWS key pair** in `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and
   `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`, with read and write access to the
   bucket. Redshift writes the files with it, and Cube reads them with it.
 
 If you set both, Redshift writes with the role and Cube reads with the key
-pair.
+pair. In Cube without OIDC, Cube has no credentials of its own to read the
+files, so set the key pair, alone or with the role.
 
 ```dotenv
 CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
