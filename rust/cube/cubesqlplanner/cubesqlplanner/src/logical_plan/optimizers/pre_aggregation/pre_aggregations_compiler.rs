@@ -7,6 +7,7 @@ use crate::logical_plan::PreAggregationTable;
 use crate::logical_plan::PreAggregationUnion;
 use crate::logical_plan::PreAggregationUnionItem;
 use crate::logical_plan::{PreAggregationJoinItem, PreAggregationJoinMember};
+use crate::planner::collectors::{collect_joined_measures, has_multi_stage_members};
 use crate::planner::join_hints::{JoinHint, JoinHints};
 use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
 use crate::planner::planners::JoinPlanner;
@@ -240,20 +241,20 @@ impl PreAggregationsCompiler {
             .allow_non_strict_date_range_match
             .unwrap_or(false);
 
-        let measures_join_hints = MeasuresJoinHints::builder(&JoinHints::new())
-            .add_dimensions(&dimensions)
-            .add_dimensions(&time_dimensions)
-            .build(&measures)?;
-        let multi_fact_join_groups = match MultiFactJoinGroups::try_new_if_joinable(
-            self.query_tools.clone(),
-            measures_join_hints,
-        )? {
-            Ok(groups) => groups,
-            Err(err) => {
-                self.unjoinable.insert(name.clone());
-                return Err(err);
-            }
-        };
+        let multi_fact_join_groups =
+            match self.rollup_join_groups(&dimensions, &time_dimensions, &measures)? {
+                Ok(groups) => groups,
+                Err(err) => {
+                    self.unjoinable.insert(name.clone());
+                    return Err(err);
+                }
+            };
+        let multiplied_measures = self.multiplied_measures(
+            &dimensions,
+            &time_dimensions,
+            &measures,
+            &multi_fact_join_groups,
+        )?;
 
         let rollups = if let Some(refs) = description.rollup_references()? {
             let r = self
@@ -309,9 +310,50 @@ impl PreAggregationsCompiler {
             segments,
             allow_non_strict_date_range_match,
             multi_fact_join_groups,
+            multiplied_measures,
         });
         self.compiled_cache.insert(name.clone(), res.clone());
         Ok(res)
+    }
+
+    fn rollup_join_groups(
+        &self,
+        dimensions: &[Rc<MemberSymbol>],
+        time_dimensions: &[Rc<MemberSymbol>],
+        measures: &[Rc<MemberSymbol>],
+    ) -> Result<Result<MultiFactJoinGroups, CubeError>, CubeError> {
+        let hints = MeasuresJoinHints::builder(&JoinHints::new())
+            .add_dimensions(dimensions)
+            .add_dimensions(time_dimensions)
+            .build(measures)?;
+        MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
+    }
+
+    // A stored multi-stage measure is multiplied when a measure its stages read
+    // is, under the rollup's dimensions, or when that can't be joined.
+    fn multiplied_measures(
+        &self,
+        dimensions: &[Rc<MemberSymbol>],
+        time_dimensions: &[Rc<MemberSymbol>],
+        measures: &[Rc<MemberSymbol>],
+        join_groups: &MultiFactJoinGroups,
+    ) -> Result<HashSet<MemberId>, CubeError> {
+        let mut result = join_groups.multiplied_measures()?;
+        for measure in measures.iter() {
+            if !has_multi_stage_members(measure, true)? {
+                continue;
+            }
+            let joined_measures = collect_joined_measures(std::slice::from_ref(measure))?;
+            let is_multiplied =
+                match self.rollup_join_groups(dimensions, time_dimensions, &joined_measures)? {
+                    Ok(groups) => groups.has_multiplied_measures()?,
+                    Err(_) => true,
+                };
+            if is_multiplied {
+                result.insert(measure.peel_refs().id().clone());
+            }
+        }
+        Ok(result)
     }
 
     fn build_lambda(
@@ -402,6 +444,7 @@ impl PreAggregationsCompiler {
             .all(|p| p.allow_non_strict_date_range_match);
         let granularity = pre_aggrs_for_lambda[0].granularity.clone();
         let multi_fact_join_groups = pre_aggrs_for_lambda[0].multi_fact_join_groups.clone();
+        let multiplied_measures = pre_aggrs_for_lambda[0].multiplied_measures.clone();
         let source = PreAggregationSource::Union(PreAggregationUnion { items: sources });
 
         let static_data = description.static_data();
@@ -429,6 +472,7 @@ impl PreAggregationsCompiler {
             segments,
             allow_non_strict_date_range_match,
             multi_fact_join_groups,
+            multiplied_measures,
         });
         self.compiled_cache.insert(name.clone(), res.clone());
         Ok(res)

@@ -2,7 +2,9 @@ use super::PreAggregationsCompiler;
 use super::*;
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::collectors::{collect_cube_names_from_symbols, has_multi_stage_members};
+use crate::planner::collectors::{
+    collect_cube_names_from_symbols, collect_joined_measures, has_multi_stage_members,
+};
 use crate::planner::dimension_remap::{are_remaps_applied, has_remaps, has_remaps_for};
 use crate::planner::filter::operators::date_range::DateRangeKind;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
@@ -951,12 +953,6 @@ impl PreAggregationOptimizer {
             return Ok(None);
         };
 
-        // A measure sitting under a row-multiplying join can't be rolled
-        // up from a partially matching pre-aggregation.
-        if match_state == MatchState::Partial && query_groups.has_multiplied_measures()? {
-            return Ok(None);
-        }
-
         let matched = self.try_match_measures(
             &all_measures,
             pre_aggregation,
@@ -1001,24 +997,23 @@ impl PreAggregationOptimizer {
             }
         }
 
-        // Even when the query itself has no multiplied measures, a measure that
-        // is multiplied in the pre-aggregation (because the pre-agg groups by a
-        // multiplier dimension) stores a different value than the query expects,
-        // so the pre-aggregation can't serve it.
-        let pre_aggr_multiplied = pre_aggregation
-            .multi_fact_join_groups
-            .multiplied_measures()?;
-        if matched_measures
+        // A partial match rolls stored rows up, so neither the query nor the
+        // rollup may multiply a measure. An exact match reads them as they are,
+        // so the query has to multiply what the rollup did.
+        let is_partial = match_state == MatchState::Partial;
+        let rollup_multiplied = matched_measures
             .iter()
-            .any(|m| pre_aggr_multiplied.contains(m))
-        {
-            let query_has_multi_stage =
-                all_measures
-                    .iter()
-                    .try_fold(false, |acc, m| -> Result<bool, CubeError> {
-                        Ok(acc || has_multi_stage_members(m, false)?)
-                    })?;
-            if !query_has_multi_stage && !query_groups.has_multiplied_measures()? {
+            .any(|m| pre_aggregation.multiplied_measures.contains(m));
+        if is_partial && rollup_multiplied {
+            return Ok(None);
+        }
+        if is_partial || rollup_multiplied {
+            let Some(query_multiplied) =
+                self.query_has_multiplied(schema, filters, &all_measures, &query_groups)?
+            else {
+                return Ok(None);
+            };
+            if query_multiplied == is_partial {
                 return Ok(None);
             }
         }
@@ -1239,6 +1234,32 @@ impl PreAggregationOptimizer {
             .borrow_mut()
             .insert(cube_id.clone(), keys.clone());
         Ok(keys)
+    }
+
+    // Judged on the measures the join aggregates: for a multi-stage measure,
+    // the ones its stages read. `None` when those can't be joined.
+    fn query_has_multiplied(
+        &self,
+        schema: &Rc<LogicalSchema>,
+        filters: &Rc<LogicalFilter>,
+        measures: &[Rc<MemberSymbol>],
+        query_groups: &MultiFactJoinGroups,
+    ) -> Result<Option<bool>, CubeError> {
+        let mut has_multi_stage = false;
+        for measure in measures.iter() {
+            if has_multi_stage_members(measure, true)? {
+                has_multi_stage = true;
+                break;
+            }
+        }
+        if !has_multi_stage {
+            return Ok(Some(query_groups.has_multiplied_measures()?));
+        }
+        let joined_measures = collect_joined_measures(measures)?;
+        match self.query_join_groups(schema, filters, &joined_measures)? {
+            Ok(groups) => Ok(Some(groups.has_multiplied_measures()?)),
+            Err(_) => Ok(None),
+        }
     }
 
     fn query_join_groups(

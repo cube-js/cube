@@ -128,6 +128,9 @@ pub struct CompiledPreAggregation {
     pub segments: Vec<Rc<MemberSymbol>>,
     pub allow_non_strict_date_range_match: bool,
     pub multi_fact_join_groups: MultiFactJoinGroups,
+    /// Ids of the stored measures whose values a `one_to_many` join of the
+    /// rollup's dimensions multiplied.
+    pub multiplied_measures: HashSet<MemberId>,
 }
 
 impl Debug for CompiledPreAggregation {
