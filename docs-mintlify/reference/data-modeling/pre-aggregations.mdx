@@ -212,8 +212,7 @@ cube(`completed_orders`, {
 
 <Warning>
 
-`rollup_join` is currently in Preview, and the API may change in a future
-version.
+`rollup_join` is currently in preview, and its API may change.
 
 </Warning>
 
@@ -235,14 +234,9 @@ when queries are executed. Set freshness controls on the referenced rollups.
 Setting [`scheduled_refresh`](#scheduled_refresh) to `true` on a `rollup_join`
 results in an error.
 
-In the following example, we have a `users` cube with a `users_rollup`
-pre-aggregation, and an `orders` cube with an `orders_rollup` pre-aggregation,
-and an `orders_with_users_rollup` pre-aggregation. Note the following:
-
-- Both cubes have different values for `data_source`.
-- The type of `orders_with_users_rollup` is `rollup_join`.
-- This pre-aggregation has a special property `rollups` which is an array
-  containing references to both "source" rollups.
+In the following example, the `users` and `orders` cubes live in different data
+sources. The `orders_with_users_rollup` pre-aggregation lists their rollups,
+`users_rollup` and `orders_rollup`, in `rollups`:
 
 <CodeGroup>
 
@@ -1041,8 +1035,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-To have a pre-aggregation rebuild at a specific time of day, you can use a CRON string with some limitations. For more details about values that can be used with the `every` parameter, please refer to the
-[`refreshKey`][ref-cube-refreshkey] documentation.
+To have a pre-aggregation rebuild at a specific time of day, you can use a CRON string with some limitations. For the values that `every` accepts, see
+[`refresh_key`][ref-cube-refreshkey].
 
 You can also use `every` with `sql`:
 

@@ -283,7 +283,8 @@ A few details make it work:
 
 ## Query
 
-Get the daily sales in USD:
+Send this query for the daily sales in USD to the [`/v1/load`][ref-load]
+endpoint of the REST (JSON) API:
 
 ```json
 {
@@ -302,8 +303,9 @@ Get the daily sales in USD:
 
 ## Result
 
-Cube serves the query from `orders_with_fx_rates`, so the response lists
-`orders_rollup` and `fx_rates_rollup` in `usedPreAggregations`:
+Cube serves the query from `orders_with_fx_rates`, so the
+`usedPreAggregations` field of the response lists `orders_rollup` and
+`fx_rates_rollup`. The `data` field holds the rows:
 
 ```json
 [
@@ -322,6 +324,7 @@ Cube serves the query from `orders_with_fx_rates`, so the response lists
 
 [ref-rollup]: /reference/data-modeling/pre-aggregations#rollup
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
 [ref-cube-store]: /docs/pre-aggregations/running-in-production
