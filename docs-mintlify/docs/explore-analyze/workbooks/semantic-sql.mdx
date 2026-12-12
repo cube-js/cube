@@ -29,8 +29,10 @@ The SQL panel has two tabs:
   the [GraphQL API][ref-graphql-api].
 - **Generated SQL** — the SQL that Cube compiles from it and runs in your data
   sources, in Cube Store or in its own post-processing; see [Where each part
-  runs](#where-each-part-runs). To see it, you need the [**Access SQL
-  Runner**][ref-custom-roles-deployment] permission.
+  runs](#where-each-part-runs). In a workbook, the tab shows only to users with
+  the [**Access SQL Runner**][ref-custom-roles-deployment] permission.
+  Playground can show it without the permission, and in embedded apps it
+  follows the [**Show generated SQL**][ref-creator-mode-sql] setting instead.
 
 To edit and run the generated SQL against the data source yourself, click
 **Open in new tab** on **Generated SQL**. It opens the SQL in a new [Source SQL
@@ -73,8 +75,7 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
   is gray and listed as **Unknown data source**. When Cube can't name any place,
   there's no legend.
 - A data source shows its logo only to users with the **Access SQL Runner**
-  permission. Playground and embedded apps can show the tab without it, with a
-  generic database icon instead of the logo.
+  permission. Elsewhere, it shows a generic database icon.
 
 **Copy** keeps a comment line before each part that names its place, such as
 `-- <executed in data source: default>` or
@@ -171,6 +172,7 @@ queries](/docs/explore-analyze/dashboards/widgets/controls#advanced-queries).
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-cube-store]: /docs/pre-aggregations/running-in-production#architecture
+[ref-creator-mode-sql]: /embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility
 [ref-custom-roles-deployment]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
