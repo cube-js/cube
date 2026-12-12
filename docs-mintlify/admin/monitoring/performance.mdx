@@ -41,9 +41,9 @@ open the time range picker at the top of the page:
 
 - To look at the latest data, pick a preset, from **Last 15 minutes** to **Last 24
   hours**. This turns live mode on.
-- To look at a past period, drag the range on the picker's timeline. The range can be
-  15 minutes to 24 hours long and fall anywhere in the last 30 days. To reach earlier
-  days, use the arrows at the ends of the timeline. This turns live mode off.
+- To look at a past period, drag the range on the picker's timeline. This turns live
+  mode off. The range can be 15 minutes to 24 hours long and fall anywhere in the last
+  30 days. To reach earlier days, use the arrows at the ends of the timeline.
 
 {/* TODO: screenshot — Performance page with the time range picker open: the timeline, the presets, and the Move back, Pause live mode and Move forward buttons */}
 
@@ -97,9 +97,9 @@ the maximum of 10, where auto-scaling can't add instances, so raise the maximum 
   />
 </Frame>
 
-When in doubt, set a higher minimum. A new API instance compiles the data model
-before it can serve requests, so requests that reach it wait for the [data model
-compilation](#data-model-compilation). Each additional API instance consumes
+When in doubt, set a higher minimum. Unless [data model warm-up][ref-warm-up] is on,
+a new API instance compiles the data model when the first requests reach it, so those
+requests wait for the [data model compilation](#data-model-compilation). Each additional API instance consumes
 CCUs, so weigh the shorter waits against the cost.
 
 The chart also shows when the deployment suspends: the line drops to 0. This [Shared
@@ -153,7 +153,9 @@ second or two, while requests with no cache take up to 25 seconds:
 </Frame>
 
 If many requests have no cache and take long, add
-[pre-aggregations][ref-pre-aggregations] that match them. If requests show up as
+[pre-aggregations][ref-pre-aggregations] that match them. If many requests show up as
+**Pre-aggregations in the data source**, add rollup pre-aggregations, which Cube
+[stores in Cube Store][ref-pre-aggregations-storage]. If requests show up as
 **Pre-aggregations in Cube Store, suboptimal**, add [indexes][ref-indexes] to the
 pre-aggregations they use. To see the cache type of each request, use [Query
 History][ref-query-history].
@@ -188,6 +190,8 @@ model while requests came in:
 
 If many requests wait for the compilation:
 
+- On a Dedicated deployment, turn on [data model warm-up][ref-warm-up], so that new
+  API instances compile the data model before they take requests.
 - On a Dedicated deployment, raise the minimum auto-scaling limit of
   [API instances](#api-instances), so that
   fewer new API instances start and compile the data model.
@@ -265,3 +269,5 @@ pre-aggregations refresh late:
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-cache-types]: /docs/pre-aggregations#cache-type
 [ref-indexes]: /docs/pre-aggregations/indexing-pre-aggregations
+[ref-pre-aggregations-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
+[ref-warm-up]: /admin/deployment/warm-up#data-model-warm-up
