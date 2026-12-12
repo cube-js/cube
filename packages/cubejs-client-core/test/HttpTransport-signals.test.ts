@@ -28,7 +28,7 @@ class PolyfilledAbortController {
   }
 }
 
-const fetchSignal = (call = 0) => hangingFetch.mock.calls[call]?.[1]?.signal as AbortSignal;
+const fetchSignal = () => hangingFetch.mock.calls[0]?.[1]?.signal as AbortSignal;
 
 // Resolves with the promise's outcome, or with 'pending' if it hasn't settled within `ms`.
 const settled = (promise: Promise<unknown>, ms = 1000) => Promise.race([
@@ -66,29 +66,26 @@ describe.each([
   });
 
   describe('request', () => {
-    test('applies the client fetchTimeout to a request with its own signal', async () => {
-      const transport = new HttpTransport({ apiUrl, fetchTimeout: 20 });
+    test.each([
+      ['the client fetchTimeout to a request with its own signal', { fetchTimeout: 20 }, { signal: true }],
+      ['the client fetchTimeout when the client has a signal', { fetchTimeout: 20, signal: true }, {}],
+      ['the request fetchTimeout to a request with its own signal', {}, { signal: true, fetchTimeout: 20 }],
+    ])('applies %s', async (_name, { signal: clientSignal, ...clientOptions }: any, { signal: ownSignal, ...params }: any) => {
+      const transport = new HttpTransport({
+        apiUrl,
+        ...clientOptions,
+        signal: clientSignal ? new AbortController().signal : undefined,
+      });
 
-      expect(await settled(load(transport, { signal: new AbortController().signal }))).toBe('resolved');
+      expect(await settled(load(transport, { ...params, signal: ownSignal ? new AbortController().signal : undefined }))).toBe('resolved');
       expect(fetchSignal().reason?.name).toBe('TimeoutError');
     });
 
-    test('applies the client fetchTimeout when the client has a signal', async () => {
-      const transport = new HttpTransport({ apiUrl, fetchTimeout: 20, signal: new AbortController().signal });
-
-      expect(await settled(load(transport))).toBe('resolved');
-      expect(fetchSignal().reason?.name).toBe('TimeoutError');
-    });
-
-    test('applies the request fetchTimeout to a request with its own signal', async () => {
-      const transport = new HttpTransport({ apiUrl });
-
-      expect(await settled(load(transport, { signal: new AbortController().signal, fetchTimeout: 20 }))).toBe('resolved');
-      expect(fetchSignal().reason?.name).toBe('TimeoutError');
-    });
-
-    test('cancels a request with its own signal when the client signal aborts', async () => {
-      const client = new AbortController();
+    test.each([
+      ['client signal', AbortController],
+      ['polyfilled client signal', PolyfilledAbortController],
+    ])('cancels a request with its own signal when the %s aborts', async (_name, Controller) => {
+      const client = new Controller();
       const transport = new HttpTransport({ apiUrl, signal: client.signal });
       const result = load(transport, { signal: new AbortController().signal });
 
@@ -116,17 +113,6 @@ describe.each([
 
       expect(await settled(load(transport, { signal: new AbortController().signal }), 50)).toBe('resolved');
       expect(fetchSignal().reason).toBe('already gone');
-    });
-
-    test('cancels a request when a polyfilled client signal aborts', async () => {
-      const client = new PolyfilledAbortController();
-      const transport = new HttpTransport({ apiUrl, signal: client.signal });
-      const result = load(transport, { signal: new AbortController().signal });
-
-      client.abort('client gone');
-
-      expect(await settled(result)).toBe('resolved');
-      expect(fetchSignal().reason).toBe('client gone');
     });
 
     test('passes a single signal to fetch as is', async () => {
@@ -163,23 +149,7 @@ describe.each([
     });
   });
 
-  test('cubeSql applies its timeout to a query with a signal', async () => {
-    const cubeApi = new CubeApi('token', { apiUrl });
-
-    expect(await settled(cubeApi.cubeSql('SELECT 1', { signal: new AbortController().signal, timeout: 20 }))).toBe('rejected');
-    expect(fetchSignal().reason?.name).toBe('TimeoutError');
-  });
-});
-
-describe('HttpTransport signals without AbortSignal.any', () => {
-  const originalAny = AbortSignal.any;
-
-  afterEach(() => {
-    AbortSignal.any = originalAny;
-  });
-
-  test('stops listening to every signal once one aborts', async () => {
-    (AbortSignal as any).any = undefined;
+  test.skipIf(hasAny)('stops listening to every signal once one aborts', async () => {
     const client = new AbortController();
     const own = new AbortController();
     const clientRemove = vi.spyOn(client.signal, 'removeEventListener');
@@ -192,5 +162,12 @@ describe('HttpTransport signals without AbortSignal.any', () => {
 
     expect(clientRemove).toHaveBeenCalledWith('abort', expect.any(Function));
     expect(ownRemove).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+
+  test('cubeSql applies its timeout to a query with a signal', async () => {
+    const cubeApi = new CubeApi('token', { apiUrl });
+
+    expect(await settled(cubeApi.cubeSql('SELECT 1', { signal: new AbortController().signal, timeout: 20 }))).toBe('rejected');
+    expect(fetchSignal().reason?.name).toBe('TimeoutError');
   });
 });

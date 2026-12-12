@@ -241,11 +241,8 @@ export class HttpTransport implements ITransport<Response> {
 
     const effectiveFetchTimeout = fetchTimeout ?? this.fetchTimeout;
 
-    let controller: AbortController | undefined;
-    if (effectiveFetchTimeout) {
-      controller = new AbortController();
-      setTimeout(() => controller?.abort(), effectiveFetchTimeout);
-    }
+    const controller = effectiveFetchTimeout ? new AbortController() : undefined;
+    const timer = controller && setTimeout(() => controller.abort(), effectiveFetchTimeout);
 
     const actualSignal = anySignal([signal, this.signal, controller?.signal]);
 
@@ -275,9 +272,8 @@ export class HttpTransport implements ITransport<Response> {
         return responseChunks(response);
       },
       unsubscribe: async () => {
-        if (controller) {
-          controller.abort();
-        }
+        clearTimeout(timer);
+        controller?.abort();
       },
     };
   }
