@@ -45,8 +45,8 @@ Choose **Microsoft Fabric** and fill in these fields:
 
 #### Find the SQL connection string and warehouse name {#server-and-database-name}
 
-You can find both values in the warehouse settings. In Microsoft Fabric, open
-the warehouse and click the cog icon to open **Settings**:
+In Microsoft Fabric, open the warehouse and click the cog icon to open
+**Settings**:
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/data-sources/ms-fabric/ed1b2916.png" alt="Microsoft Fabric warehouse with the Settings button on the Home toolbar" />
@@ -61,7 +61,6 @@ On the **About** page, copy the warehouse name (`<WAREHOUSE_NAME>`) from
 
 #### Authentication
 
-Cube connects to Fabric as a Microsoft Entra user or as a service principal.
 Pick the [authentication type][link-fabric-auth] in the `Authentication`
 parameter of the JDBC URL:
 
@@ -79,7 +78,7 @@ The connection form saves the connection to `CUBEJS_JDBC_URL`, including the
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | `CUBEJS_JDBC_URL` | The JDBC URL of the warehouse, in the format above. | A valid JDBC URL | ✅ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Cube reads it only when `driver_factory` returns options besides `type`; see [Limitations](#limitations). Default: `8`. | A valid number | ❌ |
 | [`CUBEJS_JDBC_BATCH_SIZE`](/reference/configuration/environment-variables#cubejs_jdbc_batch_size) | The number of rows read from a result set in one batch. Default: `1024`. | A power of two between `16` and `32768` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 

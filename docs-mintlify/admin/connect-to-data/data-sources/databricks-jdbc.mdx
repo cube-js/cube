@@ -19,7 +19,9 @@ on its tables, query them through Cube, and build pre-aggregations from them.
   Catalog, `USE CATALOG`, `USE SCHEMA` and `SELECT`).
 - If your workspace has an [IP access list][databricks-docs-ip-access-list],
   allow Cube's IPs. In Cube, they are under **Allow queries from these IPs** on
-  **Settings → Data sources**.
+  **Settings → Data sources**, and the wizard's **Set up a database connection**
+  step lists them too. On BYOC, allow your own [egress IP
+  addresses][ref-egress-ips] instead.
 - For Cube Core, Java 11 or later ([how to install it][gh-cubejs-jdbc-install]),
   or the `cubejs/cube:jdk` Docker image, which includes Java.
 
@@ -48,8 +50,8 @@ token**.
 
 #### Service principal (OAuth M2M) authentication
 
-Use this method for unattended access, so the connection doesn't depend on a
-user's account or personal token. Enter the service principal's **OAuth client
+Use this method so the connection doesn't depend on a user's account or
+personal access token. Enter the service principal's **OAuth client
 ID** and **OAuth client secret**.
 
 <Frame>
@@ -90,7 +92,7 @@ Cube sets the JDBC authentication properties from these variables, so leave
 `AuthMech`, `UID`, `PWD`, `OAuth2ClientID`, `OAuth2Secret` and `Auth_Flow` out
 of the URL.
 
-To run Cube in Docker, extend the `cubejs/cube:jdk` image, which includes Java:
+To run Cube in Docker, extend the `cubejs/cube:jdk` image:
 
 ```dockerfile
 FROM cubejs/cube:jdk
@@ -109,8 +111,8 @@ docker run -it -p 4000:4000 --env-file=.env cube-jdk
 ## Environment variables
 
 In Cube, the connection form saves its fields to these variables. You can also
-set them on a deployment's **Environment variables** page. The export bucket
-variables are listed under [Export bucket](#export-bucket).
+set them on a deployment's **Environment variables** page. The storage-specific
+export bucket variables are listed under [Export bucket](#export-bucket).
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
@@ -121,7 +123,7 @@ variables are listed under [Export bucket](#export-bucket).
 | [`CUBEJS_DB_DATABRICKS_CATALOG`](/reference/configuration/environment-variables#cubejs_db_databricks_catalog) | The [Unity Catalog catalog][databricks-catalog] to read schemas from. Default: the connection's default catalog. | A valid catalog name | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to list tables from when Cube reads the database structure. Default: every schema in the catalog. | A valid schema name | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_MOUNT_DIR`](/reference/configuration/environment-variables#cubejs_db_export_bucket_mount_dir) | The path of a [DBFS mount][databricks-docs-dbfs] of the [export bucket](#export-bucket). Databricks writes pre-aggregation data to this path instead of to the bucket URL. Not needed with Unity Catalog. | A valid mount path | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Cube reads it only when `driver_factory` returns options besides `type`; see [Limitations](#limitations). Default: `8`. | A valid number | ❌ |
 | [`CUBEJS_JDBC_BATCH_SIZE`](/reference/configuration/environment-variables#cubejs_jdbc_batch_size) | The number of rows read from a result set in one batch. Default: `1024`. | A power of two between `16` and `32768` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
 
@@ -138,8 +140,8 @@ in preview.
 
 You can use measures of type
 [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] in
-pre-aggregations with Databricks. Cube builds them with Databricks's
-[approximate aggregate functions][databricks-docs-approx-agg-fns].
+pre-aggregations with Databricks. Cube builds them with Databricks's [HLL
+sketch functions][databricks-docs-hll-sketch-agg].
 
 ## Pre-aggregation build strategies
 
@@ -157,8 +159,7 @@ strategies][ref-caching-using-preaggs-build-strats].
 
 With an export bucket, Databricks writes pre-aggregation data to files in AWS
 S3, Google Cloud Storage or Azure Blob Storage, and Cube Store loads them from
-there. The data doesn't pass through Cube, so this strategy suits large
-pre-aggregations. Set
+there. The data doesn't pass through Cube. Set
 [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type)
 and [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket),
 plus the credentials for the storage type below. Databricks needs write access
@@ -234,14 +235,15 @@ reads no SSL environment variables for Databricks.
 
 - Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
   returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
-  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+  pre-aggregation queue concurrency: `40` with the default concurrency of `10`. To set the pool
+  size, return `maxPoolSize` from `driver_factory`.
 
 [azure-bs-docs-get-key]: https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage
 [authorize-with-azure-active-directory]: https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory
 [azure-authentication-with-service-principal]: https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-service-principal-portal
 [databricks-catalog]: https://docs.databricks.com/aws/en/catalogs/create-catalog
-[databricks-docs-approx-agg-fns]: https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct
 [databricks-docs-azure]: https://learn.microsoft.com/en-us/azure/databricks/connect/storage/azure-storage
+[databricks-docs-hll-sketch-agg]: https://docs.databricks.com/aws/en/sql/language-manual/functions/hll_sketch_agg
 [databricks-docs-dbfs]: https://docs.databricks.com/aws/en/dbfs/mounts
 [databricks-docs-ip-access-list]: https://docs.databricks.com/aws/en/security/network/front-end/ip-access-list
 [databricks-docs-jdbc-url]: https://docs.databricks.com/aws/en/integrations/compute-details
@@ -251,5 +253,6 @@ reads no SSL environment variables for Databricks.
 [gh-cubejs-jdbc-install]: https://github.com/cube-js/cube/blob/master/packages/cubejs-jdbc-driver/README.md#java-installation
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-databricks-m2m-oauth]: https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
