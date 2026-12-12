@@ -13,20 +13,12 @@ everything in it.
 You can share the following content types:
 
 - **Workbooks** — share the full workbook including all tabs and reports
-- **Dashboards** — share published dashboard views with stakeholders
+- **Dashboards** — sharing a published dashboard shares its workbook, at
+  the same access level
 - **Explorations** — share saved explorations from Analytics Chat, the
   Explore page, or dashboards
 - **Folders** — share everything in a folder at once, see
   [Sharing folders](#sharing-folders)
-
-<Info>
-
-Shared explorations are also available to users through the
-[Google Sheets][ref-google-sheets] and [Microsoft Excel][ref-excel]
-integrations, allowing them to pull exploration results directly into
-their spreadsheets.
-
-</Info>
 
 ## Access levels
 
@@ -39,14 +31,6 @@ Sharing permissions are organized into three levels:
 | **Full access** | Full control including managing who the content is shared with |
 
 The creator of a piece of content automatically receives **Full access**.
-
-<Info>
-
-When sharing is set at the [folder level][ref-folders], content inside
-the folder inherits those permissions. See
-[Permission inheritance](#permission-inheritance) for details.
-
-</Info>
 
 ### Workbooks and dashboards
 
@@ -117,10 +101,6 @@ To share content with specific people or groups:
   />
 </Frame>
 
-You can change a collaborator's access level or remove their access at any
-time from the same dialog, as described in
-[Changing access for existing collaborators](#changing-access-for-existing-collaborators).
-
 Each person you share with, including each member of a group, gets an
 [inbox][ref-inbox] notification and an email that links to the item, unless
 they turned off **Shared with you** under
@@ -158,7 +138,7 @@ removed: change it in the **Share** dialog of that folder. See
 
 ## Sharing with your organization
 
-You can make content available to everyone in your Cube Cloud account:
+You can make content available to everyone in your Cube account:
 
 1. Open the **Share** dialog for the content.
 2. In the **General access** section at the top of the dialog, change the
@@ -200,9 +180,6 @@ same or a higher level on an item, set on the item itself or inherited from a
 folder, that level stays, and nobody loses access. To lower or remove access
 set on an item, use the [Share dialog](#changing-access-for-existing-collaborators)
 of that item. To lower access inherited from a folder, change it on that folder.
-
-Sharing a folder also shares its contents, through
-[permission inheritance](#permission-inheritance).
 
 If some items can't be shared, a message names them, and they stay selected,
 so you can click **Share** again to retry just those.
@@ -262,10 +239,9 @@ Marketing                    ← shared with the Marketing group: Full access
 
 Users can see a folder if any of the following apply:
 
-- They have been granted direct access to the folder
-- They have access to a parent or child folder (ancestor folders are
-  visible for navigation)
-- They have access to content inside the folder
+- They have access to the folder, set on it or on any folder above it
+- They have access to a subfolder or to content anywhere inside the
+  folder, so they can navigate down to it
 
 This ensures users can always navigate to content they have permission to
 view, even if they don't have explicit access to every folder along the
