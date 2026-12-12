@@ -1,110 +1,84 @@
 ---
 title: Calculating share of total
-description: Compute each dimension member's contribution to the grand total—or to a fixed subtotal—using calculated fields or multi-stage measures.
+description: Show each row's share of the grand total or of a subtotal, with a calculated field in a workbook or with multi-stage measures in the data model.
 ---
 
 ## Use case
 
-A common analytics need is to show each row's contribution to the overall
-total. For example, given revenue broken down by product brand, you might want
-to display what percentage of all revenue each brand represents:
+A common question is how much each row contributes to the total. For example,
+given revenue by brand, you want each brand's percentage of all revenue:
 
-| brand            |    revenue | share of total |
-|------------------|-----------:|---------------:|
-| American Apparel |     $5,930 |         28.98% |
-| Patagonia        |       $239 |          1.17% |
-| Columbia         |    $14,302 |         69.85% |
+| brand            | revenue | share of total |
+|------------------|--------:|---------------:|
+| Columbia         |    $200 |            40% |
+| Patagonia        |    $150 |            30% |
+| Levi's           |    $100 |            20% |
+| American Apparel |     $50 |            10% |
 
-There are two ways to achieve this in Cube:
+You can get this in two places:
 
-- **[Calculated fields](#using-calculated-fields)** — add a % of total column
-  directly in a workbook without any data model changes. Best for ad-hoc
-  exploration.
-- **[Data modeling](#data-modeling)** — define the share measure in the
-  semantic model so it is available everywhere: APIs, embedded analytics, AI
-  agents, and Explore. Best for a metric that should be reusable across the
-  product.
+- In Explore or a workbook report, add a
+  [calculated field](#using-calculated-fields). The data model doesn't change.
+- In the [data model](#data-modeling), define a share measure. Every query can
+  use it: the APIs, Explore, workbooks, dashboards and the agent.
 
 ## Using calculated fields
 
-[Calculated fields][ref-calculated-fields] let you add derived columns to a
-workbook report without touching the data model.
+[Calculated fields][ref-calculated-fields] add columns to the results in
+Explore or in a workbook report, without changing the data model. To add a
+share of total column:
 
-To add a % of total column:
-
-1. Build a table with the `products.brand` dimension and the
-   `order_items.total_sale_price` measure.
-2. Open the header menu on the `Total Sale Price` column.
+1. Query the `orders_transactions` view by a dimension, such as **Category**,
+   with the **Total Sale Price** measure.
+2. Open the menu on the **Total Sale Price** column header.
 3. Choose **Calculations → % of total**.
 
-Cube adds a calculated field that divides each row's value by the sum across
-all rows in the result.
+Cube adds a calculated field that divides each row's value by the total of all
+rows in the result.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/calculations-menu-light.png" alt="Explore results with the Total Sale Price column menu open and Calculations, then % of total, highlighted" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/calculations-menu-dark.png" alt="Explore results with the Total Sale Price column menu open and Calculations, then % of total, highlighted" />
 </Frame>
 
-<Note>
-
-`% of total` is available for measures with **Count** or **Sum** aggregation
-types. See [Calculated fields][ref-calculated-fields] for the full list of
-built-in calculations and how to edit them.
-
-</Note>
+Which calculations a measure offers depends on its type. For example, `count`
+and `sum` measures offer **% of total**, and `avg` measures don't. See
+[calculations from existing measures][ref-calculations] for the full list.
 
 ## Data modeling
 
-When the share measure needs to be part of the semantic model — so it is
-returned by the API, visible in Explore, or accessible to AI agents — define
-it using multi-stage measures powered by [Tesseract][link-tesseract].
+A share of total needs three measures:
 
-The key building block is the [`grain`][ref-grain] parameter with `keep_only`:
-when set to an empty list, the inner aggregation stage groups by _nothing_,
-computing the grand total across all rows. The outer stage then joins that total
-back and groups by the query's dimensions as usual.
-
-<Warning>
-
-Multi-stage calculations are powered by Tesseract, the [next-generation data
-modeling engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
-
-Calculating share of total requires three measures:
-
-1. A **base measure** — the regular aggregate, e.g., `total_sale_price`.
-2. A **helper measure** — a multi-stage measure that re-aggregates the base
-   measure with `grain` set to `keep_only: []`, fixing the inner `GROUP BY` to
-   nothing (the grand total). This measure is internal and should be hidden from
-   views.
-3. A **ratio measure** — a multi-stage measure that divides the base by the
-   helper total.
-
-The examples below extend the `order_items` cube from the
-[ecommerce demo model][link-ecommerce-demo]. The `brand` and `category`
-dimensions are proxied from the joined `products` cube so they can be
-referenced by `grain`.
+1. A **base measure**, the regular aggregate: `total_sale_price`.
+2. A **total measure**, a [multi-stage measure][ref-multi-stage] that
+   aggregates the base measure again with [`grain`][ref-grain] set to
+   `keep_only: []`. Its inner stage groups by no dimensions, so it computes the
+   grand total and repeats it on every row.
+3. A **share measure**, a multi-stage measure that divides the base measure by
+   the total measure.
 
 ### Share of grand total
 
-Add the three measures to `order_items`:
+Add the three measures to the `order_items` cube. Its `brand` and `category`
+dimensions are [proxies][ref-proxy] of the joined `products` cube's dimensions,
+so the [view](#hide-the-total-measures-in-a-view) can list them from the
+`order_items` join path alone:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: order_items
-    sql_table: ECOMMERCE.ORDER_ITEMS
+    sql_table: order_items
 
     joins:
       - name: products
-        sql: "{CUBE.product_id} = {products.id}"
+        sql: "{CUBE}.product_id = {products.id}"
         relationship: many_to_one
 
     dimensions:
       - name: id
-        sql: ID
+        sql: id
         type: number
         primary_key: true
 
@@ -112,9 +86,13 @@ cubes:
         sql: "{products.brand}"
         type: string
 
+      - name: category
+        sql: "{products.category}"
+        type: string
+
     measures:
       - name: total_sale_price
-        sql: SALE_PRICE
+        sql: sale_price
         type: sum
         format: currency
 
@@ -130,34 +108,57 @@ cubes:
         sql: "1.0 * {total_sale_price} / NULLIF({total_revenue_grand_total}, 0)"
         type: number
         format: percent
+
+  - name: products
+    sql_table: products
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: brand
+        sql: brand
+        type: string
+
+      - name: category
+        sql: category
+        type: string
 ```
 
 ```javascript title="JavaScript"
 cube(`order_items`, {
-  sql_table: `ECOMMERCE.ORDER_ITEMS`,
+  sql_table: `order_items`,
 
   joins: {
     products: {
-      sql: `${CUBE.product_id} = ${products.id}`,
+      sql: `${CUBE}.product_id = ${products.id}`,
       relationship: `many_to_one`
     }
   },
 
   dimensions: {
     id: {
-      sql: `ID`,
+      sql: `id`,
       type: `number`,
       primary_key: true
     },
+
     brand: {
       sql: `${products.brand}`,
+      type: `string`
+    },
+
+    category: {
+      sql: `${products.category}`,
       type: `string`
     }
   },
 
   measures: {
     total_sale_price: {
-      sql: `SALE_PRICE`,
+      sql: `sale_price`,
       type: `sum`,
       format: `currency`
     },
@@ -179,83 +180,51 @@ cube(`order_items`, {
     }
   }
 })
+
+cube(`products`, {
+  sql_table: `products`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    brand: {
+      sql: `brand`,
+      type: `string`
+    },
+
+    category: {
+      sql: `category`,
+      type: `string`
+    }
+  }
+})
 ```
 
 </CodeGroup>
 
-`keep_only: []` tells Tesseract that the inner stage for `total_revenue_grand_total`
-should group by no dimensions, producing a single grand-total row. The outer stage
-joins it back and groups by whatever dimensions are in the query (e.g., `brand`),
-so every row receives the same total denominator.
+In a query by `brand`, `total_revenue_grand_total` is the revenue of all
+brands on every row, and `revenue_share` divides each brand's revenue by it.
+The same measures work by any other dimension, such as `category`.
 
-### Hiding the helper measure from views
+### Share of a subtotal
 
-`total_revenue_grand_total` is a computation artifact — its value never changes
-with dimension grouping, so it is meaningless to end users on its own. Exclude it
-from the view using the `excludes` key while keeping `includes: "*"` for everything
-else:
-
-```yaml
-views:
-  - name: orders_transactions
-    cubes:
-      - join_path: order_items
-        includes: "*"
-        excludes:
-          - total_revenue_grand_total
-
-      - join_path: order_items.products
-        prefix: true
-        includes: "*"
-
-      # ... other join paths
-```
-
-Only `total_sale_price` and `revenue_share` are exposed to consumers of the view.
-
-### Share of a fixed subtotal
-
-Sometimes you want each row's share _within a category_ rather than the
-overall total — for example, each brand's share of its product category's
-revenue.
-
-Use `grain` with `keep_only` set to the dimension you want to _fix_ as the
-subtotal boundary. The inner stage will group only by that dimension, and the
-outer stage will group by the full set of query dimensions:
+To get each row's share of a subtotal instead, such as each brand's share of
+its category's revenue, list the subtotal's dimension in `keep_only`. Add these
+measures to `order_items`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: order_items
-    sql_table: ECOMMERCE.ORDER_ITEMS
-
-    joins:
-      - name: products
-        sql: "{CUBE.product_id} = {products.id}"
-        relationship: many_to_one
-
-    dimensions:
-      - name: id
-        sql: ID
-        type: number
-        primary_key: true
-
-      - name: brand
-        sql: "{products.brand}"
-        type: string
-
-      - name: category
-        sql: "{products.category}"
-        type: string
+    # ...
 
     measures:
-      - name: total_sale_price
-        sql: SALE_PRICE
-        type: sum
-        format: currency
-
-      - name: category_revenue_grand_total
+      - name: category_revenue_total
         multi_stage: true
         sql: "{total_sale_price}"
         type: sum
@@ -265,57 +234,28 @@ cubes:
 
       - name: revenue_share_of_category
         multi_stage: true
-        sql: "1.0 * {total_sale_price} / NULLIF({category_revenue_grand_total}, 0)"
+        sql: "1.0 * {total_sale_price} / NULLIF({category_revenue_total}, 0)"
         type: number
         format: percent
 ```
 
 ```javascript title="JavaScript"
 cube(`order_items`, {
-  sql_table: `ECOMMERCE.ORDER_ITEMS`,
-
-  joins: {
-    products: {
-      sql: `${CUBE.product_id} = ${products.id}`,
-      relationship: `many_to_one`
-    }
-  },
-
-  dimensions: {
-    id: {
-      sql: `ID`,
-      type: `number`,
-      primary_key: true
-    },
-    brand: {
-      sql: `${products.brand}`,
-      type: `string`
-    },
-    category: {
-      sql: `${products.category}`,
-      type: `string`
-    }
-  },
+  // ...
 
   measures: {
-    total_sale_price: {
-      sql: `SALE_PRICE`,
-      type: `sum`,
-      format: `currency`
-    },
-
-    category_revenue_grand_total: {
+    category_revenue_total: {
       multi_stage: true,
       sql: `${total_sale_price}`,
       type: `sum`,
       grain: {
-        keep_only: [`category`]
+        keep_only: [category]
       }
     },
 
     revenue_share_of_category: {
       multi_stage: true,
-      sql: `1.0 * ${total_sale_price} / NULLIF(${category_revenue_grand_total}, 0)`,
+      sql: `1.0 * ${total_sale_price} / NULLIF(${category_revenue_total}, 0)`,
       type: `number`,
       format: `percent`
     }
@@ -325,38 +265,135 @@ cube(`order_items`, {
 
 </CodeGroup>
 
-With `keep_only: [category]`, the inner stage computes revenue per category.
-The outer stage groups by both `category` and `brand`, so each brand row
-divides its revenue by the right category total. Exclude
-`category_revenue_grand_total` from the view the same way as shown above.
+In a query by `category` and `brand`, the inner stage of
+`category_revenue_total` groups by `category` only, so every brand row
+gets its category's revenue. `revenue_share_of_category` divides each brand's
+revenue by it. `keep_only` drops every dimension it doesn't list, time
+dimensions included. So in a query by `brand` alone, `category_revenue_total`
+is the grand total.
+
+### Keep the share when a query filters to one brand
+
+A multi-stage measure applies the query's filters too. So in a query filtered to
+one brand, the total is that brand's revenue, and its share is 100%. To keep the
+total of all brands, add [`filter`][ref-filter] with `exclude` to the total
+measure. It drops the filter on `brand` from that measure only:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: order_items
+    # ...
+
+    measures:
+      - name: total_revenue_grand_total
+        multi_stage: true
+        sql: "{total_sale_price}"
+        type: sum
+        grain:
+          keep_only: []
+        filter:
+          exclude:
+            - brand
+```
+
+```javascript title="JavaScript"
+cube(`order_items`, {
+  // ...
+
+  measures: {
+    total_revenue_grand_total: {
+      multi_stage: true,
+      sql: `${total_sale_price}`,
+      type: `sum`,
+      grain: {
+        keep_only: []
+      },
+      filter: {
+        exclude: [brand]
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+With it, a query filtered to Patagonia returns 30%, Patagonia's share of all
+revenue. `exclude` drops only the filters on the members it lists, so list the
+member that queries filter on.
+
+### Hide the total measures in a view
+
+The total measures exist only to compute the share measures. To keep them out
+of the
+[view][ref-views] that people query, list them in `excludes`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_transactions
+    cubes:
+      - join_path: order_items
+        includes: "*"
+        excludes:
+          - total_revenue_grand_total
+          - category_revenue_total
+```
+
+```javascript title="JavaScript"
+view(`orders_transactions`, {
+  cubes: [
+    {
+      join_path: order_items,
+      includes: `*`,
+      excludes: [
+        `total_revenue_grand_total`,
+        `category_revenue_total`
+      ]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+The share measures still work through the view.
+
+## Query
+
+Query the share of total by category through the view with
+[Semantic SQL][ref-semantic-sql]. In Explore, click
+[**Paste semantic SQL query**][ref-explore-paste] and run:
+
+```sql
+SELECT
+  orders_transactions.category,
+  MEASURE(orders_transactions.total_sale_price),
+  MEASURE(orders_transactions.revenue_share)
+FROM orders_transactions
+GROUP BY 1
+ORDER BY 2 DESC
+```
 
 ## Result
 
-Because `total_revenue_grand_total` is excluded from the view, only the
-meaningful measures — `total_sale_price` and `revenue_share` — are visible
-to end users in Explore, workbooks, and the API.
+Each category gets its revenue and its share of all revenue. The view lists the
+share measures but not the total measures:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/result-light.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists Total Sale Price and Revenue Share, and the results show the revenue share of each category" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/result-dark.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists Total Sale Price and Revenue Share, and the results show the revenue share of each category" />
 </Frame>
 
-<Note>
-
-Query filters applied to the dimension used in share calculations (e.g.,
-filtering to a specific brand) will also filter the data used to compute
-the total, making that row's share appear as 100%. To keep the total
-unaffected by such filters, use the [`filter`][ref-filter] parameter to
-exclude them from the helper measure — see [share of total (filter
-override)][ref-share-filter].
-
-</Note>
-
-
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
-[link-ecommerce-demo]: https://github.com/cubedevinc/ecommerce_demo
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-calculations]: /docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures
+[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-grain]: /reference/data-modeling/measures#grain
 [ref-filter]: /reference/data-modeling/measures#filter
-[ref-share-filter]: /docs/data-modeling/measures#share-of-total-filter-override
-[ref-dynamic-params]: /recipes/data-modeling/passing-dynamic-parameters-in-a-query
-[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-proxy]: /docs/data-modeling/dimensions#proxy-dimensions
+[ref-views]: /docs/data-modeling/views
+[ref-semantic-sql]: /docs/introduction#semantic-sql
+[ref-explore-paste]: /docs/explore-analyze/explore#from-the-sidebar
