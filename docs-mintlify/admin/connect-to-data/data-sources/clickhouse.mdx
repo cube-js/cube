@@ -211,9 +211,8 @@ module.exports = {
 </CodeGroup>
 
 Don't put a per-user value, such as the token of the API request, in the
-headers. Cube keeps the headers of the first request for each orchestrator ID.
-If you use scheduled refreshes, return every tenant's security context, with
-its `tenant_id`, from
+headers. If you use scheduled refreshes, return every tenant's security
+context, with its `tenant_id`, from
 [`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts).
 
 ## Query attribution
