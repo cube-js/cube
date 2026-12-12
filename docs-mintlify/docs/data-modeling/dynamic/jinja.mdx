@@ -166,8 +166,10 @@ A file with only macros renders to nothing, so it adds nothing to the data
 model.
 
 `cents_to_dollars` returns a single line, so the block scalar alone is enough.
-A macro that can return more than one line also needs the `indent` filter: see
-[pass a SQL expression to a macro](#emitting-sql-from-a-macro).
+If a macro can return more than one line, apply `indent` and then `safe` to the
+call, for example `{{ common.some_macro('amount') | indent(10) | safe }}`. See
+[pass a SQL expression to a macro](#emitting-sql-from-a-macro) for how to pick
+the width.
 
 ## Preview the rendered YAML {#previewing-yaml}
 
@@ -459,12 +461,11 @@ always available, so don't list it.
 
 - When Cube recompiles the data model, for example after
   [`schema_version`][ref-schema-version] returns a new value or `globals.py`
-  changes, it doesn't render again the templates whose files haven't changed,
-  unless a file that defines a macro changed. So their Python functions aren't
-  called again, and a model built from an API
-  keeps the old definitions
-  ([#10383](https://github.com/cube-js/cube/issues/10383)). If only some files
-  change, one compilation can mix new results with old ones.
+  changes, it doesn't render templates whose files haven't changed. It doesn't
+  call their Python functions again either, so a model built from an API keeps
+  the old definitions ([#10383](https://github.com/cube-js/cube/issues/10383)).
+  A change to any file that defines a macro renders all templates again. If only
+  some files change, one compilation can mix new results with old ones.
 - In Cube Core, there's no way to preview the rendered YAML
   ([#8134](https://github.com/cube-js/cube/issues/8134)).
 

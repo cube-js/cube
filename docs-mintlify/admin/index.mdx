@@ -161,8 +161,14 @@ List Python packages in `requirements.txt` and npm packages in
 Cube Core doesn't install the Python packages listed in `requirements.txt`.
 To use them, install them in a [custom Docker image][ref-custom-docker-image].
 
-If you have specified npm packages in the `package.json` file, make sure
-to install them by running `npm install` inside the Docker container.
+To install the npm packages listed in `package.json`, run `npm install` in the
+Cube container, where `cube` is the name of the Cube service in
+`docker-compose.yml`:
+
+```bash
+docker compose exec cube npm install
+```
+
 You can also run `npm install` on your machine and mount `node_modules` under
 `/cube/conf`. Packages with native extensions may not work this way.
 

@@ -234,15 +234,6 @@ services:
       - cube_refresh_worker
 ```
 
-<Warning>
-
-If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
-also configure [`scheduled_refresh_contexts`][ref-config-sched-ref-ctx].
-Without it, the refresh worker builds pre-aggregations with an `undefined`
-security context.
-
-</Warning>
-
 ### Securing Cube Store
 
 All Cube Store nodes (both router and workers) should only be accessible to Cube
@@ -449,6 +440,15 @@ availability.
 # Set to true so a Cube instance acts as a refresh worker
 CUBEJS_REFRESH_WORKER=true
 ```
+
+<Info>
+
+If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
+also configure [`scheduled_refresh_contexts`][ref-config-sched-ref-ctx].
+Without it, the refresh worker builds pre-aggregations with an `undefined`
+security context.
+
+</Info>
 
 ### Set up Cube Store
 

@@ -224,9 +224,9 @@ print(column)
 
 #### `Model.primary_key`
 
-This method returns the primary key column, if this dbt model has any, as an
-instance of the `Column` class. Returns `None` if there's no primary key in
-this dbt model.
+This property exposes a list of the primary key columns of this dbt model as
+instances of the `Column` class. The list is empty if this dbt model has no
+primary key.
 
 ```python
 from cube_dbt import Dbt
