@@ -275,9 +275,11 @@ view(`posts_with_topics`, {
 </CodeGroup>
 
 The `post_topics` table has no key column, so its primary key combines
-`post_id` and `topic_id`. A query for `count` by `topics_name` counts each post
-once in each of its topics: `post_topics` repeats the rows of `posts`, so Cube
-computes `COUNT(DISTINCT "posts".id)`.
+`post_id` and `topic_id`. The `||` operator concatenates strings in Postgres.
+In MySQL, where `||` is a logical `OR`, use `CONCAT` or your database's
+equivalent. A query for `count` by `topics_name` counts each post once in each
+of its topics: `post_topics` repeats the rows of `posts`, so Cube computes
+`COUNT(DISTINCT "posts".id)`.
 
 ## Direction of joins
 
@@ -477,9 +479,8 @@ others, the query fails with [`Can't find join path`](#cant-find-join-path).
 
 ### Diamond subgraphs
 
-A _diamond subgraph_ is two or more join paths between the same two cubes. A
-query can take either path and give different numbers, so name the path with a
-[join path](#join-paths). In this example, an order has a customer and ships from a warehouse, and each of
+A _diamond subgraph_ is two or more join paths between the same two cubes. In
+this example, an order has a customer and ships from a warehouse, and each of
 them is in a country. So `orders` reaches `countries` through `customers` and
 through `warehouses`:
 
@@ -875,7 +876,8 @@ side of a join has a `count`, `sum`, `avg` or `number` measure and no [primary
 key][ref-primary-key]. The error names that cube in quotes. Cube needs the key
 to [count each row once](#fan-and-chasm-traps).
 
-Define a primary key dimension. If no single column is unique, combine several:
+Define a primary key dimension. If no single column is unique, combine several.
+The example concatenates them with Postgres's `||`. In MySQL, use `CONCAT`:
 
 <CodeGroup>
 
