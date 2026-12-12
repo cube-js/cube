@@ -92,7 +92,8 @@ type QueryTimeDimension<T> = T extends { timeDimensions?: readonly (infer U)[]; 
 
 /**
  * What `CubeApi.sql()` resolves with: a `SqlQuery` per query for an array or a `compareDateRange` query.
- * A value typed as `Query` gets `SqlQuery` even if it carries `compareDateRange`; check `Array.isArray()`.
+ * Where the type can't show whether `compareDateRange` is set (a `Query` value, time dimensions from
+ * variables or a conditional), check `Array.isArray()` on the result.
  */
 export type SqlQueryResult<T extends DeeplyReadonly<Query | Query[]>> =
   0 extends (1 & T) ? SqlQuery :
