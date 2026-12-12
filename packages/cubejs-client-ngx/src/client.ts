@@ -1,5 +1,6 @@
 import { Injectable, Inject } from '@angular/core';
 import { Observable, from, BehaviorSubject } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
 import cube, {
   CubeApi,
   CubeApiOptions,
@@ -85,16 +86,14 @@ export class CubeClient {
     return from(this.apiInstance().meta(options));
   }
 
+  /**
+   * Loads each query that `query` emits. A new query drops the result of the
+   * previous load, so the stream only emits the latest query's result. A
+   * failed load ends the stream with its error.
+   */
   public watch(query, params = {}): Observable<ResultSet<any>> {
-    return new Observable((observer) => query.subscribe({
-      next: async (currentQuery) => {
-        try {
-          const resultSet = await this.apiInstance().load(currentQuery, params);
-          observer.next(resultSet);
-        } catch (err) {
-          observer.error(err);
-        }
-      },
-    }));
+    return from(query).pipe(
+      switchMap((currentQuery) => this.load(currentQuery, params))
+    );
   }
 }
