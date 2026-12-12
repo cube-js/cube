@@ -431,6 +431,7 @@ export class CubeEvaluator extends CubeSymbols {
   protected prepareCube(cube: any, errorReporter: ErrorReporter): EvaluatedCube {
     this.prepareJoins(cube, errorReporter);
     this.preparePreAggregations(cube, errorReporter);
+    this.prepareRollupLambdaSourceData(cube, errorReporter);
     this.prepareMembers(cube.measures, cube, errorReporter);
     this.prepareMembers(cube.dimensions, cube, errorReporter);
     this.prepareMembers(cube.segments, cube, errorReporter);
@@ -1191,6 +1192,34 @@ export class CubeEvaluator extends CubeSymbols {
           };
         }
       }
+    }
+  }
+
+  // PreAggregationPartitionRangeLoader unions source data only with a partitioned rollup
+  protected prepareRollupLambdaSourceData(cube: any, errorReporter: ErrorReporter) {
+    const lambdas = Object.entries<any>(cube.preAggregations || {})
+      .filter(([, preAggregation]) => preAggregation.type === 'rollupLambda' && preAggregation.unionWithSourceData);
+
+    for (const [name, preAggregation] of lambdas) {
+      const rollupName = this.lastRollupNameInCube(cube.name, preAggregation.rollupReferences);
+      const rollup = rollupName && cube.preAggregations[rollupName];
+      // A nested rollupLambda or rollupJoin is left to query time
+      if (rollup && !['rollupLambda', 'rollupJoin'].includes(rollup.type) && !rollup.partitionGranularity) {
+        errorReporter.error(
+          `rollupLambda '${cube.name}.${name}' has unionWithSourceData enabled, but its last rollup '${cube.name}.${rollupName}' has no partitionGranularity. ` +
+          'Source data is unioned only after the last built partition: add partitionGranularity to the rollup or remove unionWithSourceData.'
+        );
+      }
+    }
+  }
+
+  // A bad reference, or a last rollup in another cube, is reported at query time
+  protected lastRollupNameInCube(cubeName: string, rollupReferences: SqlFn): string | undefined {
+    try {
+      const [rollupCube, rollupName] = R.last(([] as string[]).concat(this.evaluateRollupReferences(cubeName, rollupReferences)))?.split('.') ?? [];
+      return rollupCube === cubeName ? rollupName : undefined;
+    } catch {
+      return undefined;
     }
   }
 
