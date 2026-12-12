@@ -1372,6 +1372,8 @@ A table is touched when it is rebuilt, when a Refresh Worker checks its
 freshness, and when a build job with `"force": false` finds it current. A query
 on an API instance doesn't touch it: it keeps the table only for
 [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout).
+Cube keeps the tables a [refresh group](/docs/pre-aggregations/refresh-groups)
+records for as long as its record lasts.
 The first drop will be initiated when the Refresh Worker
 is able to check freshness for every `scheduledRefresh: true` pre-aggregation.
 If you have multiple Refresh Workers with different data model versions sharing
