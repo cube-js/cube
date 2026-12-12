@@ -1043,6 +1043,7 @@ export class RefreshScheduler {
 
         do {
           update.again = false;
+
           for (let attempt = 1; !(await check()) && attempt < this.refreshGroupJobAttempts; attempt++) {
             await pausePromise(attempt * 1000);
           }
