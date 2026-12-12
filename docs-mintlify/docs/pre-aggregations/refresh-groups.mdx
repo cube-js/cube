@@ -12,9 +12,7 @@ has got, such as the time of the last finished load. A *check* is when Cube
 compares the group's partitions against the `watermark` value and updates its record of the tables the group serves (see [Which tables queries
 read](#which-tables-queries-read)). A partition is *current for* a `watermark`
 value once its newest table was built for that value, or a check found that the
-value doesn't require rebuilding it. For when queries don't read a consistent
-state, see [When queries read the latest
-tables](#when-queries-read-the-latest-tables) and [Limitations](#limitations).
+value doesn't require rebuilding it.
 
 ## Set up a refresh group
 
@@ -137,43 +135,36 @@ follows:
 Choose a `watermark` whose value changes less often than once per full rebuild
 of the partitions that read it. Otherwise, queries never switch to the newer tables.
 
-A pre-aggregation can be in several groups. Each group records its tables apart,
-and rebuilds them for its own `watermark` only when their SQL reads it.
+A pre-aggregation can be in several groups, and each group records its tables
+apart.
 
 ## When queries read the latest tables
 
-Queries read a pre-aggregation's latest tables, as if it weren't in a group:
+Queries read a pre-aggregation's latest tables, as if it weren't in a group, in
+these cases:
 
-- until the group's tables are first recorded, when every partition of the group
-  is current for the same `watermark` value for the first time. On a Shared
-  deployment, which runs no refresh worker, that happens only through
-  Orchestration API build jobs. `WATERMARKS` reads the group's current
-  `watermark`;
-- after you add, remove or change a pre-aggregation of the group (see below).
-  Until the next check, `WATERMARKS` reads the last `watermark` value that
-  every partition of the group was current for. After that check, it reads the
-  group's current `watermark`;
-- after you change the `sql` or `every` of the `watermark`: the whole group
-  reads its latest tables at once, until every partition of the group is
-  current for the same `watermark` value again. `WATERMARKS` reads the group's
-  current `watermark`;
-- once the group's record expires. The record lasts
-  [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
-  from when a check last wrote it. A check that changes nothing writes it again
-  once half of that time has passed. Without a refresh worker, only build jobs
-  check the group, so trigger build jobs for the group and request their
-  statuses at least that often. `WATERMARKS` reads the group's current
-  `watermark`;
-- while the groups of a pre-aggregation in several groups record different
-  tables for it. `WATERMARKS` reads the `watermark` in each group's own record.
+| Case | Which tables queries read | What `WATERMARKS` reads | Until |
+| --- | --- | --- | --- |
+| The group's tables aren't recorded yet | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| You add a pre-aggregation to the group, or change its measures, dimensions, SQL or indexes | That pre-aggregation's latest tables | The last `watermark` value that every partition of the group was current for | The next check |
+| A check runs after you add, change or remove a pre-aggregation of the group | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| You change the `sql` or `every` of the group's `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| The group's record expires | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| A pre-aggregation is in several groups, and they record different tables for it | That pre-aggregation's latest tables | The `watermark` in each group's own record | The groups record the same tables for it |
 
+Removing a pre-aggregation from the group changes nothing until the next check.
+A change to a pre-aggregation's `refresh_key` or build range alone doesn't make
+queries read its latest tables.
 
-When you add a pre-aggregation to the group, or change a pre-aggregation's
-measures, dimensions, SQL or indexes, only that pre-aggregation reads its latest
-tables until the next check. From that check on, and from the first check after
-you remove a pre-aggregation from the group, every pre-aggregation of the group
-does, until every partition is current for the same `watermark` value. A change to a
-pre-aggregation's `refresh_key` or build range alone doesn't do this.
+On a Shared deployment, which runs no refresh worker, the group's tables are
+recorded only through Orchestration API build jobs.
+
+The group's record lasts
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
+from when a check last wrote it. A check that changes nothing writes it again
+once half of that time has passed. Without a refresh worker, only build jobs
+check the group. So trigger build jobs for the group and request their statuses
+at least that often.
 
 ## New partitions
 
