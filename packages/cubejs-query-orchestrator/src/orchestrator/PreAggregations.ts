@@ -1,6 +1,6 @@
 import R from 'ramda';
 import crypto from 'crypto';
-import { getEnv, LoggerFn, watermarkParamGroup, WatermarkScope } from '@cubejs-backend/shared';
+import { getEnv, LoggerFn, pausePromise, watermarkParamGroup, WatermarkScope } from '@cubejs-backend/shared';
 
 import { BaseDriver, CreateTableIndex, InlineTable, QueuePriority, TableColumn, } from '@cubejs-backend/base-driver';
 import type { QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
@@ -773,6 +773,8 @@ export class PreAggregations {
     requestId: string,
     // Bounds the partitions checked at once
     limit: <T>(check: () => Promise<T>) => Promise<T> = check => check(),
+    // Waits up to the lock's lifetime for a worker holding it, for a caller that won't check again
+    waitForLock = false,
   ): Promise<RefreshGroupSnapshot | null> {
     const { timezone, preAggregationsSchema, sourcePreAggregationsSchema } = members[0].preAggregation;
     const first: RefreshGroupKeyDescription = { refreshGroup: group, timezone, preAggregationsSchema, sourcePreAggregationsSchema };
@@ -822,8 +824,8 @@ export class PreAggregations {
 
     let result: RefreshGroupSnapshot | null = null;
     // One worker at a time reads and writes a group's snapshot. A worker that finds it locked
-    // leaves it to the one holding the lock.
-    await this.queryCache.withLock(key, 60, async () => {
+    // leaves it to the one holding the lock, unless it waits.
+    const write = async () => {
       const existing = await this.getRefreshGroupSnapshotAt(key);
       if (existing && existing.checkedAt > checkedAt) {
         result = existing;
@@ -882,7 +884,11 @@ export class PreAggregations {
       }
 
       result = snapshot;
-    });
+    };
+    const deadline = Date.now() + 60 * 1000;
+    while (!(await this.queryCache.withLock(key, 60, write)) && waitForLock && Date.now() < deadline) {
+      await pausePromise(1000);
+    }
     // After the snapshot, so a query that reads the new version finds it once there is one
     await this.queryCache.getCacheDriver().set(this.refreshGroupVersionKey(first), groupVersion, this.touchTablePersistTime);
 

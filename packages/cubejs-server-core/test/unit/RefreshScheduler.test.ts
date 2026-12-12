@@ -1471,6 +1471,18 @@ cubes:
     });
   });
 
+  test('A check after build jobs waits for the group\'s lock and retries a failed check', async () => {
+    const { refreshScheduler } = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-jobs-retry' };
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshots')
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+
+    await refreshScheduler.updateRefreshGroupSnapshotsAfterJobs(ctx, ['UTC'], ['Orders.etl']);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls.map(args => args[5])).toEqual([true, true]);
+  });
+
   test('A stored iterator\'s refresh group step reuses the partitions the iterator expanded', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     const { refreshScheduler, mockDriver, serverCore } = setupScheduler({
@@ -1485,6 +1497,7 @@ cubes:
     await run();
     const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
     const expand = jest.spyOn(orchestratorApi, 'expandPartitionsInPreAggregations');
+
     try {
       await run();
       expect(expand).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import R from 'ramda';
 import pLimit from 'p-limit';
 import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
-import { Required } from '@cubejs-backend/shared';
+import { pausePromise, Required } from '@cubejs-backend/shared';
 import type { PreAggregationInfo } from '@cubejs-backend/schema-compiler';
 import type { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import {
@@ -772,7 +772,10 @@ export class RefreshScheduler {
   }
 
   // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
-  protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
+  // How many times a check after build jobs runs before it gives up on a group that fails
+  protected refreshGroupJobAttempts = 3;
+
+    protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
 
   protected refreshQueriesCacheFor(context: RequestContext, { queryIteratorState }: ScheduledRefreshQueryingOptions): RefreshQueriesCache {
     if (!queryIteratorState) {
@@ -905,6 +908,7 @@ export class RefreshScheduler {
    * Records the tables each refresh group serves: after each pass that reaches its end, and at most
    * once per `refreshGroupSnapshotInterval` after a pass that stops early.
    * A group that fails is logged and left as it is: it neither stops the others nor fails the pass.
+   * Returns whether every group was checked.
    */
   protected async updateRefreshGroupSnapshots(
     context: RequestContext,
@@ -913,8 +917,12 @@ export class RefreshScheduler {
     queriesCache: RefreshQueriesCache,
     // Only these groups, by path; every group when unset
     refreshGroups?: string[],
-  ) {
+    // For a caller that won't check again: wait for a worker that holds a group's lock
+    waitForLock = false,
+  ): Promise<boolean> {
+    let checked = true;
     const logError = (e: any, refreshGroup?: string) => {
+      checked = false;
       if (e?.error !== 'Continue wait') {
         this.serverCore.logger('Refresh Group Snapshot Error', {
           refreshGroup,
@@ -935,7 +943,7 @@ export class RefreshScheduler {
       const grouped = (await compilerApi.scheduledPreAggregations())
         .filter(p => groupsOf(p.preAggregation.refreshGroup).length);
       if (!grouped.length) {
-        return;
+        return true;
       }
 
       const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
@@ -991,7 +999,7 @@ export class RefreshScheduler {
         .filter(({ group, members: [{ preAggregation }] }) => !failedGroups.has(groupKey(group.id, preAggregation.timezone)))
         .map(async ({ group, members }) => {
           try {
-            await preAggregations.updateRefreshGroupSnapshot(group, members, context.requestId, limit);
+            await preAggregations.updateRefreshGroupSnapshot(group, members, context.requestId, limit, waitForLock);
           } catch (e) {
             logError(e, group.id);
           }
@@ -999,12 +1007,14 @@ export class RefreshScheduler {
     } catch (e) {
       logError(e);
     }
+    return checked;
   }
 
   /**
    * Records the tables of refresh groups once build jobs of their pre-aggregations finish, for a
    * deployment that builds through jobs rather than a refresh worker. A call for the same groups
-   * while one runs makes it run once more, and returns once that run ends.
+   * while one runs makes it run once more, and returns once that run ends. A finished job asks
+   * only once, so a check waits for a worker holding a group's lock and retries after an error.
    */
   public async updateRefreshGroupSnapshotsAfterJobs(
     context: RequestContext,
@@ -1024,14 +1034,18 @@ export class RefreshScheduler {
         const compilerApi = await this.serverCore.getCompilerApi(context);
         const concurrency = (await this.getSchedulerConcurrency(this.serverCore, context)) || 1;
 
+        const check = () => this.updateRefreshGroupSnapshots(context, compilerApi, {
+          concurrency,
+          workerIndices: R.range(0, concurrency),
+          timezones,
+          contextSymbols: { securityContext: context.securityContext },
+        }, {}, refreshGroups, true);
+
         do {
           update.again = false;
-          await this.updateRefreshGroupSnapshots(context, compilerApi, {
-            concurrency,
-            workerIndices: R.range(0, concurrency),
-            timezones,
-            contextSymbols: { securityContext: context.securityContext },
-          }, {}, refreshGroups);
+          for (let attempt = 1; !(await check()) && attempt < this.refreshGroupJobAttempts; attempt++) {
+            await pausePromise(attempt * 1000);
+          }
         } while (update.again);
       } finally {
         this.refreshGroupJobUpdates.delete(key);

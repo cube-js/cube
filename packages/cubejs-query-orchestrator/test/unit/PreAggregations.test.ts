@@ -2835,6 +2835,34 @@ describe('PreAggregations', () => {
         .toEqual(expect.arrayContaining([...months.map(target), 'stb_pre_aggregations.orders_daily_c_s_2']));
     });
 
+    test('waits for a worker holding the group\'s lock only when asked', async () => {
+      const daily = description();
+      const members = [{ preAggregation: daily, partitions: [daily] }];
+      const loadAll = jest.spyOn(preAggregations, 'loadAllPreAggregationsIfNeeded').mockImplementation(async ({ preAggregations: list }) => ({
+        preAggregationsTablesToTempTables: list.map(p => [p.tableName, {
+          targetTableName: `${p.tableName}_c_s_2`,
+          refreshKeyValues: [[{ refresh_key: 2 }]],
+          lastUpdatedAt: 2,
+          buildRangeEnd: '2024-01-28T23:59:59.999',
+          versionStatus: 'done',
+        }]),
+        values: null,
+      }));
+      const withLock = jest.spyOn(queryCache!, 'withLock').mockResolvedValueOnce(false);
+
+      try {
+        expect(await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], members, 'skips')).toBeNull();
+
+        withLock.mockResolvedValueOnce(false);
+        const snapshot = await preAggregations.updateRefreshGroupSnapshot(daily.refreshGroups![0], members, 'waits', undefined, true);
+        expect(withLock).toHaveBeenCalledTimes(3);
+        expect(snapshot!.preAggregations[daily.tableName].tables).toContain('stb_pre_aggregations.orders_daily_c_s_2');
+      } finally {
+        withLock.mockRestore();
+        loadAll.mockRestore();
+      }
+    });
+
     test('forgets the tables of a snapshot once the store no longer lists it', async () => {
       await preAggregations.refreshGroupSnapshotTables();
       expect(preAggregations.cachedRefreshGroupTableLists()).toHaveLength(1);
