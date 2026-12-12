@@ -771,11 +771,11 @@ export class RefreshScheduler {
     };
   }
 
-  // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
   // How many times a check after build jobs runs before it gives up on a group that fails
   protected refreshGroupJobAttempts = 3;
 
-    protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
+  // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
+  protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
 
   protected refreshQueriesCacheFor(context: RequestContext, { queryIteratorState }: ScheduledRefreshQueryingOptions): RefreshQueriesCache {
     if (!queryIteratorState) {
