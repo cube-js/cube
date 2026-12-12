@@ -19,7 +19,8 @@ npm install @cubejs-client/core @cubejs-client/ws-transport
 ## `WebSocketTransport`
 
 Create a transport and pass it to `cube` as the `transport` option. The
-transport sends the token, so you don't pass one to `cube`:
+transport sends the token, so you don't pass one to `cube`. In the example,
+`CUBE_API_TOKEN` stands for your [API token][ref-auth]:
 
 ```javascript
 import cube from "@cubejs-client/core"
@@ -37,7 +38,7 @@ const subscription = cubeApi.subscribe(
   {},
   (error, resultSet) => {
     if (!error) {
-      renderChart(resultSet.chartPivot())
+      // Render resultSet.chartPivot()
     }
   }
 )

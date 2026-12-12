@@ -344,16 +344,13 @@ export function Explorer() {
 }
 ```
 
-To restore a saved session, pass the value you saved from `onVizStateChanged` as
-`initialVizState`.
-
 | Prop | Type | Description |
 | --- | --- | --- |
 | `render` | `(props) => React.ReactNode` | Renders your query builder. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
 | `defaultQuery` | `Query` | The query to start with, if `initialVizState` has none. |
 | `defaultChartType` | [`ChartType`](#charttype) | The chart type to start with, if `initialVizState` has none. Default: `line`. |
-| `initialVizState` | [`VizState`](#vizstate) | The query, chart type and pivot configuration to start with. |
+| `initialVizState` | [`VizState`](#vizstate) | The query, chart type and pivot configuration to start with, such as a value you saved from `onVizStateChanged`. |
 | `onVizStateChanged` | `(vizState: VizState) => void` | Called with the new query, chart type and pivot configuration after each change. Use it to save the state outside the component. |
 | `disableHeuristics` | `boolean` | If `true`, the component applies changes as they are. By default, it adjusts the query and chart type as members change: for example, adding the first measure also adds its default time dimension and sets the chart type. Default: `false`. |
 | `stateChangeHeuristics` | `(state, newState) => newState` | Replaces the default heuristics. It receives the current state and the incoming change, and returns the change to apply. |

@@ -128,8 +128,7 @@ const initialQuery = { measures: ["orders.count"] }
 
 The component also has the `default`, `empty` and `error` slots of
 [`QueryRenderer`](#queryrenderer). It emits `vizStateChange` with the query,
-chart type and pivot configuration after each change: save it to restore the
-builder later with `initialVizState`.
+chart type and pivot configuration after each change.
 
 The `builder` slot renders once the metadata has loaded, and gets:
 
@@ -156,8 +155,7 @@ The `builder` slot renders once the metadata has loaded, and gets:
 ## `GRANULARITIES`
 
 The time granularities a query builder can offer, as `{ name, title }` objects,
-from no grouping (no `name`) to `year`. Use it to fill a granularity picker. It
-is the same list as in `@cubejs-client/core`.
+from no grouping (no `name`) to `year`. Use it to fill a granularity picker.
 
 ## Limitations
 
