@@ -53,8 +53,9 @@ flowchart LR
 - A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
   Monitoring integrations aren't available on Shared deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
-- If the **Monitoring integrations** page says that the feature is available
-  only for deployments with dedicated infrastructure, see
+- If the **Monitoring integrations** page shows _This feature is available only
+  for deployments with dedicated infrastructure_, your account needs
+  single-tenant infrastructure; see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -163,17 +164,21 @@ variable](#environment-variables):
 ```toml
 [sinks.gcs]
 type = "gcp_cloud_storage"
+inputs = [
+  "cubejs-server"
+]
 bucket = "my-logs"
 credentials_base64 = "$CUBE_CLOUD_MONITORING_GCS_CREDENTIALS"
 encoding = { codec = "json" }
+healthcheck = { enabled = false }
 ```
 
 Cube decodes the value, mounts it into the Vector agent as a file named after
 the sink, and points the sink's `credentials_path` at that file, replacing any
 value you set. If the value doesn't decode to JSON, Cube mounts no file, and the
-sink falls back to credentials that have no access to your project. The sink
-still starts but writes nothing, so check it as described in [Nothing arrives in
-the bucket][ref-gcs-troubleshooting].
+sink falls back to credentials that have no access to your project. With the
+healthcheck off, as in the example, the sink still starts but writes nothing, so
+check it as described in [Nothing arrives in the bucket][ref-gcs-troubleshooting].
 
 Vector never reuses the credentials of a [data source][ref-data-sources], such as
 a BigQuery service account, even for the same Google Cloud project. See
