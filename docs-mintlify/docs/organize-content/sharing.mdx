@@ -114,9 +114,10 @@ To update a collaborator's access level:
 To remove access entirely, select **Remove access** from the dropdown.
 
 Access inherited from a folder can be raised here, but not lowered or
-removed. To lower it for everything in the folder, change it in that folder's
-**Share** dialog. To lower it for this item only, move the item out of every
-folder that grants it. See [Permission inheritance](#permission-inheritance).
+removed. To lower it for everything in the folder, change it in the **Share**
+dialog of every folder that grants it. To lower it for this item only, move the
+item out of every folder that grants it. See
+[Permission inheritance](#permission-inheritance).
 
 <Frame>
   <img
@@ -208,14 +209,14 @@ Marketing                    ← shared with the Marketing group: Full access
 - **Folder creators keep Full access.** The creator of a folder has **Full
   access** to everything inside it, including its subfolders and the content
   other people add to it.
-- **Reduce access on the folder that grants it.** Sharing an item or a
+- **Reduce access on the folders that grant it.** Sharing an item or a
   subfolder at a lower level doesn't reduce access inherited from a folder
   above it, so the **Share** dialog doesn't let you pick a level below the
   inherited one. To reduce or remove inherited access, change it in the
-  **Share** dialog of the folder it comes from. To give someone less access
-  to one item than its folders give them, including a folder creator's **Full
-  access**, move the item out of every folder that grants that access, for
-  example to the workspace root.
+  **Share** dialog of every folder above the item that grants it. To give
+  someone less access to one item than its folders give them, including a
+  folder creator's **Full access**, move the item out of every folder that
+  grants that access, for example to the workspace root.
 - **Inherited access shows in the Share dialog** with the folder it comes
   from: under **General access** for the organization, and under
   **Additional access** for users and groups.
@@ -238,12 +239,14 @@ Marketing                    ← shared with the Marketing group: Full access
 Users can see a folder if any of the following apply:
 
 - They have access to the folder, set on it or on any folder above it
+- They created the folder, a folder above it, or a subfolder inside it
 - A subfolder, or content anywhere inside the folder, is shared with them,
   so they can navigate down to it
 
 Inside a folder, users see only the content they have access to and the
-subfolders that these rules make visible. Content a user owns doesn't make the
-folders above it visible (see [Opening an item's folder][ref-folders-path]).
+subfolders that these rules make visible. A workbook, exploration or dashboard
+that a user owns doesn't make the folders above it visible unless it's shared
+with them (see [Opening an item's folder][ref-folders-path]).
 
 ### Duplicates
 
@@ -337,11 +340,11 @@ workbook, so a request for a dashboard asks for access to the workbook.
 
 ### Who gets the request
 
-The owner and up to 9 other users with direct **Full access** get an
-[inbox][ref-inbox] notification, 10 users at most. For a chat, only its
-owner gets one. Click **Open** in the notification to open the item with
-its **Share** dialog open. They also get an email with the same link,
-unless they turned off **Access requests** under
+The owner and up to 9 other users given **Full access** on the item itself,
+not through a group or a folder, get an [inbox][ref-inbox] notification, 10
+users at most. For a chat, only its owner gets one. Click **Open** in the
+notification to open the item with its **Share** dialog open. They also get
+an email with the same link, unless they turned off **Access requests** under
 [Notifications][ref-preferences-notifications] on the **Preferences** page.
 Unless they turned off [Skip email if already read][ref-skip-email], the email
 waits 5 minutes and isn't sent if they read or delete the notification in their
