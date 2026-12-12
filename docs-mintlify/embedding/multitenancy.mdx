@@ -199,6 +199,10 @@ come from the `CUBEJS_DB_*` environment variables. Each tenant also gets its own
 queue and results cache. For a complete example, see the recipe for [a data source per
 tenant][ref-recipe-data-source].
 
+If tenants' databases are of different types, also return a different app ID for each
+type from [`context_to_app_id`][ref-config-ctx-to-appid]. Cube picks the SQL dialect
+once per app ID, from the database type of the first tenant that uses it.
+
 <Warning>
 
 Give each tenant its own pre-aggregation schema too, as shown in [Keep
@@ -210,8 +214,9 @@ a tenant's queries can read another tenant's pre-aggregated data.
 
 ## Keep pre-aggregations per tenant
 
-When tenants have their own databases, build each tenant's pre-aggregations in a schema
-of its own. Return a schema name for each tenant from
+To keep each tenant's pre-aggregations apart, build them in a schema of its own.
+Tenants with their own databases need this: without it, they read each other's
+pre-aggregated data. Return a schema name for each tenant from
 [`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves it once per app ID,
 so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
 
@@ -227,8 +232,9 @@ module.exports = {
 If you set [`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema],
 make it a function of the security context in the configuration file. Or unset it,
 including `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`, so that Cube Store uses
-`pre_aggregations_schema`. Cube doesn't start with a string there, because a
-string would put every tenant's pre-aggregations in one Cube Store schema.
+`pre_aggregations_schema`. Cube doesn't start when `cube_store_pre_aggregations_schema`
+is a string and `pre_aggregations_schema` is a function, because one Cube Store schema
+would then hold every tenant's pre-aggregations.
 
 ## Refresh pre-aggregations for every tenant
 
@@ -265,7 +271,7 @@ own connections, queue and cache. So memory use grows with the number of tenants
 keep it in check:
 
 - Return the same ID for tenants that can share the resource: the same app ID for
-  tenants with the same data model, and the same orchestrator ID for tenants in the
+  tenants with the same data model and database type, and the same orchestrator ID for tenants in the
   same database.
 - Cap the compiled data models in memory, by count with
   [`CUBEJS_COMPILER_CACHE_SIZE`][ref-env-compiler-cache-size], or by their total number
