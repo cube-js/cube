@@ -39,15 +39,15 @@ const cubeApi = cube(async () => await getFreshToken(), {
 
 ## `CubeApiOptions`
 
-Options of [`cube`](#cube). They apply to every request the instance makes.
+Options of [`cube`](#cube).
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `apiUrl` | `string` | URL of the REST (JSON) API, ending in `/cubejs-api/v1`. Required. With a `transport`, the client doesn't use it: the transport takes its own URL. |
+| `apiUrl` | `string` | URL of the REST (JSON) API, ending in `/cubejs-api/v1`. Required. With a `transport`, the client ignores it: see [Custom transports](#custom-transports). |
 | `headers` | `Record<string, string>` | Headers to add to every request, such as a tenant ID your [`check_auth`][ref-check-auth] reads. |
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
-| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). With a `signal`, `fetchTimeout` has no effect. |
+| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
 | `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect on a request with a `signal`: combine both with `AbortSignal.any([signal, AbortSignal.timeout(ms)])` instead. |
 | `networkErrorRetries` | `number` | How many times a request that fails with a network error is retried before the client gives up. `0` by default. |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
@@ -264,10 +264,10 @@ This example cancels a request that the user no longer waits for:
 ```javascript
 const controller = new AbortController()
 
-const promise = cubeApi.load(
-  { measures: ['orders.count'] },
-  { signal: controller.signal }
-)
+cubeApi.load({ measures: ['orders.count'] }, { signal: controller.signal })
+  .catch((error) => {
+    if (error.message !== 'aborted') throw error
+  })
 
 controller.abort()
 ```
@@ -729,8 +729,10 @@ const cubeApi = cube(async () => CUBE_API_TOKEN, {
 })
 ```
 
-The client sets the token on the transport before each request, when the token
-is a function. With a string token, pass it to the transport as `authorization`.
+With a `transport`, `cube` ignores `apiUrl`, `headers`, `credentials`, `method`,
+`fetchTimeout` and `signal`: they configure the default transport. The client
+sets the token on the transport before each request, when the token is a
+function. With a string token, pass it to the transport as `authorization`.
 
 To extend the default transport, import `HttpTransport`. Its constructor takes
 `apiUrl`, `authorization`, `headers`, `credentials`, `method`, `fetchTimeout` and
