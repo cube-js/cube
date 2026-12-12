@@ -5109,151 +5109,135 @@ LIMIT 10000"#,
         Ok(())
     }
 
-    /// Splits a one-column table into partitions, then checks that `filter` reads only some of
+    /// Splits a one-column table into partitions, then checks that each filter reads only some of
     /// them and still counts `expected_count` rows.
     async fn assert_partitions_pruned(
-        services: CubeServices,
-        column_type: &str,
+        test_name: &str,
+        column_type: &'static str,
         values: Vec<String>,
-        filters: &[&str],
+        filters: &'static [&'static str],
         expected_count: i64,
-    ) -> Result<(), CubeError> {
-        let service = services.sql_service;
-        service
-            .exec_query("CREATE SCHEMA foo")
-            .await?
-            .collect()
-            .await?;
-        service
-            .exec_query(&format!("CREATE TABLE foo.data (v {})", column_type))
-            .await?
-            .collect()
-            .await?;
-        for chunk in values.chunks(10) {
-            service
-                .exec_query(&format!(
-                    "INSERT INTO foo.data (v) VALUES {}",
-                    chunk.iter().map(|v| format!("({})", v)).join(", ")
-                ))
-                .await?
-                .collect()
-                .await?;
-        }
-
-        let plan_partitions = async |query: String| -> Result<usize, CubeError> {
-            let plan = pp_phys_plan(service.plan_query(&query).await?.router.as_ref());
-            let list = Regex::new(r"ClusterSend, partitions: \[(.*)\]")
-                .unwrap()
-                .captures(&plan)
-                .unwrap_or_else(|| panic!("no ClusterSend in plan:\n{}", plan))[1]
-                .to_string();
-            Ok(Regex::new(r"\d+").unwrap().find_iter(&list).count())
-        };
-
-        // Wait until compaction has moved every row into the active partitions.
-        let mut total = 0;
-        for _ in 0..300 {
-            let pending = services
-                .meta_store
-                .all_inactive_partitions_to_repartition()
-                .await?;
-            let rows = service
-                .exec_query(
-                    "SELECT sum(main_table_row_count) FROM system.partitions WHERE active = true",
-                )
-                .await?
-                .collect()
-                .await?;
-            total = plan_partitions("SELECT count(*) FROM foo.data".to_string()).await?;
-            if pending.is_empty()
-                && rows.get_rows()[0].values()[0] == TableValue::Int(values.len() as i64)
-                && total >= 4
-            {
-                break;
-            }
-            Delay::new(Duration::from_millis(50)).await;
-        }
-        assert!(
-            total >= 4,
-            "expected the table to split, got {} partitions",
-            total
-        );
-
-        for filter in filters {
-            let query = format!("SELECT count(*) FROM foo.data WHERE {}", filter);
-            let read = plan_partitions(query.clone()).await?;
-            println!("`{}` reads {} of {} partitions", filter, read, total);
-            assert!(
-                0 < read && read < total,
-                "`{}` reads {} of {} partitions",
-                filter,
-                read,
-                total
-            );
-            let result = service.exec_query(&query).await?.collect().await?;
-            assert_eq!(
-                result.get_rows()[0],
-                Row::new(vec![TableValue::Int(expected_count)]),
-                "{}",
-                filter
-            );
-        }
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn timestamp_partition_pruning() -> Result<(), CubeError> {
-        Config::test("timestamp_partition_pruning")
+    ) {
+        Config::test(test_name)
             .update_config(|mut c| {
                 c.partition_split_threshold = 10;
                 c.compaction_chunks_count_threshold = 0;
                 c
             })
             .start_test(async move |services| {
-                let start = chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
-                let values = (0..100)
-                    .map(|i| format!("'{}T12:00:00.000Z'", start + chrono::Days::new(i)))
-                    .collect();
-                // 2024-04-01 is day 91, so days 91 to 99 match.
-                assert_partitions_pruned(
-                    services,
-                    "timestamp",
-                    values,
-                    &[
-                        "v >= to_timestamp('2024-04-01T00:00:00.000')",
-                        "to_timestamp('2024-04-01T00:00:00.000') <= v",
-                        "v > CAST('2024-03-31T12:00:00Z' AS TIMESTAMP)",
-                    ],
-                    9,
-                )
-                .await
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA foo")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query(&format!("CREATE TABLE foo.data (v {})", column_type))
+                    .await?
+                    .collect()
+                    .await?;
+                for chunk in values.chunks(10) {
+                    service
+                        .exec_query(&format!(
+                            "INSERT INTO foo.data (v) VALUES {}",
+                            chunk.iter().map(|v| format!("({})", v)).join(", ")
+                        ))
+                        .await?
+                        .collect()
+                        .await?;
+                }
+
+                let cluster_send = Regex::new(r"ClusterSend, partitions: \[(.*)\]").unwrap();
+                let id = Regex::new(r"\d+").unwrap();
+                let plan_partitions = async |query: &str| -> Result<usize, CubeError> {
+                    let plan = pp_phys_plan(service.plan_query(query).await?.router.as_ref());
+                    let list = &cluster_send
+                        .captures(&plan)
+                        .unwrap_or_else(|| panic!("no ClusterSend in plan:\n{}", plan))[1];
+                    Ok(id.find_iter(list).count())
+                };
+
+                // Wait until compaction has moved every row into the active partitions.
+                let mut settled = false;
+                for _ in 0..300 {
+                    let pending = services
+                        .meta_store
+                        .all_inactive_partitions_to_repartition()
+                        .await?;
+                    let rows = service
+                        .exec_query(
+                            "SELECT sum(main_table_row_count) FROM system.partitions WHERE active = true",
+                        )
+                        .await?
+                        .collect()
+                        .await?;
+                    if pending.is_empty()
+                        && rows.get_rows()[0].values()[0] == TableValue::Int(values.len() as i64)
+                    {
+                        settled = true;
+                        break;
+                    }
+                    Delay::new(Duration::from_millis(50)).await;
+                }
+                assert!(settled, "compaction didn't settle in time");
+                let total = plan_partitions("SELECT count(*) FROM foo.data").await?;
+                assert!(total >= 4, "expected the table to split, got {} partitions", total);
+
+                for filter in filters {
+                    let query = format!("SELECT count(*) FROM foo.data WHERE {}", filter);
+                    let read = plan_partitions(&query).await?;
+                    assert!(
+                        0 < read && read < total,
+                        "`{}` reads {} of {} partitions",
+                        filter,
+                        read,
+                        total
+                    );
+                    let result = service.exec_query(&query).await?.collect().await?;
+                    assert_eq!(
+                        result.get_rows()[0],
+                        Row::new(vec![TableValue::Int(expected_count)]),
+                        "{}",
+                        filter
+                    );
+                }
+                Ok::<(), CubeError>(())
             })
             .await;
-        Ok(())
     }
 
     #[tokio::test]
-    async fn float_partition_pruning() -> Result<(), CubeError> {
-        Config::test("float_partition_pruning")
-            .update_config(|mut c| {
-                c.partition_split_threshold = 10;
-                c.compaction_chunks_count_threshold = 0;
-                c
-            })
-            .start_test(async move |services| {
-                let values = (0..100).map(|i| format!("{}.5", i)).collect();
-                assert_partitions_pruned(
-                    services,
-                    "float",
-                    values,
-                    &["v > 90.0", "v >= 90.5", "90 < v"],
-                    10,
-                )
-                .await
-            })
-            .await;
-        Ok(())
+    async fn timestamp_partition_pruning() {
+        let start = chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let values = (0..100)
+            .map(|i| format!("'{}T12:00:00.000Z'", start + chrono::Days::new(i)))
+            .collect();
+        // 2024-04-01 is day 91, so days 91 to 99 match.
+        assert_partitions_pruned(
+            "timestamp_partition_pruning",
+            "timestamp",
+            values,
+            &[
+                "v >= to_timestamp('2024-04-01T00:00:00.000')",
+                "to_timestamp('2024-04-01T00:00:00.000') <= v",
+                "v > CAST('2024-03-31T12:00:00Z' AS TIMESTAMP)",
+            ],
+            9,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn float_partition_pruning() {
+        let values = (0..100).map(|i| format!("{}.5", i)).collect();
+        assert_partitions_pruned(
+            "float_partition_pruning",
+            "float",
+            values,
+            &["v > 90.0", "v >= 90.5", "90 < v"],
+            10,
+        )
+        .await;
     }
 
     #[tokio::test]

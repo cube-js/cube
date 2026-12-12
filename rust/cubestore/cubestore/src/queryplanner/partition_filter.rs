@@ -171,8 +171,7 @@ impl Builder<'_> {
                 op,
                 right: Expr::Column(c),
             }) if Self::is_comparison(*op) => {
-                if let Some(cc) = self.extract_column_compare(c, Self::invert_comparison(*op), left)
-                {
+                if let Some(cc) = self.extract_column_compare(c, Self::swap_operands(*op), left) {
                     self.apply_stat(&cc, &mut r);
                 }
 
@@ -343,13 +342,13 @@ impl Builder<'_> {
             max_val: None,
         };
         match op {
-            Operator::Lt => cc.max_val = Some(Self::upper_bound(Self::try_minus_one(limit_val))),
-            Operator::LtEq => cc.max_val = Some(Self::upper_bound(limit_val)),
-            Operator::Gt => cc.min_val = Some(Self::lower_bound(Self::try_plus_one(limit_val))),
-            Operator::GtEq => cc.min_val = Some(Self::lower_bound(limit_val)),
+            Operator::Lt => cc.max_val = Some(Self::try_minus_one(limit_val)),
+            Operator::LtEq => cc.max_val = Some(limit_val),
+            Operator::Gt => cc.min_val = Some(Self::try_plus_one(limit_val)),
+            Operator::GtEq => cc.min_val = Some(limit_val),
             Operator::Eq => {
-                cc.min_val = Some(Self::lower_bound(limit_val.clone()));
-                cc.max_val = Some(Self::upper_bound(limit_val));
+                cc.min_val = Some(limit_val.clone());
+                cc.max_val = Some(limit_val);
             }
             Operator::NotEq => {
                 if limit_val != TableValue::Null {
@@ -359,6 +358,8 @@ impl Builder<'_> {
             }
             _ => panic!("unhandled comparison operator"),
         }
+        cc.min_val = cc.min_val.map(|v| Self::widen_zero(v, -0.0));
+        cc.max_val = cc.max_val.map(|v| Self::widen_zero(v, 0.0));
 
         Some(cc)
     }
@@ -456,17 +457,11 @@ impl Builder<'_> {
         Some(TableValue::Float(f.into()))
     }
 
-    /// Total order puts -0.0 below 0.0, while SQL treats them as equal. A zero bound covers both.
-    fn lower_bound(v: TableValue) -> TableValue {
+    /// Total order puts -0.0 below 0.0, while SQL treats them as equal. A zero bound becomes the
+    /// signed zero that covers both: -0.0 for a lower bound, 0.0 for an upper one.
+    fn widen_zero(v: TableValue, zero: f64) -> TableValue {
         match v {
-            TableValue::Float(f) if f.0 == 0.0 => TableValue::Float((-0.0f64).into()),
-            v => v,
-        }
-    }
-
-    fn upper_bound(v: TableValue) -> TableValue {
-        match v {
-            TableValue::Float(f) if f.0 == 0.0 => TableValue::Float(0.0f64.into()),
+            TableValue::Float(f) if f.0 == 0.0 => TableValue::Float(zero.into()),
             v => v,
         }
     }
@@ -611,7 +606,7 @@ impl Builder<'_> {
     }
 
     /// The operator for the same comparison with its operands swapped.
-    fn invert_comparison(op: Operator) -> Operator {
+    fn swap_operands(op: Operator) -> Operator {
         match op {
             Operator::Eq => Operator::Eq,
             Operator::NotEq => Operator::NotEq,
