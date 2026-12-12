@@ -1,153 +1,142 @@
 ---
 title: Referencing environment variables
-description: Read deployment secrets and tunables from environment variables inside Python config, JavaScript config, and data model code.
+description: Keep secrets and per-environment values out of your code by reading them from environment variables in the data model and in cube.py or cube.js.
 ---
 
 ## Use case
 
-We want to move important or frequently changing configuration values (e.g.,
-passwords and other secrets) to environment variables and then reference them in
-the [data model code][ref-data-model-syntax] and [configuration files][ref-config-files].
+You want to keep secrets, such as API tokens, and values that differ between
+environments, such as a database schema, out of your source code. Store them in
+environment variables and reference them from the [data model][ref-data-model-syntax]
+and the [configuration file][ref-config-files]. The values then never land in your
+Git repository, and you can change one without changing the code.
 
-It would prevent these values from being stored in a source code repository and
-being exposed to more people than needed. It would also allow to update the
-deployment configuration without changing the source code.
+## Set an environment variable
 
-## Configuration
+In Cube, add the variable in **Settings → Environment variables** of your
+deployment, under **General variables**:
 
-In Cube Core, you can put environment variables into [`docker-compose.yml`][ref-docker-compose-config].
-In Cube Cloud, you can manage environment variables via the **Settings**
-page of your deployment.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
-### `cube.py` file
+To set variables from a script, use the Cube CLI or the Platform API. Both add or
+update the variables you pass and keep the others:
 
-In the `cube.py` configuration file, you can access environment variables either
-via the `getenv` function or the `environ` dictionary from the `os` package.
-`getenv` returns `None` if the variable is not set and allows to provide a default
-value. `environ` raises a `KeyError` if the variable is not set.
+<Tabs>
+<Tab title="CLI">
 
-```pythontitle="cube.py"
-import os
-
-value_or_none = os.getenv('MY_ENV_VAR')
-print(value_or_none)
-
-value_or_default = os.getenv('MY_OTHER_ENV_VAR', 'my_default_value')
-print(value_or_default)
-
-value_or_error = os.environ['MY_OTHER_ENV_VAR']
-print(value_or_error)
+```bash
+cube variables set DEPLOYMENT_ID TABLE_SCHEMA=analytics MY_API_TOKEN=secret
 ```
 
-### `cube.js` file
+See the [Cube CLI reference][ref-cli] for installing and signing in.
 
-In the `cube.js` configuration file, you can access environment variables via the
-global `process.env` object. It returns `undefined` if the variable is not set.
-You can use the `||` operator to provide a default value.
+</Tab>
+<Tab title="API">
 
-```javascripttitle="cube.js"
-value_or_undefined = process.env.MY_ENV_VAR
-console.log(value_or_undefined)
-
-value_or_default = process.env.MY_OTHER_ENV_VAR || 'my_default_value'
-console.log(value_or_default)
+```bash
+curl -X PUT "https://your-tenant.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/env-vars" \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "TABLE_SCHEMA", "value": "analytics"}, {"name": "MY_API_TOKEN", "value": "secret"}]}'
 ```
+
+See [Set environment variables][ref-api-set-env-vars] in the API reference.
+
+</Tab>
+</Tabs>
+
+In Cube Core, put the variables in a `.env` file in the project directory, which
+Cube reads at startup, or pass them to the container, e.g., with the `environment`
+option in [`docker-compose.yml`][ref-docker-compose-config].
 
 ## Data modeling
 
+The examples below read the database schema from the `TABLE_SCHEMA` variable, so
+that one data model can query `public.orders` in one environment and
+`analytics.orders` in another.
+
 ### YAML files
 
-In YAML data model files, you can access environment variables via the built-in
-`env_var` Jinja function. It raises an error if the variable is not set and allows
-to provide a default value.
+In YAML data model files, call the `env_var` Jinja function. Its second argument is
+the default value:
 
-```yamltitle="model/cubes/my_cube.yml"
+```yaml title="model/cubes/orders.yml"
 cubes:
-  - name: my_cube
-    description: "{{ env_var('MY_ENV_VAR') | safe }}"
-    sql_table: "{{ env_var('MY_OTHER_ENV_VAR', 'my_default_value') | safe }}.table"
- 
+  - name: orders
+    sql_table: "{{ env_var('TABLE_SCHEMA', 'public') | safe }}.orders"
+
     measures:
       - name: count
         type: count
 ```
 
-### `globals.py` file
+With `TABLE_SCHEMA=analytics`, Cube queries `analytics.orders`; with the variable
+unset, it queries `public.orders`. Without a default, `env_var('TABLE_SCHEMA')` stops
+the data model from compiling while the variable is unset, with the
+`unknown env variable TABLE_SCHEMA` error. The `safe` filter inserts the value
+without the quotes that Jinja [adds by default][ref-jinja-escaping].
 
-In the [`globals.py` file][ref-python-globals], similarly to the [`cube.py`
-file](#cube-py-file), you can access environment variables either via the `getenv`
-function or the `environ` dictionary from the `os` package.
+### Python in `globals.py`
 
-Consider the following file structure:
+To transform a value before using it, read it in the [`globals.py`
+file][ref-python-globals] with Python's `os` module and pass the result to the
+templates with [`TemplateContext`][ref-template-context]. Here, a comma-separated
+list of countries becomes a SQL list:
 
-```tree
-.
-└── model
-    └── globals.py
-    └── cubes
-        └── my_cube.yml
-```
-
-You can access environment variables in the `globals.py` file and potentially
-[expose them to Jinja templates][ref-template-context] via `TemplateContext`:
-
-```pythontitle="model/globals.py"
+```python title="model/globals.py"
 from cube import TemplateContext
 import os
 
 template = TemplateContext()
 
-value_or_none = os.getenv('MY_ENV_VAR')
-template.add_variable('value_or_none', value_or_none)
-
-value_or_default = os.getenv('MY_OTHER_ENV_VAR', 'my_default_value')
-template.add_variable('value_or_default', value_or_default)
+countries = os.getenv('ALLOWED_COUNTRIES', 'US,CA').split(',')
+template.add_variable('allowed_countries', ', '.join(f"'{c.strip()}'" for c in countries))
 ```
 
-```yamltitle="model/cubes/my_cube.yml"
+```yaml title="model/cubes/orders.yml"
 cubes:
-  - name: my_cube
-    description: "{{ value_or_none | safe }}"
-    sql_table: "{{ value_or_default | safe }}.table"
- 
+  - name: orders
+    sql: >
+      SELECT * FROM orders
+      WHERE country IN ({{ allowed_countries | safe }})
+
     measures:
       - name: count
         type: count
 ```
 
+With `ALLOWED_COUNTRIES=DE,FR`, the cube's SQL becomes
+`SELECT * FROM orders WHERE country IN ('DE', 'FR')`.
+
 ### JavaScript files
 
-In JavaScript data model files, the global `process.env` object is [not
-available][ref-nodejs-globals]. However, you can use that object in JavaScript
-files *outside of the data model directory* and import from those files.
-
-Consider the following file structure:
+JavaScript data model files have no `process` object, so `process.env` fails with
+`process is not defined` there ([why][ref-nodejs-globals]). Read the variable in a
+JavaScript file outside the data model directory, and import it from your data model
+files:
 
 ```tree
 .
 ├── env.js
 └── model
     └── cubes
-        └── my_cube.js
+        └── orders.js
 ```
 
-You can't access `process.env` in the `my_cube.js` file but you can do that in
-the `env.js` file since it's outside of the `model` directory:
-
-```javascripttitle="env.js"
+```javascript title="env.js"
 module.exports = {
-  value_or_undefined: process.env.MY_ENV_VAR,
-  value_or_default: process.env.MY_OTHER_ENV_VAR || 'my_default_value'
+  tableSchema: process.env.TABLE_SCHEMA || 'public'
 }
 ```
 
-```javascripttitle="model/cubes/my_cube.js"
-import { value_or_undefined, value_or_default } from '../env'
+```javascript title="model/cubes/orders.js"
+import { tableSchema } from '../env'
 
-cube(`my_cube`, {
-  description: `${value_or_undefined}`,
-  sql_table: `${value_or_default}.table`,
-  
+cube(`orders`, {
+  sql_table: `${tableSchema}.orders`,
+
   measures: {
     count: {
       type: `count`
@@ -156,10 +145,73 @@ cube(`my_cube`, {
 })
 ```
 
+Cube resolves the import path from the data model directory, not from the importing
+file, so `../env` points to the project root from a file at any depth.
+
+## Configuration
+
+In the configuration file, read variables with your language's standard tools. The
+examples below protect the [REST (JSON) API][ref-check-auth] with a static token
+from the `MY_API_TOKEN` variable, and take an optional role from `MY_API_ROLE`.
+
+### `cube.py` file
+
+Use `os.environ['NAME']` for a variable that must be set: Cube fails to start with a
+`KeyError` while it's unset. Use `os.getenv('NAME', 'default')` for an optional one.
+
+```python title="cube.py"
+from cube import config
+import os
+
+api_token = os.environ['MY_API_TOKEN']
+
+@config('check_auth')
+def check_auth(ctx: dict, token: str) -> dict:
+  if token != api_token:
+    raise Exception('Access denied')
+
+  return {
+    'security_context': {
+      'role': os.getenv('MY_API_ROLE', 'service')
+    }
+  }
+```
+
+### `cube.js` file
+
+Use `process.env.NAME`, which is `undefined` while the variable is unset. Throw an
+error for a variable that must be set, and use `||` to give an optional one a default.
+
+```javascript title="cube.js"
+const apiToken = process.env.MY_API_TOKEN
+
+if (!apiToken) {
+  throw new Error('MY_API_TOKEN is not set')
+}
+
+module.exports = {
+  checkAuth: (ctx, token) => {
+    if (token !== apiToken) {
+      throw new Error('Access denied')
+    }
+
+    return {
+      security_context: {
+        role: process.env.MY_API_ROLE || 'service'
+      }
+    }
+  }
+}
+```
+
 
 [ref-data-model-syntax]: /docs/data-modeling/concepts/syntax
-[ref-config-files]: /admin/connect-to-data#cubepy-and-cubejs-files
+[ref-config-files]: /admin#cube-py-and-cube-js-files
+[ref-cli]: /reference/cli
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-docker-compose-config]: /admin/deployment/core#configuration
+[ref-jinja-escaping]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
 [ref-python-globals]: /docs/data-modeling/dynamic/jinja#python
 [ref-template-context]: /reference/data-modeling/cube-package#templatecontext-class
 [ref-nodejs-globals]: /docs/data-modeling/dynamic/schema-execution-environment#nodejs-globals-processenv-consolelog-and-others
+[ref-check-auth]: /reference/configuration/config#check_auth
