@@ -200,6 +200,8 @@ The CrateDB and Dremio drivers are community-supported.
   **SSL** if your server requires it. In Cube Core, set
   `CUBEJS_DB_TYPE=crate`; the driver takes the same variables as the
   [Postgres driver][ref-postgres-env].
+
+  {/* TODO: screenshot — CrateDB connection form with Hostname, Port, Database, Username, Password and SSL */}
 - **Dremio.** In Cube, select **Dremio** in the connection form; it takes the
   same fields as CrateDB. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
   - `CUBEJS_DB_HOST` (default: `localhost`) and `CUBEJS_DB_PORT` (default:
@@ -214,6 +216,8 @@ The CrateDB and Dremio drivers are community-supported.
 - **Elasticsearch and OpenSearch.** Available in Cube only: select
   **Elasticsearch** or **OpenSearch** in the connection form and fill in
   **URL**, **Username** and **Password**.
+
+  {/* TODO: screenshot — Elasticsearch connection form with URL, Username and Password */}
 
 ## Driver support
 
@@ -237,10 +241,10 @@ to the part of the package name before `-cubejs-driver`, for example
 `CUBEJS_DB_TYPE=opendistro` for `opendistro-cubejs-driver`. Then set the
 connection variables that the package's README lists.
 
-Cube installs the package when it builds the deployment. Its connection form
-offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE` and the
-connection variables on **Settings → Environment variables**. In Cube Core,
-run `npm install` in the Cube container.
+Cube installs the package when it builds the deployment. The connection form
+in Cube offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE`
+and the connection variables on **Settings → Environment variables**. In Cube
+Core, run `npm install` in the Cube container.
 
 A third-party driver works only if it brings its own SQL dialect. The community
 packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
