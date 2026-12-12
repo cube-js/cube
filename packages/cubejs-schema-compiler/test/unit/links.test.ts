@@ -450,7 +450,7 @@ cubes:
         links:
           - name: search
             label: Search
-            url: "CONCAT('https://www.google.com/search?q=', {CUBE}.full_name)"
+            url: "CONCAT('https://example.com/users/', {CUBE}.id)"
             params:
               - key: from
                 value: "'mailto:' || {CUBE}.email"
@@ -473,7 +473,7 @@ cube('users', {
       links: [{
         name: 'search',
         label: 'Search',
-        url: \`CONCAT('https://www.google.com/search?q=', \${CUBE}.full_name)\`,
+        url: \`CONCAT('https://example.com/users/', \${CUBE}.id)\`,
         params: [
           { key: 'from', value: \`'mailto:' || \${CUBE}.email\` },
           { key: 'id', value: \`CAST(\${id} AS TEXT)\` },
@@ -485,7 +485,7 @@ cube('users', {
 });
 `), 'users.full_name___link_search_url');
 
-      expect(yamlSql).toContain(`CONCAT('https://www.google.com/search?q=', "users".full_name) || '?from=' ||`);
+      expect(yamlSql).toContain(`CONCAT('https://example.com/users/', "users".id) || '?from=' ||`);
       expect(yamlSql).toContain(`CAST('mailto:' || "users".email as TEXT)`);
       expect(yamlSql).toContain(`CAST(CAST("users".id AS TEXT) as TEXT)`);
       expect(yamlSql).toBe(jsSql);
