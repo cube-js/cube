@@ -154,7 +154,9 @@ variables** page.
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `8` | A valid number | ❌ |
 
 <sup>1</sup> Required with `SNOWFLAKE` and `SNOWFLAKE_JWT`.
+
 <sup>2</sup> Required with `SNOWFLAKE`.
+
 <sup>3</sup> With `SNOWFLAKE_JWT`, set one of them.
 
 The variables for an export bucket are listed under [Export
@@ -222,8 +224,7 @@ Then:
 
     The issuer and the audience must match the token config exactly. The
     connection form shows your tenant's issuer and JWKS URLs once you select
-    **OIDC (Snowflake External OAuth)**. Snowflake fetches the keys from your
-    tenant's public endpoint, so no key material changes hands.
+    **OIDC (Snowflake External OAuth)**.
   </Step>
   <Step title="Create the service user and role">
     The integration maps the token's `sub` claim to a Snowflake user by
@@ -390,10 +391,14 @@ With a [storage integration][snowflake-docs-aws-integration], the role needs
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_tenant_id) | The Microsoft Entra tenant ID of that app | A tenant ID | ❌ |
 | `CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE` | The path to the Kubernetes service account token file for workload identity | A file path | ❌ |
 
-<sup>1</sup> Required for Google Cloud Storage. For S3 and Azure, use it or
-the credentials below.
+<sup>1</sup> Required for Google Cloud Storage. For S3, set it or
+`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`. For
+Azure, set it or `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
+
 <sup>2</sup> Required for S3.
+
 <sup>3</sup> Required for Google Cloud Storage.
+
 <sup>4</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
 
 #### Amazon S3
