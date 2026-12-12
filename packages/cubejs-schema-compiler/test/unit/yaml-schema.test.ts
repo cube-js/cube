@@ -779,17 +779,17 @@ cubes:
         dimensions: [${preAggregationDimension}]
 `;
 
-    const routeSql = async (model: string) => {
+    const buildSql = async (model: string, query: Record<string, unknown>) => {
       const compilers = prepareYamlCompiler(model);
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, {
-        measures: ['flights.count'],
-        dimensions: ['flights.route'],
-      });
-
-      return query.buildSqlAndParams()[0];
+      return compilers.createQuery(PostgresQuery, query).buildSqlAndParams()[0];
     };
+
+    const routeSql = (model: string) => buildSql(model, {
+      measures: ['flights.count'],
+      dimensions: ['flights.route'],
+    });
 
     it.each([
       // Python keywords
@@ -814,19 +814,16 @@ cubes:
       ['class', 'class'],
       ['default', 'CUBE.default'],
     ])('references a member named %s as %s in a pre-aggregation', async (name, reference) => {
-      const compilers = prepareYamlCompiler(flights(name, '{CUBE}.id', reference));
-      await compilers.compile();
-
-      const query = compilers.createQuery(PostgresQuery, {
+      const sql = await buildSql(flights(name, '{CUBE}.id', reference), {
         measures: ['flights.count'],
         dimensions: [`flights.${name}`],
       });
 
-      expect(query.buildSqlAndParams()[0]).toContain('flights_by_member');
+      expect(sql).toContain('flights_by_member');
     });
 
     it('reads keywords as keywords where a reference can\'t start', async () => {
-      const compilers = prepareYamlCompiler(`
+      const sql = await buildSql(`
 cubes:
   - name: flights
     sql: "SELECT * FROM public.flights WHERE {FILTER_PARAMS.flights.from.filter(lambda x: f'origin = {x}')}"
@@ -837,15 +834,12 @@ cubes:
     measures:
       - name: count
         type: count
-`);
-      await compilers.compile();
-
-      const query = compilers.createQuery(PostgresQuery, {
+`, {
         measures: ['flights.count'],
         filters: [{ member: 'flights.from', operator: 'equals', values: ['SFO'] }],
       });
 
-      expect(query.buildSqlAndParams()[0]).toContain('WHERE (origin = $1)');
+      expect(sql).toContain('WHERE (origin = $1)');
     });
 
     it('keeps the JavaScript meaning of true', async () => {

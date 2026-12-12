@@ -68,18 +68,15 @@ const templateLiteral = (children: any[]): t.TemplateLiteral => {
 // Python keywords that start an expression, so they can't be read as the name a member reference starts with
 const EXPRESSION_KEYWORDS = new Set(['None', 'True', 'False', 'not', 'lambda', 'await', 'yield']);
 
-const EXPRESSION_KEYWORD_TOKENS = new Set([
-  Python3Lexer.NONE, Python3Lexer.TRUE, Python3Lexer.FALSE, Python3Lexer.NOT, Python3Lexer.LAMBDA, Python3Lexer.AWAIT,
-  Python3Lexer.YIELD,
-]);
-
 // Tokens after which a token starts an expression
 const EXPRESSION_START_TOKENS = new Set([
   Python3Lexer.OPEN_BRACE, Python3Lexer.OPEN_PAREN, Python3Lexer.OPEN_BRACK, Python3Lexer.COMMA,
 ]);
 
-// Keyword tokens are DEF through AWAIT, in the order of the lexer grammar
-const isKeywordToken = (type: number) => type >= Python3Lexer.DEF && type <= Python3Lexer.AWAIT;
+// Keyword tokens are the ones whose literal name is a word, such as 'from'
+const KEYWORD_TOKENS = new Set(
+  Python3Lexer.literalNames.flatMap((literal, type) => (literal && /^'[A-Za-z]+'$/.test(literal) ? [type] : []))
+);
 
 /**
  * Reads a keyword as a name where a member reference needs one: after a dot, as in `CUBE.from`, and where it
@@ -91,14 +88,14 @@ class MemberNameLexer extends Python3Lexer {
   public nextToken(): Token {
     const token = super.nextToken();
 
-    if (isKeywordToken(token.type) && (
-      this.previousTokenType === Python3Lexer.DOT ||
-      (
-        !EXPRESSION_KEYWORD_TOKENS.has(token.type) &&
-        (this.previousTokenType === undefined || EXPRESSION_START_TOKENS.has(this.previousTokenType))
-      )
-    )) {
-      token.type = Python3Lexer.NAME;
+    if (KEYWORD_TOKENS.has(token.type)) {
+      const afterDot = this.previousTokenType === Python3Lexer.DOT;
+      const startsExpression = this.previousTokenType === undefined ||
+        EXPRESSION_START_TOKENS.has(this.previousTokenType);
+
+      if (afterDot || (startsExpression && !EXPRESSION_KEYWORDS.has(token.text))) {
+        token.type = Python3Lexer.NAME;
+      }
     }
 
     if (token.channel === Token.DEFAULT_CHANNEL) {
@@ -349,7 +346,7 @@ export class PythonParser {
         } else if (node instanceof VfpdefContext) {
           const name = node.NAME();
           if (name) {
-            return nameReference(name.getText());
+            return t.identifier(name.getText());
           } else {
             throw new UserError(`Unsupported Python vfpdef children node: ${node.constructor.name}: ${node.getText()}`);
           }
