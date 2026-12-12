@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@angular/core';
-import { Observable, from, BehaviorSubject } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { Observable, from, BehaviorSubject, defer } from 'rxjs';
+import { finalize, switchMap } from 'rxjs/operators';
 import cube, {
   CubeApi,
   CubeApiOptions,
@@ -89,11 +89,21 @@ export class CubeClient {
   /**
    * Loads each query that `query` emits. A new query drops the result of the
    * previous load, so the stream only emits the latest query's result. A
-   * failed load ends the stream with its error.
+   * failed load ends the stream with its error. The stream completes once
+   * `query` completes and the last load finishes.
    */
   public watch(query, params = {}): Observable<ResultSet<any>> {
-    return from(query).pipe(
-      switchMap((currentQuery) => this.load(currentQuery, params))
-    );
+    return defer(() => {
+      // A load that waits for its result stops polling once a newer load, or
+      // the end of the subscription, replaces its value under the key.
+      const mutexObj: Record<string, number> = {};
+
+      return from(query).pipe(
+        switchMap((currentQuery) => this.load(currentQuery, { mutexObj, mutexKey: 'watch', ...params })),
+        finalize(() => {
+          mutexObj.watch = 0;
+        })
+      );
+    });
   }
 }
