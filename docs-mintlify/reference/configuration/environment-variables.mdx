@@ -2955,7 +2955,8 @@ and Cube Store. Messages above this size are answered with an error; see
 ## `CUBESTORE_TRANSPORT_MAX_FRAME_SIZE`
 
 The maximum size of a single WebSocket frame on the connection between Cube
-and Cube Store. A message is split into frames, so this can be smaller than
+and Cube Store. Cube sends each message as one frame, so keep this at least
+as high as
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size).
 
 | Possible Values | Default in Development | Default in Production |

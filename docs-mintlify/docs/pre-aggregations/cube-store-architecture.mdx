@@ -285,9 +285,7 @@ flowchart TB
 
 Compaction runs the same merge and deletes the old versions, so a query only
 pays for the updates that arrived since the last compaction. So, for a fast
-query on a streaming table, filter on its unique key columns. This is also
-how [lambda pre-aggregations](/docs/pre-aggregations/lambda-pre-aggregations)
-read stored and fresh streaming data in one query.
+query on a streaming table, filter on its unique key columns.
 
 ## Storage limits {#storage-limits}
 
@@ -333,9 +331,10 @@ To bring a worker under the limit, reduce what the pre-aggregations store:
   one, so rebuilding only the recent partitions needs far less room than
   rebuilding everything.
 
-In Cube, the limit is set for your deployment. When you run Cube Store
-yourself, you set it with `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, in
-gibibytes; it's `0` by default, which means no limit. You can also add
+On the Cube cloud platform, the limit is set for your deployment. When you
+run Cube Store yourself, you set it with
+`CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`, in gibibytes; it's `0` by default,
+which means no limit. You can also add
 workers, which spreads partitions over more of them, but moves most
 partitions to other workers, which download them again (see
 [Router and workers](#router-and-workers)).

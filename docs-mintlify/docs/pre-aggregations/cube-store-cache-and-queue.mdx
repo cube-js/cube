@@ -272,8 +272,10 @@ instance claims as it adds it doesn't count toward the limit. The default,
 metric, tagged with the queue's prefix.
 
 Set a limit when bursts of queries that miss pre-aggregations pile up in a
-queue and the router's memory grows with them. Choose a value above the
-longest queue you see in normal traffic, so that only a flood is refused.
+queue and the router's memory grows with them: each pending item stores its
+whole payload, and listing a queue returns every payload at once. Choose a
+value above the longest queue you see in normal traffic, so that only a flood
+is refused.
 
 ```mermaid actions={false}
 flowchart TB
@@ -296,11 +298,6 @@ flowchart TB
   F -.->|<b class=no>No</b>| P
 ```
 
-Each pending item stores its whole payload, and listing a queue returns
-every payload at once. Without a limit, a flood of queries that miss
-pre-aggregations can grow those listings, and the memory needed to build
-them, without bound.
-
 ## Message size limits
 
 Every cache entry, queue item and query result travels between Cube and Cube
@@ -318,8 +315,9 @@ these limits can't be delivered, however fast the query was:
 The Cube Store limits apply to messages sent to Cube Store. Cube checks its
 own limit on messages in both directions.
 
-A query whose message is over a limit fails with an error that names the
-limit:
+A query whose message is over a limit fails with one of these errors. The
+`Unable to SET cache` error means `CUBESTORE_CACHE_MAX_ENTRY_SIZE`; the others
+name their limit:
 
 ```text
 Cube Store request size of <size> exceeds the maximum message size of <limit>. Reduce the size of the query and of the inline tables it sends, or raise CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE together with CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE on the Cube Store side.
@@ -367,13 +365,20 @@ flowchart TB
   CE -.->|<b class=no>No</b>| OK
 ```
 
-If a query hits a limit, make its result smaller: add filters or a lower
-`limit`, drop dimensions, or split it into several queries. When you run Cube
-Store yourself, you can raise the limits instead. Raise
+If a query hits a limit, make the message smaller:
+
+- For a response or a cache entry that is too large, make the result
+  smaller: add filters or a lower `limit`, drop dimensions, or split the
+  query into several queries.
+- For a request that is too large, make the query smaller: send fewer or
+  smaller inline tables.
+
+When you run Cube Store yourself, you can raise the limits instead. Raise
 `CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE` and
 `CUBESTORE_TRANSPORT_MAX_FRAME_SIZE` together, since a message is sent as one
 frame, and raise `CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE` on the Cube side to
-match.
+match. `CUBESTORE_CACHE_MAX_ENTRY_SIZE` stays at 63 MiB unless you raise it
+too, up to the message size minus 1 MiB.
 
 ## Limitations
 
