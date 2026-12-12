@@ -422,8 +422,10 @@ If a pushed change doesn't appear:
   still missing, [contact support][ref-support] with the deployment, branch,
   commit SHA and webhook delivery result.
 
-For repositories connected over SSH or HTTP, rapid pushes can get `429`
-responses. See [webhook response codes][ref-import-ssh-webhooks].
+For a repository connected over SSH or HTTP, Cube syncs each branch at most
+once every 30 seconds, and a push that follows another too soon doesn't start a
+build. After 30 seconds, redeliver the webhook from the Git host's webhook
+settings, or [send the request yourself][ref-import-ssh-webhooks].
 
 ## Deploy with CLI
 
@@ -473,7 +475,7 @@ To make changes made in Cube reach production automatically, switch to
 [ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#authentication
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-import-ssh-step]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#step-3-import-git-repository
+[ref-import-ssh-step]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#connect-the-repository
 [ref-import-gitlab-step]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh#step-3-import-git-repository
 [ref-import-bitbucket-step]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh#step-3-import-git-repository
 [ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
