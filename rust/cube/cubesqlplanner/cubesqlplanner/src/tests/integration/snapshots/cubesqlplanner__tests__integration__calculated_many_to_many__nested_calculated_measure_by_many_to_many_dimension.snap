@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/calculated_many_to_many.rs
+expression: result
+---
+teams__name | phone_calls__interested_per_connected
+------------+--------------------------------------
+A           | 1.00                                 
+B           | 0.50

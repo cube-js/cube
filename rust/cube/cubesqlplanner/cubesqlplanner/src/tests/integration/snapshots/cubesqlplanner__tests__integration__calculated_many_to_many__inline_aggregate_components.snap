@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/calculated_many_to_many.rs
+expression: result
+---
+teams__name | phone_calls__total_count | phone_calls__connected_rate_inline
+------------+--------------------------+-----------------------------------
+A           | 4                        | 50.00                             
+B           | 3                        | 66.67

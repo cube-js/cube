@@ -25,7 +25,8 @@ pub use join_hints_collector::{
 };
 pub use member_childs_collector::{member_childs, MemberChildsCollector};
 pub use multiplied_measures_collector::{
-    collect_measure_leaves, collect_multiplied_measures, LeafCubes, MeasureLeaf,
+    collect_measure_leaves, collect_multiplied_measures, measure_subquery_components, LeafCubes,
+    MeasureLeaf,
 };
 pub use sub_query_dimensions::{
     collect_sub_query_dimensions, collect_sub_query_dimensions_from_members,

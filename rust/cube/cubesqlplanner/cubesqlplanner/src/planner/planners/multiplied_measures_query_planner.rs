@@ -4,7 +4,7 @@ use crate::logical_plan::*;
 use crate::planner::collectors::{
     collect_calc_group_dims_from_nodes, collect_cube_names, collect_join_hints,
     collect_join_hints_for_measures, collect_sub_query_dimensions_from_members,
-    collect_sub_query_dimensions_from_symbols,
+    collect_sub_query_dimensions_from_symbols, measure_subquery_components,
 };
 use crate::planner::planners::multi_stage::{EvaluationContext, PlanningScope};
 use crate::planner::state::State;
@@ -318,6 +318,7 @@ impl MultipliedMeasuresQueryPlanner {
                 )));
             }
         }
+        let measures = &measure_subquery_components(measures);
         let subquery_dimensions = collect_sub_query_dimensions_from_members(&measures, &key_join)?;
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
