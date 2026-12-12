@@ -1,89 +1,107 @@
 ---
-title: Daily, Weekly, Monthly Active Users (DAU, WAU, MAU)
-description: We want to know the customer engagement of our store. To do this, we need to use an Active Users metric.
+title: Daily, weekly and monthly active users (DAU, WAU, MAU)
+description: Count the users active on each day, in the last 7 days and in the last 30 days, and the WAU to MAU ratio, with rolling window measures.
 ---
 
 ## Use case
 
-We want to know the customer engagement of our store. To do this, we need to use
-an [Active Users metric](https://en.wikipedia.org/wiki/Active_users).
+You want to know how engaged your users are. [Active users][link-active-users]
+are the number of unique users who did something in your product over a period
+of time. For each day:
 
-<Note>
+- **Daily active users (DAU)** are the users active that day.
+- **Weekly active users (WAU)** are the users active in the 7 days that end on
+  that day, including it.
+- **Monthly active users (MAU)** are the users active in the 30 days that end
+  on that day, including it.
 
-This recipe defines a separate measure for each fixed window (daily, weekly, monthly).
-To let a data consumer choose the window at query time instead, see [Configurable rolling
-windows](/recipes/data-modeling/dynamic-rolling-windows).
+The ratio of WAU to MAU is the share of the users active in the last 30 days
+who were also active in the last 7 days.
 
-</Note>
+In this recipe, a user is active on a day when they placed an order that day.
+The `orders` table has the `id`, `user_id` and `created_at` columns.
 
 ## Data modeling
 
-Daily, weekly, and monthly active users are commonly referred to as DAU, WAU,
-MAU. To get these metrics, we need to use a rolling time frame to calculate a
-daily count of how many users interacted with the product or website in the
-prior day, 7 days, or 30 days. Also, we can build other metrics on top of these
-basic metrics. For example, the WAU to MAU ratio, which we can add by using
-already defined `weekly_active_users` and `monthly_active_users`.
-
-To calculate daily, weekly, or monthly active users we’re going to use the
-[`rolling_window`](/reference/data-modeling/measures#rolling_window)
-measure parameter.
+Each active users measure is a `count_distinct` of `user_id` with a
+[`rolling_window`][ref-rolling-window]. The window's `trailing` length sets how
+far back from each day it counts, and the window includes that day:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: active_users
-    sql: |
-      SELECT user_id, created_at FROM public.orders
+  - name: orders
+    sql_table: orders
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: user_id
+        sql: user_id
+        type: number
+
+      - name: created_at
+        sql: created_at
+        type: time
 
     measures:
-      - name: monthly_active_users
-        type: count_distinct
-        sql: user_id
-        rolling_window:
-          trailing: 30 day
-          offset: start
-
-      - name: weekly_active_users
-        type: count_distinct
-        sql: user_id
-        rolling_window:
-          trailing: 7 day
-          offset: start
-
       - name: daily_active_users
-        type: count_distinct
         sql: user_id
+        type: count_distinct
         rolling_window:
           trailing: 1 day
-          offset: start
+
+      - name: weekly_active_users
+        sql: user_id
+        type: count_distinct
+        rolling_window:
+          trailing: 7 day
+
+      - name: monthly_active_users
+        sql: user_id
+        type: count_distinct
+        rolling_window:
+          trailing: 30 day
 
       - name: wau_to_mau
         title: WAU to MAU
+        sql: "1.0 * {weekly_active_users} / NULLIF({monthly_active_users}, 0)"
         type: number
-        sql:
-          "1.0 * {weekly_active_users} / NULLIF({monthly_active_users}, 0)"
         format: percent
-
-    dimensions:
-      - name: created_at
-        type: time
-        sql: created_at
 ```
 
 ```javascript title="JavaScript"
-cube(`active_users`, {
-  sql: `SELECT user_id, created_at
-    FROM public.orders`,
+cube(`orders`, {
+  sql_table: `orders`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    user_id: {
+      sql: `user_id`,
+      type: `number`
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
 
   measures: {
-    monthly_active_users: {
+    daily_active_users: {
       sql: `user_id`,
       type: `count_distinct`,
       rolling_window: {
-        trailing: `30 day`,
-        offset: `start`
+        trailing: `1 day`
       }
     },
 
@@ -91,17 +109,15 @@ cube(`active_users`, {
       sql: `user_id`,
       type: `count_distinct`,
       rolling_window: {
-        trailing: `7 day`,
-        offset: `start`
+        trailing: `7 day`
       }
     },
 
-    daily_active_users: {
+    monthly_active_users: {
       sql: `user_id`,
       type: `count_distinct`,
       rolling_window: {
-        trailing: `1 day`,
-        offset: `start`
+        trailing: `30 day`
       }
     },
 
@@ -111,24 +127,66 @@ cube(`active_users`, {
       type: `number`,
       format: `percent`
     }
-  },
-
-  dimensions: {
-    created_at: {
-      sql: `created_at`,
-      type: `time`
-    }
   }
 })
 ```
 
 </CodeGroup>
 
+`wau_to_mau` is a [calculated measure][ref-calculated-measures] that divides
+one rolling window measure by the other. `NULLIF` returns `NULL` instead of
+failing on a day with no active users in the last 30 days.
+
+Each measure has a fixed window. To let a data consumer pick the window at
+query time, see [Configurable rolling windows][ref-dynamic-rolling-windows].
+
+## Query
+
+[Query][ref-query-format] the measures by `orders.created_at` with the `day`
+granularity. Rolling window measures need a time dimension with a granularity.
+Some data sources also need a date range, as the
+[`rolling_window` reference][ref-rolling-window] lists.
+
+```json
+{
+  "measures": [
+    "orders.daily_active_users",
+    "orders.weekly_active_users",
+    "orders.monthly_active_users",
+    "orders.wau_to_mau"
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_at",
+      "granularity": "day",
+      "dateRange": ["2025-03-01", "2025-03-05"]
+    }
+  ]
+}
+```
+
+The date range sets the days in the result, not the windows: MAU on March 1
+counts the users active in February too.
+
+With a coarser granularity, such as `month`, each window ends on the last day
+of the period. By month, WAU counts the users active in the last 7 days of each
+month, and MAU the last 30 days, not the whole calendar month.
+
 ## Result
 
-Query all four measures with a `timeDimensions` date range to get the active
-user counts for any given day. For example, for a single day in 2020:
+About a third of the users active in the last 30 days were also active in the
+last 7 days:
 
-| MAU | WAU | DAU | WAU/MAU |
-|----:|----:|----:|--------:|
-|  22 |   4 |   0 |  18.18% |
+| Day | DAU | WAU | MAU | WAU to MAU |
+| --- | ---: | ---: | ---: | ---: |
+| 2025-03-01 | 7 | 41 | 124 | 33.06% |
+| 2025-03-02 | 6 | 44 | 127 | 34.65% |
+| 2025-03-03 | 6 | 45 | 127 | 35.43% |
+| 2025-03-04 | 5 | 45 | 127 | 35.43% |
+| 2025-03-05 | 7 | 41 | 126 | 32.54% |
+
+[link-active-users]: https://en.wikipedia.org/wiki/Active_users
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-dynamic-rolling-windows]: /recipes/data-modeling/dynamic-rolling-windows

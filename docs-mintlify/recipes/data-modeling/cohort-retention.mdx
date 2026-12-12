@@ -1,38 +1,27 @@
 ---
-title: "Implementing retention analysis & cohorts"
-description: This is an advanced topic that assumes good, pre-existing knowledge of SQL and Cube.
+title: Cohort retention analysis
+description: Group users into cohorts by signup month and see what share of each cohort is still active one, two, or more months later.
 ---
 
-Whether you’re selling groceries, financial services, or gym memberships,
-successful recruitment of new customers is only truly successful if they return
-to buy from you again. The metric that reflects this is called **retention**,
-and the approach we use is **customer retention analysis**. Retention analysis
-is typically done using **cohort analysis**.
+## Use case
 
-Cohort analysis is a technique to see how variables change over in different
-groups with different starting conditions. Retention is a simplified one, where
-the **starting condition is usually the time of signup and the variable is
-simply activity**.
+You want to know whether the users you sign up keep coming back. Cohort
+retention analysis groups users into cohorts by their signup month, then shows
+for each cohort the share of users who were active in each month since signup.
+You can show it as a cohort grid, with a row per cohort and a column per month
+since signup, or as a retention curve.
 
-It’s usually visualized as a cohort grid or retention curves.
+In this recipe, a user is active in a month when they viewed at least one page
+that month. The `users` table has the `id` and `created_at` columns, and the
+`page_views` table has the `user_id` and `created_at` columns.
 
-Cohort retention analysis is pretty hard to do in SQL. **We need to have the
-user-date combination**, which tells us about a user’s activity on that date,
-including dates with no activity. To do this, we need to make a tricky join,
-which gives us a dates list. Once we have it, we can “fill it” with users’
-activities.
+## Data modeling
 
-The example below shows monthly cohort retention. The same technique can be used
-for daily or weekly retention.
-
-<Info>
-
-The SQL code in this guide is Postgres-compliant. The final SQL code may be
-different depending on your database. Also, this technique requires at least 1
-user to be active during the month, otherwise this month will not be included in
-the months' list.
-
-</Info>
+A user who viewed no pages in a month has no rows in `page_views` for that
+month, but the user still belongs to the cohort, so retention needs a row for
+them. The cube's [SQL][ref-cube-sql] builds that row: one row per user and per
+month since the user's signup month, with the number of page views, which is 0
+for months with no activity.
 
 <CodeGroup>
 
@@ -41,174 +30,134 @@ cubes:
   - name: monthly_retention
     sql: |
       SELECT
-        users.id as user_id,
-        date_trunc('month', users.created_at) as signup_month,
-        months_list.activity_month as activity_month,
-        data.monthly_pageviews
-      FROM users LEFT JOIN (
+        users.id AS user_id,
+        date_trunc('month', users.created_at) AS signup_month,
+        months.activity_month,
+        COALESCE(activity.page_views, 0) AS page_views
+      FROM users
+      JOIN (
+        SELECT DISTINCT date_trunc('month', created_at) AS activity_month
+        FROM page_views
+      ) AS months
+        ON months.activity_month >= date_trunc('month', users.created_at)
+      LEFT JOIN (
         SELECT
-          DISTINCT (date_trunc('month', pages.original_timestamp)) as
-      activity_month
-        FROM pages
-      ) as months_list ON months_list.activity_month >= date_trunc('month',
-      users.created_at) LEFT JOIN (
-        SELECT
-          p.user_id,
-          date_trunc('month', p.original_timestamp) as activity_month,
-          COUNT(DISTINCT p.id) as monthly_pageviews
-        FROM pages p
-        GROUP BY 1,2
-      ) as data ON data.activity_month = months_list.activity_month AND
-      data.user_id = users.id
-```
+          user_id,
+          date_trunc('month', created_at) AS activity_month,
+          COUNT(*) AS page_views
+        FROM page_views
+        GROUP BY 1, 2
+      ) AS activity
+        ON activity.user_id = users.id
+        AND activity.activity_month = months.activity_month
 
-```javascript title="JavaScript"
-cube(`monthly_retention`, {
-  sql: `SELECT
-    users.id as user_id,
-    date_trunc('month', users.created_at) as signup_month,
-    months_list.activity_month as activity_month,
-    data.monthly_pageviews
-  FROM users
-  LEFT JOIN
-    (
-      SELECT
-        DISTINCT (date_trunc('month', pages.original_timestamp)) as activity_month
-      FROM pages
-    ) as months_list
-  ON months_list.activity_month >= date_trunc('month', users.created_at)
-  LEFT JOIN
-    (
-      SELECT
-        p.user_id,
-        date_trunc('month', p.original_timestamp) as activity_month,
-        COUNT(DISTINCT p.id) as monthly_pageviews
-      FROM pages p
-      GROUP BY 1,2
-    ) as data
-  ON data.activity_month = months_list.activity_month
-  AND data.user_id = users.id`
-})
-```
+    dimensions:
+      - name: user_id
+        sql: user_id
+        type: number
 
-</CodeGroup>
+      - name: signup_month
+        sql: signup_month
+        type: time
 
-The SQL above provides the base table for our retention cube. It would show
-signup months and activity months with pageviews:
+      - name: activity_month
+        sql: activity_month
+        type: time
 
-| user_id | signup_month | activity_month | monthly_pageviews |
-| ------- | ------------ | -------------- | ----------------- |
-| 1       | 1/18         | 1/18           | 10                |
-| 1       | 1/18         | 2/18           | 5                 |
-| 1       | 1/18         | 3/18           | 0                 |
-| 2       | 2/18         | 2/18           | 12                |
-| 2       | 2/18         | 3/18           | 0                 |
-| 3       | 3/18         | 3/18           | 5                 |
+      - name: months_since_signup
+        sql: >
+          (EXTRACT(YEAR FROM {CUBE}.activity_month) - EXTRACT(YEAR FROM {CUBE}.signup_month)) * 12
+          + EXTRACT(MONTH FROM {CUBE}.activity_month) - EXTRACT(MONTH FROM {CUBE}.signup_month)
+        type: number
 
-Now we can calculate a total count of users and the total count of active users,
-who has more than 0 page views, for every month. Based on these two measures we
-can calculate monthly `percentage_of_active`.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: monthly_retention
-    # ...
     measures:
-      - name: total_count
+      - name: cohort_size
         sql: user_id
         type: count_distinct
-        public: false
 
-      - name: total_active_count
+      - name: active_users
         sql: user_id
         type: count_distinct
         filters:
-          - sql: monthly_pageviews > 0
+          - sql: "{CUBE}.page_views > 0"
         drill_members:
-          - users.id
-          - users.email
+          - user_id
+          - activity_month
 
-      - name: percentage_of_active
-        sql: "1.0 * {total_active_count} / NULLIF({total_count}, 0)"
+      - name: retention_rate
+        sql: "1.0 * {active_users} / NULLIF({cohort_size}, 0)"
         type: number
         format: percent
-        drill_members:
-          - users.email
-          - bots.team
-          - bots.last_seen
-          - percentage_of_active
 ```
 
 ```javascript title="JavaScript"
 cube(`monthly_retention`, {
-  // ...
-
-  measures: {
-    total_count: {
-      sql: `user_id`,
-      type: `count_distinct`,
-      public: false
-    },
-
-    total_active_count: {
-      sql: `user_id`,
-      type: `count_distinct`,
-      filters: [{ sql: `${CUBE}.monthly_pageviews > 0` }],
-      drill_members: [users.id, users.email]
-    },
-
-    percentage_of_active: {
-      sql: `1.0 * ${total_active_count} / NULLIF(${total_count}, 0)`,
-      type: `number`,
-      format: `percent`,
-      drill_members: [
-        users.email,
-        bots.team,
-        bots.last_seen,
-        percentage_of_active
-      ]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-To be able to build cohorts, we need to group by two dimensions: **signup
-date**, which will define our cohorts, and **months since signup**, which will
-show how the percentage of active users is changing.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: monthly_retention
-    # ...
-    dimensions:
-      - name: months_since_signup
-        sql: "DATEDIFF('month', signup_month, activity_month)"
-        type: number
-
-      - name: signup_date
-        sql: "(signup_month AT TIME ZONE 'America/Los_Angeles')"
-        type: time
-```
-
-```javascript title="JavaScript"
-cube(`monthly_retention`, {
-  // ...
+  sql: `
+    SELECT
+      users.id AS user_id,
+      date_trunc('month', users.created_at) AS signup_month,
+      months.activity_month,
+      COALESCE(activity.page_views, 0) AS page_views
+    FROM users
+    JOIN (
+      SELECT DISTINCT date_trunc('month', created_at) AS activity_month
+      FROM page_views
+    ) AS months
+      ON months.activity_month >= date_trunc('month', users.created_at)
+    LEFT JOIN (
+      SELECT
+        user_id,
+        date_trunc('month', created_at) AS activity_month,
+        COUNT(*) AS page_views
+      FROM page_views
+      GROUP BY 1, 2
+    ) AS activity
+      ON activity.user_id = users.id
+      AND activity.activity_month = months.activity_month
+  `,
 
   dimensions: {
-    months_since_signup: {
-      sql: `DATEDIFF('month', ${CUBE}.signup_month, ${CUBE}.activity_month)`,
+    user_id: {
+      sql: `user_id`,
       type: `number`
     },
 
-    signup_date: {
-      sql: `(signup_month AT TIME ZONE 'America/Los_Angeles')`,
+    signup_month: {
+      sql: `signup_month`,
       type: `time`
+    },
+
+    activity_month: {
+      sql: `activity_month`,
+      type: `time`
+    },
+
+    months_since_signup: {
+      sql: `
+        (EXTRACT(YEAR FROM ${CUBE}.activity_month) - EXTRACT(YEAR FROM ${CUBE}.signup_month)) * 12
+        + EXTRACT(MONTH FROM ${CUBE}.activity_month) - EXTRACT(MONTH FROM ${CUBE}.signup_month)
+      `,
+      type: `number`
+    }
+  },
+
+  measures: {
+    cohort_size: {
+      sql: `user_id`,
+      type: `count_distinct`
+    },
+
+    active_users: {
+      sql: `user_id`,
+      type: `count_distinct`,
+      filters: [{ sql: `${CUBE}.page_views > 0` }],
+      drill_members: [user_id, activity_month]
+    },
+
+    retention_rate: {
+      sql: `1.0 * ${active_users} / NULLIF(${cohort_size}, 0)`,
+      type: `number`,
+      format: `percent`
     }
   }
 })
@@ -216,10 +165,96 @@ cube(`monthly_retention`, {
 
 </CodeGroup>
 
-<Info>
+The SQL is for Postgres; adjust the date functions for your data source. Here
+are the rows for a user who signed up in January 2025
+and came back in February and March, and for one who never came back:
 
-Note, we are explicitly setting the `signup_month` timezone. `date_trunc`
-returns UTC dates and not setting a correct timezone would lead to wrong results
-due to time shift.
+| `user_id` | `signup_month` | `activity_month` | `page_views` |
+| --- | --- | --- | ---: |
+| 1 | 2025-01-01 | 2025-01-01 | 2 |
+| 1 | 2025-01-01 | 2025-02-01 | 1 |
+| 1 | 2025-01-01 | 2025-03-01 | 1 |
+| 4 | 2025-01-01 | 2025-01-01 | 1 |
+| 4 | 2025-01-01 | 2025-02-01 | 0 |
+| 4 | 2025-01-01 | 2025-03-01 | 0 |
 
-</Info>
+The members work on these rows:
+
+- `months_since_signup` is 0 for the signup month, 1 for the month after, and
+  so on. Group by it to get the columns of the cohort grid.
+- `cohort_size` counts the users of the cohort, active or not, because every
+  user has a row for each month since their signup.
+- `active_users` is a [filtered measure][ref-filtered-measures] that counts
+  only the users with page views that month. Its
+  [`drill_members`][ref-drill-members] set what a drill-down into an
+  `active_users` value returns: the users active that month.
+- `retention_rate` is a [calculated measure][ref-calculated-measures]:
+  `active_users` divided by `cohort_size`.
+
+## Query
+
+For the cohort grid, [query][ref-query-format] the measures by
+`months_since_signup` and by `signup_month` with the `month` granularity:
+
+```json
+{
+  "measures": [
+    "monthly_retention.cohort_size",
+    "monthly_retention.active_users",
+    "monthly_retention.retention_rate"
+  ],
+  "dimensions": ["monthly_retention.months_since_signup"],
+  "timeDimensions": [
+    {
+      "dimension": "monthly_retention.signup_month",
+      "granularity": "month"
+    }
+  ],
+  "order": [
+    ["monthly_retention.signup_month", "asc"],
+    ["monthly_retention.months_since_signup", "asc"]
+  ],
+  "timezone": "UTC"
+}
+```
+
+The query sets `timezone` to UTC because the SQL computes months in UTC (see
+[Limitations](#limitations)).
+
+For a retention curve across all cohorts, leave out `signup_month` and group by
+`months_since_signup` alone. Later months since signup then include only the
+cohorts that are old enough to have them.
+
+## Result
+
+Each row of the result is a cell of the grid. Pivot it in your chart or client,
+with signup months as rows and months since signup as columns, and
+`retention_rate` gives this grid:
+
+| `signup_month` | 0 | 1 | 2 |
+| --- | ---: | ---: | ---: |
+| 2025-01-01 | 100% | 50% | 50% |
+| 2025-02-01 | 100% | 66.67% | |
+| 2025-03-01 | 100% | | |
+
+Of the four users who signed up in January, two came back in February and two
+in March. The data ends in March, so later cohorts have fewer columns.
+
+## Limitations
+
+- The SQL truncates dates to months in UTC, and Cube converts `signup_month` to
+  the query's [time zone][ref-timezone]. In a time zone behind UTC, such as
+  `America/Los_Angeles`, each cohort shows up a month early: the January cohort
+  as December. In a time zone ahead of UTC, a user who signed up near the end of
+  a month can land in the previous month's cohort. Set `timezone` to `UTC` in
+  the query.
+- The list of months comes from `page_views`, so a month in which no user
+  viewed a page is missing from the grid. Users who signed up after the last
+  month with page views have no rows and are left out of every cohort.
+
+[ref-cube-sql]: /reference/data-modeling/cube#sql
+[ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-timezone]: /reference/core-data-apis/queries#time-zone
