@@ -17,9 +17,9 @@ like your product, and to show your brand to everyone who uses the Cube console.
   allowFullScreen
 />
 
-An account has one app theme, used by every deployment in it. To style individual dashboards
-(backgrounds, widget cards, borders), use [dashboard themes](/admin/customization/dashboard-themes)
-instead.
+An account has one app theme, used by every deployment in it. To style a single dashboard
+(background, widget cards, borders), use its [**Theme** tab](/docs/explore-analyze/dashboards/styling).
+To give many dashboards that look, save it as a [dashboard theme](/admin/customization/dashboard-themes).
 
 ## Prerequisites
 
@@ -28,9 +28,6 @@ Configuring the app theme needs the **Admin** [role][ref-roles].
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 
 ## What you can customize
-
-The app theme has one **Palette** for both color schemes, plus one **Logo** and one set of
-fonts.
 
 | Setting | What it controls |
 | --- | --- |
@@ -117,7 +114,7 @@ larger logo.
 ### Fonts
 
 You add the fonts you want to use, then choose which one is the body font and which one is
-the heading font. Both color schemes use the same fonts.
+the heading font.
 
 A font comes from a public HTTPS URL of one of these:
 
@@ -125,8 +122,7 @@ A font comes from a public HTTPS URL of one of these:
 - **A CSS stylesheet with `@font-face` rules,** such as a Google Fonts link. One stylesheet
   can add several font families at once.
 
-Cube downloads the font to check it, so it rejects a URL that isn't public or isn't HTTPS. A
-font can be up to 2 MB; for a stylesheet, that's all its fonts together.
+The URL must be public and use HTTPS: Cube downloads the font to check it. A font can be up to 2 MB; for a stylesheet, that's all its fonts together.
 
 <Steps>
   <Step title="Add a font">
