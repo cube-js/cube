@@ -164,8 +164,9 @@ These rules decide whether a rollup's time dimension serves a query:
   `sql`. A rollup at such a granularity serves no other granularity. Any other
   [custom granularity][ref-custom-granularity] is served when each of its periods,
   offset included, starts on a period boundary of the rollup: a `month` rollup
-  serves a fiscal quarter of `3 months` with a `1 month` offset, but not a week
-  that starts on Sunday. When several rollups can serve a
+  serves a fiscal quarter of `3 months` with a `1 month` offset, and a `day`
+  rollup serves a week that starts on Sunday, but a `week` rollup doesn't. When
+  several rollups can serve a
   granularity, Cube uses the first one defined, even if a later one has exactly
   the query's custom granularity.
 - **Partitions.** Only `granularity` matters for matching.
@@ -213,10 +214,10 @@ the query:
 - The rollup stores the [primary key][ref-primary-key] of the cube the query's
   joins start from, e.g., `orders` when `orders` joins `users`, and of every
   cube joined over a `one_to_many` relationship. Cubes joined over
-  `many_to_one` don't need their keys stored while
-  [`allow_ungrouped_without_primary_key`][ref-conf-allow-ungrouped] is on, as it
-  is by default. When it's off, an ungrouped query has to include the primary
-  key of every cube it joins, so the rollup stores all of these keys.
+  `many_to_one` don't need their keys stored unless you set
+  [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped] to
+  `false`. Then an ungrouped query has to include the primary key of every cube
+  it joins, so the rollup stores all of these keys.
 - The rollup has no members of cubes the query doesn't join.
 
 ### Matching switch dimensions
@@ -552,7 +553,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-env-pre-aggregations-builder]: /reference/configuration/environment-variables#cubejs_pre_aggregations_builder
 [ref-ungrouped-queries]: /reference/core-data-apis/queries#ungrouped-query
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
-[ref-conf-allow-ungrouped]: /reference/configuration/config#allow_ungrouped_without_primary_key
+[ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
 [ref-switch]: /reference/data-modeling/dimensions#type
 [ref-case]: /reference/data-modeling/measures#case
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
