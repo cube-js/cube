@@ -222,10 +222,10 @@ DuckDB runs inside Cube, so `CUBEJS_DB_SSL` doesn't apply. DuckDB reads from obj
 
 ## Limitations
 
-- When `CUBEJS_DB_DUCKDB_SCHEMA` holds a schema name, such as `main`, the data
-  model generator finds no tables, because it treats the value as a database
-  name. Leave it unset, or set it to a database name, while you generate the
-  data model.
+- When `CUBEJS_DB_DUCKDB_SCHEMA` holds a schema name, such as `main`,
+  [generating data model files][ref-generate-data-model] finds no tables,
+  because Cube treats the value as a database name. Leave it unset, or set it to
+  a database name, while you generate the data model.
 
 [duckdb]: https://duckdb.org/
 [duckdb-docs-approx-agg-fns]: https://duckdb.org/docs/stable/sql/functions/aggregates
@@ -238,5 +238,6 @@ DuckDB runs inside Cube, so `CUBEJS_DB_SSL` doesn't apply. DuckDB reads from obj
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-demo-deployment]: /admin/deployment#demo-deployments
+[ref-generate-data-model]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
 [ref-syntax]: /docs/data-modeling/concepts/syntax#curly-braces-and-escaping
