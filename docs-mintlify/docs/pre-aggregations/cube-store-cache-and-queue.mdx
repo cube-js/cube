@@ -87,11 +87,12 @@ pre-aggregation builds run on each data source at once, for each
 orchestrator ID. This protects a data source with a
 connection or workload limit.
 
-The query queue takes its concurrency from `CUBEJS_CONCURRENCY`, or from the
-data source driver's default when it's not set. The pre-aggregation build
-queue takes
+The query queue takes its concurrency from `CUBEJS_CONCURRENCY`, then from
+the data source driver's default, then 5. The pre-aggregation build queue
+takes
 [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency)
-first. A `concurrency` set for a queue in
+first, and the same sources as the query queue when it isn't set. A
+`concurrency` set for a queue in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
 overrides these.
 

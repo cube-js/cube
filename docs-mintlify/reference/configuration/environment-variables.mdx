@@ -335,7 +335,7 @@ option instead.
 The maximum size of a single message Cube will send to or accept from Cube
 Store. A result above this size is reported as `Cube Store response size
 exceeds the maximum message size`; see
-[message size limits](/docs/pre-aggregations/cube-store-architecture#message-size-limits).
+[message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 This is Cube's own limit and is independent of
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size),
 which Cube Store applies to what it receives.
@@ -2347,7 +2347,7 @@ lower cache hit rate.
 </Warning>
 
 Boundaries that split entries of Cube Store's
-[cache store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store)
+[cache store](/docs/pre-aggregations/cube-store-cache-and-queue#cache)
 into size classes. When the cache size limit is exceeded, the class of the
 largest entries is evicted first, and the eviction policy decides within a
 class. An empty value disables size classes.
@@ -2359,7 +2359,7 @@ class. An empty value disables size classes.
 ## `CUBESTORE_CACHE_MAX_ENTRY_SIZE`
 
 The maximum size of a single entry in Cube Store's
-[cache store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store).
+[cache store](/docs/pre-aggregations/cube-store-cache-and-queue#cache).
 Larger entries are rejected. Cannot exceed
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size)
 minus 1 MiB.
@@ -2775,7 +2775,7 @@ disable.
 ## `CUBESTORE_QUEUE_MAX_SIZE`
 
 The maximum number of pending items one queue in Cube Store's
-[cache and queue store](/docs/pre-aggregations/cube-store-architecture#queue-size-limit)
+[cache and queue store](/docs/pre-aggregations/cube-store-cache-and-queue#queue-size-limit)
 can hold. Once a queue is at the limit, adding a new item fails until pending
 items are processed. `0` means no limit.
 
@@ -2946,7 +2946,7 @@ rolling upgrade, a worker can plan its part of the query with its own value.
 
 The maximum size of a single message on the WebSocket connection between Cube
 and Cube Store. Messages above this size are answered with an error; see
-[message size limits](/docs/pre-aggregations/cube-store-architecture#message-size-limits).
+[message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |

@@ -136,10 +136,16 @@ Partitions don't split while data is written. When Cube Store compacts a
 partition, it splits it into up to 16 partitions with narrower ranges once
 the partition has grown past either threshold:
 
-- more rows, counting its pending chunks, than
-  `CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default;
+- more rows, counting its pending chunks, than the table's row threshold;
 - a main file larger than
   `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`, 100 MiB by default.
+
+Most pre-aggregation builds are loaded into Cube Store from files, and a
+table loaded that way gets its own row threshold: the estimated row count of
+the files divided by the number of workers, kept between
+`CUBESTORE_PARTITION_SPLIT_THRESHOLD`, 2,097,152 by default, and
+`CUBESTORE_PARTITION_MAX_SPLIT_THRESHOLD`, 8,388,608 by default. A table
+loaded with `INSERT` uses `CUBESTORE_PARTITION_SPLIT_THRESHOLD`.
 
 ```text
 Before compaction:                    After a split at compaction:
