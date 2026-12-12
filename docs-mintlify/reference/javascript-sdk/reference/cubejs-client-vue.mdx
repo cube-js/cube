@@ -53,7 +53,7 @@ const query = {
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Required. |
 | `query` | `Query` \| `Query[]` | The query to run. |
 | `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. See [Limitations](#limitations). |
-| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. |
+| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. See [Limitations](#limitations). |
 
 | Slot | Props | Renders |
 | --- | --- | --- |
@@ -94,10 +94,14 @@ const initialQuery = { measures: ["orders.count"] }
     <template #builder="{ measures, availableMeasures, setMeasures }">
       <select
         multiple
-        :value="measures.map((m) => m.name)"
         @change="setMeasures([...$event.target.selectedOptions].map((o) => o.value))"
       >
-        <option v-for="m in availableMeasures" :key="m.name" :value="m.name">
+        <option
+          v-for="m in availableMeasures"
+          :key="m.name"
+          :value="m.name"
+          :selected="measures.some((s) => s.name === m.name)"
+        >
           {{ m.title }}
         </option>
       </select>

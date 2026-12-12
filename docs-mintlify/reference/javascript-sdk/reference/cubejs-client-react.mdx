@@ -375,8 +375,8 @@ To restore a saved session, pass the value you saved from `onVizStateChanged` as
 | `missingMembers` | Names in the query that the data model doesn't have, for example after a member was renamed. |
 | `meta`, `isFetchingMeta`, `metaError`, `refresh` | The data model's [metadata][ref-core-meta], whether it loads, its loading error, and a function that loads it again. |
 | `dryRunResponse` | The response of the last dry run. |
-| `error` | The error of the last dry run or query run. |
-| `resultSet`, `loadingState`, `sqlQuery` | The [`QueryRenderer`](#queryrenderer) render props for the query. Not set with `wrapWithQueryRenderer={false}`. |
+| `error` | The error of the last query run. With `wrapWithQueryRenderer={false}`, the error of the last dry run. |
+| `resultSet`, `loadingState` | The result of the query and whether it loads, as in [`QueryRenderer`](#queryrenderer). Not set with `wrapWithQueryRenderer={false}`. |
 
 ### `MemberUpdater`
 

@@ -65,7 +65,9 @@ import { CubeClient } from "@cubejs-client/ngx"
 
 @Component({
   selector: "app-orders",
-  template: `<div *ngFor="let row of rows">{{ row["orders.status"] }}: {{ row["orders.count"] }}</div>`
+  template: `@for (row of rows; track row["orders.status"]) {
+    <div>{{ row["orders.status"] }}: {{ row["orders.count"] }}</div>
+  }`
 })
 export class OrdersComponent implements OnInit {
   rows: any[] = []
@@ -88,6 +90,11 @@ the user has already changed, and `catchError` keeps a failed query from ending
 the stream:
 
 ```typescript
+import { Query } from "@cubejs-client/core"
+import { EMPTY, Subject } from "rxjs"
+import { catchError, switchMap } from "rxjs/operators"
+
+// In OrdersComponent
 query$ = new Subject<Query>()
 
 ngOnInit() {
@@ -110,17 +117,27 @@ onStatusPicked(status: string) {
 }
 ```
 
-If you passed an `Observable` to `forRoot`, a method throws until it emits the
-first value. `ready$`, a `BehaviorSubject<boolean>`, becomes `true` at that
-point: wait for it before you load data.
+If you passed an `Observable` to `forRoot`, every `CubeClient` method throws
+until the `Observable` emits its first value. `ready$`, a
+`BehaviorSubject<boolean>`, becomes `true` at that point: wait for it before you
+load data.
 
 ## `QueryBuilderService`
 
 Keeps the state of an interactive query builder: the query, chart type and
-pivot configuration. It loads the data model's metadata. After each change to
-the query, it runs a dry run of the query and updates the pivot configuration
-from the response. A failed dry run is only logged to the console. You build
-the controls yourself.
+pivot configuration. It loads the data model's metadata. You build the controls
+yourself.
+
+By default, the service adjusts the query and chart type as members change.
+Adding the first measure replaces the time dimensions with that measure's
+default time dimension and sets the chart type to `line`, or to `number` if the
+measure has no default time dimension. Adding the first dimension removes the
+granularity and sets the chart type to `table`. In both cases, it also sorts the
+query the default way.
+
+After each change to the query, the service runs a dry run of the query and
+updates the pivot configuration from the response. A failed dry run is only
+logged to the console.
 
 The module doesn't provide this service: add it to a component's `providers`,
 and pass it a `CubeClient` with `setCubeClient`:
@@ -172,7 +189,7 @@ export class ExplorerComponent implements OnInit {
 | `deserialize(state)` | Restores a saved `state`. |
 | `chartType` | The chart type: `get()`, `set(chartType)`, and `subject` to subscribe to. One of `line`, `area`, `bar`, `number`, `table`, `pie`. Default: `line`. |
 | `pivotConfig` | The [pivot configuration][ref-core-pivotconfig]: `get()`, `set(pivotConfig)`, `moveItem(sourceIndex, destinationIndex, sourceAxis, destinationAxis)`, `setFillMissingDates(boolean)`, and `subject`. |
-| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the dry runs and pivot configuration updates. See [Limitations](#limitations). |
+| `disableHeuristics()`, `enableHeuristics()` | Stop and resume the adjustments to the query and chart type, the dry runs and the pivot configuration updates. While they are stopped, the service applies changes as they are. See [Limitations](#limitations). |
 
 ### `Query`
 

@@ -5,7 +5,7 @@ description: "Reference for the WebSocket transport that sends JavaScript SDK re
 
 `@cubejs-client/ws-transport` sends the requests of a `CubeApi` instance over a
 WebSocket connection instead of HTTP. Use it for [real-time
-updates][ref-real-time] of a query with [`subscribe`][ref-core-cubeapi] or the
+updates][ref-real-time] of a query with [`subscribe`][ref-core-subscribe] or the
 `subscribe` option of [`useCubeQuery`][ref-react-usecubequery]: over WebSocket,
 the server pushes each update, while over HTTP the client polls the API.
 
@@ -46,9 +46,6 @@ const subscription = cubeApi.subscribe(
 await subscription.unsubscribe()
 ```
 
-All other `CubeApi` methods, such as `load` and `meta`, also go over the
-WebSocket connection.
-
 | Option | Type | Description |
 | --- | --- | --- |
 | `apiUrl` | `string` | The WebSocket URL of the Cube API, such as `ws://localhost:4000/`, or `wss://` for an API served over HTTPS. Required. |
@@ -86,7 +83,7 @@ await transport.close()
   as in the example above.
 
 
-[ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
+[ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
 [ref-react-usecubequery]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
