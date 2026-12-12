@@ -31,8 +31,9 @@ source instead, unless the [rollup-only mode](#rollup-only-mode) is enabled.
 ## Rollup-only mode
 
 In the rollup-only mode, Cube will **only** fulfill queries using
-pre-aggregations. To enable the rollup-only mode, use the
-[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) environment variable.
+pre-aggregations. To enable the rollup-only mode in Cube, turn on **Rollup Only
+mode** in **Settings → Configuration**. In Cube Core, set
+[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only) to `true`.
 
 It can be useful to prevent queries from your end users from ever hitting the
 upstream data source, e.g., if you prefer to use your data warehouse only to
