@@ -20,8 +20,8 @@ condition with the style it applies to the cells that meet it. To add a rule:
 2. Pick the case's condition in the menu next to **Case**, and enter the value to compare with. See
    [Conditions](#conditions).
 3. Set the case's style: text and background colors (**Aa**), **Bold**, **Italic** and
-   **Underline**, and an [indicator icon](#indicator-icons). The color picker is described in
-   [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+   **Underline**, and an [indicator icon](#indicator-icons). For the colors, see
+   [Paired colors](/docs/explore-analyze/charts/configuration/color-and-stacking#paired-colors).
    **Reset**, next to the text style, clears the case's style, icon included.
 4. To style values in another range differently, click **Add case**. A three-tier traffic
    light, for example, is one rule with three cases.
@@ -41,9 +41,9 @@ condition with the style it applies to the cells that meet it. To add a rule:
 
 ## Which rule wins
 
-Rules and cases apply from the top of the **Formatting** tab down. A cell takes the style
-of the first case of a rule whose condition it meets; the rule's later cases don't apply to
-it. When several rules style the same cell, the background, the text color and the icon each
+Rules and cases apply from the top of the **Formatting** tab down. Within a rule, a
+cell takes the style of the first case whose condition it meets; the rule's later cases
+don't apply to it. When several rules style the same cell, the background, the text color and the icon each
 come from the topmost rule that sets them, while bold, italic and underline add up across
 rules. Disabled rules don't count. So [drag](#managing-rules-and-cases) the rule that must
 win to the top, and the most specific case first in its rule.
@@ -69,8 +69,7 @@ rule off to compare the table with and without it:
 
 ## Conditions
 
-The conditions on offer depend on the type of the field the rule tests. **is null** and
-**is not null** are there for every type and take no value.
+The conditions on offer depend on the type of the field the rule tests.
 
 **Text**
 
@@ -200,16 +199,16 @@ range, like a heat map. To add one, set a rule's **Type** to **Scale**, or pick 
 
 **Scale** needs a numeric field: for text, dates and booleans, use conditions instead. Pick
 the scale's colors, its number of stops and its direction (**Reverse**, for when lower is
-better) with the **Color scale** button; the popover is
-described in [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+better) with the **Color scale** button; see
+[Set a color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale).
 
 Under the button, each stop has a row that sets which value its color is pinned to:
 
 - **Start** — **Minimum** of the column by default, or a **Number** or **Percentile**.
 - **Center**, on a three-stop scale — **Midpoint** by default, or **Average**, **Median**, a
   **Number** or a **Percentile**. **Disabled** turns the scale into a two-stop one.
-- **Stop 2**, **Stop 3** and so on, on a scale with more stops — the same choices as
-  **Center**.
+- **Stop 2**, **Stop 3** and so on up to the stop before **End**, on a scale with four or
+  more stops — the same choices as **Center**.
 - **End** — **Maximum** of the column by default, or a **Number** or **Percentile**.
 
 | Anchor | Value |

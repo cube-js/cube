@@ -19,9 +19,8 @@ the **Headers**, **Values** and **Totals** sections (see
   totals, or any mix of them. **Values** is selected by default. **Totals** shows only on a
   measure, and works once [column totals](/docs/explore-analyze/charts/chart-types/table#totals)
   are on.
-- **Aa** — opens the **Foreground** (text) and **Background** colors. The picker is
-  described in
-  [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+- **Aa** — opens the **Foreground** (text) and **Background** colors; see
+  [Paired colors](/docs/explore-analyze/charts/configuration/color-and-stacking#paired-colors).
 - **Bold**, **Italic** and **Underline**.
 - **Wrap text** — wraps long values onto several lines, and the row grows to fit them. With
   it off, a long value is cut off with an ellipsis, and hovering the cell shows the whole
@@ -41,8 +40,8 @@ For example, to make the **Count** column stand out, select **Headers** and **Va
 its card and press **Bold**: its header and every value turn bold. To bold only the values,
 leave **Values** alone selected.
 
-**Reset**, in the card's header, clears every setting of the column. It shows once the
-column has one.
+**Reset**, in the card's header, clears the column's style, alias and width. It shows once
+the column has one of them. A frozen column stays frozen, at its current width.
 
 ## Column menu
 
@@ -93,8 +92,8 @@ column's width on its card with **Flex** or **Fix** and the number next to them:
   proportion to its weight, shown as `×1`. A column with weight `2` is twice as wide as one
   with weight `1`.
 - **Fix** — the column keeps an exact width in pixels, whatever the tile's size. If the
-  fixed columns don't fill the tile, the rest is left blank. The width starts at 10 and
-  steps in tens.
+  fixed columns don't fill the tile, the rest is left blank. The width is at least 10
+  pixels and changes in steps of 10.
 
 Mix the two to give a label column a fixed width and let the measure columns share the rest.
 
@@ -139,8 +138,8 @@ To set every column at once, use the buttons at the top of the **Columns** secti
   flexible.
 - **Fit** — sizes every column to its content and fixes it, measuring the rows on screen.
 
-**Reset** in the section header restores the default widths and freezing; each card's
-**Reset** clears the rest of that column's settings. Under a column
+**Reset** in the section header restores the default widths and freezing of every column;
+a card's **Reset** clears only that column's settings. Under a column
 pivot, a width set on a measure applies to every column of that measure.
 
 ## Freezing columns
@@ -153,7 +152,7 @@ at the end of its header:
 - Press the pin on a frozen column to unfreeze it and every column to its right. On the
   first column, this clears the freeze.
 
-The [column menu](#column-menu) freezes and unfreezes the same way. A line on the right edge
+A line on the right edge
 of the last frozen column marks where scrolling starts, and the row numbers stay frozen with
 them. The freeze is saved with the chart, so it applies on published and embedded
 dashboards and in snapshots. Printed tables show frozen columns as ordinary ones.
