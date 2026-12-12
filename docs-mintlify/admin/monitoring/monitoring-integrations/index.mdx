@@ -154,6 +154,11 @@ To keep secrets out of `vector.toml`, put them in environment variables under
 whose names start with `CUBE_CLOUD_MONITORING_`. A reference to a variable that
 isn't set resolves to an empty string.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 ### Credentials files
 
 Google Cloud sinks, such as [`gcp_cloud_storage`][vector-docs-sinks-gcs],
@@ -202,6 +207,11 @@ such as a rejected API key or a wrong region. They also hold the records that a
 export sends before you point it at your tool. To read them, open the
 [**Status** page][ref-status] of the deployment and click **Vector Agent** in
 **Resources & logs**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+</Frame>
 
 ## Export logs
 

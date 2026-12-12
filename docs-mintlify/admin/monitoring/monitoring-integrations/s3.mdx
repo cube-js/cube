@@ -17,7 +17,7 @@ as you need, or to query them with your own tools.
 ## Export logs {#exporting-logs}
 
 Put the access key ID and the secret access key of an IAM user that can write to
-the bucket in environment variables of the deployment, under **Settings →
+the bucket in [environment variables][ref-monitoring-integrations-env] of the deployment, under **Settings →
 Environment variables**. Their names must start with `CUBE_CLOUD_MONITORING_`.
 
 Then add an [`aws_s3`](https://vector.dev/docs/reference/configuration/sinks/aws_s3/)
@@ -73,5 +73,6 @@ Set `region` to the region of the bucket and commit `vector.toml` again.
 
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
+[ref-monitoring-integrations-env]: /admin/monitoring/monitoring-integrations#environment-variables
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
 [ref-vector-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs

@@ -19,8 +19,8 @@ on errors.
 
 ## Export logs {#exporting-logs}
 
-Put the access key ID and the secret access key of an IAM user in environment
-variables of the deployment, under **Settings →
+Put the access key ID and the secret access key of an IAM user in [environment
+variables][ref-monitoring-integrations-env] of the deployment, under **Settings →
 Environment variables**. Their names must start with `CUBE_CLOUD_MONITORING_`.
 Grant the user the CloudWatch actions listed in the AWS OIDC guide under
 [Monitoring integrations (CloudWatch, S3)][ref-oidc-aws-cloudwatch], plus
@@ -133,6 +133,7 @@ such as `s3:PutObject` on the bucket.
 
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
+[ref-monitoring-integrations-env]: /admin/monitoring/monitoring-integrations#environment-variables
 [ref-oidc]: /admin/deployment/oidc
 [ref-oidc-aws-cloudwatch]: /admin/deployment/oidc/aws#monitoring-integrations-cloudwatch-s3
 [ref-oidc-aws-provider]: /admin/deployment/oidc/aws#step-1-register-cube-as-an-oidc-provider-in-aws

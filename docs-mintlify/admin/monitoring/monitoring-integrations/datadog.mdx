@@ -24,7 +24,7 @@ alert on errors next to the rest of your stack.
 
 ## Export logs {#exporting-logs}
 
-Put the API key in an environment variable of the deployment, under **Settings →
+Put the API key in an [environment variable][ref-monitoring-integrations-env] of the deployment, under **Settings →
 Environment variables**, e.g., `CUBE_CLOUD_MONITORING_DATADOG_API_KEY`. Its name
 must start with `CUBE_CLOUD_MONITORING_`.
 
@@ -101,6 +101,7 @@ match the Datadog site of your account. Set `site` to your account's
   https://vector.dev/docs/reference/configuration/sinks/datadog_metrics/
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
+[ref-monitoring-integrations-env]: /admin/monitoring/monitoring-integrations#environment-variables
 [ref-datadog-attributes]: /admin/monitoring/monitoring-integrations#datadog-attributes
 [ref-metrics]: /admin/monitoring/monitoring-integrations#inputs-for-metrics
 [ref-inputs]: /admin/monitoring/monitoring-integrations#inputs-for-logs

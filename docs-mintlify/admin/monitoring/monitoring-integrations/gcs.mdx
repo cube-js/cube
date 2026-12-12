@@ -20,7 +20,7 @@ tools.
 
 ## Export logs {#exporting-logs}
 
-Encode the service account key in Base64 and put it in an environment variable
+Encode the service account key in Base64 and put it in an [environment variable][ref-monitoring-integrations-env]
 of the deployment, under **Settings → Environment variables**. The name must
 start with `CUBE_CLOUD_MONITORING_`, because Vector can read only those
 variables:
@@ -102,6 +102,7 @@ default.
 
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
 [ref-monitoring-integrations-conf]: /admin/monitoring/monitoring-integrations#write-vector-toml
+[ref-monitoring-integrations-env]: /admin/monitoring/monitoring-integrations#environment-variables
 [ref-monitoring-integrations-creds]: /admin/monitoring/monitoring-integrations#credentials-files
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-limitations]: /admin/monitoring/monitoring-integrations#limitations
