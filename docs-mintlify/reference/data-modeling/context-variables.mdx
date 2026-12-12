@@ -834,6 +834,7 @@ cubes:
           sql: >
             SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
             AS varchar) FROM etl_runs
+          every: 1 hour
 ```
 
 ```javascript title="JavaScript"
@@ -848,7 +849,8 @@ cube(`orders`, {
       name: `nightly_load`,
       watermark: {
         sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
-          AS varchar) FROM etl_runs`
+          AS varchar) FROM etl_runs`,
+        every: `1 hour`
       }
     }
   ]
@@ -877,11 +879,13 @@ cubes:
           sql: >
             SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
             AS varchar) FROM etl_runs
+          every: 1 hour
       - name: sales
         watermark:
           sql: >
             SELECT CAST(COALESCE(MAX(loaded_at), CURRENT_TIMESTAMP)
             AS varchar) FROM sales_loads
+          every: 1 hour
 ```
 
 ```javascript title="JavaScript"
@@ -899,14 +903,16 @@ cube(`orders`, {
       name: `etl`,
       watermark: {
         sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
-          AS varchar) FROM etl_runs`
+          AS varchar) FROM etl_runs`,
+        every: `1 hour`
       }
     },
     {
       name: `sales`,
       watermark: {
         sql: `SELECT CAST(COALESCE(MAX(loaded_at), CURRENT_TIMESTAMP)
-          AS varchar) FROM sales_loads`
+          AS varchar) FROM sales_loads`,
+        every: `1 hour`
       }
     }
   ]

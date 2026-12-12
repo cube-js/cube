@@ -662,7 +662,7 @@ You can pass this object to set advanced options for the query orchestrator.
 | `preAggregationsOptions`                       | Query cache options for pre-aggregations                                                                                                                                                                                                                                                                                                                                                          | `{}`                    |
 | `preAggregationsOptions.maxPartitions`         | The maximum number of partitions each pre-aggregation in a cube can use.                                                                                                                                                                                                                                                                                                                          | `10000`                 |
 | `preAggregationsOptions.queueOptions`          | Query queue options for pre-aggregations                                                                                                                                                                                                                                                                                                                                                          | `{}`                    |
-| `preAggregationsOptions.externalRefresh`       | If `true`, the instance only reads tables that a refresh worker built: it doesn't check or build pre-aggregations while it serves a query. Set it to `false` to let an API instance build them                                                                                                                           | `true` on API instances; `false` in development mode, on the refresh worker, or with `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to `true` |
+| `preAggregationsOptions.externalRefresh`       | If `true`, the instance only reads tables that a refresh worker built: it doesn't check or build pre-aggregations while it serves a query. To let an API instance build them, set [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder) to `true` on it                                                                                                                           | `true` on API instances; `false` in development mode, on the refresh worker, or with `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to `true` |
 
 `queryCacheOptions` are used while querying database tables, while
 `preAggregationsOptions` settings are used to query pre-aggregated tables.
@@ -671,7 +671,8 @@ You can pass this object to set advanced options for the query orchestrator.
 
 Leave these system-level options at their defaults. Use the
 [`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only),
-[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout)
+[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout),
+[`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 and [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)
 [environment variables][ref-environment-variables] instead.
 

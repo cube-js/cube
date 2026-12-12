@@ -57,6 +57,15 @@ export class ContextReads {
     return value;
   }
 
+  // Other objects, such as a `Date` or a `Map`, keep internal slots a proxy can't reach: they are read whole
+  protected static isPlain(value: unknown): value is object {
+    if (value === null || typeof value !== 'object') {
+      return false;
+    }
+    const proto = Object.getPrototypeOf(value);
+    return Array.isArray(value) || proto === Object.prototype || proto === null;
+  }
+
   protected record(path: ContextPath) {
     this.paths.set(JSON.stringify(path), path);
   }
@@ -83,7 +92,7 @@ export class ContextReads {
         }
         const propPath = [...path, prop];
         const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
-        if (value !== null && typeof value === 'object' && !(descriptor && !descriptor.configurable && !descriptor.writable)) {
+        if (ContextReads.isPlain(value) && !(descriptor && !descriptor.configurable && !descriptor.writable)) {
           return this.wrap(value, propPath);
         }
         this.record(propPath);

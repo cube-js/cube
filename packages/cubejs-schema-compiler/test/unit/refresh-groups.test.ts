@@ -263,6 +263,28 @@ cube('orders', {
       expect(b.version).not.toEqual(a.version);
       expect(CountingQuery.renders).toEqual(2);
     });
+
+    it('reads a Date and a Map of the security context as they are', async () => {
+      const groupFor = await counting(`
+cube('orders', {
+  sql_table: 'orders',
+  refresh_groups: [{
+    name: 'etl',
+    watermark: { sql: () => \`SELECT MAX(loaded_at) FROM etl_runs WHERE loaded_at >= '\${SECURITY_CONTEXT.since.unsafeValue().toISOString()}' AND region = '\${SECURITY_CONTEXT.regions.unsafeValue().get('main')}'\` },
+  }],
+  measures: { count: { type: 'count' } },
+  dimensions: { created_at: { sql: 'created_at', type: 'time' } },
+  pre_aggregations: { daily: { measures: [CUBE.count], time_dimension: CUBE.created_at, granularity: 'day', refresh_group: 'etl' } },
+});
+`, false, true);
+      const context = (since: string, region: string) => ({ securityContext: { since: new Date(since), regions: new Map([['main', region]]) } });
+
+      const a = groupFor(context('2024-01-01T00:00:00.000Z', 'eu'));
+      expect(a.invalidateKeyQueries[0][0]).toContain('loaded_at >= \'2024-01-01T00:00:00.000Z\' AND region = \'eu\'');
+      const b = groupFor(context('2024-02-01T00:00:00.000Z', 'eu'));
+      expect(b.invalidateKeyQueries[0][0]).toContain('loaded_at >= \'2024-02-01T00:00:00.000Z\'');
+      expect(b.version).not.toEqual(a.version);
+    });
   });
 
   describe('WATERMARKS', () => {
