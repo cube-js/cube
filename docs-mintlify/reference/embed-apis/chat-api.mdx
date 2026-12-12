@@ -392,7 +392,7 @@ in **Admin → Agents**, or — for the deployment form — from
 - **`messageId`** (string): Client-provided identifier for the user message. Must match the format `<timestamp>-message` (a 13+ digit Unix timestamp in milliseconds followed by `-message`), e.g. `1717500000000-message`. Used to make requests idempotent — see [Idempotency](#idempotency).
 - **`sessionSettings`** (object, required for API key authentication; ignored
   with Cube token authentication, where identity comes from the token claims,
-  except for `securityContext` — see
+  except for `securityContext` and `timezone` — see
   [Security context in the request body](#security-context-in-the-request-body)):
   Session configuration for the user
   - **`externalId`** (string): Unique identifier for the external user. Either `externalId` or `internalId` should be provided.
@@ -401,6 +401,8 @@ in **Admin → Agents**, or — for the deployment form — from
   - **`userAttributes`** (array): Array of `{name, value}` pairs for row-level security. Not allowed with `internalId`.
   - **`groups`** (string[]): Array of group names for user. Not allowed with `internalId`.
   - **`securityContext`** (object): Custom security context object passed to Cube queries. Not allowed with `internalId`. With Cube token authentication, see [Security context in the request body](#security-context-in-the-request-body).
+  - **`allowChatWorkspaceAuthoring`** (boolean): Set to `false` to stop this session from creating or modifying persistent workspace content. See the `sessionSettings.allowChatWorkspaceAuthoring` row in the table above.
+  - **`timezone`** (string): IANA time zone of this session's user, e.g. `America/New_York`. Queries the agent runs are executed in it. Omitted or unusable falls back to the account-wide time zone while user time zones are on, otherwise to the deployment's default time zone.
 - **`activeBranchName`** (string): Name of a development branch to use for the chat session. When provided, queries run against the specified branch instead of the main branch.
 - **`isDefaultBranch`** (boolean): Whether the specified `activeBranchName` is the default branch. Defaults to `true` when `activeBranchName` is not set, and `false` when it is. Set to `true` if passing the main/production branch name.
 - **`streamRunStatus`** (boolean): When `true`, the stream reports the setup phase of the turn as `__status__` frames — see [Run Status](#run-status). Defaults to `false`.
@@ -1073,11 +1075,12 @@ still applies.
 `sqlQuery` keeps the `LIMIT` the agent wrote, e.g. `LIMIT 5000`, so `totalRows`
 never exceeds it. To fetch more, raise the `LIMIT` before running the query; the
 deployment's [row limit][ref-row-limit] still applies. Period comparison columns are not part of
-`sqlQuery`, so the SQL API returns the rows without them. With API key
-authentication, set `sessionSettings.timezone` and pass the same value as `timezone`
-to `/v1/cubesql`. Without it, the agent's queries run in the account-wide time zone
-while user time zones are on, and `/v1/cubesql` runs in the deployment's default time
-zone, so the two results bucket time differently.
+`sqlQuery`, so the SQL API returns the rows without them. Set
+`sessionSettings.timezone` with either authentication method, and pass the same
+value as `timezone` to `/v1/cubesql`. If you omit `sessionSettings.timezone`, the
+agent's queries run in the account-wide time zone while user time zones are on,
+`/v1/cubesql` runs in the deployment's default time zone, and the two results
+bucket time differently.
 
 Find `DEPLOYMENT_URL` under the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`.
@@ -1094,7 +1097,8 @@ const result = JSON.parse(message.toolCall.result);
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: CUBE_TOKEN },
-  body: JSON.stringify({ query: result.sqlQuery }),
+  // `sessionSettings` is the object you sent to the Chat API.
+  body: JSON.stringify({ query: result.sqlQuery, timezone: sessionSettings.timezone }),
 });
 ```
 
