@@ -138,7 +138,7 @@ def driver_factory(ctx: dict) -> dict:
 
 ```javascript title="JavaScript"
 module.exports = {
-  driverFactory: ({ dataSource }) => ({
+  driverFactory: () => ({
     type: "trino",
     headers: {
       "X-Trino-Routing-Group": "etl",
@@ -152,12 +152,24 @@ module.exports = {
 
 To send different headers per tenant, build them from the [security
 context](/docs/data-modeling/access-control/context), for example to tag each
-query with its tenant. Cube calls `driver_factory` once per data source for each
-[orchestrator ID][ref-orchestrator-id], and all tenants share one ID by default.
-So also return the tenant from `context_to_orchestrator_id`. Tenants with their
-own orchestrator IDs also need their own `pre_aggregations_schema`, or their
-pre-aggregation tables clash. Cube resolves that schema once per app ID, so
-return the tenant from [`context_to_app_id`][ref-app-id] as well:
+query with its tenant. That makes it a multitenant setup, so also set these
+options:
+
+- [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
+  calls `driver_factory` once per data source for each orchestrator ID, and all
+  tenants share one ID by default.
+- [`pre_aggregations_schema`][ref-preaggs-schema]: return a schema per tenant,
+  or the tenants' pre-aggregation tables clash.
+- [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the
+  pre-aggregation schema once per app ID.
+- [`scheduled_refresh_contexts`][ref-refresh-ctx]: return every tenant's
+  security context. The refresh worker builds pre-aggregations only for the
+  contexts it returns.
+
+Every request's security context must carry a `tenant_id`. If you set
+`cube_store_pre_aggregations_schema`, make it a function of the security
+context too. [Multitenancy][ref-multitenancy] covers the full setup. Here,
+`list_tenant_ids` and `listTenantIds` are your own functions:
 
 <CodeGroup>
 
@@ -175,6 +187,13 @@ def context_to_orchestrator_id(ctx: dict) -> str:
 @config('pre_aggregations_schema')
 def pre_aggregations_schema(ctx: dict) -> str:
   return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
+
+@config('scheduled_refresh_contexts')
+def scheduled_refresh_contexts() -> list[dict]:
+  return [
+    {'securityContext': {'tenant_id': tenant_id}}
+    for tenant_id in list_tenant_ids()
+  ]
 
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
@@ -197,6 +216,11 @@ module.exports = {
   preAggregationsSchema: ({ securityContext }) =>
     `pre_aggregations_${securityContext.tenant_id}`,
 
+  scheduledRefreshContexts: async () =>
+    (await listTenantIds()).map((tenant_id) => ({
+      securityContext: { tenant_id }
+    })),
+
   driverFactory: ({ securityContext }) => ({
     type: "trino",
     headers: {
@@ -208,10 +232,15 @@ module.exports = {
 
 </CodeGroup>
 
-For headers built from per-user values, such as a user's token, return the user
+To tag queries per user instead, such as with the user's email, return the user
 instead of the tenant from `context_to_orchestrator_id`, `context_to_app_id` and
-`pre_aggregations_schema`. With an export bucket, create each user's
-pre-aggregation schema before its first build.
+`pre_aggregations_schema`. Return every user's security context from
+`scheduled_refresh_contexts`. Each user then gets a compiled data model and a
+copy of every pre-aggregation, so memory use and refresh load grow with the
+number of users (see [Run many tenants in production][ref-multitenancy-scale]).
+With an export bucket, create each user's pre-aggregation schema before its
+first build. Cube keeps the driver it built for each orchestrator ID, so don't
+put values that expire, such as a user's token, in the headers.
 
 ## Pre-aggregation feature support
 
@@ -237,18 +266,25 @@ through its connection to Trino. For large pre-aggregations, use an export bucke
 
 ### Export bucket
 
-With an export bucket, the pre-aggregation data doesn't pass through Cube: Trino
-writes it to cloud storage as CSV files, and Cube Store loads them from there.
-Cube runs `CREATE TABLE ... WITH (external_location = ..., format = 'CSV')` in
-the catalog from `CUBEJS_DB_PRESTO_CATALOG`, then drops the table. So the
-catalog must support external tables, as the Hive connector does, and the Trino
-user needs the right to create and drop tables. Cube creates the table in the
-pre-aggregation schema of that catalog, `prod_pre_aggregations` by default
-(`dev_pre_aggregations` in development mode), and doesn't create the schema
-itself. Create it before the first build, and one per tenant if you set
-[`pre_aggregations_schema`][ref-preaggs-schema] per tenant. Trino writes the
+With an export bucket, the pre-aggregation data doesn't pass through Cube:
+Trino writes it to cloud storage as CSV files, and Cube Store loads them from
+there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
+'CSV')` in the pre-aggregation schema of the catalog from
+`CUBEJS_DB_PRESTO_CATALOG`, then drops the table. Trino writes the
 files with the catalog's own storage credentials; Cube's credentials below only
-need to list and read them. In Cube, set these variables on the deployment's
+need to list and read them.
+
+Before the first build, make sure that:
+
+- the catalog from `CUBEJS_DB_PRESTO_CATALOG` supports external tables, as the
+  Hive connector does;
+- the Trino user can create and drop tables in it;
+- the pre-aggregation schema exists in that catalog: `prod_pre_aggregations` by
+  default, `dev_pre_aggregations` in development mode. Cube doesn't create it.
+  If you set [`pre_aggregations_schema`][ref-preaggs-schema] per tenant, create
+  one per tenant.
+
+In Cube, set these variables on the deployment's
 [**Environment variables**][ref-env-vars-page] page.
 
 Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
@@ -306,10 +342,13 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
 [ref-env-vars-page]: /admin/deployment#environment-variables
 [ref-app-id]: /reference/configuration/config#context_to_app_id
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-multitenancy]: /embedding/multitenancy
+[ref-multitenancy-scale]: /embedding/multitenancy#run-many-tenants-in-production
 [ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-refresh-ctx]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
 [trino]: https://trino.io/
 [trino-docs-approx-agg-fns]: https://trino.io/docs/current/functions/aggregate.html#approximate-aggregate-functions
