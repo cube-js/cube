@@ -120,7 +120,7 @@ on a deployment's [Environment variables][ref-env-vars-page] page.
 | [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, as PEM content or a path to a PEM file | A PEM certificate or a file path | ❌ |
 | [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, as PEM content or a path to a PEM file | A PEM key or a file path | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query can run before Redshift cancels it. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`, but see [Limitations](#limitations). | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Applies only when `driver_factory` returns options besides `type`; see [Limitations](#limitations). Default: `8`. | A valid number | ❌ |
 | `CUBEJS_DB_MIN_POOL` | The minimum number of connections in the pool. Default: `0`. | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
@@ -210,7 +210,6 @@ the schema, or, if the schema exists, to create tables in it.
 
 For [large pre-aggregations][ref-caching-large-preaggs], have Redshift
 `UNLOAD` the data to an S3 bucket, and Cube Store loads it from there.
-Redshift supports only AWS S3 as an export bucket.
 
 Set the bucket, its region, and one of two kinds of credentials:
 
@@ -265,10 +264,11 @@ connections to a data source][ref-recipe-enable-ssl].
 - Redshift table names are limited to 127 characters. If a pre-aggregation
   table name is longer, set a shorter [`sql_alias`][ref-cube-sql-alias] on the
   cube.
-- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`][ref-driver-factory]
-  returns options besides `type`. Otherwise, it sizes the pool at twice the sum
-  of the query and pre-aggregation queue concurrency. To set the pool size,
-  return `maxPoolSize` from `driver_factory`.
+- With the default [`driver_factory`][ref-driver-factory], or one that returns
+  only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the
+  sum of the query and pre-aggregation queue concurrency, which is `20` with the
+  default concurrency. To set the pool size, return `maxPoolSize` from
+  `driver_factory`.
 
 [aws-redshift-docs-connection-string]:
   https://docs.aws.amazon.com/redshift/latest/mgmt/configuring-connections.html#connecting-drivers

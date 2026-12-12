@@ -149,9 +149,6 @@ CUBEJS_AWS_S3_OUTPUT_LOCATION=s3://my-athena-output-bucket
 CUBEJS_AWS_ATHENA_WORKGROUP=primary
 ```
 
-Leave out `CUBEJS_AWS_ATHENA_ASSUME_ROLE_EXTERNAL_ID` if the role's trust
-policy doesn't require an external ID.
-
 To assume the role, Cube uses `CUBEJS_AWS_KEY` and `CUBEJS_AWS_SECRET` if both
 are set. Otherwise, it uses the AWS SDK's default credentials: environment
 variables, an EC2 instance profile, or an EKS service account role. In Cube,
@@ -198,8 +195,7 @@ on its S3 location, and `CUBEJS_AWS_S3_OUTPUT_LOCATION` must be set.
 
 For [large pre-aggregations][ref-caching-large-preaggs], have Athena `UNLOAD`
 the data to an S3 bucket, with no temporary tables and no writes to the Glue
-Data Catalog, and Cube Store loads it from there. Athena supports only AWS S3
-as an export bucket.
+Data Catalog, and Cube Store loads it from there.
 
 Set the bucket in `CUBEJS_DB_EXPORT_BUCKET`. The `s3://` prefix is optional:
 
