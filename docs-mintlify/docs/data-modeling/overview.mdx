@@ -282,9 +282,9 @@ cube(`users`, {
 </CodeGroup>
 
 Some databases, such as Postgres, drop the remainder when they divide
-integers. Multiplying by `1.0` makes the result a decimal. `NULLIF` returns
-`NULL` instead of failing with a division-by-zero error when a filter matches
-no users.
+integers. Multiplying by `1.0` makes the result a decimal. `NULLIF` turns a
+`count` of 0 into `NULL`, so a query whose filters leave no users returns
+`NULL` instead of failing with a division-by-zero error.
 
 `format: percent` shows the ratio as a percentage, such as 60% for the example
 data. Cube puts the SQL of both measures into the expression:
@@ -465,11 +465,11 @@ view(`orders_view`, {
 
 `join_path: orders.users` follows the join from `orders` to `users`.
 `prefix: true` puts the cube name in front of the names of that cube's members,
-so `city` becomes `users_city` in the view. The view has three members:
-`revenue`, `users_city`, and `count`, which counts orders. Query `revenue` by
-`users_city`, and Cube generates the same `LEFT JOIN` as above.
+so `city` becomes `users_city` in the view. In this view, `count` counts
+orders, not users. Query `revenue` by `users_city`, and Cube generates the same
+`LEFT JOIN` as above.
 
-## Query the views {#query-the-view}
+## Query the views
 
 Check the data model in [Playground][ref-playground] before anyone else uses
 it. In Cube, save your changes and go to **Model › Playground**. In Cube Core,
