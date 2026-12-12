@@ -20,7 +20,8 @@ import {
   type SqlFn,
   type ToString,
   ViewDefaultValueFilter,
-  ViewIncludedMember
+  ViewIncludedMember,
+  syntheticMemberNames
 } from './CubeSymbols';
 import { UserError } from './UserError';
 import {
@@ -544,6 +545,20 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  /** A policy's `excludes`, with the synthetic members of each excluded member. */
+  private excludedMembers(cube: any, specifier: string | string[]): string[] {
+    const members = this.allMembersOrList(cube, specifier);
+    if (specifier === '*') {
+      return members;
+    }
+
+    const synthetic = members.flatMap((member) => syntheticMemberNames(
+      cube,
+      member.startsWith(`${cube.name}.`) ? member.slice(cube.name.length + 1) : member
+    ));
+    return members.concat(synthetic);
+  }
+
   private prepareAccessPolicy(cube: any, errorReporter: ErrorReporter) {
     if (!cube.accessPolicy) {
       return;
@@ -586,10 +601,10 @@ export class CubeEvaluator extends CubeSymbols {
           cube,
           policy.memberLevel.includes || '*'
         ).map(memberMapper('an includes member'));
-        policy.memberLevel.excludesMembers = this.allMembersOrList(
+        policy.memberLevel.excludesMembers = R.uniq(this.excludedMembers(
           cube,
           policy.memberLevel.excludes || []
-        ).map(memberMapper('an excludes member'));
+        ).map(memberMapper('an excludes member')));
       }
 
       if (policy.memberMasking) {
@@ -602,10 +617,10 @@ export class CubeEvaluator extends CubeSymbols {
           cube,
           policy.memberMasking.includes || '*'
         ).map(memberMapper('a masking includes member'));
-        policy.memberMasking.excludesMembers = this.allMembersOrList(
+        policy.memberMasking.excludesMembers = R.uniq(this.excludedMembers(
           cube,
           policy.memberMasking.excludes || []
-        ).map(memberMapper('a masking excludes member'));
+        ).map(memberMapper('a masking excludes member')));
       }
     }
   }
