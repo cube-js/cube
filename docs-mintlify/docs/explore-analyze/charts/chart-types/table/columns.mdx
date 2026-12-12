@@ -139,8 +139,7 @@ To set every column at once, use the buttons at the top of the **Columns** secti
   flexible.
 - **Fit** — sizes every column to its content and fixes it, measuring the rows on screen.
 
-**Reset** in the section header restores the default widths and freezing of every column. A
-card's **Reset** affects only its own column; see [Styling a column](#styling-a-column). Under a
+**Reset** in the section header restores the default widths and freezing of every column. Under a
 column pivot, a width set on a measure applies to every column of that measure.
 
 ## Freezing columns
@@ -153,10 +152,9 @@ at the end of its header:
 - Press the pin on a frozen column to unfreeze it and every column to its right. On the
   first column, this clears the freeze.
 
-A line on the right edge
-of the last frozen column marks where scrolling starts, and the row numbers stay frozen with
-them. The freeze is saved with the chart, so it applies on published and embedded
-dashboards and in snapshots. Printed tables show frozen columns as ordinary ones.
+A line on the right edge of the last frozen column marks where scrolling starts. The row
+numbers stay frozen along with the frozen columns. The freeze is saved with the chart, so it
+applies on published and embedded dashboards and in snapshots. Printed tables show frozen columns as ordinary ones.
 
 <Frame>
   <img
@@ -197,8 +195,9 @@ sparklines or images instead, with the buttons in the row under the width:
   active one to turn it off.
 - **Link** — on a column whose dimension declares links or uses `format: link`; see
   [Inline links](#inline-links). The value is the link text, so **Value** stays on.
-- **Image** — on a column of image URLs. The image replaces the value. With **Link** on too,
-  the image is the link.
+- **Image** — on a column of image URLs. The image replaces the value. It's a link only with
+  **Link** on and [`links`](/docs/data-modeling/dimensions#links) declared on the dimension;
+  `format: link` doesn't make a thumbnail a link. See [Images](#images).
 
 <iframe
   width="100%"
