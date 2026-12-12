@@ -53,9 +53,14 @@ and fill in all three fields:
 
 {/* TODO: screenshot — the ksqlDB connection form with the URL, Username and Password fields */}
 
-If your ksqlDB server accepts connections only from known IP addresses, allow
-Cube's IP addresses, listed under **Allow queries from these IPs** on
-**Settings → Data sources**.
+If your ksqlDB server accepts connections only from known IP addresses, add
+your deployment's [egress IP addresses][ref-egress-ips] to its allowlist. Copy
+them from **Allow queries from these IPs** in **Settings → Data sources**, or
+from **Cube IPs** next to the connection form on the wizard step. On
+[BYOC][ref-byoc], connections leave through your own cloud network, so
+allowlist the egress addresses you configured there. In [Kafka streams
+mode](#kafka-streams-mode), Cube Store connects to your Kafka brokers directly,
+so add the same addresses to the brokers' allowlist too.
 
 {/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
@@ -160,6 +165,13 @@ aggregate it first:
   of one per event, but Cube needs permission to create tables in ksqlDB and to
   drop them with their topics. The stream rollup in the [lambda pre-aggregation
   example][ref-lambda-pre-aggs] uses this setup.
+
+In Kafka streams mode, the sections below on the message key, message fields,
+timestamps and expressions describe a read-only rollup. For a rollup that Cube
+creates as a ksqlDB table, ksqlDB evaluates the `sql` of the rollup's members,
+and Cube Store reads that table's topic as is. In both setups, each message
+value must be a JSON object: a table that Cube creates keeps its source's value
+format.
 
 These parameters configure a streaming pre-aggregation:
 
@@ -717,9 +729,9 @@ Store rejects a subquery in a streaming pre-aggregation.
 
 ### Expressions in Kafka streams mode
 
-In Kafka streams mode, Cube Store, not ksqlDB, evaluates the `sql` of the
-rollup's dimensions and measures on each batch of incoming messages. You can
-use:
+For a read-only rollup in Kafka streams mode, Cube Store, not ksqlDB, evaluates
+the `sql` of the rollup's dimensions and measures on each batch of incoming
+messages. You can use:
 
 - column references;
 - comparison operators (`=`, `!=`, `<`, `>`, `<=`, `>=`), `AND`, `OR` and
@@ -805,12 +817,13 @@ pre-aggregation while you debug, so that Cube builds one partition.
 - In Kafka streams mode, the ksqlDB stream or table must have the same name as
   its Kafka topic, including case. Create it with `KAFKA_TOPIC` set to its name
   (see [Troubleshooting](#topic-name-matching)).
-- In Kafka streams mode, a time dimension whose `sql` is a `CAST`, such as a
-  `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in `unique_key_columns`,
-  so two events that differ only in time count as one. If the field holds
-  milliseconds, declare it as `TIMESTAMP` in the ksqlDB stream instead, and
-  drop the `CAST` (see [Timestamps](#timestamp-handling)). A timestamp in
-  seconds or microseconds needs the `CAST`, so it can't be in the unique key.
+- For a read-only rollup in Kafka streams mode, a time dimension whose `sql` is
+  a `CAST`, such as a `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in
+  `unique_key_columns`, so two events that differ only in time count as one.
+  If the field holds milliseconds, declare it as `TIMESTAMP` in the ksqlDB
+  stream instead, and drop the `CAST` (see [Timestamps](#timestamp-handling)).
+  A timestamp in seconds or microseconds needs the `CAST`, so it can't be in
+  the unique key.
 - Cube Store sends the Kafka user name and password only over TLS, so brokers
   that require SASL without TLS (`SASL_PLAINTEXT`) aren't supported. Set
   `CUBEJS_DB_KAFKA_USE_SSL` to `true`.
@@ -822,3 +835,5 @@ pre-aggregation while you debug, so that Cube builds one partition.
 [ref-cube-data-source]: /reference/data-modeling/cube#data_source
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-lambda-pre-aggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-byoc]: /admin/deployment/infrastructure#byoc
