@@ -22,10 +22,12 @@ const loadResponse = (measure: string) => ({
   ],
 });
 
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 type PendingRequest = {
   measure: string;
-  respond: () => void;
-  fail: () => void;
+  respond: () => Promise<unknown>;
+  fail: () => Promise<unknown>;
 };
 
 /**
@@ -36,14 +38,16 @@ class ManualTransport {
   public readonly requests: PendingRequest[] = [];
 
   public request(_method: string, params: any) {
-    const query = typeof params.query === 'string' ? JSON.parse(params.query) : params.query;
-    const measure = query.measures[0];
+    const measure = params.query.measures[0];
 
     return {
       subscribe: (callback: any) => new Promise((resolve) => {
-        const reply = (status: number, body: any) => resolve(
-          callback({ status, text: async () => JSON.stringify(body) }, () => undefined)
-        );
+        // Resolves after the client has handled the response.
+        const reply = (status: number, body: any) => {
+          resolve(callback({ status, text: async () => JSON.stringify(body) }, () => undefined));
+
+          return flush();
+        };
 
         this.requests.push({
           measure,
@@ -64,8 +68,6 @@ class ManualTransport {
     return request;
   }
 }
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('CubeClient.watch', () => {
   let transport: ManualTransport;
@@ -100,10 +102,8 @@ describe('CubeClient.watch', () => {
     query$.next({ measures: ['Fast.count'] });
     await flush();
 
-    transport.pending('Fast.count').respond();
-    await flush();
-    transport.pending('Slow.count').respond();
-    await flush();
+    await transport.pending('Fast.count').respond();
+    await transport.pending('Slow.count').respond();
 
     expect(events).toEqual(['next Fast.count']);
   });
@@ -113,13 +113,11 @@ describe('CubeClient.watch', () => {
 
     query$.next({ measures: ['First.count'] });
     await flush();
-    transport.pending('First.count').respond();
-    await flush();
+    await transport.pending('First.count').respond();
 
     query$.next({ measures: ['Second.count'] });
     await flush();
-    transport.pending('Second.count').respond();
-    await flush();
+    await transport.pending('Second.count').respond();
 
     expect(events).toEqual(['next First.count', 'next Second.count']);
   });
@@ -129,8 +127,7 @@ describe('CubeClient.watch', () => {
 
     query$.next({ measures: ['Bad.count'] });
     await flush();
-    transport.pending('Bad.count').fail();
-    await flush();
+    await transport.pending('Bad.count').fail();
 
     query$.next({ measures: ['Next.count'] });
     await flush();
@@ -147,10 +144,8 @@ describe('CubeClient.watch', () => {
     query$.next({ measures: ['Good.count'] });
     await flush();
 
-    transport.pending('Bad.count').fail();
-    await flush();
-    transport.pending('Good.count').respond();
-    await flush();
+    await transport.pending('Bad.count').fail();
+    await transport.pending('Good.count').respond();
 
     expect(events).toEqual(['next Good.count']);
   });
@@ -160,13 +155,11 @@ describe('CubeClient.watch', () => {
 
     query$.next({ measures: ['Bad.count'] });
     await flush();
-    transport.pending('Bad.count').fail();
-    await flush();
+    await transport.pending('Bad.count').fail();
 
     query$.next({ measures: ['Next.count'] });
     await flush();
-    transport.pending('Next.count').respond();
-    await flush();
+    await transport.pending('Next.count').respond();
 
     expect(events).toEqual(['next Next.count']);
   });
@@ -178,14 +171,13 @@ describe('CubeClient.watch', () => {
     await flush();
     subscription.unsubscribe();
 
-    transport.pending('Pending.count').respond();
-    await flush();
+    await transport.pending('Pending.count').respond();
 
     expect(events).toEqual([]);
     expect(query$.observed).toBe(false);
   });
 
-  test('an error from the queries reaches the subscriber', async () => {
+  test('an error from the queries reaches the subscriber', () => {
     client.watch(query$).subscribe(record);
 
     query$.error(new Error('query source failed'));
@@ -202,8 +194,7 @@ describe('CubeClient.watch', () => {
 
     expect(events).toEqual([]);
 
-    transport.pending('Last.count').respond();
-    await flush();
+    await transport.pending('Last.count').respond();
 
     expect(events).toEqual(['next Last.count', 'complete']);
   });
@@ -214,8 +205,7 @@ describe('CubeClient.watch', () => {
 
     query$.next({ measures: ['Orders.count'] });
     await flush();
-    transport.pending('Orders.count').respond();
-    await flush();
+    await transport.pending('Orders.count').respond();
 
     expect(results[0].rawData()).toEqual([{ 'Orders.count': 1 }]);
   });
