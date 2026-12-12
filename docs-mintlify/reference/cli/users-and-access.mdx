@@ -458,16 +458,16 @@ cube api-keys delete API_KEY_ID
 
 ## SCIM
 
-SCIM lets an identity provider such as [Okta](/admin/sso/okta/scim) or
-[Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim) create, update and
-remove users and groups in Cube. Use these commands to check what the
-provider sees, or to script the same changes.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+SCIM lets an identity provider such as [Okta](/admin/sso/okta/scim) or
+[Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim) create, update and
+remove users and groups in Cube. Use these commands to check what the
+provider sees, or to script the same changes.
 
 SCIM commands authenticate with an API key, not with a `cube login` session:
 pass the key with `--token` or `CUBE_API_KEY`. SCIM provisioning must be on in

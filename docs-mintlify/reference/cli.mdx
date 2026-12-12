@@ -66,7 +66,11 @@ cube login --url https://TENANT.cubecloud.dev
 ```
 
 The CLI prints a URL and a code and opens your browser. Check that the code
-matches and click **Approve**. The CLI saves the credentials to
+matches and click **Approve**.
+
+{/* TODO: screenshot — device login approval page with the code and the Approve button */}
+
+The CLI saves the credentials to
 `~/.config/cube/config.toml` (Linux and macOS) or `%APPDATA%\cube\config.toml`
 (Windows) and refreshes them while you work. Check which user you're logged in
 as:
@@ -121,8 +125,9 @@ as the first argument; `cube deployments list` shows the ids.
 
 ### Request bodies
 
-Commands that create or update something take `-d` or `--data` with a JSON
-request body, as the matching [API endpoint][ref-api] expects it. Pass the JSON
+Many commands that create or update something take `-d` or `--data` with a
+JSON request body, as the matching [API endpoint][ref-api] expects it. A
+command's reference lists it among its options when it does. Pass the JSON
 inline, as `@file` to read it from a file, or as `-` to read it from standard
 input:
 
@@ -266,8 +271,8 @@ Add this line to your `$PROFILE` to load the completions in every session.
 
 ## Commands
 
-Run `cube COMMAND --help` for a command's options. Each page lists every command
-in its area, with an example and its options:
+Run `cube COMMAND --help` for a command's options. Each page covers the commands
+in its area, with an example and their options:
 
 | Page | Commands |
 | --- | --- |
