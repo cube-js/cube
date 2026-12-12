@@ -197,7 +197,10 @@ CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
 ```
 
 [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials)
-is optional. Without it, Cube uses Google's Application Default Credentials.
+is optional. Without it, Cube uses Google's [Application Default
+Credentials][gcp-docs-adc]. If they have no private key, as on GKE or Compute
+Engine, Cube signs the file URLs through the IAM `signBlob` API. Then the
+service account also needs the **Service Account Token Creator** role on itself.
 
 #### Azure Blob Storage
 
@@ -250,6 +253,7 @@ reads no SSL environment variables for Databricks.
 [databricks-docs-pat]: https://docs.databricks.com/aws/en/dev-tools/auth/pat
 [databricks-docs-uc-gcs]: https://docs.databricks.com/gcp/en/connect/unity-catalog/cloud-storage/
 [databricks-docs-uc-s3]: https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/
+[gcp-docs-adc]: https://cloud.google.com/docs/authentication/application-default-credentials
 [gh-cubejs-jdbc-install]: https://github.com/cube-js/cube/blob/master/packages/cubejs-jdbc-driver/README.md#java-installation
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
