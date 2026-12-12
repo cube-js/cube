@@ -1,9 +1,12 @@
 ---
 title: Table
-description: Display query results as a configurable table with pivots, conditional formatting, and custom styling.
+description: Show query results as a table you can pivot, group, total, style and share, with a menu on every cell for links, copying and drilling down.
 ---
 
-The table visualization presents query results in a structured grid. Unlike the raw results table in the query panel, the table visualization is designed for sharing — it supports pivots, conditional formatting, custom styling, and a per-cell menu for links, copy, and drill-down.
+A table chart shows query results as a grid built for sharing. Use it when viewers
+need exact values: pivot it into a cross-tab, group rows, add totals, style it, and
+highlight values with conditional formatting. Each cell has a menu for copying its value
+and, where they apply, links and drilling down.
 
 <iframe
   width="100%"
@@ -14,6 +17,17 @@ The table visualization presents query results in a structured grid. Unlike the 
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+In the **Chart** tab of a workbook, click **Design** to open the table's settings. They
+have three tabs:
+
+- **Fields** — which columns show, their order, and the [pivot](#pivots).
+- **Style** — how the table looks: headers, values, [row grouping](#row-grouping),
+  [totals](#totals), borders, [pagination](#pagination) and each column. See
+  [Table style](/docs/explore-analyze/charts/chart-types/table/style) and
+  [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
+- **Formatting** — rules that style cells by their values. See
+  [Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
 
 <Frame>
   <img
@@ -28,73 +42,47 @@ The table visualization presents query results in a structured grid. Unlike the 
   />
 </Frame>
 
+Values show in the number format set with **Format** in the **Results** table; see
+[Number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
+
 ## Showing and hiding columns
 
-Hide a column with the eye button on its row in the **Fields** section of the **Fields** tab, and press it again to show the column. A hidden column keeps its place in the [pivot](#pivots), so it comes back where it was.
-
-## Column menu
-
-In a workbook, hover a column header and press **⋮** at its right edge to act on that column
-without opening the chart settings:
-
-{/* TODO: video — the column menu on table chart headers (GTM-343) */}
-
-- **Freeze up to this column**, or **Unfreeze from this column** on a frozen column — the same as
-  the pin on the column's card. See [Freezing columns](#freezing-columns). The item is disabled,
-  with a tooltip explaining why, on a column that can't be frozen.
-- **Fit to content** — the same as the **Fit** button on the column's card. See
-  [Column width](#column-width).
-- **Reset width** — returns the column to the default flexible width. It shows only on a column
-  with a width of its own that isn't frozen.
-- **Rename…** — sets the column's **Label**. Press Enter or click outside to save, or Esc to
-  cancel. Clear the name to show the field's own title again.
-- **Hide field** — hides the column. Show it again from the **Fields** tab, as described in
-  [Showing and hiding columns](#showing-and-hiding-columns).
-- **Column style…** — opens the **Style** tab on the column's card, for the options the menu
-  doesn't have.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-light.png"
-    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-dark.png"
-    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
-  />
-</Frame>
-
-In a [pivot](#pivots), the titles of the row and column dimensions have the menu too. The title of
-a dimension in **Columns** offers only **Rename…** and **Hide field**. On a measure under a column
-pivot, an action applies to every column generated for that measure.
-
-The menu is available to users who can edit the workbook. It doesn't appear on dashboards.
+To hide a column, press the eye button on its row in the **Fields** section of the
+**Fields** tab. Press it again to show the column. A hidden column keeps its place in the
+[pivot](#pivots), so it comes back where it was.
 
 ## Reordering columns
 
-The table shows its columns in the order of the **Pivot** section of the **Fields** tab: the dimensions in **Rows** first, then the measures in **Values**. Drag a field within its list to reorder the columns. Moving a field to another list changes the [pivot](#pivots).
+The table shows its columns in the order of the **Pivot** section of the **Fields** tab:
+the dimensions in **Rows** first, then the measures in **Values**. Drag a field within
+its list to reorder the columns. Dragging it to another list changes the
+[pivot](#pivots).
 
 ## Sorting
 
-In a workbook, sorting is set on the query, not on the table — use the column header menus or the **Order & limit** button. See [Sorting](/docs/explore-analyze/workbooks/querying-data#sorting).
+In a workbook, the table shows rows in the query's order. To change it, sort the query
+with the column header menus of the **Results** table or the **Order & limit** button. See
+[Sorting](/docs/explore-analyze/workbooks/querying-data#sorting).
 
-Pivot columns are the exception: they can also be sorted from the table itself, as described under [Pivots](#pivots).
+A [pivoted](#pivots) table can also be sorted from the table itself. Click a pivot column's
+header to sort the rows by it, the **Total** column included. Click a row number to sort the
+pivot columns by that row's values, the totals row included.
 
-On a dashboard, a table can also be sorted from its column headers. The dashboard builder saves that sort with the dashboard, and a viewer's sort lasts until they reload the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
+On a dashboard, viewers can sort a table from its column headers. A sort set in the
+dashboard builder is saved with the dashboard, and a viewer's sort lasts until they reload
+the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
 
 ## Pivots
 
-Pivoting a dimension turns its unique values into columns, creating a cross-tab view. Pivots are
-configured in the **Pivot** section of the **Fields** tab, below the **Fields** section that lists
-the columns. The **Pivot** section holds:
+Pivot a dimension to turn its values into columns, for a cross-tab of one dimension
+against another. Set up the pivot in the **Pivot** section of the **Fields** tab:
 
-- **Rows** — dimensions listed down the left.
-- **Columns** — dimensions whose values become column headers. Drag a dimension here to pivot it.
-- **Values** — the measures filling the cells.
-- A **Measures** placeholder that decides where the measure names go. Drag it to **Columns** to run
-  them across the top, or to **Rows** to run them down the side.
+- **Rows** — the dimensions listed down the left.
+- **Columns** — the dimensions whose values become column headers. Drag a dimension here
+  to pivot it.
+- **Values** — the measures that fill the cells.
+- **Measures** — a placeholder for the measure names. Keep it in **Columns** to run them
+  across the top, or drag it to **Rows** to run them down the side.
 
 <Frame>
   <img
@@ -109,20 +97,21 @@ the columns. The **Pivot** section holds:
   />
 </Frame>
 
-Pivot behavior:
-- Pivot columns can be sorted by clicking the column header, including the totals column.
-- Pivot columns can also be sorted by row values — click a row number to sort by that row, including the totals row.
+**Reset** in the section header restores the default arrangement. It shows once you
+change the pivot.
 
 ### Pivot presets
 
-Open the menu in the corner of the Pivot section to apply a preset — a one-shot arrangement of the three drop zones that you can rearrange further afterwards:
+The **⋮** menu of the **Pivot** section applies a preset arrangement, which you can
+rearrange afterwards:
 
-- **Table (default)** — dimensions to **Rows**, measures to **Values**, measure names across the
-  top; the standard cross-tab.
-- **Vertical records** — the transpose: dimensions to **Columns**, measures to **Values**, and the
-  **Measures** placeholder to **Rows**, so the measure names run down the side and a single record
-  reads as a list of labelled values. This produces the values-as-rows layout. On a query with no
-  measures, **Values** stays empty and the table shows its pivot headers alone.
+- **Table (default)** — dimensions in **Rows**, measures in **Values**, and measure names
+  across the top: one row per combination of dimension values. Drag a dimension to
+  **Columns** to make it a cross-tab.
+- **Vertical records** — the transpose: dimensions in **Columns**, measures in **Values**,
+  and **Measures** in **Rows**. Each record reads down the side as a list of labeled
+  values, which suits a table that shows a single record. On a query with no measures, the
+  table shows its pivot headers alone.
 
 <iframe
   width="100%"
@@ -134,59 +123,33 @@ Open the menu in the corner of the Pivot section to apply a preset — a one-sho
   allowFullScreen
 />
 
-**Reset**, beside the menu, restores the **Table (default)** arrangement — the two write the same
-layout. It is disabled while the pivot already matches it.
-
 ## Row grouping
 
-Group rows by their leading dimensions into collapsible headers, so each grouped
-dimension's value is shown once for the whole group instead of repeated on every row.
+Group rows by their leading dimensions into collapsible headers, so each value shows once
+for its whole group instead of on every row. For example, group orders by state and city,
+and collapse the states you don't need.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/Zg_Ee0shFVI"
-  title="Rows groups in tables in Cube"
+  title="Row groups in tables in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-Turn it on with the **Group rows** toggle, the first button of the **Row grouping**
-section of the **Style** tab. The toggle is disabled — with a tooltip explaining why — unless the table has at
-least two row dimensions and no column pivot. You can also ask [Analytics
-Chat](/docs/explore-analyze/analytics-chat) to group the table's rows.
+Turn grouping on with **Group rows**, the first button of the **Row grouping** section of
+the **Style** tab. It needs at least two dimensions in **Rows** of the [pivot](#pivots), and
+no dimension in **Columns**. You can also ask
+[Analytics Chat](/docs/explore-analyze/analytics-chat) to group the table's rows. Click a
+group's header to collapse or expand it.
 
-With grouping on, every row dimension except the innermost becomes a group level, with
-one exception described below. Rows nest one header per level, kept contiguous by that
-dimension's first-appearance order, with the header showing the dimension's value once
-instead of on every row underneath.
+The rest of the section applies while grouping is on:
 
-A dimension stays on the row instead of becoming a group level when no dimension after
-it adds rows. A dimension adds rows when, for at least one combination of values of the
-dimensions before it, it has more than one value. For example, in a table grouped by
-`category › product › sku`, where every product has exactly one SKU, grouping stops at
-`category`: each row shows its product and SKU side by side, rather than every product
-getting a header with a single row under it.
-
-- The outermost row dimension always groups.
-- If the result hits the query's row limit, every dimension except the innermost
-  groups, since a partial result can't show which dimensions add rows.
-- Which dimensions add rows depends on the data, so a refresh or a filter change can
-  add or remove group levels.
-
-The rest of the **Row grouping** section applies while grouping is on:
-
-- **Expand** / **Collapse** — set every group's expand state at once.
-- **Subtotals** (Σ) — show an aggregated value for every measure on each group header row.
-  See [Per-group subtotals](#per-group-subtotals).
-- Text color, background color, and text formatting for the group header rows.
-
-Each group-level column's card in the **Columns** section gets a **Default state**
-control (**Expanded** or **Collapsed**) that sets whether new groups on that level start
-open or closed. It only sets the default — a viewer's own expand/collapse of an
-individual group isn't affected by changing it afterwards. A dimension that stays on the
-row has no **Default state** control until the data makes it a group level.
+- **Subtotals** (Σ) — see [Per-group subtotals](#per-group-subtotals).
+- **Expand** and **Collapse** — open or close every group at once.
+- The colors and the bold, italic and underline of the group headers.
 
 <Frame>
   <img
@@ -201,408 +164,177 @@ row has no **Default state** control until the data makes it a group level.
   />
 </Frame>
 
+The outermost row dimension always becomes a group level, and the innermost never does.
+Each dimension between them becomes one only when a later dimension adds rows: when it has
+more than one value for some combination of the dimensions before it. In a table grouped by
+`category › product › sku`, where every product has one SKU, grouping stops at `category`:
+each row shows its product and SKU side by side, rather than every product heading a group
+of one row. When the result hits the query's row limit, every dimension but the
+innermost becomes a group level, because a partial result can't show which dimensions add rows. A
+group's rows stay together, in the order the group's value first appears in the results.
+Because group levels depend on the data, a refresh or a filter can add or remove them.
+
+To choose whether a level's groups start open or closed, set **Default state** to
+**Expanded** or **Collapsed** on its column's card in the **Columns** section of the
+**Style** tab. The control shows once the data makes the dimension a group level. It sets
+only how new groups start: a viewer's own expanding and collapsing stays as it is.
+
 ### Per-group subtotals
 
-With grouping on, the **Subtotals** (Σ) toggle in the **Row grouping** section adds an
-aggregated value for every measure to each group header row, at every nesting level. Not
-to be confused with [pivot subtotals](#subtotals), which add a **Total for ‹value›**
-column per pivot group rather than a value per group header row.
+The **Subtotals** (Σ) button of the **Row grouping** section adds a value for every
+measure to each group header, at every level. They differ from
+[pivot subtotals](#subtotals), which add a **Total for ‹value›** column for each pivot
+group.
 
-Each subtotal is queried at its own group's grain rather than summed from the rows below
-it. That distinction matters for any measure that doesn't add up: an `avg` shows the true
-average over the group instead of an average of averages, and a `count_distinct` counts a
-value once even when it appears in several child groups. As a result a subtotal can
-legitimately differ from the sum of the rows beneath it — for a distinct count it is
-usually smaller.
+Each subtotal is queried at its group's grain, not summed from the rows below. So a
+non-additive measure stays correct: an `avg` shows the true average of the group, and a
+`count_distinct` counts a value once even when it appears in several child groups. A
+subtotal can therefore differ from the sum of the rows under it, and it stays correct on a
+collapsed group.
 
-It also means the value stays correct on a collapsed group, where there are no visible
-rows to add up at all.
+**Subtotals** needs grouping on and **Measures** in **Columns** of the pivot, so it's
+unavailable with the [Vertical records](#pivot-presets) layout.
+[Calculations](/docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures)
+based on window functions, such as **Running total** and **% of previous**, stay empty on
+group headers, as they do in [query totals](/docs/explore-analyze/workbooks/querying-data#totals).
+So does a calculated field whose SQL has an `OVER` clause.
+Period-comparison columns stay empty on group headers too.
 
-Measures built on window functions (`RUNNING_TOTAL`, `OFFSET`, or a SQL `OVER` clause)
-can't be recomputed at another grain, so their cells stay empty on group rows — the same
-exclusion that [row, column, and pivot
-totals](/docs/explore-analyze/workbooks/querying-data#subtotals) make. Period-comparison
-columns are also left empty. The toggle is disabled unless grouping is active and the
-values are placed in columns, since the [values-as-rows layout](#pivot-presets) has no
-per-measure column for a subtotal to sit under.
+## Totals
 
-## Column field options
+Add totals with the two toggles of the **Totals** section of the **Style** tab. Each one
+is named after what it adds up:
 
-Configure individual columns in the **Columns** section of the **Style** tab (or via the dropdown arrow on a field in the **Fields** section):
+- **Columns** — totals each column, in a totals row at the bottom. It needs at least one
+  measure.
+- **Rows** — totals each row across the pivoted columns, in a **Total** column at the end.
+  It needs a dimension in **Columns** of the [pivot](#pivots).
 
-| Option | Description |
-|---|---|
-| **Label** | Override the column header text |
-| **Alignment** | Left, center, or right. Defaults to the column's data type — numbers right, everything else left |
-| **Vertical alignment** | Top, middle, or bottom — where the value sits when the row is taller than one line |
-| **Word wrap** | Allow cell content to wrap to multiple lines |
-| **Width** | **Flex** (a weight) or **Fix** (pixels) — see [Column width](#column-width) |
-| **Freeze** | Keep the column and every column to its left in view on horizontal scroll — see [Freezing columns](#freezing-columns) |
-
-When a cell's value is too long for its column and word wrap is off, the value is truncated with an ellipsis. Hover over a truncated cell to see its full value in a tooltip.
-
-## Column width
-
-Each column's width is set independently on its card in the **Columns** section of the **Style** tab, using the **Flex** / **Fix** pair and the number next to it. A column is in one of two modes:
-
-- **Flex** (the default) — the column shares the table's available width with the other flexible columns, in proportion to its **weight**, entered next to the mode as `×1`. A column with weight `2` is twice as wide as a column with weight `1`. New columns start at weight `1`, so by default all columns share the width equally and the table stretches to fill its tile.
-- **Fix** — the column is locked to an exact pixel width, entered as `px`, and no longer participates in the weight-based distribution. Fixed columns keep their width regardless of the tile size; if the fixed columns don't fill the tile, the remaining space is left blank. Pixel widths start at 10 and step in tens.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/Z-5YmwZPmgQ"
-  title="Borders and column sizing in table charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-You can mix the two: give a label column a fixed width and let the metric columns flex to share the rest.
-
-### Setting widths
-
-- **In the panel** — pick **Flex** or **Fix** for a column and enter its weight or pixel value. Switching to **Fix** reuses the column's last fixed width if it had one, and otherwise starts from the width it's currently drawn at.
-- **By dragging** — drag the border between two column headers on the table. The change is saved into the column's current mode (a flexible column keeps flexing at its new relative size; a fixed column updates its pixel width).
-- **Fit** — the **Fit** button on a column's card, or **Fit to content** in the [column menu](#column-menu), sizes the column to its content and switches it to **Fix** at that width.
-
-  <Note>
-
-  Fit measures the rows currently rendered on screen. If a wider value is further down a long, scrolled table, fit again after scrolling to it.
-
-  </Note>
+Once a total is on, the section's toolbar styles the totals: colors, bold, italic and
+underline (bold by default), and alignment (right by default). A column's own style can
+apply to its totals too; see [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-light.png"
-    alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-dark.png"
-    alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4c6e4c32-c1be-4106-9d98-7fecc1ad831c/-/format/auto/-/quality/smart/table-totals-light.png" alt="Table chart pivoted by status with a Total column and a totals row, beside the Totals section of the Style tab with Columns and Rows on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df619f28-e74d-40c3-a22a-6d622ab5b647/-/format/auto/-/quality/smart/table-totals-dark.png" alt="Table chart pivoted by status with a Total column and a totals row, beside the Totals section of the Style tab with Columns and Rows on" />
 </Frame>
 
-### Bulk controls
+The totals row stays pinned to the bottom of the table, on every page when the table is
+[paginated](#pagination). It isn't styled by
+[conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
 
-At the top of the **Columns** section, three buttons apply a width mode to every column at once:
+### Subtotals
 
-- **Flex** — converts every column to flexible, deriving each weight from its current width (so the layout doesn't jump). Enabled only when at least one column is fixed.
-- **Fix** — sets every column to its current rendered pixel width. Enabled only when at least one column is flexible.
-- **Fit** — sizes every column to its content and fixes it at that width, in a single action. Like the per-column **Fit**, it measures the rows currently rendered on screen.
+Subtotals add a bold **Total for ‹value›** column after each pivot group's columns, at
+every nesting level. They differ from [per-group subtotals](#per-group-subtotals), which
+add a value to each row group's header.
 
-<Note>
+Two pivots decide whether subtotals show:
 
-Under a column pivot, a width set on a measure applies to every column generated for that measure.
+- **To turn them on**, pivot the **Results** table by two or more dimensions and pick
+  **Subtotals** in its totals menu. The item is disabled until then. The **Style** tab has
+  no subtotals toggle.
+- **To draw them**, the table chart's own [pivot](#pivots) needs two or more dimensions in
+  **Columns** and the measures across the top. Switching a chart to **Table**
+  starts its pivot from the **Results** pivot, so the two match until you change one.
 
-</Note>
+Subtotals show in workbooks and on dashboards, and combine with column and row totals. See
+[Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for details and
+limitations.
 
-## Freezing columns
+## Pagination
 
-Freeze columns to keep them in view while the table scrolls horizontally — for example, the
-dimension columns that tell a viewer which row they are reading.
+Split a long table into pages with the **Pagination** toggle in the **Style** tab. It's off
+by default, so the table shows every row in one scrollable grid. With it on, the table
+shows 50 rows per page and a footer with the number of rows, a page size picker (**20**,
+**50** or **100** rows per page) and a page picker, such as **Page 3 of 87**. A page size
+you pick isn't saved, so the table goes back to 50 rows per page when it reloads. Touch
+screens show no page size picker.
 
-Each column's card in the **Columns** section of the **Style** tab has a pin button at the end of
-its header:
-
-- Press the pin on a column to freeze that column and every column to its left. The pins of all
-  frozen columns show as pressed.
-- Press the pin on a frozen column to unfreeze it and every column to its right. On the first
-  column, this clears the freeze.
-- **Reset** in the **Columns** section restores the default freeze, together with the column
-  widths.
-
-The [column menu](#column-menu) on a header freezes and unfreezes the same way.
-
-A line on the right edge of the last frozen column shows where the scrolling part starts. The
-row-number column freezes along with the frozen columns. The freeze is saved with the chart, so
-it also applies on published and embedded dashboards and in snapshots. In the print layout,
-frozen columns print as ordinary columns.
-
-By default, a table with a [column pivot](#pivots) freezes all of its row-header columns, and a
-table without one freezes nothing. Under a column pivot, only the row-header columns can be
-frozen: a measure there spans one column per pivot value, so its pin is disabled. When the
-**Measures** placeholder is in **Rows**, the pins of the measures are disabled too. The
-measure-name column then freezes together with the row-header columns.
-
-With [per-group subtotals](#per-group-subtotals) on, all row-dimension columns freeze and unfreeze
-together, because a group's label spans all of them.
-
-A frozen column doesn't share the table's width by [weight](#column-width); to control its
-width, switch it to **Fix**. If the frozen columns leave no room to scroll in a narrow tile, the
-table shows them unfrozen until the tile is wide enough again.
+{/* TODO: video — paging past the row limit in table charts (GTM-370) */}
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-light.png"
-    alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-dark.png"
-    alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-light.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
 </Frame>
 
-## Showing columns as links, bars, sparklines, or images
+When the result reaches its row limit, **Next** on the last page fetches the next block of
+rows, as when you
+[page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit)
+in the **Results** table. This works in the **Chart** tab and on dashboards. Until the last
+row is reached, the page picker shows no total, for example **Page 20**. Downloads and
+printed dashboards hold the first block only.
 
-By default, a column displays its value. It can also be drawn as an inline link, an inline bar, a sparkline, or an image — from the column's card in the **Columns** section of the **Style** tab.
+A table pages only through the rows it has already fetched when it:
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/YV7QtYm-wMU"
-  title="Interactive tables with images and links in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+- groups rows;
+- has a dimension in **Columns** of its pivot;
+- has **Measures** in **Rows**, as the [Vertical records](#pivot-presets) layout does;
+- was [sorted from its column headers](#sorting) on a dashboard.
 
-Each card has a **Value** toggle and, where they apply to the column, a **Bars** /
-**Sparkline** pair and separate **Link** and **Image** buttons:
+A query that stops at the row limit in the **Results** table, such as one with a
+[period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries),
+stops at it here too.
 
-- **Value** shows the formatted value in the cell. It **composes** with a bar or a sparkline rather than excluding it — a cell can show a bar and its value together.
-- **Bars** and **Sparkline** are mutually exclusive: picking one replaces the other, and clicking the active one again clears it.
-- **Link** and **Image** are independent of each other, so a column can be both — an image with a declared link renders as a clickable thumbnail. Switching one off leaves the other alone.
-- With nothing active, **Value** is forced on and its toggle disabled — so a plain column always shows its value.
-- Each button is offered only where it applies: bars and sparklines on **numeric** columns, **Link** only on a column whose dimension declares links or uses `format: link` (see [Inline links](#inline-links)), and **Image** where the dimension declares `format: imageUrl` or the column's values are image URLs (see [Images](#images)). In link mode the value *is* the link text, so **Value** stays forced on there too; image mode draws the thumbnail instead of the value, so **Value** is forced off and its toggle disabled. With **Link** and **Image** both on, image wins: the thumbnail replaces the link text and becomes the click target. Only bars and sparklines leave the toggle free, because only they draw something the value can sit beside.
+A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
+[pivot](#pivots), has a simpler pager: a **Page Size** picker, the rows on the page, such as
+**1 to 50 of 2,522**, and the page number. With grouped rows, the count includes the group
+headers.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-light.png"
-    alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-dark.png"
-    alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
-  />
-</Frame>
-
-### Inline links
-
-A column renders its values as clickable links when the data model says so — links are
-declared in the semantic layer, not authored in the chart.
-
-There are two ways to get one:
-
-- **[`links`](/docs/data-modeling/dimensions#links) on the dimension.** The link marked
-  `primary` renders inline on the cell value. Every link on the dimension — primary or not
-  — stays available from the [cell menu](#cell-menu).
-- **[`format: link`](/reference/data-modeling/dimensions#format) on the dimension**, when the
-  value already *is* a URL. Use the object form to show a label instead of the raw URL.
-
-For a column whose dimension declares links, selecting the **Link** button reveals a picker for
-which of the declared links renders inline (inert when the dimension declares only one).
-Clicking the link text opens it; clicking elsewhere in the cell selects the cell, as on any
-other cell.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-light.png"
-    alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-dark.png"
-    alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
-  />
-</Frame>
-
-### Inline bars
-
-Display a numeric column as a proportional in-cell bar by selecting the **Bars** button on the column's card. Each bar's length reflects the value's magnitude within the column's range.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/zAan1UGDyxc"
-  title="Inline Bars in Table Charts demo"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-| Option | Description |
-|---|---|
-| **Show value** | The shared **Value** toggle on the column's card. Turn it off for a bar-only cell. |
-| **Positive bar color** | Fill color for non-negative bars |
-| **Negative bar color** | Fill color for negative bars (used when the column contains both positive and negative values) |
-| **Bar scale** | **Auto** anchors each bar at zero and scales to the column's largest value, so even the smallest value still shows a bar; **Manual** scales against the bounds you set |
-| **Lower / Higher bound** | The minimum and maximum (in the column's raw units) used when **Bar scale** is **Manual**. Pre-filled to match the Auto range, so switching modes doesn't shift the bars. |
-
-When a column contains both positive and negative values, bars are drawn in both directions from a centered zero baseline — positive values to the right, negative to the left — using the positive and negative bar colors. Values outside the scale are clamped to a full or empty bar, but the displayed number is always the true value.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-light.png"
-    alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-dark.png"
-    alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
-  />
-</Frame>
-
-### Sparklines
-
-Display a numeric column as a **sparkline** — a mini trend chart in each cell that plots the measure across a time dimension. Select the **Sparkline** button on the column's card in the **Columns** section of the **Style** tab.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/PQnVmXAPyAs"
-  title="Sparklines in table charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-A sparkline needs a time dimension to use as its horizontal axis. When you switch a column to **Sparkline** and pick its horizontal axis time dimension, that dimension is **removed from the table query** (if it was there): the table shows one row per remaining dimension, correctly aggregated, while the sparkline plots the measure's value across the time dimension. Values are always correct for any measure type, including counts of distinct values, averages, and custom measures.
-
-Removing the dimension is a one-way change — turning the sparkline back off doesn't restore it to the query. Add it again yourself if you want it back.
-
-<Note>
-
-The time dimensions on offer come from the **semantic view the query is built on**, not from the query itself — so the **Sparkline** button is disabled whenever that view has no time dimension, and equally for a query not built on a view at all, however many time dimensions the query selects.
-
-</Note>
-
-| Option | Description |
-|---|---|
-| **Horizontal axis** | The time dimension plotted along the sparkline. Picked for you when the view offers only one; choose it here when there are several. |
-| **Granularity** | The time bucket for the horizontal axis. Defaults to the dimension's granularity in the query if present, otherwise month. |
-| **Type** | **Area** (filled line, the default), **Line**, or **Bar** (mini columns). |
-| **Line color** / **Area color** | Stroke color for line and bar; fill color for area. |
-| **Line width** | Stroke width in pixels (Line and Area types). |
-| **Show value** | The shared **Value** toggle on the column's card — shows the measure's value for the row, the same number the cell would show without a sparkline, as a headline next to it. Turn it off for a chart-only cell. Its setting carries over when you switch between inline bars and sparkline. |
-
-A row needs at least two data points to draw a sparkline; cells with fewer fall back to the formatted value.
-
-<Note>
-
-Choose a reasonable granularity for the data's time span. An overly fine granularity (e.g. by the second over several years) makes the background queries return many rows and can compromise the chart's performance.
-
-</Note>
-
-<Note>
-
-Internally, sparklines are powered by additional queries grouped by time dimension and granularity: measures sharing the same dimension and granularity are fetched together, so a chart with several sparklines runs at most one extra query per distinct dimension and granularity combination.
-
-</Note>
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-light.png"
-    alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-dark.png"
-    alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
-  />
-</Frame>
-
-### Images
-
-A column whose values are image URLs can render them as inline thumbnails.
-
-A dimension declared with
-[`format: imageUrl`](/reference/data-modeling/dimensions#format) renders as thumbnails
-straight away, with no chart configuration — the data model is enough. Any other string
-column offers an **Image** button on the column's card once its values look like image
-URLs, so you can render an unmodelled column of URLs without changing the data model.
-
-| Option | Description |
-|---|---|
-| **Image shape** | **Square** or **Circle**. |
-| **Image fit** | **Fit whole image** shows the whole image inside the box; **Fill and crop** fills the box, cropping the overflow. |
-| **Image height** | Thumbnail height in pixels, 20 by default and up to 100, in steps of ten. The row grows to fit it and doesn't shift as images load. |
-
-Cells that can't render an image degrade rather than break: an empty value, a total or
-subtotal row, and a URL whose scheme isn't `https` or `data:image/*` all render as plain
-text, with no request issued. A permitted URL that fails to load leaves a neutral
-placeholder of the same size, so the row never reflows.
-
-Copying a cell copies the URL, not the image — the same value that lands in an export.
-
-A thumbnail is clickable only where the dimension also declares
-[`links`](/docs/data-modeling/dimensions#links); the `imageUrl` format makes a value an
-image source, not a destination. **Image** and **Link** are independent buttons, so a
-column that declares both can render a clickable thumbnail — or you can switch either off
-on its own.
-
-<Info>
-
-Images at `https` URLs are fetched directly by the viewer's browser, so they must be
-publicly reachable — Cube does not proxy or cache them. `data:image/*` values are
-rendered inline and need no network access.
-
-</Info>
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-light.png"
-    alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-dark.png"
-    alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
-  />
-</Frame>
+{/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
 
 ## Cell menu
 
-Each table cell has a menu with any [`links` defined on the
-dimension](/docs/data-modeling/dimensions#links) — drill into another dashboard
-(`dashboard:`) or open an external URL (`url:`) — plus **Copy value** and, where
-they apply, **Drill down** options. On a published dashboard with
-[cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on, it also
-offers **Filter dashboard by this point**, which reads **Filter tab by this
-point** on a table in a
-[tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs). On a
-cell inside the table's own cross-filter, that item reads **Narrow filter to
-this point** and is followed by **Reset this filter**. A cell whose values are
-exactly the cross-filter, such as the one that set it, offers only **Reset this
-filter**. On a published
-dashboard, a table with a
-[drill-through](/docs/explore-analyze/dashboards/drill-through) adds **Open in**
-and the target dashboard's title after the dimension's links.
+Each cell has a menu to act on its value:
 
-A click on a cell only selects it. To open the cell's menu:
+- the [`links`](/docs/data-modeling/dimensions#links) defined on the dimension, to open
+  another dashboard (`dashboard:`) or an external URL (`url:`);
+- on a published dashboard with a
+  [drill-through](/docs/explore-analyze/dashboards/drill-through), **Open in** and the
+  target dashboard's title;
+- **Drill down**, where it applies;
+- **Copy value**;
+- on a published dashboard with
+  [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on,
+  **Filter dashboard by this point** (**Filter tab by this point** in a
+  [tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs)), or the items that
+  narrow or reset an active cross-filter;
+- on a published dashboard with
+  [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on,
+  **Comment on this point** and **Comment on whole chart**, on a measure cell.
 
-- **Click the selected cell** when a single cell is selected, or double-click
-  any cell. The menu opens at the pointer. With the menu open, a click on any
-  cell closes the menu and selects that cell, so each click on the selected cell
-  opens or closes its menu in turn.
-- **Right-click a cell**, click it with two fingers on a trackpad, **Ctrl**+click
-  it on a Mac, or long-press it on a touch screen. The cell gets selected and the
-  menu opens at once.
-- **From the keyboard**, press <kbd>Shift</kbd>+<kbd>F10</kbd> or the
-  context-menu key on the focused cell; see
+A click on a cell selects it. A click on a link's text opens the link instead. To open the
+cell's menu:
+
+- **Click the selected cell**, or double-click any cell. The menu opens at the pointer.
+  While it's open, a click on any cell closes it and selects that cell.
+- **Right-click a cell**, click it with two fingers on a trackpad, <kbd>Ctrl</kbd>+click it on a
+  Mac, or long-press it on a touch screen. This selects the cell and opens the menu at once.
+  Inside a selected range, it keeps the range selected.
+- **From the keyboard**, press <kbd>Shift</kbd>+<kbd>F10</kbd> or the context-menu key on
+  the focused cell; see
   [Opening the menu from the keyboard](/docs/explore-analyze/charts#opening-the-menu-from-the-keyboard).
 
-<kbd>Esc</kbd> closes the menu and clears the selection, and a click outside the
-table clears the selection too. A right-click on a link inside a cell, or on text
-you selected in a cell, opens the browser's own context menu. Cells open their
-menu the same way in the **Results** table of a workbook, in the drill-down
-dialog, in the SQL Runner and in the results of a chat.
-
-On a measure cell, the menu opens with a title that names the value: each
-dimension's title and value from the cell's row, then the measure's title and
-formatted value. A dimension cell and a selected range have no title. A click on
-a value in a chart opens the same menu; see
+<kbd>Esc</kbd> closes the menu and clears the selection, and so does a click outside the
+table. A right-click on a link in a cell, or on text you selected in a cell, opens the
+browser's own menu. Cells open their menu the same way in the **Results** table, the
+drill-down dialog, [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) and the
+results of a chat. A click on a value in a chart opens the same menu; see
 [Clicking a value](/docs/explore-analyze/charts#clicking-a-value).
+
+On a measure cell, the menu's title names the value: the title and value of each dimension
+in the row, then the measure's title and value. A dimension cell and a range have no title.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/004c829b-0ce4-49b1-81c7-e2b909a55cdb/-/format/auto/-/quality/smart/table-cell-menu-light.png" alt="Table chart with the cell menu open on a Count value, its title listing the status, state and count, and the Copy value item" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5d3e4c16-e033-4075-8249-affcd242ba8b/-/format/auto/-/quality/smart/table-cell-menu-dark.png" alt="Table chart with the cell menu open on a Count value, its title listing the status, state and count, and the Copy value item" />
+</Frame>
+
+### Drilling down
+
+Drill down from a value to see what's behind it: the rows behind a measure, or a period at
+a finer granularity.
 
 <iframe
   width="100%"
@@ -616,45 +348,38 @@ a value in a chart opens the same menu; see
 
 **Drill down** works in two ways:
 
-- On a **measure** cell whose data model defines drill members, it opens the
-  underlying rows behind that value.
-- On a **time-dimension** cell shown at a granularity, it opens a submenu of
-  finer granularities. Picking one re-buckets the **same measures** to that
-  granularity, scoped to the period you clicked — drilling `2024` to **Quarter**
-  shows the four quarters of 2024. You can keep drilling, then close the view to
-  return to the original table.
+- On a **measure** cell whose measure has
+  [`drill_members`](/reference/data-modeling/measures#drill_members), it opens the rows
+  behind the value.
+- On a **time dimension** cell, it opens a submenu of finer granularities. Pick one to see
+  the same measures at that granularity for the period you clicked: drilling `2024` to
+  **Quarter** shows the four quarters of 2024. You can keep drilling, then close the dialog
+  to return to the table. A week can span two months or quarters, so **Week** is never
+  offered from a coarser granularity: a week cell drills to **Day** and finer.
 
-  The drill-down keeps the table's
-  [period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
-  that the finer granularity offers, unchanged, and drops the others.
-  **Previous period** at Year, shown as **Count (1 year earlier)**, stays a
-  1-year comparison at Month and Day, and is dropped at Hour. Each further
-  drill checks the comparisons again, and **Explore from here** opens with the
-  ones the drill-down shows.
+The drill-down keeps the table's
+[period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+that the finer granularity supports, and drops the others. For example, **Previous
+period** at Year, shown as **Count (1 year earlier)**, stays a 1-year comparison at Month
+and Day, and is dropped at Hour. **Explore from here** opens with the comparisons the
+drill-down shows.
 
-  <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
-  </Frame>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+</Frame>
 
-Because a week can straddle two months or quarters, **Week** is never a drill
-target from a coarser granularity — a week cell drills only to **Day** and finer.
-
-On a row whose time column is at a
-[custom granularity](/docs/data-modeling/dimensions#custom-granularities), such
-as a fiscal year, either drill keeps to exactly the rows the table grouped into
-that row's bucket, and so does a second drill inside the dialog. The dialog's
-filter names the days those rows span, for example **Split Created at is Jan 1 –
-Jan 2**, and **Explore from here** opens with the same words on its filter. The
-dialog shows its loading state while Cube asks the data source which rows the
-bucket holds. If the data source can't say, the dialog runs no drill and shows
-"Couldn't find which rows belong to this Fiscal Year bucket, so the drill-down
-did not run:" followed by the data source's error.
+On a row at a [custom granularity](/docs/data-modeling/dimensions#custom-granularities),
+such as a fiscal year, the drill-down keeps to exactly the rows the table grouped into that
+row's bucket, and so does a second drill in the dialog. The dialog's filter names the days
+those rows span, for example **Split Created at is Jan 1 – Jan 2**, and **Explore from
+here** opens with the same filter. If the data source can't say which rows the bucket
+holds, the dialog runs no drill and shows the data source's error.
 
 ## Selecting and copying cells
 
-You can copy a single cell or a rectangular block of cells straight out of the
-table — copied values paste cleanly into a spreadsheet or text editor.
+Copy a cell or a block of cells out of the table, to paste into a spreadsheet or a text
+editor.
 
 <iframe
   width="100%"
@@ -666,313 +391,40 @@ table — copied values paste cleanly into a spreadsheet or text editor.
   allowFullScreen
 />
 
-### Copy a single cell
+- **One cell:** click it, then press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd> or choose
+  **Copy value** in the [cell menu](#cell-menu).
+- **A range:** drag across the cells, or click one cell and <kbd>Shift</kbd>+click another. Then
+  press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>, or right-click the range and choose
+  **Copy values** or **Copy values with headers**, which adds a row of column titles. A plain
+  click in the range selects that one cell.
 
-Click the cell to select it, then press **Cmd/Ctrl+C** or choose **Copy value**
-from the [cell menu](#cell-menu). Either way copies that cell's raw
-(unformatted) value.
+Copying takes the raw, unformatted values. A range is joined by tabs across columns and
+newlines across rows, so it pastes into a spreadsheet as the same grid. The **Results**
+table supports the same selection and copying.
 
-### Select and copy a range
+## Column settings
 
-- **Click and drag** across the cells to sweep out a rectangle, or **Shift+click**
-  a second cell to extend the selection from the first. Neither opens a menu.
-- Press **Cmd/Ctrl+C** to copy the selected cells. Or right-click inside the
-  range, or use another of the gestures that open the [cell menu](#cell-menu) at
-  once: the range stays selected, and its menu offers **Copy values** and
-  **Copy values with headers** — the latter prepends a row of column titles.
+Set each column's header, alignment, colors, width and freezing, and draw it as a link,
+an inline bar, a sparkline or an image, on its card in the **Columns** section of the
+**Style** tab. See [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
 
-A plain click inside a range selects that one cell.
+### Inline links
 
-Copied cells use the raw (unformatted) values. A range is joined by tabs across
-columns and newlines across rows, so it lands in a spreadsheet as a matching
-grid; a single cell copies as just its value.
+A column renders its values as links when its dimension declares them in the data model.
+See [Inline links](/docs/explore-analyze/charts/chart-types/table/columns#inline-links).
 
-The same single-cell and range selection works in the **Results** table on the query
-panel, not just the table visualization.
+### Inline bars
 
-## Style options
+A numeric column can draw a bar in each cell, sized by its value. See
+[Inline bars](/docs/explore-analyze/charts/chart-types/table/columns#inline-bars).
 
-The **Style** tab controls the visual appearance of the table. It is organized into sections — **Headers**, **Values**, **Row grouping**, **Totals**, **Borders**, **Pagination**, and **Columns** — each with its own **Reset** button in the section header that appears once you've changed anything in that section.
+### Sparklines
 
-### Headers, Values, and Totals formatting
-
-Each of these sections has a compact formatting toolbar that sets, for that part of the table:
-
-- **Colors** — text and background color (the paired color chip).
-- **Text format** — **bold**, **italic**, and **underline** toggles.
-- **Alignment** — left, center, or right.
-- **Vertical alignment** — top, middle, or bottom (**Values** only; headers and totals are always a single line).
-- **Overflow** — truncate or wrap long content.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-light.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/formatting-toolbar-dark.png" alt="Table beside the Style tab with the Headers, Values and Totals formatting toolbars" />
-</Frame>
-
-When you don't pick a color, the element uses the theme's default, which adapts to light and dark mode automatically.
-
-Alignment is set independently in each of the three sections, and their defaults differ: values follow the column's data type — numbers right, everything else left — headers line up with their column's values, and totals align right. Pivot group headers, which span several columns, align left. A column's own alignment, set in the **Columns** section, overrides all three.
-
-<Note>
-
-The **Headers** and **Values** alignment controls show no option selected until you set them. Choosing one, left included, applies it to every column that has no alignment of its own in the **Columns** section. To go back to the default, click **Reset** in the section header. This also clears the section's other settings, such as colors and text format.
-
-</Note>
-
-Vertical alignment is always available, but it only has a visible effect once a row is taller than one line — set **Overflow** to wrap, or turn on **Word wrap** for an individual column, and the shorter cells beside a wrapped value will sit at the top, middle, or bottom as you choose. Values are vertically centred unless you choose otherwise. A per-column setting overrides the table-wide one.
-
-The **Values** section also holds these table-wide row toggles, shown as icon buttons:
-
-- **Row numbers** — show or hide the row number column.
-- **Hover row** — highlight the row under the pointer.
-- **Row banding** — alternate the row background with a secondary color (its color chip sits next to the toggle).
-
-The **Totals** section holds the **Column totals** and **Row totals** toggles (see [Totals](#totals)).
-
-### Borders
-
-The **Borders** section of the **Style** tab controls which table borders are drawn. Five borders are configurable, each with its own toggle, color, and width (1–10 pixels):
-
-| Border | Description | Default |
-|---|---|---|
-| **Horizontal** | Lines between value rows | On |
-| **Vertical** | Lines between columns, running through the header, values, and totals | Off |
-| **Header** | The line under the header row | On |
-| **Totals** | The line above the totals row | On |
-| **Outer** | The frame around the whole table | Off |
-
-Each border is a row in the section: click the **icon button** to toggle the border on or off, and use the **color** swatch and **width** input next to it to style it. Color and width are only available while the border is on. When you don't pick a color, the border uses the theme's default border color, which adapts to light and dark mode automatically.
-
-Next to the first border's width input is a **link** toggle that syncs all widths: while it's on, editing that width applies the same value to every border, so the whole table shares one line weight. It turns on automatically when all borders already share a width, and off as soon as they differ (for example after applying the Accounting preset).
-
-Because every border has its own color and width, styles like a financial report — a thick line under the header, above the totals, and around the table, with thin lines between value rows — are a few clicks away. Or one: see presets below.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-light.png"
-    alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/borders-accounting-dark.png"
-    alt="Table with the Accounting border preset, beside the Style tab's Borders section with thick header, totals and outer borders and thin row lines"
-  />
-</Frame>
-
-#### Border presets
-
-Open the menu in the corner of the Borders section to apply a preset — a one-shot configuration of all five borders that you can tweak further afterwards:
-
-- **Rows (default)** — horizontal row lines with header and totals separators; the standard look.
-- **Full grid** — all borders on; a spreadsheet look.
-- **Minimal** — dark lines under the header and above the totals, nothing else.
-- **Accounting** — thin light row lines with a thick dark header separator, totals separator, and outer frame; a financial-statement look.
-- **None** — no borders at all.
-
-Use **Reset** in the section header to clear all border settings.
-
-### Pagination
-
-The **Pagination** section holds a single toggle, off unless you turn it on. With it off, the table renders every row in one scrollable grid; with it on, rows are split into pages of **50** by default, with a footer below the table. The footer shows the number of rows, a page size picker with **20**, **50** and **100** rows per page, and a page picker that reads, for example, **Page 3 of 87**. A page size you pick isn't saved with the chart, so the table goes back to 50 rows per page when it's reloaded. Touch screens leave out the page size picker.
-
-{/* TODO: video — paging past the row limit in table charts (GTM-370) */}
-
-When the result reaches its row limit, **Next** on the last page fetches the next block of rows, as in the **Results** tab when you [page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit). This works in the **Chart** tab and on dashboards. Until the last row is reached, the page picker shows the page number without the total, for example **Page 20** instead of **Page 20 of 20**. A table pages only through the rows it has fetched when it groups rows, has a dimension in its pivot's **Columns**, shows values as rows, or has been [sorted from its column headers](#sorting) on a dashboard. A table whose query [stops at the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit) in the **Results** tab stops at it here too. Downloads and printed dashboards hold the first block only.
-
-Totals are pinned to the bottom of the table rather than being part of the paged rows, so a totals row stays visible on every page.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-light.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
-</Frame>
-
-A table with [grouped rows](#row-grouping), or a [pivot](#pivots) with a dimension in **Columns**, has a simpler pager in place of this footer. It shows a **Page Size** picker, the rows on the current page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, that count includes the group header rows.
+A numeric column can draw a small trend chart in each cell. See
+[Sparklines](/docs/explore-analyze/charts/chart-types/table/columns#sparklines).
 
 ## Conditional formatting
 
-The **Formatting** tab applies cell or row styling based on conditions you define. A **rule** picks the field to evaluate, and holds one or more **cases** — each pairing a condition with the styling to apply when it is met. Configure:
-
-1. The field to evaluate
-2. The condition of each case — an operator and, for most operators, a value to compare against (see [Conditions](#conditions))
-3. The styling that case applies (background color, text color, bold/italic/underline, and an [indicator icon](#indicator-icons))
-
-Use **Add case** to give a rule more than one condition — a three-tier indicator, for example, is three cases in one rule. When several could apply to the same cell, the first matching case in the first matching rule wins.
-
-To make a background transparent, open the color picker and clear the hex value.
-
-### Conditions
-
-The operators offered depend on the evaluated field's data type. **is null** and **is not null** are available for every type and take no value.
-
-**Text**
-
-| Operator | Input |
-|---|---|
-| **is**, **is not** | A value |
-| **contains**, **not contains** | A value |
-| **starts with**, **ends with** | A value |
-| **is null**, **is not null** | — |
-
-**Numbers**
-
-| Operator | Input |
-|---|---|
-| **is**, **is not** | A value |
-| **greater than**, **greater than or equal** | A value |
-| **less than**, **less than or equal** | A value |
-| **between** | A lower and an upper bound |
-| **is null**, **is not null** | — |
-
-**Dates**
-
-| Operator | Input |
-|---|---|
-| **is** | A date |
-| **before date**, **after date** | A date |
-| **between** | A start and an end date |
-| **in the last N days** | A number of days |
-| **this week**, **this month**, **this quarter**, **this year** | — |
-| **is null**, **is not null** | — |
-
-**Booleans**
-
-| Operator | Input |
-|---|---|
-| **is true**, **is false** | — |
-| **is null**, **is not null** | — |
-
-### Which cells a rule styles
-
-Each rule's **Format** control sets how far its styling reaches:
-
-- **Source column** — only the column the rule evaluates. The default.
-- **Entire row** — every cell in a matching row.
-- **Select columns** — a chosen set of columns, picked from a checklist in the same popover.
-
-**Select columns** starts with the rule's own field checked. Clearing every column would leave a rule that styles nothing, so it falls back to **Source column** instead.
-
-Under a column pivot, a row spans several values of the same measure (one per pivot combination), so a row-spanning rule (**Entire row** or **Select columns**) styles each measure cell by its own combination's value. Cells with no single value to test — row headers, row dimensions, and any rule whose source dimension has been pivoted into columns — are left unstyled.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-light.png"
-    alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-dark.png"
-    alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
-  />
-</Frame>
-
-### Rule presets
-
-Picking an entry from the menu next to **Add rule** adds a ready-made rule you can then adjust. It holds three groups:
-
-- **Indicators** — cases that mark values with an [icon](#indicator-icons) instead of recoloring them.
-- **Conditional formats** — cases that tint the cell: **Above threshold**, **Below threshold**, **2-tier traffic light** (green at or above the threshold, red on the rest), and **3-tier traffic light** (green above the threshold, amber exactly at it, red on the rest).
-- **Color scales** — gradient rules, described under [color scale](#color-scale).
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-light.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-dark.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
-</Frame>
-
-Both indicator and conditional-format presets compare against a single threshold, which starts at `0` — adjust it to the value you're comparing against.
-
-### Indicator icons
-
-A conditional-formatting case can also draw an **icon** beside the cell value — an arrow up, an arrow down, a check mark, a cross, a dash, or a dot. This is how you show a goal comparison: set the condition to the threshold you care about, and the icon marks the cells that meet it.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/U1lQR121z8c"
-  title="Goal indicators in table charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Each case carries its own icon settings, on the row below its text formatting. Pick a shape from the **Icon** dropdown to turn the icon on; the **No icon** option turns it back off. Once a shape is chosen you can also set:
-
-- **Icon color** — starts from the case's text color and is independent from then on, so changing the text color later leaves the icon as you set it.
-- **Icon placement** — **right** of the value (the default) or **left**.
-
-The icon is drawn next to the value, never instead of it. On a column displayed as [inline bars](#inline-bars) or [sparklines](#sparklines), the icon sits beside the bar or the trend line, and it still appears when that column's value is hidden.
-
-Each case draws one icon, so a three-tier indicator — arrow up above target, dash within tolerance, arrow down below — takes three cases. Totals rows are never given an icon.
-
-To add a ready-made indicator rule, open the [preset menu](#rule-presets) and pick from **Indicators**:
-
-- **Achieved or failed** — a green check mark at or above the threshold, a red cross on every other value.
-- **Above or below** — a green arrow up at or above the threshold, a red arrow down on every other value.
-- **Standout or not** — a dot on the values strictly above the threshold, a muted dash on the rest.
-
-All three are two-case, with their icons already set; add the third case yourself if you want a three-tier indicator.
-
-### Color scale
-
-A **color scale** (heat map) tints each cell of a numeric column with a gradient based on where its value falls in the column's range. It is a rule type in the **Formatting** tab, alongside conditional formatting — switch a rule between **Conditional** and **Scale** with the **Type** selector inside the rule.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/NHGeMbUHHxE"
-  title="Color Scales in Table Charts demo"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-To add one quickly, open the [preset menu](#rule-presets) and pick from **Color scales**:
-
-- **Outstanding values** — a two-color scale that highlights the highest values.
-- **Divergent values** — a three-color scale that distinguishes low, middle, and high values.
-- **Traffic light gradient** — a red–yellow–green three-color scale.
-
-A color scale requires a **numeric source column**. For non-numeric columns (strings, dates, booleans), the **Scale** type is disabled — use conditional formatting instead.
-
-Configure the gradient with up to three stops, laid out top-to-bottom to mirror the column. The **Color scale** swatch opens a popover with the stop colors, **More stops** / **Fewer stops** to add or remove the center stop, and **Reverse**:
-
-- **Start** (low end) — anchored at the column **Minimum** by default, or a custom **Number** or **Percentile**.
-- **Center** (optional middle) — off by default, which produces a two-color gradient. Add it with **More stops** for a three-color gradient anchored at the **Midpoint**, **Average**, **Median**, or a custom **Number** / **Percentile**.
-- **End** (high end) — anchored at the column **Maximum** by default, or a custom **Number** or **Percentile**.
-
-Each stop has its own color. The anchor determines *which value* in the column the stop's color is pinned to:
-
-- **Minimum** / **Maximum** — the lowest / highest value in the column.
-- **Midpoint** — the halfway point of the range, i.e. `(minimum + maximum) / 2`. Independent of how the values are distributed.
-- **Average** — the mean of all values (sensitive to outliers).
-- **Median** — the middle value when sorted (robust to outliers).
-- **Number** — a fixed value you enter.
-- **Percentile** — a value at the given percentile (e.g. `90` = the 90th percentile).
-
-For the computed anchors (Minimum, Maximum, Midpoint, Average, Median), the dropdown previews the resolved value from your data.
-
-Use **Reverse** in the **Color scale** popover to swap the Start and End colors. **Treat nulls as zero** is on by default, coloring null/blank cells as zero; turn it off to leave them uncolored.
-
-The scale is normalized **per column** — each targeted column uses its own value range, taken from the column's data cells only. With [totals](#totals) enabled, the row totals and [pivot subtotal](#subtotals) columns are still colored by the scale of the measure they aggregate, but they don't widen its range: a total past the column's highest stop is clamped to that stop's color. Cells in the column totals row are never colored by a scale, since totals rows don't take formatting rules.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-light.png"
-    alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-dark.png"
-    alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
-  />
-</Frame>
-
-## Totals
-
-Enable column totals and row totals from the **Totals** section of the **Style** tab. Totals rows and columns are styled separately from body cells.
-
-### Subtotals
-
-When the table is pivoted by two or more dimensions, you can also enable **subtotals** — a bold **Total for ‹value›** column appended after each pivot group's columns, at every nesting level. Not to be confused with [per-group subtotals](#per-group-subtotals), which add a value to each row group's header row rather than a column per pivot group. Subtotals combine freely with column and row totals, work in workbooks and on dashboards, and — like the other totals — carry over from the results table when you switch the chart type to Table. See [Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for details and limitations.
+Style cells by their values, for example to color counts above a target green or to add a
+color scale, in the **Formatting** tab. See
+[Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).

@@ -86,7 +86,15 @@
                       "docs/explore-analyze/charts/chart-types/sankey",
                       "docs/explore-analyze/charts/chart-types/heatmap",
                       "docs/explore-analyze/charts/chart-types/boxplot",
-                      "docs/explore-analyze/charts/chart-types/table",
+                      {
+                        "group": "Table",
+                        "root": "docs/explore-analyze/charts/chart-types/table",
+                        "pages": [
+                          "docs/explore-analyze/charts/chart-types/table/columns",
+                          "docs/explore-analyze/charts/chart-types/table/style",
+                          "docs/explore-analyze/charts/chart-types/table/conditional-formatting"
+                        ]
+                      },
                       "docs/explore-analyze/charts/chart-types/kpi",
                       "docs/explore-analyze/charts/chart-types/bullet",
                       "docs/explore-analyze/charts/chart-types/map",

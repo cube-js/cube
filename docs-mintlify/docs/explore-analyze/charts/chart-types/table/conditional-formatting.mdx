@@ -1,0 +1,248 @@
+---
+title: Conditional formatting
+description: Color, emphasize and mark the cells of a table chart by their values, with rules, indicator icons and color scales.
+---
+
+Conditional formatting styles the cells of a
+[table chart](/docs/explore-analyze/charts/chart-types/table) by their values, so viewers
+see at a glance which values need attention: counts above a target in green, failed checks
+with a red cross, or a heat map of revenue. Set it up in the **Formatting** tab of the
+table's settings.
+
+## Adding a rule
+
+A **rule** tests the values of one field, and holds one or more **cases**. Each case pairs a
+condition with the style it applies to the cells that meet it. To add a rule:
+
+1. Click **Add rule**. The rule tests the first measure of the table; pick another field in
+   the rule's header. Its **Type** is **Conditional**; switch it to **Scale** for a
+   [color scale](#color-scale).
+2. Pick the case's condition in the menu next to **Case**, and enter the value to compare with. See
+   [Conditions](#conditions).
+3. Set the case's style: text and background colors (**Aa**), **Bold**, **Italic** and
+   **Underline**, and an [indicator icon](#indicator-icons). For the colors, see
+   [Paired colors](/docs/explore-analyze/charts/configuration/color-and-stacking#paired-colors).
+   **Reset**, next to the text style, clears the case's style, icon included.
+4. To style values in another range differently, click **Add case**. A three-tier traffic
+   light, for example, is one rule with three cases.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-light.png"
+    alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/conditional-formatting-dark.png"
+    alt="Formatting tab with a conditional rule on the order count: greater than 500 gets green text, a green background and an arrow-up icon"
+  />
+</Frame>
+
+## Which rule wins
+
+Rules and cases apply from the top of the **Formatting** tab down. Within a rule, a
+cell takes the style of the first case whose condition it meets; the rule's later cases
+don't apply to it. When several rules style the same cell, the background, the text color and the icon each
+come from the topmost rule that sets them, while bold, italic and underline add up across
+rules. Disabled rules don't count. So [drag](#managing-rules-and-cases) the rule that must
+win to the top, and the most specific case first in its rule.
+
+## Managing rules and cases
+
+Change the order of rules and cases to change [which one wins](#which-rule-wins), and turn a
+rule off to compare the table with and without it:
+
+- **Reorder** — drag a rule or a case by the handle at the left of its header.
+- **Duplicate** — in the **⋮** menu of a rule or a case. The copy goes right after the
+  original, so you can change its condition and keep its style.
+- **Disable** and **Enable** — in a rule's **⋮** menu. A disabled rule shows **(disabled)**
+  next to its field and doesn't style the table, but it stays saved with the chart. Its
+  settings are unavailable until you
+  enable it, but you can still drag it.
+- **Delete** — in the **⋮** menu of a rule or a case. A rule's only case can't be deleted.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd48129a-5297-4f36-8f12-1ac104c9ac4b/-/format/auto/-/quality/smart/table-rule-actions-light.png" alt="Two conditional formatting rules in the Formatting tab with drag handles, the first rule's menu open on Duplicate, Disable and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/340b73be-ae0e-4f7a-9052-6e47bd258af2/-/format/auto/-/quality/smart/table-rule-actions-dark.png" alt="Two conditional formatting rules in the Formatting tab with drag handles, the first rule's menu open on Duplicate, Disable and Delete" />
+</Frame>
+
+## Conditions
+
+The conditions on offer depend on the type of the field the rule tests.
+
+**Text**
+
+| Condition | Value |
+|---|---|
+| **is**, **is not** | A value |
+| **contains**, **not contains** | A value |
+| **starts with**, **ends with** | A value |
+| **is null**, **is not null** | — |
+
+**Numbers**
+
+| Condition | Value |
+|---|---|
+| **is**, **is not** | A value |
+| **greater than**, **greater than or equal** | A value |
+| **less than**, **less than or equal** | A value |
+| **between** | A lower and an upper bound |
+| **is null**, **is not null** | — |
+
+**Dates**
+
+| Condition | Value |
+|---|---|
+| **is** | A date |
+| **before date**, **after date** | A date |
+| **between** | A start and an end date |
+| **in the last N days** | A number of days |
+| **this week**, **this month**, **this quarter**, **this year** | — |
+| **is null**, **is not null** | — |
+
+**Booleans**
+
+| Condition | Value |
+|---|---|
+| **is true**, **is false** | — |
+| **is null**, **is not null** | — |
+
+## Which cells a rule styles
+
+A rule's **Format** setting chooses the cells it styles when a value meets a case:
+
+- **Source column** — only the column the rule tests. The default.
+- **Entire row** — every cell in the row.
+- **Select columns** — the columns you check in the same menu. It starts with the rule's
+  own column checked. If you uncheck every column, the rule goes back to **Source column**.
+
+Under a column pivot, a row holds several cells of each measure, one per pivot value. A rule
+that styles more than its source column styles each measure cell by the source field's value
+under that cell's pivot value. Cells with no single value to test, such as row headers, stay unstyled.
+A rule that tests a dimension in **Columns** of the pivot styles nothing.
+
+The totals row at the bottom of the table isn't styled by rules.
+
+## Rule presets
+
+The menu next to **Add rule** adds a ready-made rule that you can adjust:
+
+- **Indicators** — mark values with an [icon](#indicator-icons).
+- **Conditional formats** — tint cells: **Above threshold**, **Below threshold**, **2-tier
+  traffic light** (green at or above the threshold, red below it) and **3-tier traffic
+  light** (green above the threshold, amber at it, red below it).
+- **Color scales** — see [Color scale](#color-scale).
+
+The indicator and conditional-format presets compare with a threshold of `0`: change it to
+the value you need.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-light.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/rule-presets-dark.png" alt="Formatting tab with the menu next to Add rule open, listing the Indicators, Conditional formats and Color scales presets" />
+</Frame>
+
+## Indicator icons
+
+A case can draw an icon next to the value, to show whether a value meets a goal: set the
+condition to the goal, and the icon marks the cells that meet it. The icons are an arrow up,
+an arrow down, a check mark, a cross, a dash and a dot.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/U1lQR121z8c"
+  title="Goal indicators in table charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Pick the icon in the menu on the row under the case's text style; **No icon** removes it.
+Next to the menu, set the icon's color and its place: right of the value (the default) or
+left. The icon's color starts as the case's text color; once you change it, it no longer
+follows the text color.
+
+The icon never replaces the value. On a column with [inline
+bars](/docs/explore-analyze/charts/chart-types/table/columns#inline-bars) or
+[sparklines](/docs/explore-analyze/charts/chart-types/table/columns#sparklines), it sits next
+to the bar or the line, even when the column hides its value.
+
+Each case draws one icon, so an indicator with three states (arrow up above the target, dash
+within tolerance, arrow down below) takes three cases. The **Indicators** presets have two
+cases each, with their icons set:
+
+- **Achieved or failed** — a green check mark at or above the threshold, a red cross below
+  it.
+- **Above or below** — a green arrow up at or above the threshold, a red arrow down below it.
+- **Standout or not** — a dot above the threshold, a muted dash on the rest.
+
+## Color scale
+
+A color scale tints each cell of a numeric column by where its value falls in the column's
+range, like a heat map. To add one, set a rule's **Type** to **Scale**, or pick a preset from
+**Color scales** in the [preset menu](#rule-presets):
+
+- **Outstanding values** — two colors, to highlight the highest values.
+- **Divergent values** — three colors, to tell low, middle and high values apart.
+- **Traffic light gradient** — red, yellow and green.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/NHGeMbUHHxE"
+  title="Color Scales in Table Charts demo"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+**Scale** needs a numeric field: for text, dates and booleans, use conditions instead. Pick
+the scale's colors, its number of stops and its direction (**Reverse**, for when lower is
+better) with the **Color scale** swatch; see
+[Set a color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale).
+
+Under the swatch, each stop has a row that sets which value its color is pinned to:
+
+- **Start** — **Minimum** of the column by default, or a **Number** or **Percentile**.
+- **Center**, on a three-stop scale — **Midpoint** by default, or **Average**, **Median**, a
+  **Number** or a **Percentile**. **Disabled** turns the scale into a two-stop one.
+- **Stop 2**, **Stop 3** and so on up to the stop before **End**, on a scale with four or
+  more stops — **Midpoint**, **Average**, **Median**, a **Number** or a **Percentile**, with
+  no **Disabled**. Each starts at a **Percentile** that spaces the stops evenly: on a
+  five-stop scale, `25`, `50` and `75`. Changing the number of stops resets them to these
+  percentiles.
+- **End** — **Maximum** of the column by default, or a **Number** or **Percentile**.
+
+| Anchor | Value |
+|---|---|
+| **Minimum**, **Maximum** | The lowest or highest value of the column. |
+| **Midpoint** | Halfway between the minimum and the maximum, whatever the values in between. |
+| **Average** | The mean of the values. Outliers move it. |
+| **Median** | The middle value. Outliers don't move it. |
+| **Number** | A value you enter. |
+| **Percentile** | The value at the percentile you enter: `90` is the 90th percentile. |
+
+For **Minimum**, **Maximum**, **Midpoint**, **Average** and **Median**, the choice shows the
+value from your data, such as **Maximum · 2,803**. **Treat nulls as zero**, on by default,
+colors empty cells as zero; turn it off to leave them uncolored.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-light.png"
+    alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/color-scale-dark.png"
+    alt="Table with a white-to-blue color scale on the Orders column, beside the Formatting tab's Scale rule with Start and End anchors"
+  />
+</Frame>
+
+Each column the scale styles uses its own range, taken from its value cells only. The
+**Total** column, which **Rows** in the
+[Totals](/docs/explore-analyze/charts/chart-types/table#totals) section adds, and
+[pivot subtotal](/docs/explore-analyze/charts/chart-types/table#subtotals) columns are
+colored on the scale of the measure they add up, without widening its range: a total past
+the highest stop takes that stop's color.

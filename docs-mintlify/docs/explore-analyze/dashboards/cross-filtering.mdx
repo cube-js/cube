@@ -94,7 +94,7 @@ A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all 
   />
 </Frame>
 
-A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [values-as-rows layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets), or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
+A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with the [Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets) layout, or with a dimension in **Columns** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section.
 
 <Frame>
   <img
@@ -113,11 +113,11 @@ Some charts filter instead, like a line chart: a composite chart that draws a li
 
 ### Adding and removing values
 
-Once a chart has a cross-filter, **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. Cmd/Ctrl+click a value already in the cross-filter to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, Cmd/Ctrl+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, Ctrl+click on a table cell opens the cell's menu, as a right-click does; Cmd+click adds the value. In a table, Shift+click selects a range of cells, and Cmd/Ctrl+click on a link opens it in a new tab.
+Once a chart has a cross-filter, <kbd>Cmd</kbd>+click (macOS) or <kbd>Ctrl</kbd>+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click a value already in the cross-filter to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, <kbd>Ctrl</kbd>+click on a table cell opens the cell's menu, as a right-click does, so use <kbd>Cmd</kbd>+click to add a value to a table's cross-filter. In a table, <kbd>Shift</kbd>+click selects a range of cells, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on a link opens it in a new tab.
 
 ### Selecting a range
 
-On a chart whose horizontal axis is a date or a number — a line, area or scatter chart, or a vertical bar chart or composite over dates or numbers — drag across the plot with the mouse to select a range. When you release, the menu has one item, **Filter dashboard by these points**, whether or not the chart already has a cross-filter. Choose it to filter the other charts to the range between the two ends; the range replaces the chart's cross-filter, a range from an earlier drag included. Over dates, the range runs from the start of the first period to the end of the last one. Cmd/Ctrl+drag doesn't add a second range. A drag on a touchscreen selects nothing, and a tap opens the menu as a click does.
+On a chart whose horizontal axis is a date or a number — a line, area or scatter chart, or a vertical bar chart or composite over dates or numbers — drag across the plot with the mouse to select a range. When you release, the menu has one item, **Filter dashboard by these points**, whether or not the chart already has a cross-filter. Choose it to filter the other charts to the range between the two ends; the range replaces the chart's cross-filter, a range from an earlier drag included. Over dates, the range runs from the start of the first period to the end of the last one. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+drag doesn't add a second range. A drag on a touchscreen selects nothing, and a tap opens the menu as a click does.
 
 <Frame>
   <img
@@ -137,7 +137,7 @@ On a chart whose horizontal axis is a date or a number — a line, area or scatt
 The menu of a value inside the chart's own cross-filter offers **Reset this filter**. It removes the chart's cross-filter, as the chart's bolt button does.
 
 - When the cross-filter is exactly the clicked point's values, such as the bar you just picked or the same value in another table row, **Reset this filter** takes the place of **Filter dashboard by this point**.
-- Inside a wider cross-filter, the menu offers **Narrow filter to this point**, then **Reset this filter**. That is a cross-filter holding several values added with Cmd/Ctrl+click, a dragged range, or fewer fields than the point carries, such as only the category of a stacked segment or only the row's dimension value under a measure cell. **Narrow filter to this point** replaces the cross-filter with the point's own values, and **Reset this filter** removes it.
+- Inside a wider cross-filter, the menu offers **Narrow filter to this point**, then **Reset this filter**. That is a cross-filter holding several values added with <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click, a dragged range, or fewer fields than the point carries, such as only the category of a stacked segment or only the row's dimension value under a measure cell. **Narrow filter to this point** replaces the cross-filter with the point's own values, and **Reset this filter** removes it.
 
 <Frame>
   <img
@@ -156,7 +156,7 @@ The menu of a value outside the chart's cross-filter offers only **Filter dashbo
 
 ### Empty values
 
-A data point whose value is empty (null) can't start a cross-filter: **Filter dashboard by this point** is disabled, with "Cross-filters don't apply to empty values" under it, and Cmd/Ctrl+click on it adds nothing.
+A data point whose value is empty (null) can't start a cross-filter: **Filter dashboard by this point** is disabled, with "Cross-filters don't apply to empty values" under it, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing.
 
 ### Buckets of a custom granularity
 
@@ -204,7 +204,7 @@ A chart placed in a [tab][ref-layout-tabs] filters only the other charts in that
 
 On a chart in a tab, the menu's cross-filter items read **Filter tab by this point** and, after a drag, **Filter tab by these points**, where a chart on the dashboard itself reads **Filter dashboard by this point** and **Filter dashboard by these points**. **Narrow filter to this point** and **Reset this filter** read the same on both.
 
-A chart that is the only chart in its tab, counting the tabs nested in it, has no other chart to filter: **Filter tab by this point** is disabled, with "No other chart in this tab to filter" under it, and Cmd/Ctrl+click on it adds nothing. A chart whose tab's only other chart sits in a nested tab can still cross-filter, since it filters that chart. A link carrying a cross-filter from a chart alone in its tab opens with that cross-filter ignored: no chart is filtered by it and the chart shows no bolt.
+A chart that is the only chart in its tab, counting the tabs nested in it, has no other chart to filter: **Filter tab by this point** is disabled, with "No other chart in this tab to filter" under it, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing. A chart whose tab's only other chart sits in a nested tab can still cross-filter, since it filters that chart. A link carrying a cross-filter from a chart alone in its tab opens with that cross-filter ignored: no chart is filtered by it and the chart shows no bolt.
 
 A chart that a cross-filter doesn't reach shows no filter button for it and doesn't highlight it. Switching tabs keeps every cross-filter, and the tab you open shows its charts filtered by the cross-filters that reach them, a link that opens on another tab included.
 
@@ -248,7 +248,7 @@ Other features read your cross-filters as they read your control selections:
 [ref-faceted-filters]: /docs/explore-analyze/dashboards/widgets/controls#faceted-filters
 [ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
-[ref-drill-down]: /docs/explore-analyze/charts/chart-types/table#cell-menu
+[ref-drill-down]: /docs/explore-analyze/charts/chart-types/table#drilling-down
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
 [ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-value-menu-keyboard]: /docs/explore-analyze/charts#opening-the-menu-from-the-keyboard
