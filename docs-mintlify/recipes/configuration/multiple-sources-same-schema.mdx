@@ -1,162 +1,258 @@
 ---
 title: Providing a custom data source for each tenant
-description: Route each tenant to its own physical database while reusing one data model by combining context IDs with a dynamic driver factory.
+description: Connect each tenant to its own database while all tenants query the same data model, without sharing connections, caches or pre-aggregations.
 ---
 
 ## Use case
 
-We need to access the data from different data sources for different tenants.
-For example, we are the platform for the online website builder, and each client
-can only view their data. The same data model is used for all clients.
+You keep each customer's data in a database of its own, with the same tables in
+every database. You want one Cube deployment and one data model to serve all
+customers, with each customer's queries going only to its own database.
+
+In this recipe, the `avocado` and `mango` tenants each have a Postgres database
+on a separate server. Your backend puts the tenant's name in the `tenant`
+property of the [security context][ref-security-context].
 
 ## Configuration
 
-Each client has its own database. In this recipe, the `Mango Inc` tenant keeps
-its data in the remote `ecom` database while the `Avocado Inc` tenant works with
-the local database (bootstrapped in the `docker-compose.yml` file) which has the
-same data model.
+Put the following code into your `cube.py` or `cube.js` [configuration
+file][ref-config-files]. Each option has a part in keeping tenants apart:
 
-To enable multitenancy, use the
-[`contextToAppId`](/reference/configuration/config#context_to_app_id) function to
-provide distinct identifiers for each tenant's data model and the
-[`contextToOrchestratorId`](/reference/configuration/config#context_to_orchestrator_id)
-function to give each tenant its own database connections and query queues.
-Without the latter, all tenants would share a single connection to whichever
-data source was resolved first. Also, implement the
-[`driverFactory`](/reference/configuration/config#driver_factory) function where
-you can select a data source based on the tenant name.
-[JSON Web Token](/docs/data-modeling/access-control) includes information about the tenant name in
-the `tenant` property of the `securityContext`.
+- [`driver_factory`][ref-driver-factory] returns the connection settings for the
+  tenant in the security context. It raises an error for a tenant that isn't on
+  the list, so requests from that tenant fail.
+- [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] gives each
+  tenant its own database connections, query queues and query results cache.
+  Without it, all tenants query the database that Cube connected to first.
+- [`pre_aggregations_schema`][ref-pre-aggregations-schema] gives each tenant its
+  own pre-aggregation tables. Without it, tenants whose queries match the same
+  pre-aggregation read each other's data.
+- [`context_to_app_id`][ref-context-to-app-id] compiles a data model for each
+  tenant. Without it, every tenant uses the pre-aggregation schema resolved for
+  the first tenant, and reads that tenant's pre-aggregations.
+- [`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] lists the
+  tenants, so that Cube refreshes [pre-aggregations][ref-pre-aggregations] in
+  each tenant's database.
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+import os
+from cube import config
+
+databases = {
+  'avocado': {
+    'host': 'avocado-db.example.com',
+    'database': 'ecom',
+    'user': 'cube',
+    'password': os.environ.get('AVOCADO_DB_PASS')
+  },
+  'mango': {
+    'host': 'mango-db.example.com',
+    'database': 'ecom',
+    'user': 'cube',
+    'password': os.environ.get('MANGO_DB_PASS')
+  }
+}
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  tenant = ctx['securityContext']['tenant']
+
+  if tenant not in databases:
+    raise Exception(f"Unknown tenant: {tenant}")
+
+  return {'type': 'postgres', **databases[tenant]}
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant']}"
+
+@config('pre_aggregations_schema')
+def pre_aggregations_schema(ctx: dict) -> str:
+  return f"pre_aggregations_{ctx['securityContext']['tenant']}"
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant']}"
+
+@config('scheduled_refresh_contexts')
+def scheduled_refresh_contexts() -> list[dict]:
+  return [{'securityContext': {'tenant': tenant}} for tenant in databases]
+```
+
+```javascript title="JavaScript"
+const databases = {
+  avocado: {
+    host: 'avocado-db.example.com',
+    database: 'ecom',
+    user: 'cube',
+    password: process.env.AVOCADO_DB_PASS
+  },
+  mango: {
+    host: 'mango-db.example.com',
+    database: 'ecom',
+    user: 'cube',
+    password: process.env.MANGO_DB_PASS
+  }
+}
+
 module.exports = {
-  // Provides a distinct identifier for each tenant's compiled data model
-  contextToAppId: ({ securityContext }) =>
-    `CUBE_APP_${securityContext.tenant}`,
+  driverFactory: ({ securityContext }) => {
+    if (!Object.hasOwn(databases, securityContext.tenant)) {
+      throw new Error(`Unknown tenant: ${securityContext.tenant}`)
+    }
 
-  // Provides a distinct identifier for each tenant's query orchestrator, so
-  // that every tenant gets its own database connections and query queues
+    return { type: 'postgres', ...databases[securityContext.tenant] }
+  },
+
   contextToOrchestratorId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant}`,
 
-  // Selects the database connection configuration based on the tenant name
-  driverFactory: ({ securityContext }) => {
-    if (!securityContext.tenant) {
-      throw new Error("No tenant found in Security Context!")
-    }
+  preAggregationsSchema: ({ securityContext }) =>
+    `pre_aggregations_${securityContext.tenant}`,
 
-    if (securityContext.tenant === "Avocado Inc") {
-      return {
-        type: "postgres",
-        database: "localDB",
-        host: "postgres",
-        user: "postgres",
-        password: "example",
-        port: "5432"
-      }
-    }
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant}`,
 
-    if (securityContext.tenant === "Mango Inc") {
-      return {
-        type: "postgres",
-        database: "ecom",
-        host: "demo-db.cube.dev",
-        user: "cube",
-        password: "12345",
-        port: "5432"
-      }
-    }
+  scheduledRefreshContexts: () =>
+    Object.keys(databases).map((tenant) => ({ securityContext: { tenant } }))
+}
+```
 
-    throw new Error("Unknown tenant in Security Context")
+</CodeGroup>
+
+If your tenants' databases share a server and differ only in name, derive the
+database name from the security context instead of listing the tenants. See
+[multitenancy][ref-multitenancy-multiple-dbs].
+
+## Data modeling
+
+Every tenant's database has the same `users` table, so one data model serves
+all tenants:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    sql_table: users
+
+    measures:
+      - name: count
+        type: count
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: city
+        sql: city
+        type: string
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  sql_table: `users`,
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    city: {
+      sql: `city`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+## Query
+
+Send the same query to the [`/v1/load` endpoint][ref-rest-load] with each
+tenant's [JSON Web Token][ref-jwt]:
+
+```json
+{
+  "dimensions": ["users.city"],
+  "measures": ["users.count"],
+  "order": {
+    "users.city": "asc"
   }
 }
 ```
 
-## Query
+The token's payload names the tenant. Here's the payload for `avocado`. The
+tokens for `mango` and for `peach`, a tenant that isn't configured, differ only
+in `tenant`:
 
-To get users for different tenants, we will send two identical requests with
-different JWTs. Also, we send a query with unknown tenant to show that he cannot
-access to the data model of other tenants.
-
-```json5
-// JWT payload for "Avocado Inc"
+```json
 {
-  sub: "1234567890",
-  tenant: "Avocado Inc",
-  iat: 1000000000,
-  exp: 5000000000,
-}
-```
-
-```json5
-// JWT payload for "Mango Inc"
-{
-  sub: "1234567890",
-  tenant: "Mango Inc",
-  iat: 1000000000,
-  exp: 5000000000,
-}
-```
-
-```json5
-// JWT payload for "Peach Inc"
-{
-  sub: "1234567890",
-  tenant: "Peach Inc",
-  iat: 1000000000,
-  exp: 5000000000,
+  "tenant": "avocado",
+  "iat": 1000000000,
+  "exp": 5000000000
 }
 ```
 
 ## Result
 
-We have received different data from different data sources depending on the
-tenant's name:
+Each tenant gets the data from its own database:
 
-```json5
-// Avocado Inc last users:
+<CodeGroup>
+
+```json title="avocado"
 [
-  {
-    "Users.id": 700,
-    "Users.name": "Freddy Gulgowski",
-  },
-  {
-    "Users.id": 699,
-    "Users.name": "Julie Crooks",
-  },
-  {
-    "Users.id": 698,
-    "Users.name": "Macie Ryan",
-  },
+  { "users.city": "Austin", "users.count": "3" },
+  { "users.city": "Seattle", "users.count": "2" }
 ]
 ```
 
-```json5
-// Mango Inc last users:
+```json title="mango"
 [
-  {
-    "Users.id": 705,
-    "Users.name": "Zora Vallery",
-  },
-  {
-    "Users.id": 704,
-    "Users.name": "Fawn Danell",
-  },
-  {
-    "Users.id": 703,
-    "Users.name": "Moyra Denney",
-  },
-];
+  { "users.city": "Boston", "users.count": "1" },
+  { "users.city": "Denver", "users.count": "2" }
+]
 ```
 
-```json5
-// Peach Inc error:
-{ error: "Error: Unknown tenant in Security Context" }
+</CodeGroup>
+
+The request from `peach` fails with HTTP status 500 and the error that
+`driver_factory` raises:
+
+<CodeGroup>
+
+```json title="JavaScript"
+{ "error": "Error: Unknown tenant: peach" }
 ```
 
-## Source code
+```json title="Python"
+{ "error": "Error: Internal Error: Python error: Exception: Unknown tenant: peach\r\nTraceback (most recent call last): ..." }
+```
 
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/multiple-data-sources)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
+</CodeGroup>
+
+
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-config-files]: /admin#cube-py-and-cube-js-files
+[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-pre-aggregations-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-pre-aggregations]: /docs/pre-aggregations
+[ref-multitenancy-multiple-dbs]: /embedding/multitenancy#multiple-db-instances-with-same-data-model
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
