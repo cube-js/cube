@@ -277,13 +277,20 @@ cube('orders', {
   pre_aggregations: { daily: { measures: [CUBE.count], time_dimension: CUBE.created_at, granularity: 'day', refresh_group: 'etl' } },
 });
 `, false, true);
-      const context = (since: string, region: string) => ({ securityContext: { since: new Date(since), regions: new Map([['main', region]]) } });
+      // userId keeps the queries' own caches apart, as in contexts of different users
+      const context = (since: string, region: string) => ({
+        securityContext: { userId: region, since: new Date(since), regions: new Map([['main', region]]) },
+      });
 
       const a = groupFor(context('2024-01-01T00:00:00.000Z', 'eu'));
       expect(a.invalidateKeyQueries[0][0]).toContain('loaded_at >= \'2024-01-01T00:00:00.000Z\' AND region = \'eu\'');
       const b = groupFor(context('2024-02-01T00:00:00.000Z', 'eu'));
       expect(b.invalidateKeyQueries[0][0]).toContain('loaded_at >= \'2024-02-01T00:00:00.000Z\'');
       expect(b.version).not.toEqual(a.version);
+      // A Map serialises to {} whatever it holds, so it can't key a cached value
+      const c = groupFor(context('2024-01-01T00:00:00.000Z', 'us'));
+      expect(c.invalidateKeyQueries[0][0]).toContain('region = \'us\'');
+      expect(c.version).not.toEqual(a.version);
     });
   });
 

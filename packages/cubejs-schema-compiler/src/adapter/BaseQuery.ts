@@ -5792,10 +5792,14 @@ export class BaseQuery {
     ]);
     const readsCache = this.compilerCache.getRefreshGroupContextReadsCacheInstance();
     const readSets = readsCache.get(baseKey) || [];
-    const keyFor = (paths: ContextPath[]) => JSON.stringify([baseKey, paths, ContextReads.valuesKey(contextSymbols, paths)]);
+    const keyFor = (paths: ContextPath[]) => {
+      const valuesKey = ContextReads.valuesKey(contextSymbols, paths);
+      return valuesKey === undefined ? undefined : JSON.stringify([baseKey, paths, valuesKey]);
+    };
 
     for (const paths of readSets) {
-      const cached = cache.get(keyFor(paths));
+      const key = keyFor(paths);
+      const cached = key === undefined ? undefined : cache.get(key);
       if (cached !== undefined) {
         return cached;
       }
@@ -5807,7 +5811,10 @@ export class BaseQuery {
       // A few sets at most: what a group's SQL reads changes only with the values it branches on
       readsCache.set(baseKey, [...readSets, paths].slice(-16));
     }
-    cache.set(keyFor(paths), value);
+    const key = keyFor(paths);
+    if (key !== undefined) {
+      cache.set(key, value);
+    }
     return value;
   }
 

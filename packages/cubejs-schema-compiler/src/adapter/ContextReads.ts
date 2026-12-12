@@ -37,12 +37,29 @@ export class ContextReads {
 
   /**
    * The values `contextSymbols` has at `paths`, as a key. `undefined` is kept apart from `null`.
+   * None when a value doesn't serialise to JSON one to one, such as a `Map`: it can't be keyed.
    */
-  public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextPath[]): string {
-    return JSON.stringify(paths.map(path => {
-      const value = ContextReads.valueAt(contextSymbols, path);
-      return value === undefined ? [] : [value];
-    }));
+  public static valuesKey(contextSymbols: Record<string, unknown> | undefined, paths: ContextPath[]): string | undefined {
+    const values = paths.map(path => ContextReads.valueAt(contextSymbols, path));
+    if (!values.every(value => value === undefined || ContextReads.isJsonFaithful(value))) {
+      return undefined;
+    }
+    return JSON.stringify(values.map(value => (value === undefined ? [] : [value])));
+  }
+
+  protected static isJsonFaithful(value: unknown): boolean {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+      return true;
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value);
+    }
+    if (value instanceof Date) {
+      return !Number.isNaN(value.getTime());
+    }
+    return ContextReads.isPlain(value) && Object.keys(value).every(
+      key => ContextReads.isJsonFaithful((value as Record<string, unknown>)[key])
+    );
   }
 
   protected static valueAt(root: unknown, path: ContextPath): unknown {
