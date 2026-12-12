@@ -250,9 +250,10 @@ export abstract class BaseDriver implements DriverInterface {
             }
 
             if (canBeFile && isFilePath(value)) {
+              // Never echo the value: it may be the contents of a private key
               if (!fs.existsSync(value)) {
                 throw new Error(
-                  `Unable to find ${name} from path: "${value}"`,
+                  `${envKey} is not a valid SSL ${name}, and no file exists at the path it gives.`,
                 );
               }
 
