@@ -1,11 +1,15 @@
 ---
 title: Alerts
-description: Set up email alerts for API outages, database timeouts, pre-aggregation failures, and build completions in Cube.
+description: Get an email when a deployment's API goes down, a database query times out, a pre-aggregation build fails, or a build finishes.
 ---
 
-Alerts notify you by email when something happens in your account: an API goes
-down, a database stops responding in time, a pre-aggregation build fails, or a
-build finishes.
+Alerts email you when something goes wrong with a deployment: its API stops
+answering, a query to the database times out, or a pre-aggregation build fails.
+They can also tell you when a build finishes. Use them to hear about a problem
+before the people who query the deployment do.
+
+To alert on the numbers in a dashboard instead, use [dashboard deliveries and
+alerts](/docs/explore-analyze/dashboard-deliveries).
 
 <Note>
 
@@ -15,9 +19,14 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 ## Manage alerts
 
-Click **Alerts** in the sidebar to see every alert configured on the account. Click
-**Create alert** to add one, or use the edit and delete icons on a row to change or remove
-an existing alert.
+To open the list of alerts, click **Admin** in the sidebar, then **Alerts**
+under **Account**. On the Enterprise plan, users who aren't administrators but
+[have access](#give-a-teammate-access-to-alerts) click **Account** in the
+sidebar, then **Alerts**. The list shows every alert on the account, with its
+event type, deployments and recipients.
+
+Click **Create alert** to add an alert. To change or remove one, use the edit
+and delete icons on its row.
 
 <Frame>
   <img
@@ -32,72 +41,58 @@ an existing alert.
   />
 </Frame>
 
-On plans below [Enterprise](https://cube.dev/pricing), only account administrators can
-manage alerts. On the Enterprise plan, access also follows the `AlertsCreate`,
-`AlertsRead`, `AlertsUpdate`, and `AlertsDelete` actions. Administrators always have
-access, and the built-in Developer and AIBI Developer roles carry all four. The same four
-actions also govern [budgets](/admin/account-billing/budgets).
+To remove several alerts at once, select their rows, click **Delete**, and
+confirm.
 
-<Note>
+{/* TODO: screenshot — Alerts list with several rows selected and the Delete action */}
 
-These four actions are not among the ones you can pick when you build a [custom
-role][ref-custom-roles]. To grant them, assign a built-in Developer or AIBI Developer
-role.
+## Choose the event type {#event-types}
 
-</Note>
+Each alert watches one event type. Pick it under **Event type** when you
+create or edit the alert:
 
-## Event types
-
-Each alert watches a single event type:
-
-| Event type | What it detects | Resolved email |
+| Event type | Cube emails you when | Resolved email |
 | --- | --- | --- |
-| **API outages** | A [health check](#how-api-outages-are-detected) of the deployment fails, including its data source connection test | Yes |
-| **Database response timeouts** | The database takes too long to answer | Yes |
+| **API outages** | A [health check](#how-api-outages-are-detected) of the deployment fails | Yes |
+| **Database response timeouts** | A query to the data source runs past the [query timeout](/docs/data-modeling/configuration#query-timeout), and Cube cancels it | Yes |
 | **Pre-aggregation build failures** | A [pre-aggregation](/admin/monitoring/pre-aggregations) build fails | Yes |
-| **Build completed** | A build reaches a terminal state | No |
-| **All** | Every event type above | Per event type |
+| **Build completed** | A build of the deployment finishes, whether it succeeded or failed | No |
+| **All** | Any of the events above | For the first three |
 
-The first three are conditions: Cube emails you when the condition starts, then emails
-you again with a `Resolved —` subject prefix when it clears. While a condition persists,
-Cube does not re-send the same alert for a while — 1 hour for API outages and database
-response timeouts, 3 hours for pre-aggregation build failures.
-
-<Warning>
-
-**Build completed** fires when a build finishes, whether it succeeded or failed. The
-subject line reads `Build finished with status: <status>`. It is a point-in-time event,
-so it has no resolved email.
-
-</Warning>
+The first three are problems that last until they're fixed, so Cube also
+emails you when each one is resolved (see [When alerts are sent and
+resolved](#when-alerts-are-sent-and-resolved)). **Build completed** is a
+single event: its subject is `Build finished with status: success` or `Build
+finished with status: failed`.
 
 ### How API outages are detected
 
-About once a minute, Cube checks the health of each running deployment. The check
-includes a connection test to each data source of the deployment and a check of Cube
-Store.
+An API outage alert can fire while the deployment keeps serving queries,
+because its health check also tests your data source connections. A slow or
+briefly unavailable data source is enough.
 
-An API outage alert is sent when a check fails: the deployment does not answer within
-about 50 seconds, or answers with an error. Because the check tests your data source
-connections, a slow or briefly unavailable data source can trigger this alert even while
-the deployment keeps serving queries.
+About once a minute, Cube checks the health of each running deployment. The
+check tests the connection to each data source of the deployment, then checks
+Cube Store. It fails when the deployment doesn't answer within about 50
+seconds, or answers with an error. You get the resolved email about an hour
+after the last failed check (see [When alerts are sent and
+resolved](#when-alerts-are-sent-and-resolved)).
 
-The resolved email is sent after the next successful data source connection test,
-whichever part of the check failed.
+## Choose deployments {#deployments}
 
-## Deployments
+Under **For deployments**, pick **All** to watch every deployment in the
+account, including ones created later. Pick **Specific** to watch only the
+deployments you select, at least one.
 
-An alert applies either to **All** deployments in the account, or to a **Specific** set
-you pick. Choosing **Specific** requires at least one deployment.
+## Choose recipients {#recipients}
 
-## Recipients
+Under **Send alerts to**, pick who gets the alert:
 
-Under **Send alerts to**, pick who receives the alert:
-
-- **All users on this account** — every user receives it. Use the **Also send to** field
-  to add email addresses of people outside the account.
-- **Specific users** — use the **Recipients** field to search for users on the account,
-  or type any email address. Add at least one recipient, a user or an address.
+- **All users on this account:** every user of the account. To also reach
+  people outside the account, add their email addresses under **Also send
+  to**.
+- **Specific users:** under **Recipients**, search for users of the account
+  or type any email address. Add at least one recipient.
 
 <Frame>
   <img
@@ -112,31 +107,60 @@ Under **Send alerts to**, pick who receives the alert:
   />
 </Frame>
 
-If you type the email address of a user on the account, Cube adds that user instead, so
-nobody receives the same alert twice.
+If you type the email address of a user of the account, Cube adds that user
+instead, so nobody gets the same alert twice.
 
-<Note>
+Users of the account who have never signed in don't get alerts, even under
+**All users on this account**.
 
-**All users on this account** only reaches users who have signed in at least once. Users
-who were invited but never signed in do not receive alerts.
+## When alerts are sent and resolved
 
-</Note>
+Cube checks for API outages, database timeouts and pre-aggregation build
+failures every 5 minutes, so their emails arrive within about 5 minutes. A
+pre-aggregation build failure waits about 10 minutes more: if a retry builds
+the pre-aggregation in that time, you get no email. A **Build completed** email
+doesn't wait for that check: it's sent as soon as the build finishes.
 
-## Delivery
+Cube emails you once per problem. While the problem keeps happening, you get
+no more emails about it. Once Cube hasn't seen the problem for 1 hour, it sends an
+email with the subject prefix `Resolved -`. For pre-aggregation build
+failures, it waits 3 hours.
 
-Alerts are delivered by email — there is no Slack, webhook, or PagerDuty delivery.
-[Dashboard deliveries and their alerts](/docs/explore-analyze/dashboard-deliveries),
-which send dashboards and alert on their numbers, are a separate feature with
-their own delivery channels.
+## Turn off alert emails {#delivery}
 
-Recipients who are Cube users also get each alert, and its resolution, in their
-[inbox](/docs/inbox). Each of them can stop the emails and keep the inbox
-notifications by turning off **Alerts** under [Preferences →
-Notifications](/docs/preferences#notifications), or by clicking **Unsubscribe from
-Alerts emails** at the bottom of an alert email. Email addresses that don't belong
-to a Cube user always get the email.
+Recipients who are users of the account get each alert, and its resolution,
+in their [inbox](/docs/inbox) as well as by email. To stop the emails and keep
+the inbox notifications, turn off **Alerts** under [Preferences →
+Notifications](/docs/preferences#notifications), or click **Unsubscribe from
+Alerts emails** at the bottom of an alert email. Email addresses that don't
+belong to a user of the account always get the email. To stop it, remove the
+address from the alert.
 
-To alert from your own observability stack instead, export telemetry with [monitoring
+Alerts arrive only by email and in the inbox. There is no Slack, webhook or
+PagerDuty delivery. To alert from your own observability stack instead, export
+telemetry with [monitoring
 integrations](/admin/monitoring/monitoring-integrations).
 
+## Give a teammate access to alerts
+
+On the Enterprise plan, give a teammate the built-in
+[Developer role][ref-roles] to let them manage alerts. To grant less, give them a [custom role][ref-custom-roles]
+with only the actions they need, added to its `Global` policy over the
+[API][ref-custom-roles-api]. The role builder doesn't offer these actions.
+
+| Action | Lets the user |
+| --- | --- |
+| `AlertsRead` | Open **Alerts** and see the list |
+| `AlertsCreate` | Create alerts |
+| `AlertsUpdate` | Edit alerts |
+| `AlertsDelete` | Delete alerts |
+
+Administrators always have all four. The same actions also govern
+[budgets](/admin/account-billing/budgets).
+
+On plans below [Enterprise](https://cube.dev/pricing), only administrators can
+open **Alerts**.
+
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-custom-roles-api]: /admin/users-and-permissions/custom-roles#managing-roles-through-the-api
