@@ -1648,8 +1648,8 @@ export class CubeValidator implements CompilerInterface {
 
     for (const [dimensionName, dimension] of Object.entries<any>(cube.dimensions || {})) {
       for (const [name, granularity] of Object.entries<any>(dimension?.granularities || {})) {
-        // Predefined names are resolved case-insensitively, so `Week` names a
-        // granularity that resolves and must keep doing so.
+        // CubeSymbols stores a `sql` granularity named `Week` as `week`, so
+        // predefined names are accepted in any case.
         if (granularity?.sql && !isPredefinedGranularity(name.toLowerCase())) {
           errorReporter.error(
             `dimensions.${dimensionName}.granularities.${name}: a granularity defined with 'sql' must be named after one of the predefined granularities (${PREDEFINED_GRANULARITY_NAMES.join(', ')}). Define '${name}' with 'interval' instead`,

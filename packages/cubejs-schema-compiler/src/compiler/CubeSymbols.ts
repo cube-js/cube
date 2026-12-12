@@ -1,5 +1,5 @@
 import R from 'ramda';
-import { getEnv } from '@cubejs-backend/shared';
+import { getEnv, isPredefinedGranularity } from '@cubejs-backend/shared';
 import { camelize } from 'inflection';
 
 import { UserError } from './UserError';
@@ -728,6 +728,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     }
 
     camelizeCube(cube);
+    this.normalizePredefinedGranularityNames(cube, errorReporter);
 
     this.camelCaseTypes(cube.joins);
     this.camelCaseTypes(cube.measures);
@@ -761,6 +762,43 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       ...cube.segments || {},
       ...cube.preAggregations || {}
     } as CubeSymbolsDefinition;
+  }
+
+  // Queries, rollups and the meta API name predefined granularities in lowercase,
+  // so a `sql` override named `Week` is stored as `week` to take effect. The
+  // dimension is replaced, not mutated: a cube that extends this one shares it,
+  // and normalizes its own copy.
+  protected normalizePredefinedGranularityNames(cube: CubeDefinitionExtended, errorReporter: ErrorReporter) {
+    const dimensions: Record<string, any> = cube.dimensions || {};
+    const canonicalName = (name: string, granularity: any) => (
+      granularity?.sql && isPredefinedGranularity(name.toLowerCase()) ? name.toLowerCase() : name
+    );
+
+    for (const [dimensionName, dimension] of Object.entries(dimensions)) {
+      const granularities = dimension?.granularities;
+      // Anything but a plain object is left for the validator to reject
+      const entries = granularities && typeof granularities === 'object' && !Array.isArray(granularities)
+        ? Object.entries<any>(granularities)
+        : [];
+
+      if (entries.some(([name, granularity]) => canonicalName(name, granularity) !== name)) {
+        const normalized = new Map<string, any>();
+
+        for (const [name, granularity] of entries) {
+          const canonical = canonicalName(name, granularity);
+          if (normalized.has(canonical)) {
+            const [first] = entries.find(([n, g]) => canonicalName(n, g) === canonical)!;
+            errorReporter.error(
+              `Dimension '${cube.name}.${dimensionName}' defines granularities '${first}' and '${name}', which name the same predefined granularity '${canonical}'. Keep one of them`
+            );
+          } else {
+            normalized.set(canonical, granularity);
+          }
+        }
+
+        dimensions[dimensionName] = { ...dimension, granularities: Object.fromEntries(normalized) };
+      }
+    }
   }
 
   private camelCaseTypes(obj: Object | Array<any> | undefined) {
