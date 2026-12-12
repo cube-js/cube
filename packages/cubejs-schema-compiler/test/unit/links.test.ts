@@ -550,6 +550,34 @@ cubes:
       expect(sql).toContain(`CONCAT('https://example.com/users/', "users".id) || '?name=' ||`);
       expect(sql).toContain(`CAST("users".first_name || ' ' || "users".last_name as TEXT)`);
     });
+
+    it('reads text outside braces as SQL, like sql', async () => {
+      const sql = await linkSql(prepareYamlCompiler(`
+cubes:
+  - name: users
+    sql_table: users
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: email
+        sql: "LOWER({CUBE}.email_raw)"
+        type: string
+        links:
+          - name: contact
+            label: Contact
+            url: "{CUBE}.email"
+            params:
+              - key: address
+                value: "{CUBE.email}"
+`), 'users.email___link_contact_url');
+
+      expect(sql).toContain(`"users".email || '?address=' ||`);
+      expect(sql).toContain(`CAST(LOWER("users".email_raw) as TEXT)`);
+    });
   });
 
   describe('access policy on view with links', () => {
