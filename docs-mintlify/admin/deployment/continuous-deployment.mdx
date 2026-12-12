@@ -202,8 +202,10 @@ If a pushed change does not appear:
   still missing, [contact support][ref-support] with the deployment, branch,
   commit SHA, and webhook delivery result.
 
-For generic SSH integrations, rapid pushes can receive `429` responses. See
-[webhook response codes][ref-import-ssh-webhooks].
+For a repository imported over SSH or HTTP rather than with the GitHub app,
+Cube syncs each branch at most once every 30 seconds. A push that follows
+another too soon doesn't start a build: push again after 30 seconds (see
+[starting builds with a request][ref-import-ssh-webhooks]).
 
 ## Deploy with CLI
 
