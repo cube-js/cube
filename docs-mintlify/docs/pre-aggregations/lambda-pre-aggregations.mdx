@@ -22,7 +22,9 @@ and Cube is the serving layer.
 
 - [Cube Store][ref-cube-store]. Every rollup that a lambda pre-aggregation reads
   must be stored in Cube Store, which is where rollups go by default.
-- For streaming data, a [ksqlDB][ref-ksqldb] data source.
+- For streaming data, [ksqlDB][ref-ksqldb] connected as a [second data
+  source][ref-multiple-data-sources] next to your data warehouse. The example
+  below names it `ksql`.
 
 ## Add fresh data from the data source {#batch-and-source-data}
 
@@ -254,11 +256,14 @@ The `rollup_lambda` takes its members from the first rollup, so you don't list
 them. Every rollup it lists must have:
 
 - the same measures, dimensions and time dimension, with the same names, in the
-  same order, and with the same `granularity`. Otherwise, the model fails to
-  compile.
+  same order, and with the same `granularity`;
 - a `partition_granularity`. Each next rollup's partition granularity is the same
   as the previous one's or finer: `month` followed by `day` works, `day`
-  followed by `month` fails to compile.
+  followed by `month` doesn't.
+
+Cube checks these rules when it plans a query, not when it compiles the model.
+So a model that breaks them compiles, and then queries to the cube fail
+with an error that names the two rollups.
 
 ## Combine batch and streaming data {#batch-and-streaming-data}
 
@@ -452,3 +457,4 @@ the next rollup has to start before that partition begins. For example, with
 [ref-streaming-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#streaming-pre-aggregations
 [ref-ksqldb]: /admin/connect-to-data/data-sources/ksqldb
 [ref-ksqldb-modeling]: /admin/connect-to-data/data-sources/ksqldb#data-modeling
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
