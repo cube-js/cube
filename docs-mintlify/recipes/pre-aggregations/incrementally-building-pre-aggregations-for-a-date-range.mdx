@@ -1,144 +1,116 @@
 ---
 title: Incrementally building pre-aggregations for a date range
-description: How to rebuild only the time-bounded partitions you need instead of refreshing an entire multi-year partitioned rollup.
+description: Build a partitioned pre-aggregation only from a chosen date, rebuild only its latest partition, and make each partition read only its own dates from the cube's SQL.
 ---
 
 ## Use case
 
-In scenarios where a large dataset spanning multiple years is pre-aggregated
-with partitioning, it is often useful to only rebuild pre-aggregations between a
-certain date range (and therefore only a subset of all the partitions). This is
-because recalculating all partitions is often an expensive and/or time-consuming
-process.
+A pre-aggregation over several years of data takes long to build. On
+warehouses that charge by the data a query scans, such as [Google
+BigQuery][ref-bigquery] and [Amazon Athena][ref-athena], every build also costs
+money. You can cut both by [partitioning][ref-partitioning] the pre-aggregation
+by time: Cube builds each month as a separate table, starts from the date you
+choose, and rebuilds only the latest month.
 
-This is most beneficial when using data warehouses with partitioning support
-(such as [AWS Athena][self-config-aws-athena] and [Google
-BigQuery][self-config-google-bigquery]).
+When a cube is defined by a SQL query rather than a table, also put each
+partition's dates into that query with [`FILTER_PARAMS`][ref-filter-params].
+Cube filters a partition build by its dates outside the cube's SQL, and the
+database doesn't always apply that filter before it reads the tables inside
+it. So without `FILTER_PARAMS`, each partition build can read every row of the
+source table.
 
 ## Data modeling
 
-Let's use an example of a cube with a nested SQL query:
+The `orders_with_users` cube joins orders with the users who placed them. Its
+`orders_by_company` pre-aggregation counts orders by company per day, in
+monthly partitions, from January 1, 2024:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: users_with_organizations
+  - name: orders_with_users
     sql: |
-      WITH users AS (
-        SELECT
-          md5(company) AS organization_id,
-          id AS user_id,
-          created_at
-        FROM public.users
-      ), organizations AS (
-        (
-          SELECT
-            md5(company) AS id,
-            company AS name,
-            MIN(created_at)
-          FROM
-            public.users
-          GROUP BY
-            1,
-            2
-        )
-      ) SELECT
-        users.*,
-        organizations.name AS org_name
-      FROM
-        users
-      LEFT JOIN organizations
-        ON users.organization_id = organizations.id
+      WITH filtered_orders AS (
+        SELECT id, user_id, status, created_at
+        FROM public.orders
+        WHERE {FILTER_PARAMS.orders_with_users.created_at.filter('created_at')}
+      )
+      SELECT
+        filtered_orders.*,
+        users.company
+      FROM filtered_orders
+      LEFT JOIN public.users AS users
+        ON filtered_orders.user_id = users.id
 
-    pre_aggregations:
-      - name: main
-        dimensions:
-          - id
-          - organization_id
-        time_dimension: created_at
-        refresh_key:
-          every: 1 day
-          incremental: true
-        granularity: day
-        partition_granularity: month
-        build_range_start:
-          sql: SELECT DATE('2021-01-01')
-        build_range_end:
-          sql: SELECT NOW()
+    measures:
+      - name: count
+        type: count
 
     dimensions:
       - name: id
-        sql: user_id
+        sql: id
         type: number
         primary_key: true
 
-      - name: organization_id
-        sql: organization_id
+      - name: company
+        sql: company
         type: string
 
       - name: created_at
         sql: created_at
         type: time
+
+    pre_aggregations:
+      - name: orders_by_company
+        measures:
+          - count
+        dimensions:
+          - company
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+        build_range_start:
+          sql: SELECT DATE '2024-01-01'
+        build_range_end:
+          sql: SELECT NOW()
+        refresh_key:
+          every: 1 day
+          incremental: true
+          update_window: 7 days
 ```
 
 ```javascript title="JavaScript"
-cube('users_with_organizations', {
-
+cube(`orders_with_users`, {
   sql: `
-    WITH users AS (
-      SELECT
-        md5(company) AS organization_id,
-        id AS user_id,
-        created_at
-      FROM public.users
-    ),
-    organizations AS (
-      (
-        SELECT
-          md5(company) AS id,
-          company AS name,
-          MIN(created_at)
-        FROM
-          public.users
-        GROUP BY
-          1,
-          2
-      )
+    WITH filtered_orders AS (
+      SELECT id, user_id, status, created_at
+      FROM public.orders
+      WHERE ${FILTER_PARAMS.orders_with_users.created_at.filter(`created_at`)}
     )
     SELECT
-      users.*,
-      organizations.name AS org_name
-    FROM
-      users
-    LEFT JOIN organizations
-      ON users.organization_id = organizations.id
-    `,
+      filtered_orders.*,
+      users.company
+    FROM filtered_orders
+    LEFT JOIN public.users AS users
+      ON filtered_orders.user_id = users.id
+  `,
 
-  pre_aggregations: {
-    main: {
-      dimensions: [CUBE.id, CUBE.organization_id]
-      time_dimension: CUBE.created_at,
-      refresh_key: {
-        every: `1 day`,
-        incremental: true
-      },
-      granularity: `day`,
-      partition_granularity: `month`,
-      build_range_start: { sql: `SELECT DATE('2021-01-01')` },
-      build_range_end: { sql: `SELECT NOW()` }
+  measures: {
+    count: {
+      type: `count`
     }
   },
 
   dimensions: {
     id: {
-      sql: `user_id`,
-      type: `number`
+      sql: `id`,
+      type: `number`,
       primary_key: true
     },
 
-    organization_id: {
-      sql: `organization_id`,
+    company: {
+      sql: `company`,
       type: `string`
     },
 
@@ -146,113 +118,90 @@ cube('users_with_organizations', {
       sql: `created_at`,
       type: `time`
     }
+  },
+
+  pre_aggregations: {
+    orders_by_company: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.company],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `month`,
+      build_range_start: {
+        sql: `SELECT DATE '2024-01-01'`
+      },
+      build_range_end: {
+        sql: `SELECT NOW()`
+      },
+      refresh_key: {
+        every: `1 day`,
+        incremental: true,
+        update_window: `7 days`
+      }
+    }
   }
 })
 ```
 
 </CodeGroup>
 
-The cube above pre-aggregates the results of the `sql` property, and is
-configured to incrementally build them as long as the date range is not before
-January 1st, 2021.
+Each part of the model does one job:
 
-However, if we only wanted to build pre-aggregations between a particular date
-range within the users table, we would be unable to as the current configuration
-only applies the date range to the final result of the SQL query defined in
-`sql`.
-
-In order to do the above, we'll "push down" the predicates to the inner SQL
-query using [`FILTER_PARAMS`][ref-schema-ref-cube-filterparam] in conjunction
-with the [`build_range_start` and `build_range_end`
-properties][ref-schema-ref-preagg-buildrange]:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users_with_organizations
-    sql: |
-      WITH users AS (
-        SELECT
-          md5(company) AS organization_id,
-          id AS user_id,
-          created_at
-        FROM public.users
-        WHERE
-      {FILTER_PARAMS.users_with_organizations.created_at.filter('created_at')}
-      ), organizations AS (
-        (
-          SELECT
-            md5(company) AS id,
-            company AS name,
-            MIN(created_at)
-          FROM
-            public.users
-          GROUP BY
-            1,
-            2
-        )
-      ) SELECT
-        users.*,
-        organizations.name AS org_name
-      FROM
-        users
-      LEFT JOIN organizations
-        ON users.organization_id = organizations.id
-
-  # ...
-```
-
-```javascript title="JavaScript"
-cube("users_with_organizations", {
-  sql: `
-WITH users AS (
-    SELECT
-      md5(company) AS organization_id,
-      id AS user_id,
-      created_at
-    FROM public.users
-    WHERE ${FILTER_PARAMS.users_with_organizations.created_at.filter(
-      "created_at"
-    )}
-),
-organizations AS (
-  (
-    SELECT
-      md5(company) AS id,
-      company AS name,
-      MIN(created_at)
-    FROM
-      public.users
-    GROUP BY
-      1,
-      2
-  )
-)
-SELECT
-  users.*,
-  organizations.name AS org_name
-FROM
-  users
-LEFT JOIN organizations
-  ON users.organization_id = organizations.id
-`,
-
-  // ...
-})
-```
-
-</CodeGroup>
+- **[`partition_granularity`][ref-partition-granularity]** set to `month` makes
+  Cube build one table per month of `created_at`.
+- **[`build_range_start` and `build_range_end`][ref-build-range]** limit the
+  partitions to the months from January 2024 to now. Without them, Cube builds
+  partitions from the earliest to the latest `created_at` in the data.
+- **[`refresh_key`][ref-refresh-key]** with [`incremental: true`][ref-incremental]
+  makes Cube rebuild only the latest partitions, once a day.
+  [`update_window`][ref-update-window] sets which ones: with `7 days`, Cube
+  rebuilds the current month's partition, and the previous month's for 7 days
+  after it ends, to pick up data that arrives late. Older partitions stay as
+  they were built.
+- **`FILTER_PARAMS.orders_with_users.created_at.filter('created_at')`** becomes
+  a filter on the `created_at` column of `public.orders`. In a partition build,
+  it holds that partition's dates. In a query that doesn't use the
+  pre-aggregation, it holds the query's date range on `created_at`, or matches
+  all rows if there is none.
 
 ## Result
 
-By adding `FILTER_PARAMS` to the subquery inside the `sql` property, we now
-limit the initial size of the dataset by applying the filter as early as
-possible. When the pre-aggregations are incrementally built, the same filter is
-used to apply the build ranges as defined by `build_range_start` and
-`build_range_end`.
+With `FILTER_PARAMS`, each partition build reads only its own month from
+`public.orders`. To build the February 2024 partition on Postgres, Cube runs this query, shown with
+its parameters filled in:
 
-[ref-schema-ref-preagg-buildrange]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
-[ref-schema-ref-cube-filterparam]: /reference/data-modeling/context-variables#filter_params
-[self-config-aws-athena]: /admin/connect-to-data/data-sources/aws-athena
-[self-config-google-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+```sql
+SELECT
+  "orders_with_users".company "orders_with_users__company",
+  date_trunc('day', ("orders_with_users".created_at::timestamptz AT TIME ZONE 'UTC')) "orders_with_users__created_at_day",
+  count("orders_with_users".id) "orders_with_users__count"
+FROM (
+  WITH filtered_orders AS (
+    SELECT id, user_id, status, created_at
+    FROM public.orders
+    WHERE (created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND created_at <= '2024-02-29T23:59:59.999Z'::timestamptz)
+  )
+  SELECT
+    filtered_orders.*,
+    users.company
+  FROM filtered_orders
+  LEFT JOIN public.users AS users
+    ON filtered_orders.user_id = users.id
+) AS "orders_with_users"
+WHERE ("orders_with_users".created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND "orders_with_users".created_at <= '2024-02-29T23:59:59.999Z'::timestamptz)
+GROUP BY 1, 2
+```
+
+The outer `WHERE` is the filter Cube adds to every partition build. The inner
+one comes from `FILTER_PARAMS`, and it limits the rows the database reads from
+`public.orders`.
+
+[ref-athena]: /admin/connect-to-data/data-sources/aws-athena
+[ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-filter-params]: /reference/data-modeling/context-variables#filter_params
+[ref-incremental]: /reference/data-modeling/pre-aggregations#incremental
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-update-window]: /reference/data-modeling/pre-aggregations#update_window
