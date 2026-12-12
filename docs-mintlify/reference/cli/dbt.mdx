@@ -1,0 +1,340 @@
+---
+title: dbt commands
+description: Turn dbt models into cubes from a terminal or a CI job, follow each sync, and gate pull requests on the result.
+---
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+The `dbt` commands run a deployment's dbt sync, which converts dbt models into cubes.
+You can run one from a CI job right after dbt builds your tables, follow it, and fail
+the job when it breaks. A sync commits the cubes to a new Cube branch for review;
+`dbt generate` writes them into your own working copy instead. For how the integration
+works and what it generates, see [dbt](/docs/integrations/dbt).
+
+## Sync dbt models into a branch {#dbt-sync}
+
+With a dbt Git integration on the deployment, a sync needs only the deployment. Cube
+clones the dbt repository and runs dbt to produce a manifest:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --wait
+```
+
+In CI, upload the manifest your dbt job already produced instead:
+
+```bash
+dbt parse
+cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json --wait
+```
+
+Cube then converts that exact manifest. It doesn't clone the dbt repository, needs no
+repository credential and runs no dbt command, so the sync is faster and works with no
+dbt Git integration. `dbt parse`, `dbt compile`, `dbt run` and `dbt build` all write
+`target/manifest.json`. The deployment's saved
+[pull settings](/docs/integrations/dbt#configure-pull-settings) still apply, except
+those marked **Git source only**.
+
+Each sync commits the generated cubes to a new branch, named `dbt-sync/…` unless you
+pass `--branch`. The branch stays until you delete it with
+[`cube data-model delete-branch`](/reference/cli/data-model#data-model-delete-branch).
+With `--wait`, the command reports each stage, prints the generated files, and exits
+non-zero if the sync fails. Without `--wait`, it prints the sync job id, which you pass
+to `status`, `result` and `cancel`.
+
+To sync the dbt branch under review rather than the one saved on the integration, pass
+`--ref`:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --ref feature/orders-model --wait
+```
+
+### Several dbt projects in one deployment
+
+`--output-path` and `--name-prefix` override the deployment's saved **Output path** and
+**Name prefix** for one run. Give each dbt project its own folder and prefix, and the
+projects' syncs leave each other's cubes alone:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --manifest sales/target/manifest.json \
+  --output-path model/cubes/dbt/sales --name-prefix sales_ --wait
+cube dbt sync DEPLOYMENT_ID --manifest finance/target/manifest.json \
+  --output-path model/cubes/dbt/finance --name-prefix finance_ --wait
+```
+
+Both flags work the same way with `dbt generate`. See
+[Multiple dbt projects](/docs/integrations/dbt#multiple-dbt-projects) for why each
+project needs both.
+
+### Generate cubes without committing them
+
+`dbt generate` converts your manifest and writes the cubes into your working copy. It
+creates no branch, writes nothing to the Cube data model and sends no review
+notification, so your own pipeline commits the cubes through its normal review:
+
+```bash
+dbt parse
+cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out .
+```
+
+`--out` is the root of your data model project, not the cube folder. The generated
+paths are project-relative, such as `model/cubes/dbt/orders.yml`, so the deployment's
+**Output path** decides where the cubes land. To choose the folder for one run, pass
+`--output-path`:
+
+```bash
+cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . \
+  --output-path model/cubes/dbt/sales --name-prefix sales_
+```
+
+The conversion runs in Cube with the deployment's saved pull settings, so `generate`
+needs a deployment and an API key, but no access to your dbt repository.
+
+To fail a pull request whose committed cubes no longer match its dbt project, add
+`--check`. It compares the generated cubes with the files on disk, writes nothing, and
+exits non-zero if any of them is missing or differs:
+
+```bash
+cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . --check
+```
+
+### Review sync history and logs {#sync-history-and-logs}
+
+When a sync fails, `sync --wait` and `status --wait` print the reason and the
+`cube dbt logs` command for that sync, then exit non-zero:
+
+```text
+error: dbt sync 3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10 failed: Compilation Error in model fct_orders. See which phase failed with `cube dbt logs DEPLOYMENT_ID '3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10'`
+```
+
+`dbt history` lists a deployment's recent syncs: how each one started, whether Cube
+cloned the dbt repository (`git`) or converted an uploaded manifest (`manifest`), how
+it ended, how long it took, and the branch it wrote. `dbt logs` prints one sync's phase
+timeline, with each phase's duration and the text a failed phase produced:
+
+```bash
+cube dbt history DEPLOYMENT_ID --status FAILED
+cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
+```
+
+`--json` output of `history` carries the rest of each sync: the dbt ref it synced, the
+phase that failed, per-phase timings, and the manifest's counts. For an uploaded
+manifest, `stats.dbtVersion` and `stats.manifestGeneratedAt` say which dbt version
+produced it and when. With
+[Skip unchanged webhook syncs](/docs/integrations/dbt#skip-unchanged-webhook-syncs) on,
+a webhook sync that changes no cubes is listed as `COMPLETED` with an empty branch.
+
+To put the timeline in the CI log of a failed job, print it when the sync fails. A
+failed `sync --wait --json` still writes its JSON, so the job can read the sync job id
+from it:
+
+```bash
+cube dbt sync "$DEPLOYMENT_ID" --ref "$GITHUB_HEAD_REF" --wait --json > sync.json || {
+  SYNC_JOB_ID=$(jq -r '.syncJobId // empty' sync.json)
+  [ -n "$SYNC_JOB_ID" ] && cube dbt logs "$DEPLOYMENT_ID" "$SYNC_JOB_ID"
+  exit 1
+}
+```
+
+### Test dbt changes in CI before they merge {#dbt-sync-as-a-ci-test-gate}
+
+These GitHub Actions job settings and steps parse the dbt project under review, upload
+that exact manifest, compile the generated Cube model, query it, and fail the job if
+any step breaks. They don't touch production or give Cube access to the dbt repository.
+Add them to a job that checks out your dbt project and has dbt and the
+[Cube CLI](/reference/cli#installation) installed:
+
+```yaml
+# Dev mode is per credential, so two runs of this gate on one deployment would
+# re-point each other's session. Serialize them, and don't cancel a run in flight:
+# a cancelled run skips its prune step and leaves both branches behind.
+concurrency:
+  group: cube-dbt-gate-${{ vars.CUBE_DEPLOYMENT_ID }}
+  cancel-in-progress: false
+
+env:
+  CUBE_API_URL: ${{ secrets.CUBE_API_URL }}
+  CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
+  DEPLOYMENT_ID: ${{ vars.CUBE_DEPLOYMENT_ID }}
+
+steps:
+  # If an earlier step already ran dbt compile, run, or build, reuse the
+  # target/manifest.json it produced and omit this step.
+  - name: Parse the dbt project under review
+    run: dbt parse
+
+  - name: Upload the dbt manifest
+    shell: bash
+    run: |
+      cube dbt sync "$DEPLOYMENT_ID" --manifest target/manifest.json --wait --json > sync.json
+      BRANCH=$(jq -er '.branchName | select(length > 0)' sync.json)
+      echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
+
+  - name: Compile and query the generated model
+    shell: bash   # for -o pipefail: a failed `cube … | jq` must not yield an empty variable
+    run: |
+      DEV_BRANCH=$(cube data-model dev-mode "$DEPLOYMENT_ID" "$BRANCH" --json | jq -er .branchName)
+      echo "DEV_BRANCH=$DEV_BRANCH" >> "$GITHUB_ENV"
+      cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait
+      API=$(cube deployments get "$DEPLOYMENT_ID" --json | jq -r .deploymentUrl)
+      TOKEN=$(cube deployments token "$DEPLOYMENT_ID")
+      OK=
+      for _ in $(seq 20); do
+        rm -f res.json
+        CODE=$(curl -sSG -o res.json -w '%{http_code}' --max-time 95 \
+          "$API/dev-mode/$DEV_BRANCH/cubejs-api/v1/load" \
+          -H "Authorization: $TOKEN" \
+          --data-urlencode 'query={"measures":["dbt_fct_orders.count"]}') || CODE=curl-$?
+        if [ "$CODE" = 200 ] && jq -e '.data' res.json; then OK=1; break; fi
+        if jq -e '.error == "Continue wait"' res.json >/dev/null 2>&1; then sleep 5; continue; fi
+        if jq -e '.error' res.json >/dev/null 2>&1; then cat res.json; exit 1; fi
+        echo "no answer from the API ($CODE), retrying"; sleep 5
+      done
+      [ -n "$OK" ] || { echo "query never returned data (last status $CODE):"
+                        cat res.json 2>/dev/null; exit 1; }
+
+  - name: Release the dev-mode session
+    if: always()
+    continue-on-error: true
+    run: cube data-model exit-dev-mode "$DEPLOYMENT_ID"
+
+  - name: Prune the branches the gate created
+    run: |
+      rc=0
+      cube data-model delete-branch "$DEPLOYMENT_ID" "$DEV_BRANCH" || rc=$?
+      cube data-model delete-branch "$DEPLOYMENT_ID" "$BRANCH" || rc=$?
+      exit $rc
+```
+
+- With `--wait --json`, the sync returns the generated branch and how the sync ended in
+  one document.
+- The job compiles and queries the personal `dev-…` branch that
+  [`data-model dev-mode`](/reference/cli/data-model#data-model-dev-mode)
+  forks from the sync branch. Replace `dbt_fct_orders.count` with a measure the sync
+  generates.
+- The query goes to the deployment's `deploymentUrl` and retries
+  [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait) responses until
+  data arrives.
+- Give the gate its own API key, so no other job re-points its dev-mode session. The key
+  needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches` and `DeploymentRead` on
+  the deployment. See [API keys](/admin/account-billing/api-keys) and
+  [custom roles](/admin/users-and-permissions/custom-roles).
+- A passing run deletes both branches it created. A failing run keeps them for
+  inspection. To also delete the branches on your Git provider, add
+  `--remove-on-upstream` to the `delete-branch` commands.
+
+For more CI jobs, such as committing generated cubes through your own pull requests or
+merging a sync once it compiles, see
+[dbt pull with the Cube CLI](/recipes/data-modeling/dbt-cli).
+
+## Commands
+
+Every command takes the deployment id as its first argument. `status`, `result`, `logs`
+and `cancel` also take the sync job id that `sync` prints.
+
+### `dbt sync` {#dbt-sync-command}
+
+Starts a dbt sync that commits the generated cubes to a new branch. See
+[Sync dbt models into a branch](#dbt-sync).
+
+```bash
+cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json \
+  --branch dbt-orders --output-path model/cubes/dbt/sales --name-prefix sales_ \
+  --wait --timeout 1h
+```
+
+| Option | Description |
+| --- | --- |
+| `--manifest PATH` | Upload this dbt manifest instead of cloning the dbt repository and running dbt. Pass `-` to read it from standard input. |
+| `--ref REF` | Branch or tag of the dbt repository to sync, instead of the branch saved on the integration. A commit SHA isn't accepted. Can't be combined with `--manifest`. |
+| `--branch BRANCH` | Name of the Cube branch for the generated cubes. It must not exist yet. Defaults to a generated `dbt-sync/…` name. |
+| `--output-path PATH` | Folder for the generated cubes in this run, such as `model/cubes/dbt/sales`. Defaults to the deployment's **Output path**. |
+| `--name-prefix PREFIX` | Prefix for the generated cube names in this run, such as `sales_`. Pass `''` for no prefix. Defaults to the deployment's **Name prefix**. |
+| `--wait` | Wait for the sync to finish, then print what it generated. Exits non-zero if the sync fails. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait (default `30m`) and how often to check (default `5s`). Need `--wait`. |
+
+### `dbt generate`
+
+Converts a dbt manifest into cubes and writes them into a local directory, committing
+nothing. See [Generate cubes without committing them](#generate-cubes-without-committing-them).
+It always waits for the conversion to finish. With `--json`, it prints `syncJobId`,
+`files` (the paths it generated) and `outcome`: `written`, `matched`, `differing` or
+`failed`. A failed run still prints `syncJobId`, which you pass to `dbt logs`.
+
+```bash
+cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . --check
+```
+
+| Option | Description |
+| --- | --- |
+| `--manifest PATH` | dbt manifest to convert. Required. Pass `-` to read it from standard input. |
+| `--out DIR` | Root of your data model project, where the generated paths are written. Defaults to the current directory. |
+| `--output-path PATH` | Folder for the generated cubes in this run. Defaults to the deployment's **Output path**. |
+| `--name-prefix PREFIX` | Prefix for the generated cube names in this run. Pass `''` for no prefix. Defaults to the deployment's **Name prefix**. |
+| `--check` | Compare the generated cubes with the files under `--out` instead of writing them. Exits non-zero if any file is missing or differs. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait for the conversion (default `30m`) and how often to check (default `5s`). |
+
+### `dbt status`
+
+Prints the stage a sync is in. With `--wait`, it waits for the sync to finish and exits
+non-zero if it fails.
+
+```bash
+cube dbt status DEPLOYMENT_ID SYNC_JOB_ID --wait --timeout 1h
+```
+
+| Option | Description |
+| --- | --- |
+| `--wait` | Wait for the sync to finish. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait (default `30m`) and how often to check (default `5s`). Need `--wait`. |
+
+### `dbt result`
+
+Prints what a completed sync generated: the number of cubes and the files.
+
+```bash
+cube dbt result DEPLOYMENT_ID SYNC_JOB_ID
+```
+
+### `dbt logs`
+
+Prints a sync's phase timeline, including the text a failed phase produced. See
+[Review sync history and logs](#sync-history-and-logs).
+
+```bash
+cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
+```
+
+### `dbt history`
+
+Lists a deployment's recent syncs, newest first. See
+[Review sync history and logs](#sync-history-and-logs).
+
+```bash
+cube dbt history DEPLOYMENT_ID --status FAILED --trigger webhook --first 20
+```
+
+| Option | Description |
+| --- | --- |
+| `--status STATUS` | Only syncs with this status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED` or `UNKNOWN`. Case-sensitive. |
+| `--trigger TRIGGER` | Only syncs started this way: `manual`, `api`, `webhook`, `agent` or `unknown`. Case-sensitive. |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the syncs, at most 100 per page. |
+
+### `dbt cancel`
+
+Cancels a running sync. `history` lists it as `CANCELLED`, while `status` and
+`sync --wait` report it as failed.
+
+```bash
+cube dbt cancel DEPLOYMENT_ID SYNC_JOB_ID
+```
+
+## Limitations
+
+- An uploaded manifest can be at most 50 MiB. For a larger dbt project, sync from the
+  dbt Git integration instead.
+- `dbt generate` doesn't remove a cube whose dbt model was deleted, and `--check`
+  doesn't report it. Delete such files yourself.

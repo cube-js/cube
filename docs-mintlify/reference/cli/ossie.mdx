@@ -1,0 +1,151 @@
+---
+title: Apache Ossie commands
+description: Convert a Cube data model to and from Apache Ossie from the command line, and check in CI that your project matches an Ossie model.
+---
+
+<Warning>
+
+Apache Ossie conversion is currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your account.
+
+</Warning>
+
+With these commands you can convert a Cube data model to an [Apache Ossie](/docs/integrations/apache-ossie)
+model and back, for example to hand your model to another tool, or to check in CI that your
+Cube files match an Ossie model. Conversion runs in Cube and changes nothing in the deployment:
+an export writes an Ossie file, and an import writes Cube files into your local project.
+
+## Prerequisites
+
+- `SchemaRead` or `SchemaUpdate` [access](/admin/users-and-permissions/custom-roles) to the
+  deployment.
+- To export a data model with [Jinja templates](/docs/integrations/apache-ossie#jinja-templates),
+  also `SqlRunnerRead` access. Without it, the export skips the templated files with a warning.
+
+## Export a data model
+
+Export the YAML data model of the deployment's latest successful build to `ossie.yaml`:
+
+```bash
+cube ossie export DEPLOYMENT_ID --wait
+```
+
+To export your local project before you deploy it, run the command from the project root with
+`--from-dir .`. To export one view, add `--view`. The command prints the conversion's counts and
+[issues](/docs/integrations/apache-ossie#issues), then writes the file.
+
+An export converts only YAML models. See [Limits](/docs/integrations/apache-ossie#limits) for what
+it skips and how large a model can be, and
+[Jinja templates](/docs/integrations/apache-ossie#jinja-templates) for how templated files
+export.
+
+## Import an Ossie model
+
+Convert an Ossie model to Cube data model files and write them into your project:
+
+```bash
+cube ossie import DEPLOYMENT_ID --file ossie.yaml --out .
+```
+
+Pass the root of your data model project as `--out`, since the files' paths start at `model/`,
+such as `model/cubes/orders.yml`. The command prints the conversion's counts and issues, then
+lists the files it wrote. Review them and deploy them like any other change.
+
+## Check a project against an Ossie model in CI
+
+With `--check`, `import` compares the converted files with the ones on disk instead of writing
+them, and exits non-zero when one is missing or differs:
+
+```bash
+cube ossie import DEPLOYMENT_ID --file ossie.yaml --out . --check
+```
+
+An import writes files in the converter's form, without comments, so `--check` reports
+hand-written files as different. Gate on it once your project holds the imported files.
+
+## Use the result in a script
+
+`export --wait`, `import`, `status --wait` and `result` exit non-zero unless the conversion
+succeeds. A conversion with an `ERROR` issue fails.
+
+With `--json`, these commands print one document with `conversionId`, `status`, `error`,
+`outcome`, `counts` and `issues`. When the command writes files, the document adds `outputPath`
+for an export, or `files` for an import, plus `differing` with `--check`.
+
+## Commands
+
+### `ossie export` {#ossie-export}
+
+Starts converting a Cube data model to an Ossie model. With `--wait`, it waits for the
+conversion, prints its counts and issues, and writes the Ossie model. Without it, the command
+prints the conversion id to follow with [`ossie status`](#ossie-status) and
+[`ossie result`](#ossie-result).
+
+```bash
+cube ossie export DEPLOYMENT_ID --view orders --wait --out orders.ossie.yaml
+```
+
+| Option | Description |
+| --- | --- |
+| `--view NAME` | Export only this view's public members. Default: the whole data model. |
+| `--from-dir DIR` | Export the Cube YAML files under this directory instead of the deployed model. Only YAML files with a top-level `cubes:` or `views:` are uploaded. Pass the project root, so the paths match the deployed ones (`model/...`). |
+| `--strict-fanout[=BOOL]` | Fail on a measure whose value a join fan-out could change, instead of exporting it with a warning. On by default with `--view`; `--strict-fanout=false` turns it off. |
+| `--wait` | Wait for the conversion, then write the Ossie model. |
+| `--out FILE` | With `--wait`: file to write the Ossie model to, or `-` for standard output. Default: `ossie.yaml`. With `--json`, give a file, since the report goes to standard output. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait (default `10m`) and how often to check (default `2s`). |
+
+### `ossie import` {#ossie-import}
+
+Converts an Ossie model to Cube data model files. The command waits for the conversion, prints
+its counts and issues, and writes the files.
+
+```bash
+cube ossie import DEPLOYMENT_ID --file ossie.yaml --dialect SNOWFLAKE --base-cube orders --out .
+```
+
+| Option | Description |
+| --- | --- |
+| `--file FILE` | Ossie model to convert, or `-` for standard input. Required. |
+| `--dialect DIALECT` | Warehouse SQL to take from the Ossie model: `ANSI_SQL`, `SNOWFLAKE`, `DATABRICKS` or `BIGQUERY`. Default: the dialect of the deployment's data source. |
+| `--base-cube NAME` | Cube to root the generated view at, when the Ossie model's relationships don't determine one. |
+| `--out DIR` | Root of your data model project to write the files into. Default: `.`. |
+| `--check` | Compare the files with what is on disk instead of writing them, and exit non-zero if any is missing or differs. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait for the conversion (default `10m`) and how often to check (default `2s`). |
+
+### `ossie status` {#ossie-status}
+
+Shows a conversion's status, such as `RUNNING` or `COMPLETED`, with the error of a failed one.
+With `--wait`, it waits for the conversion, prints its counts and issues, and exits non-zero unless
+it succeeds. Cube keeps a conversion for at most a day; see
+[Limits](/docs/integrations/apache-ossie#limits).
+
+```bash
+cube ossie status DEPLOYMENT_ID CONVERSION_ID --wait --timeout 20m
+```
+
+| Option | Description |
+| --- | --- |
+| `--wait` | Wait for the conversion to finish, then show its counts and issues. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait (default `10m`) and how often to check (default `2s`). |
+
+### `ossie result` {#ossie-result}
+
+Shows a finished conversion's counts and issues. With `--out`, it also writes the converted files.
+Use it to collect the files of an export you started without `--wait`.
+
+```bash
+cube ossie result DEPLOYMENT_ID CONVERSION_ID --out ossie.yaml
+```
+
+| Option | Description |
+| --- | --- |
+| `--out PATH` | Also write the converted files: an export's Ossie model to this file (`-` for standard output), or an import's Cube files under this directory. |
+
+### `ossie cancel` {#ossie-cancel}
+
+Cancels a running conversion you no longer need, such as one you started on the wrong model or
+with the wrong options.
+
+```bash
+cube ossie cancel DEPLOYMENT_ID CONVERSION_ID
+```
