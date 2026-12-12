@@ -1305,6 +1305,12 @@ export class CubeEvaluator extends CubeSymbols {
       }
 
       members[memberName] = { ...members[memberName], ownedByCube };
+      // Both planners read `dir` as given, and `ORDER BY` sorts in ascending order without one
+      if (Array.isArray(member.orderBy)) {
+        members[memberName].orderBy = member.orderBy.map(
+          (order: MemberOrderBy) => ({ ...order, dir: order.dir ?? 'asc' })
+        );
+      }
       if (aliasMember) {
         members[memberName].aliasMember = aliasMember;
       }
