@@ -105,8 +105,8 @@ that should all be `true` in order for a policy to take effect. Each condition i
 configured with an `if` parameter that is expected to reference the [security
 context][ref-sec-ctx], user attributes, or groups.
 
-In the following example, a permissive policy for all groups will only apply to
-EMEA-based users, as determined by the `is_EMEA_based` user attribute:
+In the following example, a policy that grants every group all members applies
+only to EMEA-based users, as determined by the `is_EMEA_based` user attribute:
 
 <CodeGroup>
 
@@ -294,8 +294,9 @@ When `member_level` is defined, it must set `includes` or `excludes`, or the
 data model fails to compile. To grant all members, write `includes: "*"`. A
 member granted by `member_level` is unmasked on every row the policy grants, so
 a member that must always be masked with [`member_masking`](#member_masking)
-has to be left out of `member_level` — use `excludes` for it. (A policy with
-`row_level` filters masks a granted member outside those rows.)
+has to be left out of `member_level` — use `excludes` for it. (When a matching
+policy lists the member under `member_masking`, a policy with `row_level`
+filters unmasks it only on the rows those filters match.)
 
 </Warning>
 

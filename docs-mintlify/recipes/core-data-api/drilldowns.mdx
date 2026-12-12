@@ -228,7 +228,7 @@ user picks as `drillQuery` in the third argument of `drillDown()`:
 const { drillQueries } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
-  { xValues, yValues: ["orders.count"] },
+  { xValues, yValues },
   undefined,
   { drillQuery: "by_city" }
 )
