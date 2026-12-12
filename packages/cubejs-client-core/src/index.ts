@@ -254,9 +254,9 @@ export type ResponseFormat = 'compact' | 'columnar' | 'default' | undefined;
 
 export type CubeApiOptions = {
   /**
-   * URL of your Cube Backend. By default, in the development environment it is `http://localhost:4000/cubejs-api/v1`
+   * URL of the REST API, such as `http://localhost:4000/cubejs-api/v1`. Required unless a `transport` is set.
    */
-  apiUrl: string;
+  apiUrl?: string;
   /**
    * Transport implementation to use. [HttpTransport](#http-transport) will be used by default.
    */
@@ -266,7 +266,6 @@ export type CubeApiOptions = {
   pollInterval?: number;
   credentials?: TransportOptions['credentials'];
   parseDateMeasures?: boolean;
-  resType?: 'default' | 'compact' | 'columnar';
   castNumerics?: boolean;
   /**
    * How many network errors would be retried before returning to users. Default to 0.
@@ -280,15 +279,16 @@ export type CubeApiOptions = {
    * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
    */
   fetchTimeout?: number;
-};
+  // `apiUrl` is optional above so that it can be read from either member below
+} & ({ transport: ITransport<any> } | { apiUrl: string });
+
+export type CubeApiToken = string | (() => Promise<string>) | undefined;
 
 /**
  * Main class for accessing Cube API
  */
 class CubeApi {
-  private readonly apiToken: string | (() => Promise<string>) | (CubeApiOptions & any[]) | undefined;
-
-  private readonly apiUrl: string;
+  private readonly apiToken: CubeApiToken | (CubeApiOptions & any[]);
 
   private readonly method: TransportOptions['method'];
 
@@ -308,7 +308,7 @@ class CubeApi {
 
   private updateAuthorizationPromise: Promise<any> | null;
 
-  public constructor(apiToken: string | (() => Promise<string>) | undefined, options: CubeApiOptions);
+  public constructor(apiToken: CubeApiToken, options: CubeApiOptions);
 
   public constructor(options: CubeApiOptions);
 
@@ -334,7 +334,7 @@ class CubeApi {
    * ```
    */
   public constructor(
-    apiToken: string | (() => Promise<string>) | undefined | CubeApiOptions,
+    apiToken: CubeApiToken | CubeApiOptions,
     options?: CubeApiOptions
   ) {
     if (apiToken && !Array.isArray(apiToken) && typeof apiToken === 'object') {
@@ -342,25 +342,26 @@ class CubeApi {
       apiToken = undefined;
     }
 
-    if (!options || (!options.transport && !options.apiUrl)) {
+    if (options?.transport) {
+      this.transport = options.transport;
+    } else if (options?.apiUrl) {
+      this.transport = new HttpTransport({
+        authorization: typeof apiToken === 'string' ? apiToken : undefined,
+        apiUrl: options.apiUrl,
+        method: options.method,
+        headers: options.headers || {},
+        credentials: options.credentials,
+        fetchTimeout: options.fetchTimeout,
+        signal: options.signal
+      });
+    } else {
       throw new Error('The `apiUrl` option is required');
     }
 
     this.apiToken = apiToken;
-    this.apiUrl = options.apiUrl;
     this.method = options.method;
     this.headers = options.headers || {};
     this.credentials = options.credentials;
-
-    this.transport = options.transport || new HttpTransport({
-      authorization: typeof apiToken === 'string' ? apiToken : undefined,
-      apiUrl: this.apiUrl,
-      method: this.method,
-      headers: this.headers,
-      credentials: this.credentials,
-      fetchTimeout: options.fetchTimeout,
-      signal: options.signal
-    });
 
     this.pollInterval = options.pollInterval || 5;
     this.parseDateMeasures = options.parseDateMeasures;
@@ -1088,7 +1089,14 @@ class CubeApi {
   }
 }
 
-export default (apiToken: string | (() => Promise<string>), options: CubeApiOptions) => new CubeApi(apiToken, options);
+// The two-argument form goes last, so that `Parameters<typeof cube>` is `[apiToken, options]`.
+function cube(options: CubeApiOptions): CubeApi;
+function cube(apiToken: CubeApiToken, options: CubeApiOptions): CubeApi;
+function cube(...args: [CubeApiToken, CubeApiOptions] | [CubeApiOptions]): CubeApi {
+  return args.length === 1 ? new CubeApi(args[0]) : new CubeApi(args[0], args[1]);
+}
+
+export default cube;
 
 export { CubeApi };
 export { default as Meta } from './Meta.js';
