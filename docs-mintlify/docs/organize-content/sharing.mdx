@@ -3,28 +3,18 @@ title: Share content
 description: Share workbooks, dashboards, and explorations with specific users, groups, or your entire organization.
 ---
 
-Sharing content with your team keeps everyone aligned on key metrics,
-reduces duplicated work, and ensures stakeholders have access to the
-insights they need. Cube lets you control exactly who can see and edit
-each piece of content — from individual users to your entire organization.
+Share content so that others can view it, edit it, or manage who it's
+shared with. You choose the access level of each user, each group, or your
+entire organization.
 
 ## What can be shared
 
 You can share the following content types:
 
 - **Workbooks** — share the full workbook including all tabs and reports
-- **Dashboards** — share published dashboard views with stakeholders
+- **Dashboards** — sharing a workbook also shares its published dashboard
 - **Explorations** — share saved explorations from Analytics Chat, the
   Explore page, or dashboards
-
-<Info>
-
-Shared explorations are also available to users through the
-[Google Sheets][ref-google-sheets] and [Microsoft Excel][ref-excel]
-integrations, allowing them to pull exploration results directly into
-their spreadsheets.
-
-</Info>
 
 ## Access levels
 
@@ -48,14 +38,40 @@ the folder inherits those permissions. See
 
 ### Workbooks and dashboards
 
-On a workbook, **Can edit** lets a user rename it, edit its dashboard in
+With **Can view** on a workbook that has a published dashboard, you see the
+dashboard. On a workbook without one, you see the workbook itself, and you can
+explore it without changing it for anyone else:
+
+- You can pick other fields and filters in its reports, but nothing you change
+  is saved. Reloading the page brings back the shared version.
+- You can't add, rename, delete, reorder or paste tabs.
+- You can't change a chart's settings, a [Python analysis][ref-python] or
+  [SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
+
+A **Read only** lock after the **Workbook actions** button, the down arrow
+after the title, tells you the workbook is read-only.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0776ec88-f050-4f06-851d-7983c3992206/-/format/auto/-/quality/smart/workbook-can-view-read-only-light.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/584d306c-061e-4562-ad7b-b8f99cbf0441/-/format/auto/-/quality/smart/workbook-can-view-read-only-dark.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+</Frame>
+
+On a workbook, **Can edit** lets you rename it, edit its dashboard in
 the dashboard builder and publish it. Deleting or moving the workbook,
 [unpublishing its dashboard][ref-workbook-menu] and changing who it is
 shared with require **Full access**. Anyone with **Full access** can
 unpublish the dashboard, whoever created it.
 
-On a dashboard that requires [review][ref-reviews], **Can edit** lets a
-user request a review, comment on it and publish it once a reviewer has
+On a dashboard that requires [review][ref-reviews], **Can edit** lets
+you request a review, comment on it and publish it once a reviewer has
 approved it. Turning review on or off, choosing default reviewers and
 sharing with a reviewer who has no access require **Full access**.
 Reviewers need **Can view**.
@@ -152,7 +168,7 @@ To remove access entirely, select **Remove access** from the dropdown.
 
 ## Sharing with your organization
 
-You can make content available to everyone in your Cube Cloud account:
+You can make content available to everyone in your Cube account:
 
 1. Open the **Share** dialog for the content.
 2. In the **General access** section at the top of the dialog, change the
@@ -251,10 +267,6 @@ Users can see a folder if any of the following apply:
   visible for navigation)
 - They have access to content inside the folder
 
-This ensures users can always navigate to content they have permission to
-view, even if they don't have explicit access to every folder along the
-path.
-
 ### Duplicates
 
 Duplicating a workbook or dashboard does not carry its sharing over by
@@ -314,9 +326,8 @@ collection of related content:
   />
 </Frame>
 
-All current and future content added to the folder will inherit its
-permissions. This makes folders ideal for organizing content by team or
-project, where everyone on the team needs the same level of access.
+Content you add to the folder later inherits its permissions too, so share
+a folder per team or project when everyone there needs the same access.
 
 ## Requesting access
 
@@ -341,7 +352,7 @@ read-only, and an item deleted permanently shows that it was not found.
 2. Optionally, add a message of up to 500 characters.
 3. Click **Send**.
 
-The screen then shows **Request sent** with the date. Sending again
+You then see **Request sent** with the date. Sending again
 doesn't create a second request. A dashboard's access comes from its
 workbook, so a request for a dashboard asks for access to the workbook.
 
@@ -399,10 +410,8 @@ available in the [Google Sheets][ref-google-sheets] and
 [Microsoft Excel][ref-excel] add-ins. Users can browse their shared
 explorations directly from the add-in and pull the results into their
 spreadsheets.
-
-This lets analysts share governed, pre-built queries with spreadsheet
-users who can refresh the data on demand without needing to use the Cube
-interface.
+Spreadsheet users can refresh the results from the add-in, without opening
+Cube.
 
 [ref-folders]: /docs/organize-content/folders
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
@@ -420,4 +429,6 @@ interface.
 [ref-preferences-notifications]: /docs/preferences#notifications
 [ref-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-trash]: /docs/organize-content/trash
