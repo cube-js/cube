@@ -88,10 +88,17 @@ first.
 
 ## Use a palette on a chart {#apply-a-palette-to-a-chart}
 
-In a workbook, open the chart, click **Design**, and open the **Style** tab. Pick the palette in
-the measure's **Palette** chip, or in the **Palette** dropdown of a pie, funnel or sankey chart:
-custom palettes come first, under **Custom**. Measures that share a **Break down by** field share
-one palette. A chart on a dashboard takes its palette from the chart in its workbook. See
+In a workbook, open the chart, click **Design**, and open the **Style** tab. Where you pick the
+palette depends on the chart:
+
+- On a bar, line, area or scatter chart, open the **Palette** chip of a measure that has a
+  **Break down by** field. Measures that share a **Break down by** field share one palette.
+- On a pie, funnel or sankey chart, use the **Palette** dropdown.
+- On a heatmap whose **Color** field is a text dimension, or a map colored by a dimension, use
+  the **Palette** dropdown in the **Color** section.
+
+Custom palettes come first, under **Custom**. A chart on a dashboard takes its palette from the
+chart in its workbook. See
 [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes).
 
 <Frame>

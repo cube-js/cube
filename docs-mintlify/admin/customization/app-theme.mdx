@@ -19,7 +19,8 @@ like your product, and to show your brand to everyone who uses the Cube console.
 
 An account has one app theme, used by every deployment in it. To style a single dashboard
 (background, widget cards, borders), use its [**Theme** tab](/docs/explore-analyze/dashboards/styling).
-To give many dashboards that look, save it as a [dashboard theme](/admin/customization/dashboard-themes).
+To give many dashboards the same styling, save one dashboard's styling as a
+[dashboard theme](/admin/customization/dashboard-themes).
 
 ## Prerequisites
 
@@ -199,6 +200,23 @@ to add one. When the logo can't be loaded, apps show none.
 
 ## Read the theme from code
 
-To match your own page or UI to embedded Cube content, your code can read the saved theme,
-and whether **Apply across Cube** is on, from the
-[Get app config](/api-reference/app-theme/get-app-config) endpoint.
+To match your own page or UI to embedded Cube content, your code can read the app
+configuration. Its `appTheme` field holds the saved theme, and `applyThemeGlobally` is `true`
+when **Apply across Cube** is on.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube app config
+```
+
+The output is the app configuration as JSON.
+
+</Tab>
+<Tab title="API">
+
+Send `GET /api/v1/app-config` ([Get app config](/api-reference/app-theme/get-app-config)).
+
+</Tab>
+</Tabs>
