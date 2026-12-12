@@ -211,7 +211,14 @@
             "pages": [
               "docs/pre-aggregations/index",
               "docs/pre-aggregations/getting-started-pre-aggregations",
-              "docs/pre-aggregations/using-pre-aggregations",
+              {
+                "group": "Using pre-aggregations",
+                "root": "docs/pre-aggregations/using-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/indexing-pre-aggregations",
+                  "docs/pre-aggregations/joining-pre-aggregations"
+                ]
+              },
               "docs/pre-aggregations/matching-pre-aggregations",
               "docs/pre-aggregations/refreshing-pre-aggregations",
               "docs/pre-aggregations/lambda-pre-aggregations",

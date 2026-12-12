@@ -1,0 +1,278 @@
+---
+title: Joining pre-aggregations
+description: Join rollups from different data sources in Cube Store with a rollup_join pre-aggregation, and index them so that the join plans and prunes partitions.
+---
+
+A [`rollup_join`][ref-rollup-join] pre-aggregation joins two rollups in Cube
+Store, so a query can combine cubes from different data sources without
+querying either source. For cubes in the same data source, you don't need it:
+list the members of both cubes in one rollup
+([`rollup_join`][ref-rollup-join] shows how).
+
+## Join two rollups
+
+Cube Store joins rollups only through indexes sorted by the join key, so each
+rollup needs an index whose first column is the join key. Only dimensions that
+the query filters by a single value can come before it (see [Index the joined
+rollup for partition pruning](#indexing-the-joined-rollup-for-partition-pruning)).
+A rollup's default
+index sorts by its dimensions in alphabetical order of their names, so it
+serves the join only when the join key comes first. Otherwise, add an
+[index][ref-indexing].
+
+In this example, `orders` and `users` live in different data sources, and
+`orders` joins `users` on `user_id`. `orders_rollup` gets a `user_index`,
+because its default index starts with `status`. The default index of
+`users_rollup` starts with `id`, so it needs none:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    data_source: default
+    # ...
+
+    joins:
+      - name: users
+        sql: "{CUBE.user_id} = {users.id}"
+        relationship: many_to_one
+
+    pre_aggregations:
+      - name: orders_rollup
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.user_id
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
+        indexes:
+          - name: user_index
+            columns:
+              - CUBE.user_id
+
+      - name: orders_with_users_rollup
+        type: rollup_join
+        measures:
+          - CUBE.count
+        dimensions:
+          - users.name
+        time_dimension: CUBE.created_at
+        granularity: day
+        rollups:
+          - users.users_rollup
+          - CUBE.orders_rollup
+
+  - name: users
+    data_source: crm
+    # ...
+
+    pre_aggregations:
+      - name: users_rollup
+        dimensions:
+          - CUBE.id
+          - CUBE.name
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  data_source: `default`,
+  // ...
+
+  joins: {
+    users: {
+      sql: `${CUBE.user_id} = ${users.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  pre_aggregations: {
+    orders_rollup: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.user_id, CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      indexes: {
+        user_index: {
+          columns: [CUBE.user_id]
+        }
+      }
+    },
+
+    orders_with_users_rollup: {
+      type: `rollup_join`,
+      measures: [CUBE.count],
+      dimensions: [users.name],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      rollups: [users.users_rollup, CUBE.orders_rollup]
+    }
+  }
+})
+
+cube(`users`, {
+  data_source: `crm`,
+  // ...
+
+  pre_aggregations: {
+    users_rollup: {
+      dimensions: [CUBE.id, CUBE.name]
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A query for `orders.count` by `users.name` now reads `orders_rollup` and
+`users_rollup` from Cube Store and joins them there:
+
+```json
+{
+  "measures": ["orders.count"],
+  "dimensions": ["users.name"],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_at",
+      "dateRange": "This month"
+    }
+  ]
+}
+```
+
+A `rollup_join` stores no data of its own: Cube Store joins the rollups when a
+query runs. So the rollups' [`refresh_key`][ref-refresh-key] settings decide how
+fresh the result is, and setting
+[`scheduled_refresh`][ref-scheduled-refresh] to `true` on a `rollup_join` is a
+compile error.
+
+## Index the joined rollup for partition pruning {#indexing-the-joined-rollup-for-partition-pruning}
+
+Cube Store splits the left rollup of the join (`orders_rollup` above) into
+batches and joins each batch with all partitions of the joined rollup
+(`users_rollup`). A batch holds a limited number of partitions, 5 by default
+when you run Cube Store yourself, so a joined rollup with too many partitions
+makes the query fail (see
+[Troubleshooting](#max-number-of-joined-partitions-per-batch-limit-is-hit)). Cube Store skips partitions by the
+leading columns of the index it reads: a filter on the first column of the index
+prunes partitions, while a filter on a later column usually doesn't. So an index
+that starts with the join key gets no pruning from other filters.
+
+When queries filter the joined rollup by a selective dimension with a single
+value, put that dimension before the join key in an index. For example, if
+queries often filter on `users.country`:
+
+- add `users.country` to `users_rollup` and to the `rollup_join`'s `dimensions`,
+  so that these queries match it;
+- add an index on `country`, then `id`, to `users_rollup`;
+- add an index on `id` alone, because `country` now comes first in the default
+  index, and queries without the `country` filter need an index that starts with
+  the join key.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    pre_aggregations:
+      - name: users_rollup
+        dimensions:
+          - CUBE.id
+          - CUBE.name
+          - CUBE.country
+        indexes:
+          - name: country_index
+            columns:
+              - CUBE.country
+              - CUBE.id
+          - name: id_index
+            columns:
+              - CUBE.id
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  pre_aggregations: {
+    users_rollup: {
+      dimensions: [CUBE.id, CUBE.name, CUBE.country],
+      indexes: {
+        country_index: {
+          columns: [CUBE.country, CUBE.id]
+        },
+        id_index: {
+          columns: [CUBE.id]
+        }
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A query with `users.country` `equals` `US` now reads `country_index` and skips
+the partitions that hold other countries. This works only for single-value
+filters: with a range filter on `country`, Cube Store needs an index that starts
+with the join key.
+
+The left rollup is still read through its join-key index, so Cube Store doesn't
+skip its partitions by a filter on its time dimension. To skip time ranges
+there, partition the left rollup by time with
+[`partition_granularity`][ref-partition-granularity]: Cube then reads only the
+partitions that the query's date range covers.
+
+Each index adds build time and storage, so add one only for a filter that is
+both frequent and selective. Use [`EXPLAIN`][ref-explain] to check which index a
+query reads.
+
+## Troubleshooting
+
+### `Can't find index to join table`
+
+A query that a `rollup_join` serves might fail with an error like this one:
+
+```text
+Error during planning: Can't find index to join table <schema>.<table> on <column>. Consider creating index: CREATE INDEX ...
+```
+
+One of the joined rollups has no index that Cube Store can use for the join.
+`<table>` starts with the cube and pre-aggregation names, such as
+`orders_orders_rollup`, followed by a version suffix. Usually, the rollup has
+no index that starts with the join key, `<column>`. It also happens when the
+query filters that rollup by a range or by several values, and its only
+fitting index starts with the filtered dimension rather than the join key.
+
+Add an index that starts with the join key to the rollup's `indexes` in the
+data model, as in [Join two rollups](#join-two-rollups). Don't run the
+suggested `CREATE INDEX` statement yourself: Cube builds a new version of the
+rollup with the index, and the query works once the refresh worker has built
+it.
+
+### `Max number of joined partitions per batch limit is hit`
+
+A query that a `rollup_join` serves might fail with an error like this one:
+
+```text
+Max number of joined partitions per batch limit is hit. Max limit is <limit>. Query requires at least <N> per batch (1 on the left and <N-1> on the right). Please consider reducing right hand side join partition count and dataset size.
+```
+
+The joined rollup has more Cube Store partitions than a batch can hold. To fix
+it, make the joined rollup smaller or split into fewer partitions: leave out
+`partition_granularity` on it, keep only the dimensions the join needs, or let
+filters skip its partitions with an [index](#indexing-the-joined-rollup-for-partition-pruning).
+When you run Cube Store yourself, you can raise the limit with
+`CUBESTORE_MAX_JOINED_PARTITIONS`. [Distributed
+joins][ref-cubestore-distributed-joins] explains how batches work.
+
+[ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-indexing]: /docs/pre-aggregations/indexing-pre-aggregations
+[ref-explain]: /docs/pre-aggregations/using-pre-aggregations#explain-queries
+[ref-cubestore-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
