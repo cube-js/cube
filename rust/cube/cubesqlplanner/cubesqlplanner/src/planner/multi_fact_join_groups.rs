@@ -63,32 +63,33 @@ impl MeasuresJoinHintsBuilder {
         MeasuresJoinHints::from_base_hints(base_hints, member_paths, measures, None)
     }
 
-    /// Like `build`, for matching a node against pre-aggregations. When every
-    /// measure is multi-stage, no measure roots the tree, so the dimensions
-    /// would be joined from their own cubes. A stored multi-stage value was
-    /// built over the join of its leaf measures, so when those share one cube
-    /// their hints are added and the dimensions resolve over that join, as a
-    /// plain measure's would. Leaves of several cubes are computed apart, over
-    /// no single join, so they add nothing.
-    pub fn build_for_stored_values(
-        mut self,
+    /// Like `build`, with the hints of the measures' leaf measures appended
+    /// as a plain measure's own hints would be. `None` unless every measure is
+    /// multi-stage and the leaves share one cube, which joins them all.
+    pub fn build_joined_from_leaves(
+        self,
         measures: &[Rc<MemberSymbol>],
-    ) -> Result<MeasuresJoinHints, CubeError> {
+    ) -> Result<Option<MeasuresJoinHints>, CubeError> {
         let all_multi_stage = !measures.is_empty()
             && measures
                 .iter()
                 .try_fold(true, |acc, m| -> Result<bool, CubeError> {
                     Ok(acc && has_multi_stage_members(m, true)?)
                 })?;
-        if all_multi_stage {
-            let leaves = collect_multi_stage_leaf_measures(measures)?;
-            if leaves.iter().map(|leaf| leaf.cube_id()).all_equal() {
-                for leaf in leaves.iter() {
-                    self.initial_hints.extend(&collect_join_hints(leaf)?);
-                }
-            }
+        if !all_multi_stage {
+            return Ok(None);
         }
-        self.build(measures)
+        let leaves = collect_multi_stage_leaf_measures(measures)?;
+        if leaves.is_empty() || !leaves.iter().map(|leaf| leaf.cube_id()).all_equal() {
+            return Ok(None);
+        }
+        let mut hints = self.build(measures)?;
+        for leaf in leaves.iter() {
+            let leaf_hints = collect_join_hints(leaf)?;
+            hints.base_hints.extend(&leaf_hints);
+            hints.query_hints.extend(&leaf_hints);
+        }
+        Ok(Some(hints))
     }
 }
 
@@ -953,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn test_stored_values_join_multi_stage_measures_from_their_leaves() -> Result<(), CubeError> {
+    fn test_join_multi_stage_measures_from_their_leaves() -> Result<(), CubeError> {
         // `sales` joins `retail_calendar`, and `sales.amount_ly` is a
         // multi-stage proxy of `sales.amount`.
         let schema = MockSchema::from_yaml_file("common/integration_calendar_stored_shift.yaml");
@@ -981,19 +982,22 @@ mod tests {
             Some(vec![calendar])
         );
         assert_eq!(
-            date_path(builder().build_for_stored_values(std::slice::from_ref(&amount_ly))?)?,
+            date_path(
+                builder()
+                    .build_joined_from_leaves(std::slice::from_ref(&amount_ly))?
+                    .unwrap()
+            )?,
             from_sales
         );
-        // A plain measure roots the tree either way.
-        assert_eq!(
-            date_path(builder().build_for_stored_values(&[amount.clone(), amount_ly.clone()])?)?,
-            from_sales
-        );
+        // A plain measure already roots the tree.
+        assert!(builder()
+            .build_joined_from_leaves(&[amount.clone(), amount_ly.clone()])?
+            .is_none());
         Ok(())
     }
 
     #[test]
-    fn test_stored_values_keep_leaves_of_several_cubes_apart() -> Result<(), CubeError> {
+    fn test_no_leaf_join_for_leaves_of_several_cubes() -> Result<(), CubeError> {
         // `mf_demand` and `mf_visits` both join `mf_calendar`, not each other.
         let schema =
             MockSchema::from_yaml_file("common/integration_multi_fact_view_stored_shift.yaml");
@@ -1007,13 +1011,8 @@ mod tests {
 
         let hints = MeasuresJoinHints::builder(&JoinHints::new())
             .add_dimensions(std::slice::from_ref(&report_date))
-            .build_for_stored_values(&measures)?;
-        let groups = MultiFactJoinGroups::try_new_if_joinable(ctx.query_tools().clone(), hints)?
-            .expect("the dimensions alone are joinable");
-        assert_eq!(
-            groups.resolve_join_path_for_dimension(&report_date),
-            Some(&vec![CubeId::cube("mf_calendar")])
-        );
+            .build_joined_from_leaves(&measures)?;
+        assert!(hints.is_none());
         Ok(())
     }
 

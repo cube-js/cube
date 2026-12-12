@@ -9,7 +9,9 @@ use crate::planner::filter::typed_filter::resolve_base_symbol;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::{FilterOp, RollingScanBand};
 use crate::planner::join_hints::JoinHints;
-use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
+use crate::planner::multi_fact_join_groups::{
+    MeasuresJoinHints, MeasuresJoinHintsBuilder, MultiFactJoinGroups,
+};
 use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::planners::CommonUtils;
 use crate::planner::state::State;
@@ -1029,6 +1031,11 @@ impl PreAggregationOptimizer {
             &all_measures,
             &query_groups,
             pre_aggregation,
+        )? && !self.are_leaf_join_paths_matching(
+            schema,
+            filters,
+            &all_measures,
+            pre_aggregation,
         )? {
             return Ok(None);
         }
@@ -1247,16 +1254,46 @@ impl PreAggregationOptimizer {
         filters: &Rc<LogicalFilter>,
         measures: &[Rc<MemberSymbol>],
     ) -> Result<Result<MultiFactJoinGroups, CubeError>, CubeError> {
-        // The query is planned with its filters: their members' join hints pick
-        // the path to a cube, can multiply measures, or be the only link between cubes.
-        let hints = MeasuresJoinHints::builder(&self.query_join_hints)
+        let hints = Self::query_join_hints_builder(&self.query_join_hints, schema, filters)
+            .build(measures)?;
+        MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
+    }
+
+    // The query is planned with its filters: their members' join hints pick
+    // the path to a cube, can multiply measures, or be the only link between cubes.
+    fn query_join_hints_builder(
+        query_join_hints: &JoinHints,
+        schema: &LogicalSchema,
+        filters: &LogicalFilter,
+    ) -> MeasuresJoinHintsBuilder {
+        MeasuresJoinHints::builder(query_join_hints)
             .add_dimensions(&schema.dimensions)
             .add_dimensions(&schema.time_dimensions)
             .add_filters(&filters.dimensions_filters)
             .add_filters(&filters.time_dimensions_filters)
             .add_filters(&filters.segments)
-            .build_for_stored_values(measures)?;
-        MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
+    }
+
+    // A node of only multi-stage measures names no cube they are joined from,
+    // while a rollup storing them may hold that cube's members. Their stored
+    // values were built over the join of their leaf measures, so compare that.
+    fn are_leaf_join_paths_matching(
+        &self,
+        schema: &Rc<LogicalSchema>,
+        filters: &Rc<LogicalFilter>,
+        measures: &[Rc<MemberSymbol>],
+        pre_aggregation: &CompiledPreAggregation,
+    ) -> Result<bool, CubeError> {
+        let Some(hints) = Self::query_join_hints_builder(&self.query_join_hints, schema, filters)
+            .build_joined_from_leaves(measures)?
+        else {
+            return Ok(false);
+        };
+        let Ok(groups) = MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)?
+        else {
+            return Ok(false);
+        };
+        self.are_join_paths_matching(schema, filters, measures, &groups, pre_aggregation)
     }
 
     fn are_join_paths_matching(

@@ -664,6 +664,28 @@ async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
     }
 }
 
+/// Rollups this query was served by before the shifted measure's leaves were
+/// considered: they are compared over the dimensions' own join first.
+#[test]
+fn stored_prior_year_alone_keeps_rollups_matched_over_the_dimensions_join() {
+    let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml");
+    // Joined both ways, the calendar roots the dimensions' join and the
+    // rollup's alike. Stored next to a measure with leaves in two cubes,
+    // the shifted measure keeps the rollup's join rooted at the calendar.
+    for pre_agg in ["amount_and_ly_by_week", "ly_and_per_promo_by_week"] {
+        let ctx = TestContext::new(schema.only_pre_aggregations(&[pre_agg])).unwrap();
+        let (sql, usages) = ctx
+            .build_sql_with_used_pre_aggregations(LY_ALONE_BY_WEEK)
+            .unwrap();
+        assert!(
+            usages.len() == 1 && usages[0].name() == pre_agg,
+            "expected the query to be served by {}; SQL:\n{}",
+            pre_agg,
+            sql
+        );
+    }
+}
+
 /// Control: storing only the unshifted measure leaves the shift to be applied
 /// on top of the rollup, which a calendar mapping cannot be.
 #[tokio::test(flavor = "multi_thread")]

@@ -1,0 +1,95 @@
+# Join shapes around stored calendar shifts that only planning needs.
+cubes:
+  - name: retail_calendar
+    calendar: true
+    sql_table: cal_ss_dates
+
+    # Joined both ways with `sales`.
+    joins:
+      - name: sales
+        sql: "{CUBE}.date_val = {sales}.sale_date"
+        relationship: one_to_many
+
+    dimensions:
+      - name: date_val
+        sql: "{CUBE}.date_val"
+        type: time
+        primary_key: true
+
+      - name: retail_date
+        sql: "{CUBE}.date_val"
+        type: time
+        time_shift:
+          - interval: 1 year
+            type: prior
+            sql: "{CUBE}.prev_year_date"
+
+  - name: promo
+    sql_table: cal_ss_promo
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+    measures:
+      - name: count
+        type: count
+
+  - name: sales
+    sql_table: cal_ss_sales
+
+    joins:
+      - name: retail_calendar
+        sql: "{CUBE}.sale_date = {retail_calendar.date_val}"
+        relationship: many_to_one
+      - name: promo
+        sql: "{CUBE}.promo_id = {promo.id}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: store
+        sql: store
+        type: string
+
+    measures:
+      - name: amount
+        type: sum
+        sql: amount
+
+      - name: amount_ly
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+      # Its leaves are in `sales` and in `promo`.
+      - name: amount_per_promo
+        type: number
+        multi_stage: true
+        sql: "{amount} / {promo.count}"
+
+    pre_aggregations:
+      - name: amount_and_ly_by_week
+        type: rollup
+        measures:
+          - amount
+          - amount_ly
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+      - name: ly_and_per_promo_by_week
+        type: rollup
+        measures:
+          - amount_ly
+          - amount_per_promo
+        time_dimension: retail_calendar.retail_date
+        granularity: week

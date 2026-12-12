@@ -243,7 +243,7 @@ impl PreAggregationsCompiler {
         let measures_join_hints = MeasuresJoinHints::builder(&JoinHints::new())
             .add_dimensions(&dimensions)
             .add_dimensions(&time_dimensions)
-            .build_for_stored_values(&measures)?;
+            .build(&measures)?;
         let multi_fact_join_groups = match MultiFactJoinGroups::try_new_if_joinable(
             self.query_tools.clone(),
             measures_join_hints,

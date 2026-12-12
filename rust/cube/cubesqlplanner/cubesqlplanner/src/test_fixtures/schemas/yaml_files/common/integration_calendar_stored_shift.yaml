@@ -229,7 +229,6 @@ cubes:
         time_dimension: retail_calendar.retail_date
         granularity: week
 
-      # The shifted measure and its base, with no dimension of the fact.
       - name: sales_and_ly_by_week
         type: rollup
         measures:
