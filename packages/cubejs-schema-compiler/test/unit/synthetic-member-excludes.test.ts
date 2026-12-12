@@ -152,6 +152,7 @@ ${policy}
 
       for (const name of ['orders', 'orders_view']) {
         const [policy] = compilers.cubeEvaluator.cubeFromPath(name).accessPolicy!;
+
         for (const level of [policy.memberLevel!, policy.memberMasking!]) {
           expect(level.excludesMembers!.slice().sort()).toEqual([
             `${name}.amount`,

@@ -1081,21 +1081,17 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     const viewAllMembers: ViewResolvedMember[] = [];
 
     // The cube each include reads, resolved once for the synthetic members of both member types
-    let includedCubeObjs: any[] | undefined;
+    const includedCubeObjs: any[] = includedCubes.map((it) => {
+      const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
+      return this.symbols[this.resolveJoinPathTarget(fullPath.split('.'))]?.cubeObj() || {};
+    });
 
     for (const type of types) {
       let cubeIncludes: ViewResolvedMember[] = [];
 
-      const hasSyntheticMembers = type === 'dimensions' || type === 'measures';
-      if (hasSyntheticMembers) {
-        includedCubeObjs ??= includedCubes.map((it) => {
-          const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
-          return this.symbols[this.resolveJoinPathTarget(fullPath.split('.'))]?.cubeObj() || {};
-        });
-      }
       // Before the auto-includes, so an excluded member's synthetic members aren't kept as listed
-      const cubesWithExcludes = hasSyntheticMembers
-        ? includedCubes.map((it, index) => this.withSyntheticExcludes(it, includedCubeObjs![index]))
+      const cubesWithExcludes = type === 'dimensions' || type === 'measures'
+        ? includedCubes.map((it, index) => this.withSyntheticExcludes(it, includedCubeObjs[index]))
         : includedCubes;
 
       // If the hierarchy is included all members from it should be included as well
@@ -1123,10 +1119,11 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
         // Auto-include synthetic link dimensions for included dimensions that have links
         const syntheticLinkMembers: string[] = [];
-        const membersObj = includedCubeObjs![index].dimensions || {};
+        const membersObj = includedCubeObjs[index].dimensions || {};
 
         for (const include of (it.includes as (string | ViewCubeIncludeMember)[])) {
           const memberName = typeof include === 'object' ? include.name : include;
+
           for (const link of (membersObj[memberName] as any)?.links || []) {
             const key = syntheticLinkDimensionName(memberName, linkName(link));
             if (membersObj[key] && !(it.includes as (string | ViewCubeIncludeMember)[]).find((inc) => ((typeof inc === 'object' ? inc.name : inc)) === key)) {
@@ -1142,7 +1139,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       }) : cubesWithExcludes;
 
       const cubesWithFormats = type === 'measures'
-        ? cubes.map((it, index) => this.withSyntheticFormatIncludes(it, includedCubeObjs![index]))
+        ? cubes.map((it, index) => this.withSyntheticFormatIncludes(it, includedCubeObjs[index]))
         : cubes;
       cubeIncludes = this.membersFromCubes(cube, cubesWithFormats, type, errorReporter, splitViews, memberSets, remaps) || [];
       viewAllMembers.push(...cubeIncludes);
