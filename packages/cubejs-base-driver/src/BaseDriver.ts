@@ -249,8 +249,9 @@ export abstract class BaseDriver implements DriverInterface {
               };
             }
 
-            if (canBeFile && isFilePath(value)) {
-              // Never echo the value: it may be the contents of a private key
+            // PEM contents that failed validation are not a path, even though they contain `/`
+            if (canBeFile && !value.includes('-----BEGIN') && isFilePath(value)) {
+              // Never echo the value: it may still be key contents in a form we don't recognize
               if (!fs.existsSync(value)) {
                 throw new Error(
                   `${envKey} is not a valid SSL ${name}, and no file exists at the path it gives.`,

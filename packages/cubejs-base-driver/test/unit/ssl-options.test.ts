@@ -30,6 +30,9 @@ describe('BaseDriver.getSslOptions with an invalid value', () => {
       'DB_SSL_CA',
       'DB_SSL_CERT',
       'DB_SSL_KEY',
+      'DB_SSL_CIPHERS',
+      'DB_SSL_PASSPHRASE',
+      'DB_SSL_SERVERNAME',
     ].map((name) => `CUBEJS_${prefix}${name}`)),
   ];
 
@@ -63,30 +66,32 @@ describe('BaseDriver.getSslOptions with an invalid value', () => {
   };
 
   test.each([
-    ['CUBEJS_DB_SSL_KEY', pem('PRIVATE KEY')],
-    ['CUBEJS_DB_SSL_KEY', pem('ENCRYPTED PRIVATE KEY')],
-    ['CUBEJS_DB_SSL_CERT', pem('TRUSTED CERTIFICATE')],
-    ['CUBEJS_DB_SSL_CA', pem('X509 CRL')],
-  ])('names %s without echoing its value', (envKey, value) => {
-    process.env.CUBEJS_DB_SSL = 'true';
+    ['default', 'CUBEJS_DB_SSL_KEY', pem('PRIVATE KEY')],
+    ['default', 'CUBEJS_DB_SSL_KEY', pem('ENCRYPTED PRIVATE KEY')],
+    // Text before the PEM block, as `openssl pkcs12` writes it
+    ['default', 'CUBEJS_DB_SSL_KEY', `Bag Attributes\n    localKeyID: 01/02\n${pem('RSA PRIVATE KEY')}`],
+    // Not PEM at all, but path-like: reaches the file branch
+    ['default', 'CUBEJS_DB_SSL_KEY', SECRET],
+    ['default', 'CUBEJS_DB_SSL_CERT', pem('TRUSTED CERTIFICATE')],
+    ['default', 'CUBEJS_DB_SSL_CA', pem('X509 CRL')],
+    ['analytics', 'CUBEJS_DS_ANALYTICS_DB_SSL_KEY', pem('PRIVATE KEY')],
+  ])('%s: names %s without echoing its value', (dataSource, envKey, value) => {
+    process.env.CUBEJS_DATASOURCES = 'default,analytics';
+    process.env[dataSource === 'default' ? 'CUBEJS_DB_SSL' : 'CUBEJS_DS_ANALYTICS_DB_SSL'] = 'true';
     process.env[envKey] = value;
 
-    const { message } = errorOf('default');
+    const { message } = errorOf(dataSource);
 
-    expect(message).toContain(envKey);
+    expect(message).toContain(`${envKey} is not a valid SSL`);
     expect(message).not.toContain(SECRET);
     expect(message).not.toContain('-----BEGIN');
   });
 
-  test('names the variable of an additional data source without echoing its value', () => {
-    process.env.CUBEJS_DATASOURCES = 'default,analytics';
-    process.env.CUBEJS_DS_ANALYTICS_DB_SSL = 'true';
-    process.env.CUBEJS_DS_ANALYTICS_DB_SSL_KEY = pem('PRIVATE KEY');
+  test('reports PEM contents as an invalid key, not as a missing file', () => {
+    process.env.CUBEJS_DB_SSL = 'true';
+    process.env.CUBEJS_DB_SSL_KEY = pem('PRIVATE KEY');
 
-    const { message } = errorOf('analytics');
-
-    expect(message).toContain('CUBEJS_DS_ANALYTICS_DB_SSL_KEY');
-    expect(message).not.toContain(SECRET);
+    expect(errorOf('default').message).not.toContain('no file exists');
   });
 
   test('still reads a key from an existing file', () => {
