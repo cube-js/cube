@@ -53,6 +53,8 @@ start to arrive in the bucket.
 
 The `aws_s3` sink can also authenticate with the deployment's OIDC identity
 instead of an access key pair. See [Keyless authentication][ref-keyless-auth].
+Keyless authentication doesn't cover the `warmup-job` input, so remove it from
+`inputs` when you drop the `auth` block.
 
 ## Troubleshooting
 

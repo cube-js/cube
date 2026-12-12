@@ -25,7 +25,6 @@ Environment variables**. Their names must start with `CUBE_CLOUD_MONITORING_`.
 Grant the user the CloudWatch actions listed in the AWS OIDC guide under
 [Monitoring integrations (CloudWatch, S3)][ref-oidc-aws-cloudwatch], plus
 `logs:CreateLogGroup`, because the example sets `create_missing_group = true`.
-Grant `logs:DescribeLogGroups` on `"*"`, because Vector's healthcheck needs it.
 
 Then add an [`aws_cloudwatch_logs`](https://vector.dev/docs/reference/configuration/sinks/aws_cloudwatch_logs/)
 sink to your [`vector.toml` file][ref-monitoring-integrations-conf]:
@@ -125,10 +124,11 @@ such as `s3:PutObject` on the bucket.
 
 ## Limitations
 
-- Keyless authentication doesn't cover the `warmup-job` input. The
+- Keyless authentication doesn't cover the `warmup-job` input, in this sink or
+  in any other AWS sink, such as [S3][ref-s3]. The
   [pre-aggregation warm-up][ref-preagg-warmup] runs as a separate job that
-  doesn't receive the OIDC token, so its logs don't reach CloudWatch while the
-  other inputs do. To export warm-up logs, use the access key pair.
+  doesn't receive the OIDC token, so its logs don't reach AWS while the other
+  inputs do. To export warm-up logs, use the access key pair.
 
 
 [ref-monitoring-integrations-vector]: /admin/monitoring/monitoring-integrations#turn-on-vector
