@@ -520,7 +520,8 @@ resultSet.decompose().forEach((currentResultSet) => {
 
 Returns a measure drill down query.
 
-Provided you have a measure with the defined `drillMembers` on the `Orders` cube
+For a measure on the `Orders` cube with `drillMembers`:
+
 ```js
 measures: {
   count: {
@@ -531,7 +532,8 @@ measures: {
 }
 ```
 
-Then you can use the `drillDown` method to see the rows that contribute to that metric
+Use the `drillDown` method to see the rows that contribute to that measure:
+
 ```js
 resultSet.drillDown(
   {
@@ -543,7 +545,9 @@ resultSet.drillDown(
 )
 ```
 
-the result will be a query with the required filters applied and the dimensions/measures filled out
+It returns a query with the drill members as dimensions and measures, plus the
+filters described below:
+
 ```js
 {
   measures: ['Orders.count'],
@@ -557,7 +561,7 @@ the result will be a query with the required filters applied and the dimensions/
 }
 ```
 
-In case when you want to add `order` or `limit` to the query, you can simply spread it
+To add `order` or `limit`, spread the query and set them:
 
 ```js
 // An example for React
@@ -580,7 +584,8 @@ Pass `{ drillQuery: '<name>' }` to build the query of one of the measure's
 has the drill query's members, `order`, `limit` and filters. `drillDown()` adds
 the same filters as for the default drilldown: the measure filter, the original
 query's filters, segments and time dimension, and the clicked cell's values. An
-unknown name throws an error.
+unknown name throws an error. When you spread the query as above, your `order`
+and `limit` replace the drill query's own.
 
 ### `pivot`
 
