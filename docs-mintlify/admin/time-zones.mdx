@@ -212,6 +212,7 @@ It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQ
 the SQL API's
 [`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql) endpoint and `runQuery` return an error for a bare offset or
 an unknown name. An embed URL, an embed message, a session's `settings.timezone` and the
-Chat API ignore such a value and use the zone they'd use without it.
+Chat API ignore such a value and use the zone they'd use without it. `SET TIME ZONE`
+accepts any value, but the next query that loads data then returns an error.
 
 [link-tzdb]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones

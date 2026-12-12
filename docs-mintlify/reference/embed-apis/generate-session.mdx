@@ -225,7 +225,7 @@ Practical guidance:
 **Attribute definition lookup**:
 
 - **Read-only mode** (`creatorMode` omitted or `false`): names are resolved against the tenant-wide attribute catalog (managed in **Settings → User Attributes** or via the admin GraphQL API). Any name not present there fails with `User attributes not found`.
-- **Creator mode** (`creatorMode: true`): names are resolved against the embed tenant's scoped catalog (`embed_user_attributes`). Use `userAttributeDefinitions` in the same request to upsert definitions on the fly — see [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).
+- **Creator mode** (`creatorMode: true`): names are resolved against the embed tenant's own user attributes. Use `userAttributeDefinitions` in the same request to upsert definitions on the fly — see [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).
 
 **Rules**:
 
@@ -251,7 +251,7 @@ Practical guidance:
 **Group definition lookup**:
 
 - **Read-only mode**: names are resolved against tenant-wide groups (managed in **Settings → Groups** or via the admin GraphQL API). The membership row references the global group.
-- **Creator mode**: names are resolved against the embed tenant's scoped groups (`embed_user_groups`). Use `groupDefinitions` in the same request to upsert them.
+- **Creator mode**: names are resolved against the embed tenant's own groups. Use `groupDefinitions` in the same request to upsert them.
 
 If any name in `groups` cannot be resolved, the request fails with `Groups with names <missing> not found`.
 

@@ -1187,7 +1187,8 @@ async function getCubeApiToken({
 }
 
 // The SQL API answers with newline-delimited JSON: a schema line, then chunks of rows.
-// A failed query still returns 200, with an `error` line instead.
+// A query that fails while it runs still returns 200, with an `error` line; an invalid
+// request, such as an unknown `timezone`, returns 400.
 async function loadAllRows(sqlQuery, cubeApiToken, timezone) {
   const response = await postJson(
     `${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`,
