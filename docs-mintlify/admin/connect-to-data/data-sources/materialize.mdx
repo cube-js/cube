@@ -1,56 +1,142 @@
 ---
 title: Materialize
-description: "The driver for Materialize is supported by its vendor. Please report any issues to their Slack."
+description: Connect Cube to Materialize with your host, credentials and cluster, and control SSL for the connection.
 ---
 
-<Warning>
-
-The driver for Materialize is supported by its vendor. Please report any issues
-to their [Slack][materialize-slack].
-
-</Warning>
+[Materialize][materialize] is a database that keeps the results of SQL views
+up to date as its input data changes. Connecting it to Cube lets you build a
+data model on Materialize's views and tables and query them through Cube's
+APIs. The Materialize team supports this driver, so report driver issues in
+the [Materialize community Slack][materialize-slack].
 
 ## Prerequisites
 
-- The hostname for the [Materialize][materialize] database server
+- The host name and port of your Materialize region or server. Materialize
+  listens on port `6875`.
+- The user name and password of a Materialize user that can read the views
+  and tables you want to query. Cube only reads from Materialize, so a
+  read-only user is enough.
+- Optionally, the name of the cluster that Cube's queries should run on.
+- If Materialize accepts connections only from allowed IP addresses, Cube's IP
+  addresses on its allowlist. In Cube, you can copy them from **Allow queries
+  from these IPs** in **Settings → Data sources**.
 
 ## Setup
 
-### Manual
+### Connection form
 
-Add the following to a `.env` file in your Cube project:
+In Cube, the connection form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. Select
+**Materialize** and fill in these fields:
+
+- **Hostname:** the host name or IP address of Materialize, with no scheme or
+  port.
+- **Port:** the port of Materialize. The form fills in `6875`.
+- **Username** and **Password:** the credentials of the Materialize user.
+- **SSL:** keep it checked. If you clear it, Cube saves `CUBEJS_DB_SSL=false`
+  and connects without SSL (see [SSL](#ssl)).
+
+{/* TODO: screenshot — Materialize connection form with the Hostname, Port, Username and Password fields and the SSL checkbox */}
+
+The form has no field for the database or the cluster. To set them, add
+`CUBEJS_DB_NAME` and `CUBEJS_DB_MATERIALIZE_CLUSTER` in **Settings →
+Environment variables**, in the **Data source configuration** section.
+
+{/* TODO: screenshot — Data source configuration section of the Environment variables page with CUBEJS_DB_NAME and CUBEJS_DB_MATERIALIZE_CLUSTER added */}
+
+### Cube Core
+
+In Cube Core, add the following to the `.env` file of your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=materialize
 CUBEJS_DB_HOST=my.materialize.host
 CUBEJS_DB_PORT=6875
 CUBEJS_DB_NAME=materialize
-CUBEJS_DB_USER=materialize
-CUBEJS_DB_PASS=materialize
+CUBEJS_DB_USER=materialize_user
+CUBEJS_DB_PASS=**********
 CUBEJS_DB_MATERIALIZE_CLUSTER=quickstart
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable             | Description                                                                         | Possible Values           | Required |
-| -------------------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)                 | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)                 | The port for the database connection                                                | A valid port number       |    ✅    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)                 | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)                 | The username used to connect to the database                                        | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)                 | The password used to connect to the database                                        | A valid database password |    ✅    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)             | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number            |    ❌    |
-| [`CUBEJS_DB_MATERIALIZE_CLUSTER`](/reference/configuration/environment-variables#cubejs_db_materialize_cluster)  | The name of the Materialize cluster to connect to                                   | A valid cluster name      |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`][ref-env-host] | The host name or IP address of Materialize | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`][ref-env-port] | The port of Materialize, usually `6875` | A valid port number | ✅ |
+| [`CUBEJS_DB_NAME`][ref-env-name] | The name of the database, such as `materialize`. When it isn't set, the connection uses the user name as the database name. | A valid database name | ❌ |
+| [`CUBEJS_DB_USER`][ref-env-user] | The user name of the Materialize user | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`][ref-env-pass] | The password of the Materialize user | A valid password | ✅ |
+| [`CUBEJS_DB_SSL`][ref-env-ssl] | If `false`, Cube connects without SSL. When it isn't set, Cube connects over SSL. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_MATERIALIZE_CLUSTER`][ref-env-cluster] | The cluster that Cube's queries run on. When it isn't set, Materialize uses the user's default cluster. | A valid cluster name | ❌ |
+| [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] | The maximum number of connections Cube keeps open to Materialize. Default: `8`. | A valid number | ❌ |
+| `CUBEJS_DB_MIN_POOL` | The minimum number of connections Cube keeps open to Materialize. Default: `0`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`][ref-env-concurrency] | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+## Pre-aggregation build strategies
+
+<Info>
+
+Learn more about [pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
+
+</Info>
+
+| Feature       | Works with read-only mode? | Is default? |
+| ------------- | :------------------------: | :---------: |
+| Batching      |             ✅             |     ✅      |
+| Export bucket |             -              |      -      |
+
+By default, Cube uses [batching][self-preaggs-batching] to build
+pre-aggregations from Materialize.
+
+### Batching
+
+Batching needs no configuration for Materialize.
+
+### Export bucket
+
+Materialize doesn't support export buckets.
+
 ## SSL
 
-To enable SSL-encrypted connections between Cube and Materialize, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+Cube connects to Materialize over SSL and verifies the server certificate
+against the public certificate authorities that Node.js trusts. To connect
+without SSL, for example to a local Materialize server, set
+`CUBEJS_DB_SSL=false`.
+
+## Limitations
+
+- `CUBEJS_DB_SSL` and `CUBEJS_DB_MATERIALIZE_CLUSTER` are read without the
+  data source prefix. In a [multiple data sources][ref-multiple-data-sources]
+  setup, set them without the prefix. They then apply to every Materialize data
+  source of the deployment. `CUBEJS_DB_SSL` is also the SSL variable of the
+  default data source, so Materialize and the default data source always share
+  one SSL setting.
+- The Materialize driver doesn't read the certificate variables, such as
+  `CUBEJS_DB_SSL_CA`, or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`. To connect to a
+  server whose certificate is signed by a private CA, leave `CUBEJS_DB_SSL`
+  unset and return `ssl: { ca: <CA certificate> }` from
+  [`driver_factory`](/reference/configuration/config#driver_factory). Cube then
+  verifies the server certificate against that CA. In Cube, the connection
+  form always saves `CUBEJS_DB_SSL`, so delete it in the **Data source
+  configuration** section.
+- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
+  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
+  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
 
 [materialize]: https://materialize.com/docs/
 [materialize-slack]: https://materialize.com/s/chat
-[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-cluster]: /reference/configuration/environment-variables#cubejs_db_materialize_cluster
+[ref-env-concurrency]: /reference/configuration/environment-variables#cubejs_concurrency
+[ref-env-host]: /reference/configuration/environment-variables#cubejs_db_host
+[ref-env-max-pool]: /reference/configuration/environment-variables#cubejs_db_max_pool
+[ref-env-name]: /reference/configuration/environment-variables#cubejs_db_name
+[ref-env-pass]: /reference/configuration/environment-variables#cubejs_db_pass
+[ref-env-port]: /reference/configuration/environment-variables#cubejs_db_port
+[ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
+[ref-env-user]: /reference/configuration/environment-variables#cubejs_db_user
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[self-preaggs-batching]: #batching
