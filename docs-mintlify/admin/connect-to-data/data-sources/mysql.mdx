@@ -1,6 +1,6 @@
 ---
 title: MySQL
-description: Connect Cube to a MySQL database over TCP or a Unix socket, with optional SSL, and choose how Cube builds pre-aggregations from it.
+description: Connect Cube to a MySQL database over TCP or a Unix socket, with optional SSL, and learn how Cube builds pre-aggregations from it.
 ---
 
 [MySQL][mysql] is an open-source relational database. Connect it to Cube to
@@ -41,7 +41,8 @@ Fill in these fields. All of them except **SSL** are required.
 
 If your MySQL server accepts connections only from known IP addresses, add
 Cube's IP addresses to its allowlist. In **Settings → Data sources**, they are
-under **Allow queries from these IPs**.
+under **Allow queries from these IPs**, and the wizard step lists them too. On
+BYOC, allowlist your own [egress IP addresses][ref-egress-ips] instead.
 
 To set a variable that the form doesn't have, such as
 `CUBEJS_DB_MYSQL_USE_NAMED_TIMEZONES` or the SSL certificate variables, add it on
@@ -73,11 +74,11 @@ Set these variables in the `.env` file of Cube Core or on a Cube deployment's
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name to connect with | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password to connect with | A valid password | ✅ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection with SSL. Default: `false`. | `true`, `false` | ❌ |
-| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA. Until it's `true`, Cube doesn't verify the server certificate. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA bundle to verify the server certificate with, in PEM format | The contents of a PEM file or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections in the pool. Default: `8`, but see [Limitations](#limitations). | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 | [`CUBEJS_DB_MYSQL_USE_NAMED_TIMEZONES`](/reference/configuration/environment-variables#cubejs_db_mysql_use_named_timezones) | If `true`, the generated SQL converts time zones by name, such as `America/Los_Angeles`, so conversions follow daylight saving time. The MySQL server needs its [time zone tables loaded][mysql-tz-support]. If `false`, Cube uses the numeric offset that the time zone has at query time. Default: `false`. | `true`, `false` | ❌ |
 | `CUBEJS_DB_MYSQL_USE_GENERATED_TIME_SERIES` | If `true`, the generated SQL builds time series with a recursive common table expression, so [rolling window][ref-rolling-window] queries work without a date range. Recursive common table expressions need MySQL 8.0 or later, so set it to `false` for an older server. Default: `true`. | `true`, `false` | ❌ |
@@ -96,8 +97,6 @@ CUBEJS_DB_NAME=my_mysql_database
 CUBEJS_DB_USER=mysql_user
 CUBEJS_DB_PASS=**********
 ```
-
-With a socket path set, Cube ignores `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`.
 
 ## Pre-aggregation build strategies
 
@@ -132,13 +131,15 @@ source][ref-recipe-enable-ssl].
   [`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
   don't work with MySQL: a query that uses one fails with `Approximate distinct
   count is not supported by this DB`. Use `count_distinct` instead.
-- Cube ignores `CUBEJS_DB_MAX_POOL` unless [`driver_factory`](/reference/configuration/config#driver_factory)
-  returns options besides `type`. Otherwise, it sizes the pool at twice the sum of the query and
-  pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize` from `driver_factory`.
+- Without a [`driver_factory`](/reference/configuration/config#driver_factory), or with one
+  that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at twice the sum
+  of the query and pre-aggregation queue concurrency. To set the pool size, return `maxPoolSize`
+  from `driver_factory`.
 
 [mysql]: https://www.mysql.com/
 [mysql-tz-support]: https://dev.mysql.com/doc/refman/8.4/en/time-zone-support.html
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
