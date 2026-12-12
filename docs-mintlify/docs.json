@@ -1725,6 +1725,10 @@
     {
       "source": "/cube-core/migrate-from-core",
       "destination": "/docs/getting-started/migrate-from-core/upload-with-cli"
+    },
+    {
+      "source": "/docs/pre-aggregations/running-in-production",
+      "destination": "/cube-core/running-in-production"
     }
   ]
 }
