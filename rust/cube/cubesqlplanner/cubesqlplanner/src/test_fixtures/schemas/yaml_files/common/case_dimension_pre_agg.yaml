@@ -55,6 +55,18 @@ cubes:
           - lng
         time_dimension: date
         granularity: day
+      - name: by_day_external
+        type: rollup
+        external: true
+        measures:
+          - credit
+          - debit
+        dimensions:
+          - operation
+          - lat
+          - lng
+        time_dimension: date
+        granularity: day
       - name: by_day_with_case
         type: rollup
         measures:
