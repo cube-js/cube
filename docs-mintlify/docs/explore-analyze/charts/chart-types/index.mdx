@@ -51,7 +51,7 @@ you want into the picker's search field. The results list:
 - under **Available as a setting**, each type that can draw what you searched
   for, with the setting to change;
 - under **Not in Cube — closest alternative**, the type to use instead for a
-  chart Cube doesn't have, with what the alternative can't show.
+  chart the picker doesn't have, with what the alternative can't show.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/79acd933-d87d-4101-937e-345f5801d693/-/format/auto/-/quality/smart/chart-type-search-setting-light.png" alt="Chart type search for stacked, with Area under Basics and three Bar settings under Available as a setting" />
@@ -63,7 +63,7 @@ yourself, in the chart settings. You can find these variants:
 
 | Variant | Chart type | Setting |
 | --- | --- | --- |
-| Stacked bar, 100% stacked bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Choose a dimension under **Break down by**. The bars stack by default. For 100%, pick **Stacked to 100%** in the placement icons next to it |
+| Stacked bar, 100% stacked bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Under **Break down by**, choose a dimension if none is set, then pick **Stacked** or **Stacked to 100%** in the placement icons next to it |
 | Horizontal bar | [Bar](/docs/explore-analyze/charts/chart-types/bar) | Set **Orientation** to **Horizontal** |
 | Small multiples | Bar, line, area, scatter | [Small multiples](/docs/explore-analyze/charts/configuration/small-multiples) |
 | Horizontal funnel | [Funnel](/docs/explore-analyze/charts/chart-types/funnel) | Set **Direction** to **Horizontal** |
@@ -78,10 +78,10 @@ yourself, in the chart settings. You can find these variants:
 | Number chart, change vs previous | [KPI](/docs/explore-analyze/charts/chart-types/kpi) | A **Number** or **Comparison** block |
 | Progress bar, progress ring | [KPI](/docs/explore-analyze/charts/chart-types/kpi) | A **Progress bar** block, with **Style** set to **Circle** for a ring |
 
-### Charts Cube doesn't have
+### Charts the picker doesn't have
 
-For a chart that Cube doesn't have, the search suggests one of these
-alternatives.
+For a chart that the picker doesn't have, the search suggests one of these
+alternatives under **Not in Cube — closest alternative**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/58beb4e2-ac30-4283-8dad-050e7c08e031/-/format/auto/-/quality/smart/chart-type-search-alternative-light.png" alt="Chart type search for waterfall, with a stacked Bar under Not in Cube — closest alternative" />
@@ -162,7 +162,9 @@ Otherwise Cube checks these in order and takes the first that matches:
 | **Bar (horizontal)** | The same, where the labels are longer or the categories run past 12 |
 
 The three [bar](/docs/explore-analyze/charts/chart-types/bar) rows are variants of the one **Bar**
-type, not separate types.
+type, not separate types, and each of them applies the same **Bar** tile. On a query with two
+dimensions, **Bar** breaks the measure down by the second dimension and places the bars side by
+side. For horizontal bars, set **Orientation** to **Horizontal** yourself.
 
 A [pie](/docs/explore-analyze/charts/chart-types/pie) is recommended only when its slices add up
 to a meaningful whole: the measure is a count or a sum, there are 2 to 6 slices, and none of them

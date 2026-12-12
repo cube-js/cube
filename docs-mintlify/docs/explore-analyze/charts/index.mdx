@@ -48,14 +48,15 @@ for the variants you can find.
 ### When the chart type no longer fits the query {#chart-type-no-longer-fits}
 
 If you change the query so that the chart type no longer fits it, for example
-by removing one of a heatmap's two dimensions, Cube keeps the type you chose
-and tells you what it needs. An alert names the type and the missing member,
-and the picker takes the chart's place. To fix the chart, do one of these:
+by removing one of a heatmap's two dimensions, Cube keeps the type you chose,
+and an alert names the type and what it needs, such as 2 dimensions. The
+picker takes the chart's place. To fix the chart, do one of these:
 
 - Click **Roll back** to put back the members you removed, with the chart as
   it was. You get **Roll back** when the chart used the members you removed.
 - Pick a type that fits the query from the picker.
-- Add the missing member to the query.
+- Add what the alert says the type needs, such as a second dimension, to the
+  query.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/121f1004-9ca7-4343-8b0f-d17841c54160/-/format/auto/-/quality/smart/chart-type-mismatch-light.png" alt="Alert that the Heatmap chart type no longer fits the query and needs 2 dimensions, with the Roll back button above the chart type picker" />
@@ -69,7 +70,7 @@ you chose. On most chart types, the **Fields** tab sets what the chart draws and
 the **Style** tab sets how it looks. A table adds a **Formatting** tab, a KPI
 chart has **Data** and **Style** tabs on each of its blocks, and an HTML chart
 has an editor instead (see
-[Configure charts](/docs/explore-analyze/charts/configuration)). Each chart
+[Tabs for each chart type](/docs/explore-analyze/charts/configuration#tabs-for-each-chart-type)). Each chart
 type's page covers its own settings, and these pages cover the ones that
 several chart types share:
 
@@ -91,8 +92,10 @@ several chart types share:
 - [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting):
   how numbers read in labels and on axes.
 
-Once you change a section of the chart settings, it shows **Reset**, which puts
-that section back to its defaults. Resetting keeps the chart type you chose.
+Once you change a section of the chart settings, it shows **Reset**, which
+returns that section's settings to their defaults. Some sections keep part of
+what you set, such as an axis's reference lines, and each section's page says
+what. Resetting keeps the chart type you chose.
 
 ## Build a chart with the agent
 
