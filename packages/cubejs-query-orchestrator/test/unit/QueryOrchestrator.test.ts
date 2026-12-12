@@ -801,6 +801,22 @@ describe('QueryOrchestrator', () => {
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).not.toBeNull();
   });
 
+  test('a query that reads WATERMARKS falls back only to values remembered for its own scope', async () => {
+    const queryBody = (preAggregationsSchema: string): TestQueryBody => ({
+      query: 'SELECT * FROM orders FOR TIMESTAMP AS OF $1',
+      values: [watermarkParam('orders.etl')],
+      watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', [], { renewalThreshold: 1 }] },
+      watermarkScope: { preAggregationsSchema },
+      cacheMode: 'stale-if-slow',
+      requestId: preAggregationsSchema,
+    });
+    await queryOrchestrator.fetchQuery(queryBody('tenant_b_pre_aggregations'));
+
+    // Another tenant's record can hold another watermark
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody('tenant_a_pre_aggregations'))).toBeNull();
+    expect(await queryOrchestrator.resultFromCacheIfExists(queryBody('tenant_b_pre_aggregations'))).not.toBeNull();
+  });
+
   test('a query whose SQL reads no WATERMARKS runs no watermark query', async () => {
     mockDriver.executedQueries = [];
     await queryOrchestrator.fetchQuery({

@@ -1425,8 +1425,13 @@ export class QueryCache {
     }
   }
 
+  // The placeholders are the same for every context: the watermark queries and scope tell their values apart
   protected watermarkValuesKey(placeholderBody: QueryBody): string {
-    return this.getKey('SQL_QUERY_WATERMARK_VALUES', getCacheHash(QueryCache.queryCacheKey(placeholderBody)));
+    return this.getKey('SQL_QUERY_WATERMARK_VALUES', getCacheHash(JSON.stringify([
+      QueryCache.queryCacheKey(placeholderBody),
+      placeholderBody.watermarks || null,
+      placeholderBody.watermarkScope || null,
+    ])));
   }
 
   public async resultFromCacheIfExists(queryBody: QueryBody) {
