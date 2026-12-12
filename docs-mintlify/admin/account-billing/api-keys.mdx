@@ -54,8 +54,9 @@ that nobody uses anymore.
 Cube shows the key only this once. If you lose it, delete the key and create a
 new one.
 
-A key follows its owner's current access: when an admin stops being one, their
-keys lose admin access, and when a user is deactivated, their keys stop working.
+A key follows its owner's current access. When an admin stops being one, their
+keys become [personal keys](#personal-api-keys), which work only while every
+user can create keys. When a user is deactivated, their keys stop working.
 
 Admins can also create keys from the CLI or the API. Only there can you set a
 key to expire, with `ttlHours`; a key created in the app never expires.
@@ -185,8 +186,8 @@ From the CLI or the API, set the scope with `allowedEndpoints`, a list of:
 - whole groups, such as `AuditLogPublicController.*`.
 
 An empty list makes the key work with every endpoint. To find the IDs, check the
-endpoints on a key in the app, then run `cube api-keys get <id>`: its
-`allowedEndpoints` lists them.
+endpoints on a key in the app, find the key's ID with `cube api-keys list`, then
+run `cube api-keys get <id>`: its `allowedEndpoints` lists them.
 
 ## Change a key's scope {#change-scope}
 
@@ -260,14 +261,14 @@ the switch is disabled.
   />
 </Frame>
 
-Users who aren't admins then open **API keys** from **Account** in the sidebar.
-They see and manage only their own keys, while an admin sees every key in the
-account, with its owner in the **User** column. Creating, listing and deleting
+Users who aren't admins see and manage only their own keys, while an admin sees
+every key in the account, with its owner in the **User** column. Creating, listing and deleting
 keys from the CLI or the API stays admin-only.
 
-Turning the switch off doesn't delete personal keys, but every request made
-with one, including an admin's key after its owner stops being one, is
-rejected with `403 Forbidden` until you turn it on again.
+While the switch is off, every request made with a personal key is rejected
+with `403 Forbidden`. That includes a key whose owner has stopped being an
+admin. Turning the switch off doesn't delete personal keys, so they work again
+once you turn it on.
 
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), and
