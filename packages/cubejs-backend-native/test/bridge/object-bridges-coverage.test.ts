@@ -197,6 +197,7 @@ const BRIDGES: BridgeSpec[] = [
     name: 'measureDefinition',
     expected: [
       'add_group_by_references',
+      'agg_type',
       'case',
       'dimension_remap',
       'drill_filters',
