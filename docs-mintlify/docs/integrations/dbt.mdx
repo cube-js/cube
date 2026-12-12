@@ -622,10 +622,10 @@ past what a shell accepts as a single argument, and `--data-binary @-` streams i
 to `curl` instead of holding it in argv. The request body is capped at 50 MiB.
 
 This is useful when your platform policy won't issue Cube a repository credential
-(a PAT, deploy key, or GitHub App install), or simply to skip the clone, dependency
+(a PAT, deploy key, or GitHub App install), or to skip the clone, dependency
 install, and `dbt parse` steps for a faster per-merge CI gate — Cube converts the
 manifest you already validated, with no re-parse of a branch tip that may have
-moved on. `source` defaults to `git`, so calls that omit it are unaffected.
+moved on. `source` defaults to `git`.
 
 ### Generate into your own repository
 
