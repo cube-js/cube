@@ -1,77 +1,123 @@
 ---
-title: "Using `original_sql` and `rollup` pre-aggregations effectively"
-description: Recipe for materializing expensive cube SQL once with original_sql, then reusing it across rollup pre-aggregations and ad hoc queries.
+title: "Building rollups from an `original_sql` pre-aggregation"
+description: Run a cube's expensive SQL once, store the result in your data source, and build every rollup pre-aggregation of the cube from it.
 ---
 
 ## Use case
 
-You can use the [`sql` parameter][ref-cube-sql] to define [cubes][ref-cubes]
-over arbitrary SQL queries. Sometimes, these queries might be fairly complex
-and take substantial time to execute. That's totally okay because you can use
-[pre-aggregations][ref-preaggs] to accelerate queries to such cubes.
+A cube defined with the [`sql` parameter][ref-cube-sql] can run an expensive
+query, such as one with several joins or window functions. Cube runs that query
+again each time it builds a [rollup pre-aggregation][ref-rollup] of the cube,
+and each time a query to the cube matches no rollup.
 
-However, if you have more than one pre-aggregation that references members of
-such a cube, its `sql` expression would have to be executed each time every
-pre-aggregation is built. This also the case if you run both pre-aggregated
-and non-pre-aggregated queries against such a cube.
+An [`original_sql` pre-aggregation][ref-original-sql] runs the cube's SQL once
+and stores the result as a table in your data source. Rollups that set
+[`use_original_sql_pre_aggregations`][ref-use-original-sql] build from that
+table, and queries that match no rollup read from it too.
 
-A special [`original_sql` pre-aggregation][ref-schema-ref-preaggs-type-origsql]
-can help:
-* First, it will materialize the results of the `sql` expression in the data source.
-* Then, it will make these results available to other `rollup` pre-aggregations
-and non-pre-aggregated queries.
+## Prerequisites
 
-## Configuration
+Cube creates the `original_sql` table in your data source, in the
+[pre-aggregations schema][ref-preaggs-schema]. The database user that Cube
+connects as needs permission to create tables in that schema. If the schema
+doesn't exist yet, the user also needs permission to create it.
 
-We can do this by creating a pre-aggregation of type
-[`original_sql`][ref-schema-ref-preaggs-type-origsql] on the data source
-database, and then configuring our existing `rollup`
-pre-aggregations to use the `original_sql` pre-aggregation with the
-[`use_original_sql_pre_aggregations` property][ref-schema-ref-preaggs-use-origsql].
+## Data modeling
 
-<Warning>
-
-Storing pre-aggregations on an internal database requires write-access. Please
-ensure that your database driver is not configured with `readOnly: true`.
-
-</Warning>
+The `orders` cube joins two tables in its `sql`. The `base` pre-aggregation
+stores the result of that query. The `by_status` rollup builds from `base`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: "<YOUR_EXPENSIVE_SQL_QUERY HERE>"
+    sql: >
+      SELECT o.id, o.status, o.created_at, c.name AS customer_name
+      FROM raw.orders AS o
+      JOIN raw.customers AS c ON c.id = o.customer_id
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: status
+        sql: status
+        type: string
+
+      - name: customer_name
+        sql: customer_name
+        type: string
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
 
     pre_aggregations:
       - name: base
         type: original_sql
-        external: false
 
-      - name: main
-        dimensions:
-          - id
-          - name
+      - name: by_status
         measures:
           - count
+        dimensions:
+          - status
         time_dimension: created_at
         granularity: day
         use_original_sql_pre_aggregations: true
 ```
 
 ```javascript title="JavaScript"
-cube("orders", {
-  sql: `<YOUR_EXPENSIVE_SQL_QUERY HERE>`,
+cube(`orders`, {
+  sql: `
+    SELECT o.id, o.status, o.created_at, c.name AS customer_name
+    FROM raw.orders AS o
+    JOIN raw.customers AS c ON c.id = o.customer_id
+  `,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    status: {
+      sql: `status`,
+      type: `string`
+    },
+
+    customer_name: {
+      sql: `customer_name`,
+      type: `string`
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  },
 
   pre_aggregations: {
     base: {
-      type: `original_sql`,
-      external: false
+      type: `original_sql`
     },
 
-    main: {
-      dimensions: [id, name],
+    by_status: {
       measures: [count],
+      dimensions: [status],
       time_dimension: created_at,
       granularity: `day`,
       use_original_sql_pre_aggregations: true
@@ -82,13 +128,46 @@ cube("orders", {
 
 </CodeGroup>
 
+## Query
+
+This query matches `by_status`:
+
+```json
+{
+  "measures": ["orders.count"],
+  "dimensions": ["orders.status"],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_at",
+      "granularity": "month",
+      "dateRange": ["2024-01-01", "2024-12-31"]
+    }
+  ]
+}
+```
+
+This query groups by `customer_name`, which `by_status` doesn't include, so it
+matches no rollup:
+
+```json
+{
+  "measures": ["orders.count"],
+  "dimensions": ["orders.customer_name"]
+}
+```
+
 ## Result
 
-With the above data model, the `main` pre-aggregation is built from the `base`
-pre-aggregation.
+Cube builds `base` first, then builds `by_status` with a query that reads from
+the `base` table instead of running the join. The first query reads from
+`by_status`. The second query runs in your data source against the `base`
+table, not the join. You can see the SQL that Cube ran for each query in [Query
+History][ref-query-history].
 
-[ref-schema-ref-preaggs-type-origsql]: /reference/data-modeling/pre-aggregations#original_sql
-[ref-schema-ref-preaggs-use-origsql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
-[ref-cubes]: /reference/data-modeling/cube
+
 [ref-cube-sql]: /reference/data-modeling/cube#sql
-[ref-preaggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-rollup]: /reference/data-modeling/pre-aggregations#rollup
+[ref-original-sql]: /reference/data-modeling/pre-aggregations#original_sql
+[ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
+[ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
