@@ -201,7 +201,8 @@ To learn more about pre-aggregation build strategies, see
 ### Batching
 
 Batching needs no configuration. Cube writes pre-aggregation tables to the
-`prod_pre_aggregations` schema in Redshift, or to the schema set by the
+`prod_pre_aggregations` schema in Redshift (`dev_pre_aggregations` in
+development mode), or to the schema set by the
 [`pre_aggregations_schema`][ref-conf-preaggs-schema] option. Cube creates the
 schema if it doesn't exist. So the database user needs permission to create
 the schema, or, if the schema exists, to create tables in it.
