@@ -1,6 +1,6 @@
 ---
 title: Calendar cubes
-description: Model a fiscal or retail calendar as a calendar cube, so that time dimensions group by its periods and time-shift measures compare with its prior periods.
+description: Model a fiscal or retail calendar as a calendar cube, so that time dimensions group by its periods and time-shift measures compare with its earlier or later periods.
 ---
 
 A _calendar cube_ is a cube over a calendar table. The table has one row per date,
@@ -14,8 +14,8 @@ A calendar cube does two things with the columns of the calendar table:
 
 - **Granularities** read the period a date belongs to from a column, instead of
   computing it with `DATE_TRUNC`. See [Granularities](#overriding-granularities).
-- **Time shifts** read the date a period earlier from a column, instead of
-  subtracting an interval. See [Time shifts](#overriding-time-shifts).
+- **Time shifts** read the date a period earlier or later from a column, instead of
+  subtracting or adding an interval. See [Time shifts](#overriding-time-shifts).
 
 Both apply to queries by a time dimension of the calendar cube. A query by a time
 dimension of another cube, e.g., `orders.created_at`, gets Gregorian periods and
@@ -351,15 +351,8 @@ named after one of the predefined granularities (day, hour, minute, month, quart
 second, week, year). Define 'fiscal_week' with 'interval' instead
 ```
 
-The two styles serve different purposes:
-
-| | `interval` | `sql` |
-| --- | --- | --- |
-| **Name** | Any name of your own | A default granularity only |
-| **Definition** | Regular intervals, such as `1 week` or `1 month`, moved with `offset` or `origin` | Read from a pre-calculated column |
-| **Irregular periods** | Not supported | Supported |
-
-Use `interval` to add a granularity, e.g., a week that starts on Sunday. See the
+Use `interval` to add a granularity of regular periods, such as `1 week` or
+`1 month` moved with `offset` or `origin`, e.g., a week that starts on Sunday. See the
 [custom granularity recipe][ref-recipe-custom-granularity] for `sunday_week`,
 `fiscal_quarter`, and `fiscal_year` defined that way. Use `sql` when periods follow
 no regular interval, such as the months and quarters of a 4-5-4 retail calendar.

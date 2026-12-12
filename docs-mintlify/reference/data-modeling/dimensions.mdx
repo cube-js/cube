@@ -821,7 +821,7 @@ separator, so keys such as `(1, 12)` and `(11, 2)` count as one row.
 
 ### `propagate_filters_to_sub_query`
 
-When this statement is set to `true`, the filters applied to the query will be
+When set to `true`, the filters applied to the query will be
 passed to the [subquery][self-subquery].
 
 <CodeGroup>
@@ -1329,6 +1329,10 @@ these combinations:
 - `name`, `type`, and `interval`: a measure that references the `name` shifts by the
   interval. So does a measure with the same `type` and `interval`, unless an entry
   with `sql` for them comes first.
+
+The cube's primary key, `date_key` in the example below, must hold the same dates
+as `calendar_date`: for a time shift, Cube replaces the primary key with the mapped
+date in the join.
 
 See [time shifts in calendar cubes][ref-calendar-cubes-time-shifts] for how Cube
 matches them.

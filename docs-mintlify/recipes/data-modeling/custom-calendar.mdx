@@ -53,8 +53,7 @@ transformation tool and materialize it as a table:
 The retail year 2024 begins on 2024-02-04. The month beginning on that date is four weeks
 long, so the next one begins on 2024-03-03; that one is five weeks long, so the third
 begins on 2024-04-07. Those three months make up the first retail quarter, and the second
-one begins on 2024-05-05. That 4 – 5 – 4 sequence is exactly what no `interval` can
-express, and it is why these dates are pre-calculated rather than computed at query time.
+one begins on 2024-05-05.
 
 The last two columns hold the date one retail month and one retail year earlier. They are
 what make [time shifts](#comparing-with-a-prior-period) follow the retail calendar as
@@ -83,7 +82,6 @@ cubes:
           - name: week
             sql: "{CUBE}.retail_week_begins"
 
-          # 4 or 5 weeks long, so no interval can reproduce it
           - name: month
             sql: "{CUBE}.retail_month_begins"
 
@@ -116,7 +114,6 @@ cube(`retail_calendar`, {
 
       granularities: {
         week: { sql: `${CUBE}.retail_week_begins` },
-        // 4 or 5 weeks long, so no interval can reproduce it
         month: { sql: `${CUBE}.retail_month_begins` },
         quarter: { sql: `${CUBE}.retail_quarter_begins` },
         year: { sql: `${CUBE}.retail_year_begins` }
