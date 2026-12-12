@@ -229,7 +229,7 @@ fails with `bad indentation of a mapping entry`. Further along the line, they
 stay in the text: `Daily {{ name }}` renders as `Daily "revenue"`.
 
 A Python function can mark its result as safe instead, by returning a
-`SafeString` from the [`cube` package][ref-cube-package]. Then templates can
+`SafeString` from the [`cube` package][ref-safe-string]. Then templates can
 insert its result anywhere without `safe`:
 
 ```python title="model/globals.py"
@@ -268,8 +268,8 @@ safe, so `sql | safe | indent(10)` loses the mark and the SQL arrives quoted, as
 ```
 
 A missing `indent` surfaces as a YAML parse error far from the macro that
-caused it. [Preview the rendered YAML](#previewing-yaml) to find it, or SQL that
-`safe` before `indent` left quoted.
+caused it, and `safe` before `indent` leaves the SQL quoted. In Cube, [preview
+the rendered YAML](#previewing-yaml) to find either.
 
 ## Read environment variables
 
@@ -456,6 +456,7 @@ always available, so don't list it.
 [ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-yaml-literal]: https://yaml.org/spec/1.2.2/#812-literal-style
 [ref-cube-package]: /reference/data-modeling/cube-package
+[ref-safe-string]: /reference/data-modeling/cube-package#safestring-class
 [ref-cube-template-context]: /reference/data-modeling/cube-package#templatecontext-class
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
 [ref-cube-with-dbt]: /recipes/data-modeling/dbt

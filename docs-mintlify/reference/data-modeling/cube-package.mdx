@@ -168,6 +168,23 @@ def load_tables(schema):
   return MyApiClient().tables(schema)
 ```
 
+### `SafeString` class
+
+`SafeString` is a `str` subclass that marks a string as safe. Templates insert
+a `SafeString` as it is, without the quotes they add to other strings, so a
+function that returns one needs no `safe` filter in the template. See [Insert
+strings without quotes][ref-jinja-safe-string]:
+
+```python
+from cube import TemplateContext, SafeString
+
+template = TemplateContext()
+
+@template.function('table_name')
+def table_name(name: str) -> SafeString:
+  return SafeString(f"public.{name}")
+```
+
 
 [link-cube-repo-issues]: https://github.com/cube-js/cube/issues
 [link-jinja-filters]: https://jinja.palletsprojects.com/en/3.1.x/templates/#filters
@@ -175,3 +192,4 @@ def load_tables(schema):
 [ref-config-options]: /admin/connect-to-data#configuration-options
 [ref-ref-config-options]: /reference/configuration/config
 [ref-model-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
+[ref-jinja-safe-string]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
