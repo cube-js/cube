@@ -65,16 +65,18 @@ flowchart TB
 - **Does the pre-aggregation store every member the query uses?** That covers
   the query's measures, dimensions, segments and time dimension, and every
   member it filters on. A time dimension can be stored at a finer granularity
-  than the query asks for (see [Matching time dimensions](#matching-time-dimensions)).
-  For a [calculated measure][ref-calculated-measures], such as
-  `{revenue} / {count}`, storing its leaf measures is enough. A
-  [`switch` dimension](#matching-switch-dimensions) doesn't have to be stored.
-  A dimension whose `sql` references only other dimensions, such as
-  `UPPER({status})`, is computed from the stored ones, but then Cube treats the
-  query as not grouping by every dimension (see the next question). The same
-  goes for a segment whose `sql` references only stored dimensions. A
-  dimension that reads a column, such as `{CUBE}.status`, must be stored
-  itself.
+  than the query asks for (see [Matching time
+  dimensions](#matching-time-dimensions)). For a [calculated
+  measure][ref-calculated-measures], such as `{revenue} / {count}`, storing
+  its leaf measures is enough. A [`switch`
+  dimension](#matching-switch-dimensions) doesn't have to be stored. A
+  dimension whose `sql` is an expression over other dimensions, such as
+  `UPPER({status})`, is computed from the stored ones, but then Cube treats
+  the query as not grouping by every dimension (see the next question). The
+  same goes for a segment whose `sql` references only stored dimensions. A
+  dimension whose `sql` is only a reference, such as `{status}`, counts as the
+  dimension it references. A dimension that reads a column, such as
+  `{CUBE}.status`, must be stored itself.
 - **Does the query group by every dimension of the pre-aggregation, at its
   granularity, and apply every segment it stores?** That includes the rollup's
   time dimension, at the rollup's `granularity`. A rollup stores each of its
@@ -182,11 +184,13 @@ These rules decide whether a rollup's time dimension serves a query:
   when results must match the range exactly. Then the range must be aligned
   with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
   31 needs an `hour` rollup.
-- **Date range in a filter.** An [`inDateRange` filter][ref-in-date-range] on
-  the time dimension isn't covered by `allow_non_strict_date_range_match`. It
-  matches when its range is aligned with the rollup's granularity, or when the
-  rollup also lists the time dimension in `dimensions`, which stores a row per
-  distinct timestamp. In the REST (JSON) API, pass the date range in
+- **Date range in a filter.** A [date filter][ref-filter-operators] on the
+  time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
+  `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
+  `allow_non_strict_date_range_match`. It matches when its dates fall on
+  period boundaries of the rollup's granularity, or when the rollup also lists
+  the time dimension in `dimensions`, which stores a row per distinct
+  timestamp. In the REST (JSON) API, pass the date range in
   [`timeDimensions`][ref-time-dimensions-format] instead.
 - **Raw time dimension values.** A query that groups by the time dimension's
   raw values, not by a granularity, matches only a rollup that lists it in
@@ -510,8 +514,8 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
 - **A date range in a filter misses the rollup.** See [Matching time
-  dimensions](#matching-time-dimensions) for when an `inDateRange` filter
-  matches and where to pass the range instead.
+  dimensions](#matching-time-dimensions) for when a date filter matches and
+  where to pass the range instead.
 - **A time zone with no built copy.** In production, API instances don't build
   pre-aggregations by default
   ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
@@ -543,7 +547,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
-[ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
+[ref-filter-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-env-pre-aggregations-builder]: /reference/configuration/environment-variables#cubejs_pre_aggregations_builder
 [ref-ungrouped-queries]: /reference/core-data-apis/queries#ungrouped-query
