@@ -8019,8 +8019,8 @@ paths:
         - Embed
       x-mint:
         content: >-
-          Returns the `publicId` and title of the published dashboard whose workbook holds `slug` in
-          the deployment, so an embedded view can open it.
+          Returns the `publicId`, title and live `widgets` of the published dashboard whose workbook
+          holds `slug` in the deployment, so an embedded view can check a link into it and open it.
 
 
           Access is authorized exactly as for `GET /api/v1/embed/dashboard/{publicId}`. Returns
@@ -17353,9 +17353,17 @@ components:
           type: string
         title:
           type: string
+        widgets:
+          description: >-
+            The published version's widget tree, so a link into it can be checked against its
+            filters before it is offered.
+          items:
+            $ref: '#/components/schemas/DashboardWidget'
+          type: array
       required:
         - publicId
         - title
+        - widgets
       type: object
     EmbedDashboardComment:
       properties:
