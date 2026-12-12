@@ -36,9 +36,9 @@ To change the fields or add measures, see
 
 ## Draw one line per series
 
-To compare series, such as orders of each status, pick a dimension in the measure's
-**Break down by** field on the **Fields** tab. The chart draws one line for each value. Lines don't
-stack, so a line measure has no placement icons.
+To compare series, such as orders of each status, add the dimension to the query, such as
+`Status`. Then pick it in the measure's **Break down by** field on the **Fields** tab. The chart
+draws one line for each value. Lines don't stack, so a line measure has no placement icons.
 
 To plot another measure, click **⋮** next to **Measure** and choose **Add measure**. Each measure
 draws its own line. If its values are on another scale, put it on the
@@ -99,9 +99,9 @@ The dimension sets how the values are spaced along the axis:
   each other, so a gap shows on the axis: if no customer made 10 or 11 orders, the axis keeps room
   for them, and the line joins the values on both sides of the gap.
 - **Other dimensions** get one evenly spaced slot for each value in the results. To change their
-  order, pick a **Sort** under **Dimension** on the **Fields** tab. It's **Ascending** by default,
-  or **None**, which keeps the order of the results, for a
-  [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
+  order, pick a **Sort** under **Dimension** on the **Fields** tab. It's **Ascending** by default.
+  A [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields) starts at
+  **None**, which keeps the order of the results.
 
 To draw the dimension down the Y axis instead, set **Orientation** at the top of the **Fields** tab
 to **Horizontal**.
