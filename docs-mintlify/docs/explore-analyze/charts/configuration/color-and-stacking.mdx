@@ -4,7 +4,7 @@ description: Choose a chart's palette, pin colors, tune color scales, stack seri
 ---
 
 You can pick the palette a chart's series use, pin one color on a measure or a chart element, and
-tune the gradient of a chart that colors by a number. On bar and area charts, you also choose whether
+tune the gradient of a chart that colors by a number or a date. On bar and area charts, you also choose whether
 a measure's series stack, stand side by side, or fill the full height. Colors and the legend are set
 on the Style tab; stacking is set on the Fields tab.
 
@@ -53,9 +53,9 @@ make one the default, which charts use until you pick another palette. See [Char
 ## Pick a color
 
 A measure without a **Break down by** field draws one series, and its row on the Style tab has a
-color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. Every
-color swatch in chart settings opens this picker; some set two colors at once (see
-[Paired colors](#paired-colors)).
+color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. The
+other color swatches in chart settings open the same picker, except the **Color scale** swatch (see
+[Set a color scale](#color-scale)). Some set two colors at once (see [Paired colors](#paired-colors)).
 
 <Frame>
   <img
@@ -122,8 +122,8 @@ A chart that colors by a number or a date paints a gradient: a heatmap whose **C
 measure or a time dimension, a [map](/docs/explore-analyze/charts/chart-types/map) colored by a
 measure, and a [table](/docs/explore-analyze/charts/chart-types/table) with a color scale rule in
 conditional formatting. The lowest value takes the first stop's color, the highest takes the last
-one's, and values in between blend. To change the gradient, click the **Color scale** swatch on the
-Style tab.
+one's, and values in between blend. To change the gradient, click the **Color scale** swatch: on the
+Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab.
 
 <Frame>
   <img
@@ -143,8 +143,9 @@ Style tab.
   middle color, for values above and below a midpoint, such as a red–amber–green status.
   **Scientific (5-stop)** offers widely used scientific gradients, such as Viridis. Picking a
   family applies its first gradient.
-- **Stops.** Each row is one stop of the gradient: **Start** and **End**, **Start**, **Center** and
-  **End**, or **Stop 1** to **Stop N**. Each column of swatches, read from top to bottom, is one of
+- **Stops.** Each row is one stop of the gradient: **Start** and **End** on a 2-stop scale,
+  **Start**, **Center** and **End** on a 3-stop scale, and **Stop 1** to **Stop N** with more
+  stops. Each column of swatches, read from top to bottom, is one of
   the family's ready-made gradients. The last tile in a row opens the custom color panel.
 - **Link colors** is on by default, so clicking a swatch applies the whole gradient of its column.
   For example, to go from red for low values through amber to green for high ones, pick
@@ -155,8 +156,9 @@ Style tab.
 - **Reverse** flips the gradient, so the lowest value takes the last color.
 - **Reset** appears once you change the gradient, and restores the family's default.
 
-A map also lets you pin each stop to a value, such as the median; see
-[Map](/docs/explore-analyze/charts/chart-types/map).
+On a map or a table, you can also pin each stop to a value, such as the median; see
+[Map](/docs/explore-analyze/charts/chart-types/map) and
+[Table](/docs/explore-analyze/charts/chart-types/table).
 
 ## Stack series {#stacking-options}
 
@@ -202,9 +204,9 @@ measure's other settings.
 
 ## Place the legend {#legend}
 
-The legend names each series by its color. On a bar, line, area or scatter chart, the **Legend**
-section of the Style tab sets one legend for the whole chart: the first button shows or hides it,
-and the four icons next to it put it on the left, right, top or bottom. It starts on the right.
+On a bar, line, area or scatter chart, the **Legend** section of the Style tab sets every legend on
+the chart: the first button shows or hides them, and the four icons next to it put them on the left,
+right, top or bottom. They start on the right.
 
 <Frame>
   <img
@@ -224,7 +226,8 @@ their Style tab. A pie starts with its legend shown, and a funnel starts without
 bar already names its stage.
 
 A heatmap has its own legend controls in the **Color** section of its Style tab: a **Legend** switch
-and an **Orientation** dropdown. See [Heatmap](/docs/explore-analyze/charts/chart-types/heatmap).
+that shows or hides it, and an **Orientation** dropdown that puts it on the left, right, top or
+bottom. It starts on the right.
 Sankey and boxplot charts have no legend.
 
 <iframe
