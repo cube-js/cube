@@ -1040,6 +1040,7 @@
                   "GET /api/v1/deployments/{deploymentId}/workspace",
                   "POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete",
                   "POST /api/v1/deployments/{deploymentId}/workspace/bulk-move",
+                  "POST /api/v1/deployments/{deploymentId}/workspace/bulk-share",
                   "POST /api/v1/deployments/{deploymentId}/workspace/move"
                 ]
               },

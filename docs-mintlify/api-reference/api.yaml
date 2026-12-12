@@ -1851,11 +1851,9 @@ paths:
 
 
           Results are scoped to the calling user: only folders the user can see are returned. A
-          folder is visible when the user has been granted access to it or to a folder above it,
-          created it or a folder above or inside it, or has been granted access to something inside
-          it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders
-          are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't
-          been granted access to doesn't surface the folders above it.
+          folder is visible when the user owns it, has been granted access to it directly, or has
+          access to something inside it (a sub-folder, workbook, or dashboard), in which case the
+          ancestor folders are surfaced as navigation.
 
 
           This endpoint is not recursive — it returns a single level of the folder tree per call.
@@ -3981,6 +3979,15 @@ paths:
               - type: string
               - type: 'null'
         - in: query
+          name: ownerIds
+          schema:
+            oneOf:
+              - items:
+                  type: integer
+                type: array
+                maxItems: 100
+              - type: 'null'
+        - in: query
           name: after
           schema:
             type: string
@@ -4012,8 +4019,9 @@ paths:
 
 
           Accepts the same `folderId`, `types`, `search`, sorting, and cursor-pagination parameters
-          as `GET /workspace`. Folders reachable only because a nested item inside them was shared
-          are surfaced as navigation, but their unshared siblings stay hidden.
+          as `GET /workspace`. It validates `ownerIds` but ignores it, since owners are hidden here.
+          Folders reachable only because a nested item inside them was shared are surfaced as
+          navigation, but their unshared siblings stay hidden.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls:
     get:
       operationId: listSnowflakeSemanticViewPullRuns
@@ -5472,6 +5480,15 @@ paths:
               - type: string
               - type: 'null'
         - in: query
+          name: ownerIds
+          schema:
+            oneOf:
+              - items:
+                  type: integer
+                type: array
+                maxItems: 100
+              - type: 'null'
+        - in: query
           name: after
           schema:
             type: string
@@ -5507,6 +5524,10 @@ paths:
 
           - `types` — restrict the results to one or more item types (`FOLDER`, `WORKBOOK`,
           `REPORT`). Repeat the parameter to pass several.
+
+          - `ownerIds` — restrict the results to items these users own: folders they created, and
+          workbooks and reports they own. Repeat the parameter to pass several, up to 100. Ignored
+          in read-only embedded sessions.
 
           - `search` — case-insensitive substring match on item names; searches across all folders,
           not just the current level. A workbook also matches when a report inside it does, so a
@@ -5649,6 +5670,87 @@ paths:
 
           Access is checked per item with the same rules as the single-item move, so a batch mixing
           items the caller may and may not move applies the permitted ones and reports the rest.
+  /api/v1/deployments/{deploymentId}/workspace/bulk-share:
+    post:
+      operationId: bulkShareWorkspaceObjects
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkShareWorkspaceObjectsInput'
+        description: BulkShareWorkspaceObjectsInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkShareWorkspaceObjectsPayload'
+          description: ''
+      summary: Share workspace items in bulk
+      tags:
+        - Workspace
+      x-mint:
+        content: >-
+          Share up to 100 workspace items — workbooks, reports, and folders, mixed freely — with the
+          same users, groups, and organization-wide access level in a single request.
+
+
+          Request body:
+
+          - `items` — the items to share, each `{ type, id }` with `type` one of `WORKBOOK`,
+          `REPORT`, `FOLDER`. Repeated references to the same item are collapsed, so the response
+          holds exactly one entry per distinct item requested.
+
+          - `grants` — the users and groups to share with, each `{ userId, level }` or `{ groupId,
+          level }` with `level` one of `VIEW`, `EDIT`, `FULL`. Exactly one of `userId` and `groupId`
+          per grant. May be empty when `organizationLevel` is set.
+
+          - `organizationLevel` — optional. Grants everyone in the organization this level. Omit it,
+          or pass `null`, to leave organization-wide access unchanged.
+
+
+          The request is rejected with `400`, before any item is shared, when:
+
+          - it has no grants and no `organizationLevel`, or a grant names neither or both of
+          `userId` and `groupId`;
+
+          - a grant names a user or group that does not exist, or gives a system group more than
+          `VIEW`;
+
+          - it would write more than 500 grants: the number of items times the number of grants,
+          plus one per item when `organizationLevel` is set. Split a larger request into several.
+
+
+          **Sharing only ever adds access.** A grantee who already holds a higher level on an item
+          keeps it, and nobody's access is removed. Sharing a folder covers everything inside it.
+
+
+          **This endpoint is partially successful.** It returns `200` whenever the request itself is
+          well formed, and reports each item's outcome separately:
+
+          - `shared` — the `(type, id)` of each item that was shared.
+
+          - `failed` — the items that were not shared, each with the `(type, id)` requested and an
+          `error` carrying the `status` and `message` (`403` when the caller lacks full access to
+          the item, or a grantee's role cannot hold edit access to it; `404` when the item does not
+          exist or belongs to another deployment).
+
+
+          An empty `failed` array means the whole batch applied. Items are shared one at a time in
+          the order given, and a failed item does not undo the items before it. Every grantee is
+          checked before an item's first grant is written, so an item that fails a check gets none
+          of its grants.
+
+
+          Access is checked per item with the same rules as sharing a single item: the caller needs
+          **full** access to it.
   /api/v1/deployments/{deploymentId}/workspace/move:
     post:
       operationId: moveWorkspaceObject
@@ -9505,6 +9607,47 @@ components:
           type: array
       required:
         - moved
+        - failed
+      type: object
+    BulkShareWorkspaceObjectsInput:
+      properties:
+        grants:
+          items:
+            $ref: '#/components/schemas/WorkspaceShareGrantInput'
+          maxItems: 100
+          type: array
+        items:
+          items:
+            $ref: '#/components/schemas/WorkspaceItemRefInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+        organizationLevel:
+          oneOf:
+            - $ref: '#/components/schemas/BulkShareWorkspaceObjectsInputOrganizationLevel'
+            - type: 'null'
+      required:
+        - items
+        - grants
+      type: object
+    BulkShareWorkspaceObjectsInputOrganizationLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    BulkShareWorkspaceObjectsPayload:
+      properties:
+        failed:
+          items:
+            $ref: '#/components/schemas/WorkspaceBulkFailure'
+          type: array
+        shared:
+          items:
+            $ref: '#/components/schemas/WorkspaceItemRef'
+          type: array
+      required:
+        - shared
         - failed
       type: object
     BulkUserActionFailure:
@@ -21255,4 +21398,25 @@ components:
         - FOLDER
         - WORKBOOK
         - REPORT
+      type: string
+    WorkspaceShareGrantInput:
+      properties:
+        groupId:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        level:
+          $ref: '#/components/schemas/WorkspaceShareGrantInputLevel'
+        userId:
+          oneOf:
+            - type: integer
+            - type: 'null'
+      required:
+        - level
+      type: object
+    WorkspaceShareGrantInputLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
       type: string

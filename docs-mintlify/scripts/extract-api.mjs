@@ -253,6 +253,8 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close',
   'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge',
   'POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch',
+  'POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen',
+  'GET /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts',
   // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
   'GET /api/v1/automation-settings',
   'PUT /api/v1/automation-settings',
