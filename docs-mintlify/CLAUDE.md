@@ -71,8 +71,8 @@ A deployment of any type runs on top of one of these infrastructure options:
 - **Multi-tenant infrastructure** — deployments share compute and network with
   other customers. Legacy: "Shared infrastructure".
 - **Single-tenant infrastructure** — deployments run in a dedicated VPC inside
-  a cloud account that Cube runs; not shared with any other customer. Legacy: "Dedicated
-  infrastructure".
+  a cloud account that Cube runs; not shared with any other customer. Legacy:
+  "Dedicated infrastructure".
 - **Single-tenant infrastructure with CSPS** — same as single-tenant, but
   data at-rest is stored in a customer-supplied object store. Legacy:
   "Dedicated infrastructure with CSPS".
@@ -195,7 +195,8 @@ the SDK Cube ships components you compose, and headless you build the UI.
 
 #### Iframe embedding
 
-What you embed and how it authenticates are independent:
+Each thing you embed works with either authentication mode, except Creator Mode,
+which needs signed embedding:
 
 |                  | Private embedding | Signed embedding |
 |------------------|:-----------------:|:----------------:|
@@ -341,8 +342,10 @@ CLI command and every API endpoint. Show each one the way the reader meets it:
   request example and a response example. A guide links to the entry and
   shows a payload only when the task needs one.
 
-When a capability has more than one surface, such as a CLI command and an API
-endpoint, show each in its own tab, CLI first: readers pick the one they use.
+When a task can be done through more than one surface, show each way in its own
+tab, CLI before API: readers pick the one they use. The CLI tab holds the
+invocation, and the API tab the request, with a link to the endpoint's reference
+entry. A screenshot stays under the text about the screen, not in a tab.
 Data model code that works in YAML and JavaScript goes in a `<CodeGroup>`, YAML
 first.
 
@@ -430,16 +433,15 @@ do something wrong, or miss something they can use?** If so, it needs docs.
 
 - **Usually yes:** a new or changed data model parameter, config option or
   environment variable, CLI command, API endpoint, parameter or field, or SDK
-  option; a new or changed screen or control; a plan tier change; a new item in
-  a list the docs enumerate; a fix that changes generated SQL, output or
-  semantics enough that readers reason differently.
+  option; a changed default; a new or changed screen or control; a plan tier
+  change; a new item in a list the docs enumerate; a fix that changes generated
+  SQL, output or semantics enough that readers reason differently.
 - **Usually no:** performance, internals, version bumps; copy or styling on an
   existing control (refresh a screenshot it makes misleading); a fix that
   restores what the docs already say; one more data source for a capability
   documented as covering all; better agent answers with no new control.
-- **Ask:** stricter validation or a visible change of default, which can break
-  existing users; behavior for one driver that may apply to others; a tool the
-  docs don't cover yet.
+- **Ask:** stricter validation, which can break existing users; behavior for
+  one driver that may apply to others; a tool the docs don't cover yet.
 
 A `fix:` or "polish" label doesn't decide; the question does.
 
@@ -455,31 +457,32 @@ files.
    [Where pages live](#where-pages-live). Options, parameters and endpoints go
    into reference pages.
 2. **Add a page** only for a new thing or entry point (a screen, an API
-   resource, a CLI command group) that carries at least one complete task.
-   Anything smaller is a section of its parent's page. A new catalog item, such
+   resource, a CLI command group) that carries at least one complete task, or
+   for the reference of a new resource or set of options. Anything smaller is a
+   section of its parent's page. A new catalog item, such
    as a data source, chart type or identity provider, always gets its own page.
 3. **Split a page** by task when it covers several jobs or has grown too long
-   to scan. The original page becomes the group's first page and keeps every
+   to scan, and each new page carries a complete task. The new pages go in a
+   sub-group whose `root` is the original page. The original page keeps every
    anchor that other pages or the product link to, each with a short section
-   that links on.
-4. **Merge a page** that carries no complete task of its own into the page
-   whose job it serves, with a redirect. Catalog items, landing pages and
-   recipes are exempt.
+   that links to the page that now covers it.
+4. **Merge a page** that can't stand alone, such as a guide with no complete
+   task, into the page whose job it serves, with a redirect. Catalog items,
+   landing pages and recipes are exempt.
 5. **Regroup the sidebar** when a group has only one or two items, or has grown
    hard to scan. Regrouping moves sidebar entries, not content: every page stays
    a page. The sidebar is never deeper than tab, group, sub-group, page.
 6. **Regroup in `docs.json`, never on disk.** Moving a page to another group or
    tab changes only `docs.json`, so its URL stays. A URL changes only when a
    page merges or is deleted, always with a redirect and its linked anchors
-   kept. Every published page is in the sidebar, or `hidden: true` and not in
-   `docs.json`.
+   kept. A page that isn't in the sidebar has `hidden: true`.
 7. **A new tab or top-level group** comes only with a new reader role or a new
    product line.
 
-Rules 1–4 and 6 are the author's to apply. Two pages that document the same
-thing for the same reader, rule 5 and rule 7 need a human decision: propose
-the change with the current and the proposed sidebar, and don't make it in the
-same change.
+Rules 1–4 and 6 are the author's to apply. A human decides on merging two pages
+that document the same thing for the same reader, and on any change under rule
+5 or 7: propose it with the current and the proposed sidebar, and don't make it
+in the same change.
 
 ## Reviewing docs
 
@@ -499,8 +502,9 @@ on a touched page, including ones from before the change.
    [Naming conventions](#naming-conventions)), headings whose anchor no longer
    matches.
 4. **Check the structure.** A page added, split, merged or moved against
-   [Structure](#structure), or text appended to a page that should be cut or
-   split, is a finding.
+   [Structure](#structure), a group or tab change made without a human
+   decision, or text appended to a page that should be cut or split, is a
+   finding.
 5. **Check that every surface is shown.** Each screen and control the page's
    tasks use has a screenshot or a `TODO: screenshot` placeholder, within the
    exceptions in [Images and screenshots](#images-and-screenshots). Each CLI
@@ -533,6 +537,8 @@ wrong.
   ---
   ```
 
+  The `description` names the job the page helps with, like the page's opening.
+
 - **Do not** add an H1 in the body — the `title` is the page heading.
 
 ## Where pages live
@@ -564,7 +570,8 @@ Mintlify provides these components (used throughout the docs):
 - Callouts: `<Note>`, `<Warning>`, `<Info>`, `<Tip>`, `<Check>`
 - `<Steps>` with nested `<Step title="...">` for sequential instructions
 - `<CardGroup cols={2}>` with nested `<Card title="..." icon="..." href="...">`
-- `<Tabs>` / `<Tab>`, `<Accordion>` / `<AccordionGroup>`, `<Frame>` for images
+- `<Tabs>` / `<Tab>`, `<CodeGroup>` for the same code in several languages,
+  `<Accordion>` / `<AccordionGroup>`, `<Frame>` for images
 
 Content inside callouts and steps is plain MDX. Internal links are root-relative
 (`/admin/ai/skills`), not file paths.
@@ -635,11 +642,12 @@ Draw flows, branches and lifecycles as a ```` ```mermaid ```` diagram whose node
 use the classes in `style.css` (`:::start`, `:::ask`, `:::out`, `:::tile`,
 `:::hub`), never a `classDef`, and check it in both themes.
 
-`scripts/check_media_hosts.py` fails when an
-`<img>`, `<video>`, `<source>`, `poster`, `<Card img>` or Markdown image points anywhere other than
-`https://lgo0ecceic.ucarecd.net/` or `https://static.cube.dev/`, including files committed under `/images/`. Embeds in an
-`<iframe>` are allowed only from YouTube (on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as
-string literals: `src={url}` can't be checked, so the script fails it too. Run it
+`scripts/check_media_hosts.py` fails when an `<img>`, `<video>`, `<source>`,
+`poster`, `<Card img>` or Markdown image points anywhere other than
+`https://lgo0ecceic.ucarecd.net/` or `https://static.cube.dev/`, including files
+committed under `/images/`. Embeds in an `<iframe>` are allowed only from YouTube
+(on `youtube-nocookie.com`), Loom and CodeSandbox. Write these URLs as string
+literals: `src={url}` can't be checked, so the script fails it too. Run it
 before you open a PR.
 
 ### Uploading
