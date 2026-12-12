@@ -34,8 +34,10 @@ field**:
 
 - The stage is a dimension. Each distinct value becomes one stage. A time
   dimension works too, one stage per period of its granularity.
-- The value is a measure. It's added up per stage, so a result with extra
-  columns still draws one bar per stage.
+- The value is a measure. When the query has more columns than the stage, the
+  funnel adds up each stage's rows into one bar. That's correct only for a
+  count or a sum. For any other measure, such as a distinct count, an average or
+  a ratio, query only the stage dimension and the measure.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/funnel/fields-light.png" alt="Fields tab of a funnel chart with Status as the stage and Count as the value" />
