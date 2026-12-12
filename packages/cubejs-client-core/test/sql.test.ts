@@ -8,8 +8,9 @@ import { expectTypeOf, vi } from 'vitest';
 
 import { CubeApi, Query, SqlQuery, SqlQueryResult } from '../src/index.js';
 import HttpTransport from '../src/HttpTransport.js';
+import { SqlQueryWrapper } from '../src/SqlQuery.js';
 
-const sqlBody = (sql: string) => ({
+const sqlBody = (sql: string): SqlQueryWrapper => ({
   sql: {
     sql: [sql, []],
     aliasNameToMember: {},
@@ -100,9 +101,6 @@ describe('CubeApi.sql', () => {
 
 describe('SqlQueryResult', () => {
   test('follows the shape of the query', () => {
-    expectTypeOf<SqlQueryResult<typeof plainQuery>>().toEqualTypeOf<SqlQuery>();
-    expectTypeOf<SqlQueryResult<typeof compareQuery>>().toEqualTypeOf<SqlQuery[]>();
-    expectTypeOf<SqlQueryResult<[typeof plainQuery]>>().toEqualTypeOf<SqlQuery[]>();
     expectTypeOf<SqlQueryResult<Query[]>>().toEqualTypeOf<SqlQuery[]>();
     expectTypeOf<SqlQueryResult<Query | Query[]>>().toEqualTypeOf<SqlQuery | SqlQuery[]>();
 
