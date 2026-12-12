@@ -27,6 +27,8 @@ opens directly. If you already have automations, select **New automation**.
 | **When something happens in Cube** | Respond to a change such as a branch push, a completed production build, or a dashboard publish. Use the filters offered for the event to narrow when it runs. |
 | **Webhook is received** | Start a run when an external system sends an HTTP request to Cube. |
 
+{/* TODO: screenshot — automation editor with the trigger picker open */}
+
 ## Write instructions for an agent run
 
 Specify what the run should read, the period or conditions it should use,
@@ -56,12 +58,16 @@ to send the alert and review the schedule before you create the automation.
 After the first scheduled check, [open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
 to review the outcome.
 
+{/* TODO: screenshot — metric alert template with the chart, measure, and rule fields */}
+
 ## Connect a webhook
 
 Choose **Webhook is received** when setting up the trigger. After you create
 the automation, copy the URL and secret from **Webhook ready** and select
 **Send test request** to try it. Cube shows the secret once. Save it in
 your calling system's secret store. The test starts an actual run.
+
+{/* TODO: screenshot — Webhook ready dialog with the secret hidden */}
 
 Send a `POST` with `Content-Type: application/json` and a JSON body.
 Authenticate the request with `Authorization: Bearer <secret>`. The run receives the JSON as input. If your

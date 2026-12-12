@@ -12,8 +12,7 @@ while you are changing the model, before the change ships and breaks live
 
 ## Opening the Content Validator
 
-In Cube Cloud, navigate to the **Data model** module and select the
-**Content Validator** tab.
+Open **Data model** and select the **Content Validator** tab.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-light.png" alt="Content Validator tab with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
@@ -115,7 +114,12 @@ published dashboard snapshot, or a scheduled task:
   the dashboard.
 - **Scheduled tasks** offer only an **Open** action. Open the task to see its
   measure, time dimension, or instructions. The task’s settings are read-only.
-  To fix the reference, [replace the task in Automations](/docs/explore-analyze/automations#check-a-task-that-still-runs).
+  To keep monitoring a metric, add a chart with a valid measure and time
+  dimension to a dashboard, then [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
+  If the task also runs agent instructions, create an automation with
+  instructions to check the measure and act when it meets your rule.
+  [Pause the original task](/docs/explore-analyze/automations#check-a-task-that-still-runs)
+  before creating its replacement.
 
 ### Open
 

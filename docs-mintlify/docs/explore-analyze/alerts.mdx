@@ -3,13 +3,13 @@ title: Alerts
 description: Notify only when a number crosses a threshold, changes by a percentage, or falls outside its normal range, on a dashboard delivery or a scheduled task.
 ---
 
-<Note>
+<Info>
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-to set up and manage a new alert in **Automations**. The dashboard sidebar in
-this guide applies to alerts configured on dashboard deliveries.
+to create a new alert in **Automations**. This guide covers existing alerts on
+dashboard deliveries. The legacy creation instructions describe retired controls.
 
-</Note>
+</Info>
 
 An alert is a condition on something that already runs on a schedule. Without
 one, every run notifies; with one, each run checks a number first, and people
@@ -30,8 +30,7 @@ For a scheduled task, see [Check a task that still runs](/docs/explore-analyze/a
 Alerts on dashboards are available wherever [dashboard
 deliveries][ref-deliveries] are: on [Premium and Enterprise
 plans](https://cube.dev/pricing), for users with at least the
-[Explorer][ref-roles] role and Edit or Manage permission on the workbook. A
-condition on a scheduled task takes the same permissions as the task itself.
+[Explorer][ref-roles] role and Edit or Manage permission on the workbook.
 
 </Info>
 
@@ -53,7 +52,9 @@ Wherever a condition is listed, it is summarized in the same words, for example
 "Revenue is above 1,000 in the last complete month", "Revenue increases by ≥
 10 % vs the previous month", or "Revenue is unusual for a month".
 
-## Creating an alert on a dashboard {#creating-a-data-alert}
+## Legacy alert setup reference {#creating-a-data-alert}
+
+The steps and screenshots below describe the original setup for existing alerts.
 
 1. Open the [sidebar][ref-accessing] of a published dashboard and click
    **Create schedule**, or edit an existing schedule.
@@ -476,14 +477,9 @@ left off.
 
 ## Managing alerts from chat
 
-You can also ask the agent in [Analytics Chat][ref-chat] to add, change, or
-remove a dashboard's alert, or to list the alerts on a dashboard, in plain
-language — for example, *"email me when the Orders KPI on the Sales dashboard
-drops 10% from one check to the next, every day at 9"* or *"what alerts are on
-the Sales dashboard?"* The agent never makes an alert on a chart of a published
-dashboard into a scheduled task with a condition: the
-alert belongs to a dashboard delivery of that dashboard. See [Managing
-schedules from chat][ref-chat-schedules].
+To find existing alerts, ask the agent in [Analytics Chat][ref-chat]
+which alerts are on a dashboard. To create an alert, use the
+[metric alert template](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 ## Managing alerts through the API
 
