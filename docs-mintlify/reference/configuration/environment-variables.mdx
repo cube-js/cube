@@ -907,10 +907,10 @@ The authentication token to use when connecting to Presto/Trino. It will be sent
 
 How long Cube waits for a query to a data source before it cancels it. Set via
 **Query timeout** in [Model
-configuration](/docs/data-modeling/configuration#query-timeout). The drivers of
-named data sources, and pre-aggregation builds with separate credentials, also
-read their own timeout variables, so a longer timeout doesn't reach them; see
-[Limitations](/docs/data-modeling/configuration#limitations).
+configuration](/docs/data-modeling/configuration#query-timeout). Some drivers
+of named data sources, and of pre-aggregation builds with separate credentials,
+also read their own timeout variables, so a longer timeout doesn't reach them;
+see [Limitations](/docs/data-modeling/configuration#limitations).
 
 | Possible Values                          | Default in Development | Default in Production |
 | ---------------------------------------- | ---------------------- | --------------------- |

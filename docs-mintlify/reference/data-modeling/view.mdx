@@ -281,9 +281,8 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-The setting only provides the default for the view. Data consumers can toggle
-auto-run on or off in each workbook tab, and their choice takes precedence
-over the view's default. When `auto_run` is not set, auto-run is on.
+When `auto_run` is not set, the deployment's **Auto-run queries** switch
+decides.
 
 #### `default_ui_filters`
 
@@ -1087,7 +1086,7 @@ The name of the dimension to filter on. The member must be exposed by the view.
 #### `operator`
 
 The filter operator. Supported operators match the ones available in the
-[REST API query format][ref-rest-query-ops]: `equals`, `notEquals`, `contains`,
+[REST (JSON) API query format][ref-rest-query-ops]: `equals`, `notEquals`, `contains`,
 `notContains`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `in`,
 `notIn`, `gt`, `gte`, `lt`, `lte`, `set`, `notSet`, `inDateRange`,
 `notInDateRange`, `onTheDate`, `beforeDate`, `beforeOrOnDate`, `afterDate`,

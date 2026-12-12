@@ -133,14 +133,16 @@ environment][ref-environments-dev] of the branch you have open.
 
 ## Limitations
 
-- With [multiple data sources][ref-multiple-data-sources], a query timeout above
-  10 minutes doesn't reach the databases of named data sources. Their drivers
-  read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. This
-  section doesn't manage that variable, so set it for each named data source on
-  the [Environment variables][ref-env-vars-page] page.
+- With [multiple data sources][ref-multiple-data-sources], the Athena,
+  BigQuery, ClickHouse, Pinot, Postgres, Redshift, Materialize, CrateDB, Presto,
+  Trino and Snowflake drivers of a named data source read
+  `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query timeout
+  above 10 minutes doesn't reach them. This section doesn't manage that
+  variable, so set it for each named data source on the [Environment
+  variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
   credentials][ref-pre-aggregations-credentials], a build is cancelled at the
-  query timeout. With most drivers, a lower
+  query timeout. With the same drivers, a lower
   `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
   It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise

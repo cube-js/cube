@@ -3,14 +3,15 @@ title: Querying data APIs
 description: Cross-cutting query behavior in Cube—default ordering and limits, query kinds, and how REST (JSON), GraphQL, and SQL APIs interpret them.
 ---
 
-This page describes how queries to your [data model][ref-data-model] through
-Cube's [data APIs][ref-apis] behave by default, and which
-[query types](#query-types) each API supports.
+Use this page to find out what order, row limit and time zone a query to your
+[data model][ref-data-model] gets when it doesn't set them, and which [query
+types](#query-types) each of Cube's [data APIs][ref-apis] runs.
 
 ## Query defaults
 
 These defaults apply to a query that doesn't set its order, row limit or time
-zone. SQL API queries don't get the default order or the default row limit.
+zone. SQL API queries don't get the default row limit, and get the default
+order only if you opt in.
 
 ### Order
 
@@ -156,7 +157,7 @@ The same query using the REST (JSON) API syntax looks as follows:
 
 ### Query with post-processing
 
-Only the [SQL API][ref-sql-api] runs queries with post-processing. In them, a
+Only the [SQL API][ref-sql-api] runs queries with post-processing. Usually, a
 [regular query](#regular-query) is part of a `FROM` clause or a common table
 expression (CTE):
 
@@ -199,8 +200,8 @@ The simplest example of a query with post-processing:
 SELECT VERSION();
 ```
 
-This query invokes a function that is implemented by the SQL API and executed without
-querying the upstream data source.
+This query has no regular query part: it calls a function that the SQL API
+runs without querying the upstream data source.
 
 A more complex query with post-processing derives new dimensions,
 post-aggregates measures, and filters the result:
@@ -308,12 +309,8 @@ GROUP BY 1, 2;
 
 ### Compare date range query
 
-A compare date range query is a special case of a [regular
-query](#regular-query): it includes lists of dimensions and measures, filters,
-etc.
-
-Unlike a regular query, it returns measure values for *more than one date
-range* of a time dimension.
+A compare date range query is a [regular query](#regular-query) that returns
+measure values for *more than one date range* of a time dimension.
 
 You can make a compare date range query by using the `compareDateRange`
 option with the [REST (JSON) API][ref-rest-api-query-format-options-tdf]. Note that
@@ -352,10 +349,7 @@ For the SQL API, you can write an equivalent query using the `UNION ALL` stateme
 
 ### Total query
 
-A total query is a special case of a [regular query](#regular-query): it
-includes lists of dimensions and measures, filters, etc.
-
-It also returns the total number of rows in the result set as if no [row
+A total query is a [regular query](#regular-query) that also returns the total number of rows in the result set as if no [row
 limit](#row-limit) or offset were set in the query. This is useful for creating user interfaces with
 [pagination][ref-pagination-recipe].
 
