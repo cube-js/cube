@@ -1,9 +1,12 @@
 ---
 title: KPI
-description: Highlight key metrics with composable blocks — numbers, comparisons, progress bars, sparklines, and HTML.
+description: Show key metrics in one tile built from blocks — numbers, comparisons, progress toward a goal, sparklines and Markdown or HTML text.
 ---
 
-KPI tiles highlight important metrics and key performance indicators. Rather than a single fixed layout, KPIs are **row-based and composable** — you build the tile by stacking blocks of different types, each configured independently.
+A KPI chart puts your key numbers in one tile: for example, this month's revenue,
+its change since last month, and the trend behind it. You build the tile from
+blocks. Each block shows one value or one small visual, and you can stack the
+blocks or line them up in a row.
 
 <Frame>
   <img
@@ -18,13 +21,19 @@ KPI tiles highlight important metrics and key performance indicators. Rather tha
   />
 </Frame>
 
-## Getting started
+## Build a KPI tile
 
-The KPI visualization starts with a **Number** block that shows the first row of your result for the first numeric column.
+When you choose the KPI chart type, the tile starts with one **Number** block
+that shows the first measure from the first row of the query result.
 
-Click **Design** to open the chart builder. It lists every block of the tile as a card, in the order the blocks appear, with each block's settings on its **Data** and **Style** tabs. To add a block, click **Add block** below the cards and choose the block type.
+Click **Design** to open the chart builder. It lists the blocks of the tile as
+cards, in the order the tile shows them. Each card has a **Data** tab, where you
+choose what the block shows, and a **Style** tab, where you choose how it looks
+(see [Style a block](#style-a-block)).
 
-Reorder blocks by dragging the handle on the left side of a card's title. Remove a block with the **×** button on the right side of its title.
+- To add a block, click **Add block** below the cards and choose the block type.
+- To reorder blocks, drag a card by the handle on the left of its title.
+- To remove a block, click **×** on the right of its title.
 
 <Frame>
   <img
@@ -39,20 +48,24 @@ Reorder blocks by dragging the handle on the left side of a card's title. Remove
   />
 </Frame>
 
+The Number, Comparison and Progress bar blocks, and the Sparkline headline,
+read each value from the **1st** or the **2nd** row of the query result. To
+compare the latest period with the one before it, sort the query by
+its time dimension in descending order. Then the 1st row holds the latest
+period, and the 2nd row holds the previous one.
+
 ## Block types
 
 ### Number
 
-Displays a single value from your query result.
+Shows one value, such as this month's revenue.
 
 | Setting | Description |
 |---|---|
-| **Column** | The measure or dimension to display |
-| **Label** | The title shown above the value |
-| **Row** | Which row of the result to read from |
-| **Format** | Number formatting (currency, percent, etc.) |
-| **Font size / color** | Text appearance |
-| **Alignment** | Left, center, or right |
+| **Column** | The measure or dimension to show |
+| **Label** | The text above the value. Defaults to the column's title |
+| **Row** | The row of the query result to read the value from: **1st** or **2nd** |
+| **Format** | How the value is formatted: **Number**, **Currency**, **Percent** or a custom format. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting) |
 
 <Frame>
   <img
@@ -69,16 +82,24 @@ Displays a single value from your query result.
 
 ### Comparison
 
-Displays a current value alongside a previous value with a calculated difference. Use this to show period-over-period change or target vs. actual.
+Shows the percentage change from a previous value to a current value, with an
+arrow that points up or down. Use it for period-over-period change, or to
+compare an actual value with a target. For period-over-period change, sort
+the query as described in [Build a KPI tile](#build-a-kpi-tile).
 
 | Setting | Description |
 |---|---|
-| **Current column / row** | The primary value |
-| **Previous column / row** | The value to compare against — can be a different column or a different row from the same column |
-| **Difference format** | Absolute, percentage, or both |
-| **Positive color / Negative color** | Colors applied based on whether the change is positive or negative |
+| **Current column** and its **Row** | The value to compare |
+| **Previous column** and its **Row** | The value to compare against: another column, or the other row of the same column |
 
-To compare to a static goal, add a column to your query that always returns the same number (e.g. a calculated field with a constant), then select it as the **Previous column**.
+The change is colored by its direction. You choose the colors on the
+[**Style** tab](#style-a-block).
+
+To track a fixed goal, use a [Progress bar](#progress-bar) block with
+**Use custom goal**. To show the change against a fixed goal instead, add a
+[calculated field](/docs/explore-analyze/workbooks/calculated-fields) that
+returns the goal, such as `MEASURE(count) * 0 + 400`, and choose it as the
+**Previous column**.
 
 <Frame>
   <img
@@ -95,19 +116,23 @@ To compare to a static goal, add a column to your query that always returns the 
 
 ### Progress bar
 
-Shows a value relative to a target as a progress bar or circle. Useful for goal tracking.
+Shows how far a value has come toward a target, as a bar or a circle. Use it to
+track a goal, such as monthly orders against a quota.
 
 | Setting | Description |
 |---|---|
-| **Value column / row** | The current progress value |
-| **Target column / row** | The goal or maximum value |
-| **Use custom goal / Custom goal** | A fixed number to use as the goal instead of a target column |
-| **Style** | Bar or circle |
-| **Color** | Fill color for the progress indicator |
+| **Value column** and its **Row** | The current value |
+| **Use custom goal** | Turn it on to type the target as a number instead of reading it from a column |
+| **Custom goal** | The target, when **Use custom goal** is on |
+| **Target column** and its **Row** | The target, when **Use custom goal** is off |
+| **Label** | The text above the bar. Leave it empty to show no label |
+| **Style** | **Bar** (the default) or **Circle** |
+| **Width** | The length of the bar or the diameter of the circle, such as `160px` (the default). A plain number means pixels |
+| **Show percent** | Shows the value as a percentage of the target |
+| **Show target value** | Shows the target under the bar or the circle |
+| **Format** | How the target value is formatted. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting) |
 
-<Tip>
-To compare against a static number like a quarterly goal, turn on **Use custom goal** and type the number in **Custom goal**.
-</Tip>
+The bar and the percentage stop at 100% when the value passes its target.
 
 <Frame>
   <img
@@ -124,22 +149,33 @@ To compare against a static number like a quarterly goal, turn on **Use custom g
 
 ### Sparkline
 
-Renders a compact trend chart — either a bar or line — within the KPI tile. Use this to show the trend behind a value.
+Shows a headline value with the trend behind it, drawn as a small line chart
+with a filled area. Use it to show whether a number is going up or down over
+time.
 
-Above the chart, the block shows a headline value. By default, it's the sparkline measure from the first row of the query result. Turn off **Headline uses sparkline measure** and pick a **Headline column** to show a different measure. If you turn it off and leave **Headline column** empty, the headline shows the last point of the trend.
+By default, the headline is the sparkline measure from the 1st row of the query
+result. To show a different measure, turn off **Headline uses sparkline
+measure** and choose a **Headline column**. If you leave **Headline column**
+empty, the headline shows the last point of the trend.
+
+Next to the headline, the trend delta shows the percentage change from the
+first point of the trend to the last one.
 
 | Setting | Description |
 |---|---|
-| **Sparkline measure** | The measure to plot |
-| **Headline uses sparkline measure** | Shows the sparkline measure in the headline. Turn it off to pick a different measure |
+| **Label** | The text above the headline. Defaults to the sparkline measure's title |
+| **Headline uses sparkline measure** | Shows the sparkline measure in the headline. Turn it off to choose another measure |
 | **Headline column** | The measure the headline shows when **Headline uses sparkline measure** is off |
-| **Headline row** | Which row of the query result the headline reads: 1st or 2nd, in the order the query returns rows |
+| **Headline row** | The row of the query result the headline reads: **1st** or **2nd** |
+| **Sparkline measure** | The measure to plot |
+| **Sparkline dimension** | The dimension for the horizontal axis, usually a time dimension. Points are plotted in its order, whatever the order of the query result |
 | **Show value** | Shows or hides the headline value |
-| **Sparkline dimension** | The dimension to use as the X axis (typically a time dimension) |
-| **Chart type** | Bar or line |
-| **Height / Width** | Dimensions of the sparkline in the tile |
-| **Max points** | Limits the number of data points rendered |
-| **Colors** | Line/fill colors |
+| **Show trend delta** | Shows or hides the trend delta |
+| **Line width** | The width of the line, in pixels. Defaults to 2 |
+| **Max points** | The number of points to plot, counting back from the latest one. Defaults to 30 |
+| **Width** and **Height** | The size of the sparkline, such as `160px` and `48px` (the defaults). A plain number means pixels |
+| **Colors** | The **Line** color and the **Area fill** color under the line. See [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking) for the color picker |
+| **Format** | How the headline value is formatted. It doesn't apply to the trend delta. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting) |
 
 <Frame>
   <img
@@ -156,7 +192,22 @@ Above the chart, the block shows a headline value. By default, it's the sparklin
 
 ### HTML
 
-A free-form block rendered inside the KPI tile. It accepts Markdown and HTML with CSS styling, so use it for titles, headings and descriptions, as well as custom layouts that go beyond what the other block types support. For complex layouts, consider the [Custom visualization](/docs/explore-analyze/charts/custom) instead.
+Adds text to the tile, such as a heading, a note on the goal or a description.
+Write Markdown or HTML with CSS in the block's editor; click **Open in fullscreen
+mode** for a larger one. To put a value from the query result into the text, use
+a Handlebars expression, as in the [HTML chart](/docs/explore-analyze/charts/chart-types/html):
+`{{data.1.count}}` shows the `count` column from the 2nd row. Rows count from
+0, and a column name that contains a dot goes in brackets, as the HTML chart page
+shows.
+
+```markdown
+### Order volume
+
+Goal: **400** orders a month. Last month: {{data.1.count}}
+```
+
+To build a whole chart in Markdown or HTML, or a layout the blocks can't produce,
+use the [HTML chart](/docs/explore-analyze/charts/chart-types/html) instead.
 
 <Frame>
   <img
@@ -171,28 +222,93 @@ A free-form block rendered inside the KPI tile. It accepts Markdown and HTML wit
   />
 </Frame>
 
-## Layout controls
+## Style a block
 
-KPI tiles have a layout panel that controls how blocks are arranged:
+A block's **Style** tab sets where the block sits in the tile and how it looks.
 
-| Setting | Description |
+Every block has **Alignment**:
+
+- **Horizontal** places the block's content on the **Left**, in the **Center**
+  or on the **Right**.
+- **Vertical** places the block at the **Top**, in the **Middle** or at the
+  **Bottom** of its row. It matters when blocks sit side by side and have
+  different heights, such as a Comparison block next to a taller Number block.
+
+A block that you don't align follows the [**Alignment**](#chart-layout) of the
+whole chart.
+
+The colors and sizes on the **Style** tab depend on the block type. For the color
+picker, see [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+
+| Block | Settings |
 |---|---|
-| **Direction** | Row (blocks side-by-side) or Column (blocks stacked vertically) |
-| **Alignment** | How blocks align on the cross axis |
-| **Justify** | How blocks are distributed along the main axis |
-| **Gap** | Spacing between blocks |
-| **Wrap** | Whether blocks wrap to a new line when the tile is narrow |
+| Number | **Colors**: the **Value color** and the **Background**. **Font size**: the size of the value, `36px` by default |
+| Comparison | **Change colors**: the **Positive** color for an increase and the **Negative** color for a decrease. **Colors**: the **Neutral** color, used when nothing changed or a value is missing, and the **Background** |
+| Sparkline, Progress bar, HTML | **Background** |
+
+The Sparkline block's line and area colors are on its **Data** tab.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/bde67202-3351-471f-94c2-844b267a0b12/-/format/auto/-/quality/smart/kpi-block-style-light.png"
+    alt="Style tab of a Comparison block with its Horizontal and Vertical alignment and the Change colors popover open on the Positive and Negative colors"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/52f76e5d-46ab-434b-8885-a335933ffaac/-/format/auto/-/quality/smart/kpi-block-style-dark.png"
+    alt="Style tab of a Comparison block with its Horizontal and Vertical alignment and the Change colors popover open on the Positive and Negative colors"
+  />
+</Frame>
+
+## Chart layout
+
+The **Chart layout** settings, below the block cards, arrange the blocks in the
+tile:
+
+- **Blocks direction** stacks the blocks (**Vertical**, the default) or puts them
+  side by side in a row (**Horizontal**).
+- **Alignment** places the blocks on the **Left** (the default), in the
+  **Center** or on the **Right** of the tile. It also aligns the content of each
+  block that doesn't set its own [alignment](#style-a-block).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/02d4bd7a-e1d4-43eb-9dc8-ea47efbcbdb3/-/format/auto/-/quality/smart/kpi-chart-layout-light.png"
+    alt="KPI tile with a Number block and a Comparison block side by side on the right, and the Chart layout settings with Alignment set to Right and Blocks direction set to Horizontal"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/79fb5e7d-b73d-4f9a-a2b5-2ba2accfb3c6/-/format/auto/-/quality/smart/kpi-chart-layout-dark.png"
+    alt="KPI tile with a Number block and a Comparison block side by side on the right, and the Chart layout settings with Alignment set to Right and Blocks direction set to Horizontal"
+  />
+</Frame>
 
 ## Drill down
 
-Clicking the value of a **Number** block that shows a measure, or the headline value of a **Sparkline** block, opens the [value menu](/docs/explore-analyze/charts#clicking-a-value), the same menu a measure cell has in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). Choose **Drill down** there to open the rows behind the value. **Drill down** is offered when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members) defined in the data model. Other blocks don't open the value menu. On a published dashboard with [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point), a click elsewhere on the KPI opens a menu with only **Comment on whole chart**.
+Clicking the value of a **Number** block that shows a measure, or the headline
+value of a **Sparkline** block, opens the
+[value menu](/docs/explore-analyze/charts#clicking-a-value), the same menu a
+measure cell has in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu).
+Choose **Drill down** there to open the rows behind the value. **Drill down** is
+offered when the measure has
+[`drill_members`](/reference/data-modeling/measures#drill_members) defined in the
+data model. Other blocks don't open the value menu. On a published dashboard with
+[comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point), a
+click elsewhere on the KPI opens a menu with only **Comment on whole chart**.
 
-The menu opens in workbooks and on dashboards, including published and embedded ones. While you edit a dashboard, a click on a KPI value doesn't open the menu, because the tile can be dragged.
+{/* TODO: screenshot — value menu with Drill down, opened on a KPI Number block */}
 
-## Converting to raw Markdown
+The menu opens in workbooks and on dashboards, including published and embedded
+ones. While you edit a dashboard, a click on a KPI value doesn't open the menu,
+because the tile can be dragged.
 
-If you need customization beyond what the block builder supports, you can convert the KPI visualization directly to Markdown by clicking on the Markdown visualization option.
+## Limitations
 
-<Warning>
-Converting to Markdown is a one-way operation. If you do this accidentally, use the undo button to revert.
-</Warning>
+- With **Center** or **Right** **Alignment** in **Chart layout**, a Number
+  block's label and an HTML block's text stay on the left. Set **Horizontal** on
+  the block's **Style** tab instead.
+- A Progress bar block in the **Circle** style is centered until you set its
+  **Horizontal** alignment, though its **Style** tab shows **Left**. To place it
+  on the left, choose another option and then **Left**.
