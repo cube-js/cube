@@ -217,33 +217,25 @@ version.
 
 </Warning>
 
-<Warning>
-
-Rollup join is designed to join data across different data sources.
-To join data within the same data source you can list members from different
-cubes within a regular rollup. Rollup join can be used only to join two
-rollups.
-
-The rollup on the right side of the join is bounded by the number of physical
-Cube Store partitions it can have, which depends on your Cube Store compute
-tier. Note that these are Cube Store physical partitions — not Cube logical
-partitions.
-
-</Warning>
-
 Cube is capable of performing joins between pre-aggregations from different
 [data sources][ref-schema-ref-cube-datasource] to avoid making excessive queries
 to them.
 
-<Warning>
+Within one data source, list members from different cubes in a regular rollup,
+as shown below, unless the rollups need separate refresh cadences: see [Joining
+pre-aggregations with different refresh cadences][ref-recipe-mixed-refresh]. A
+rollup join takes one rollup for each cube on the join path, and each rollup
+holds the join keys of its cube.
+
+The rollup of each joined cube (the cube a join points to, like `users` in the
+example below) is bounded by the number of physical Cube Store partitions it can
+have, which depends on your Cube Store compute tier. Note that these are Cube
+Store physical partitions — not Cube logical partitions.
 
 `rollup_join` is an ephemeral pre-aggregation that relies on referenced rollups
-when queries are executed. Setting
-[`scheduled_refresh`](#scheduled_refresh) to `true` is unnecessary
-for `rollup_join` and will result in an error. Appropriate freshness controls
-should be set on referenced rollups instead.
-
-</Warning>
+when queries are executed. Set freshness controls on the referenced rollups.
+Setting [`scheduled_refresh`](#scheduled_refresh) to `true` on a `rollup_join`
+results in an error.
 
 In the following example, we have a `users` cube with a `users_rollup`
 pre-aggregation, and an `orders` cube with an `orders_rollup` pre-aggregation,
@@ -429,13 +421,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Info>
-
-`rollup_join` is not required to join cubes from the same data source; instead,
-include the foreign cube's dimensions/measures in the rollup definition
-directly:
-
-</Info>
+To join cubes from the same data source, include the other cube's members in a
+regular rollup instead:
 
 <CodeGroup>
 
@@ -930,8 +917,8 @@ In case of very long build ranges please consider use [Lambda pre-aggregations][
 ### `refresh_key`
 
 Cube can also take care of keeping pre-aggregations up to date with the
-`refresh_key` property. By default, it is set to `every: '1 hour'`,
-if neither of the cubes' pre-aggregation references don't override `refresh_key`.
+`refresh_key` property. By default, it is set to `every: '1 hour'`, unless a
+cube that the pre-aggregation references overrides `refresh_key`.
 
 <Info>
 
@@ -1234,7 +1221,7 @@ refreshes.
 
 The `allow_non_strict_date_range_match` parameter is used to allow queries to match a
 pre-aggregation even if a query contains a _non-strict date range_. It is set to `true`
-by default via the [[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)][ref-env-allow-non-strict]
+by default via the [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`][ref-env-allow-non-strict]
 environment variable.
 
 If this flag is set to `false`, Cube would check if requested date range exactly matches
@@ -1255,7 +1242,7 @@ cubes:
 
     pre_aggregations:
       - name: main
-        measure:
+        measures:
           - CUBE.count
         time_dimension: CUBE.created_at
         granularity: day
@@ -1265,11 +1252,11 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql: `orders`,
+  sql_table: `orders`,
 
   pre_aggregations: {
     main: {
-      measure: [CUBE.count],
+      measures: [CUBE.count],
       time_dimension: CUBE.created_at,
       granularity: `day`,
       partition_granularity: `day`,
@@ -1870,13 +1857,14 @@ cubes:
           - CUBE.count
         dimensions:
           - CUBE.status
+          - CUBE.product_category
         time_dimension: CUBE.created_at
         granularity: day
         indexes:
           - name: category_index
             columns:
+              - CUBE.product_category
               - CUBE.status
-              - Products.name
           - name: aggregating_index
             columns:
               - CUBE.status
@@ -1895,15 +1883,16 @@ cube(`orders`, {
         CUBE.count
       ],
       dimensions: [
-        CUBE.status
+        CUBE.status,
+        CUBE.product_category
       ],
       time_dimension: CUBE.created_at,
       granularity: `day`,
       indexes: {
         category_index: {
           columns: [
-            CUBE.status,
-            products.name
+            CUBE.product_category,
+            CUBE.status
           ]
         },
         aggregating_index: {
@@ -1928,6 +1917,7 @@ cube(`orders`, {
 [ref-cube-refreshkey]: /reference/data-modeling/cube#refresh_key
 [ref-production-checklist-refresh]: /cube-core/deployment#set-up-refresh-worker
 [ref-recipe-funnels]: /recipes/data-modeling/funnels
+[ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join
 [ref-schema-ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-schema-dimensions]: /reference/data-modeling/dimensions
 [ref-schema-measures]: /reference/data-modeling/measures
@@ -1957,5 +1947,5 @@ cube(`orders`, {
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
-[ref-env-allow-non-strict]: /reference/configuration/environment-variables#cubejs-pre-aggregations-allow-non-strict-date-range-match
+[ref-env-allow-non-strict]: /reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match
 [ref-rollup-join-indexing]: /docs/pre-aggregations/using-pre-aggregations#indexing-the-joined-rollup-for-partition-pruning

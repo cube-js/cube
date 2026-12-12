@@ -1,143 +1,202 @@
 ---
 title: Joining data from multiple data sources
-description: Cross-database rollup joins that relate entities living in different warehouses while keeping aggregation performant.
+description: Query members of cubes from two data sources together by serving the query from a rollup_join of their rollups.
 ---
+
+<Warning>
+
+`rollup_join` is currently in preview, and its API may change.
+
+</Warning>
 
 ## Use case
 
-Let's imagine we store information about products and their suppliers in
-separate databases. We want to aggregate data from these data sources while
-having decent performance. In the recipe below, we'll learn how to create a
-[rollup join](/reference/data-modeling/pre-aggregations#rollup_join)
-between two databases to achieve our goal.
+Some related data lives in different databases. Take an online store: its
+products live in the store's own database, while their suppliers live in an ERP
+system. A product list with each supplier's company and email needs both.
+
+A Cube query runs against one data source, so a regular join of `products` and
+`suppliers` fails. A [`rollup_join`][ref-rollup-join] pre-aggregation solves
+this: Cube builds a rollup from each data source and stores both in
+[Cube Store][ref-cube-store], which joins them at query time. So a `rollup_join`
+needs Cube Store.
 
 ## Configuration
 
-First of all, we should define our database connections with the `dataSource`
-option in the `cube.js` configuration file:
+Define the two connections as [multiple data sources][ref-multiple-data-sources].
+Here, the products live in the default data source and the suppliers in a data
+source named `erp`:
 
-```javascript
-module.exports = {
-  driverFactory: ({ dataSource }) => {
-    if (dataSource === "suppliers") {
-      return {
-        type: "postgres",
-        database: "recipes",
-        host: "demo-db-recipes.cube.dev",
-        user: "cube",
-        password: "12345",
-        port: "5432"
-      }
-    }
+```dotenv
+CUBEJS_DATASOURCES=default,erp
 
-    if (dataSource === "products") {
-      return {
-        type: "postgres",
-        database: "ecom",
-        host: "demo-db-recipes.cube.dev",
-        user: "cube",
-        password: "12345",
-        port: "5432"
-      }
-    }
+CUBEJS_DB_TYPE=postgres
+CUBEJS_DB_HOST=shop-db.example.com
+CUBEJS_DB_NAME=shop
+# ...
 
-    throw new Error("dataSource is undefined")
-  }
-}
+CUBEJS_DS_ERP_DB_TYPE=postgres
+CUBEJS_DS_ERP_DB_HOST=erp-db.example.com
+CUBEJS_DS_ERP_DB_NAME=erp
+# ...
 ```
 
 ## Data modeling
 
-First, we'll define
-[rollup](/reference/data-modeling/pre-aggregations#rollup)
-pre-aggregations for `products` and `suppliers`. Note that these
-pre-aggregations should contain the dimension on which they're joined. In this
-case, it's the `supplier_id` dimension in the `products` cube, and the `id`
-dimension in the `suppliers` cube:
+The `products` cube reads the default data source, and the `suppliers` cube reads
+the `erp` data source through its [`data_source`][ref-data-source]. Each cube has
+a rollup, and the `products_with_suppliers` pre-aggregation joins them:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: products
-    # ...
+    sql_table: products
+
+    joins:
+      - name: suppliers
+        sql: "{CUBE.supplier_id} = {suppliers.id}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: name
+        sql: name
+        type: string
+
+      - name: supplier_id
+        sql: supplier_id
+        type: number
 
     pre_aggregations:
       - name: products_rollup
-        type: rollup
         dimensions:
           - name
           - supplier_id
         indexes:
-          - name: category_index
+          - name: supplier_index
             columns:
               - supplier_id
 
-    joins:
-      suppliers:
-        sql: "{supplier_id} = {suppliers.id}"
-        relationship: many_to_one
-```
+      - name: products_with_suppliers
+        type: rollup_join
+        dimensions:
+          - name
+          - suppliers.company
+          - suppliers.email
+        rollups:
+          - suppliers.suppliers_rollup
+          - products_rollup
 
-```javascript title="JavaScript"
-cube("products", {
-  // ...
-
-  pre_aggregations: {
-    products_rollup: {
-      type: `rollup`,
-      dimensions: [name, supplier_id],
-      indexes: {
-        category_index: {
-          columns: [supplier_id]
-        }
-      }
-    }
-  },
-
-  joins: {
-    suppliers: {
-      sql: `${supplier_id} = ${suppliers.id}`,
-      relationship: `many_to_one`
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
   - name: suppliers
-    # ...
+    data_source: erp
+    sql_table: suppliers
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: company
+        sql: company
+        type: string
+
+      - name: email
+        sql: email
+        type: string
 
     pre_aggregations:
       - name: suppliers_rollup
-        type: rollup
         dimensions:
           - id
           - company
           - email
         indexes:
-          - name: category_index
+          - name: id_index
             columns:
               - id
 ```
 
 ```javascript title="JavaScript"
-cube("suppliers", {
-  // ...
+cube(`products`, {
+  sql_table: `products`,
+
+  joins: {
+    suppliers: {
+      sql: `${CUBE.supplier_id} = ${suppliers.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`
+    },
+
+    supplier_id: {
+      sql: `supplier_id`,
+      type: `number`
+    }
+  },
+
+  pre_aggregations: {
+    products_rollup: {
+      dimensions: [name, supplier_id],
+      indexes: {
+        supplier_index: {
+          columns: [supplier_id]
+        }
+      }
+    },
+
+    products_with_suppliers: {
+      type: `rollup_join`,
+      dimensions: [name, suppliers.company, suppliers.email],
+      rollups: [suppliers.suppliers_rollup, products_rollup]
+    }
+  }
+})
+
+cube(`suppliers`, {
+  data_source: `erp`,
+  sql_table: `suppliers`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    company: {
+      sql: `company`,
+      type: `string`
+    },
+
+    email: {
+      sql: `email`,
+      type: `string`
+    }
+  },
 
   pre_aggregations: {
     suppliers_rollup: {
-      type: `rollup`,
       dimensions: [id, company, email],
       indexes: {
-        category_index: {
+        id_index: {
           columns: [id]
         }
       }
@@ -148,98 +207,85 @@ cube("suppliers", {
 
 </CodeGroup>
 
-Then, we'll also define a `rollup_join` pre-aggregation in the `products` cube,
-which will enable aggregating data from multiple data sources:
+Three things make the join work:
 
-<CodeGroup>
+- **Each rollup holds its side of the join key,** `supplier_id` in
+  `products_rollup` and `id` in `suppliers_rollup`, with an
+  [index][ref-indexes] on it.
+- **The join SQL references members:** `{CUBE.supplier_id} = {suppliers.id}`.
+- **The `rollup_join` lists every member the query reads** in `dimensions` (and
+  `measures`, if any), and the rollups that hold them in `rollups`.
 
-```yaml title="YAML"
-cubes:
-  - name: products
-    # ...
+If the query fails, see [Troubleshooting](#troubleshooting).
 
-    pre_aggregations:
-      - name: combined_rollup
-        type: rollup_join
-        dimensions:
-          - suppliers.email
-          - suppliers.company
-          - name
-        rollups:
-          - suppliers.suppliers_rollup
-          - products_rollup
-```
-
-```javascript title="JavaScript"
-cube("products", {
-  // ...
-
-  pre_aggregations: {
-    combined_rollup: {
-      type: `rollup_join`,
-      dimensions: [suppliers.email, suppliers.company, name],
-      rollups: [suppliers.suppliers_rollup, products_rollup]
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-A `rollup_join` has two requirements:
-
-- The rollup of the joined cube needs an index on the join key, like
-  `category_index` on `id` in `suppliers_rollup`. Otherwise, Cube Store fails
-  with `Can't find index to join table`.
-- The join SQL must reference members, as in `{supplier_id} = {suppliers.id}`,
-  not raw columns. Otherwise, the query fails with `From members are not found
-  in join`.
-
-See [Querying across data sources](/recipes/data-modeling/cross-data-source-queries)
-for the query shapes that span data sources without a `rollup_join`.
+The `rollup_join` builds no table of its own, so its data is as fresh as the two
+rollups. Set refresh keys on them, not on the `rollup_join`.
 
 ## Query
 
-Let's get the product names and their suppliers' info, such as company name and
-email, with the following query:
+Get the product names with their suppliers' company and email:
 
 ```json
 {
+  "dimensions": ["products.name", "suppliers.company", "suppliers.email"],
   "order": {
     "products.name": "asc"
   },
-  "dimensions": ["products.name", "suppliers.company", "suppliers.email"],
   "limit": 3
 }
 ```
 
 ## Result
 
-We'll get the data from two pre-aggregations joined into one `rollup_join`:
+Cube serves the query from `products_with_suppliers`, so the response lists
+`products_rollup` and `suppliers_rollup` in `usedPreAggregations`:
 
 ```json
 [
   {
-    "products.name": "Awesome Cotton Sausages",
-    "suppliers.company": "Justo Eu Arcu Inc.",
-    "suppliers.email": "id.risus@luctuslobortisClass.net"
+    "products.name": "Desk lamp",
+    "suppliers.company": "Bright Lighting",
+    "suppliers.email": "orders@bright.example.com"
   },
   {
-    "products.name": "Awesome Fresh Keyboard",
-    "suppliers.company": "Quisque Purus Sapien Limited",
-    "suppliers.email": "Cras@consectetuercursuset.co.uk"
+    "products.name": "Keyboard tray",
+    "suppliers.company": "Bright Lighting",
+    "suppliers.email": "orders@bright.example.com"
   },
   {
-    "products.name": "Awesome Rubber Soap",
-    "suppliers.company": "Tortor Inc.",
-    "suppliers.email": "Mauris@ac.com"
+    "products.name": "Monitor arm",
+    "suppliers.company": "Desk Gear",
+    "suppliers.email": "hello@deskgear.example.com"
   }
 ]
 ```
 
-## Source code
+For the query shapes that span data sources without a `rollup_join`, see
+[Querying across data sources][ref-cross-data-source].
 
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/joining-multiple-datasources-data)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
+## Troubleshooting
+
+### `To join across data sources use rollupJoin with Cube Store`
+
+The query reads members of both data sources, and no `rollup_join` matches it.
+For example, if you add `products.id` to the query above, `products_with_suppliers`
+no longer covers it. Add the member to the `rollup_join` and to the rollup of
+its cube.
+
+### `Can't find index to join table`
+
+A rollup has no index that starts with its join key. Cube Store reads each rollup
+sorted by the join key, so add an [index][ref-indexes] on the key to the rollup
+that the error names, like `supplier_index` and `id_index` above.
+
+### `From members are not found in join` or `To members are not found in join`
+
+The join SQL references a column instead of a member on one or both sides. Write
+`{CUBE.supplier_id} = {suppliers.id}`, not `{CUBE}.supplier_id = {suppliers}.id`.
+
+[ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-cube-store]: /docs/pre-aggregations/running-in-production
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-data-source]: /reference/data-modeling/cube#data_source
+[ref-cross-data-source]: /recipes/data-modeling/cross-data-source-queries
