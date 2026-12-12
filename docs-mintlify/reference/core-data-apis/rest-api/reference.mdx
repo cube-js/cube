@@ -987,7 +987,7 @@ also has a `refreshGroupSnapshots` property for the job's partition:
     next check.
 
   In each of these cases, queries read the group's latest tables (see
-  [When queries read the latest tables](/docs/pre-aggregations/refreshing-pre-aggregations#when-queries-read-the-latest-tables)).
+  [When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)).
 
   `watermark` is the value the tables were recorded for, or `null` when the
   `watermark` query returned `NULL` or no rows. `updatedAt` is when Cube last wrote the record, in milliseconds since the Unix

@@ -1414,7 +1414,7 @@ list of them. Once every partition of the group is current for the same
 `watermark` value, queries read the tables that every pre-aggregation of the
 group had for that value. A pre-aggregation in several groups is read this way only while all
 of its groups record the same tables for it. See [When queries read the latest
-tables](/docs/pre-aggregations/refreshing-pre-aggregations#when-queries-read-the-latest-tables)
+tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
 for when queries read the latest tables instead.
 
 In a cube with a [`refresh_group`][ref-cube-refresh-group], every `rollup` and

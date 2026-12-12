@@ -814,7 +814,7 @@ watermark value at the time of the build. A query reads the watermark value of
 the tables the refresh group serves it. A query that none of the group's
 pre-aggregations serve, such as one Cube runs against the source data, reads the
 last value every pre-aggregation of the group was current for. See [When queries read the latest
-tables](/docs/pre-aggregations/refreshing-pre-aggregations#when-queries-read-the-latest-tables)
+tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
 for when it reads the group's current value instead.
 
 These examples read Iceberg tables with Trino's time-travel syntax:
