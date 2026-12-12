@@ -12,19 +12,18 @@ it up on the **Build & deploy** page of the deployment's **Settings**.
 ```mermaid actions={false}
 flowchart TB
   accTitle: Continuous deployment triggers
-  accDescr: A push or UI merge to the production branch builds and deploys production if the deploy mode is Deploy with Git. Otherwise, production is unchanged. Running cube deploy in CLI mode builds from the uploaded project and deploys production. A push to another branch already added to Cube syncs that branch and leaves production unchanged.
+  accDescr: A push or UI merge to the production branch builds and deploys production if the deploy mode is Deploy with Git. Otherwise, the branch syncs and production is unchanged. Running cube deploy in CLI mode builds from the uploaded project and deploys production. A push to another branch already added to Cube syncs that branch and leaves production unchanged.
   P(["<b>Push or UI merge to<br/>the production branch</b>"]):::start
   B(["<b>Push to another branch<br/>already added to Cube</b>"]):::start
   C(["<b>Run <code>cube deploy</code></b><br/>in CLI mode"]):::start
   Q{{"Is the deploy mode<br/>Deploy with Git?"}}:::ask
   G["<b>Build from the<br/>production branch</b>"]:::tile
   U["<b>Build from the<br/>uploaded project</b>"]:::tile
-  N["<b>Production is unchanged</b>"]:::out
   D["<b>Production is deployed</b>"]:::out
   S["<b>The branch syncs,<br/>production is unchanged</b>"]:::out
   P -.-> Q
   Q -.->|<b class=yes>Yes</b>| G
-  Q -.->|<b class=no>No</b>| N
+  Q -.->|<b class=no>No</b>| S
   C -.-> U
   G -.-> D
   U -.-> D
@@ -154,9 +153,9 @@ app access to an organization's repositories. If the account is missing in
 drop-down to open GitHub's app installation dialog.
 
 Grant the installation access to the repository, through either **Only select
-repositories** or **All repositories**. Cube uses repository contents to read and push commits,
-pull requests to propose model changes, repository administration to create
-repositories, and webhooks to receive push, pull request and branch delete
+repositories** or **All repositories**. Cube uses the app's **Contents** permission to read and push commits,
+**Pull requests** to propose model changes, **Administration** to create
+repositories, and **Webhooks** to receive push, pull request and branch delete
 events.
 
 Complete the installation, and any owner approval it needs, before you connect
@@ -209,8 +208,8 @@ Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. In **Default branch**, enter the production branch, or
 leave it empty to use the repository's default branch. For a monorepo, set
 **Project directory** as described in [Project directory](#project-directory).
-For SSH, click **Generate SSH key** and add the key to the Git host with write
-access before you click **Connect**. For HTTP, enter the username and the
+For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
+the key to the Git host with write access before you click **Connect**. For HTTP, enter the username and the
 token. The import guides show where to add the key on
 [GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
 [other hosts][ref-import-ssh-step].
@@ -401,22 +400,23 @@ CI/CD pipeline upload the project with the [Cube CLI][ref-cli]. Run this from
 your project directory:
 
 ```bash
-cube deploy <DEPLOYMENT_ID> --directory .
+cube deploy DEPLOYMENT_ID --directory .
 ```
 
 Run `cube deployments list` to find the deployment ID. In CI, authenticate with
 an [API key][ref-api-keys]: set the `CUBE_API_URL` and `CUBE_API_KEY`
-environment variables, or run `cube login --api-key <API_KEY> --url <URL>`. See
+environment variables, or run
+`cube login --api-key YOUR_API_KEY --url https://TENANT.cubecloud.dev`. See
 [authentication][ref-cli-auth] for details.
 
 ### Connect a repository to a CLI deployment {#connecting-github-on-a-cli-deployment}
 
 You can [connect a GitHub repository](#deploy-with-github) or [another Git
 repository](#connect-another-git-repository) to a CLI deployment. Pushes to
-branches already added to Cube, other than the production branch, sync
-automatically. Pushes to the production branch don't deploy: production changes
-only when someone runs `cube deploy`, for example from your CI/CD pipeline
-after a release is approved.
+any branch already added to Cube sync automatically, including the production
+branch. Pushes to the production branch don't deploy: production changes only
+when someone runs `cube deploy`, for example from your CI/CD pipeline after a
+release is approved.
 
 ### Development mode with CLI deployments
 

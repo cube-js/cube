@@ -3,6 +3,10 @@ title: Import a Git repository
 description: Create a deployment from a Git repository that holds an existing Cube project, connected over SSH, and connect it to your database.
 ---
 
+Use this guide to create a deployment from a Git repository on any host that
+already holds a Cube project. Cube connects to the repository over SSH and builds
+production from pushes to its production branch.
+
 ## Step 1: Create an account
 
 Navigate to [cubecloud.dev](https://cubecloud.dev/), and create an account.
@@ -42,7 +46,7 @@ Enter the SSH URL of your Git repository, and click **Generate SSH key**:
 
 Copy the SSH key and add it to your Git host with write access to the
 repository, such as a deploy key with write permission or the SSH keys of an
-account that can push to it: Cube needs read and write access. Back in Cube,
+account that can push to it. Back in Cube,
 click **Connect**. Cube connects to the repository and shows its webhook URL:
 
 <Frame>
@@ -56,9 +60,8 @@ connection.
 
 ### Webhook format
 
-Cube recognizes push webhooks in the formats sent by GitHub, GitLab, Bitbucket,
-and Azure DevOps out of the box, so you can usually point your repository's
-native webhook integration at the webhook URL without any extra configuration.
+Cube recognizes the push webhooks of GitHub, GitLab, Bitbucket and Azure
+DevOps, so you can add the webhook URL to their native webhook settings as is.
 
 If your Git host does not send one of these formats (for example, AWS
 CodeCommit), or you want to trigger a sync from a CI/CD pipeline or manually,
