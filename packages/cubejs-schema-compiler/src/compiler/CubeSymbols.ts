@@ -945,7 +945,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   protected buildLinkSqlWithParams(cubeName: string, baseSql: any, params: Array<any>) {
     const resolvedParams = params.map((param) => {
       const rawKey = typeof param.key === 'function' ? param.key() : param.key;
-      const encodedKey = encodeURIComponent(rawKey).replace(/'/g, "''");
+      const encodedKey = encodeURIComponent(rawKey);
       return { encodedKey, valueFn: param.value };
     });
 
@@ -975,14 +975,15 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     const allArgs = [cubeName, 'SQL_UTILS', ...extraArgs];
 
+    // The dialect isn't known at compile time, so SQL_UTILS builds the address SQL.
     const body = `
       var base = \`\${(${baseSql.toString()})(${baseSqlArgs.join(', ')})}\`;
+      var params = [];
       ${resolvedParams.map((p, idx) => {
-        const sep = idx === 0 ? '?' : '&';
         const paramArgs = paramArgSets[idx].join(', ');
-        return `base += " || '${sep}${p.encodedKey}=' || " + SQL_UTILS.urlEncode((${p.valueFn.toString()})(${paramArgs}));`;
+        return `params.push({ key: ${JSON.stringify(p.encodedKey)}, value: (${p.valueFn.toString()})(${paramArgs}) });`;
       }).join('\n      ')}
-      return base;
+      return params.length ? SQL_UTILS.linkUrl(base, params) : base;
     `;
 
     // eslint-disable-next-line no-new-func
