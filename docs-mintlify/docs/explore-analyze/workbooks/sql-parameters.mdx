@@ -36,8 +36,7 @@ HAVING MEASURE(count) > :min_orders
 
 ## Creating a parameter
 
-Parameters belong to the workbook, so every report in it can use them. To
-create one in a workbook report:
+To create a parameter in a workbook report:
 
 - Open the "…" menu in the semantic view's header in the data pane and choose
   **Create parameter**.
@@ -280,13 +279,11 @@ the parameter behaves as if you had typed it.
 
 ## Setting a report's value {#setting-a-reports-value}
 
-A report can use its own value of a parameter instead of the default.
-
-Each parameter that the report's SQL uses has a chip in the filter row, ahead
-of the filter chips. A parameter the SQL no longer uses keeps its chip while
-the report has its own value for it. The chip shows the parameter's title, or `:name`, and its current
-value. In an advanced semantic query, the parameter chips are the only
-chips in the row.
+Each parameter that the report's SQL uses has a chip in the filter row, ahead of
+the filter chips. A parameter the SQL no longer uses keeps its chip while the
+report has its own value for it. The chip shows the parameter's title, or
+`:name`, and its current value. In an advanced semantic query, the parameter
+chips are the only chips in the row.
 
 Click the chip, or the parameter in the **Parameters** section, to set the
 report's own value:
@@ -339,8 +336,10 @@ fill an **End of range** parameter, so one date range control sets both
   />
 </Frame>
 
-The filter fills every chart whose SQL uses the parameter, whatever semantic
-view the chart is built on, and its value wins over the report's own value.
+The filter fills every chart it reaches whose SQL uses the parameter, whatever
+semantic view the chart is built on. A filter placed in a
+[tab][ref-controls-in-a-tab] reaches only that tab's charts. Its value wins
+over the report's own value.
 Until a viewer picks a value, the filter fills the value set in the builder, or
 the parameter's default. A chart can [opt out][ref-parameter-filters] in
 **Controls mapping**. A filter can't fill a [SQL expression
@@ -355,6 +354,7 @@ parameter](#sql-expression-parameters).
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
 [ref-api-create-parameter]: /api-reference/workbooks/create-a-workbook-parameter
 [ref-api-update-parameter]: /api-reference/workbooks/update-a-workbook-parameter

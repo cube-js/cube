@@ -152,10 +152,11 @@ pin at each boundary. Choose how to define the bins:
   />
 </Frame>
 
-A range starts out as the column's minimum and maximum. Each bin includes its
-lower bound and excludes the upper one, so no row is dropped. Cube turns the
-range into fixed boundaries when you create the field: values outside the
-range that arrive later join the first or last bin.
+For **Bin count** and **Bin size**, the range starts out as the column's
+minimum and maximum. Each bin includes its lower bound and excludes the upper
+one. Cube turns the range into fixed boundaries when you create the field.
+Values outside them, including ones that arrive later, join the open-ended
+first or last bin, so no row is dropped.
 
 The panel lists the bins with the number of rows in each. To rename a bin, type
 over its label. Rows where the dimension is `NULL` get a bin of their own,
@@ -407,11 +408,10 @@ See [After a field's type changes][ref-type-change].
 
 ## Promoting to a workbook field
 
-A query field belongs to one report. A **workbook field** belongs to the
-workbook: it's listed under **Workbook fields** in the data pane of every
-report on the same semantic view, and dashboard
-[filters and field switchers](#using-calculated-fields-on-dashboards) can use
-it.
+A **workbook field** belongs to the workbook: it's listed under **Workbook
+fields** in the data pane of every report on the same semantic view, and
+dashboard [filters and field switchers](#using-calculated-fields-on-dashboards)
+can use it.
 
 <iframe
   width="100%"
