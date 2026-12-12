@@ -2429,9 +2429,13 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD`
 
-If `true`, a table that is still being created is not compacted while its imports
-run. After the last import, its chunks are built into final partitions in one pass.
-This cuts the rewrites of large imported tables. Takes effect only when
+If `true`, a table that is still being created is not split into partitions while
+its imports run. Cube Store only merges imported chunks into larger chunks once
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
+of them pile up. After the last import, the chunks are built into the table's final
+partitions in one pass, up to
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
+rows. This cuts the rewrites of large imported tables. Takes effect only when
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set.
 
@@ -2443,7 +2447,9 @@ is set.
 
 The maximum number of chunks a single build reads at once when
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled.
-Larger values use more memory per build; values below `2` are raised to `2`.
+When a partition has more chunks, Cube Store first merges its smallest chunks into
+larger ones. Larger values use more memory per build; values below `2` are raised to
+`2`.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2455,16 +2461,16 @@ The maximum number of rows a single build or chunk merge rewrites when
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) is enabled, so
 that each job finishes within the job timeout and merged chunks stay bounded. Rows
 beyond it are moved into the built partitions afterwards and compacted the regular
-way, so a larger table costs more rewrites than one within the limit.
+way.
 
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid number  | `250000000`            | `250000000`           |
+| Possible Values    | Default in Development | Default in Production |
+| ------------------ | ---------------------- | --------------------- |
+| A positive integer | `250000000`            | `250000000`           |
 
 ## `CUBESTORE_GCP_CREDENTIALS`
 
 A Base64-encoded JSON key for connecting to Google Cloud. Required when
-using Google Cloud Storage
+using Google Cloud Storage.
 
 | Possible Values                                                                 | Default in Development | Default in Production |
 | ------------------------------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2481,7 +2487,7 @@ Google Cloud Storage.
 
 ## `CUBESTORE_GCS_BUCKET`
 
-The name of a bucket in GCS. Required when using GCS
+The name of a bucket in GCS. Required when using GCS.
 
 | Possible Values                                 | Default in Development | Default in Production |
 | ----------------------------------------------- | ---------------------- | --------------------- |
@@ -2489,7 +2495,7 @@ The name of a bucket in GCS. Required when using GCS
 
 ## `CUBESTORE_GCS_SUB_PATH`
 
-The path in a GCS bucket to store pre-aggregations. Optional
+The path in a GCS bucket to store pre-aggregations. Optional.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -2544,7 +2550,8 @@ The port for Cube Store to listen to HTTP connections on. Ignored when
 If `true`, jobs of tables that are still being created run in the order the tables
 were created. Tables created at the same time then become ready one after another
 instead of all at once. Other jobs can wait for such tables, but no longer than the
-create-table timeout (twice `CUBESTORE_IMPORT_JOB_TIMEOUT`). Jobs of streaming
+create-table timeout: twice `CUBESTORE_IMPORT_JOB_TIMEOUT`, which is 600 seconds by
+default. Jobs of streaming
 tables are never delayed by it.
 
 | Possible Values | Default in Development | Default in Production |
@@ -2861,7 +2868,7 @@ items are processed. `0` means no limit.
 
 A path on the local filesystem to store metadata and datasets from all nodes as
 if it were remote storage. Not required if using GCS/S3. Not recommended for
-production usage
+production usage.
 
 | Possible Values                                             | Default in Development | Default in Production |
 | ----------------------------------------------------------- | ---------------------- | --------------------- |
@@ -3055,7 +3062,7 @@ insertion.
 ## `CUBESTORE_WORKER_PORT`
 
 The port for Cube Store workers to listen to connections on. When set, the node
-will start as a Cube Store **worker** in the cluster
+will start as a Cube Store **worker** in the cluster.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -3074,12 +3081,6 @@ Should be passed to the Cube Store router and to each Cube Store worker.
 ```dotenv
 CUBESTORE_WORKERS=worker-1:3123,localhost:3124,123.124.125.128:3123
 ```
-
-Used to implement stateless addressing within a Cube Store cluster.
-By analyzing `CUBESTORE_WORKERS` and `CUBESTORE_SERVER_NAME`, each node
-is able to determine its position within a Cube Store cluster.
-This allows each worker to know which pre-aggregation partitions it owns
-and how the load is distributed across all workers.
 
 ## `CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`
 

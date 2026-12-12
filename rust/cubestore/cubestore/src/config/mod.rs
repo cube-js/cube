@@ -533,6 +533,11 @@ pub trait ConfigObj: DIService {
 
     fn import_job_timeout(&self) -> u64;
 
+    /// How long a table may take to become ready after it is created.
+    fn create_table_timeout(&self) -> Duration {
+        Duration::from_secs(self.import_job_timeout() * 2)
+    }
+
     /// Whether `CREATE TABLE ... LOCATION` may read a local filesystem path.
     /// `temp://` import locations are always allowed regardless of this setting.
     fn location_allow_local_fs(&self) -> bool;
@@ -3375,7 +3380,7 @@ impl Config {
                     i.get_service_typed().await,
                     c.wal_split_threshold() as usize,
                     Duration::from_secs(c.query_timeout()),
-                    Duration::from_secs(c.import_job_timeout() * 2),
+                    c.create_table_timeout(),
                     query_cache_to_move,
                     i.get_service_typed().await,
                 )

@@ -4572,7 +4572,7 @@ impl MetaStore for RocksMetaStore {
         // Past the create-table deadline a table can no longer become ready, so boosting its jobs
         // further would only delay everyone else.
         let max_table_boost =
-            chrono::Duration::seconds(self.store.config.import_job_timeout() as i64 * 2);
+            chrono::Duration::seconds(self.store.config.create_table_timeout().as_secs() as i64);
         self.write_operation("start_processing_job", move |db_ref, batch_pipe| {
             let table = JobRocksTable::new(db_ref.clone());
             let candidates = table

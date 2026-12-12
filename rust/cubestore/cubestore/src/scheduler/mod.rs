@@ -1608,7 +1608,8 @@ impl SchedulerImpl {
         let ready = table.get_row().is_ready();
         // A deferred build finishes within the create-table deadline, so a table ready past it
         // compacts on chunk events like any other.
-        let build_deadline = chrono::Duration::seconds(self.config.import_job_timeout() as i64 * 2);
+        let build_deadline =
+            chrono::Duration::seconds(self.config.create_table_timeout().as_secs() as i64);
         let built_long_ago = table
             .get_row()
             .created_at()
