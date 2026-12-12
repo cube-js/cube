@@ -123,10 +123,10 @@ module.exports = {
 </CodeGroup>
 
 If your tenants' databases share a server and differ only in name, have
-`driver_factory` build the database name from the tenant, and keep only the
-tenant names in `databases`: `scheduled_refresh_contexts` needs them, and
-`driver_factory` uses them to reject unknown tenants. Keep the other options as
-they are. See [multitenancy][ref-multitenancy-multiple-dbs].
+`driver_factory` return one `host` and build `database` from the tenant, such as
+`ecom_avocado` for `avocado`. Keep the tenant names in `databases`:
+`scheduled_refresh_contexts` lists them, and `driver_factory` rejects tenants
+that aren't there. Keep the other options as they are.
 
 ## Data modeling
 
@@ -254,6 +254,5 @@ The request from `peach` fails with HTTP status 500 and the error that
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-pre-aggregations]: /docs/pre-aggregations
-[ref-multitenancy-multiple-dbs]: /embedding/multitenancy#multiple-db-instances-with-same-data-model
 [ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
