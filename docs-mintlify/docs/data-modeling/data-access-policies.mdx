@@ -113,8 +113,10 @@ every region granted by every matching policy:
 - **A member is masked** when no granting policy gives it unconditional full
   access through `member_level`, but some matching policy lists it under
   `member_masking`.
-- **Access is denied** (an empty result) only when a queried member is granted
-  by **no** matching policy at all.
+- **Access is denied** (an empty result) only when a queried member, or a
+  member referenced in a join condition that needs a grant (see
+  [Member-level access](#member-level-access)), is granted by **no** matching
+  policy at all.
 
 #### Diagram and behavior
 
@@ -195,6 +197,32 @@ a view that exposes a subset of columns from a table, it doesnt matter if the
 columns in the table are public or not, the view will expose them anyway.
 
 </Info>
+
+The view's member-level security rules apply only to members read through the
+view. If the same query also references a cube member directly (as a dimension,
+measure, segment, or filter), that member is checked against the member-level security rules of its cube.
+
+Members referenced in join conditions, e.g., `{customers.id}`, are checked too,
+except in a join that defines an [`alias`](/reference/data-modeling/joins#alias)
+and in joins reached through one:
+
+- Join keys need no grant in a join that a view in the query makes, as long as
+  the query reads no member of their cube directly. A view makes a join when
+  the join is on the `join_path` that leads to a view member the query reads,
+  when that member's own SQL references a member of a directly joined cube, or
+  when the query reads both joined cubes only through views.
+  E.g., with a view that includes `orders.number` and, through
+  `join_path: orders.customers.regions`, `regions.city`, a query of both view
+  members joins through `customers` without a grant on its join keys.
+- Otherwise, join keys must be granted by the member-level security rules of
+  their cube. This applies to the join keys of a cube that the query reads a
+  member of directly, and to every join that no view in the query makes, e.g.,
+  the join through `customers` in a query that reads `orders.number` and
+  `regions.city` directly rather than through the view, or a join from a cube
+  read through a view to a cube outside that view. If they are not granted,
+  access is denied and the query returns no rows.
+
+Join conditions that reference columns, e.g., `{customers}.id`, are not checked.
 
 ### Row-level access
 
