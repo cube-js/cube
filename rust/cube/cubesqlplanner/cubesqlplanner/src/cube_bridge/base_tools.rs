@@ -54,11 +54,13 @@ pub trait BaseTools {
         hints: Vec<JoinHintItem>,
     ) -> Result<Vec<Rc<dyn JoinDefinition>>, CubeError>;
 
+    /// `cube_name` is the data-model cube the member belongs to: `WATERMARKS` reads its refresh groups.
     fn compile_member_sql(
         &self,
         member_sql: Rc<dyn MemberSql>,
         security_context: Rc<dyn SecurityContext>,
         arg_names: Vec<String>,
+        cube_name: String,
     ) -> Result<CompiledMemberTemplate, CubeError>;
 
     /// Runs a measure `case.when[].context` function against `query_context`

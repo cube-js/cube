@@ -140,6 +140,7 @@ impl BaseTools for MockBaseTools {
         member_sql: Rc<dyn MemberSql>,
         _security_context: Rc<dyn SecurityContext>,
         _arg_names: Vec<String>,
+        _cube_name: String,
     ) -> Result<CompiledMemberTemplate, CubeError> {
         let mock = member_sql
             .as_any()

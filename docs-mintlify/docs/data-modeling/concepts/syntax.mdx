@@ -352,7 +352,8 @@ the member reference itself (see
 A cube that [extends][ref-extending-cubes] another one inherits its references
 to `CUBE`, and they point to the child cube.
 
-Other [context variables][ref-context-variables] include `FILTER_PARAMS`, which passes a query's filters into a cube's SQL, and
+Other [context variables][ref-context-variables] include `FILTER_PARAMS`, which passes a query's filters into a cube's SQL,
+`WATERMARKS`, which reads the watermark of a refresh group, and
 `COMPILE_CONTEXT`, which helps build dynamic data models.
 
 ### Members of other cubes

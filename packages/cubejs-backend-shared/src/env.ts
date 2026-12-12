@@ -157,6 +157,7 @@ export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boole
       'CUBEJS_PRE_AGGREGATIONS_BUILDER',
       'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
       'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
+      'CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER',
     ]);
 
     for (const key of Object.keys(process.env)) {

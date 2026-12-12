@@ -238,7 +238,13 @@
                 ]
               },
               "docs/pre-aggregations/matching-pre-aggregations",
-              "docs/pre-aggregations/refreshing-pre-aggregations",
+              {
+                "group": "Refreshing pre-aggregations",
+                "root": "docs/pre-aggregations/refreshing-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/refresh-groups"
+                ]
+              },
               "docs/pre-aggregations/lambda-pre-aggregations",
               {
                 "group": "Cube Store architecture",
