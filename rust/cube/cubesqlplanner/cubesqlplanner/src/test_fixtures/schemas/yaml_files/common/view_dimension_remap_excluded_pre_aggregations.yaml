@@ -1,0 +1,131 @@
+# view_dimension_remap_excluded.yaml with rollups: the snapshot by site, and
+# carts by their creation month and site.
+cubes:
+  - name: calendar
+    sql_table: vdx_calendar
+    dimensions:
+      - name: dt_ts
+        type: time
+        sql: dt_ts
+        primary_key: true
+      - name: dt_year
+        type: string
+        sql: dt_year
+      - name: dt_year_month
+        type: string
+        sql: dt_year_month
+
+  - name: sites
+    sql_table: vdx_sites
+    dimensions:
+      - name: msid
+        type: string
+        sql: msid
+        primary_key: true
+      - name: country
+        type: string
+        sql: country
+
+  - name: site_status
+    sql_table: vdx_site_status
+    joins:
+      - name: sites
+        sql: "{CUBE}.msid = {sites.msid}"
+        relationship: one_to_one
+      - name: calendar
+        sql: "{CUBE}.first_ready_date = {calendar.dt_ts}"
+        relationship: many_to_one
+    dimensions:
+      - name: msid
+        type: string
+        sql: msid
+        primary_key: true
+    measures:
+      - name: lead_nurturing
+        type: count
+        filters:
+          - sql: "{CUBE}.is_lead_nurturing"
+    pre_aggregations:
+      - name: lead_nurturing_by_site
+        measures:
+          - lead_nurturing
+        dimensions:
+          - sites.msid
+
+  - name: carts
+    sql_table: vdx_carts
+    joins:
+      - name: sites
+        sql: "{CUBE}.msid = {sites.msid}"
+        relationship: many_to_one
+      - name: calendar
+        alias: created_cal
+        sql: "{CUBE}.created_date = {created_cal.dt_ts}"
+        relationship: many_to_one
+      - name: calendar
+        alias: paid_cal
+        sql: "{CUBE}.paid_date = {paid_cal.dt_ts}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: string
+        sql: id
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: counts_by_created_month
+        measures:
+          - count
+        dimensions:
+          - created_cal.dt_year
+          - created_cal.dt_year_month
+          - sites.msid
+
+views:
+  - name: biz
+    dimensions:
+      - name: dt_ts
+        shared: true
+      - name: dt_year
+        shared: true
+      - name: dt_year_month
+        shared: true
+      - name: dt_label
+        type: string
+        sql: "'Y' || {dt_year}"
+    cubes:
+      - join_path: sites
+        includes:
+          - msid
+          - country
+        dimension_remap:
+          dt_ts: { exclude: true }
+          dt_year: { exclude: true }
+          dt_year_month: { exclude: true }
+      - join_path: site_status
+        prefix: true
+        includes:
+          - lead_nurturing
+        dimension_remap:
+          dt_ts: { exclude: true }
+          dt_year: { exclude: true }
+          dt_year_month: { exclude: true }
+      - join_path: carts
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_ts: carts.created_cal.dt_ts
+          dt_year: { dimension: carts.created_cal.dt_year }
+          dt_year_month: carts.created_cal.dt_year_month
+      - join_path: carts
+        alias: carts_paid
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_ts: carts.paid_cal.dt_ts
+          dt_year: carts.paid_cal.dt_year
+          dt_year_month: carts.paid_cal.dt_year_month

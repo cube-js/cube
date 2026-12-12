@@ -2,12 +2,11 @@ use super::MergeStrategy;
 use crate::logical_plan::Merge;
 use crate::physical_plan::sql_nodes::SqlNodesFactory;
 use crate::physical_plan::{
-    Expr, From, FromSource, JoinBuilder, JoinCondition, QualifiedColumnName,
-    ReferenceSubstitutions, ReferencesBuilder, Select, SelectBuilder, SingleAliasedSource,
+    Expr, From, FromSource, JoinBuilder, JoinCondition, QualifiedColumnName, Select, SelectBuilder,
+    SingleAliasedSource,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
 use crate::physical_plan_builder::PushDownBuilderContext;
-use crate::planner::symbols::transforms;
 use crate::planner::MemberSymbol;
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -59,47 +58,6 @@ impl<'a> FullJoinMergeStrategy<'a> {
         let result = join_builder.build();
         Ok(From::new_from_join(result))
     }
-
-    fn select_over_join_pair(
-        &self,
-        from: Rc<From>,
-        dimensions: &Vec<Rc<MemberSymbol>>,
-        measures: &Vec<Rc<MemberSymbol>>,
-    ) -> Result<Rc<Select>, CubeError> {
-        let query_tools = self.builder.query_tools();
-        let context_factory = SqlNodesFactory::new();
-        let references_builder = ReferencesBuilder::new(from.clone());
-        let mut substitutions = ReferenceSubstitutions::new();
-        for dimension in dimensions.iter() {
-            self.builder.collect_query_dimension_substitution(
-                dimension,
-                &references_builder,
-                &from,
-                &mut substitutions,
-            )?;
-        }
-        for measure in measures {
-            references_builder.collect_substitutions_for_member(
-                measure.clone(),
-                &None,
-                &mut substitutions,
-            )?;
-        }
-
-        let mut select_builder =
-            SelectBuilder::new(from.substitute_join_conditions(&substitutions)?);
-        for dimension in dimensions.iter() {
-            let dimension = transforms::substitute_by_name(dimension, &substitutions)?;
-            self.builder
-                .project_query_dimension(&dimension, &mut select_builder)?;
-        }
-        for measure in measures {
-            let measure = transforms::substitute_by_name(measure, &substitutions)?;
-            select_builder.add_projection_member(&measure, None);
-        }
-        let res = Rc::new(select_builder.build(query_tools.clone(), context_factory));
-        Ok(res)
-    }
 }
 
 impl MergeStrategy for FullJoinMergeStrategy<'_> {
@@ -136,11 +94,13 @@ impl MergeStrategy for FullJoinMergeStrategy<'_> {
         measures.append(&mut query_measures);
         let mut result = self.full_join(left_query, right_query, &dimensions)?;
         for (query, mut query_measures) in queries_iter {
-            let left_query = self.select_over_join_pair(result, &dimensions, &measures)?;
+            let left_query =
+                super::select_members(self.builder, result, &dimensions, &measures, None)?;
             result = self.full_join(left_query, query, &dimensions)?;
             measures.append(&mut query_measures);
         }
-        let result_query = self.select_over_join_pair(result, &dimensions, &measures)?;
+        let result_query =
+            super::select_members(self.builder, result, &dimensions, &measures, None)?;
 
         Ok(From::new_from_subselect(
             result_query,

@@ -1,0 +1,11 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_excluded.rs
+assertion_line: 327
+expression: result
+---
+biz__msid
+---------
+s1       
+s2       
+s3       
+s4

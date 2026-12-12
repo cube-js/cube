@@ -387,14 +387,15 @@ impl LogicalFrom {
                 }
             }
             FromShape::Merge(merge) => {
-                let legs = merge
-                    .subqueries()
-                    .iter()
-                    .map(|leg| leg.id())
-                    .unique()
-                    .collect_vec();
                 for key in merge.schema().all_dimensions() {
-                    schema.add(key, Provider::MergeKey(legs.clone()))?;
+                    let legs = merge
+                        .subqueries()
+                        .iter()
+                        .filter(|leg| leg.schema().has_dimension(key))
+                        .map(|leg| leg.id())
+                        .unique()
+                        .collect_vec();
+                    schema.add(key, Provider::MergeKey(legs))?;
                 }
                 for leg in merge.subqueries().iter() {
                     for member in leg.schema().all_members() {

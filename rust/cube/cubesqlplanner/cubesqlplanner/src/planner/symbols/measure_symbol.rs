@@ -784,7 +784,7 @@ impl crate::utils::debug::DebugSql for MeasureSymbol {
 pub(super) fn compile_dimension_remap(
     compiler: &mut Compiler,
     view: &CubeId,
-    mappings: Option<&HashMap<String, String>>,
+    mappings: Option<&HashMap<String, Option<String>>>,
 ) -> Result<Vec<DimensionRemapping>, CubeError> {
     let Some(mappings) = mappings else {
         return Ok(vec![]);
@@ -794,7 +794,10 @@ pub(super) fn compile_dimension_remap(
         .sorted_by(|(a, _), (b, _)| a.cmp(b))
         .map(|(name, target)| {
             let dimension = compiler.add_dimension_evaluator(format!("{view}.{name}"))?;
-            let target = compiler.add_dimension_evaluator(target.clone())?;
+            let target = target
+                .as_ref()
+                .map(|target| compiler.add_dimension_evaluator(target.clone()))
+                .transpose()?;
             Ok(DimensionRemapping {
                 dimension: dimension.id().clone(),
                 target,

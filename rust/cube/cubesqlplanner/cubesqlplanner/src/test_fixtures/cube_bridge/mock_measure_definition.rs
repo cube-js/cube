@@ -55,7 +55,7 @@ pub struct MockMeasureDefinition {
     #[builder(default)]
     included: Option<bool>,
     #[builder(default)]
-    dimension_remap: Option<HashMap<String, String>>,
+    dimension_remap: Option<HashMap<String, Option<String>>>,
 }
 
 impl_static_data!(

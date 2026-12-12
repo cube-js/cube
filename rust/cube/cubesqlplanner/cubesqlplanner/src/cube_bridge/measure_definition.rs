@@ -56,9 +56,10 @@ pub struct MeasureDefinitionStatic {
     pub rolling_window: Option<RollingWindow>,
     /// Re-exported by a view from its `includes`, rather than declared by it.
     pub included: Option<bool>,
-    /// Shared dimension name -> full path of the dimension it stands for in this member's include.
+    /// Shared dimension name -> full path of the dimension it stands for in this member's include,
+    /// or `None` when the include excludes the shared dimension.
     #[serde(rename = "dimensionRemap")]
-    pub dimension_remap: Option<HashMap<String, String>>,
+    pub dimension_remap: Option<HashMap<String, Option<String>>>,
 }
 
 #[nativebridge::native_bridge(MeasureDefinitionStatic, with_static_meta)]

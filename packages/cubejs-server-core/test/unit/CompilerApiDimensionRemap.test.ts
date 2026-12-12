@@ -154,6 +154,164 @@ describe('CompilerApi row level security with view shared dimensions', () => {
     expect(query.filters).toEqual([]);
   });
 
+  test('reads no cube for a shared dimension the measure\'s include excludes', async () => {
+    content = model.replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+      - join_path: flights
+        alias: all_flights
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          code: {exclude: true}
+`);
+    const { denied } = await applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+      filters: [{ member: 'airport_traffic.code', operator: 'equals', values: ['SFO'] }],
+    });
+    expect(denied).toBe(false);
+  });
+
+  const withViewPolicy = (policy: string) => model
+    .replace(airportsPolicy, '')
+    .replace(`  - name: airport_traffic
+    dimensions:
+      - name: code
+        shared: true
+`, `  - name: airport_traffic
+    measures:
+      - name: all_flights_share
+        type: number
+        sql: "{CUBE.all_flights_count} / NULLIF({CUBE.arrivals_count}, 0)"
+    dimensions:
+      - name: code
+        shared: true
+      - name: code_label
+        type: string
+        sql: "'A' || {CUBE.code}"
+      - name: origin_label
+        type: string
+        sql: "'O' || {CUBE.info_origin}"
+`)
+    .replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+      - join_path: flights
+        alias: all_flights
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          code: {exclude: true}
+      - join_path: flights
+        alias: info
+        prefix: true
+        includes: [origin]
+        dimension_remap:
+          code: {exclude: true}
+      - join_path: flights
+        alias: route
+        prefix: true
+        includes: [destination]
+        dimension_remap:
+          code: flights.destination_airport.code
+    access_policy:
+${policy}`);
+
+  const rowFilterPolicy = (member: string) => `      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: "{CUBE}.${member}"
+              operator: equals
+              values: ["SFO"]
+`;
+
+  test.each([
+    ['a shared dimension', 'code', 'airport_traffic.code'],
+    ['a view dimension built on a shared dimension', 'code_label', 'airport_traffic.code_label'],
+  ])('rejects a view policy filtering rows by %s the measure\'s include excludes', async (_name, member, filterMember) => {
+    content = withViewPolicy(rowFilterPolicy(member));
+    await expect(applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+    })).rejects.toThrow(
+      `An access policy filters rows by '${filterMember}', which can't restrict 'airport_traffic.all_flights_count'`
+    );
+  });
+
+  test('rejects a view policy on a shared dimension a view measure\'s leaf excludes', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    await expect(applyRls({
+      measures: ['airport_traffic.all_flights_share'],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.all_flights_count'"
+    );
+  });
+
+  test('applies a view policy on a view dimension built on no shared dimension', async () => {
+    content = withViewPolicy(rowFilterPolicy('origin_label'));
+    const { denied, query } = await applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.origin_label"');
+  });
+
+  test('applies a view policy on a shared dimension to a measure whose include remaps it', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    const { query, denied } = await applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+      dimensions: ['airport_traffic.info_origin'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+  });
+
+  test('applies a view policy on a shared dimension that another dimension\'s include remaps', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    const { query, denied } = await applyRls({
+      dimensions: ['airport_traffic.info_origin', 'airport_traffic.route_destination'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"member":"airport_traffic.code","operator":"equals","values":["SFO"]');
+  });
+
+  test('rejects a view policy on a shared dimension that every dimension\'s include excludes', async () => {
+    content = withViewPolicy(rowFilterPolicy('code'));
+    await expect(applyRls({
+      dimensions: ['airport_traffic.info_origin'],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.info_origin'"
+    );
+  });
+
+  test('rejects a view policy unmasking by a shared dimension the measure\'s include excludes', async () => {
+    content = withViewPolicy(`      - group: "*"
+        member_level:
+          includes: [code]
+        member_masking:
+          includes: "*"
+        row_level:
+          allow_all: true
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: "{CUBE}.code"
+              operator: equals
+              values: ["SFO"]
+`);
+    await expect(applyRls({
+      measures: ['airport_traffic.all_flights_count'],
+      filters: [{ member: 'airport_traffic.code', operator: 'equals', values: ['SFO'] }],
+    })).rejects.toThrow(
+      "An access policy filters rows by 'airport_traffic.code', which can't restrict 'airport_traffic.all_flights_count'"
+    );
+  });
+
   test('allows a remap within a cube without access policies', async () => {
     const { denied } = await applyRls({
       measures: ['route_ends.arrivals_count'],

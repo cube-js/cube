@@ -38,9 +38,10 @@ pub struct DimensionDefinitionStatic {
     pub included: Option<bool>,
     /// A view dimension each include of the view remaps to a dimension of its own.
     pub shared: Option<bool>,
-    /// Shared dimension name -> full path of the dimension it stands for in this member's include.
+    /// Shared dimension name -> full path of the dimension it stands for in this member's include,
+    /// or `None` when the include excludes the shared dimension.
     #[serde(rename = "dimensionRemap")]
-    pub dimension_remap: Option<HashMap<String, String>>,
+    pub dimension_remap: Option<HashMap<String, Option<String>>>,
 }
 
 #[nativebridge::native_bridge(DimensionDefinitionStatic, with_static_meta)]

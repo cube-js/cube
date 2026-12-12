@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_excluded.rs
+assertion_line: 236
+expression: result
+---
+biz__site_status_lead_nurturing | biz__carts_count
+--------------------------------+-----------------
+2                               | 3

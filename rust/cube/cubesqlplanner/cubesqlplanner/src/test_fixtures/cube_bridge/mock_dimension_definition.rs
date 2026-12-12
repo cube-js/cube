@@ -54,7 +54,7 @@ pub struct MockDimensionDefinition {
     #[builder(default)]
     shared: Option<bool>,
     #[builder(default)]
-    dimension_remap: Option<HashMap<String, String>>,
+    dimension_remap: Option<HashMap<String, Option<String>>>,
 }
 
 impl_static_data!(

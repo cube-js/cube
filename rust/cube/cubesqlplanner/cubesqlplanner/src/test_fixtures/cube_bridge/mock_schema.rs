@@ -467,7 +467,7 @@ pub struct ViewCube {
     pub prefix: bool,
     /// Prefix of the members when `prefix` is set; defaults to the last segment of `join_path`.
     pub alias: Option<String>,
-    pub dimension_remap: Option<HashMap<String, String>>,
+    pub dimension_remap: Option<HashMap<String, Option<String>>>,
 }
 
 pub struct MockViewBuilder {
@@ -607,7 +607,7 @@ impl MockViewBuilder {
             let targets = self
                 .view_cubes
                 .iter()
-                .filter_map(|view_cube| view_cube.dimension_remap.as_ref()?.get(&name).cloned())
+                .filter_map(|view_cube| view_cube.dimension_remap.as_ref()?.get(&name).cloned()?)
                 .map(|path| {
                     let parts = path.split('.').collect::<Vec<_>>();
                     let (member, cube_path) = parts.split_last().unwrap();
