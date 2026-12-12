@@ -112,7 +112,7 @@ filters doesn't leave Cube. The `security_context` field is exported as is.
 The `requests` cube reads every exported file from the bucket. Each row is one
 API request that read data and got a response. Durations are converted to seconds, and timestamps
 to `time` dimensions. `user_email` is the email of the Cube user who made the
-request, empty for requests made with an API key or a custom token.
+request. It is `NULL` for requests made with an API key or a custom token.
 
 ```yaml
 cubes:

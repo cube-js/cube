@@ -151,9 +151,10 @@ token have no Cube user, so they show only under **Any**.
 ## Inspect an API request {#inspecting-api-queries}
 
 Click a request to open its page. The header shows the request's span ID and
-cache type. To find the request again from a script, pass the span ID to
-`--search` in the [CLI](#reading-query-history-programmatically). Tiles under
-the header sum up the request:
+cache type. To find a production REST, WS, GraphQL or SQL request again from a
+script, pass its span ID to `--search` in the
+[CLI](#reading-query-history-programmatically), adding `--from` if the request
+is older than 24 hours. Tiles under the header sum up the request:
 
 | Tile | Shows |
 | --- | --- |
@@ -361,8 +362,8 @@ curl --request GET \
 
 The list takes `from`, `to`, `status`, `apiType`, `minDurationMs` and `search`,
 and pages with `first` and `after`. A cursor in `after` keeps the first page's
-filters and ignores the others. [Authenticate][ref-api-auth] with an API key or
-an OAuth token with the `deployment.read` scope.
+filters and ignores the others. [Authenticate][ref-api-auth] with an API key, or
+with an OAuth access token that has the `deployment.read` scope.
 
 </Tab>
 </Tabs>
