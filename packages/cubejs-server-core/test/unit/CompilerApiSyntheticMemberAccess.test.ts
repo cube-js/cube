@@ -17,7 +17,11 @@ cubes:
         links:
           - name: search
             label: Search
-            url: "{status}"
+            url: "{search_url}"
+      - name: search_url
+        sql: "CONCAT('https://example.com/?q=', {CUBE}.status)"
+        type: string
+        public: false
       - name: city
         sql: city
         type: string
@@ -51,6 +55,7 @@ cubes:
         member_masking:
           includes:
             - status
+            - search_url
             - amount
 `;
 
