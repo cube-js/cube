@@ -83,8 +83,8 @@ flowchart TB
   `segments` as a column, so a query that doesn't apply one of them makes Cube
   aggregate across it. When the answer is yes, Cube reads the stored rows as
   they are, so any measure works, including `count_distinct` and `avg`. A
-  filter that sets a dimension to a single value with `equals` counts as
-  grouping by it.
+  filter that sets a dimension to a single value with `equals`, outside an
+  `or` group, counts as grouping by it.
 - **Are all leaf measures of the query additive?** When the query doesn't
   group by every rollup dimension, Cube has to aggregate the stored values
   again, e.g., sum the days of a month. That gives
@@ -189,10 +189,12 @@ These rules decide whether a rollup's time dimension serves a query:
   time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
   `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
   `allow_non_strict_date_range_match`. It matches when its dates fall on
-  period boundaries of the rollup's granularity, or when the rollup also lists
-  the time dimension in `dimensions`, which stores a row per distinct
-  timestamp. In the REST (JSON) API, pass the date range in
-  [`timeDimensions`][ref-time-dimensions-format] instead.
+  period boundaries of the rollup's granularity, e.g., `2024-01-01` to
+  `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
+  time dimension in `dimensions`, which stores a row per distinct timestamp.
+  For an `inDateRange` filter in the REST (JSON) API, you can also pass the
+  range in [`timeDimensions`][ref-time-dimensions-format] instead, where
+  `allow_non_strict_date_range_match` applies.
 - **Raw time dimension values.** A query that groups by the time dimension's
   raw values, not by a granularity, matches only a rollup that lists it in
   `dimensions`. A date range in `timeDimensions` without a `granularity` only
@@ -214,10 +216,10 @@ the query:
 - The rollup stores the [primary key][ref-primary-key] of the cube the query's
   joins start from, e.g., `orders` when `orders` joins `users`, and of every
   cube joined over a `one_to_many` relationship. Cubes joined over
-  `many_to_one` don't need their keys stored unless you set
-  [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped] to
-  `false`. Then an ungrouped query has to include the primary key of every cube
-  it joins, so the rollup stores all of these keys.
+  `many_to_one` don't need their keys stored, unless the [primary key check for
+  ungrouped queries][ref-env-allow-ungrouped] is on (it is off by default).
+  Then an ungrouped query has to include the primary key of every cube it
+  joins, so the rollup stores all of these keys.
 - The rollup has no members of cubes the query doesn't join.
 
 ### Matching switch dimensions
@@ -516,7 +518,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   rollup at `day`.
 - **A date range in a filter misses the rollup.** See [Matching time
   dimensions](#matching-time-dimensions) for when a date filter matches and
-  where to pass the range instead.
+  how to make it match.
 - **A time zone with no built copy.** In production, API instances don't build
   pre-aggregations by default
   ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
