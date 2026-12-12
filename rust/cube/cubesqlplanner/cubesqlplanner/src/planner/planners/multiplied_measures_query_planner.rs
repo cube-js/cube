@@ -172,7 +172,7 @@ impl MultipliedMeasuresQueryPlanner {
                 .plan_queries(&subquery_dimensions, scope)?
         };
 
-        let primary_keys_dimensions = self.common_utils.primary_keys_dimensions(key_cube)?;
+        let primary_keys_dimensions = self.common_utils.join_back_keys(key_cube)?;
         let keys_subquery =
             self.key_query(&primary_keys_dimensions, key_join.clone(), key_cube, scope)?;
 

@@ -83,4 +83,17 @@ impl CommonUtils {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(dims)
     }
+
+    /// Primary-key dimensions to join `cube_id`'s rows back on. Without a
+    /// key, every row of the cube would match, so this is an error.
+    pub fn join_back_keys(&self, cube_id: &CubeId) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
+        let dims = self.primary_keys_dimensions(cube_id)?;
+        if dims.is_empty() {
+            return Err(CubeError::user(format!(
+                "One or more Primary key is required for '{}' cube",
+                cube_id.target()
+            )));
+        }
+        Ok(dims)
+    }
 }
