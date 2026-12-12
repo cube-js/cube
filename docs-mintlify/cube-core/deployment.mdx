@@ -210,9 +210,9 @@ options on our Cube API instance:
 
 <Warning>
 
-If you're using [`queryRewrite`][ref-config-queryrewrite] for access control,
+If you're using [`query_rewrite`][ref-config-queryrewrite] for access control,
 then you must also configure
-[`scheduledRefreshContexts`][ref-config-sched-ref-ctx] so the refresh workers
+[`scheduled_refresh_contexts`][ref-config-sched-ref-ctx] so the refresh workers
 can correctly create pre-aggregations.
 
 </Warning>
@@ -355,9 +355,7 @@ Then start the build process by running the following command:
 docker build -t <YOUR-USERNAME>/cube-custom-image .
 ```
 
-Finally, update your `docker-compose.yml` to use your newly-built image. This
-sample mounts the whole folder, which works for Python packages; with
-`package.json`, mount individual files instead, as shown below:
+Finally, update your `docker-compose.yml` to use your newly-built image:
 
 ```yaml
 services:
@@ -561,5 +559,5 @@ data source usage.
 [link-nginx]: https://www.nginx.com/
 [ref-config-files]: /admin#cubepy-and-cubejs-files
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
-[ref-config-queryrewrite]: /reference/configuration/config#queryrewrite
-[ref-config-sched-ref-ctx]: /reference/configuration/config#scheduledrefreshcontexts
+[ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
+[ref-config-sched-ref-ctx]: /reference/configuration/config#scheduled_refresh_contexts

@@ -217,8 +217,9 @@ cubes:
 
 Without it, the string arrives in quotes, because Cube
 [escapes][jinja-docs-autoescaping] every string that a template inserts as a
-JSON string. This applies to strings from Python, loop variables, macro
-arguments and values set in the template. Numbers are inserted as they are. A
+JSON string. This applies to every string, wherever it comes from: Python
+functions, `env_var()`, `COMPILE_CONTEXT`, loop variables, macro arguments and
+values set in the template. Numbers are inserted as they are. A
 macro's output is inserted as it is, so a macro call needs no `safe`; only the
 strings inside the macro do.
 
@@ -268,8 +269,7 @@ safe, so `sql | safe | indent(10)` loses the mark and the SQL arrives quoted, as
 ```
 
 A missing `indent` surfaces as a YAML parse error far from the macro that
-caused it, and `safe` before `indent` leaves the SQL quoted. In Cube, [preview
-the rendered YAML](#previewing-yaml) to find either.
+caused it. In Cube, [preview the rendered YAML](#previewing-yaml) to find it.
 
 ## Read environment variables
 
