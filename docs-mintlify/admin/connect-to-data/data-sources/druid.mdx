@@ -77,14 +77,20 @@ CUBEJS_DB_PASS=**********
 To connect over HTTPS, start `CUBEJS_DB_URL` with `https://`. If you set
 `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT` instead, set `CUBEJS_DB_SSL=true`.
 
+If the server certificate is signed by a private CA, set
+[`NODE_EXTRA_CA_CERTS`][ref-env-node-extra-ca-certs] to the path of a PEM file
+with the CA certificate, and restart Cube. In Cube, commit the file to your
+data model's repository, e.g., as `certs/ca.pem`, and set the variable to
+`/cube/conf/certs/ca.pem`.
+
 ## Limitations
 
-- Cube can't connect to a Druid cluster that requires a client certificate, or
-  whose server certificate isn't signed by a publicly trusted certificate
-  authority. Cube reads no certificate variables for Druid.
+- Cube can't send a client certificate to Druid, so it can't connect to a
+  cluster that requires one. Cube reads no certificate variables for Druid.
 - Cube doesn't test the connection to Druid when you save the connection. A
   wrong URL or wrong credentials show up as an error on the first query.
 
 [druid]: https://druid.apache.org/
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
 [ref-deployment-env-vars]: /admin/deployment#environment-variables

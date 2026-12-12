@@ -133,8 +133,8 @@ that don't use a pre-aggregation, Cube computes them with Pinot's
 
 <Info>
 
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
+Learn more about [pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
 
 </Info>
 
@@ -162,11 +162,20 @@ Pinot doesn't support export buckets.
 Cube connects to the broker over HTTP by default. To use HTTPS, set
 `CUBEJS_DB_SSL=true`, or start `CUBEJS_DB_HOST` with `https://`.
 
+If the server certificate is signed by a private CA, set
+[`NODE_EXTRA_CA_CERTS`][ref-env-node-extra-ca-certs] to the path of a PEM file
+with the CA certificate, and restart Cube. In Cube, commit the file to your
+data model's repository, e.g., as `certs/ca.pem`, and set the variable to
+`/cube/conf/certs/ca.pem`.
+
 ## Limitations
 
-- Cube can't connect to a Pinot broker that requires a client certificate, or
-  whose certificate isn't signed by a publicly trusted certificate authority.
-  The `CUBEJS_DB_SSL_*` certificate variables have no effect for Pinot.
+- Cube can't send a client certificate to Pinot, so it can't connect to a
+  broker that requires one. Cube doesn't use the `CUBEJS_DB_SSL_*` certificate
+  variables for Pinot, but an invalid value in them still fails the connection
+  while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true` (see
+  [Using SSL connections to a data source][ref-recipe-ssl-limitations]). Leave
+  them unset.
 - If several brokers share one address and Cube can't reach them directly,
   batched and streamed results can fail when a follow-up request lands on
   another broker.
@@ -178,6 +187,8 @@ Cube connects to the broker over HTTP by default. To use HTTPS, set
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
+[ref-recipe-ssl-limitations]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [self-preaggs-batching]: #batching
 [pinot]: https://docs.pinot.apache.org/
 [link-pinot-msqe]: https://docs.pinot.apache.org/reference/multi-stage-engine

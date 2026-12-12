@@ -535,8 +535,9 @@ SQL is:
 SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
 ```
 
-So setting the default interval yourself makes Cube check more often than the
-default does: `every: '2 minutes'` is checked every 12 seconds.
+So an explicit `every` equal to the default makes Cube check more often than
+the default does. On BigQuery, for example, the default is checked every 2
+minutes, but `every: '2 minutes'` is checked every 12 seconds.
 
 #### Supported cron formats
 
