@@ -714,7 +714,9 @@ export const single = {
   },
 };
 
-export const sql = {};
+export const sql = { sql: { sql: ['SELECT count(*) FROM users', []] } };
+
+export const multiLoad = { queryType: 'regularQuery', results: [load] };
 
 export default (body = {}, status = 200) => () => ({
   async subscribe(callback) {
