@@ -13,9 +13,10 @@ Which of the SSL environment variables a data source supports depends on its dri
 
 | Data source | Supported variables |
 | --- | --- |
-| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
+| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB | All [variables](#variables) on this page |
 | Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
 | Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
+| Vertica | None. Set `V_TLS_MODE` instead (see the [Vertica page][ref-vertica-ssl]). Vertica ignores these variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 | Materialize | Only `CUBEJS_DB_SSL`. SSL is on and verifies the certificate unless you set it to `false`. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 
 Other data sources don't read these variables. Check the page of your [data
@@ -137,21 +138,22 @@ Cube passes these values to the TLS options of Node.js; check
   `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME`, or `CUBEJS_DB_SSL_CIPHERS`
   fails every connection with `is not a valid SSL passphrase` (or `servername`,
   `ciphers`). This applies to the data sources in the first row of the
-  [table](#use-case), Apache Pinot, and Materialize. Leave these variables unset.
+  [table](#use-case), Apache Pinot, Materialize, and Vertica. Leave these variables unset.
   To use an encrypted RSA private key, decrypt it with the `openssl rsa` command
   above, which asks for the passphrase.
-- For Apache Pinot and Materialize, when `CUBEJS_DB_SSL` or
+- For Apache Pinot, Materialize, and Vertica, when `CUBEJS_DB_SSL` or
   `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, a `CUBEJS_DB_SSL_CA`,
   `CUBEJS_DB_SSL_CERT`, or `CUBEJS_DB_SSL_KEY` value that isn't a PEM certificate or
-  key, or a path to one, fails the connection, even though neither data source uses
-  it.
-- For Materialize and Vertica, the `CUBEJS_DS_<NAME>_DB_SSL*` variables of an
-  additional data source have no effect: both read only the `CUBEJS_DB_SSL*`
-  variables of the default data source.
+  key, or a path to one, fails the connection, even though none of these data sources
+  uses it.
+- For Materialize, the `CUBEJS_DS_<NAME>_DB_SSL*` variables of an additional
+  data source have no effect: it reads only the `CUBEJS_DB_SSL*` variables of the
+  default data source.
 
 [nodejs-docs-tls-options]:
   https://nodejs.org/docs/latest/api/tls.html#tls_tls_createsecurecontext_options
 [ref-config-db]: /admin/connect-to-data/data-sources
+[ref-vertica-ssl]: /admin/connect-to-data/data-sources/vertica#ssl
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
 [ref-env-ssl-ca]: /reference/configuration/environment-variables#cubejs_db_ssl_ca

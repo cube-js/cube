@@ -1,52 +1,80 @@
 ---
 title: Vertica
-description: "OpenText Analytics Database (Vertica) is a columnar database designed for big data analytics."
+description: Connect Cube to OpenText Analytics Database (Vertica) with a host name, database and user credentials, as the deployment's default data source.
 ---
 
-[OpenText Analytics Database][opentext-adb] (Vertica) is a columnar database
-designed for big data analytics.
+Connect Cube to [OpenText Analytics Database][opentext-adb] (Vertica) to query
+its tables from your data model.
 
 ## Prerequisites
 
-- The hostname for the [Vertica][vertica] database server
-- The username/password for the [Vertica][vertica] database server
-- The name of the database to use within the [Vertica][vertica] database server
+- The host name of the [Vertica][vertica] server, and its port if it isn't
+  `5433`
+- The name of the database to use
+- A user name and password for the database
 
 ## Setup
 
-### Manual
+Cube's connection form doesn't offer Vertica. In Cube, add
+`CUBEJS_DB_TYPE=vertica` and the variables in the table below on the
+deployment's [**Environment variables**][ref-env-vars-page] page.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=vertica
 CUBEJS_DB_HOST=my.vertica.host
+CUBEJS_DB_NAME=my_vertica_database
 CUBEJS_DB_USER=vertica_user
 CUBEJS_DB_PASS=**********
-CUBEJS_DB_NAME=my_vertica_database
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable       | Description                                                                         | Possible Values                               | Required |
-| -------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)           | The host URL for a database                                                         | A valid database host URL                     |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)           | The port for the database connection                                                | A valid port number                           |    ❌    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)           | The username used to connect to the database                                        | A valid database username                     |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)           | The password used to connect to the database                                        | A valid database password                     |    ✅    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)             | The name of the database to connect to                                              | A valid database name                         |    ✅    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)            | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`                               |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)       | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number                                |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the server | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the server. Default: `5433`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name Cube logs in with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password Cube logs in with | A valid password | ✅ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections to the server that Cube keeps in its pool. Default: twice the sum of the query and pre-aggregation queue concurrency. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 ## SSL
 
-To enable SSL-encrypted connections between Cube and Verica, set the
-[`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how to
-configure custom certificates, please check out [Enable SSL Connections to the
-Database][ref-recipe-enable-ssl].
+The driver doesn't use `CUBEJS_DB_SSL` or the certificate variables, such as
+`CUBEJS_DB_SSL_CA`. Leave them unset: while `CUBEJS_DB_SSL` or
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail
+the connection (see [Using SSL connections][ref-recipe-ssl]). To encrypt the
+connection, set `V_TLS_MODE`, which the [Vertica client for
+Node.js][vertica-nodejs] reads:
+
+| `V_TLS_MODE` | What Cube does |
+| --- | --- |
+| `disable` | Connects without encryption. This is the default. |
+| `require` | Encrypts the connection, but doesn't verify the server's certificate |
+| `verify-ca` | Also verifies that a trusted certificate authority signed the certificate |
+| `verify-full` | Also verifies that the certificate matches `CUBEJS_DB_HOST` |
+
+`verify-ca` and `verify-full` trust the certificate authorities that Node.js
+trusts. To trust your own instead, set `V_TLS_TRUSTED_CERTS` to the path of its
+certificate file in PEM format, not to the file's contents.
+
+## Limitations
+
+- The driver reads only the unprefixed variables above. It ignores the
+  `CUBEJS_DS_<NAME>_` prefix of a named data source and the
+  `CUBEJS_PRE_AGGREGATIONS_` prefix of separate pre-aggregation credentials.
+  So with [multiple data sources][ref-multiple-data-sources], use Vertica only
+  as the default data source.
 
 [opentext-adb]: https://www.opentext.com/products/analytics-database?o=vert
 [vertica]: https://www.vertica.com/documentation/vertica/all/
-[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[vertica-nodejs]: https://github.com/vertica/vertica-nodejs
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-recipe-ssl]: /recipes/configuration/using-ssl-connections-to-data-source#limitations

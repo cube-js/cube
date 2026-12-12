@@ -1,6 +1,6 @@
 ---
 title: Hive / SparkSQL
-description: The driver for Hive / SparkSQL is deprecated and community-supported, and is not maintained by Cube or the database vendor.
+description: Connect Cube to Apache Hive, or to Spark SQL through a HiveServer2-compatible Thrift server, with a host name, database and user credentials.
 ---
 
 <Warning>
@@ -11,40 +11,76 @@ vendor.
 
 </Warning>
 
+Connect Cube to [Apache Hive][hive], or to Spark SQL through a Thrift server
+that speaks the HiveServer2 protocol, to query its tables from your data model.
+
 ## Prerequisites
 
-- The hostname for the [Hive][hive] database server
-- The username/password for the [Hive][hive] database server
+- The host name and port of the HiveServer2 or Spark Thrift server
+- The name of the database to use, if not `default`
+- A user name for the server, and a password if the server checks one
 
 ## Setup
 
-### Manual
+### Connection form
+
+In Cube, the **Hive/SparkSQL** form is the same in the deployment wizard's
+**Set up a database connection** step and in **Settings → Data sources**. All
+fields except **Password** are required:
+
+- **Hostname:** the host name or IP address of the server, without a scheme or
+  a port.
+- **Port:** the server's port, such as `10000` for HiveServer2. The form fills
+  in `10015`; change it to the port your server listens on.
+- **Database:** the database to query, such as `default`.
+- **Username:** the user Cube logs in as.
+- **Password:** the user's password, if the server checks one.
+
+{/* TODO: screenshot — Hive/SparkSQL connection form with Hostname, Port, Database, Username and Password */}
+
+If your server only accepts connections from known addresses, add Cube's IPs
+to its allowlist. You can copy them under **Allow queries from these IPs** on
+**Settings → Data sources**.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=hive
 CUBEJS_DB_HOST=my.hive.host
+CUBEJS_DB_PORT=10000
 CUBEJS_DB_NAME=my_hive_database
 CUBEJS_DB_USER=hive_user
 CUBEJS_DB_PASS=**********
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable        | Description                                                                         | Possible Values           | Required |
-| --------------------------- | ----------------------------------------------------------------------------------- | ------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)            | The host URL for a database                                                         | A valid database host URL |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)            | The port for the database connection                                                | A valid port number       |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)            | The name of the database to connect to                                              | A valid database name     |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)            | The username used to connect to the database                                        | A valid database username |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)            | The password used to connect to the database                                        | A valid database password |    ✅    |
-| [`CUBEJS_DB_HIVE_TYPE`](/reference/configuration/environment-variables#cubejs_db_hive_type)       |                                                                                     |                           |    ❌    |
-| [`CUBEJS_DB_HIVE_VER`](/reference/configuration/environment-variables#cubejs_db_hive_ver)        |                                                                                     |                           |    ❌    |
-| [`CUBEJS_DB_HIVE_THRIFT_VER`](/reference/configuration/environment-variables#cubejs_db_hive_thrift_ver) |                                                                                     |                           |    ❌    |
-| [`CUBEJS_DB_HIVE_CDH_VER`](/reference/configuration/environment-variables#cubejs_db_hive_cdh_ver)    |                                                                                     |                           |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)        | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number            |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the server | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the server. Default: `10000`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to connect to. Default: `default`. | A valid database name | ❌ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name Cube logs in with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password Cube logs in with. Leave it unset if the server doesn't check passwords. | A valid password | ❌ |
+| [`CUBEJS_DB_HIVE_TYPE`](/reference/configuration/environment-variables#cubejs_db_hive_type) | The server distribution. `CDH` selects Cloudera's distribution; any other value, or none, selects Apache Hive. | `HIVE`, `CDH` | ❌ |
+| [`CUBEJS_DB_HIVE_VER`](/reference/configuration/environment-variables#cubejs_db_hive_ver) | The Hive version, which selects the protocol definitions Cube uses. Set it to match your server. Default: `2.1.1`. | A Hive version, such as `2.3.4` | ❌ |
+| [`CUBEJS_DB_HIVE_THRIFT_VER`](/reference/configuration/environment-variables#cubejs_db_hive_thrift_ver) | The Thrift version of the protocol definitions. Set it to match your server. Default: `0.9.3`. | A Thrift version, such as `0.9.3` | ❌ |
+| [`CUBEJS_DB_HIVE_CDH_VER`](/reference/configuration/environment-variables#cubejs_db_hive_cdh_ver) | The CDH version. Set it when `CUBEJS_DB_HIVE_TYPE` is `CDH`. No default. | A CDH version, such as `5.3.0` | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections to the server that Cube keeps in its pool. Default: `8`. | A valid number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+## Limitations
+
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
+- Cube authenticates with a user name and password only (SASL `PLAIN`).
+  Kerberos isn't supported.
+- Cube connects to the server without SSL, and the driver has no option to
+  turn it on.
+
 [hive]: https://hive.apache.org/
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
