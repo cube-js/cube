@@ -766,7 +766,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   // Queries, rollups and the meta API name predefined granularities in lowercase,
   // so a `sql` override named `Week` is stored as `week` to take effect. The
-  // dimension is replaced, not mutated: a cube that extends this one shares it.
+  // dimension is replaced, not mutated: a cube that extends this one shares it,
+  // and normalizes its own copy.
   protected normalizePredefinedGranularityNames(cube: CubeDefinitionExtended, errorReporter: ErrorReporter) {
     const dimensions: Record<string, any> = cube.dimensions || {};
     const canonicalName = (name: string, granularity: any) => (
@@ -781,21 +782,21 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         : [];
 
       if (entries.some(([name, granularity]) => canonicalName(name, granularity) !== name)) {
-        const normalized: Record<string, any> = {};
+        const normalized = new Map<string, any>();
 
         for (const [name, granularity] of entries) {
           const canonical = canonicalName(name, granularity);
-          if (canonical in normalized) {
+          if (normalized.has(canonical)) {
             const [first] = entries.find(([n, g]) => canonicalName(n, g) === canonical)!;
             errorReporter.error(
               `Dimension '${cube.name}.${dimensionName}' defines granularities '${first}' and '${name}', which name the same predefined granularity '${canonical}'. Keep one of them`
             );
           } else {
-            normalized[canonical] = granularity;
+            normalized.set(canonical, granularity);
           }
         }
 
-        dimensions[dimensionName] = { ...dimension, granularities: normalized };
+        dimensions[dimensionName] = { ...dimension, granularities: Object.fromEntries(normalized) };
       }
     }
   }

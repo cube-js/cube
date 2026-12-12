@@ -77,7 +77,7 @@ views:
     );
   });
 
-  it('reports two sql overrides on the cube that defines them, not on a cube extending it', async () => {
+  it('reports two sql overrides on the cube that defines them, also when another cube extends it', async () => {
     const model = modelWith(`${sqlOverride('week')}\n${sqlOverride('Week')}`)
       .replace('cubes:\n', 'cubes:\n  - name: a_child\n    extends: fiscal_calendar\n\n');
     const compilers = prepareYamlCompiler(model);
@@ -85,6 +85,16 @@ views:
     await expect(compilers.compile()).rejects.toThrow(
       /fiscal_calendar cube: Dimension 'fiscal_calendar\.date' defines granularities 'week' and 'Week', which name the same predefined granularity 'week'/
     );
+  });
+
+  it('keeps a custom granularity named like an Object.prototype member', async () => {
+    const compilers = await compile(`${sqlOverride('Week')}
+          - name: constructor
+            interval: 2 week
+            origin: "2025-01-01"`);
+    const { granularities } = (compilers.cubeEvaluator.getCubeDefinition('fiscal_calendar').dimensions as any).date;
+
+    expect(Object.keys(granularities)).toEqual(['week', 'constructor']);
   });
 
   describe.each([
