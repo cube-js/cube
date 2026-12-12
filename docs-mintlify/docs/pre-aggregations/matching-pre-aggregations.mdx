@@ -1,183 +1,125 @@
 ---
 title: Matching queries with pre-aggregations
-description: When executing a query, Cube will try to match and fulfill it with the best available pre-aggregation.
+description: How Cube picks the pre-aggregation that serves a query, and how to find out why a query misses one.
 ---
 
-Since pre-aggregations contain a *condensed representation* of the data from
-the upstream data source (rather than a copy of that data), Cube needs to ensure
-that fulfilling a query with a pre-aggregation is possible and doing so will
-produce correct results. 
+When a query arrives, Cube looks for a rollup pre-aggregation that can answer
+it and reads the result from that rollup instead of the data source. A rollup
+stores measures already aggregated by its dimensions, so Cube uses it only when
+the stored values give the same result as the source would. Knowing the rules
+lets you design rollups that your queries hit, and find out why a query misses
+one.
 
-If there's no matching pre-aggregation, Cube will fall back to querying
-the upstream data source, unless the [rollup-only mode][ref-rollup-only-mode]
-is enabled.
-
-<Info>
-
-If you don't know why a query doesn't match a pre-aggregation, check
-[common pitfalls](#common-pitfalls) first.
-
-</Info>
+If no rollup matches, Cube queries the data source, unless the [rollup-only
+mode][ref-rollup-only-mode] is on.
 
 ## Eligible pre-aggregations
 
-Cube goes through the following steps to determine if there are any pre-aggregations
-matching a query:
-- **Members (e.g., dimensions, measures, etc.) are extracted from the query.**
-If the query contains members of a [view][ref-views], they are substituted by
-respective members of cubes where they are defined. It means that pre-aggregations
-defined for cube members would also match queries with view members. There's no need
-to define additional pre-aggregations for views.
-- Cube looks for pre-aggregations in all cubes that define members in the query.
-- Pre-aggregations are tested in the order they are defined in the data model
-file. However, `rollup` pre-aggregations are tested before `original_sql`
-pre-aggregations.
-- The first pre-aggregation that [matches](#matching-algorithm) a query is used.  
+Cube tries the rollups of every cube the query uses and serves the query from
+the first one that [matches](#matching-algorithm). It starts with the cube the
+query's joins start from, e.g., `orders` in a query on `orders` and `users` when
+`orders` joins `users`. Within a cube, it tries the rollups in the order the cube
+defines them. Cube doesn't look for the smallest matching rollup, so define
+smaller rollups first. A query that runs as several subqueries gets the first
+match for each subquery.
+
+A query on a [view][ref-views] uses the members of the cubes the view includes,
+so rollups defined in those cubes serve view queries too. You don't define
+pre-aggregations for views.
+
+An `original_sql` pre-aggregation doesn't match queries. When no rollup matches,
+Cube reads the cube's first `original_sql` pre-aggregation in place of the
+cube's table. One with `external: true` is read only when every cube in the
+query has one in Cube Store.
 
 ## Matching algorithm
 
-Cube goes through the following steps to determine whether a query matches a
-particular eligible pre-aggregation:
+Cube checks each eligible rollup against the query. A *leaf measure* below is
+one that aggregates a column: `{revenue} / {count}` has the leaf measures
+`revenue` and `count`.
 
 ```mermaid actions={false}
 flowchart TB
   accTitle: Pre-aggregation matching flowchart
-  accDescr: If the query is leaf-measure additive, every query member exists in the pre-aggregation, and no query measure is multiplied, the pre-aggregation is used. Otherwise, it is used only if the query specifies a granularity for its time dimension, its filter dimensions are among its own dimensions, and the pre-aggregation has exactly the query's dimensions and every query measure. If any of these checks fails, the pre-aggregation is not used.
+  accDescr: If the pre-aggregation doesn't store every member the query uses, it is not used. If the query groups by every dimension of the pre-aggregation at its granularity, it is used. Otherwise, it is used only if all leaf measures of the query are additive and no measure is multiplied by a one_to_many join, in the query or in the pre-aggregation.
   A(["<b>A query arrives</b>"]):::start
-  Q1{{"Is query leaf-measure<br/>additive?"}}:::ask
-  Q2{{"Does every member of the query<br/>exist in the pre-aggregation?"}}:::ask
-  Q3{{"Are any query measures<br/>multiplied in the cube's<br/>data model?"}}:::ask
-  Q4{{"Does the query specify<br/>granularity for its<br/>time dimension?"}}:::ask
-  Q5{{"Are query filter dimensions<br/>included in its own<br/>dimensions?"}}:::ask
-  Q6{{"Does the pre-aggregation have exactly<br/>the query's dimensions and<br/>every query measure?"}}:::ask
+  Q1{{"Does the pre-aggregation store<br/>every member the query uses?"}}:::ask
+  Q2{{"Does the query group by every<br/>dimension of the pre-aggregation,<br/>at its granularity?"}}:::ask
+  Q3{{"Are all leaf measures<br/>of the query additive?"}}:::ask
+  Q4{{"Is any measure multiplied<br/>by a one_to_many join?"}}:::ask
   Y["<b>Use the pre-aggregation</b>"]:::out
   N["<b>Don't use the pre-aggregation</b>"]:::out
   A -.-> Q1
+  Q1 -.->|<b class=no>No</b>| N
   Q1 -.->|<b class=yes>Yes</b>| Q2
-  Q1 -.->|<b class=no>No</b>| Q4
-  Q2 -.->|<b class=yes>Yes</b>| Q3
-  Q2 -.->|<b class=no>No</b>| Q4
-  Q3 -.->|<b class=no>No</b>| Y
+  Q2 -.->|<b class=yes>Yes</b>| Y
+  Q2 -.->|<b class=no>No</b>| Q3
+  Q3 -.->|<b class=no>No</b>| N
   Q3 -.->|<b class=yes>Yes</b>| Q4
-  Q4 -.->|<b class=yes>Yes</b>| Q5
-  Q4 -.->|<b class=no>No</b>| N
-  Q5 -.->|<b class=yes>Yes</b>| Q6
-  Q5 -.->|<b class=no>No</b>| N
-  Q6 -.->|<b class=yes>Yes</b>| Y
-  Q6 -.->|<b class=no>No</b>| N
+  Q4 -.->|<b class=yes>Yes</b>| N
+  Q4 -.->|<b class=no>No</b>| Y
 ```
 
-See the details for each step:
+- **Does the pre-aggregation store every member the query uses?** That covers
+  the query's measures, dimensions, segments and time dimension, and every
+  member it filters on. A time dimension can be stored at a finer granularity
+  than the query asks for (see [Matching time dimensions](#matching-time-dimensions)).
+  For a [calculated measure][ref-calculated-measures], such as
+  `{revenue} / {count}`, storing its leaf measures is enough. A dimension whose
+  `sql` references only other dimensions, such as `UPPER({status})`, is computed
+  from the stored ones, but then Cube treats the query as not grouping by every
+  dimension (see the next question). A dimension that reads a column, such as
+  `{CUBE}.status`, must be stored itself.
+- **Does the query group by every dimension of the pre-aggregation, at its
+  granularity?** That includes the rollup's time dimension, at the rollup's
+  `granularity`. Then Cube reads the stored rows as they are, so any measure
+  works, including `count_distinct` and `avg`. A filter that sets a dimension to
+  a single value with `equals` counts as grouping by it.
+- **Are all leaf measures of the query additive?** Otherwise Cube has to
+  aggregate the stored values again, e.g., sum the days of a month. That gives
+  the right result only for additive measures: `count`, `sum`, `min`, `max` and
+  `count_distinct_approx`, which stores a HyperLogLog sketch that Cube can
+  merge. Measures of other [types][ref-measure-additivity], such as `avg` and
+  `count_distinct`, aren't additive.
+- **Is any measure multiplied by a `one_to_many` join?** A measure is multiplied
+  when the query groups it by a cube on the many side of a [`one_to_many`
+  relationship][ref-schema-joins-rel]. For example, if `users` has many
+  `orders`, `users.count` by `orders.status` counts a user once per status of
+  their orders. Such values can't be aggregated again. This applies to the
+  rollup too: a rollup that stores `users.count` by `orders.status` doesn't
+  serve `users.count` on its own.
 
-- **Is query leaf-measure additive?** Cube checks that all leaf measures in the
-query are [additive][ref-measure-additivity]. Leaf measures are the query's
-measures, except for [calculated measures][ref-calculated-measures] (e.g.,
-measures defined as `{sum} / {count}`): for them, Cube checks the measures
-they reference.
-- **Does every member of the query exist in the pre-aggregation?** Cube checks
-that the pre-aggregation contains all dimensions, filter dimensions, and leaf
-measures from the query. [`switch` dimensions](#matching-switch-dimensions) are
-an exception: they don't have to be included in the pre-aggregation.
-- **Are any query measures multiplied in the cube's data model?** Cube checks
-if any measures are multiplied via a [`one_to_many`
-relationship][ref-schema-joins-rel] between cubes in the query.
-- **Does the query specify granularity for its time dimension?** Cube checks
-that the time dimension granularity is set in the query.
-- **Are query filter dimensions included in its own dimensions?** Cube checks
-that all filter dimensions are also included as dimensions in the query.
-- **Does the pre-aggregation have exactly the query's dimensions and every
-query measure?** Unlike the leaf-measure check, the pre-aggregation's dimensions
-must equal the query's dimensions, not just include them. It must contain the
-query's measures, or all of their leaf measures.
-
-### Matching time dimensions
-
-There are extra considerations that apply to matching time dimensions.
-
-- **Time dimension and granularity in the query together act as a dimension.**
-By default, a query matches a rollup at its own granularity, even when its date
-range isn't aligned with that granularity. With
-[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] set to
-`false`, a date range that doesn't start and end on the boundaries of the
-query's granularity needs a finer one: Cube uses the
-[greatest common divisor][wiki-gcd] of the query's granularity and the coarsest
-granularity the range's bounds fall on, e.g., `hour` for a `day` query whose
-range ends at `2020-01-01T11:59:59.999`. The rollup must be at that granularity
-or a finer one. Aligned ranges look like
-`['2020-01-01T00:00:00.000', '2020-01-31T23:59:59.999']` for `month` and
-`['2020-01-01T00:00:00.000', '2020-01-01T23:59:59.999']` for `day`. Date ranges
-are inclusive, and the minimum granularity is `second`.
-- **The time zone in the query must match the time zone of a pre-aggregation.**
-You can configure a list of time zones that pre-aggregations will be built for
-using the [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]
-configuration option.
-
-If a query specifies a [custom granularity][ref-custom-granularity] for its time
-dimension, then a matching pre-aggregation with the same custom granularity will
-be used even if there is also a matching pre-aggregation with a default
-granularity (e.g., `day` or `month`).
-
-<Note>
-
-Provide the date range via [`timeDimensions`][ref-time-dimensions-format] rather
-than an [`inDateRange` filter][ref-in-date-range]. A date range expressed as a
-filter is applied as a generic dimension filter, so it matches only when that
-time dimension is also listed in the pre-aggregation's `dimensions` — the
-granularity matching rules above don't apply to it.
-
-</Note>
-
-### Matching ungrouped queries
-
-There are extra considerations that apply to matching [ungrouped
-queries][ref-ungrouped-queries]:
-
-- The pre-aggregation should include [primary keys][ref-primary-key] of all
-cubes involved in the query.
-- If multiple cubes are referenced in the query, the pre-aggregation should
-include only members of these cubes.
-
-### Matching switch dimensions
-
-A [`switch` dimension][ref-switch] holds a predefined set of values rather than
-data from the upstream data source, and [`case` measures][ref-case] dispatch on
-the selected value. Because its values are known from the data model, a
-pre-aggregation **does not need to include a `switch` dimension** to match a
-query that uses one: the selected value is applied over the pre-aggregation scan.
-
-Leaving the `switch` dimension out keeps the pre-aggregation small — including
-it multiplies the rows by every value in the set:
+For example, take this rollup:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: sales
+  - name: orders
     # ...
 
     pre_aggregations:
-      - name: rolling
+      - name: daily
         measures:
-          - total
-          - r3_amount
-          - ytd_amount
+          - count
+          - unique_users
         dimensions:
-          - account
-          - product
-        time_dimension: date
-        granularity: month
+          - status
+          - country
+        time_dimension: created_at
+        granularity: day
 ```
 
 ```javascript title="JavaScript"
-cube(`sales`, {
+cube(`orders`, {
   // ...
 
   pre_aggregations: {
-    rolling: {
-      measures: [total, r3_amount, ytd_amount],
-      dimensions: [account, product],
-      time_dimension: date,
-      granularity: `month`
+    daily: {
+      measures: [CUBE.count, CUBE.unique_users],
+      dimensions: [CUBE.status, CUBE.country],
+      time_dimension: CUBE.created_at,
+      granularity: `day`
     }
   }
 });
@@ -185,41 +127,224 @@ cube(`sales`, {
 
 </CodeGroup>
 
-Pre-aggregations that *do* include the `switch` dimension keep matching as well,
-so existing definitions are unaffected.
+Here, `count` is a `count` measure, and `unique_users` is a `count_distinct`
+one. This is how it serves queries:
 
-Matching is unaffected by how the `switch` dimension is modeled across cubes. If
-a query returns more rows than expected, that's a modeling concern — see
-[`case` measures][ref-case] — and pre-aggregations accelerate that result rather
-than preventing it.
+| Query | Served | Why |
+| --- | --- | --- |
+| `count` by `status` and month | Yes | `count` is additive, so Cube sums the days and countries |
+| `unique_users` by `status`, `country` and day | Yes | The query groups by every dimension at the rollup's granularity |
+| `unique_users` by `status`, `country` and month | No | Cube would have to sum days, and `count_distinct` isn't additive |
+| `unique_users` by `status` and day, with `country` equal to `US` | Yes | A filter on one value counts as grouping by `country` |
+| `count` by `users.city` | No | The rollup doesn't store `users.city` |
+| `count` by hour | No | Hours can't be derived from days |
+| `unique_users` by `UPPER({status})`, `country` and day | No | A computed dimension needs additive measures |
+
+### Matching time dimensions
+
+The time dimension and its granularity act together as one dimension.
+
+- **Granularity.** A rollup serves the query granularities that its own
+  `granularity` divides evenly: a `day` rollup serves `day`, `week`, `month`,
+  `quarter` and `year`, while a `week` rollup serves only `week`, since weeks
+  don't divide months. A [custom granularity][ref-custom-granularity] is served
+  when each of its periods, offset included, starts on a period boundary of the
+  rollup: a `month` rollup serves a fiscal quarter of `3 months` with a `1 month`
+  offset, but not a week that starts on Sunday. When several rollups can serve a
+  granularity, Cube uses the first one defined, even if a later one has exactly
+  the query's custom granularity.
+- **Partitions.** Only `granularity` matters for matching.
+  [`partition_granularity`][ref-partition-granularity] sets how Cube splits the
+  rollup into partitions, so a rollup with `granularity: day` and
+  `partition_granularity: week` serves daily, weekly, monthly, quarterly and
+  yearly queries.
+- **Date range.** A range is aligned with a granularity when it starts at the
+  start of a period and ends at the end of one: `2024-01-01` to `2024-01-31`
+  (or `2024-01-31T23:59:59.999`) is aligned with `month`, while an end of
+  `2024-02-01` is not. With
+  [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] (on by
+  default), the range doesn't have to be aligned: Cube reads the stored periods
+  that start within it. So a `day` rollup answers 10:00 on January 1 to 10:00
+  on January 31 with the whole days from January 2 to January 31. Turn it off
+  when results must match the range exactly. Then the range must be aligned
+  with a granularity the rollup serves, e.g., `hour` for that range.
+- **Date range in a filter.** An [`inDateRange` filter][ref-in-date-range] on
+  the time dimension isn't covered by `allow_non_strict_date_range_match`. It
+  matches when its range is aligned with the rollup's granularity, or when the
+  rollup also lists the time dimension in `dimensions`, which stores a row per
+  distinct timestamp. In the REST (JSON) API, pass the date range in
+  [`timeDimensions`][ref-time-dimensions-format] instead.
+- **Time dimension without a granularity.** A query that reads the time
+  dimension as a plain dimension, with its raw values, matches only a rollup
+  that lists it in `dimensions`.
+- **Time zone.** Period boundaries depend on the time zone, so Cube builds a
+  separate copy of a rollup for each time zone. The refresh worker builds
+  copies for the time zones in
+  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
+  by default. List every time zone your queries use there, so that each query
+  has a copy to read.
+
+### Matching ungrouped queries
+
+An [ungrouped query][ref-ungrouped-queries] returns rows without aggregating
+them, so a rollup serves it only when each of its rows is exactly one row of
+the query:
+
+- The rollup stores the [primary key][ref-primary-key] of the cube the query's
+  joins start from, e.g., `orders` when `orders` joins `users`, and of every
+  cube joined over a `one_to_many` relationship. Cubes joined over
+  `many_to_one` don't need their keys stored.
+- The rollup has no members of cubes the query doesn't join.
+
+### Matching switch dimensions
+
+A [`switch` dimension][ref-switch] holds a fixed set of values rather than data,
+and [`case` measures][ref-case] pick a measure by its value. A rollup doesn't
+need to include a `switch` dimension to serve a query that uses it: Cube
+applies the selected value to the rows it reads from the rollup.
+
+So store the measures that the `case` branches reference, and leave the
+`switch` dimension out. For the `amount_in_currency` measure from the
+[`case` example][ref-case]:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: amounts
+        measures:
+          - amount_usd
+          - amount_eur
+          - amount_gbp
+        dimensions:
+          - status
+        time_dimension: created_at
+        granularity: day
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    amounts: {
+      measures: [CUBE.amount_usd, CUBE.amount_eur, CUBE.amount_gbp],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`
+    }
+  }
+});
+```
+
+</CodeGroup>
+
+A rollup that includes the `switch` dimension matches too, but stores each row
+once per value.
 
 ## Matching multi-fact and multi-stage queries
 
-A query can decompose into multiple subqueries — for example, a query over a
-[multi-fact view][ref-multi-fact-views] runs a subquery per fact, and a query
-with [multi-stage measures][ref-multi-stage] runs a subquery per stage. Cube
-matches a pre-aggregation to each subquery independently, so a single query can
-be served by several pre-aggregations at once — one per subquery — rather than
-requiring a single pre-aggregation that covers the whole query.
+Some queries run as several subqueries: a query on a [multi-fact
+view][ref-multi-fact-views] runs one per fact cube, and a query with
+[multi-stage measures][ref-multi-stage] runs one per stage. Cube matches a
+rollup to each subquery on its own, so one query can be served by several
+rollups.
 
-Matching is all-or-nothing across the query, though: if any subquery can't be
-served, the pre-aggregations matched for the others are dropped too and the whole
-query runs against the upstream data source. A common cause is a pre-aggregation
-keyed on its own cube's time dimension while the query groups by another cube's —
-the two are equal by the join condition, but matching only considers members the
-pre-aggregation stores. Key every pre-aggregation on the time dimension the query
-groups by. Results stay correct either way; only the acceleration is lost.
+If any subquery has no matching rollup, the whole query runs against the data
+source. A common cause is a rollup keyed on its own cube's time dimension while
+the query groups by another cube's, such as a shared `dates` cube: the two are
+equal by the join condition, but matching considers only the members a rollup
+stores. Key every rollup on the time dimension your queries group by.
+
+### Matching rolling-window measures
+
+For a [rolling-window measure][ref-rolling-window], a rollup stores one value
+per period of its `granularity`, and Cube computes the window from these
+periods. So the rollup's granularity must divide each of these evenly:
+
+- the query's granularity;
+- the unit of the window's `trailing` and `leading` intervals, not their
+  length: `7 day` needs a `day` rollup even though it spans a week, while
+  `1 week` works with a `week` rollup;
+- the period of a `to_date` window: a month-to-date or a year-to-date measure
+  needs a `day` or `month` rollup. A `week` rollup can't serve it at all,
+  because weeks straddle month boundaries.
+
+A rolling-window measure that reads a column, such as `sql: amount`, is served
+only by a rollup that stores it. A [multi-stage][ref-multi-stage] one that
+references another measure, such as `sql: "{revenue}"`, is also served by a
+rollup that stores `revenue`. For example, this rollup stores a month-to-date
+measure at `day`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: revenue_mtd
+        sql: amount
+        type: sum
+        rolling_window:
+          type: to_date
+          granularity: month
+
+    pre_aggregations:
+      - name: revenue_daily
+        measures:
+          - revenue_mtd
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: week
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  measures: {
+    revenue_mtd: {
+      sql: `amount`,
+      type: `sum`,
+      rolling_window: {
+        type: `to_date`,
+        granularity: `month`
+      }
+    }
+  },
+
+  pre_aggregations: {
+    revenue_daily: {
+      measures: [CUBE.revenue_mtd],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `week`
+    }
+  }
+});
+```
+
+</CodeGroup>
+
+`revenue_daily` serves `revenue_mtd` by day, week and month.
 
 ### Matching time-shift measures
 
-Cube can serve a [time-shift measure][ref-time-shift] from a rollup
-pre-aggregation that stores the referenced measure and the time dimension: it
-shifts the stored time dimension values by the interval. A time shift on a time
-dimension of a [calendar cube][ref-calendar-cubes] cannot be applied this way.
-For such a time shift, add the time-shift measure to the `measures` of the
-rollup:
+Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
+measure it references and the time dimension, by shifting the stored time
+dimension values. That doesn't work for a time shift on a time dimension of a
+[calendar cube][ref-calendar-cubes], whose shift is defined by a column. For
+such a time shift, add the time-shift measure to the rollup's `measures`:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: fiscal_calendar
     calendar: true
@@ -262,76 +387,146 @@ cubes:
         granularity: day
 ```
 
-Each row of `revenue_by_day` holds the revenue of the prior fiscal year for its
-day and status. A query with the same dimensions and granularity matches the
-rollup. Cube can also roll the stored values up, e.g., without `status`, or to
-the `month` granularity when the calendar cube doesn't override `month`. This
-requires that the time-shift measure meets all of these conditions:
+```javascript title="JavaScript"
+cube(`fiscal_calendar`, {
+  calendar: true,
+  // ...
 
-- Its `sql` references one measure, e.g., `{revenue}`. An expression, e.g.,
-`{revenue} * 2`, does not roll up.
-- Its type is `number`, `string`, `time`, `boolean`, `sum`, `min`, `max`, or
-`avg`.
-- It has no `grain`, `filter`, `filters`, `case`, or `rolling_window`
-parameters.
-- The measure that it references is [additive][ref-measure-additivity] and has
-no `rolling_window` parameter. That measure can also be another time-shift
-measure that meets these conditions.
+  dimensions: {
+    date: {
+      sql: `calendar_date`,
+      type: `time`,
+      primary_key: true,
+      time_shift: [
+        { type: `prior`, interval: `1 year`, sql: `${CUBE}.year_ago` }
+      ]
+    }
+  }
+});
 
-Cube rolls the stored values up with the aggregation of the referenced measure.
-For example, a `number` time-shift measure that references a `max` measure rolls
-up with `max`.
+cube(`orders`, {
+  // ...
 
-To roll the stored values up, the query must group or filter by each time
-dimension in the rollup (in `time_dimension` or `dimensions`) that the time
-shift applies to. A time shift with `time_dimension` applies to that time
-dimension. A time shift without
-`time_dimension`, e.g., a named time shift, applies to all time dimensions in
-the rollup. If the query does not use one of them, Cube does not read the
-stored values of the time-shift measure.
+  measures: {
+    revenue: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    revenue_prior_year: {
+      multi_stage: true,
+      sql: `${revenue}`,
+      type: `number`,
+      time_shift: [
+        { type: `prior`, interval: `1 year` }
+      ]
+    }
+  },
+
+  pre_aggregations: {
+    revenue_by_day: {
+      measures: [CUBE.revenue, CUBE.revenue_prior_year],
+      dimensions: [CUBE.status],
+      time_dimension: fiscal_calendar.date,
+      granularity: `day`
+    }
+  }
+});
+```
+
+</CodeGroup>
+
+Each row of `revenue_by_day` holds the prior fiscal year's revenue for its day
+and status. Cube can also aggregate these values again, e.g., by month, when the
+time-shift measure meets all of these conditions:
+
+- Its `sql` references one measure, e.g., `{revenue}`, not an expression such
+  as `{revenue} * 2`.
+- Its type is `number`, `string`, `time`, `boolean`, `sum`, `min`, `max` or
+  `avg`.
+- It has no [`grain`][ref-grain], [`filter`][ref-filter],
+  [`filters`][ref-filters], `case` or `rolling_window` parameter.
+- The measure it references is additive and has no `rolling_window`. It can be
+  another time-shift measure that meets these conditions.
+
+Otherwise, the rollup serves the time-shift measure only at its own dimensions
+and granularity. Cube aggregates the stored values the way the referenced
+measure aggregates, e.g., with `max` when it references a `max` measure.
+
+Cube reads the stored values only when the query groups or filters by each
+time dimension of the rollup that the time shift applies to: the one in its
+`time_dimension`, or all of them for a time shift without it.
 
 ## Troubleshooting
 
-If you're not sure why a query does not match a pre-aggregation, try to identify
-the part of the query that prevents it from matching. You can do that by
-removing measures, dimensions, filters, etc. from your query until it matches.
-Then, refer to the [matching algorithm](#matching-algorithm) and [common
-pitfalls](#common-pitfalls) to understand why that part was an issue.
+To see which pre-aggregation served a query, open the query in [Query
+History][ref-query-history] and check its **Pre-Aggregation** tab:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+</Frame>
+
+In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
+response lists the pre-aggregations that served the query.
+
+If a query misses a rollup, remove measures, dimensions and filters from it
+until it matches. The last part you removed is what prevents the match: check it
+against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 
 ### Common pitfalls
 
-- Most commonly, a query would not match a pre-aggregation because they contain
-[non-additive measures][ref-measure-additivity].
+- **A rollup is never built.** It holds a rolling-window measure whose window
+  its granularity doesn't divide, e.g., a `week` rollup with a month-to-date
+  measure (see [Limitations](#limitations)). Store it at `day`.
+- **Non-additive measures.** `count_distinct` and `avg` need the query to group
+  by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
+  shows how to make them additive.
+- **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
+  rollup at `day`.
+- **A date range in a filter.** An unaligned `inDateRange` filter misses the
+  rollup (see [Matching time dimensions](#matching-time-dimensions)).
+- **A time zone with no built copy.** If your API instances don't build
+  pre-aggregations, such a query fails with *No pre-aggregation partitions were
+  built yet*. Add the time zone to
+  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
+- **A multi-fact or multi-stage query misses all rollups.** One of its
+  subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
 
-  <Note>
-  
-  See [this recipe][ref-non-additive-recipe] for workarounds.
+## Limitations
 
-  </Note>
-
-- If a query uses any time zone other than `UTC`, check the section on
-[matching time dimensions](#matching-time-dimensions) and the
-[`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]
-configuration option.
-
+- The refresh worker builds a rollup only when the rollup can serve its own
+  measures at its own granularity. It skips any other rollup with no error,
+  measures that it could serve included, so the rollup never gets partitions.
+  This happens to a rollup with a rolling-window measure whose window or
+  `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
+  month-to-date measure. Store such a rollup at `day`.
+- A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`.
+  Use a `day` rollup for such a window.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
-[ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
-[wiki-gcd]: https://en.wikipedia.org/wiki/Greatest_common_divisor
-[ref-measure-additivity]: /docs/data-modeling/measures#additivity
+[ref-views]: /docs/data-modeling/views
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-measure-additivity]: /reference/data-modeling/measures#type
+[ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
+[ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
-[ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
+[ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
+[ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-ungrouped-queries]: /reference/core-data-apis/queries#ungrouped-query
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
-[ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
-[ref-views]: /docs/data-modeling/views
-[ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
-[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
-[ref-time-shift]: /reference/data-modeling/measures#time_shift
-[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-switch]: /reference/data-modeling/dimensions#type
 [ref-case]: /reference/data-modeling/measures#case
-[ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
-[ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
+[ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-grain]: /reference/data-modeling/measures#grain
+[ref-filter]: /reference/data-modeling/measures#filter
+[ref-filters]: /reference/data-modeling/measures#filters
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-query-history]: /admin/monitoring/query-history#pre-aggregation
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
