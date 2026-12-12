@@ -210,12 +210,19 @@ class WebSocketTransport implements ITransport<WebSocketTransportResult> {
   }
 
   protected sendMessage(message: QueuedMessage) {
-    const isUnsubscribedRequest = (m: QueuedMessage) => 'unsubscribe' in message && 'messageId' in m && m.messageId === message.unsubscribe;
-    if (this.messageQueue.some(isUnsubscribedRequest)) {
-      this.messageQueue = this.messageQueue.filter(m => !isUnsubscribedRequest(m));
-    } else {
-      this.messageQueue.push(message);
+    if ('unsubscribe' in message) {
+      const queueLength = this.messageQueue.length;
+      this.messageQueue = this.messageQueue.filter(m => !('messageId' in m && m.messageId === message.unsubscribe));
+      const requestQueued = this.messageQueue.length < queueLength;
+
+      // Dropping a queued request cancels it only if it was never sent. A subscription re-queues
+      // its request after each result, and the heartbeat sends requests past the queue
+      if (requestQueued && !this.ws?.messageIdSent[message.unsubscribe]) {
+        return;
+      }
     }
+
+    this.messageQueue.push(message);
 
     setTimeout(async () => {
       // Only a queued request may open a connection. An unsubscribe can't: the server dropped
