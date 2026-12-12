@@ -235,6 +235,34 @@ more fully independent Cube clusters and balancing traffic between them:
   (they then serve only queries that match pre-aggregations), or configure the
   load balancer to fail open when all backends are unhealthy.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: High availability with redundant clusters
+  accDescr: A load balancer health-checks the /readyz endpoint of the API instances in two or more independent clusters and routes queries only to healthy ones. Each cluster has its own API instances, Cube Store router and workers with their own persistent storage location, and Refresh Worker. Every Refresh Worker sends refresh queries to the same data source and builds pre-aggregations in its own cluster's Cube Store.
+  LB(["<b>Load balancer</b><br/>Health check: <code>/readyz</code>"]):::start
+  subgraph C1["Cluster 1"]
+    A1["<b>API instances</b>"]:::tile
+    S1["<b>Cube Store</b><br/>Router and workers,<br/>its own persistent storage"]:::tile
+    R1["<b>Refresh Worker</b>"]:::tile
+  end
+  subgraph C2["Cluster 2"]
+    A2["<b>API instances</b>"]:::tile
+    S2["<b>Cube Store</b><br/>Router and workers,<br/>its own persistent storage"]:::tile
+    R2["<b>Refresh Worker</b>"]:::tile
+  end
+  DS(["<b>Data source</b>"]):::out
+  LB -.->|queries| C1
+  LB -.->|queries| C2
+  A1 -.-> S1
+  A2 -.-> S2
+  S1 ~~~ R1
+  S2 ~~~ R2
+  R1 -.->|pre-aggregations| S1
+  R2 -.->|pre-aggregations| S2
+  R1 -.->|refresh queries| DS
+  R2 -.->|refresh queries| DS
+```
+
 Each Refresh Worker builds pre-aggregations for its own cluster, so your data
 source receives refresh queries from every cluster. Clusters refresh on their
 own schedules, so results may differ slightly between them until all of them
