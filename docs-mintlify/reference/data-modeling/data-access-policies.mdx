@@ -103,10 +103,10 @@ cube(`orders`, {
 The optional `conditions` parameter, when present, defines a list of conditions
 that should all be `true` in order for a policy to take effect. Each condition is
 configured with an `if` parameter that is expected to reference the [security
-context][ref-sec-ctx] or user attributes.
+context][ref-sec-ctx], user attributes, or groups.
 
-In the following example, a permissive policy for all groups will only apply to
-EMEA-based users, as determined by the `is_EMEA_based` user attribute:
+In the following example, a policy that grants every group all members applies
+only to EMEA-based users, as determined by the `is_EMEA_based` user attribute:
 
 <CodeGroup>
 
@@ -244,18 +244,23 @@ for the policy to take effect:
 conditions:
   - if: "{ not userAttributes.is_blocked }"
   - if: "{ userAttributes.is_admin or userAttributes.is_EMEA_based }"
-  - if: "{ userAttributes.groups.includes('admins') }"
+  - if: "{ groups.includes('admins') }"
 ```
 
 ```javascript title="JavaScript"
 conditions: [
   { if: !userAttributes.is_blocked },
   { if: userAttributes.is_admin || userAttributes.is_EMEA_based },
-  { if: userAttributes.groups.includes(`admins`) }
+  { if: groups.includes(`admins`) }
 ]
 ```
 
 </CodeGroup>
+
+In an `if` expression, `groups` reads `cubeCloud.groups` in the security context,
+as `userAttributes` reads `cubeCloud.userAttributes`. If your
+[`context_to_groups`][ref-dap-custom-mapping] takes groups from another claim,
+check that claim through `securityContext` instead.
 
 <Tip>
 
@@ -265,14 +270,14 @@ but easier to read and maintain.
 
 </Tip>
 
-<Note>
+<Info>
 
 The set of operators supported in JavaScript data models is currently broader than
 in YAML data models. If you'd like to use additional operators in YAML, please
 request support by opening an issue on
 [GitHub](https://github.com/cube-js/cube/issues?q=is%3Aissue+label%3A%22data+modeling%3Aaccess+policies%22).
 
-</Note>
+</Info>
 
 ### `member_level`
 
@@ -281,17 +286,17 @@ access][ref-dap-mls] for a policy by specifying allowed or disallowed members.
 
 You can either provide a list of allowed members with the `includes` parameter,
 or a list of disallowed members with the `excludes` parameter. There's also the
-_all members_ shorthand for both of these paramaters: `includes: "*"`, `excludes: "*"`.
+_all members_ shorthand for both of these parameters: `includes: "*"`, `excludes: "*"`.
 
 <Warning>
 
-When `member_level` is defined, it must set at least one of `includes` or
-`excludes`. An empty `member_level` is equivalent to `includes: "*"` and grants
-access to all members, so it has to be spelled out explicitly. Note that a
+When `member_level` is defined, it must set `includes` or `excludes`, or the
+data model fails to compile. To grant all members, write `includes: "*"`. A
 member granted by `member_level` is unmasked on every row the policy grants, so
 a member that must always be masked with [`member_masking`](#member_masking)
-has to be left out of `member_level` — use `excludes` for it. (A policy with
-`row_level` filters masks a granted member outside those rows.)
+has to be left out of `member_level` — use `excludes` for it. (When a matching
+policy lists the member under `member_masking`, a policy with `row_level`
+filters unmasks it only on the rows those filters match.)
 
 </Warning>
 
@@ -434,8 +439,12 @@ cube(`orders`, {
 The optional `row_level` parameter, when present, configures [row-level
 access][ref-dap-rls] for a policy by specifying `filters` that should apply to result set rows.
 
+Instead of `filters`, you can set `allow_all: true` to grant all rows, the same
+as leaving `row_level` out. `row_level` must set exactly one of `filters` or
+`allow_all`, or the data model fails to compile.
+
 In the following example, users in the `manager` group are allowed to access only
-rows that have the `state` dimension matching the state from the [security context][ref-sec-ctx].
+rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
 All other users are disallowed from accessing any rows at all.
 
 <CodeGroup>
@@ -541,7 +550,7 @@ learn more about policy evaluation.
 
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -586,11 +595,13 @@ cube(`orders`, {
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-views]: /reference/data-modeling/view
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-dap-mls]: /docs/data-modeling/data-access-policies#member_level-access
-[ref-dap-rls]: /docs/data-modeling/data-access-policies#row_level-access
+[ref-dap-mls]: /docs/data-modeling/data-access-policies#member-level-access
+[ref-dap-rls]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-custom-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking

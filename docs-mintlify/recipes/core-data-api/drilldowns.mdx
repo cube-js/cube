@@ -141,21 +141,22 @@ const resultSet = await cubeApi.load({
   ]
 })
 
-// A point of resultSet.chartPivot(), e.g., the one the user clicked
+// The point and the series the user clicked
 const { xValues } = resultSet.chartPivot()[2]
+const { yValues } = resultSet.seriesNames()[0]
 
-const drillDownQuery = resultSet.drillDown({
-  xValues,
-  yValues: ["orders.count"]
-})
+const drillDownQuery = resultSet.drillDown({ xValues, yValues })
 
 const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
-`yValues` names the clicked measure. If you pass a
-[`pivotConfig`][ref-pivot-config] to lay out the chart, pass the same one to
-`drillDown()` as its second argument. `drillDown()` returns `null` when the
-measure has no drill members.
+Take `yValues` from the clicked series in
+[`resultSet.seriesNames()`][ref-series-names], not the measure name: when the
+query groups by a time dimension with a granularity, the series also carries
+the query's dimensions. If you pass a [`pivotConfig`][ref-pivot-config] to lay
+out the chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
+`drillDown()` as its second argument. `drillDown()` returns `null` when the measure has no drill
+members.
 
 ### Offer several drilldowns on one measure
 
@@ -227,7 +228,7 @@ user picks as `drillQuery` in the third argument of `drillDown()`:
 const { drillQueries } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
-  { xValues, yValues: ["orders.count"] },
+  { xValues, yValues },
   undefined,
   { drillQuery: "by_city" }
 )
@@ -292,4 +293,5 @@ the drill query's `order` and `limit`, and the same filters and date range.
 [ref-clicking-a-value]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
+[ref-series-names]: /reference/javascript-sdk/reference/cubejs-client-core#seriesnames
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query

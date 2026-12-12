@@ -184,7 +184,7 @@ attributes by authenticating as that user instead of passing groups and
 attributes in a token:
 
 - **REST (JSON) API:** send the user's [personal Core Data API
-  token][ref-personal-token] in the `Authorization` header.
+  token][ref-personal-token] as a bearer token: `Authorization: Bearer <token>`.
 - **SQL API:** sign in with the user's Cube email as the user name and their
   personal Core Data API token as the password.
 - **A JWT from your backend:** put the user's Cube email in
