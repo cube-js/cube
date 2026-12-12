@@ -156,9 +156,10 @@ Cube Store creates its table with the column names of the generated query.
 
 These parameters configure a streaming pre-aggregation:
 
-- `read_only`: if `true`, Cube creates no objects in ksqlDB. On its own, it
-  doesn't remove the `GROUP BY`, so include the primary key dimension either
-  way.
+- `read_only`: not needed when the rollup has the primary key dimension, which
+  already makes it read-only. Without the primary key dimension,
+  `read_only: true` leaves a `GROUP BY` in the rollup's SQL, and Cube Store
+  rejects it.
 - `stream_offset`: where Cube Store starts reading the topic the first time.
   `latest`, the default, reads only messages that arrive after the
   pre-aggregation is created; `earliest` reads the topic from the beginning.
@@ -314,7 +315,6 @@ cubes:
     pre_aggregations:
       - name: stream
         type: rollup
-        read_only: true
         measures:
           - CUBE.count
           - CUBE.total_amount
@@ -485,7 +485,6 @@ cube("order_events_stream", {
   pre_aggregations: {
     stream: {
       type: `rollup`,
-      read_only: true,
       measures: [CUBE.count, CUBE.total_amount, CUBE.failed_count],
       dimensions: [CUBE.order_id, CUBE.user_id, CUBE.status],
       unique_key_columns: [
@@ -655,12 +654,12 @@ dimensions: {
 
 </CodeGroup>
 
-A field that ksqlDB declares as `BIGINT` stays a number, even if it holds a
-timestamp, so cast it in the time dimension's `sql`. Cube Store runs the cast,
-and `CAST(... AS TIMESTAMP(6))` reads a number as microseconds,
-so convert the value to microseconds first: multiply milliseconds by `1000`,
-and seconds by `1000000`. For milliseconds, such as from `Date.now()` in
-JavaScript:
+In Kafka streams mode, a field that ksqlDB declares as `BIGINT` stays a number,
+even if it holds a timestamp, so cast it in the time dimension's `sql`. Cube
+Store runs the cast, and `CAST(... AS TIMESTAMP(6))` reads a number as
+microseconds, so convert the value to microseconds first: multiply milliseconds
+by `1000`, and seconds by `1000000`. For milliseconds, such as from
+`Date.now()` in JavaScript:
 
 <CodeGroup>
 
@@ -682,8 +681,8 @@ dimensions: {
 
 </CodeGroup>
 
-In Kafka streams mode, a time dimension cast this way can't be in
-`unique_key_columns` (see [Limitations](#limitations)).
+A time dimension cast this way can't be in `unique_key_columns` (see
+[Limitations](#limitations)).
 
 ### Filtering on the stream
 
@@ -757,8 +756,9 @@ Cube Store accepts for a stream. Check these causes:
   subquery. In the default mode, the error is `multiple FROM are found in
   select SQL`. Filter the stream in ksqlDB instead (see [Filtering on the
   stream](#filtering-on-the-stream)).
-- The rollup has no primary key dimension, so its SQL has a `GROUP BY` (see
-  [Streaming pre-aggregations](#streaming-pre-aggregations)).
+- The rollup sets `read_only: true` but has no primary key dimension, so its
+  SQL has a `GROUP BY` (see [Streaming
+  pre-aggregations](#streaming-pre-aggregations)).
 - A dimension or measure uses an aggregate or window function in its `sql`.
 
 ### `Key column ... not found among column definitions`
