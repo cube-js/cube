@@ -254,10 +254,21 @@ A workbook is read-only to you when it's shared with you with **Can view**
 access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
 whatever access it's shared with. If the
 workbook has a published dashboard, opening the workbook takes you to the
-published dashboard. Otherwise, the workbook opens with **Read only** in its
-header, after the workbook's name.
+published dashboard. Otherwise, the workbook opens with a **Read only** lock in
+its header, after the **Workbook actions** menu.
 
-{/* TODO: screenshot — workbook header with the Read only marker and its tooltip */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0776ec88-f050-4f06-851d-7983c3992206/-/format/auto/-/quality/smart/workbook-can-view-read-only-light.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/584d306c-061e-4562-ad7b-b8f99cbf0441/-/format/auto/-/quality/smart/workbook-can-view-read-only-dark.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+</Frame>
 
 In a read-only workbook, you can switch tabs, and change and run a tab's query to
 explore its data, but Cube saves none of your changes. You can't add, rename,
