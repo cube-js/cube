@@ -151,8 +151,9 @@ view(`orders`, {
 To compute `public` from the security context, use `COMPILE_CONTEXT` together
 with [`context_to_app_id`][ref-context-to-app-id]; see [Using
 COMPILE_CONTEXT][ref-compile-context].
-Without a data model per context, every user gets the visibility of the context
-that compiled first.
+Without `context_to_app_id`, the data model fails to compile. If it returns the
+same ID for users who should see different views, they share one data model, and
+all of them get the visibility of the user whose request compiled it first.
 
 <CodeGroup>
 
@@ -272,9 +273,6 @@ view(`orders_view`, {
 ```
 
 </CodeGroup>
-
-When `auto_run` is not set, the deployment's **Auto-run queries** switch
-decides.
 
 #### `default_ui_filters`
 
@@ -989,22 +987,14 @@ Details`.
 
 ### `default_filters`
 
-The `default_filters` parameter is used to define default filters on a view.
-These filters are applied to every query against the view, narrowing down the
-result set to a specific subset of data without requiring data consumers to
-specify the filter explicitly.
+`default_filters` applies filters to every query against the view, including
+filter suggestions. Data consumers get only a specific subset of data without
+having to filter it themselves.
 
 Default filters are useful for governance scenarios where a view should
 always be scoped to a particular value (e.g., a tenant, region, or currency).
 To provide sensible defaults that data consumers can edit or remove in the UI,
 use [`meta.default_ui_filters`](#default_ui_filters) instead.
-
-<Note>
-
-`default_filters` are enforced on every query against the view, including
-filter suggestions.
-
-</Note>
 
 <CodeGroup>
 

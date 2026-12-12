@@ -6,8 +6,7 @@ description: Define a multi-fact measure once on a base view, then give it to ot
 ## Use case
 
 A measure that combines two fact tables, such as a refund rate over `orders` and
-`returns`, can live on a cube or on a view. The [average order value
-recipe][ref-recipe-aov-placement] compares the two placements.
+`returns`, can live on a cube or on a view.
 
 **Put the measure on a cube when you can.** A cube measure is defined once, and
 every view that includes it gets it. This keeps [shared logic in
@@ -20,13 +19,11 @@ view][ref-view-measures]. When several views need it, for example one view per
 team, do not copy the measure into each view. Define it once on a base view,
 and let the other views [extend][ref-extending-views] the base view.
 
-<Warning>
+<Info>
 
-Multi-fact views and multi-stage measures are powered by Tesseract, the
-[next-generation data modeling engine][link-tesseract]. In versions before
-v1.7.0, it was not enabled by default.
+Multi-fact views need [Tesseract][link-tesseract], the default SQL planner.
 
-</Warning>
+</Info>
 
 ## Data modeling
 
@@ -231,7 +228,6 @@ Keep the base view small. Include only the members that the shared measure
 needs and the dimensions that all child views share. Add team-specific
 members in the child views.
 
-[ref-recipe-aov-placement]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-views-shared-logic]: /docs/data-modeling/views#keep-shared-logic-in-cubes
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views

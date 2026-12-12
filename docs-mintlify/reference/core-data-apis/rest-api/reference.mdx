@@ -548,7 +548,8 @@ Example response:
 {
   "cubes": [
     {
-      "name": "Users",
+      "name": "users",
+      "type": "cube",
       "title": "Users",
       "meta": {
           "someKey": "someValue",
@@ -562,7 +563,6 @@ Example response:
           "name": "users.count",
           "title": "Users Count",
           "shortTitle": "Count",
-          "aliasName": "users.count",
           "type": "number",
           "aggType": "count",
           "drillMembers": ["users.id", "users.city", "users.createdAt"]
@@ -573,7 +573,6 @@ Example response:
           "name": "users.city",
           "title": "Users City",
           "type": "string",
-          "aliasName": "users.city",
           "shortTitle": "City",
           "suggestFilterValues": true
         }
