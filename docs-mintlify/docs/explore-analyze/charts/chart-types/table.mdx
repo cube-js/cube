@@ -146,8 +146,7 @@ group's header to collapse or expand it.
 
 The rest of the section applies while grouping is on:
 
-- **Subtotals** (Σ) — shows a value for every measure on each group header. See
-  [Per-group subtotals](#per-group-subtotals).
+- **Subtotals** (Σ) — see [Per-group subtotals](#per-group-subtotals).
 - **Expand** and **Collapse** — open or close every group at once.
 - The colors and the bold, italic and underline of the group headers.
 
@@ -164,15 +163,15 @@ The rest of the section applies while grouping is on:
   />
 </Frame>
 
-The outermost row dimension always becomes a group level. Each further dimension, except
-the innermost, becomes one only when a later dimension adds rows, that is, has more than
-one value for some combination of the dimensions before it. In a table grouped by
+The outermost row dimension always becomes a group level, and the innermost never does.
+Each dimension between them becomes one only when a later dimension adds rows: when it has
+more than one value for some combination of the dimensions before it. In a table grouped by
 `category › product › sku`, where every product has one SKU, grouping stops at `category`:
 each row shows its product and SKU side by side, rather than every product heading a group
 of one row. When the result hits the query's row limit, every dimension except the
-innermost groups, because a partial result can't show which dimensions add rows. So a
-refresh or a filter can add or remove group levels. A group's rows stay together, in the
-order the group's value first appears in the results.
+innermost groups, because a partial result can't show which dimensions add rows. A
+group's rows stay together, in the order the group's value first appears in the results.
+Because group levels depend on the data, a refresh or a filter can add or remove them.
 
 To choose whether a level's groups start open or closed, set **Default state** to
 **Expanded** or **Collapsed** on its column's card in the **Columns** section of the
@@ -192,10 +191,10 @@ non-additive measure stays correct: an `avg` shows the true average of the group
 subtotal can therefore differ from the sum of the rows under it, and it stays correct on a
 collapsed group.
 
-**Subtotals** needs grouping on and the measures in columns, so it's unavailable with the
-[Vertical records](#pivot-presets) layout. Measures built on window functions
-(`RUNNING_TOTAL`, `OFFSET` or a SQL `OVER` clause) stay empty on group headers, as they do
-in [query totals](/docs/explore-analyze/workbooks/querying-data#subtotals).
+**Subtotals** needs grouping on and **Measures** in **Columns** of the pivot, so it's
+unavailable with the [Vertical records](#pivot-presets) layout. Measures built on window
+functions (`RUNNING_TOTAL`, `OFFSET` or a SQL `OVER` clause) stay empty on group headers,
+as they do in [query totals](/docs/explore-analyze/workbooks/querying-data#totals).
 Period-comparison columns stay empty on group headers too.
 
 ## Totals
@@ -286,7 +285,10 @@ Each cell has a menu to act on its value:
   [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on,
   **Filter dashboard by this point** (**Filter tab by this point** in a
   [tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs)), or the items that
-  narrow or reset an active cross-filter.
+  narrow or reset an active cross-filter;
+- on a published dashboard with
+  [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on,
+  **Comment on this point** and **Comment on whole chart**, on a measure cell.
 
 A click on a cell only selects it. To open its menu:
 
