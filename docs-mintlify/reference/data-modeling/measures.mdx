@@ -765,8 +765,8 @@ long as the combining measure sets the same `grain` too.
 
 The `order_by` parameter sets the order for a [multi-stage][ref-multi-stage] measure of
 the `rank` type, as in a [rank measure][ref-ranking]. It accepts a list of items, each
-with `sql`, usually a reference to a measure, and `dir`: `asc` or `desc`. Both are
-required. Cube ranks with the SQL `rank()` window function, within each combination of the query's
+with `sql`, usually a reference to a measure, and an optional `dir`: `asc`, the
+default, or `desc`. Cube ranks with the SQL `rank()` window function, within each combination of the query's
 dimensions that [`grain`](#grain) leaves in.
 
 <CodeGroup>
