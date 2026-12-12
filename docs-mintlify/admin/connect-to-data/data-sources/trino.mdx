@@ -284,7 +284,7 @@ Before the first build, make sure that:
   If you set [`pre_aggregations_schema`][ref-preaggs-schema] per tenant, create
   one per tenant.
 
-In Cube, set these variables on the deployment's
+In Cube, set the export bucket variables below on the deployment's
 [**Environment variables**][ref-env-vars-page] page.
 
 Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
@@ -302,8 +302,10 @@ CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=<AWS_REGION>
 
 Without the key and secret, Cube uses the default AWS credential chain, such as
 an IAM role. The external location uses the `s3://` scheme. If your catalog's
-file system needs `s3a://`, return `exportBucketS3AdvancedFS: true` from
-[`driver_factory`](/reference/configuration/config#driver_factory).
+file system needs `s3a://`, return `type: "trino"` and
+`exportBucketS3AdvancedFS: true` from
+[`driver_factory`](/reference/configuration/config#driver_factory). Cube still
+reads the other settings from the environment variables.
 
 #### Google Cloud Storage
 
@@ -333,9 +335,10 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
   `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` to `true`. The connection form always
   sets the port.
 - Cube sets the `X-Trino-User`, `X-Trino-Source`, `X-Trino-Catalog`,
-  `X-Trino-Schema`, `X-Trino-Time-Zone` and `User-Agent` headers itself, and
-  `Authorization` when a password or token is set. Its values replace the ones
-  you pass in `headers`, so Trino always sees `nodejs-client` as the source.
+  `X-Trino-Schema`, `X-Trino-Time-Zone`, `X-Trino-Trace-Token` and `User-Agent`
+  headers itself, and `Authorization` when a password or token is set. Its
+  values replace the ones you pass in `headers`, so Trino always sees
+  `nodejs-client` as the source.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
