@@ -13,7 +13,7 @@ Which of the SSL environment variables a data source supports depends on its dri
 
 | Data source | Supported variables |
 | --- | --- |
-| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page |
+| PostgreSQL, AWS Redshift, RisingWave, CrateDB, MySQL, MongoDB, Presto, Trino, QuestDB, Vertica | All [variables](#variables) on this page, with the exceptions in [Limitations](#limitations) |
 | Microsoft SQL Server, ClickHouse, Apache Druid, Dremio | Only `CUBEJS_DB_SSL`, which switches the connection to SSL or HTTPS. For Druid and Dremio, it applies only when you connect with `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. With `CUBEJS_DB_URL`, use a URL that starts with `https://` |
 | Apache Pinot | Only `CUBEJS_DB_SSL`, which switches the connection to HTTPS, as does a host that starts with `https://`. Pinot ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
 | Materialize | Only `CUBEJS_DB_SSL`. SSL is on and verifies the certificate unless you set it to `false`. Materialize ignores the other variables, but while `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail the connection (see [Limitations](#limitations)) |
@@ -63,20 +63,39 @@ Without the right CA, the connection fails with a certificate error, such as
 `unable to verify the first certificate` or `self-signed certificate in certificate
 chain`.
 
+### Connect by IP address
+
+A database's certificate usually names a host, not an IP address. If you connect by
+IP address, the connection fails with `Hostname/IP does not match certificate's
+altnames`. Give Cube the host name from the certificate in
+[`CUBEJS_DB_SSL_SERVERNAME`][ref-env-ssl-servername]:
+
+```dotenv
+CUBEJS_DB_HOST=10.0.0.5
+CUBEJS_DB_SSL_SERVERNAME=db.example.com
+```
+
 ## Authenticate with a client certificate
 
 If your database requires a client certificate, give Cube the certificate in
 [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] and its private key in
-[`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key]:
+[`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key]. If the key is encrypted, also give Cube its
+passphrase in [`CUBEJS_DB_SSL_PASSPHRASE`][ref-env-ssl-passphrase]:
 
 ```dotenv
 CUBEJS_DB_SSL=true
 CUBEJS_DB_SSL_CERT=/path/to/cert.pem
 CUBEJS_DB_SSL_KEY=/path/to/key.pem
+CUBEJS_DB_SSL_PASSPHRASE=your-passphrase
 ```
 
-Without them, such a database rejects the connection, e.g., PostgreSQL with
-`connection requires a valid client certificate`.
+Without the certificate and key, such a database rejects the connection, e.g.,
+PostgreSQL with `connection requires a valid client certificate`. Without the
+passphrase of an encrypted key, the connection fails with `bad decrypt`.
+
+A key that starts with `-----BEGIN PRIVATE KEY-----` or
+`-----BEGIN ENCRYPTED PRIVATE KEY-----` needs converting first (see
+[Limitations](#limitations)).
 
 ## Set the variables
 
@@ -116,6 +135,9 @@ variable names, e.g., `CUBEJS_DS_ANALYTICS_DB_SSL` and
 | [`CUBEJS_DB_SSL_CA`][ref-env-ssl-ca] | The CA bundle to verify the database's certificate with, in PEM format | Contents or a path |
 | [`CUBEJS_DB_SSL_CERT`][ref-env-ssl-cert] | The client certificate, in PEM format | Contents or a path |
 | [`CUBEJS_DB_SSL_KEY`][ref-env-ssl-key] | The client certificate's private key, in PEM format | Contents or a path |
+| [`CUBEJS_DB_SSL_PASSPHRASE`][ref-env-ssl-passphrase] | The passphrase of an encrypted private key | A string |
+| [`CUBEJS_DB_SSL_SERVERNAME`][ref-env-ssl-servername] | The host name to verify the database's certificate against | A host name |
+| [`CUBEJS_DB_SSL_CIPHERS`][ref-env-ssl-ciphers] | The cipher suites Cube offers to the database | An OpenSSL cipher list, e.g., `TLS_AES_256_GCM_SHA384:ECDHE-RSA-AES256-GCM-SHA384` |
 
 Cube passes these values to the TLS options of Node.js; check
 [the Node.js documentation][nodejs-docs-tls-options] for details.
@@ -124,22 +146,20 @@ Cube passes these values to the TLS options of Node.js; check
 
 - `CUBEJS_DB_SSL_KEY` accepts a key that starts with `-----BEGIN RSA PRIVATE KEY-----`
   or `-----BEGIN EC PRIVATE KEY-----`. A key that starts with
-  `-----BEGIN PRIVATE KEY-----`, which OpenSSL 3 creates by default, fails with
-  `is not a valid SSL key`. Convert an RSA key with the first command below, or an EC
-  key with the second:
+  `-----BEGIN PRIVATE KEY-----` or `-----BEGIN ENCRYPTED PRIVATE KEY-----`, which
+  OpenSSL 3 creates by default, fails with `is not a valid SSL key`. Convert an RSA
+  key with the first command below, or an EC key with the second. To keep the key
+  encrypted, add `-aes256` before `-out`. OpenSSL then asks for the passphrases:
 
   ```bash
   openssl rsa -in key.pem -traditional -out key-rsa.pem
   openssl ec -in key.pem -out key-ec.pem
   ```
 
-- When `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, setting
-  `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME`, or `CUBEJS_DB_SSL_CIPHERS`
-  fails every connection with `is not a valid SSL passphrase` (or `servername`,
-  `ciphers`). This applies to the data sources in the first row of the
-  [table](#use-case), Apache Pinot, and Materialize. Leave these variables unset.
-  To use an encrypted RSA private key, decrypt it with the `openssl rsa` command
-  above, which asks for the passphrase.
+- `CUBEJS_DB_SSL_SERVERNAME` has no effect for MySQL and MongoDB. For PostgreSQL,
+  AWS Redshift, RisingWave, CrateDB, and QuestDB, it takes effect only when
+  `CUBEJS_DB_HOST` is an IP address. With a host name in `CUBEJS_DB_HOST`, Cube
+  verifies the certificate against it.
 - For Apache Pinot and Materialize, when `CUBEJS_DB_SSL` or
   `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, a `CUBEJS_DB_SSL_CA`,
   `CUBEJS_DB_SSL_CERT`, or `CUBEJS_DB_SSL_KEY` value that isn't a PEM certificate or
@@ -157,3 +177,6 @@ Cube passes these values to the TLS options of Node.js; check
 [ref-env-ssl-ca]: /reference/configuration/environment-variables#cubejs_db_ssl_ca
 [ref-env-ssl-cert]: /reference/configuration/environment-variables#cubejs_db_ssl_cert
 [ref-env-ssl-key]: /reference/configuration/environment-variables#cubejs_db_ssl_key
+[ref-env-ssl-passphrase]: /reference/configuration/environment-variables#cubejs_db_ssl_passphrase
+[ref-env-ssl-servername]: /reference/configuration/environment-variables#cubejs_db_ssl_servername
+[ref-env-ssl-ciphers]: /reference/configuration/environment-variables#cubejs_db_ssl_ciphers

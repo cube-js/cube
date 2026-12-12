@@ -1220,6 +1220,16 @@ Node.js documentation][nodejs-docs-tls-options].
 | ---------------------------------------- | ---------------------- | --------------------- |
 | A valid SSL certificate or a path to one | N/A                    | N/A                   |
 
+## `CUBEJS_DB_SSL_CIPHERS`
+
+The cipher suites to offer when establishing the TLS connection, as an OpenSSL
+cipher list. For more information, check the `options.ciphers` property for TLS
+Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
+
+| Possible Values             | Default in Development | Default in Production |
+| --------------------------- | ---------------------- | --------------------- |
+| A valid OpenSSL cipher list | N/A                    | N/A                   |
+
 ## `CUBEJS_DB_SSL_KEY`
 
 The contents of a private key in PEM format, or a path to one. For more
@@ -1230,11 +1240,24 @@ Node.js documentation][nodejs-docs-tls-options].
 | ---------------------------------------- | ---------------------- | --------------------- |
 | A valid SSL private key or a path to one | N/A                    | N/A                   |
 
+## `CUBEJS_DB_SSL_PASSPHRASE`
+
+The passphrase of an encrypted private key in
+[`CUBEJS_DB_SSL_KEY`](#cubejs_db_ssl_key). For more information, check the
+`options.passphrase` property for TLS Secure Contexts [in the Node.js
+documentation][nodejs-docs-tls-options].
+
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A string        | N/A                    | N/A                   |
+
 ## `CUBEJS_DB_SSL_SERVERNAME`
 
 The server name to use for SNI (Server Name Indication) when establishing the
-TLS connection. For more information, check the `options.servername` property
-for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
+TLS connection, and to verify the database's certificate against. Some data
+sources ignore it or use it only when `CUBEJS_DB_HOST` is an IP address: check
+[Limitations][ref-ssl-recipe-limitations] in the SSL recipe. For more information, check the `options.servername` property for TLS
+Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
 
 | Possible Values   | Default in Development | Default in Production |
 | ----------------- | ---------------------- | --------------------- |
@@ -3112,6 +3135,7 @@ The port for a Cube deployment to listen to API connections on.
 [motherduck-docs-svc-token]:
   https://motherduck.com/docs/authenticating-to-motherduck/#authentication-using-a-service-token
 [ref-config-db]: /admin/connect-to-data/data-sources
+[ref-ssl-recipe-limitations]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [ref-config-driver-factory]: /reference/configuration/config#driver_factory
 [ref-config-query-cache-options]: /reference/configuration/config#orchestrator_options
 [ref-config-multiple-ds-cloud]: /admin/connect-to-data/multiple-data-sources
