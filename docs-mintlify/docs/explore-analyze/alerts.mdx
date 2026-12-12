@@ -1,6 +1,6 @@
 ---
 title: Alerts
-description: Notify only when a number crosses a threshold, changes by a percentage, or falls outside its normal range, on a dashboard delivery or a scheduled task.
+description: Check an existing alert, understand when it notifies, and pause or replace it.
 ---
 
 <Note>
@@ -11,8 +11,9 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 
 <Info>
 
-Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-to create a new alert in **Automations**. This guide covers existing alerts on
+If the **Scheduled** page shows the **Scheduled has moved to Automations**
+banner, use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+to create a new alert. This guide covers existing alerts on
 dashboard deliveries and metric conditions on existing scheduled tasks.
 
 </Info>
@@ -82,7 +83,7 @@ The rule needs at least 8 earlier values: complete periods before the latest
 one, or earlier checks on a chart without a time dimension. Until it has them,
 the check can't run and nothing is sent.
 
-### Which charts support which rule
+### Which charts an alert can watch
 
 An alert checks a single measure. A chart broken down by another dimension
 returns multiple values. Use a KPI or a chart without that breakdown.

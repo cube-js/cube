@@ -1,6 +1,6 @@
 ---
 title: Refreshes, deliveries and alerts
-description: Refresh a published dashboard on a schedule, send it to people by email and Slack, or alert them when a number on it changes.
+description: Run, pause, or delete a published dashboard's existing refreshes, deliveries, and alerts, and see what they send.
 ---
 
 <Note>
@@ -10,9 +10,10 @@ Existing dashboard refreshes, deliveries, and alerts are available on
 
 </Note>
 
-To create a schedule, use **Refresh a dashboard**, **Deliver a dashboard**, or
-the metric alert template in [Automations](/docs/explore-analyze/automations/create).
-You can run, pause, or delete existing schedules. Their settings are read-only.
+If the **Scheduled** page shows the **Scheduled has moved to Automations**
+banner, use **Refresh a dashboard**, **Deliver a dashboard**, or the metric
+alert template in [Automations](/docs/explore-analyze/automations/create) to
+set up new recurring work. You can run, pause, or delete existing schedules.
 
 A published dashboard can run on a schedule. Each schedule is named by what it
 does:
@@ -30,7 +31,7 @@ use [live refresh][ref-auto-refresh] instead.
 ## Opening the sidebar {#accessing-scheduled-refreshes}
 
 From the **Builder** tab, click the calendar icon in the toolbar to open the
-sidebar. Use it to inspect existing schedules and remove those you no longer need.
+sidebar.
 
 The same calendar icon is also available on a published dashboard, so you can
 reach the sidebar without opening the builder. What you can do there depends on
@@ -44,6 +45,9 @@ your permission on the workbook:
 
 ## Existing schedule settings {#creating-a-schedule}
 
+The [sidebar cards](#managing-schedules) show the saved frequency, time zone,
+control values, and notification channels. To ask about recipients, use
+[Analytics Chat](#managing-schedules-from-chat).
 ### Schedule {#frequency}
 
 A schedule runs hourly, daily, weekly, monthly, or on a custom cron
@@ -83,9 +87,6 @@ An alert with **Alert on condition** checks its saved chart, measure, and
 [rule][ref-alerts] before sending.
 
 ### Notification {#notifications}
-
-The saved notification determines the recipients, channels, and dashboard
-attachment.
 
 #### Send by: Email and Slack {#delivery-channel}
 
@@ -214,13 +215,20 @@ A card's buttons depend on the schedule's kind.
 | Run now | A refresh | Refreshes the dashboard now. It notifies nobody. |
 | Delete | Every schedule | Removes the schedule after confirmation. |
 
+You can also use the Platform API to
+[list notifications](/api-reference/notifications/list-scheduled-notifications),
+[pause a notification](/api-reference/notifications/update-a-scheduled-notification)
+with `{"isEnabled": false}`, or
+[delete a notification](/api-reference/notifications/delete-a-scheduled-notification).
+
 ## Viewing all schedules {#viewing-all-scheduled-refreshes}
 
 The sidebar shows the schedules of one dashboard. To see every refresh,
 dashboard delivery, and alert in the deployment, open **Scheduled** in the
 deployment sidebar and select the **Refreshes, deliveries and alerts** tab. The
 tab has its own URL, so you can bookmark it or reload it and land on the same
-tab.
+tab. If you can access only one list on the **Scheduled** page, Cube opens it
+directly.
 
 {/* TODO: screenshot — Refreshes, deliveries and alerts tab */}
 
@@ -234,10 +242,9 @@ listed, even when that workbook sits in a folder you can see. Admins see every
 schedule in the deployment. Each row shows:
 
 - **Schedule switch** — turn it off to pause an active schedule.
-- **Dashboard** — the dashboard's title. On a row you can edit, hovering
-  anywhere on the row shows an **Edit** button at the end of this cell; click it
-  to open the dashboard in the dashboard builder, or open it in a new tab as you
-  would a link. The title itself is plain text, not a link. A title too long
+- **Dashboard** — the dashboard's title. When you have **Edit** or
+  **Manage** permission on the workbook, hovering on the row reveals an **Edit**
+  button that opens the dashboard builder. The title itself is plain text, not a link. A title too long
   for the column is cut with "…", and hovering it shows the whole title.
 - **Schedule** — when the schedule runs, with its timezone, as on the
   [sidebar card](#managing-schedules), for example "Daily at 9:00 AM UTC".
@@ -302,8 +309,7 @@ The creator, admins, and users with **Manage all scheduled tasks** can:
 
 ### Report deliveries
 
-The **Report deliveries** tab lists [report deliveries][ref-report-deliveries]. If
-you can access only one list on the **Scheduled** page, Cube opens it directly.
+The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
 
 ## Subscribing to notifications
 
@@ -345,8 +351,8 @@ no Cube account of their own.
 In [Analytics Chat][ref-chat], ask what is scheduled on a published dashboard
 you can open. For example, ask “What alerts are on the Sales dashboard?”
 Only the schedule’s owner can see the values read by its last alert check.
-You need edit access to a schedule to see its recipients.
-If you can manage the schedule, you can also ask the agent to delete it.
+With **Edit** or **Manage** permission on the dashboard's workbook, you can
+ask about the schedule’s recipients or ask the agent to delete it.
 
 Some agents can refresh a published dashboard you can open. Ask “Refresh the
 Sales dashboard now” to re-run its queries with your own data access. The chat

@@ -13,10 +13,11 @@ activate this feature for your account.
 
 <Info>
 
-Use **Deliver a report to Google Sheets** to set up a new
-[automation](/docs/explore-analyze/automations/create). Manage
-jobs created from that template from **Automations**. For existing report
-deliveries, see [Manage deliveries](#manage-deliveries).
+If the **Scheduled** page shows the **Scheduled has moved to Automations**
+banner, use **Deliver a report to Google Sheets** in
+[Automations](/docs/explore-analyze/automations/create) to create a delivery.
+For deliveries already listed on the **Scheduled** page, see
+[Manage deliveries](#manage-deliveries).
 
 </Info>
 
@@ -49,7 +50,6 @@ Each saved cron expression uses the delivery’s time zone.
 ### Notifications
 
 A delivery notifies its **owner** when it fails and when it starts working again.
-The channels in the saved delivery determine where the owner hears about it.
 
 | Channel | Where the notification goes |
 | --- | --- |
@@ -121,8 +121,6 @@ history shows that account as the editor.
 The test confirms that the account can open the spreadsheet, not that it can edit it.
 Make sure the account is an editor.
 
-The connection belongs to the Cube user who owns the delivery.
-
 If Google stops accepting the connection, the section shows **Reconnect needed**, and
 deliveries you own move to **Reconnect Google** on their next run. Click **Reconnect**
 to fix both.
@@ -193,9 +191,10 @@ and hovering it shows the whole schedule.
 | **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
-These actions also work on several selected rows. To change the destination,
-schedule, or owner, [create a replacement automation](/docs/explore-analyze/automations/create)
-with the desired settings. Pause the original first to avoid duplicate deliveries.
+These actions also work on several selected rows. If the banner appears,
+[create a replacement automation](/docs/explore-analyze/automations/create)
+to change the destination, schedule, or owner. Pause the original first to
+avoid duplicate deliveries.
 
 Click a delivery to see its **Run history**: each run's status, trigger (**Manual** or
 **Scheduled**), start and finish time, duration, rows and cells written, and error.
@@ -264,17 +263,19 @@ Common failures:
 
 ## Platform API
 
-Use the [Platform API][ref-platform-api] to read, run, pause, or delete an
-existing delivery. If **Scheduled** shows the **Scheduled has moved to Automations**
+Use the [Platform API][ref-platform-api] to manage report deliveries. If **Scheduled** shows the **Scheduled has moved to Automations**
 banner, requests to create, change, or resume a delivery return `403`. See the [Report Deliveries reference][ref-api-deliveries]
 for authentication and response fields.
 
 | Method and path | Description |
 | --- | --- |
 | [`GET /report-deliveries`](/api-reference/report-deliveries/list-report-deliveries) | List deliveries. Filter by `reportId`, `ownerUserId`, `spreadsheet`, or `status` (`active`, `failing`, `needs_reconnect`, `orphaned`). |
+| [`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery) | Create a delivery. Requires a workspace where the banner is absent. |
 | [`GET /report-deliveries/{id}`](/api-reference/report-deliveries/get-a-report-delivery) | Get a delivery. |
+| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery. Requires a workspace where the banner is absent. |
 | [`DELETE /report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery) | Delete a delivery and its run history. |
 | [`POST /report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery) | Pause scheduled runs. |
+| [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery) | Resume scheduled runs. Requires a workspace where the banner is absent. |
 | [`POST /report-deliveries/{id}/runs`](/api-reference/report-deliveries/run-a-report-delivery-now) | Start a run. Returns `202` with a `runId`, or `409` while another run is in progress. |
 | [`GET /report-deliveries/{id}/runs`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) | List runs, newest first. |
 | [`GET /report-deliveries/{id}/runs/{runId}`](/api-reference/report-deliveries/get-a-report-delivery-run) | Get one run. Poll it after starting a run: `status` stays `running` until the run finishes. |
