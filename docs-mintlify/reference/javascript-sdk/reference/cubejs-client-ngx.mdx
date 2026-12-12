@@ -37,10 +37,19 @@ export const appConfig: ApplicationConfig = {
 }
 ```
 
-In the example, `environment.cubeApiToken` is your [API token][ref-auth] and
-`environment.cubeApiUrl` is the REST (JSON) API URL, such as
-`http://localhost:4000/cubejs-api/v1`. Run `ng generate environments` to add
-the `environments` folder to your project.
+The example reads two fields of the `environment` object. To add them, run
+`ng generate environments`, then set them in
+`src/environments/environment.ts`:
+
+```typescript
+export const environment = {
+  cubeApiToken: "YOUR_API_TOKEN",
+  cubeApiUrl: "http://localhost:4000/cubejs-api/v1"
+}
+```
+
+Here, `cubeApiToken` is your [API token][ref-auth] and `cubeApiUrl` is the
+REST (JSON) API URL.
 
 | Field | Type | Description |
 | --- | --- | --- |
