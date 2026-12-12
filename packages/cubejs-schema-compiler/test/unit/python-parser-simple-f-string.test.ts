@@ -79,3 +79,20 @@ describe('transpileSimpleFString', () => {
     expect(transpileSimpleFString(code)).toBeNull();
   });
 });
+
+describe('PythonParser', () => {
+  it.each([
+    // Keywords that name a member, after a dot and where a reference starts
+    ['f"{f(from, class)}"', `\`\${f(from, CUBE.class)}\`;`],
+    ['f(a.from, import)', 'f(a.from, CUBE.import);'],
+    ['from', 'from;'],
+    // Keywords used as keywords
+    ['f(a, not b)', 'f(a, !b);'],
+    ['a and not b or c', 'a && !b || c;'],
+    ['x.filter(lambda y, z: y)', 'x.filter((y, z) => y);'],
+    // A reserved word only in strict mode stays an identifier
+    ['f"{package.id}"', `\`\${package.id}\`;`],
+  ])('transpiles %s', (code, expected) => {
+    expect(babelGenerator(new PythonParser(code).transpileToJs()).code).toEqual(expected);
+  });
+});

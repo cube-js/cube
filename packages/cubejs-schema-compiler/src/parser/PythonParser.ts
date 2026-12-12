@@ -68,7 +68,7 @@ const templateLiteral = (children: any[]): t.TemplateLiteral => {
 // Python keywords that start an expression, so they can't be read as the name a member reference starts with
 const EXPRESSION_KEYWORDS = new Set(['None', 'True', 'False', 'not', 'lambda', 'await', 'yield']);
 
-// Tokens after which a token starts an expression
+// Tokens after which a member reference can start
 const EXPRESSION_START_TOKENS = new Set([
   Python3Lexer.OPEN_BRACE, Python3Lexer.OPEN_PAREN, Python3Lexer.OPEN_BRACK, Python3Lexer.COMMA,
 ]);
@@ -106,15 +106,22 @@ class MemberNameLexer extends Python3Lexer {
   }
 }
 
+// Words that a script outside strict mode can't use as an identifier, other than the literals `null`, `true` and
+// `false`. Words reserved only in strict mode, such as `package` or `static`, stay identifiers.
+const JS_RESERVED_WORDS = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'enum',
+  'export', 'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new', 'return', 'super',
+  'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with',
+]);
+
 /**
  * A bare name that is a reserved word in JavaScript, such as `class` or `default`, can't be emitted as an
- * identifier, so it refers to the member of the current cube, as `CUBE.class` does. The literals `null`, `true`
- * and `false` keep their JavaScript meaning.
+ * identifier, so it refers to the member of the current cube, as `CUBE.class` does.
  */
 const nameReference = (name: string): t.Expression => (
-  t.isValidIdentifier(name) || ['null', 'true', 'false'].includes(name)
-    ? t.identifier(name)
-    : t.memberExpression(t.identifier('CUBE'), t.identifier(name))
+  JS_RESERVED_WORDS.has(name)
+    ? t.memberExpression(t.identifier('CUBE'), t.identifier(name))
+    : t.identifier(name)
 );
 
 // f"..." whose text has no quote, backslash, backtick or brace, and whose {...} hold only dotted names
@@ -345,7 +352,9 @@ export class PythonParser {
           }
         } else if (node instanceof VfpdefContext) {
           const name = node.NAME();
-          if (name) {
+          if (name && JS_RESERVED_WORDS.has(name.getText())) {
+            throw new UserError(`Rename the lambda parameter ${name.getText()}: it is a reserved word in JavaScript`);
+          } else if (name) {
             return t.identifier(name.getText());
           } else {
             throw new UserError(`Unsupported Python vfpdef children node: ${node.constructor.name}: ${node.getText()}`);

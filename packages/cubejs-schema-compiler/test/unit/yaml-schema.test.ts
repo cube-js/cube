@@ -842,8 +842,23 @@ cubes:
       expect(sql).toContain('WHERE (origin = $1)');
     });
 
-    it('keeps the JavaScript meaning of true', async () => {
-      expect(await routeSql(flights('true', '{true}'))).toContain('true || \' - \' || "flights".destination');
+    it.each(['null', 'true', 'false'])('keeps the JavaScript meaning of %s', async (literal) => {
+      expect(await routeSql(flights(literal, `{${literal}}`))).toContain(`${literal} || ' - ' || "flights".destination`);
+    });
+
+    it('reports a lambda parameter named like a JavaScript reserved word', async () => {
+      const compilers = prepareYamlCompiler(`
+cubes:
+  - name: flights
+    sql: "SELECT * FROM public.flights WHERE {FILTER_PARAMS.flights.id.filter(lambda default: f'id = {default}')}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`);
+
+      await expect(compilers.compile()).rejects.toThrow('Rename the lambda parameter default');
     });
   });
 
