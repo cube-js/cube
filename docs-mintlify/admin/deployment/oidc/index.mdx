@@ -22,8 +22,8 @@ You can use OIDC workload identity to authenticate to:
 
 - **Data sources** — AWS Athena, Redshift, BigQuery, Snowflake, and any other
   driver that supports federated credentials.
-- **Export buckets** — S3 and GCS buckets used for `EXPORT_BUCKET` pre-aggregation
-  unloads. OIDC covers Cube's download of the unloaded objects; the warehouse's
+- **Export buckets** — S3, GCS and Azure Blob Storage buckets used for
+  `EXPORT_BUCKET` pre-aggregation unloads. OIDC covers Cube's download of the unloaded objects; the warehouse's
   `UNLOAD` write still needs its own credentials configured on the client side
   — see the per-cloud guides for details.
 - **Cube Store CSPS** — a per-deployment S3, GCS, or Azure Blob Storage
@@ -404,7 +404,7 @@ config per integration target.
         BigQuery, GCS export buckets, and any other GCP service via Workload Identity Federation.
       </Card>
       <Card title="Microsoft Azure" img="https://static.cube.dev/icons/azure.svg" href="/admin/deployment/oidc/azure">
-        Azure SQL, Blob Storage export buckets, and any other Azure service via federated credentials.
+        Blob Storage export buckets and CSPS containers via federated credentials.
       </Card>
     </CardGroup>
   </Step>
@@ -429,9 +429,8 @@ When you set `AWS_ROLE_ARN` (or the GCP / Azure equivalents) on a deployment,
 that role becomes the default cloud identity for everything that runs inside
 that deployment:
 
-- **Drivers** that follow the AWS / GCP / Azure default credential chain
-  (Athena, Redshift, BigQuery, RDS Postgres / MySQL with IAM auth, Azure SQL,
-  and more) automatically authenticate as this role / service account.
+- **Drivers** that follow the AWS or GCP default credential chain (Athena,
+  Redshift, BigQuery, and more) authenticate as this role or service account.
 - **Pre-aggregation export bucket I/O** uses the same identity to write to
   S3 / GCS / Blob Storage.
 - **Code in your data model** — `dataSource` factories, `driverFactory`,

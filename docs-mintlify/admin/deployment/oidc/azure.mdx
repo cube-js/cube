@@ -1,13 +1,17 @@
 ---
 title: Azure
 sidebarTitle: Azure
-description: Configure an Azure AD app registration with federated credentials that trust Cube's OIDC issuer, then use it for Azure SQL and Blob Storage.
+description: Let Cube read your Azure export bucket and write pre-aggregations to your Blob Storage container, with a Microsoft Entra ID app registration that trusts Cube's OIDC issuer instead of storage keys.
 ---
 
-This guide walks through configuring Azure to trust Cube's OIDC issuer using
-**federated credentials** on an Azure AD app registration, and shows the
-setup for the most common targets — Azure SQL and an Azure Blob Storage
-export bucket.
+With OIDC, Cube signs in to Azure as a Microsoft Entra ID app registration that
+you control, so you don't store account keys or client secrets in Cube. This
+guide sets up the app registration and uses it for two targets:
+
+- an [Azure Blob Storage export bucket](#azure-blob-storage-export-bucket), from
+  which Cube downloads pre-aggregations that Snowflake or Databricks unloads;
+- an [Azure Blob Storage CSPS container](#azure-blob-storage-csps-bucket), where
+  Cube Store keeps your pre-aggregations.
 
 If you haven't enabled OIDC for your tenant yet, start with the
 [OIDC overview][ref-oidc-overview].
@@ -20,301 +24,246 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 ## Prerequisites
 
-- The Cube tenant has OIDC enabled and an `Azure` token config exists under
+- OIDC is enabled for your Cube tenant, and an `Azure` token config exists under
   **Admin → OIDC**.
-- Permissions in your Azure AD tenant sufficient to create an app
-  registration and add federated credentials, plus an Azure subscription
-  where you can grant the app role assignments on resources.
-- Your Cube tenant slug — the leftmost label of your tenant's console URL.
-  Throughout this guide it's referenced as `<tenant-name>` (and the full
-  issuer URL as `https://<tenant-name>.cubecloud.dev`). Substitute your
-  actual slug everywhere it appears.
+- In Microsoft Entra ID, you can create an app registration and add federated
+  credentials to it.
+- In your Azure subscription, you can assign roles on the storage account.
+- The issuer URL of your tenant, shown under **Issuer and federation setup** in
+  **Admin → OIDC**. It is `https://<tenant-name>.cubecloud.dev`, where
+  `<tenant-name>` is the first part of your Cube URL.
 
-<Warning>
-
-Commands and federated-credential snippets in this guide use angle-bracket
-placeholders — `<tenant-name>`, `<deployment-id>`, etc.
-**Replace each placeholder with your real value** before running. Azure
-will accept these strings literally and the federation call will fail with
-a confusing error.
-
-</Warning>
+Replace every placeholder in angle brackets, such as `<tenant-name>` and
+`<deployment-id>`, with your value before you run a command. Azure accepts a
+federated credential with a wrong value, and the token exchange then fails.
 
 ## How Azure federation works
 
-Azure doesn't have a generic OIDC provider registration the way AWS does.
-Instead, you configure each app registration (or user-assigned managed
-identity) with a **federated credential** that pins the issuer URL,
-expected `aud`, and exact `sub` value. When Cube presents a JWT that
-matches all three, Azure AD swaps it for an access token scoped to the
-app registration.
+Azure has no OIDC provider to register, as AWS does. Instead, each app
+registration carries **federated credentials**. Each one pins an issuer, an
+audience and an exact subject. When Cube presents a token whose `iss`, `aud`
+and `sub` claims match a credential, Microsoft Entra ID gives Cube an access
+token for the app registration.
 
 ```mermaid
 sequenceDiagram
-    participant Cube as Cube Deployment
-    participant AAD as Azure AD<br/>(login.microsoftonline.com)
-    participant Resource as Azure Resource<br/>(SQL / Blob / OpenAI)
+    participant Cube as Cube deployment
+    participant Entra as Microsoft Entra ID<br/>(login.microsoftonline.com)
+    participant Storage as Azure Blob Storage
 
-    Cube->>AAD: client_assertion = OIDC JWT<br/>grant_type = client_credentials<br/>audience = api://AzureADTokenExchange
-    AAD->>AAD: Match federated credential by issuer + sub + aud<br/>Validate JWT against Cube's JWKS
-    AAD->>Cube: Access token for the app registration
-    Cube->>Resource: Authenticated request
+    Cube->>Entra: client_assertion = OIDC token<br/>grant_type = client_credentials
+    Entra->>Entra: Match a federated credential on iss + sub + aud<br/>Check the signature against Cube's JWKS
+    Entra->>Cube: Access token for the app registration
+    Cube->>Storage: Authenticated request
 ```
+
+A federated credential matches its subject exactly: Azure has no wildcards. So
+each deployment, and each component in it, that signs in needs its own
+credential.
+
+## Step 1: Create the app registration
+
+Create an app registration and print its **Application (client) ID**, used as
+`<client-id>` below:
+
+```bash
+az ad app create --display-name "Cube Deployment" --query appId --output tsv
+```
+
+Then create a service principal for it, and print your **Directory (tenant)
+ID**, used as `<tenant-id>` below. You assign roles to the service principal,
+and Microsoft Entra ID issues tokens to it:
+
+```bash
+az ad sp create --id <client-id>
+az account show --query tenantId --output tsv
+```
+
+You can also find both IDs in the Azure portal, under **Microsoft Entra ID →
+App registrations → Cube Deployment → Overview**. You can use an existing app
+registration instead, if it has a service principal.
+
+Roles belong to the app registration, not to a federated credential: every
+component that signs in as it gets all of its roles. To keep Cube API out of
+the CSPS container, create a second app registration for Cube Store.
+
+## Step 2: Set the subject claim format
+
+By default, the `sub` claim of every Cube token is
+`cube:deployment:<deployment-id>`, the same for Cube API and Cube Store. Add the
+component to it, so that each federated credential admits only the component it
+is for:
+
+1. In **Admin → OIDC**, edit the `Azure` token config.
+2. Set **Subject claim format** to
+   `cube:deployment:{deployment_id}:component:{component}`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+</Frame>
+
+Cube API then signs in with
+`cube:deployment:<deployment-id>:component:cube_api`, and Cube Store with
+`cube:deployment:<deployment-id>:component:cube_store`. To pin a
+[region][ref-cube-cloud-region] as well, use
+`cube:deployment:{deployment_id}:component:{component}:region:{region}`. See
+[Subject claim format][ref-sub-editor] for every placeholder.
 
 <Warning>
 
-Azure caps you at **20 federated credentials per app registration**. For
-tenants with many deployments, see [Scaling past 20
-credentials](#scaling-past-20-federated-credentials) below.
+Changing the format changes the subject of every token for this config, and a
+federated credential with the old subject stops matching. If deployments
+already use the config, add credentials with the new subject first, then change
+the format. Tokens with the old subject stay in use for up to an hour, so keep
+the old credentials until then.
 
 </Warning>
-
-## Step 1: Create or pick an app registration
-
-You can use an existing app registration or create a new one — Cube doesn't
-have any opinion as long as it has the federated credential and the role
-assignments.
-
-```bash
-az ad app create --display-name "Cube Cloud Deployment"
-```
-
-Note the **Application (client) ID** — this is your `AZURE_CLIENT_ID`. The
-**Directory (tenant) ID** is your `AZURE_TENANT_ID`. Both are visible in
-the Azure portal under **Microsoft Entra ID → App registrations → Cube
-Cloud Deployment → Overview**.
-
-## Step 2: Add a federated credential
-
-The federated credential is what binds the app registration to a specific
-Cube subject. Each credential matches **exactly one** issuer + subject +
-audience triple — Azure doesn't support wildcards or pattern matching here.
-
-```bash
-az ad app federated-credential create \
-  --id <APP_OBJECT_ID> \
-  --parameters '{
-    "name": "cube-<tenant-name>-deployment-<deployment-id>",
-    "issuer": "https://<tenant-name>.cubecloud.dev",
-    "subject": "cube:deployment:<deployment-id>:component:cube_api",
-    "audiences": ["api://AzureADTokenExchange"]
-  }'
-```
-
-| Field         | Value                                                                                         |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `issuer`      | Your Cube tenant's URL: `https://<tenant-name>.cubecloud.dev`.                                 |
-| `subject`     | The exact `sub` claim Cube emits — typically `cube:deployment:<deployment-id>:component:<component>`. |
-| `audiences`   | Always `["api://AzureADTokenExchange"]` — this is the standard Azure AD token-exchange audience. |
-| `name`        | A human-readable label. Pick something that lets you find this credential later.              |
-
-Each Cube component you want this app to authenticate as needs its own
-federated credential. So if a deployment runs both Cube API and Cube Store
-against the same Azure resource, you create two credentials — one with
-`subject` ending in `:component:cube_api` and one ending in
-`:component:cube_store`.
-
-Cube's default `sub` claim is `cube:deployment:<deployment_id>`. To match
-the `:component:<component>` examples in this guide (or to add
-`:region:<region>`), open your Azure token config in **Admin → OIDC** and
-paste one of these templates into the **Subject claim format** field:
-
-- `cube:deployment:{deployment_id}:component:{component}` — for the
-  `cube:deployment:<deployment-id>:component:<component>` examples below.
-- `cube:deployment:{deployment_id}:component:{component}:region:{region}` —
-  to additionally pin a [Cube Cloud region][ref-cube-cloud-region].
-
-See [the subject editor section][ref-sub-editor] for the full syntax.
-
-<Warning>
-
-Azure pins the federated credential's `subject` field literally — changing
-the format means recreating every federated credential that references it.
-Create the new federated credential first, then change the **Subject claim
-format** on the token config.
-
-</Warning>
-
-## Step 3: Set the deployment identity
-
-Add two env vars to your deployment under **Settings → Environment
-variables**:
-
-```dotenv
-AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000
-AZURE_CLIENT_ID=11111111-1111-1111-1111-111111111111
-```
-
-- **`AZURE_TENANT_ID`** — the Microsoft Entra ID (Azure AD) tenant where
-  your app registration lives.
-- **`AZURE_CLIENT_ID`** — the Application (client) ID of the app
-  registration.
-
-## Step 4: Assign roles on Azure resources
-
-Grant the app registration the standard Azure RBAC roles it needs, the
-same way you'd grant any service principal access to a resource. Examples
-follow per target.
-
-## Azure SQL
-
-<Steps>
-  <Step title="Create the federated credential">
-    See [Step 2](#step-2-add-a-federated-credential) — pin subject to
-    `cube:deployment:<deployment-id>:component:cube_api`.
-  </Step>
-  <Step title="Create a contained user in Azure SQL">
-    Connect to your Azure SQL database as an Entra-authenticated admin and
-    create a user backed by the app registration:
-
-    ```sql
-    CREATE USER [Cube Cloud Deployment] FROM EXTERNAL PROVIDER;
-    ALTER ROLE db_datareader ADD MEMBER [Cube Cloud Deployment];
-    GRANT EXECUTE ON SCHEMA::dbo TO [Cube Cloud Deployment];
-    ```
-
-    The user name must match the app registration's display name.
-  </Step>
-  <Step title="Configure the deployment">
-    Set the MSSQL driver and identity env vars on the deployment:
-
-    ```dotenv
-    CUBEJS_DB_TYPE=mssql
-    CUBEJS_DB_HOST=my-server.database.windows.net
-    CUBEJS_DB_NAME=my-db
-    CUBEJS_DB_PORT=1433
-    AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000
-    AZURE_CLIENT_ID=11111111-1111-1111-1111-111111111111
-    ```
-
-    The MSSQL driver uses the `azure-active-directory-access-token` auth
-    type with the federated token Cube provides. No username, password, or
-    client secret needed.
-  </Step>
-</Steps>
 
 ## Azure Blob Storage export bucket
 
-If your data source uses an [export bucket][ref-export-bucket] for
-pre-aggregation unloads, grant the app registration **Storage Blob Data
-Contributor** on the storage account.
+With an [export bucket][ref-export-bucket], your data warehouse unloads a
+pre-aggregation to Blob Storage, and Cube downloads it from there. OIDC covers
+Cube's download. The warehouse writes with its own access to the storage
+account, because it can't sign in with Cube's tokens.
 
 <Steps>
-  <Step title="Grant role assignment">
-    Assign **Storage Blob Data Contributor** on the storage account scope:
-
-    ```bash
-    az role assignment create \
-      --assignee <APP_CLIENT_ID> \
-      --role "Storage Blob Data Contributor" \
-      --scope "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Storage/storageAccounts/<ACCOUNT>"
-    ```
-
-    For tighter scoping, narrow to a specific container with
-    `.../blobServices/default/containers/<container>` instead of the whole
-    storage account.
-  </Step>
-  <Step title="Configure the export bucket env vars">
-    Point the export bucket env vars at your container:
-
-    ```dotenv
-    CUBEJS_DB_EXPORT_BUCKET_TYPE=azure
-    CUBEJS_DB_EXPORT_BUCKET=https://<account>.blob.core.windows.net/<container>
-    AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000
-    AZURE_CLIENT_ID=11111111-1111-1111-1111-111111111111
-    ```
-
-    The Azure storage client picks up the same federated identity. See the
-    [export bucket reference][ref-export-bucket] for the full set of
-    variables.
-  </Step>
-</Steps>
-
-<Warning>
-
-OIDC only covers Cube's **read** side of the export bucket. The data
-warehouse itself (Snowflake on Azure, Synapse, …) runs the `UNLOAD` that
-writes objects to Blob Storage, and the warehouse cannot federate with
-Cube's OIDC issuer. You still need to provide **separate credentials for
-the unload** so the warehouse can write to the container — typically a
-storage account key, SAS token, or a warehouse-side storage integration —
-via the standard export bucket env vars (e.g.
-`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`, or the driver-specific
-storage-integration variables). OIDC then handles Cube's download of the
-unloaded objects from the bucket.
-
-</Warning>
-
-## Azure Blob Storage CSPS bucket
-
-Cube Store CSPS lets you store pre-aggregations in your own Azure Blob
-Storage container. Cube Store gets a separate OIDC token whose `sub` claim
-ends in `component:cube_store`, so the federated credential can be locked
-down to that component — even if the same app registration were shared with
-the rest of the deployment, only Cube Store would match.
-
-Every Cube Store worker emits a `sub` of the form
-`cube:deployment:<deployment-id>:component:cube_store`. Unlike AWS IAM —
-which matches `sub` with a `StringLike` wildcard, so one role can cover the
-whole tenant — **Azure pins the federated credential's `subject` literally**
-and has no tenant-wide `*`. So CSPS on Azure is **per deployment**: each
-deployment that writes pre-aggregations to the container needs its own
-federated credential carrying that deployment's exact `sub`. If you expect
-many deployments, mind the 20-credential limit and see [Scaling past 20
-federated credentials](#scaling-past-20-federated-credentials).
-
-<Steps>
-  <Step title="Create the Cube Store federated credential">
-    Add a federated credential on the app registration, pinning the subject
-    to the deployment's Cube Store component:
+  <Step title="Add a federated credential for Cube API">
+    Add one credential for each deployment that downloads from the bucket:
 
     ```bash
     az ad app federated-credential create \
-      --id <APP_OBJECT_ID> \
+      --id <client-id> \
       --parameters '{
-        "name": "cube-<tenant-name>-deployment-<deployment-id>-cube-store",
+        "name": "cube-<tenant-name>-<deployment-id>-cube-api",
+        "issuer": "https://<tenant-name>.cubecloud.dev",
+        "subject": "cube:deployment:<deployment-id>:component:cube_api",
+        "audiences": ["api://AzureADTokenExchange"]
+      }'
+    ```
+
+    | Field       | Value                                                                       |
+    | ----------- | --------------------------------------------------------------------------- |
+    | `name`      | A label to find the credential by. Letters, digits, dashes and underscores. |
+    | `issuer`    | Your tenant's issuer URL.                                                   |
+    | `subject`   | The `sub` claim of the component's tokens, in the format from Step 2.       |
+    | `audiences` | `["api://AzureADTokenExchange"]`, the audience of the `Azure` token config. |
+  </Step>
+  <Step title="Set the deployment identity">
+    Tell the deployment which app registration to sign in as. On the
+    deployment, add two variables under **Settings → Environment variables**:
+
+    ```dotenv
+    AZURE_TENANT_ID=<tenant-id>
+    AZURE_CLIENT_ID=<client-id>
+    ```
+
+    Cube provides the token itself, so the deployment needs no client secret.
+  </Step>
+  <Step title="Let the app registration read the container">
+    Cube signs its downloads with a user delegation key, and Azure grants that
+    key only through a role on the storage account or above. So assign two
+    roles: **Storage Blob Delegator** on the storage account, and **Storage
+    Blob Data Reader** on the container:
+
+    ```bash
+    az role assignment create \
+      --assignee <client-id> \
+      --role "Storage Blob Delegator" \
+      --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Storage/storageAccounts/<account>"
+
+    az role assignment create \
+      --assignee <client-id> \
+      --role "Storage Blob Data Reader" \
+      --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Storage/storageAccounts/<account>/blobServices/default/containers/<container>"
+    ```
+  </Step>
+  <Step title="Configure the export bucket">
+    Set the export bucket on the data source. Leave out
+    `CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`,
+    `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` and
+    `CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_SECRET`: when one of them is set,
+    Cube downloads with it instead of OIDC.
+
+    <Tabs>
+      <Tab title="Snowflake">
+        Snowflake unloads through a
+        [storage integration][snowflake-docs-azure]:
+
+        ```dotenv
+        CUBEJS_DB_EXPORT_BUCKET_TYPE=azure
+        CUBEJS_DB_EXPORT_BUCKET=<account>.blob.core.windows.net/<container>
+        CUBEJS_DB_EXPORT_INTEGRATION=<integration-name>
+        ```
+      </Tab>
+      <Tab title="Databricks">
+        Databricks unloads with the cluster's own access to the storage
+        account:
+
+        ```dotenv
+        CUBEJS_DB_EXPORT_BUCKET_TYPE=azure
+        CUBEJS_DB_EXPORT_BUCKET=wasbs://<container>@<account>.blob.core.windows.net
+        ```
+      </Tab>
+    </Tabs>
+
+    See the [Snowflake][ref-snowflake-export-bucket] and
+    [Databricks][ref-databricks-export-bucket] pages for the other export
+    bucket variables.
+  </Step>
+</Steps>
+
+## Azure Blob Storage CSPS container {#azure-blob-storage-csps-bucket}
+
+With [CSPS][ref-csps], Cube Store keeps a deployment's pre-aggregations in a
+Blob Storage container that you own. Cube Store signs in with its own `sub`,
+which ends in `:component:cube_store`.
+
+<Steps>
+  <Step title="Add a federated credential for Cube Store">
+    Add one credential for each deployment that uses the container. This needs
+    the subject claim format from
+    [Step 2](#step-2-set-the-subject-claim-format):
+
+    ```bash
+    az ad app federated-credential create \
+      --id <client-id> \
+      --parameters '{
+        "name": "cube-<tenant-name>-<deployment-id>-cube-store",
         "issuer": "https://<tenant-name>.cubecloud.dev",
         "subject": "cube:deployment:<deployment-id>:component:cube_store",
         "audiences": ["api://AzureADTokenExchange"]
       }'
     ```
-
-    Make sure the Azure token config's **Subject claim format** includes the
-    `:component:` segment
-    (`cube:deployment:{deployment_id}:component:{component}`) — see
-    [Step 2](#step-2-add-a-federated-credential) — otherwise the Cube Store
-    `sub` won't match this credential.
   </Step>
-  <Step title="Grant the container permissions">
-    Grant the app registration **Storage Blob Data Contributor** so Cube
-    Store can read, write, and list pre-aggregation blobs. Scope it to the
-    container for tightest isolation:
+  <Step title="Let the app registration write to the container">
+    Cube Store reads, writes, lists and deletes blobs with its access token, so
+    assign **Storage Blob Data Contributor** on the container:
 
     ```bash
     az role assignment create \
-      --assignee <APP_CLIENT_ID> \
+      --assignee <client-id> \
       --role "Storage Blob Data Contributor" \
-      --scope "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Storage/storageAccounts/<ACCOUNT>/blobServices/default/containers/<container>"
+      --scope "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Storage/storageAccounts/<account>/blobServices/default/containers/<container>"
     ```
 
-    Use the storage account scope (drop the
-    `/blobServices/default/containers/<container>` suffix) if you'd rather
-    one assignment cover multiple containers.
+    To cover several containers with one assignment, use the storage account
+    scope instead.
   </Step>
-  <Step title="Enable CSPS on each deployment">
-    For each deployment that should use this container, go to **Settings →
-    Pre-aggregation storage** on the deployment and:
+  <Step title="Turn on CSPS for the deployment">
+    On the deployment, open **Settings → Pre-aggregation storage**, turn on
+    **Enable CSPS**, and fill in the form:
 
-    - Toggle **Enable CSPS** on.
     - **Storage provider**: Azure Blob Storage.
-    - **Storage account**: `<account>`.
-    - **Container**: `<container>`.
-    - **Client ID**: the app registration's Application (client) ID.
-    - **Tenant ID**: the Microsoft Entra ID (Azure AD) directory ID.
+    - **Storage account** and **Container**: where Cube Store keeps the
+      pre-aggregations.
+    - **Client ID** and **Tenant ID**: `<client-id>` and `<tenant-id>` from
+      [Step 1](#step-1-create-the-app-registration).
 
-    Click **Test connection** to verify Cube Store can exchange its OIDC
-    token with Azure AD and access the container, then **Apply**. Cube Store
-    starts writing pre-aggregations to your container on the next refresh.
+    CSPS takes the IDs from this form, so it needs no environment variables.
+    Click **Test connection** to check that Cube Store can sign in and write to
+    the container, then click **Apply**. Cube Store writes pre-aggregations to
+    the container from their next build.
 
     <Frame>
       <img
@@ -331,49 +280,39 @@ federated credentials](#scaling-past-20-federated-credentials).
   </Step>
 </Steps>
 
-## Scaling past 20 federated credentials
+## Troubleshooting
 
-A single app registration accepts at most **20 federated credentials**.
-Three patterns cover most growth scenarios:
+For CSPS, **Test connection** on **Settings → Pre-aggregation storage** shows
+the error that Azure returns. For an export bucket, build a pre-aggregation and
+find the error on the [**Build history**][ref-build-history] tab of the
+**Pre-aggregations** page. These are the common errors:
 
-- **One app registration per deployment.** Each deployment gets its own
-  app + role assignments. Clean isolation, but you have to provision a new
-  app every time you add a deployment.
-- **Multiple app registrations behind one set of role assignments.** Group
-  deployments by access pattern (e.g. read-only vs read-write); each group
-  gets its own app, and the role assignments target the same resources.
-- **User-assigned managed identities.** Each managed identity has its own
-  20-credential limit, and you can attach many of them to your tenant.
-  Useful when you want the resource permissions managed in Azure
-  alongside other infrastructure rather than as RBAC on app registrations.
+| Error                                       | Cause and fix                                                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AADSTS70021`                               | No federated credential matches the token. Compare the credential's `issuer`, `subject` and `audiences` with your issuer URL and subject claim format. A new credential can take a few minutes to start matching, so retry before you change it. |
+| `AADSTS700211`                              | The credential's `issuer` differs from your tenant's issuer URL.                                                                                                     |
+| `AADSTS700213`                              | The credential's `subject` differs from the token's `sub` claim, even by one character. Check the deployment ID, the component, and the subject claim format from Step 2. |
+| `AADSTS90002`                               | No Microsoft Entra ID tenant has this ID. Check `AZURE_TENANT_ID`, or **Tenant ID** for CSPS.                                                                       |
+| `AADSTS700016`                              | The tenant has no app with this client ID. Check `AZURE_CLIENT_ID`, or **Client ID** for CSPS.                                                                      |
+| 403 `AuthorizationPermissionMismatch`       | Cube signed in, but the app registration has no role on the storage account or container. Check the role assignment's `--assignee` and `--scope`. A new assignment can take a few minutes to apply. |
 
-If you expect more than ~10 deployments in a single tenant, plan for one
-of these patterns up front — splitting later is a recreation, not a
-migration.
+To see which deployments sign in and when, open **Microsoft Entra ID → Sign-in
+logs → Service principal sign-ins** and filter by the app registration.
 
-## Verifying the setup
+## Limitations
 
-The fastest way to confirm the federated credential is wired up correctly
-is the **Test connection** button on the relevant settings page (data
-source wizard, BYO LLM provider). Behind the scenes, Cube issues a real
-OIDC token, exchanges it with Azure AD, and returns a precise error if
-anything is misconfigured.
-
-If the test fails:
-
-| Symptom                                                                | Likely cause                                                                                                                                                                                                  |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AADSTS70021: No matching federated identity record found`             | The federated credential's `issuer`, `subject`, and `audiences` triple doesn't match the JWT exactly. Compare with the `iss` / `sub` / `aud` of a token from the **Test connection** error response.           |
-| `AADSTS700213: No matching federated identity record found ... subject` | The subject claim differs by even a single character. Azure doesn't support wildcards — you need one credential per exact subject.                                                                            |
-| `AADSTS50034: The user account does not exist`                          | You're using the wrong `AZURE_TENANT_ID`. Double-check the directory ID on the app registration's Overview blade.                                                                                              |
-| `AADSTS500011: The resource principal ... was not found`               | The role assignment hasn't been created on the target resource, or it's still propagating. Wait a minute and retry; if it persists, re-check the `--assignee` and `--scope` values.                            |
-
-Federation events show up in **Microsoft Entra ID → Sign-in logs** under
-the **Service principal sign-ins** tab — filter by the app registration to
-see which deployments are authenticating, when, and which resources they
-hit.
+- An app registration takes at most 20 federated credentials, so one app
+  registration covers up to 20 deployment components. For more, split the
+  deployments across several app registrations, or across user-assigned
+  managed identities, which have the same limit each. Give each one its own
+  role assignments.
 
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-sub-editor]: /admin/deployment/oidc#subject-claim-format
 [ref-cube-cloud-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
-[ref-export-bucket]: /admin/connect-to-data#export-bucket
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-csps]: /admin/deployment/oidc#cube-store-csps
+[ref-build-history]: /admin/monitoring/pre-aggregations#build-history
+[ref-snowflake-export-bucket]: /admin/connect-to-data/data-sources/snowflake#export-bucket
+[ref-databricks-export-bucket]: /admin/connect-to-data/data-sources/databricks-jdbc#export-bucket
+[snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configuring-a-snowflake-storage-integration
