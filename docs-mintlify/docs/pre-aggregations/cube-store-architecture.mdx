@@ -161,8 +161,8 @@ Before compaction:                    After a split at compaction:
 When [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold)
 is set, `CREATE TABLE ... LOCATION` for a table loaded from files waits until every
 partition of the new table has at most that many chunks; streaming tables don't wait.
-In that case, by default, Cube Store doesn't split the new table's partitions until its
-imports finish. It splits each one in a single pass, into as many partitions as
+When the threshold is set, Cube Store by default doesn't split the partitions of a new
+table loaded from files until its imports finish. It splits each one in a single pass, into as many partitions as
 its rows and size need, with no 16-partition cap, so rows aren't rewritten at each level
 of repeated splits. Rows left over past
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
