@@ -16,14 +16,26 @@ activate this feature for your account.
 Use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 For deliveries already listed on the **Scheduled** page, see
-[Manage deliveries](#manage-deliveries). If your workspace still offers
-**Create delivery**, open **Scheduled → Report deliveries** and select it to
+[Manage deliveries](#manage-deliveries). If **Scheduled** does not show
+**Scheduled has moved to Automations**, open **Scheduled → Report deliveries**
+and select **Create delivery** to
 choose the report, spreadsheet, tab, start cell, and schedule. Use **Edit**
 on an existing delivery’s row to change those settings.
 
 </Info>
 
-{/* TODO: screenshot — Create delivery dialog in a workspace that still offers it */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-report-destination-light.png"
+    alt="Create delivery dialog with the Report and Name fields, a pasted Spreadsheet URL with the Opened confirmation, the Tab picker set to Sheet1, and Start at cell A1"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/create-delivery-report-destination-dark.png"
+    alt="Create delivery dialog with the Report and Name fields, a pasted Spreadsheet URL with the Opened confirmation, the Tab picker set to Sheet1, and Start at cell A1"
+  />
+</Frame>
 
 A report delivery writes the results of a saved exploration to a destination. Cube
 runs it on a schedule, or whenever you start it from the Cube interface or the
@@ -187,7 +199,7 @@ Monday at 8:00 AM Europe/Berlin".
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
 | **Pause** | Stops scheduled runs. If **Scheduled** shows the **Scheduled has moved to Automations** banner, you cannot resume the delivery. Otherwise, you can select **Resume**. |
-| **Edit** | Changes the delivery’s settings in workspaces that still offer **Create delivery**. |
+| **Edit** | Changes the delivery’s settings in workspaces without the **Scheduled has moved to Automations** banner. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 These actions also work on several selected rows. If the banner appears,

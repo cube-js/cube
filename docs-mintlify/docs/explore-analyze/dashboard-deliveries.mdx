@@ -14,14 +14,25 @@ Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric c
 in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
 If **Scheduled** shows the **Scheduled has moved to Automations** banner,
 you can run, pause, or delete existing schedules.
-If your workspace still offers **Create schedule**, open the
-[sidebar](#accessing-scheduled-refreshes) and select it. In the dialog, set
+Without that banner, open the
+[sidebar](#accessing-scheduled-refreshes) and select **Create schedule**. In the dialog, set
 the cadence and time zone, then use **Control values** to keep the dashboard
 defaults, set a value, or clear a control. For a notification, choose **Every
 time** or **Alert on condition** under **How**, then select recipients and
 an attachment format. Open a schedule’s **Edit** action to change these settings.
 
-{/* TODO: screenshot — Create schedule dialog in a workspace that still offers it */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-light.png"
+    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-dark.png"
+    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
+  />
+</Frame>
 
 | Kind | What it does |
 | --- | --- |
@@ -89,15 +100,11 @@ removed or cross-filtering is off.
 
 ### Alert condition {#alert-condition}
 
-An alert evaluates its rule using the saved [control values](#control-values).
+See [Alerts][ref-alerts] for how conditions are evaluated.
 
 ### Notification {#notifications}
 
-#### Send by: Email and Slack {#delivery-channel}
-
-Use the channel shown on the schedule card to tell who can receive notifications.
-
-#### Recipients
+#### Recipients {#delivery-channel}
 
 Cube expands user groups when it sends the notification. It emails a person
 once if they are listed individually and through a group.
@@ -201,7 +208,7 @@ A card's buttons depend on the schedule's kind.
 | Send now | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition: it sends the dashboard as a dashboard delivery would, and leaves the alert's **Last check** and what it remembers as they were. |
 | Check condition | An alert | Checks the condition now, and sends only if the condition starts to hold, exactly as a scheduled run would. |
 | Run now | A refresh | Refreshes the dashboard now. It notifies nobody. |
-| Edit | Schedules in workspaces that still offer **Create schedule** | Opens the schedule’s settings. |
+| Edit | Schedules in workspaces without the **Scheduled has moved to Automations** banner | Opens the schedule’s settings. |
 | Delete | Every schedule | Removes the schedule after confirmation. |
 
 You can also use the Platform API to
@@ -292,14 +299,14 @@ access. It can notify recipients by Inbox, email, or Slack. If a task has a
 [metric condition][ref-alerts], a scheduled run notifies when that condition
 starts to hold.
 
-Cube moves tasks that use the **Deployment default** agent, have no metric
-condition, and notify nobody or only their owner in Inbox. If your workspace shows the
-**Scheduled has moved to Automations** banner, look for those tasks by name
-in **Automations**. Other tasks stay under **Scheduled → Tasks** with
-their settings. People a task is shared with can
+If **Scheduled** shows the **Scheduled has moved to Automations** banner,
+look in **Automations** for tasks with the same name that used the
+**Deployment default** agent and had no metric condition. To move, they
+also had to notify nobody or only their owner in Inbox. Other tasks stay
+under **Scheduled → Tasks** with their settings. People a task is shared with can
 view it. **View all scheduled tasks** grants access to every task in the
 deployment and its run history. **Settings** shows the
-saved options, including notification channels. **History** shows past runs.
+agent, condition, recipients, and notification channels. **History** shows past runs.
 
 {/* TODO: screenshot — Notify settings for an existing task */}
 

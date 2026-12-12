@@ -497,10 +497,10 @@ const DROPPED_PARAMS = [
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
-    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', /^Saves a prompt[\s\S]*$/,
-      'Create recurring work in [Automations](/docs/explore-analyze/automations/create). If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.'],
-    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^Changes the fields sent[\s\S]*$/,
-      'Pause an existing task with `{"isEnabled": false}`. The creator, an admin, or a role with `ScheduledTasksManage` can pause the task. If the Scheduled page shows **Scheduled has moved to Automations**, other updates return `403`.'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', /^(?=Saves a prompt)/,
+      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.\n\n'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^(?=Changes the fields sent)/,
+      'If the Scheduled page shows **Scheduled has moved to Automations**, only updates that pause the task with `{"isEnabled": false}` are accepted. Other updates return `403`.\n\n'],
     ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', /^(?=In preview: ask Cube support to enable it. Writes a report)/,
       'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.\n\n'],
     ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', /^(?=In preview: ask Cube support to enable it. Omitted fields stay)/,
