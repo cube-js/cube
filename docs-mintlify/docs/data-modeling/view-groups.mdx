@@ -1,13 +1,13 @@
 ---
 title: View groups
-description: View groups organize views into named collections by domain or purpose, helping downstream consumers — including AI agents and embedded analytics — navigate large data models.
+description: Sort the views of a large data model into named, nested collections, so people find the right view in workbooks, Explore and your own apps.
 ---
 
-When a data model contains many [views][ref-views], view groups help organize
-them into named collections by domain or purpose — for example, `sales`,
-`finance`, or `people`. View groups are exposed through the
-[`/v1/meta`][ref-meta-endpoint] API, making it easier for downstream tools,
-AI agents, and embedded analytics to present a navigable catalog.
+A view group is a named collection of [views][ref-views], such as Sales, Finance
+or People. When a data model has dozens of views, a flat list is hard to scan.
+You can use view groups to sort views by domain or purpose: workbooks and
+Explore show them as folders, and your own apps can read them from the
+[`/v1/meta`][ref-meta-endpoint] endpoint.
 
 <iframe
   width="100%"
@@ -19,18 +19,12 @@ AI agents, and embedded analytics to present a navigable catalog.
   allowFullScreen
 />
 
-<Note>
+The [view group reference][ref-view-group-ref] lists every parameter.
 
-See the [view group reference][ref-view-group-ref] for the full list of
-parameters and configuration options.
+## Define a view group {#defining-a-view-group}
 
-</Note>
-
-## Defining a view group
-
-A view group is a top-level entity, defined alongside views. At minimum it
-needs a `name`; adding a `title` makes it easier to navigate in downstream
-tools.
+Define view groups under `view_groups`, next to your views. List the views of a
+group in `includes`:
 
 <CodeGroup>
 
@@ -38,50 +32,53 @@ tools.
 view_groups:
   - name: sales
     title: Sales
-```
-
-```javascript title="JavaScript"
-view_group(`sales`, {
-  title: `Sales`
-})
-```
-
-</CodeGroup>
-
-## Assigning views to a group
-
-To assign a view to a group, list its name on the group via the
-[`includes`][ref-view-group-includes] parameter. This keeps the full
-membership in one place, which makes it easy to review a group at a glance.
-
-<CodeGroup>
-
-```yaml title="YAML"
-view_groups:
-  - name: sales
-    title: Sales
+    description: Revenue and order views for the sales team
     includes:
       - orders_overview
+      - revenue
+
+  - name: finance
+    title: Finance
+    includes:
       - revenue
 ```
 
 ```javascript title="JavaScript"
 view_group(`sales`, {
   title: `Sales`,
+  description: `Revenue and order views for the sales team`,
   includes: [`orders_overview`, `revenue`]
+})
+
+view_group(`finance`, {
+  title: `Finance`,
+  includes: [`revenue`]
 })
 ```
 
 </CodeGroup>
 
-A view can belong to more than one group — list it under the `includes`
-parameter of every group it should appear in.
+- **`name`** identifies the group. It must be unique among all view groups,
+  nested ones included.
+- **`title`** is the name people see. Without it, they see the `name`.
+- **`description`** says what the group is for. People see it under the
+  group's title.
+- **`includes`** lists views by name, in the order you want them shown. A view
+  can be in several groups: here, `revenue` is in both `sales` and `finance`.
 
-## Nesting
+A group lists only views, not cubes. A name in `includes` that isn't a view,
+such as the `orders` cube, fails compilation with `View group "sales" includes
+"orders" which is not a defined view.`
 
-View groups can be nested, similar to [nested folders][ref-view-nesting]. Add a
-nested view group — with its own `name`, `title`, `description`, and
-`includes` — directly inside a parent group's `includes`.
+You can define view groups in any data model file. Keeping them in one file,
+such as `model/views/view_groups.yml`, puts the whole catalog in one place (see
+[Syntax][ref-syntax]).
+
+## Nest view groups {#nesting}
+
+A group can contain other groups, for example a team's views inside its
+department's group. Add a nested group to the parent's `includes`. It needs a
+`name` and `includes`, and takes an optional `title` and `description`:
 
 <CodeGroup>
 
@@ -94,7 +91,7 @@ view_groups:
       - revenue
 
       - name: enterprise_sales
-        title: Enterprise Sales
+        title: Enterprise sales
         includes:
           - enterprise_deals
 ```
@@ -107,7 +104,7 @@ view_group(`sales`, {
     `revenue`,
     {
       name: `enterprise_sales`,
-      title: `Enterprise Sales`,
+      title: `Enterprise sales`,
       includes: [`enterprise_deals`]
     }
   ]
@@ -116,25 +113,85 @@ view_group(`sales`, {
 
 </CodeGroup>
 
-## Where view groups live in the model
+## Browse views by group
 
-By [convention][ref-syntax], view groups are typically defined alongside
-views in the `model/views` folder — for example, in a dedicated
-`view_groups.yml` file. They behave like any other top-level data model
-entity and can be split across multiple files as your model grows.
+In [workbooks][ref-workbooks] and [Explore][ref-explore], the data pane lists
+top-level view groups as folders, sorted by title. Each person sees only the
+views they can [access][ref-control-visibility], and a
+group with none of them is hidden. Views that are in no group are listed after
+the groups.
 
-## Next steps
+Click a group to open it and see its views and nested groups, in the order of
+`includes`. Search lists the matching views from every group, nested ones
+included.
 
-- See the [view group reference][ref-view-group-ref] for the full list of
-  parameters
-- Learn about [views][ref-views] and how they curate cubes for downstream
-  consumers
-- Explore [AI context][ref-ai-context] to improve AI query accuracy
+{/* TODO: screenshot — Explore data pane with view groups as folders, and ungrouped views below them */}
+
+The [new tab page][ref-new-tab-page] of workbooks and Explore lists view groups
+under **View groups**, with their descriptions. Administrators can [make it
+open][ref-launchpad-config] inside one view group.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/19eefd13-f9c0-43b0-a756-e9982aa631d8/-/format/auto/-/quality/smart/launchpad-search-light.png" alt="New tab page with order in the search box and the View groups category open, listing the Sales and Customer insights groups with their descriptions and view counts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d7fc6748-f7ab-4cfd-b873-cff1784ba923/-/format/auto/-/quality/smart/launchpad-search-dark.png" alt="New tab page with order in the search box and the View groups category open, listing the Sales and Customer insights groups with their descriptions and view counts" />
+</Frame>
+
+When you add a filter to a dashboard, its view picker lists views under their
+view groups.
+
+{/* TODO: screenshot — view picker of a dashboard filter with views under view groups */}
+
+## Read view groups through the API
+
+The [`/v1/meta`][ref-meta-endpoint] response of the REST (JSON) API has a
+top-level `viewGroups` array next to `cubes`, unless the request sets
+`extended`. It lists the top-level groups.
+Each group has its `name`, `title` and `description`, and two arrays:
+
+- `views` holds the names of the views it lists directly.
+- `includes` holds its views and nested groups in authoring order. A view is a
+  string, and a nested group is an object with the same fields as a top-level
+  group.
+
+For the nested example above, the response has:
+
+```json
+{
+  "viewGroups": [
+    {
+      "name": "sales",
+      "title": "Sales",
+      "views": ["orders_overview", "revenue"],
+      "includes": [
+        "orders_overview",
+        "revenue",
+        {
+          "name": "enterprise_sales",
+          "title": "Enterprise sales",
+          "views": ["enterprise_deals"],
+          "includes": ["enterprise_deals"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Each view in `cubes` that belongs to a group has its own `viewGroups` array,
+with the names of the groups that list the view directly. For
+`enterprise_deals`, it's `["enterprise_sales"]`, not `sales`.
+
+Like the data pane, the response leaves out views that the request can't see,
+the same ones left out of `cubes`, and groups with none of the remaining views.
+When no group is left, there's no `viewGroups` array.
 
 [ref-views]: /docs/data-modeling/views
-[ref-view-nesting]: /reference/data-modeling/view#nesting
 [ref-syntax]: /docs/data-modeling/concepts/syntax
-[ref-ai-context]: /docs/data-modeling/ai-context
 [ref-view-group-ref]: /reference/data-modeling/view-group
-[ref-view-group-includes]: /reference/data-modeling/view-group#includes
-[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference
+[ref-view-public]: /reference/data-modeling/view#public
+[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-explore]: /docs/explore-analyze/explore
+[ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
+[ref-control-visibility]: /docs/data-modeling/views#control-visibility
+[ref-launchpad-config]: /docs/explore-analyze/workbooks#configuring-the-launchpad

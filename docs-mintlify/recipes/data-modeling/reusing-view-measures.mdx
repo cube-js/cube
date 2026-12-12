@@ -6,12 +6,14 @@ description: Define a multi-fact measure once on a base view, then give it to ot
 ## Use case
 
 A measure that combines two fact tables, such as a refund rate over `orders` and
-`returns`, can live on a cube or on a view. The [average order value
-recipe][ref-recipe-aov-placement] compares the two placements.
+`returns`, can live on a cube or on a view.
 
 **Put the measure on a cube when you can.** A cube measure is defined once, and
 every view that includes it gets it. This keeps [shared logic in
-cubes][ref-views-shared-logic]. Add the measure to each view with `includes`.
+cubes][ref-views-shared-logic]. Because `orders` and `returns` don't join to
+each other, mark the cube measure [`multi_stage`][ref-multi-stage], as in
+[combining facts in one measure][ref-multi-fact-measure]. Add the measure to
+each view with `includes`.
 
 **Put the measure on a view when the cubes must not reference each other.** For
 example, `orders` and `returns` belong to different teams, and you do not want
@@ -20,13 +22,11 @@ view][ref-view-measures]. When several views need it, for example one view per
 team, do not copy the measure into each view. Define it once on a base view,
 and let the other views [extend][ref-extending-views] the base view.
 
-<Warning>
+<Info>
 
-Multi-fact views and multi-stage measures are powered by Tesseract, the
-[next-generation data modeling engine][link-tesseract]. In versions before
-v1.7.0, it was not enabled by default.
+Multi-fact views need [Tesseract][link-tesseract], the default SQL planner.
 
-</Warning>
+</Info>
 
 ## Data modeling
 
@@ -36,8 +36,7 @@ each other. Both join to `customers` and `dates`.
 
 The base view, `customer_metrics`, includes the members that `refund_rate`
 needs and the dimensions that both facts share. It defines `refund_rate` as a
-[`multi_stage`][ref-multi-stage] measure, as in [combining facts in one
-measure][ref-multi-fact-measure]. `public: false` hides the base view from
+view measure, as in [combining facts in one measure][ref-multi-fact-measure]. `public: false` hides the base view from
 data consumers.
 
 Each team's view extends `customer_metrics` and adds its own includes and
@@ -72,7 +71,6 @@ views:
     measures:
       - name: refund_rate
         type: number
-        multi_stage: true
         sql: "{CUBE.returns_total_refund} / NULLIF({CUBE.orders_total_amount}, 0)"
 
   - name: sales_overview
@@ -136,7 +134,6 @@ view(`customer_metrics`, {
   measures: {
     refund_rate: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.returns_total_refund} / NULLIF(${CUBE.orders_total_amount}, 0)`
     }
   }
@@ -234,7 +231,6 @@ Keep the base view small. Include only the members that the shared measure
 needs and the dimensions that all child views share. Add team-specific
 members in the child views.
 
-[ref-recipe-aov-placement]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
 [ref-views-shared-logic]: /docs/data-modeling/views#keep-shared-logic-in-cubes
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views
