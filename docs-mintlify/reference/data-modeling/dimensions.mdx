@@ -640,11 +640,11 @@ It is in a query's result only when the query asks for it; tables add it to
 their queries for you.
 It's public unless the dimension with the link sets `public: false`. On a primary
 key, which is hidden by default, set `public: false` explicitly to hide its link
-dimensions too. [Member-level security][ref-member-level-security] treats a link
-dimension as a member of its own: list it next to its dimension in `includes`
-and `excludes`. A view that includes the dimension gets its link dimensions too.
-Excluding the dimension from a view doesn't exclude them (see
-[Limitations][ref-links-limitations]).
+dimensions too. A view that includes or excludes the dimension includes or
+excludes its link dimensions too. An access policy that excludes or masks the
+dimension excludes or masks its link dimensions, but a policy's `includes`
+grants only the members it lists, so list each link dimension there next to its
+dimension (see [member-level security][ref-member-level-security]).
 
 ### `meta`
 
