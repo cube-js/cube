@@ -89,8 +89,8 @@ a policy with no `row_level` (or with `row_level: { allow_all: true }`) spans
 **every row**, and a policy with no `member_level` spans **every member** (an
 empty `member_level` block is rejected — write `includes: "*"` to say that
 explicitly).
-`member_masking` marks part of a region as **visible but masked** rather than
-fully readable.
+`member_masking` adds members that are outside `member_level` to the region as
+**visible but masked**.
 
 A user usually matches more than one policy (for example, through multiple
 [groups](#custom-mapping)), so their effective access is the combination of
@@ -111,8 +111,9 @@ every region granted by every matching policy:
   [Masking across multiple policies](#masking-across-multiple-policies), and
   for measures,
   [Conditional masking on measures](#conditional-masking-on-measures).
-- **Access is denied** (an empty result) only when a queried member is granted
-  by **no** matching policy at all.
+- **Access is denied** (an empty result) when a queried member is granted by
+  **no** matching policy. A query can also return no rows when its members' row
+  filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
 
