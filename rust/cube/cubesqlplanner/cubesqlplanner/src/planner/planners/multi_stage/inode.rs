@@ -392,6 +392,7 @@ impl<'a> InodeStagePlanner<'a> {
         // reachability check `default_make_childs` applies.
         if let Some(Case::CaseSwitch(case_switch)) = member.case() {
             if self.try_make_childs_for_case_switch(
+                &member,
                 case_switch,
                 new_state.clone(),
                 result,
@@ -491,6 +492,7 @@ impl<'a> InodeStagePlanner<'a> {
     /// to `default_make_childs`.
     fn try_make_childs_for_case_switch(
         &self,
+        member: &Rc<MemberSymbol>,
         case: &CaseSwitchDefinition,
         new_state: Rc<QueryProperties>,
         result: &mut Vec<StageRef>,
@@ -525,30 +527,37 @@ impl<'a> InodeStagePlanner<'a> {
             }
         };
 
+        let else_values = case.get_else_values();
+        // A NULL `else` reads nothing, but its rows must still reach the
+        // outer CASE, so the `when` dependencies cover the else values too.
+        let null_else = matches!(case.else_branch, Some(CaseSwitchElse::Null));
+
         for itm in &case.items {
             for dep in itm.sql.get_dependencies() {
-                record(dep, Some(vec![itm.value.clone()]));
+                record(dep.clone(), Some(vec![itm.value.clone()]));
+                if null_else {
+                    record(dep, else_values.clone());
+                }
             }
         }
 
-        match &case.else_branch {
-            Some(CaseSwitchElse::Sql(else_sql)) => {
-                let else_values = case.get_else_values();
-                for dep in else_sql.get_dependencies() {
-                    record(dep.clone(), else_values.clone());
-                }
+        if let Some(else_sql) = case.else_sql() {
+            for dep in else_sql.get_dependencies() {
+                record(dep.clone(), else_values.clone());
             }
-            // A NULL `else` reads nothing, but its rows must still reach the
-            // outer CASE, so the `when` dependencies cover the else values too.
-            Some(CaseSwitchElse::Null) => {
-                let else_values = case.get_else_values();
-                for itm in &case.items {
-                    for dep in itm.sql.get_dependencies() {
-                        record(dep, else_values.clone());
-                    }
-                }
-            }
-            None => {}
+        }
+
+        if deps.is_empty() {
+            // No remaining branch reads a member, e.g. a filter on a value no
+            // `when` item lists leaves a NULL `else` alone: the member reads
+            // just the dimension grid.
+            result.push(LeafStagePlanner::new(self.planner).plan_without_member(
+                member.clone(),
+                new_state,
+                registry,
+                scope,
+            )?);
+            return Ok(true);
         }
 
         for (_, (dep, values)) in deps {
