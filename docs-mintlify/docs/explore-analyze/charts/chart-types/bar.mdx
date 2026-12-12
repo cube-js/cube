@@ -120,7 +120,7 @@ measure as a line:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/composite-dark.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
 </Frame>
 
-Over a numeric dimension, the line uses the same evenly spaced slots as the bars (see
+Over a numeric dimension, a line or area measure uses the same evenly spaced slots as the bars (see
 [order the bars](#order-the-bars)). See [mark type override](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)
 and [put a measure on the right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis).
 
@@ -150,8 +150,9 @@ is **None**. Pick another **Sort** to reorder them. `Other` is then sorted like 
 
 To split the bars of another dimension by the top values, add that dimension to the query, such as
 `Status`, and set the Top N field as the measure's **Break down by** field. The legend has one
-entry for each top value and one for `Other`. To pick the top values separately for each bar, set
-**Ranked within** to that dimension when you create the Top N field.
+entry for each top value and one for `Other`. To pick the top values separately for each bar, open
+the Top N field's **⋮** menu, choose **Edit Top N…** and set **Ranked within** to that dimension.
+**Ranked within** lists the other dimensions of the query, so add the dimension first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8eab30d6-aff9-41a5-b374-55f59ace11a5/-/format/auto/-/quality/smart/bar-top-n-dialog-light.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
