@@ -1598,9 +1598,13 @@ export class CubeValidator implements CompilerInterface {
   }
 
   public compile(cubes: unknown[], errorReporter: ErrorReporter) {
-    return this.cubeSymbols.cubeList.map(
-      (v) => this.validate(this.cubeSymbols.getCubeDefinition(v.name), errorReporter.inContext(`${v.name} cube`))
-    );
+    return this.cubeSymbols.cubeList
+      // Already reported by `CubeSymbols`, on it or on what it extends. Checked against the schema
+      // of the parent's kind, its valid parameters would be reported as errors too.
+      .filter((v) => !this.cubeSymbols.hasExtendsKindError(v.name))
+      .map(
+        (v) => this.validate(this.cubeSymbols.getCubeDefinition(v.name), errorReporter.inContext(`${v.name} cube`))
+      );
   }
 
   // Unvalidated model input: it only conforms to CubeDefinition once validation passes.
