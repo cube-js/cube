@@ -222,7 +222,13 @@
               "docs/pre-aggregations/matching-pre-aggregations",
               "docs/pre-aggregations/refreshing-pre-aggregations",
               "docs/pre-aggregations/lambda-pre-aggregations",
-              "docs/pre-aggregations/cube-store-architecture"
+              {
+                "group": "Cube Store architecture",
+                "root": "docs/pre-aggregations/cube-store-architecture",
+                "pages": [
+                  "docs/pre-aggregations/cube-store-cache-and-queue"
+                ]
+              }
             ]
           },
           {
