@@ -129,7 +129,8 @@ Usually, the integration would include the following steps:
 ### Installation
 
 Add the `cube_dbt` package to the `requirements.txt` file in the root
-directory of your Cube project. See the [`cube_dbt` package][ref-cube-dbt]
+directory of your Cube project. In Cube Core, install it in a [custom Docker
+image][ref-docker-image-extension]. See the [`cube_dbt` package][ref-cube-dbt]
 documentation for details.
 
 ### Loading dbt projects
@@ -367,6 +368,7 @@ of the REST (JSON) API.
 [ref-pre-aggs-refresh-keys]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
+[ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube
 [ref-cube-dbt-as-dimensions]: /reference/data-modeling/cube_dbt#modelas_dimensions
 [ref-cube-dbt-data-type]: /reference/data-modeling/cube_dbt#columntype

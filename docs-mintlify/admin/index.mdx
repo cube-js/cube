@@ -20,12 +20,12 @@ to; changing that list would require the deployment to restart.
 
 </Info>
 
-<Note>
+<Info>
 
 See [this recipe][ref-env-var-recipe] if you'd like to reference environment variables
 in code.
 
-</Note>
+</Info>
 
 ### Cube Core
 
@@ -64,12 +64,6 @@ processed by Cube.
 </Info>
 
 Configuration options take precedence over environment variables.
-
-<Note>
-
-See the [configuration options reference][link-config] for all supported options.
-
-</Note>
 
 ### `cube.py` and `cube.js` files
 
@@ -137,8 +131,9 @@ module.exports = {
 }
 ```
 
-You can read more about [Python][ref-python] and [JavaScript][ref-javascript] support
-in the dynamic data modeling section of the documentation.
+See the [`config` object reference][ref-cube-package-config] for how to set
+options in `cube.py`, and the [configuration options reference][link-config]
+for all options.
 
 ### Cube Core
 
@@ -214,7 +209,5 @@ pre-aggregations][link-scheduled-refresh] in the background by default and uses
 [link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L31
 [link-current-nodejs-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L1
 [ref-data-model]: /docs/data-modeling/data-model-ide
-[ref-python]: /docs/data-modeling/dynamic/jinja#python
-[ref-javascript]: /docs/data-modeling/dynamic/javascript
 [ref-cube-package-config]: /reference/data-modeling/cube-package#config-object
 [ref-env-var-recipe]: /recipes/configuration/environment-variables

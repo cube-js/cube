@@ -165,6 +165,7 @@ template = TemplateContext()
 @template.function('load_tables')
 @memo
 def load_tables(schema):
+  # MyApiClient stands for your own API client
   return MyApiClient().tables(schema)
 ```
 

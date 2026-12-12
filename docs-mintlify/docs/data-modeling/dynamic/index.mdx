@@ -57,15 +57,18 @@ flowchart LR
 
 With [`context_to_app_id`][ref-context-to-app-id], Cube keeps one compiled
 model per app ID it returns, compiled with the
-[`COMPILE_CONTEXT`][ref-compile-context] of the request that triggered the
-compilation. So tenants with different app IDs can get different models.
+[`COMPILE_CONTEXT`][ref-compile-context] of the first request that maps to that
+app ID. So tenants with different app IDs can get different models. Recompiling
+reuses that context, so put in `COMPILE_CONTEXT` only values that are the same
+for every request with that app ID.
 Without `context_to_app_id`, all requests share one model, and
 `COMPILE_CONTEXT` isn't available to it.
 
 Cube compiles the model again when [`schema_version`][ref-schema-version]
 returns a new value, which is how a
 JavaScript model built from an API picks up changes. Jinja templates whose files
-haven't changed aren't rendered again: see [limitations][ref-jinja-limitations].
+haven't changed aren't rendered again, unless a file that defines a macro
+changed: see [limitations][ref-jinja-limitations].
 
 [ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-schema-path]: /reference/configuration/config#schema_path

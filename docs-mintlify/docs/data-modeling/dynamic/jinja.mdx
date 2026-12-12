@@ -434,8 +434,9 @@ always available, so don't list it.
 
 - When Cube recompiles the data model, for example after
   [`schema_version`][ref-schema-version] returns a new value or `globals.py`
-  changes, it doesn't render again the templates whose files haven't changed. So
-  their Python functions aren't called again, and a model built from an API
+  changes, it doesn't render again the templates whose files haven't changed,
+  unless a file that defines a macro changed. So their Python functions aren't
+  called again, and a model built from an API
   keeps the old definitions
   ([#10383](https://github.com/cube-js/cube/issues/10383)). If only some files
   change, one compilation can mix new results with old ones.
