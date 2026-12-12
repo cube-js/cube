@@ -63,9 +63,9 @@ CUBEJS_DB_NAME=my_presto_schema
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
-| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with | A PEM certificate or a path to one | ❌ |
-| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator | A PEM certificate or a path to one | ❌ |
-| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate | A PEM key or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with. Takes effect only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM key or a path to one | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query. When the time runs out, Cube cancels the query on the coordinator and returns an error. In Cube, set it with [**Query timeout**][ref-query-timeout]. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
 | `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/node` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
@@ -294,8 +294,7 @@ CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=<AWS_REGION>
 ```
 
 Without the key and secret, Cube uses the default AWS credential chain, such as
-an IAM role. The external location uses the `s3://` scheme. If your catalog's
-file system needs `s3a://`, return `type: "prestodb"` and
+an IAM role. If your catalog's file system needs `s3a://` instead, return `type: "prestodb"` and
 `exportBucketS3AdvancedFS: true` from
 [`driver_factory`](/reference/configuration/config#driver_factory). Cube still
 reads the other settings from the environment variables.
