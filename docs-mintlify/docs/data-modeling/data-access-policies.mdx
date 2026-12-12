@@ -221,8 +221,9 @@ To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
 Members in `member_level` get real values. Members not in `member_level` but in
 `member_masking` get masked values. Members in neither are denied. A policy with
-a `row_level` filter masks the members it lists in both conditionally (see
-[below](#masking-across-multiple-policies)).
+a `row_level` filter returns only the rows that filter matches. To learn which
+of its members it still masks, and how to return the other rows with masked
+values, see [Masking with a row filter](#masking-with-a-row-filter).
 
 <CodeGroup>
 
@@ -336,6 +337,8 @@ define it as a dimension with an SQL mask instead, and reference that masked
 dimension in your query.
 
 </Warning>
+
+#### Masking with a row filter
 
 If a masking policy also has a `row_level` filter, it returns only the rows
 that filter matches. On those rows, the dimensions it lists in both
