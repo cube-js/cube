@@ -7,7 +7,7 @@ description: Use a deployment's production, staging and development environments
 Every deployment runs your data model in several environments at once:
 
 - The [production environment](#production-environment) runs the data model
-  from the deploy branch and serves your apps and BI tools.
+  you deploy and serves your apps and BI tools.
 - A [staging environment](#staging-environments) runs the data model from
   another branch, so you can query a branch's changes, e.g., from CI or an
   embedded app, before you merge them.
@@ -20,9 +20,9 @@ All environments of a deployment use its data sources and
 ```mermaid actions={false}
 flowchart TB
   accTitle: Environments in a deployment
-  accDescr: A deployment has three kinds of environments. Production runs the deploy branch. Staging has one environment per branch. Development has one environment per user in development mode. All three share the deployment's Cube Store and its pre-aggregations schema.
+  accDescr: A deployment has three kinds of environments. Production runs the deployed data model. Staging has one environment per branch. Development has one environment per user in development mode. All three share the deployment's Cube Store and its pre-aggregations schema.
   D(["<b>Deployment</b>"]):::start
-  P["<b>Production</b><br/>deploy branch"]:::tile
+  P["<b>Production</b><br/>deployed data model"]:::tile
   S["<b>Staging</b><br/>one per branch"]:::tile
   V["<b>Development</b><br/>one per user<br/>in development mode"]:::tile
   C["<b>Cube Store</b><br/>shared pre-aggregations schema"]:::tile
@@ -48,12 +48,14 @@ Cube version they run:
 
 ## Production environment
 
-The production environment runs the data model from the deploy branch, the
-branch you choose under [**Settings → Build & deploy**][ref-continuous-deployment].
-Your apps, BI tools and embedded content query it unless you point them at a
-branch.
+The production environment runs the data model you deploy: the deploy branch
+with **Deploy with Git**, or the project last uploaded with `cube deploy` with
+**Deploy with CLI**. You choose the deploy mode and the deploy branch under
+[**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
+and embedded content query it unless you point them at a branch.
 
-A Shared deployment [auto-suspends][ref-suspend] when it has no activity and
+A Shared deployment [auto-suspends][ref-suspend] after 30 minutes without
+activity, and a Dedicated one does too if you turn on auto-suspension. Either
 resumes on the next request. You can also suspend a deployment yourself under
 **Settings → General**. To pin the Cube version, see
 [update channels][ref-update-channels].
@@ -73,7 +75,7 @@ its branch selected in Cube.
 ### Keep a staging environment available {#keep-a-staging-environment-available}
 
 Enable a branch's staging environment to keep it queryable at any time, without
-anyone having the branch open. Go to **Settings → Staging environments**, or
+anyone having the branch selected. Go to **Settings → Staging environments**, or
 click **View all branches** in the branch switcher, and turn on the switch next
 to the branch. Once it's on, copy the branch's REST (JSON) API endpoint from
 **Staging URL**. For the branch's other endpoints, see [API endpoints](#api-endpoints).
@@ -99,6 +101,9 @@ See [`enable-branch`][ref-cli-enable-branch] in the CLI reference.
 
 </Tab>
 <Tab title="API">
+
+The API takes an [API key][ref-api-keys] in the `Authorization` header. Use your
+Cube host, and the deployment ID from the deployment's URL.
 
 ```bash
 curl -X PUT \
@@ -132,9 +137,8 @@ you're working on.
 ## Pre-aggregations
 
 All environments of a deployment share the same Cube Store and the same
-[pre-aggregations schema][ref-preagg-schema]. There is no separate schema for
-staging or development environments, and the branch name is not part of a
-pre-aggregation table name.
+[pre-aggregations schema][ref-preagg-schema], and the branch name is not part
+of a pre-aggregation table name.
 
 Cube tells pre-aggregation tables apart by the definition that produced them,
 so tables built from different branches coexist in the shared schema:
@@ -338,6 +342,7 @@ The deployment has no SQL API credentials. Set the
 [ref-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-cli]: /reference/cli
+[ref-api-keys]: /admin/account-billing/api-keys
 [ref-cli-enable-branch]: /reference/cli#keeping-a-branch-queryable-with-enable-branch
 [ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments

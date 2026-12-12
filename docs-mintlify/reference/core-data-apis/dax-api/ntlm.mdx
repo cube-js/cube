@@ -1,7 +1,7 @@
 ---
 title: NTLM authentication
 sidebarTitle: NTLM
-description: "NTLM is an authentication method developed by Microsoft that can be used to authenticate requests to the DAX API and MDX API."
+description: "Authenticate Power BI Desktop and Power BI Service connections to the DAX API and MDX API with NTLM."
 hidden: true
 ---
 
@@ -22,9 +22,6 @@ come through the [on-premises data gateway][link-power-bi-opdg] (step 6):
 </Frame>
 
 ## Authentication flow
-
-The NTLM authentication can be used with Power BI Desktop or with Power BI Service and
-the [on-premises data gateway][link-power-bi-opdg].
 
 ### Power BI Desktop
 
@@ -121,8 +118,7 @@ Use this flow for testing only. When Power BI Desktop
 is started as a user different from the currently logged-in Windows account, it may
 encounter permission issues, e.g., when saving files on network drives.
 
-In a production environment, Power BI Desktop should be used with [Kerberos
-authentication][ref-kerberos].
+In production, connect Power BI Desktop with [Kerberos][ref-kerberos].
 
 ### Power BI Service
 

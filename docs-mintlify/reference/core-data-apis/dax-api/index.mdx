@@ -1,6 +1,6 @@
 ---
 title: DAX API
-description: "Connect Microsoft Power BI to Cube natively using the DAX API for superior feature support over the SQL API."
+description: "Connect Microsoft Power BI to Cube with the DAX API, which Power BI queries in DAX as it would SQL Server Analysis Services."
 hidden: true
 ---
 
@@ -8,8 +8,8 @@ The DAX API enables Cube to connect to Microsoft Power BI.
 It derives its name from [data analysis expressions][link-dax], a query language
 for Power BI and SQL Server Analysis Services.
 
-Unlike the [SQL API][ref-sql-api], it provides a native experience and superior
-support for Power BI features.
+Unlike with the [SQL API][ref-sql-api], Power BI connects to it as to SQL Server
+Analysis Services and queries it in DAX.
 
 <Note>
 
@@ -32,12 +32,14 @@ See the [DAX API reference][ref-ref-dax-api] for the list of supported DAX funct
 
 ## Configuration
 
-Reach out to the [Cube support team](/admin/account-billing/support) for help
-configuring the DAX API.
-
 To enable or disable the DAX API on a specific deployment, go to **Settings**
 in the sidebar, then **Configuration**, and then toggle the
-**Enable DAX API and MDX API** option.
+**Enable DAX API and MDX API** option. The DAX API and MDX API connect through
+the SQL API, so **Enable SQL API** must be on too.
+
+{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
+
+The DAX API only exposes [views][ref-views], not cubes.
 
 ### Date hierarchies
 
@@ -45,10 +47,10 @@ By default, the DAX API exposes all [time dimensions][ref-time-dimensions] as _d
 hierarchies_ in Power BI. You can set the [`CUBEJS_DAX_CREATE_DATE_HIERARCHIES`](/reference/configuration/environment-variables#cubejs_dax_create_date_hierarchies)
 environment variable to `false` to disable this behavior.
 
-Note that each date hierarchy will include additional columns, suffixed by `_year`,
+Each date hierarchy includes additional columns, suffixed by `_year`,
 `_quarter`, `_month`, `_day`. If the data model has other members with names that follow
 this pattern (e.g., a time dimension named `date` and another dimension named `date_year`
-in the same cube or view), that would cause a conflict.
+in the same cube or view), they conflict.
 
 ## Authentication
 
@@ -57,14 +59,17 @@ methods, as well as user name and password authentication.
 
 {/* TODO: video — connecting Power BI Desktop with personal credentials: the cmdkey command, a personal connection URL, and Resume on /pbi (GTM-354) */}
 
-Use Kerberos in production. NTLM with the shared XMLA service account password is
-for testing.
+In production, connect Power BI Desktop with [Kerberos][ref-kerberos], and Power BI Service through
+the on-premises data gateway with [NTLM][ref-ntlm]. Use NTLM from Power BI Desktop with
+the shared service account password only for testing.
 
 Authentication is configured on the **Settings → Power BI** page of your deployment.
 It shows the XMLA endpoint URL and manages the XMLA service account credentials and
 the Kerberos setup, including the keytab upload. For quick connectivity tests, you can
 also set **Token-based authentication in DAX API and MDX API** in **Settings →
 Configuration** to expire tokens. Don't use it in production.
+
+{/* TODO: screenshot — Settings → Power BI page with the XMLA endpoint, the XMLA service account and the Kerberos setup */}
 
 ### Power BI Desktop with personal credentials
 
@@ -130,14 +135,6 @@ paused URLs.
 A connection URL runs queries as its owner, with their current roles. It works only with
 the DAX API and the [MDX API][ref-mdx-api]; other APIs refuse it with
 `This connection URL works only with the DAX and MDX APIs.`
-
-## Data modeling
-
-<Info>
-
-The DAX API only exposes [views][ref-views], not cubes.
-
-</Info>
 
 ## Cross-view filtering
 
