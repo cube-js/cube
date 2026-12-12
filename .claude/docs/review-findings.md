@@ -53,7 +53,7 @@ first:
 - `[general|docs|security]` is your own agent name without the `cube-review-`
   prefix, in square brackets: `[docs]`.
 - `<criterion>` is the one criterion from your own instructions that the
-  finding falls under, written as the slug given there (`performance`, `slop`,
+  finding falls under, written as the slug given there (`performance`, `prose`,
   `tenant-isolation`). A finding that fits none of your criteria is outside
   your focus — drop it.
 - `<path>:<line>` is a line of the PR diff (new side), because the body is
