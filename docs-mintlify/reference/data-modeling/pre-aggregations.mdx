@@ -1151,9 +1151,10 @@ triggers a refresh for partitions where the end date lies within the
 In the example below, it will refresh today's and the last 7 days of partitions
 once a day. Partitions before the `7 day` interval will not be refreshed
 once they are built unless the rollup SQL is changed. If the pre-aggregation's
-SQL, or the `original_sql` pre-aggregation it's built from, reads `WATERMARKS`, a new value of its
+SQL reads `WATERMARKS`, directly, through a cube it joins, or through the
+`original_sql` pre-aggregation it's built from, each new value of that
 [refresh group's](/reference/data-modeling/cube#refresh_groups) `watermark`
-rebuilds them too.
+rebuilds them too, whether or not the pre-aggregation is in the group.
 
 <CodeGroup>
 

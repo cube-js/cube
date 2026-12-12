@@ -240,6 +240,10 @@ Any other partition is current for the new value without a rebuild. See
 [`refresh_groups`](/reference/data-modeling/cube#refresh_groups) for the cost of
 a `watermark` that falls back to `CURRENT_TIMESTAMP` before the first load.
 
+A pre-aggregation outside the group whose SQL reads its `WATERMARKS`, such as a
+rollup of another cube that joins a grouped cube, is rebuilt the same way, but
+queries read its latest tables.
+
 ### Which tables queries read
 
 After each run of the refresh worker, Cube records which tables the group serves

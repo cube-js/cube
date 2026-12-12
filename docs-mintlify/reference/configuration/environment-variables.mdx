@@ -1,6 +1,6 @@
 ---
 title: Environment variables
-description: "To see a complete list of environment variables for a specific data source, please check the relevant page on Connecting to Data Sources."
+description: "Configure Cube with `CUBEJS_*` environment variables: data sources, APIs, caching, pre-aggregations and the refresh worker."
 ---
 
 import DevModeWarning from '/snippets/dev-mode-warning.mdx';
@@ -8,7 +8,7 @@ import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 <Info>
 
 To see a complete list of environment variables for a specific data source,
-please check the relevant page on [Connecting to Data Sources][ref-config-db].
+check the relevant page on [Connecting to Data Sources][ref-config-db].
 
 </Info>
 
@@ -1762,8 +1762,9 @@ which can build the same pre-aggregation twice.
 
 ## `CUBEJS_REFRESH_WORKER`
 
-If `true`, this instance of Cube runs the refresh worker, which refreshes
-pre-aggregations in the background.
+If `true`, this instance is a
+[refresh worker](/docs/pre-aggregations/refreshing-pre-aggregations): it builds
+pre-aggregations and refreshes them in the background.
 
 | Possible Values | Default when `NODE_ENV` isn't `production` | Default in Production |
 | --------------- | ------------------------------------------ | --------------------- |
@@ -2208,7 +2209,7 @@ For externally refreshed pre-aggregations, make sure each pre-aggregation is ref
 </Warning>
 
 The number of seconds without a touch before pre-aggregation is considered
-orphaned and marked for removal. Please see
+orphaned and marked for removal. See
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) to
 learn more.
 
