@@ -1,23 +1,28 @@
 ---
 title: Generate Session
-description: HTTP reference for minting short-lived embed sessions that authorize external viewers under signed embedding without sharing API keys, and how to revoke one.
+description: HTTP reference for creating the short-lived sessions that sign a user of your application into embedded Cube content, and for revoking them.
 ---
 
-The Generate Session API provides secure, session-based authentication for [signed embedding][ref-signed-embedding]. This API creates temporary sessions that allow external users to access embedded dashboards and visualizations without exposing your API keys.
+The Generate Session API creates a session for one user of your application, for
+[signed embedding][ref-signed-embedding]. Your server calls it with an API key and passes
+the session ID it returns to the embed, so the API key never reaches the browser. A
+session sets who the user is, what data they can reach, and what they can do in embedded
+dashboards, Analytics Chat and Creator Mode.
 
 <Note>
 
-The Generate Session API is available on [Premium and Enterprise plans](https://cube.dev/pricing).
+The Generate Session API is available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
 ## Authentication
 
-The Generate Session API requires your [Cube Cloud API key][ref-api-keys] for authentication. The key must belong to an admin user: this endpoint mints a session for somebody else, choosing their identity and the groups and attributes their data access is resolved against, so a [personal key][ref-personal-api-keys] is rejected with `403 Forbidden`.
+Authenticate with an [API key][ref-api-keys] that belongs to an admin. The endpoint
+creates a session for somebody else and chooses their identity and data access, so a key
+held by a [non-admin user][ref-personal-api-keys] is rejected with `403 Forbidden`.
 
-If the API key is [scoped to specific deployments][ref-api-keys], the `deploymentId` in the request body must be within the key's scope; otherwise the request is rejected with `403 Forbidden`. Unscoped keys can mint sessions for any deployment.
-
-The deployment-scope restriction above is specific to Generate Session; see [Revoke a session](#revoke-a-session) for how that endpoint's authorization differs.
+If the key is [scoped to specific deployments][ref-api-keys], the request's `deploymentId`
+must be one of them; otherwise the request is rejected with `403 Forbidden`.
 
 ## Endpoint
 
@@ -25,47 +30,48 @@ The deployment-scope restriction above is specific to Generate Session; see [Rev
 POST https://{accountName}.cubecloud.dev/api/v1/embed/generate-session
 ```
 
-### Request Headers
+The API reference entry, [Generate an embed session][ref-api-generate-session], lists the
+full request and response schemas.
+
+### Request headers
 
 | Header          | Value                  | Required |
 | --------------- | ---------------------- | -------- |
 | `Content-Type`  | `application/json`     | Yes      |
 | `Authorization` | `Api-Key YOUR_API_KEY` | Yes      |
 
-### Request Body
+### Request body
 
-| Field                      | Type     | Required    | Description                                                                                                                                                                             |
-| -------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deploymentId`             | number   | Yes         | ID of the deployment the session should grant access to.                                                                                                                                |
-| `externalId`               | string   | Conditional | Stable identifier for the external user. Provide either `externalId` or `internalId` (not both). Must be lowercase and trimmed.                                                         |
-| `internalId`               | string   | Conditional | Username of an existing internal Cube Cloud user. Provide either `externalId` or `internalId` (not both). The user must already exist.                                                  |
-| `email`                    | string   | No          | Email to attach to the provisioned external user. Used only with `externalId`.                                                                                                          |
-| `userProfile`              | object   | No          | Display name and profile picture to attach to the external user. See [User profile](#user-profile). Not allowed with `internalId`.                                                      |
-| `embedTenantName`          | string   | No          | Embed tenant to scope content to. Lowercase, 5–36 chars, must start with a letter and end with a letter or digit, only `a-z`, `0-9`, `-`. Defaults to the current tenant.               |
-| `creatorMode`              | boolean  | No          | When `true`, mints a [creator-mode][ref-creator-mode] session and resolves groups/attributes against the embed tenant's scoped tables. Requires the `useCreatorMode` tenant flag.       |
-| `userAttributes`           | array    | No          | Attribute values for row-level security. See [User attributes](#user-attributes). Not allowed with `internalId`.                                                                        |
-| `groups`                   | string[] | No          | Group memberships for the user. See [Groups](#groups). Not allowed with `internalId`.                                                                                                   |
-| `userAttributeDefinitions` | array    | No          | Idempotently upsert attribute definitions before applying values. Requires `creatorMode: true`. See [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).   |
-| `groupDefinitions`         | array    | No          | Idempotently upsert group definitions before assigning memberships. Requires `creatorMode: true`. See [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes). |
-| `securityContext`          | object   | No          | Custom security context object passed to Cube queries. Not allowed with `internalId`.                                                                                                   |
-| `settings`                 | object   | No          | Per-session overrides for embed behavior, applied to every embed viewed with this session. See [Session settings](#session-settings).                                                   |
-| `branchName`               | string   | No          | Deployment branch this session queries. Omit it to query production. See [Branch selection](#branch-selection).                                                                         |
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `deploymentId` | number | Yes | ID of the deployment the session grants access to. |
+| `externalId` | string | Conditional | Stable ID of the user in your application. The first session for an `externalId` creates an embed user, and later sessions update it. Pass either `externalId` or `internalId`. Must be lowercase, with no leading or trailing spaces. |
+| `internalId` | string | Conditional | Username of an existing Cube user, to embed content with that user's own permissions. Pass either `externalId` or `internalId`. |
+| `email` | string | No | Email of the embed user, saved when the user is created. Used only with `externalId`. |
+| `userProfile` | object | No | Display name and picture of the embed user. See [User profile](#user-profile). |
+| `embedTenantName` | string | No | [Embed tenant](#embed-tenant-admin-api) the user belongs to. Omit it to use the default embed tenant, named after your account. 2–36 characters: lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit. |
+| `embedTenantProfile` | object | No | `displayName`: a readable name for the embed tenant, shown in the admin UI. Omit it to keep the saved one. |
+| `creatorMode` | boolean | No | `true` creates a [Creator Mode][ref-creator-mode] session, in which the user can build their own workbooks and dashboards. Creator Mode must be enabled for your account; contact the [Cube support team][ref-support]. |
+| `userAttributes` | array | No | Attribute values for row-level security. See [User attributes](#user-attributes). |
+| `groups` | string[] | No | Account-wide groups, for data access. See [Groups](#groups). |
+| `tenantGroups` | string[] | No | Groups of the user's embed tenant, for sharing content in Creator Mode. Requires `creatorMode: true`. See [Groups](#groups). |
+| `tenantGroupDefinitions` | array | No | Groups of the user's embed tenant to create or update before `tenantGroups` is applied. Requires `creatorMode: true`. See [Create embed tenant groups](#creator-mode-bootstrapping-groups-and-user-attributes). |
+| `securityContext` | object | No | Security context for the user's Cube queries. It's saved on the user: an object replaces the saved one, `{}` clears it, and omitting the field keeps it. |
+| `settings` | object | No | Overrides for what the user can see and do in every embed opened with this session. See [Session settings](#session-settings). |
+| `branchName` | string | No | Deployment branch this session queries. Omit it to query production. See [Branch selection](#branch-selection). |
+| `embedTheme` | object | No | Appearance of the embedded app for this session. Each call sets it anew, so a session without it uses the default theme. See [App customization][ref-app-customization]. |
 
 <Info>
 
-When using `internalId`, the user must already exist in Cube Cloud. You cannot specify `groups`, `userAttributes`, `groupDefinitions`, `userAttributeDefinitions`, `securityContext`, or `userProfile` with `internalId` — the internal user's existing permissions are used instead.
+With `internalId`, the user's existing groups, attributes and permissions apply. You
+can't pass `groups`, `tenantGroups`, `tenantGroupDefinitions`, `userAttributes`,
+`securityContext`, `userProfile` or `embedTenantProfile` with it.
 
 </Info>
 
-<Warning>
-
-Accounts are limited to 10,000 external users. To increase this limit, please contact support.
-
-</Warning>
-
 ### Response {#response}
 
-The API returns a session object:
+The API returns a session ID:
 
 ```json
 {
@@ -73,34 +79,125 @@ The API returns a session object:
 }
 ```
 
-| Field       | Type   | Description                                            |
-| ----------- | ------ | ------------------------------------------------------ |
-| `sessionId` | string | Unique session identifier to use for embedding content |
+Put the `sessionId` in the embed URL, as [signed embedding][ref-signed-embedding] shows.
+The iframe exchanges it for an embed token, which is usable for about 23 hours unless you
+[revoke the session](#revoke-a-session). A session ID works once, and only within 5
+minutes.
 
-Use the `sessionId` directly in your embed URL to authenticate and load content securely.
-It is single-use and must be exchanged within 5 minutes; the token it's exchanged for is
-then usable for about 23 hours — see [signed embedding][ref-signed-embedding] — unless
-you revoke it sooner; see [Revoke a session](#revoke-a-session).
+To use a session outside an iframe, exchange it yourself with `cube embed token
+--session-id <sessionId>` or [`POST /api/v1/embed/session/token`][ref-api-session-token].
+
+### Errors
+
+| Status | When |
+| --- | --- |
+| `400` | The body is invalid: `deploymentId` is missing, both or neither of `externalId` and `internalId` are passed, `externalId` isn't lowercase and trimmed, a field isn't allowed with `internalId`, or the branch isn't being served. |
+| `400` | A name in `groups`, `tenantGroups` or `userAttributes` doesn't exist, or a value doesn't match its attribute's type. |
+| `400` | `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`, a name is passed twice in `userAttributes` or `tenantGroupDefinitions`, a group definition's name starts with `system:`, or `embedTenantName` doesn't match its pattern. |
+| `401` | The API key is missing or invalid. |
+| `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin or isn't scoped to `deploymentId`, or `creatorMode` is `true` and Creator Mode isn't enabled for your account. |
+| `404` | `branchName` isn't a branch of the deployment, or no Cube user has the `internalId` username. |
+| `429` | The embed tenant reached its [limit of external users](#limitations). |
+
+## Code example
+
+Generate a session on your server for an external user, with one group and one
+attribute:
+
+<CodeGroup>
+
+```bash title="CLI" CLI
+cube embed generate-session --data '{
+  "deploymentId": 32,
+  "externalId": "user@example.com",
+  "userAttributes": [{"name": "department", "value": "Sales"}],
+  "groups": ["analysts"]
+}'
+```
+
+```bash title="cURL" cURL
+curl -X POST "https://your-account.cubecloud.dev/api/v1/embed/generate-session" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Api-Key YOUR_API_KEY" \
+  -d '{
+    "deploymentId": 32,
+    "externalId": "user@example.com",
+    "userAttributes": [
+      {"name": "department", "value": "Sales"}
+    ],
+    "groups": ["analysts"]
+  }'
+```
+
+```python title="Python" Python
+import requests
+
+API_KEY = 'YOUR_API_KEY'
+ACCOUNT_NAME = 'your-account'
+
+response = requests.post(
+    f'https://{ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session',
+    headers={
+        'Content-Type': 'application/json',
+        'Authorization': f'Api-Key {API_KEY}'
+    },
+    json={
+        'deploymentId': 32,
+        'externalId': 'user@example.com',
+        'userAttributes': [
+            {'name': 'department', 'value': 'Sales'}
+        ],
+        'groups': ['analysts']
+    }
+)
+
+session_id = response.json()['sessionId']
+```
+
+```javascript title="JavaScript" JavaScript
+const API_KEY = "YOUR_API_KEY";
+const ACCOUNT_NAME = "your-account";
+
+const response = await fetch(
+  `https://${ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session`,
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Api-Key ${API_KEY}`,
+    },
+    body: JSON.stringify({
+      deploymentId: 32,
+      externalId: "user@example.com",
+      userAttributes: [{ name: "department", value: "Sales" }],
+      groups: ["analysts"],
+    }),
+  }
+);
+
+const { sessionId } = await response.json();
+```
+
+</CodeGroup>
+
+The CLI prints the session ID. Sign the CLI in as an admin, for example with `cube
+login --api-key` (see [Cube CLI][ref-cli-auth]). The group `analysts` and the attribute
+`department` must already exist in your account.
 
 ## Session settings
 
-`settings` is an object of per-session overrides for embed behavior, applied to
-every embed opened with this session. Omit a key to inherit what the layer below
-says — the account-wide setting under **Embed → Settings** for the AI keys (except
-`allowChatWorkspaceAuthoring`, which has none) and for `locale`/`timezone`, the
-built-in default for the rest.
+`settings` holds per-session overrides for embed behavior, applied to every embed opened
+with this session. Use it for anything that differs per customer, such as turning AI off
+for one of them. Omit a key to inherit its default. The AI keys, `locale` and
+`timezone` inherit the account-wide setting under **Embed → Settings**.
+`allowChatWorkspaceAuthoring` and the other keys inherit the built-in default.
 
-The switches are **tri-state**: `true`/`false` pins the behavior for this session,
-taking precedence over whatever the layer below would have said. `locale` and
-`timezone` carry a value rather than a switch, and sit one step below the
-matching iframe URL parameter; a value Cube cannot use falls through instead of
-failing the session.
-
-The switches are signed into the session token, so a viewer cannot turn one back
-on; use them for anything that differs per customer. (`locale` and `timezone`
-grant nothing, and a URL parameter deliberately overrides them.) See [Show and hide
-features](/embedding/iframe/feature-visibility) for how they relate to the
-account-wide settings and the iframe URL parameters.
+The switches are signed into the session token, so a viewer can't turn one back on.
+`true` or `false` pins the behavior for this session over the layer below. `locale` and
+`timezone` carry a value instead, and a URL parameter on the iframe overrides them. A
+value Cube can't use falls through to the layer below instead of failing the session.
+[Show and hide features](/embedding/iframe/feature-visibility) explains how these keys
+relate to the account-wide settings and the iframe URL parameters.
 
 ```json
 {
@@ -113,35 +210,29 @@ account-wide settings and the iframe URL parameters.
 
 | Property | Type | Required | Notes |
 |----------|------|----------|-------|
-| `allowAi` | boolean | No | **Master switch** over every AI surface in the embed: the dashboard agent, the workbook chat, the Analysis widgets, and the standalone [embedded chat][ref-analytics-chat]. Omit to inherit the account-wide setting (allowed by default). Unlike the `show*` keys it is enforced server-side — a session with `false` cannot obtain AI Chat credentials at all, so no request made with it can consume AI tokens — and it outranks them: `false` here disables a surface whose own `show*` key is `true`. It does not change roles or permissions for non-AI API calls. |
-| `showDashboardChat` | boolean | No | The AI chat (agent panel and launcher bubble) on embedded **published dashboards**. Omit to inherit the account-wide **Show AI chat on embedded dashboards** toggle (**Embed → Settings**; shown by default). Does not affect the standalone [embedded chat][ref-analytics-chat] surface. |
+| `allowAi` | boolean | No | Master switch over every AI surface in the embed: the dashboard agent, the workbook chat, the Analysis widgets, and the standalone [embedded chat][ref-analytics-chat]. Omit to inherit the account-wide setting (allowed by default). Unlike the `show*` keys it is enforced server-side — a session with `false` cannot obtain credentials for the agent at all, so no request made with it can consume AI tokens — and it outranks them: `false` here disables a surface whose own `show*` key is `true`. It does not change roles or permissions for non-AI API calls. |
+| `showDashboardChat` | boolean | No | The AI chat (agent panel and launcher bubble) on embedded published dashboards. Omit to inherit the account-wide **Show AI chat on embedded dashboards** toggle (**Embed → Settings**; shown by default). Does not affect the standalone [embedded chat][ref-analytics-chat] surface. |
 | `showWorkbookChat` | boolean | No | The [Creator Mode][ref-creator-mode] workbook's AI entry points: the chat side panel and its toggle, the launchpad's **Ask Cube Agent** button, and **Fix in chat** on a failed report. Omit to inherit the account-wide toggle (shown by default). |
-| `showAiWidgets` | boolean | No | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run still renders, so a published dashboard keeps its content — it simply cannot be re-run. Omit to inherit the account-wide toggle (enabled by default). |
-| `allowChatWorkspaceAuthoring` | boolean | No | Whether AI Chat authenticated with this session may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update standalone explorations and reports, create or modify workbooks, create or publish dashboards, or direct users to those surfaces — intended for headless chat integrations that render answers in their own UI. Omit or `true` preserves the user's role-derived capabilities and never grants more. For an `externalId` session, authoring also requires `creatorMode: true`; outside [Creator Mode][ref-creator-mode] the agent never saves workspace content. Changes AI Chat tools and instructions only. |
+| `showAiWidgets` | boolean | No | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run still renders, so a published dashboard keeps its content — it just can't be re-run. Omit to inherit the account-wide toggle (enabled by default). |
+| `allowChatWorkspaceAuthoring` | boolean | No | Whether the agent, authenticated with this session, may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables and charts, but the agent cannot save or update standalone explorations and reports, create or modify workbooks, create or publish dashboards, or direct users to those surfaces. Omit or `true` preserves the user's role-derived capabilities and never grants more. For an `externalId` session, authoring also requires `creatorMode: true`; outside [Creator Mode][ref-creator-mode] the agent never saves workspace content. |
 | `showWorkbookShare` | boolean | No | Sharing in the [Creator Mode][ref-creator-mode] workspace: the workbook header's **Share** button and the **Share** action on a workbook, dashboard, exploration, or folder row. Set `false` for a deployment where each embed user should only ever see their own content. Shown by default. Hides the entry points only — it does not revoke access already granted, and never widens what the session may do. |
 | `showDashboardSettings` | boolean | No | The dashboard editor's settings panel — the gear button and the sidebar behind it. That panel is the only place an embed user reaches the dashboard slug, the per-dashboard time zone, the per-dashboard agent, the grid behavior switches, and the dashboard theme, so `false` withdraws all of them together. Shown by default. |
-| `showMemberNames` | boolean | No | The **Show member names** item in the workbook data pane's more-actions menu. Member names are the data model's own identifiers, so this is schema protection in the same family as **Show generated SQL**. `false` hides the item **and** pins the pane to titles, returning a user who had already switched to names. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/querying-data#download-as-csv), so the file always has column titles. Shown by default. |
-| `showGroupByCube` | boolean | No | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. Shown by default. |
+| `showMemberNames` | boolean | No | The **Show member names** item in the workbook data pane's more-actions menu. Member names are the data model's own identifiers, so this is schema protection in the same family as **Show generated SQL**. `false` hides the item and pins the pane to titles, returning a user who had already switched to names. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/querying-data#download-as-csv), so the file always has column titles. Shown by default. |
+| `showGroupByCube` | boolean | No | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item and pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. Shown by default. |
 | `locale` | string | No | UI language for every embed opened with this session, as a BCP-47 code — a full code (`es-ES`), a short code (`es`), or a regional variant all resolve to a shipped language. Sits below a runtime [`cube:action:set-locale`](/embedding/iframe/events#cube-action-set-locale) message and the per-iframe `?locale=` parameter, both of which still win, and above the account-wide default under **Embed → Settings**. A language Cube does not ship falls through to that default rather than failing the session. See [Localization](/embedding/iframe/localization). |
 | `timezone` | string | No | IANA time zone the agent runs its queries in for every embed opened with this session (e.g. `America/New_York`). Below a runtime [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message and the per-iframe `?timezone=` parameter, and above the account-wide default — and above a zone a dashboard's author pinned, so every dashboard this session opens is bucketed in it. Stays subject to the account's user-time-zone policy; a bare UTC offset or an unknown name falls through rather than failing the session. See [Time zones](/embedding/iframe/time-zones). |
 
-<Note>
-Chrome that belongs to a **placement** rather than to a viewer — the dashboard
+<Info>
+Chrome that belongs to a placement rather than to a viewer — the dashboard
 header and its controls, the workbook back button, chart export — is set with URL
 parameters on the iframe `src` instead, and is not accepted in this `settings`
 object. [Show and hide features](/embedding/iframe/feature-visibility) covers
 both layers together and the rule for choosing between them.
-</Note>
+</Info>
 
-<Note>
-The [Chat API](/reference/embed-apis/chat-api) has no `settings` object of its
-own. Of the keys above, its `sessionSettings` object accepts
-`allowChatWorkspaceAuthoring` and `timezone`, which mean the same thing there as
-`settings.allowChatWorkspaceAuthoring` and `settings.timezone` do here — except
-`sessionSettings.timezone` has no `cube:action:set-timezone` message, `?timezone=`
-parameter, or dashboard-pinned zone above it to lose to; an unusable value still
-falls through to the deployment default rather than failing the session.
-</Note>
+The [Chat API](/reference/embed-apis/chat-api) takes the same `settings` object in its
+`sessionSettings`. Of its keys, the Chat API acts on `allowAi` and `timezone`; its agent
+never creates or modifies workspace content.
 
 ## Branch selection
 
@@ -166,7 +257,9 @@ whichever branch the session selects.
 
 ## User profile
 
-`userProfile` lets you attach a human-readable display name and avatar to an external user so they render with a recognizable identity inside embedded surfaces (workbook owners, dashboard headers, etc.) instead of the raw `externalId`.
+`userProfile` gives an external user a display name and an avatar, so embedded surfaces,
+such as a workbook's owner, show a recognizable person instead of the raw
+`externalId`.
 
 ```json
 {
@@ -179,224 +272,120 @@ whichever branch the session selects.
 
 | Property      | Type   | Required | Notes                                                                                                   |
 | ------------- | ------ | -------- | ------------------------------------------------------------------------------------------------------- |
-| `displayName` | string | No       | Human-readable name shown next to the user's avatar.                                                    |
-| `picture`     | string | No       | Publicly accessible URL of the user's profile picture. Must be an absolute `http://` or `https://` URL. |
+| `displayName` | string | No       | Name shown next to the user's avatar.                                                                    |
+| `picture`     | string | No       | Publicly reachable URL of the user's picture. Must be an absolute `http://` or `https://` URL.            |
 
-**Behavior**:
-
-- Both fields are persisted on the external user (keyed by `externalId`).
-- Sending `userProfile` on subsequent `generate-session` calls overwrites the previously-saved values.
-- Omitting `userProfile` (or omitting a property inside it) preserves whatever was saved before.
+Both properties are saved on the embed user. A later session that passes a property
+overwrites it, and one that omits it keeps the saved value.
 
 ### Picture format
 
-The `picture` URL must be reachable by the end-user's browser — it's loaded directly via an `<img>` tag in the embedded UI, not proxied through Cube Cloud. The server validates only that the value is a syntactically valid `http(s)://` URL; it does not download or sniff the content.
+The user's browser loads `picture` directly in an `<img>` tag; Cube doesn't proxy or
+check the image, only that the value is an `http(s)://` URL. So use a URL that:
 
-Use a URL that returns one of the common web image formats: **PNG, JPEG, GIF, WebP, or SVG**. Other content types (videos, PDFs, HTML pages) will fail to render and the avatar will fall back to the user's initials.
+- serves PNG, JPEG, GIF, WebP or SVG;
+- uses HTTPS, because browsers block `http://` images on HTTPS pages;
+- is public and doesn't expire, so no signed URLs or images behind authentication;
+- points at a small, square image, such as 256×256 pixels under 1 MB.
 
-Practical guidance:
-
-- Prefer HTTPS URLs — mixed-content rules will block `http://` images on HTTPS embed pages.
-- Keep the image under ~1 MB and ideally square (e.g. 96×96 or 256×256). Avatars are displayed in small containers, so anything larger is wasted bandwidth.
-- The URL must be publicly reachable — signed URLs that expire or assets behind auth headers will not load.
-- If the URL fails to load for any reason (404, wrong content type, CORS, network error), the UI gracefully falls back to an initials avatar derived from `displayName`. No error is returned to the caller.
+If the image fails to load, the avatar shows the initials of `displayName` instead. The
+API returns no error for it.
 
 ## User attributes
 
-`userAttributes` is an array of `{ name, value }` pairs that drive row-level security in queries.
+`userAttributes` sets the user's attribute values, which [access
+policies][ref-dap] use for row-level security.
 
 ```json
 {
   "userAttributes": [
     { "name": "department", "value": "Sales" },
     { "name": "tier", "value": 2 },
-    { "name": "regions", "value": ["us-east", "eu-west"] },
-    { "name": "thresholds", "value": [10, 25, 50] }
+    { "name": "regions", "value": ["us-east", "eu-west"] }
   ]
 }
 ```
 
-| Property | Type                                                       | Notes                                                                       |
-| -------- | ---------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `name`   | string                                                     | Must reference an existing attribute definition (see lookup rules below).   |
-| `value`  | `string` \| `number` \| `string[]` \| `number[]` \| `null` | The value type must match the definition's `type`. `null` clears the value. |
+| Property | Type | Notes |
+| --- | --- | --- |
+| `name` | string | Name of an attribute defined in your account. |
+| `value` | `string` \| `number` \| `boolean` \| `string[]` \| `number[]` \| `null` | Must match the attribute's type. `null` clears the value. |
 
-**Attribute definition lookup**:
+Define each attribute before you pass it: in **Admin → Attributes** (see [User
+attributes][ref-user-attributes]) or with the [User Attributes
+API][ref-api-user-attributes]. The Generate Session API never creates attributes, in any
+mode. A name that doesn't exist fails the request with `User attributes not found`, and
+a name passed twice fails it with `400 Bad Request`.
 
-- **Read-only mode** (`creatorMode` omitted or `false`): names are resolved against the tenant-wide attribute catalog (managed in **Settings → User Attributes** or via the admin GraphQL API). Any name not present there fails with `User attributes not found`.
-- **Creator mode** (`creatorMode: true`): names are resolved against the embed tenant's scoped catalog (`embed_user_attributes`). Use `userAttributeDefinitions` in the same request to upsert definitions on the fly — see [Creator mode bootstrap](#creator-mode-bootstrapping-groups-and-user-attributes).
-
-**Rules**:
-
-- Duplicate `name` entries are rejected with `400 Bad Request`.
-- Values are persisted per user. Subsequent calls with the same `externalId` overwrite previous values for the supplied names.
+Values are saved on the user. A later session overwrites the values of the attributes
+it passes and keeps the others.
 
 ## Groups
 
-`groups` is an array of group **names** (not IDs) that the user should belong to. Group definitions must already exist (or be created in the same request via `groupDefinitions` in creator mode).
+A user can belong to two kinds of groups, which do different jobs:
+
+- **`groups`** are your account's [user groups][ref-user-groups], for **data access**.
+  Their names go into the security context as `cubeCloud.groups`, where [access
+  policies][ref-dap] use them. Define them beforehand in **Admin → User Groups**; the
+  Generate Session API never creates them. Creator Mode doesn't show them.
+- **`tenantGroups`** are groups of the user's [embed tenant](#embed-tenant-admin-api), for
+  **sharing content in Creator Mode**: a creator can share a workbook, dashboard or
+  folder with one. They need `creatorMode: true`. Create them in
+  the same request with `tenantGroupDefinitions` (see [Create embed tenant
+  groups](#creator-mode-bootstrapping-groups-and-user-attributes)), or with the [embed
+  tenant API](#embed-tenant-admin-api). In the security context they appear as
+  `system:tenant:{embedTenantName}:group:{groupName}`, so they never clash with an
+  account-wide group of the same name.
 
 ```json
-{ "groups": ["analysts", "marketing"] }
+{ "groups": ["analysts"], "tenantGroups": ["finance"] }
 ```
 
-**Behavior**:
+Each field sets the user's memberships of its kind on its own:
 
-| Value                       | Effect                                                    |
-| --------------------------- | --------------------------------------------------------- |
-| Field omitted (`undefined`) | Existing memberships are preserved.                       |
-| `[]` (empty array)          | All memberships are cleared.                              |
-| Populated array             | Memberships are replaced with exactly the supplied names. |
+| Value                | Effect                                                     |
+| -------------------- | ---------------------------------------------------------- |
+| Field omitted        | Existing memberships are kept.                             |
+| `[]` (empty array)   | All memberships are cleared.                               |
+| Populated array      | Memberships are replaced with exactly the supplied names.  |
 
-**Group definition lookup**:
+A name that doesn't exist fails the request with `Groups with names <names> not found`
+or `Tenant groups with names <names> not found`.
 
-- **Read-only mode**: names are resolved against tenant-wide groups (managed in **Settings → Groups** or via the admin GraphQL API). The membership row references the global group.
-- **Creator mode**: names are resolved against the embed tenant's scoped groups (`embed_user_groups`). Use `groupDefinitions` in the same request to upsert them.
+## Create embed tenant groups {#creator-mode-bootstrapping-groups-and-user-attributes}
 
-If any name in `groups` cannot be resolved, the request fails with `Groups with names <missing> not found`.
+`tenantGroupDefinitions` creates or updates groups of the embed tenant before
+`tenantGroups` assigns them. With it, your server can declare a customer's groups and
+assign the user to them in the same call that creates the session, with no separate
+admin request.
 
-## Creator mode: bootstrapping groups and user attributes
+It needs `creatorMode: true`, and the groups go into the session's embed tenant. The request is idempotent: sending
+it again gives the same result.
 
-In API-first integrations you often want to mint an embed session and define the groups/attributes it references in a single call, without first making a round trip to the admin UI. The `groupDefinitions` and `userAttributeDefinitions` fields do that — they idempotently upsert definitions in the embed tenant's scoped tables and are validated **before** `groups` and `userAttributes` are applied.
+| Property      | Type   | Required | Notes                                                                       |
+| ------------- | ------ | -------- | --------------------------------------------------------------------------- |
+| `name`        | string | Yes      | Group name. A group that already has it is reused. Can't start with `system:`. |
+| `description` | string | No       | Updated when passed and different from the saved one. Never cleared.         |
 
-Both fields:
+A name passed twice fails the request.
 
-- Require `creatorMode: true`.
-- Require an `embedTenantName` (definitions are only meaningful inside an embed tenant).
-- Require the `useCreatorMode` tenant flag — contact support to enable.
-- Land in the embed-tenant scope only — they never modify tenant-wide groups or attributes.
-- Are idempotent: running the same request twice produces the same end state.
-
-### `groupDefinitions`
-
-```json
-{
-  "groupDefinitions": [
-    { "name": "analysts", "description": "Read-only viewers" },
-    { "name": "marketing" }
-  ]
-}
-```
-
-| Property      | Type   | Required | Notes                                                                     |
-| ------------- | ------ | -------- | ------------------------------------------------------------------------- |
-| `name`        | string | Yes      | Group name. Existing groups with this name are reused.                    |
-| `description` | string | No       | Updated when supplied and different from the stored value. Never cleared. |
-
-Duplicate `name` entries within the same request are rejected.
-
-### `userAttributeDefinitions`
-
-```json
-{
-  "userAttributeDefinitions": [
-    {
-      "name": "department",
-      "type": "string",
-      "displayName": "Department",
-      "defaultValue": "Unassigned",
-      "description": "Org unit"
-    }
-  ]
-}
-```
-
-| Property       | Type   | Required | Notes                                                                                 |
-| -------------- | ------ | -------- | ------------------------------------------------------------------------------------- |
-| `name`         | string | Yes      | Attribute name. Existing attributes with this name are reused.                        |
-| `type`         | enum   | Yes      | One of `string`, `number`, `string_array`, `number_array`. **Immutable** — see below. |
-| `displayName`  | string | No       | Updated when supplied and different from the stored value.                            |
-| `defaultValue` | string | No       | Updated when supplied and different from the stored value.                            |
-| `description`  | string | No       | Updated when supplied and different from the stored value.                            |
-
-**`type` is immutable.** If a definition with the supplied `name` already exists with a different `type`, the request fails with `cannot change type` and nothing is upserted. This protects every value already stored against that attribute from silently becoming invalid. To change the type, delete the attribute via the [embed-tenant admin API](#embed-tenant-admin-api) and recreate it.
-
-Duplicate `name` entries within the same request are rejected.
-
-### Bootstrap example
-
-Define a group and an attribute, assign the user to both, and mint a session — all in one call:
-
-```javascript
-const session = await fetch(
-  `https://${ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session`,
-  {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Api-Key ${API_KEY}`,
-    },
-    body: JSON.stringify({
-      deploymentId: DEPLOYMENT_ID,
-      externalId: "user-123",
-      embedTenantName: "acme-corp",
-      creatorMode: true,
-
-      // Upserted before validation runs
-      groupDefinitions: [
-        { name: "analysts", description: "Read-only viewers" },
-      ],
-      userAttributeDefinitions: [
-        { name: "department", type: "string", displayName: "Department" },
-      ],
-
-      // Reference the names we just defined
-      groups: ["analysts"],
-      userAttributes: [{ name: "department", value: "Sales" }],
-    }),
-  }
-);
-```
-
-A second call with the same body produces the same end state: the group and attribute already exist, descriptions/display names are reconciled if they changed, and the user's memberships and values are re-applied.
-
-## Embed-tenant admin API
-
-To list or delete the groups and attributes that have been bootstrapped into an embed tenant, use the admin endpoints scoped to that tenant:
-
-```text
-GET    /api/v1/embed-tenants/{embedTenantName}/groups
-DELETE /api/v1/embed-tenants/{embedTenantName}/groups/{id}
-GET    /api/v1/embed-tenants/{embedTenantName}/user-attributes
-DELETE /api/v1/embed-tenants/{embedTenantName}/user-attributes/{id}
-```
-
-These endpoints use the same `Api-Key` authentication as Generate Session and require admin access. List endpoints return cursor-paginated results (`?first=`, `?after=`).
-
-## Code Example
+For example, this call creates the `finance` group in the `acme-corp` embed tenant, adds
+the user to it, and creates a Creator Mode session:
 
 <CodeGroup>
 
-```python title="Python" Python
-import requests
-
-API_KEY = 'YOUR_API_KEY'
-ACCOUNT_NAME = 'your-account'
-
-# Generate a session on your server
-response = requests.post(
-    f'https://{ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session',
-    headers={
-        'Content-Type': 'application/json',
-        'Authorization': f'Api-Key {API_KEY}'
-    },
-    json={
-        'deploymentId': 32,
-        'externalId': 'user@example.com',
-        'userAttributes': [
-            {'name': 'department', 'value': 'Sales'}
-        ],
-        'groups': ['analysts']
-    }
-)
-
-session_id = response.json()['sessionId']
+```bash title="CLI" CLI
+cube embed generate-session --data '{
+  "deploymentId": 32,
+  "externalId": "user-123",
+  "embedTenantName": "acme-corp",
+  "creatorMode": true,
+  "tenantGroupDefinitions": [{"name": "finance", "description": "Finance team"}],
+  "tenantGroups": ["finance"]
+}'
 ```
 
 ```javascript title="JavaScript" JavaScript
-const API_KEY = "YOUR_API_KEY";
-const ACCOUNT_NAME = "your-account";
-
-// Generate a session on your server
 const response = await fetch(
   `https://${ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session`,
   {
@@ -407,33 +396,54 @@ const response = await fetch(
     },
     body: JSON.stringify({
       deploymentId: 32,
-      externalId: "user@example.com",
-      userAttributes: [{ name: "department", value: "Sales" }],
-      groups: ["analysts"],
+      externalId: "user-123",
+      embedTenantName: "acme-corp",
+      creatorMode: true,
+      tenantGroupDefinitions: [
+        { name: "finance", description: "Finance team" },
+      ],
+      tenantGroups: ["finance"],
     }),
   }
 );
-
-const { sessionId } = await response.json();
-```
-
-```bash title="Bash" cURL
-curl -X POST "https://your-account.cubecloud.dev/api/v1/embed/generate-session" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Api-Key YOUR_API_KEY" \
-  -d '{
-    "deploymentId": 32,
-    "externalId": "user@example.com",
-    "userAttributes": [
-      {"name": "department", "value": "Sales"}
-    ],
-    "groups": ["analysts"]
-  }'
 ```
 
 </CodeGroup>
 
-Use session ID in [signed embedding][ref-signed-embedding].
+## Embed tenants {#embed-tenant-admin-api}
+
+An embed tenant holds one of your customers: its embed users, its groups and its Creator
+Mode content. A session sets the embed tenant with `embedTenantName`, and Cube creates the
+embed tenant on its first session.
+
+To review or clean up an embed tenant, use the [Embed Tenants API][ref-api-embed-tenants]
+with an admin's API key. It lists, creates, updates and deletes the embed tenant's
+groups and their members, provisions users before their first session, and deletes an
+embed tenant with everything in it. The CLI covers listing and deleting groups and
+deleting an embed tenant:
+
+<CodeGroup>
+
+```bash title="CLI" CLI
+cube embed tenant groups acme-corp
+cube embed tenant delete-group acme-corp 42
+cube embed tenant delete acme-corp
+```
+
+```bash title="cURL" cURL
+curl "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp/groups" \
+  -H "Authorization: Api-Key YOUR_API_KEY"
+
+curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp/groups/42" \
+  -H "Authorization: Api-Key YOUR_API_KEY"
+
+curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp" \
+  -H "Authorization: Api-Key YOUR_API_KEY"
+```
+
+</CodeGroup>
+
+List endpoints are paginated with `first` and `after`.
 
 ## Revoke a session
 
@@ -454,8 +464,7 @@ curl -X POST "https://your-account.cubecloud.dev/api/v1/embed/session/revoke" \
 
 Returns `204 No Content` on success, with no body.
 
-It requires an admin principal — an API key, embed JWT, or bearer token belonging
-to an admin user.
+Authenticate as an admin, for example with an admin's API key.
 
 <Warning>
 
@@ -465,23 +474,36 @@ belonging to any deployment in the account.
 
 </Warning>
 
-Only tokens issued after this endpoint shipped carry the claim revocation checks
-against — an older token keeps working until its own signed expiry, 24 hours from
-mint (not the ~23-hour figure above, which is when the iframe itself stops
-trusting a token early). The `204` response is identical either way.
-
 Revocation covers the embed session only. A Cube API token the embed obtained from
-`POST /api/v1/deployments/{deploymentId}/token` is a separate credential and keeps
-working — revoke or expire it separately if your logout has to stop data-API access.
+[`POST /api/v1/deployments/{deploymentId}/token`][ref-deployment-token] is a separate
+credential and keeps working — revoke or expire it separately if your logout has to stop
+data-API access.
 
-See [Revoke an Embed Session][ref-revoke-session] for the full request and response
+See [Revoke an embed session][ref-revoke-session] for the full request and response
 reference, including the `204` idempotency behavior and the `403` when embedding isn't
 enabled for the account.
 
+## Limitations
+
+- An embed tenant holds up to 50,000 external users. A session for a new `externalId`
+  beyond that fails with `429 Too Many Requests`. To raise the limit, contact the [Cube
+  support team][ref-support].
+
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
+[ref-api-generate-session]: /api-reference/embed/generate-an-embed-session
+[ref-api-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
+[ref-api-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-api-user-attributes]: /api-reference/user-attributes/create-user-attribute
+[ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
+[ref-deployment-token]: /api-reference/deployments/deployment-token
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-analytics-chat]: /embedding/iframe/analytics-chat
+[ref-app-customization]: /embedding/iframe/customization#app-customization
 [ref-environments-staging]: /admin/deployment/environments#staging-environments
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-cli-auth]: /reference/cli#authentication
+[ref-support]: /admin/account-billing/support
