@@ -138,6 +138,12 @@ variables** page.
    or edit the existing one, and set its audience to the provider's full
    resource name. Google Cloud rejects a token whose audience doesn't match
    it exactly.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+   </Frame>
+
 4. Let Cube impersonate a service account: grant your deployment's federated
    principal the **Workload Identity User** role on it. With the token
    config's default **Subject claim format**, that principal is
@@ -257,6 +263,15 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
   [multiple data sources][ref-multiple-data-sources], every BigQuery data
   source that has no key authenticates as that identity. To use another
   identity for a data source, give it a service account key.
+- With [multiple data sources][ref-multiple-data-sources], a named BigQuery
+  data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` and
+  `CUBEJS_DS_<NAME>_DB_POLL_TIMEOUT` instead of the variables in the table.
+  Raising `CUBEJS_DB_QUERY_TIMEOUT` doesn't let its jobs run past the `10m`
+  default, so set those variables for each named data source. Pre-aggregation builds with
+  [separate credentials][ref-pre-aggregations-credentials] read
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` and
+  `CUBEJS_PRE_AGGREGATIONS_DB_POLL_TIMEOUT`, or
+  `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` for a named data source.
 
 [bq]: https://cloud.google.com/bigquery
 [bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
@@ -280,4 +295,5 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-oidc-token-configs]: /admin/deployment/oidc#token-configs
+[ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
