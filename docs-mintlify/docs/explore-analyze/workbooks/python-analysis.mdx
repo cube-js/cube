@@ -16,7 +16,8 @@ which this page calls the input SQL. The report's chart shows what the script
 returns. Use it for analysis that SQL can't express: forecasting, regression,
 cohort analysis, statistical tests, clustering and anomaly detection. The
 script and its result are saved with the workbook report or exploration, so you
-can rerun the analysis, share it and put it on a dashboard.
+can rerun the analysis and share it. A workbook report can also go on its
+workbook's dashboard.
 
 <iframe
   width="100%"
@@ -52,8 +53,7 @@ The agent uses Python only when the answer needs a statistics or
 machine-learning library. A Python run queries the data again and starts a
 sandbox, which takes much longer than a query. So the agent answers
 aggregations, top N lists, ratios, running totals, period-over-period
-comparisons and time series with SQL. If you expected Python and got a SQL
-query, that's usually the faster answer to the same question.
+comparisons and time series with SQL.
 
 ### Add a script in a workbook or Explore
 
@@ -213,8 +213,8 @@ run, not the result saved with the report.
   SQL it was [published](/docs/explore-analyze/dashboards#publishing-and-versions)
   with. The dashboard builder runs the report's current script.
 
-Cube reuses the output of an earlier run of the same script over the same rows,
-so opening a dashboard again usually doesn't wait for the script.
+Because Cube reuses earlier output (see [Write the script](#write-the-script)),
+opening a dashboard again usually doesn't wait for the script.
 
 {/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
 
@@ -291,7 +291,9 @@ traceback. Besides an error the script raises, a run fails when:
   and the script gets fewer rows. In chat, an admin can raise the agent's
   [query timeout](/admin/ai#query-timeout) for the input SQL.
 - A SQL parameter in the input SQL can't be filled, for example because the
-  workbook doesn't declare it. Declare the parameter in the workbook.
+  workbook doesn't declare it or its value doesn't fit its type. The error names
+  the cause; fix it as [Errors](/docs/explore-analyze/workbooks/sql-parameters#errors)
+  describes.
 
 ### The report changed while the Python analysis was running
 
