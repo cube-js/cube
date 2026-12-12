@@ -754,6 +754,105 @@ cubes:
     });
   });
 
+  describe('Members named like reserved words', () => {
+    const flights = (name: string, sql: string, preAggregationDimension = `CUBE.${name}`) => `
+cubes:
+  - name: flights
+    sql_table: public.flights
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: "${name}"
+        sql: "{CUBE}.origin"
+        type: string
+      - name: route
+        sql: "${sql} || ' - ' || {CUBE}.destination"
+        type: string
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: by_member
+        measures: [count]
+        dimensions: [${preAggregationDimension}]
+`;
+
+    const routeSql = async (model: string) => {
+      const compilers = prepareYamlCompiler(model);
+      await compilers.compile();
+
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['flights.count'],
+        dimensions: ['flights.route'],
+      });
+
+      return query.buildSqlAndParams()[0];
+    };
+
+    it.each([
+      // Python keywords
+      ['from', '{from}'],
+      ['from', '{CUBE.from}'],
+      ['from', '{flights.from}'],
+      ['not', '{CUBE.not}'],
+      ['None', '{flights.None}'],
+      // Python keywords that are reserved words in JavaScript too
+      ['class', '{class}'],
+      ['in', '{CUBE.in}'],
+      // Reserved words in JavaScript
+      ['default', '{default}'],
+      ['this', '{this}'],
+    ])('references a member named %s as %s', async (name, reference) => {
+      expect(await routeSql(flights(name, reference))).toContain('"flights".origin || \' - \' || "flights".destination');
+    });
+
+    it.each([
+      ['from', 'from'],
+      ['from', 'CUBE.from'],
+      ['class', 'class'],
+      ['default', 'CUBE.default'],
+    ])('references a member named %s as %s in a pre-aggregation', async (name, reference) => {
+      const compilers = prepareYamlCompiler(flights(name, '{CUBE}.id', reference));
+      await compilers.compile();
+
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['flights.count'],
+        dimensions: [`flights.${name}`],
+      });
+
+      expect(query.buildSqlAndParams()[0]).toContain('flights_by_member');
+    });
+
+    it('reads keywords as keywords where a reference can\'t start', async () => {
+      const compilers = prepareYamlCompiler(`
+cubes:
+  - name: flights
+    sql: "SELECT * FROM public.flights WHERE {FILTER_PARAMS.flights.from.filter(lambda x: f'origin = {x}')}"
+    dimensions:
+      - name: from
+        sql: origin
+        type: string
+    measures:
+      - name: count
+        type: count
+`);
+      await compilers.compile();
+
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['flights.count'],
+        filters: [{ member: 'flights.from', operator: 'equals', values: ['SFO'] }],
+      });
+
+      expect(query.buildSqlAndParams()[0]).toContain('WHERE (origin = $1)');
+    });
+
+    it('keeps the JavaScript meaning of true', async () => {
+      expect(await routeSql(flights('true', '{true}'))).toContain('true || \' - \' || "flights".destination');
+    });
+  });
+
   it('accepts cube meta', async () => {
     const compilers = prepareYamlCompiler(
       `

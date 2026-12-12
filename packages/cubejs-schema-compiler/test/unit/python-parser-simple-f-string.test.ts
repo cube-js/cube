@@ -22,6 +22,14 @@ describe('transpileSimpleFString', () => {
     'f"$ {x}"',
     'f"100%"',
     'f"  padded  "',
+    // Keywords that name a member
+    'f"{from}"',
+    'f"{CUBE.from} = {orders.class}"',
+    'f"{x.True}"',
+    // Reserved words of JavaScript that name a member
+    'f"{class}"',
+    'f"{default}.x"',
+    'f"{true}"',
   ])('matches the parser for %s', (code) => {
     const fast = transpileSimpleFString(code);
     const parsed = new PythonParser(code).transpileToJs();
@@ -59,9 +67,8 @@ describe('transpileSimpleFString', () => {
     'f"{x.1}"',
     'f"{a + b}"',
     'f"{\'lit\'}"',
-    // Keywords parse differently from names
+    // Keywords that start an expression parse differently from names
     'f"{None}"',
-    'f"{x.True}"',
     'f"{lambda}"',
     // Adjacent expressions and an unclosed brace are reported by the parser
     'f"{a}{b}"',

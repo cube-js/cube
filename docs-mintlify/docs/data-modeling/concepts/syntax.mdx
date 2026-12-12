@@ -883,10 +883,10 @@ dimensions][ref-recipe-string-time-dimensions].
 
 ## Limitations
 
-- In a YAML model, a reference to a member named like a [Python
-  keyword][link-python-reserved-words], such as `{from}` or `CUBE.from`, fails
-  to compile. Rename the member, or define the cubes that reference it in
-  JavaScript.
+- In a YAML model, a member named `None`, `True`, `False`, `not`, `lambda`,
+  `await` or `yield` can't be referenced by its name alone, such as `{not}`:
+  these [Python keywords][link-python-reserved-words] start an expression.
+  Prefix the reference with the cube, such as `{CUBE.not}`.
 
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-dynamic-data-models-jinja]: /docs/data-modeling/dynamic/jinja
