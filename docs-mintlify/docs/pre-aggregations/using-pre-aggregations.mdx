@@ -99,9 +99,14 @@ the refresh worker runs the query on each of its runs, every 30 seconds by
 default, but no more often than every 2 minutes on Athena, BigQuery, Databricks,
 Firebolt, Hive, Pinot, Presto, Snowflake and Trino.
 
-A `rollup` pre-aggregation without a `refresh_key` uses the
-[`refresh_key`][ref-cube-refresh-key] of its cube. If the cube has none, Cube
-rebuilds it every hour. An `original_sql` pre-aggregation without one uses its
+A `rollup` pre-aggregation without a `refresh_key` follows the
+[`refresh_key`][ref-cube-refresh-key] settings of the cubes whose members it
+includes. If its own cube has no `refresh_key` and none of these cubes has a
+`sql` one, Cube rebuilds it every hour. Otherwise, Cube rebuilds it whenever the
+refresh key of any of these cubes changes, and a cube without a `refresh_key`
+counts with its [default refresh key][ref-cache-refresh-keys], which changes
+every 10 seconds or every 2 minutes. So set `refresh_key` on a rollup that
+includes members of other cubes. An `original_sql` pre-aggregation without one uses its
 cube's refresh key, or the cube's [default refresh key][ref-cache-refresh-keys].
 With `incremental: true`, each partition has its own refresh key (see
 [Partitioning](#partitioning)).
@@ -253,7 +258,18 @@ files in the `.cubestore/` folder of your project.
 In Cube, open a [Source SQL tab][ref-source-sql-tabs] instead and pick
 **Cube Store** as the data source.
 
-{/* TODO: screenshot — Source SQL tab with Cube Store selected */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/data-sources-cube-store-light.png"
+    alt="Source schemas pane listing the default data source and Cube Store, marked Pre-aggregation storage"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/workbooks/source-sql-tabs/data-sources-cube-store-dark.png"
+    alt="Source schemas pane listing the default data source and Cube Store, marked Pre-aggregation storage"
+  />
+</Frame>
 
 [Cube Store SQL commands][ref-cubestore-sql-commands] covers connecting, both
 ways, and every command.
@@ -304,9 +320,8 @@ bucket.
 ### Simple
 
 Cube runs the pre-aggregation query, loads the whole result into memory, and
-inserts it into Cube Store. Cube uses this strategy for data sources that
-can't stream results. Large pre-aggregations need a lot of memory on the Cube
-instance, so use [batching](#batching) or an [export bucket](#export-bucket)
+inserts it into Cube Store. Large pre-aggregations need a lot of memory on the
+Cube instance, so use [batching](#batching) or an [export bucket](#export-bucket)
 for them where the data source supports one.
 
 ```mermaid actions={false}
@@ -325,8 +340,7 @@ flowchart TB
 
 Cube streams the query result from the data source and uploads it to Cube Store
 as gzip-compressed CSV files of 262,144 rows each, so Cube doesn't hold the
-whole result in memory. Cube uses batching whenever the data source supports
-it and no export bucket is configured.
+whole result in memory.
 
 ```mermaid actions={false}
 flowchart TB
