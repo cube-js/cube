@@ -163,7 +163,7 @@ cube(`orders`, {
 
 ### `meta`
 
-Custom metadata. Can be used to pass any information to the frontend.
+Custom metadata that Cube passes through to API clients in `/v1/meta`.
 
 You can also use the `ai_context` key to provide context to the
 [AI agent][ref-ai-context] without exposing it in the user interface.
@@ -504,11 +504,7 @@ extends the window before that point, and `leading` after it. Defaults to `end`.
 
 #### `trailing` and `leading`
 
-The `trailing` and `leading` parameters define the size of the time window.
-The `trailing` parameter defines the size of the window part before the `offset` point,
-and the `leading` parameter defines the size of the window part after the `offset` point.
-
-These parameters take a signed integer and a unit, in the format
+The `trailing` and `leading` parameters take a signed integer and a unit, in the format
 `(-?\d+) (minute|hour|day|week|month|quarter|year)s?`, e.g., `3 months` or
 `-1 quarter`.
 
@@ -631,14 +627,17 @@ cube(`orders`, {
 The `grain` parameter is used with [multi-stage measures][ref-multi-stage] to control the
 dimensions of the inner aggregation stage's `GROUP BY` — the *grain* at which the base
 measure is computed before the outer aggregation is applied. It accepts an object with
-three keys, each taking a list of dimension names from the same cube:
+three keys, each taking a list of dimension names from the same cube. In a measure of the
+`rank` type, `grain` doesn't change the inner stage, which keeps the query's dimensions.
+It sets the groups that `rank()` ranks within instead.
 
 - `keep_only` — group the inner stage by only those dimensions of the query that are
   listed. A listed dimension that isn't in the query is ignored. Time dimensions count
   too: to keep the query's time dimension, list it. Use it for a
   [share of a coarser total][ref-share-coarser].
 - `exclude` — group the inner stage by the query's dimensions minus the listed
-  dimensions. Use it for [ranking][ref-ranking] within groups.
+  dimensions. In a `rank` measure, rank within each combination of the query's
+  dimensions minus the listed ones. Use it for [ranking][ref-ranking] within groups.
 - `include` — group the inner stage by the query's dimensions plus the listed
   dimensions. Use it for [nested aggregates][ref-nested-aggregate] (an aggregate of an aggregate).
 
@@ -1108,9 +1107,9 @@ cube(`orders`, {
 #### `name`
 
 The `name` parameter is used to reference a _named time shift_ that is defined on a time
-dimension from a [calendar cube][ref-calendar-cubes]. Named time shifts are used in cases
-when different measures use the same time shift configuration (e.g., `prior` + `1 year`)
-but have to be shifted differently depending on the custom calendar.
+dimension from a [calendar cube][ref-calendar-cubes]. Use named time shifts when one time
+dimension needs more than one mapping: below, two measures shift `date` to different dates
+of the prior year.
 
 <CodeGroup>
 
@@ -1307,9 +1306,10 @@ cube(`sales`, {
 
 </CodeGroup>
 
-A rollup can serve a time-shift measure. For an interval shift, the rollup needs
-the referenced measure and the time dimension. For a time shift on a calendar
-cube, like the one above, it needs the time-shift measure itself. See [matching
+A rollup can serve a time-shift measure. For a time shift on a time dimension of
+a regular cube, the rollup needs the referenced measure and the time dimension.
+For a time shift on a time dimension of a calendar cube, named or by interval, it
+needs the time-shift measure itself. See [matching
 time-shift measures][ref-matching-time-shift] for the details.
 
 ### `case`
@@ -1735,12 +1735,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Info>
-
 The `currency` parameter can't be used with `string`, `boolean` or `time`
 measures: that fails validation.
-
-</Info>
 
 ### `drill_members`
 
