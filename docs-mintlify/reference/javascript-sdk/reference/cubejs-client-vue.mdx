@@ -143,7 +143,7 @@ The `builder` slot renders once the metadata has loaded, and gets:
 | `updateMeasures`, `updateDimensions`, `updateSegments` | Replace one member with another: `updateMeasures("orders.count", "orders.total_amount")`. |
 | `updateFilters` | Replaces a filter with another: `updateFilters(filter, { member, operator, values })`, where `filter` is an item of `filters`. See [Limitations](#limitations). |
 | `updateTimeDimensions` | Changes a time dimension: `updateTimeDimensions({ dimension: "orders.created_at" }, { dimension: "orders.created_at", granularity: "week" })`. |
-| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove a member. See [Limitations](#limitations). |
+| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove a member by name: `removeMeasures("orders.count")`. `removeFilters` takes an item of `filters`. See [Limitations](#limitations). |
 | `limit`, `setLimit`, `removeLimit` | The row limit, and functions to change it. Default: `10000`. |
 | `offset`, `setOffset`, `removeOffset` | The number of rows to skip, for pagination, and functions to change it. |
 | `order`, `orderMembers`, `setOrder`, `updateOrder` | The order, the members you can sort by, a function that sets the whole order, and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |
@@ -164,9 +164,11 @@ is the same list as in `@cubejs-client/core`.
   `empty` or `error` slot, so `sqlQuery` never reaches your template. Give only
   the `default` slot, and use its `loading` and `error` props.
 - The `remove` functions, such as `removeMeasures`, remove the last member of
-  their kind, not the one you pass. `updateFilters` likewise replaces the last
-  filter. To remove or change a specific member, call the matching `set`
-  function, such as `setMeasures`, with the members you keep.
+  their kind, not the one you name. Except for `removeFilters`, they remove
+  nothing if the name isn't in the matching `available...` list.
+  `updateFilters` likewise replaces the last filter. To remove or change a
+  specific member, call the matching `set` function, such as `setMeasures`,
+  with the members you keep.
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi

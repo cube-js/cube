@@ -117,10 +117,10 @@ onStatusPicked(status: string) {
 }
 ```
 
-If you passed an `Observable` to `forRoot`, every `CubeClient` method throws
-until the `Observable` emits its first value. `ready$`, a
-`BehaviorSubject<boolean>`, becomes `true` at that point: wait for it before you
-load data.
+If you passed an `Observable` to `forRoot`, `load`, `meta`, `sql` and `dryRun`
+throw until the `Observable` emits its first value, and `watch` ends with an
+error. `ready$`, a `BehaviorSubject<boolean>`, becomes `true` at that point:
+wait for it before you load data.
 
 ## `QueryBuilderService`
 

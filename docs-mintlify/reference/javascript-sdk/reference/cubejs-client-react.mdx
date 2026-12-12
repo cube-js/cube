@@ -131,7 +131,7 @@ or a chart.
 | `isLoading` | `boolean` | `true` while the query runs. |
 | `error` | `Error` \| `null` | The error of the last run. |
 | `progress` | `ProgressResponse` \| `null` | The progress of a long-running query, from the API's [`Continue wait`][ref-continue-wait] responses. `null` until the first such response. |
-| `previousQuery` | `Query` \| `null` | The query that `resultSet` was loaded for. |
+| `previousQuery` | `Query` \| `null` | The query the hook last started to load. |
 | `refetch` | `() => Promise<void>` | Runs the query again, for example from a **Refresh** button. |
 
 ## `useCubeMeta`
@@ -267,7 +267,7 @@ export function OrdersByStatus() {
 | `queries` | `{ [name: string]: Query }` | Named queries to run at once, instead of `query`. `resultSet` is then an object with one `ResultSet` per name. |
 | `render` | `(props) => React.ReactNode` | Renders the result. See the render props below. |
 | `cubeApi` | [`CubeApi`][ref-core-cubeapi] | The client to use. Default: the one from `CubeProvider`. |
-| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. |
+| `loadSql` | `boolean` \| `"only"` | If `true`, also loads the [generated SQL][ref-sql-endpoint] into `sqlQuery`. If `"only"`, loads only the SQL and doesn't run the query. Works with `query`, not `queries`. |
 | `resetResultSetOnChange` | `boolean` | If `true`, `resultSet` becomes `null` while a changed query loads. Default: `true`. |
 | `updateOnlyOnStateChange` | `boolean` | If `true`, the component re-renders only when `query`, `queries`, `cubeApi`, `loadSql` or its own state, such as the loading state, change. Default: `false`. |
 | `cache` | [`CacheMode`][ref-core-cachemode] | How the server uses its cache for the query. See [Cache control][ref-cache-control]. |
@@ -285,8 +285,8 @@ export function OrdersByStatus() {
 
 Runs a query together with its totals: the same query without its dimensions.
 Use it for a table with a total row. It takes the props of
-[`QueryRenderer`](#queryrenderer) except `queries`, and `resultSet` holds two
-result sets, `main` and `totals`:
+[`QueryRenderer`](#queryrenderer) except `queries` and `loadSql`, and `query`
+is a single query. `resultSet` holds two result sets, `main` and `totals`:
 
 ```jsx
 import { QueryRendererWithTotals } from "@cubejs-client/react"
@@ -435,7 +435,7 @@ of `timeDimensions` lists the granularities you can offer in
 [ref-core-chartpivot]: /reference/javascript-sdk/reference/cubejs-client-core#chartpivot
 [ref-core-pivotconfig]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-core-cachemode]: /reference/javascript-sdk/reference/cubejs-client-core#cachemode
-[ref-core-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta
+[ref-core-meta]: /reference/javascript-sdk/reference/cubejs-client-core#meta-2
 [ref-react-guide]: /reference/javascript-sdk/react
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
