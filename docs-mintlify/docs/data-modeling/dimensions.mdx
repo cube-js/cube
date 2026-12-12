@@ -542,8 +542,10 @@ lists every parameter of a link. How links work:
   [Member-level security][ref-access-policies] treats a link dimension as a
   member of its own, and its address can contain the dimension's value. So list
   it next to its dimension in an access policy's `includes` and `excludes`. It's
-  public unless that dimension sets `public: false`, and a view that includes the
-  dimension gets its link dimensions too.
+  public only when that dimension is. So the link dimensions of a
+  [primary key][ref-primary-key] are hidden unless the key sets `public: true`. A
+  view that includes the dimension exposes it and its link dimensions, even when
+  they're hidden in the cube.
 - **The `primary` link renders inline,** as a clickable cell value. The cell menu
   still lists every link. A workbook table chart can render another link inline
   instead (see [Inline links][ref-inline-links]).
@@ -647,8 +649,6 @@ view(`users_view`, {
   isn't a dimension fails to compile: `url: "CONCAT(...)"` fails with `CONCAT is
   not defined`. Build the address in a separate dimension and reference it, as
   `search_url` does above, or use the JavaScript form.
-- A primary key is hidden by default, but its link dimensions are public. Set
-  `public: false` on the primary key to hide them too.
 - A view that excludes a dimension with links still includes its link
   dimensions, and their addresses can contain the excluded value. List them in
   the view's `excludes` too. A view with `includes: "*"` also shows helper

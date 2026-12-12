@@ -638,13 +638,13 @@ For each link, Cube adds a link dimension, a [synthetic](#synthetic) dimension
 that holds the link's address, named `<dimension_name>___link_<link_name>_url`.
 It is in a query's result only when the query asks for it; tables add it to
 their queries for you.
-It's public unless the dimension with the link sets `public: false`. On a primary
-key, which is hidden by default, set `public: false` explicitly to hide its link
-dimensions too. [Member-level security][ref-member-level-security] treats a link
-dimension as a member of its own: list it next to its dimension in `includes`
-and `excludes`. A view that includes the dimension gets its link dimensions too.
-Excluding the dimension from a view doesn't exclude them (see
-[Limitations][ref-links-limitations]).
+It's public only when the dimension with the link is. So a primary key's link
+dimensions are hidden unless the key sets [`public: true`](#public).
+[Member-level security][ref-member-level-security] treats a link dimension as a
+member of its own: list it next to its dimension in `includes` and `excludes`.
+A view that includes the dimension exposes it and its link dimensions, even when
+they're hidden in the cube. Excluding the dimension from a view doesn't exclude
+them (see [Limitations][ref-links-limitations]).
 
 ### `meta`
 
