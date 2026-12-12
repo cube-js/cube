@@ -296,14 +296,14 @@ upgrade offer on their tabs instead.
   days**, the endpoint carries a short-lived token instead; see
   [Authentication][ref-dax-auth]. To see the endpoint, turn on **Enable SQL API**
   and **Enable DAX API and MDX API** under **Settings → Configuration**. With
-  personal credentials activated for your account, it also has a **Connect Power
-  BI Desktop** panel;
+  personal credentials activated for your account, the tab also has a **Connect
+  Power BI Desktop** panel;
   see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
   [DAX API][ref-dax-api].
 
   {/* TODO: screenshot — Settings → API credentials, DAX API tab with the XMLA endpoint, Username, the masked Password and the Connect Power BI Desktop panel */}
 - **MDX API**: the **XMLA endpoint** for Microsoft Excel, with the same
-  credentials and the same configuration flag as the DAX API. It shows only once
+  credentials and configuration flags as the DAX API. It shows only once
   the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
@@ -330,9 +330,10 @@ Configuration**.
 
 ### The SQL API tab shows no credentials
 
-The deployment has no SQL API credentials. Set the
-[`CUBEJS_SQL_USER`][ref-sql-user] and [`CUBEJS_SQL_PASSWORD`][ref-sql-password]
-[environment variables][ref-env-vars].
+**Enable SQL API** is off, or the deployment has no SQL API credentials. Turn
+on **Enable SQL API** under **Settings → Configuration**. If the tab still shows
+no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
+[`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
 
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
