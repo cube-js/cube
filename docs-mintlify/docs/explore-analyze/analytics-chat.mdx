@@ -25,20 +25,19 @@ edit before you send it.
 
 If more than one [agent](/admin/ai/multi-agent) is available to you, pick one
 with the agent picker next to **+** before you send the first message. The
-picker starts on the agent you picked last in this browser, or on the
-deployment's [default agent](/admin/ai/multi-agent#default-agent-and-auto). In
-the chat of a published dashboard, pick the agent marked **recommended** to use
-the dashboard's own agent.
+picker starts on the agent you picked last in this browser. Until you pick one,
+it starts on the deployment's
+[default agent](/admin/ai/multi-agent#default-agent-and-auto), if an admin set
+one. In the chat of a published dashboard, pick the agent marked
+**recommended** to use the dashboard's own agent.
 
-A chat keeps its agent. Once you send the first message, the picker turns into
-the agent's name, which you can't change. To ask another agent, start a new
-chat.
+Once you send the first message, the picker turns into the agent's name, which
+you can't change. To ask another agent, start a new chat.
 
 ## What you can ask
 
 Ask any question your semantic model can answer, such as "What was revenue by
-region last quarter?" The agent can run several queries for one question and
-combine their results. It queries with the access rules of your
+region last quarter?" The agent queries with the access rules of your
 [security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context),
 including an override that a developer or admin applied, and you can
 [ask it to use a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context).
@@ -61,13 +60,13 @@ You can also ask the agent to:
   delete folders. Folder actions run at once. See
   [Deleting folders](/docs/organize-content/folders#deleting-folders) for what
   deleting a folder from chat removes.
-- **Link saved content** to the chat: an exploration, workbook, or dashboard it
-  created, edited, or found for you appears under **Artifacts** in the
-  [chat sidebar](#chat-sidebar).
-- **Look at a dashboard's schedules:** list a published dashboard's
+- **Link saved content** to the chat: an exploration, workbook, or dashboard
+  that the agent created, edited, or found for you appears under **Artifacts**
+  in the [chat sidebar](#chat-sidebar).
+- **List or delete a dashboard's schedules:** list a published dashboard's
   [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries),
-  or delete one. To create a schedule or change one, use **Automations**
-  instead.
+  or delete one. To schedule something new, create an
+  [automation](/docs/explore-analyze/automations/create) instead.
 
 ## Reading a query result
 
@@ -141,7 +140,8 @@ shows them.
 ### Rating an answer
 
 Click 👍 or 👎 to rate the whole answer, including an answer with no query
-results. You can't rate answers in a chat someone [shared](#sharing) with you.
+results. You can't rate answers where you can't post in the chat, for example
+in a chat someone [shared](#sharing) with you.
 
 ## Attaching files
 
@@ -330,6 +330,8 @@ spinner next to a chat means the agent is still answering in it, and a branch
 icon means the chat has data model changes. Recent chats doesn't list chats
 from a workbook's chat panel, the Google Sheets add-on, or the Microsoft Excel
 add-in.
+
+{/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
 
 To find any chat, click the magnifier next to **Recent chats**, or press ⌘K on
 macOS or Ctrl+K on Windows and Linux. Type to search your chats, workbooks, and
