@@ -39,10 +39,10 @@ measure. You set them on the **Fields** tab:
 
 ## Nested rings (sunburst)
 
-Nested rings show a part-to-whole split on two levels at once, such as orders by
-year and then by status within each year. There's no separate chart type for
-it: add a second dimension to the query of a pie, and the pie draws a ring for
-it. To remove a ring, remove its dimension from the query.
+Nested rings show a part-to-whole split on several levels at once, such as
+orders by year and then by status within each year. There's no separate chart
+type for it: add a second dimension to the query of a pie, and the pie draws a
+ring for it. To remove a ring, remove its dimension from the query.
 
 The first dimension in the **Rings** list on the **Fields** tab is the inner
 ring, and each next one splits the slices of the ring inside it. Drag a
@@ -156,12 +156,14 @@ tab. All columns of the query are checked by default. See
 
 ## Drill down
 
-Click a slice to open the [value menu][ref-value-menu], with the actions
-available for that slice, such as **Drill down** into the rows behind it. A
-grouped slice covers several categories, so it offers only **Copy value**.
+Click a slice to open the [value menu][ref-value-menu]. When the measure
+defines [`drill_members`][ref-drill-members], choose **Drill down** there to see
+the rows behind the slice. A grouped slice covers several categories, so it
+offers only **Copy value**.
 
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
 [ref-color]: /docs/explore-analyze/charts/configuration/color-and-stacking
 [ref-legend]: /docs/explore-analyze/charts/configuration/color-and-stacking#legend
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
+[ref-drill-members]: /reference/data-modeling/measures#drill_members

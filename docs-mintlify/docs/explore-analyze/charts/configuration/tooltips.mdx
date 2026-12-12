@@ -45,9 +45,14 @@ count such as **2 fields**, or **None**.
   />
 </Frame>
 
-A new chart starts with every field it draws checked. A
-[sankey chart](/docs/explore-analyze/charts/chart-types/sankey) starts with every field except the
-source, target and value it already draws.
+A new chart starts with every field it draws checked. Three chart types start differently:
+
+- A [pie chart](/docs/explore-analyze/charts/chart-types/pie) checks every field of the query,
+  including measures the pie doesn't draw.
+- A [funnel chart](/docs/explore-analyze/charts/chart-types/funnel) lists only the stage and the
+  value, and checks both.
+- A [sankey chart](/docs/explore-analyze/charts/chart-types/sankey) checks every field except the
+  source, target and value it already draws.
 
 ## Turn tooltips off
 
