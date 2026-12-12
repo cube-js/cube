@@ -411,20 +411,21 @@ Cube's caching layer uses `refresh_key` queries to get the current version of
 content for a specific cube. If a query result changes, Cube will invalidate all
 queries that rely on that cube.
 
-The default values for `refresh_key` are:
+If you don't set `refresh_key`, Cube uses a default that depends on the
+database:
 
-- `every: '2 minute'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot, and
-  Firebolt.
-- `every: '10 second'` for all other databases.
+- `every: '2 minutes'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot,
+  and Firebolt.
+- `every: '10 seconds'` for all other databases.
 
-On Hive and Databricks, Cube checks this default every 2 minutes.
+Cube checks the default every 10 seconds. On the databases in the first item,
+and on Hive and Databricks, it checks every 2 minutes.
 
 You can set up a custom refresh check SQL by changing the `refresh_key` parameter.
 For OLTP data, `MAX(updated_at_timestamp)` often works. Otherwise, query a
 metadata table of the system that loads the data for the time it last ran.
-Cube runs this SQL every 10 seconds, or every 2 minutes on BigQuery, Athena,
-Snowflake, Presto, Trino, Pinot, Firebolt, Hive, and Databricks. Set `every` to
-change how often.
+Cube runs this SQL as often as it checks the default. Set `every` to change how
+often.
 
 <CodeGroup>
 
