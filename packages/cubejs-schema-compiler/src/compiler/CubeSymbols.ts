@@ -1442,8 +1442,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     let cubeName = this.resolveJoinPathTarget(joinPath.split('.'));
 
     for (const step of steps) {
-      const joins = this.symbols[cubeName]?.cubeObj()?.joins;
-      const join = Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === step) : undefined;
+      const join = this.findJoin(cubeName, step);
       if (!join) {
         return `'${cubeName}' has no join '${step}' in '${target}'`;
       }
@@ -1699,8 +1698,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         return names;
       },
       joinTarget: (cubeName, joinName) => {
-        const joins = cubeObj(cubeName)?.joins;
-        const join = Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === joinName) : undefined;
+        const join = this.findJoin(cubeName, joinName);
         return join ? { cube: join.name, aliased: !!join.alias } : undefined;
       },
       funcArguments: (fn) => this.funcArguments(fn),
@@ -2024,6 +2022,14 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
   protected filterGroupFunctionDep() {
     return (...filterParamArgs: unknown[]) => '';
+  }
+
+  /**
+   * The join of `cubeName` that a join path step names: by its alias, or by the cube name when it has none.
+   */
+  protected findJoin(cubeName: string, step: string): JoinDefinition | undefined {
+    const joins = this.symbols[cubeName]?.cubeObj?.()?.joins;
+    return Array.isArray(joins) ? joins.find(j => (j.alias ?? j.name) === step) : undefined;
   }
 
   /**

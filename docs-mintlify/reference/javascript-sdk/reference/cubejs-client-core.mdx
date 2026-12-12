@@ -576,11 +576,11 @@ const drillDownResponse = useCubeQuery(
 ```
 
 Pass `{ drillQuery: '<name>' }` to build the query of one of the measure's
-[drill queries](/reference/data-modeling/measures#drill_queries) instead. It takes
-the drill query's members, `order`, `limit` and filters, and adds the filters the
-default drilldown adds: the measure's filter, the original query's filters,
-segments and time dimension, and the values of the clicked cell. An unknown name
-throws.
+[drill queries](/reference/data-modeling/measures#drill_queries) instead. The query
+has the drill query's members, `order`, `limit` and filters. `drillDown()` adds
+the same filters as for the default drilldown: the measure filter, the original
+query's filters, segments and time dimension, and the clicked cell's values. An
+unknown name throws an error.
 
 ### `pivot`
 
