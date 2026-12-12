@@ -1,0 +1,379 @@
+---
+title: Table columns
+description: Rename, style, size and freeze the columns of a table chart, and draw them as links, inline bars, sparklines or images.
+---
+
+Each column of a [table chart](/docs/explore-analyze/charts/chart-types/table) has a card
+in the **Columns** section of the **Style** tab. Use it to give the column a clearer
+header, style it apart from the rest of the table, set its width, keep it in view while
+the table scrolls, or draw its values as links, bars, sparklines or images.
+
+## Styling a column
+
+Expand a column's card to style that column. Its settings override the table-wide ones of
+the **Headers**, **Values** and **Totals** sections (see
+[Table style](/docs/explore-analyze/charts/chart-types/table/style)):
+
+- **Headers**, **Values** and **Totals** — choose the parts of the column that the card's
+  colors, text format, alignment and wrapping apply to: its header, its value cells, its
+  totals, or any mix of them. **Values** is selected by default. **Totals** shows only on a
+  measure, and works once [column totals](/docs/explore-analyze/charts/chart-types/table#totals)
+  are on.
+- **Aa** — opens the **Foreground** (text) and **Background** colors. The picker is
+  described in
+  [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+- **Bold**, **Italic** and **Underline**.
+- **Wrap text** — wraps long values onto several lines, and the row grows to fit them. With
+  it off, a long value is cut off with an ellipsis, and hovering the cell shows the whole
+  value.
+- Alignment: left, center or right.
+- Vertical alignment: top, middle or bottom, for value cells in rows taller than one
+  line.
+- The alias field, at the bottom of the card — the column's header text. Type a new
+  header, such as **Orders** for **Count**. Leave it empty to show the field's title.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0b69ac51-0e09-422b-840d-4bd802abe2a1/-/format/auto/-/quality/smart/table-column-card-light.png" alt="Card of the Count column in the Style tab with Headers and Values selected, Bold on and the Orders alias, beside the table showing Orders as the column header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/321629b0-39a0-40c8-8c36-1bcd231202d6/-/format/auto/-/quality/smart/table-column-card-dark.png" alt="Card of the Count column in the Style tab with Headers and Values selected, Bold on and the Orders alias, beside the table showing Orders as the column header" />
+</Frame>
+
+For example, to make the **Count** column stand out, select **Headers** and **Values** on
+its card and press **Bold**: its header and every value turn bold. To bold only the values,
+leave **Values** alone selected.
+
+**Reset**, in the card's header, clears every setting of the column. It shows once the
+column has one.
+
+## Column menu
+
+In a workbook, hover a column header and press **⋮** at its right edge to act on that
+column without opening the table's settings. The menu is there for users who can edit the
+workbook, and not on dashboards.
+
+{/* TODO: video — the column menu on table chart headers (GTM-343) */}
+
+- **Freeze up to this column**, or **Unfreeze from this column** on a frozen column — the
+  same as the pin on the column's card. It's unavailable on a column that can't be frozen;
+  see [Freezing columns](#freezing-columns).
+- **Fit to content** — the same as **Fit** on the column's card. See
+  [Column width](#column-width).
+- **Reset width** — returns the column to the default flexible width. It shows only on a
+  column with its own width that isn't frozen.
+- **Rename…** — sets the column's alias. Press <kbd>Enter</kbd> or click outside to save,
+  or <kbd>Esc</kbd> to cancel. Clear the name to show the field's title again.
+- **Hide field** — hides the column. Show it again with its eye button in the **Fields**
+  tab; see [Showing and hiding columns](/docs/explore-analyze/charts/chart-types/table#showing-and-hiding-columns).
+- **Column style…** — opens the column's card in the **Style** tab, for the settings the
+  menu doesn't have.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-light.png"
+    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-menu-dark.png"
+    alt="Table chart with the column menu open on the Count header, showing Freeze up to this column, Fit to content, Reset width, Rename…, Hide field and Column style…"
+  />
+</Frame>
+
+In a [pivot](/docs/explore-analyze/charts/chart-types/table#pivots), the titles of the row
+and column dimensions have the menu too. The title of a dimension in **Columns** offers
+only **Rename…** and **Hide field**. On a measure under a column pivot, an action applies
+to every column of that measure.
+
+## Column width
+
+By default, the columns share the table's width equally and stretch to fill the tile. Set a
+column's width on its card with **Flex** or **Fix** and the number next to them:
+
+- **Flex** (the default) — the column shares the width with the other flexible columns in
+  proportion to its weight, shown as `×1`. A column with weight `2` is twice as wide as one
+  with weight `1`.
+- **Fix** — the column keeps an exact width in pixels, whatever the tile's size. If the
+  fixed columns don't fill the tile, the rest is left blank. The width starts at 10 and
+  steps in tens.
+
+Mix the two to give a label column a fixed width and let the measure columns share the rest.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/Z-5YmwZPmgQ"
+  title="Borders and column sizing in table charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+You can also set a width in these ways:
+
+- **Drag** the border between two column headers. A flexible column keeps flexing at its new
+  share; a fixed one gets the new pixel width.
+- **Fit**, on the card, or **Fit to content** in the [column menu](#column-menu) — sizes the
+  column to its content and fixes it at that width. It measures only the rows rendered on
+  screen, so if a wider value is further down a long table, scroll to it and fit again.
+
+Switching a column to **Fix** reuses its last fixed width, or else the width it's drawn at.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-light.png"
+    alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-width-dark.png"
+    alt="Column card in the Style tab's Columns section, with the Flex/Fix width control set to Flex ×2 and the Fit button"
+  />
+</Frame>
+
+To set every column at once, use the buttons at the top of the **Columns** section:
+
+- **Flex** — makes every column flexible, with weights taken from the current widths, so the
+  layout doesn't jump. It's available when a column is fixed.
+- **Fix** — fixes every column at its current width. It's available when a column is
+  flexible.
+- **Fit** — sizes every column to its content and fixes it, measuring the rows on screen.
+
+**Reset** in the section header restores the default widths and freezing; each card's
+**Reset** clears the rest of that column's settings. Under a column
+pivot, a width set on a measure applies to every column of that measure.
+
+## Freezing columns
+
+Freeze columns to keep them in view while the table scrolls sideways, for example the
+dimension columns that tell a viewer which row they're reading. Each column's card has a pin
+at the end of its header:
+
+- Press the pin on a column to freeze it and every column to its left.
+- Press the pin on a frozen column to unfreeze it and every column to its right. On the
+  first column, this clears the freeze.
+
+The [column menu](#column-menu) freezes and unfreezes the same way. A line on the right edge
+of the last frozen column marks where scrolling starts, and the row numbers stay frozen with
+them. The freeze is saved with the chart, so it applies on published and embedded
+dashboards and in snapshots. Printed tables show frozen columns as ordinary ones.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-light.png"
+    alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/frozen-columns-dark.png"
+    alt="Table scrolled horizontally with two frozen columns, and the pressed pins on their cards in the Columns section"
+  />
+</Frame>
+
+A table with a dimension in **Columns** of its
+[pivot](/docs/explore-analyze/charts/chart-types/table#pivots) freezes its row-header columns
+by default; other tables freeze nothing. Under a column pivot, only the row-header columns
+can be frozen, because a measure spans one column per pivot value. With **Measures** in
+**Rows**, the measure-name column freezes with the row headers, and the measures can't be
+frozen. With [per-group subtotals](/docs/explore-analyze/charts/chart-types/table#per-group-subtotals)
+on, the row-dimension columns freeze and unfreeze together, because a group's label spans
+them all.
+
+A frozen column doesn't take a share of the width by weight. To set its width, switch it
+to **Fix**. If the frozen columns
+leave no room to scroll in a narrow tile, the table shows them unfrozen until the tile is
+wide enough.
+
+## Showing values as links, bars, sparklines or images
+
+A column shows its values as text by default. Its card can draw them as links, inline bars,
+sparklines or images instead, with the buttons in the row under the width:
+
+- **Value** — shows the value, alone or beside a bar or sparkline. With no other button on,
+  it can't be turned off. Its setting carries over when you switch between bars and a
+  sparkline.
+- **Bars** and **Sparkline** — on a numeric column. Picking one replaces the other; press the
+  active one to turn it off.
+- **Link** — on a column whose dimension declares links or uses `format: link`; see
+  [Inline links](#inline-links). The value is the link text, so **Value** stays on.
+- **Image** — on a column of image URLs. The image replaces the value. With **Link** on too,
+  the image is the link.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/YV7QtYm-wMU"
+  title="Interactive tables with images and links in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-light.png"
+    alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/column-display-buttons-dark.png"
+    alt="Orders column card in the Columns section, with the Value toggle beside the Bars and Sparkline buttons"
+  />
+</Frame>
+
+On a column that's a level of [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping),
+the values show once on the group headers, so its card has none of these buttons.
+
+### Inline links
+
+Turn a column's values into clickable links by declaring them in the data model, not in the
+chart:
+
+- [`links`](/docs/data-modeling/dimensions#links) on the dimension. The link marked
+  `primary` renders on the value. All of the dimension's links stay in the
+  [cell menu](/docs/explore-analyze/charts/chart-types/table#cell-menu).
+- [`format: link`](/reference/data-modeling/dimensions#format) on the dimension, when the
+  value is a URL. Use its object form to show a label instead of the URL.
+
+With **Link** on, the card has a picker for the declared link that renders on the value. It's
+unavailable when the dimension declares one link. A click on the link text opens it; a click
+elsewhere in the cell selects the cell.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-light.png"
+    alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-links-dark.png"
+    alt="Table with the Data source column rendered as inline links, and its column card with the Link button selected and the link picker"
+  />
+</Frame>
+
+### Inline bars
+
+Press **Bars** on a numeric column's card to draw a bar in each cell, sized by its value, so
+viewers can compare rows at a glance.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/zAan1UGDyxc"
+  title="Inline Bars in Table Charts demo"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+| Option | Description |
+|---|---|
+| **Value** | Shows the value beside the bar. Turn it off for bars alone. |
+| **Bar colors** | The colors of bars for positive and for negative values. |
+| **Auto range** | Starts each bar at zero and scales it to the column's largest value, so the smallest value still shows a bar. The default. |
+| **Manual range** | Scales the bars between the **Lower bound** and **Higher bound** you enter, in the column's units. They start at the auto range's values, so switching doesn't move the bars. |
+
+When a column has both positive and negative values, bars grow both ways from a zero line
+in the middle: positive values to the right, negative ones to the left. A value outside the
+range draws a full or empty bar, and the cell still shows the true value.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-light.png"
+    alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/inline-bars-dark.png"
+    alt="Table with inline bars in the Revenue column, values shown beside the bars, and the column card's bar options"
+  />
+</Frame>
+
+### Sparklines
+
+Press **Sparkline** on a numeric column's card to draw a small trend chart in each cell: the
+measure over a time dimension, such as each state's revenue by quarter.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/PQnVmXAPyAs"
+  title="Sparklines in table charts in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+The time dimensions on offer come from the semantic view the query is built on, so
+**Sparkline** is unavailable when that view has no time dimension, or when the query isn't
+built on a view. When you pick the sparkline's time dimension, Cube removes it from the
+table's query, if it's there: the table shows one row per remaining dimension, and the
+sparkline plots the measure over time. Values are correct for any measure type, including
+distinct counts and averages. Turning the sparkline off doesn't add the dimension back; add
+it again yourself.
+
+| Option | Description |
+|---|---|
+| Time dimension | The time dimension along the sparkline. It's picked for you when the view has one. |
+| Granularity | The time bucket. It starts at the dimension's granularity in the query, or **Month**. The icon next to it shows how many points each sparkline has, and turns into a warning that suggests a coarser granularity when there are too many. |
+| **Line**, **Area** or **Bar** | The sparkline's type. **Area** is the default. |
+| Color | The color of the line, area or bars. |
+| Line width | The width of the line, in pixels, for **Line** and **Area**. |
+| **Value** | Shows the row's value next to the sparkline, the same number the cell shows without it. |
+
+A row needs at least two points to draw a sparkline; with fewer, the cell shows the value.
+Sparklines run background queries, one for each time dimension and granularity in use. A
+very fine granularity, such as seconds over several years, returns many rows and can slow
+the chart down.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-light.png"
+    alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/sparklines-dark.png"
+    alt="Table with a quarterly revenue sparkline in each row next to the value, and the column card's Sparkline settings"
+  />
+</Frame>
+
+### Images
+
+Show a column of image URLs, such as product photos or logos, as thumbnails. A dimension with
+[`format: imageUrl`](/reference/data-modeling/dimensions#format) shows thumbnails with no
+chart settings. Any other text column gets an **Image** button on its card once its values
+look like image URLs, so you can show them without changing the data model.
+
+| Option | Description |
+|---|---|
+| **Square** or **Circle** | The thumbnail's shape. |
+| **Fit whole image** or **Fill and crop** | Shows the whole image in the box, or fills the box and crops the rest. |
+| Height | The thumbnail's height in pixels: 20 by default, up to 100, in steps of 10. The row grows to fit it and doesn't shift as images load. |
+
+These cells show plain text and request nothing: empty cells, totals and subtotal rows,
+and URLs that aren't `https` or `data:image/*`. An image that fails to load leaves an empty
+box of the same size. Copying a cell or downloading the table gives the URL.
+
+A thumbnail is a link only when the dimension also declares
+[`links`](/docs/data-modeling/dimensions#links). Viewers' browsers fetch `https` images
+directly, so they must be publicly reachable: Cube doesn't proxy or cache them. `data:image/*`
+values need no network access.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-light.png"
+    alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/images-dark.png"
+    alt="Table with data source logos rendered as image thumbnails, and the Logo column card with the Image button and the shape, fit and height controls"
+  />
+</Frame>
