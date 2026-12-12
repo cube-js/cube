@@ -132,7 +132,9 @@ CUBEJS_DB_KAFKA_USE_SSL=true
 ```
 
 With `CUBEJS_DB_KAFKA_HOST` set, Cube's connection test checks the brokers as
-well as ksqlDB.
+well as ksqlDB. It logs in with the Kafka user name and password even when
+`CUBEJS_DB_KAFKA_USE_SSL` is `false`, which Cube Store doesn't, so a passing
+test doesn't show that Cube Store can log in (see [Limitations](#limitations)).
 
 In Kafka streams mode, the ksqlDB stream or table must have the same name as
 its Kafka topic (see [Troubleshooting](#topic-name-matching)).
@@ -534,8 +536,8 @@ cube("order_events_stream", {
 
 ### Unique key columns and deduplication
 
-Cube Store keeps only the row that arrived last for each unique key, so a
-message delivered twice is stored once. It appends every row
+Cube Store keeps only the row that arrived last for each unique key, so
+queries return a message delivered twice only once. It appends every row
 as it arrives, with its Kafka offset in a `__seq` column, and drops the older
 rows for a key when it reads or compacts the table. The diagram below shows
 this in Kafka streams mode.
@@ -650,10 +652,12 @@ dimensions: {
 </CodeGroup>
 
 In Kafka streams mode, a field that ksqlDB declares as `BIGINT` stays a number,
-even if it holds a timestamp. Declare the field as `TIMESTAMP` in the ksqlDB
-stream instead, so that Cube Store reads the number as milliseconds.
+even if it holds a timestamp. If it holds milliseconds, declare it as
+`TIMESTAMP` in the ksqlDB stream instead, so that Cube Store reads the number
+as milliseconds.
 
-If you can't change the stream, cast the field in the time dimension's `sql`.
+If the field holds seconds or microseconds, or you can't change the stream,
+cast the field in the time dimension's `sql`.
 Cube Store runs the cast, and `CAST(... AS TIMESTAMP(6))` reads a number as
 microseconds, so convert the value to microseconds first: multiply milliseconds
 by `1000`, and seconds by `1000000`. For milliseconds, such as from
@@ -773,8 +777,15 @@ An index has a column that isn't in `unique_key_columns`. Add the column to
 
 ### Timestamps in 1970
 
-In Kafka streams mode, a `BIGINT` timestamp in milliseconds was cast to
-`TIMESTAMP(6)` as is, and read as microseconds. Multiply it by `1000` first (see [Timestamps](#timestamp-handling)).
+In Kafka streams mode, a number was read in the wrong unit. Either of these
+causes it (see [Timestamps](#timestamp-handling)):
+
+- A `BIGINT` timestamp in milliseconds was cast to `TIMESTAMP(6)` as is, and
+  read as microseconds. Multiply it by `1000` first.
+- A field that holds seconds was declared as `TIMESTAMP` in the ksqlDB stream,
+  and read as milliseconds. Declare it as `BIGINT`, and cast it multiplied by
+  `1000000`.
+
 To check the conversion faster, remove `partition_granularity` from the
 pre-aggregation while you debug, so that Cube builds one partition.
 
@@ -785,9 +796,14 @@ pre-aggregation while you debug, so that Cube builds one partition.
   (see [Troubleshooting](#topic-name-matching)).
 - In Kafka streams mode, a time dimension whose `sql` is a `CAST`, such as a
   `BIGINT` timestamp cast to `TIMESTAMP(6)`, can't be in `unique_key_columns`,
-  so two events that differ only in time count as one. Declare the field as
-  `TIMESTAMP` in the ksqlDB stream instead, and drop the `CAST` (see
-  [Timestamps](#timestamp-handling)).
+  so two events that differ only in time count as one. If the field holds
+  milliseconds, declare it as `TIMESTAMP` in the ksqlDB stream instead, and
+  drop the `CAST` (see [Timestamps](#timestamp-handling)). A timestamp in
+  seconds or microseconds needs the `CAST`, so it can't be in the unique key.
+- Cube Store sends the Kafka user name and password only over TLS, so brokers
+  that require SASL without TLS (`SASL_PLAINTEXT`) aren't supported. Set
+  `CUBEJS_DB_KAFKA_USE_SSL` to `true`. Cube's connection test doesn't catch
+  this, since it logs in to the brokers with or without TLS.
 - Kafka streams mode doesn't work in Cube Store builds for Windows.
 
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
