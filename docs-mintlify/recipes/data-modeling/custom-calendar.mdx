@@ -1,68 +1,69 @@
 ---
 title: Implementing custom calendars
-description: Model a 4-5-4 retail calendar as a calendar cube, overriding the week, month, quarter, and year granularities with pre-calculated columns.
+description: Model a 4-5-4 retail calendar as a calendar cube, so that queries group by retail weeks, months, quarters and years and compare each period with the same weeks last year.
 ---
 
-A _custom calendar_ divides the year into periods that do not line up with the Gregorian
-calendar. This recipe implements the [4-5-4 calendar][link-454], a retail calendar common
-in the US and Canada, as a [calendar cube][ref-calendar-cubes]. The same approach applies
-to any other custom calendar, such as a fiscal one.
-
-Calendar cubes need Tesseract, the default SQL planner. Querying a [to-date rolling
-window][ref-rolling-window] over an overridden granularity needs v1.7.32 or later, and
-[join aliases][ref-join-alias] need v1.8.7 or later.
+A _custom calendar_ divides the year into periods that don't line up with the
+Gregorian calendar. This recipe implements the [4-5-4 calendar][link-454], a retail
+calendar common in the US and Canada, as a [calendar cube][ref-calendar-cubes]. The
+same approach works for any other custom calendar, such as a fiscal one.
 
 ## Use case
 
-The 4-5-4 calendar makes sales comparable between years. It divides each retail year into
-quarters of three months, and each quarter into weeks in a 4 – 5 – 4 pattern, so a retail
-month is either four or five weeks long. Every month therefore begins on the same weekday
-and contains the same number of Saturdays and Sundays as its counterpart a year earlier,
-which is what makes like-for-like sales reporting possible.
+The 4-5-4 calendar makes sales comparable between years. It divides the retail
+year into four quarters, and each quarter into three months of four, five and
+four weeks. Every retail month starts on the same weekday and has the same number
+of Saturdays and Sundays as the same month a year earlier.
 
-Because retail months follow a 4-5-4 pattern of weeks rather than a regular interval,
-no `interval` can reproduce them. A retail month has to be read from a calendar table
-that states, for every date, which retail period that date belongs to.
+You want reports to group orders by the retail month, quarter or year in which
+they were created or completed, and to compare each period with the same weeks
+last year. A retail month has four or five weeks, so no regular interval
+reproduces it. The periods come from a calendar table that says, for every date,
+which retail period it belongs to.
+
+## Prerequisites
+
+Calendar cubes need Tesseract, the default SQL planner (see
+[Prerequisites][ref-calendar-cubes-prerequisites] on the calendar cubes page).
 
 ## Data modeling
 
-The implementation has two parts:
-
-* A [calendar cube][ref-calendar-cubes] over the calendar table, where the `week`,
-`month`, `quarter`, and `year` granularities are overridden with pre-calculated columns.
-* A join from each cube with facts to that calendar cube, one per time dimension, each
-with its own [alias][ref-join-alias].
+The model has a calendar table, a calendar cube over it, a fact cube joined to the
+calendar cube, and a pre-aggregation.
 
 ### Calendar table
 
-Consider the following calendar table. Every row is a date, and the remaining columns
-state the retail periods that the date belongs to. In production, generate it with a data
-transformation tool and materialize it as a table:
+Every row of the calendar table is a date, and the other columns hold the start
+of the retail week, month, quarter and year that the date belongs to. Generate
+the table with a data transformation tool and materialize it in your database:
 
-| `date_value` | `retail_week_begins` | `retail_month_begins` | `retail_quarter_begins` | `retail_year_begins` | `date_prev_month` | `date_prev_year` |
-| --- | --- | --- | --- | --- | --- | --- |
-| 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-01-07 | 2023-02-05 |
-| 2024-02-05 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-01-08 | 2023-02-06 |
-| … | … | … | … | … | … | … |
-| 2024-03-03 | 2024-03-03 | 2024-03-03 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2023-03-05 |
-| … | … | … | … | … | … | … |
-| 2024-04-07 | 2024-04-07 | 2024-04-07 | 2024-02-04 | 2024-02-04 | 2024-03-03 | 2023-04-09 |
-| … | … | … | … | … | … | … |
-| 2024-05-05 | 2024-05-05 | 2024-05-05 | 2024-05-05 | 2024-02-04 | 2024-04-07 | 2023-05-07 |
+| `date_value` | `retail_week_begins` | `retail_month_begins` | `retail_quarter_begins` | `retail_year_begins` | `date_prev_year` |
+| --- | --- | --- | --- | --- | --- |
+| 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2023-02-05 |
+| 2024-02-05 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2024-02-04 | 2023-02-06 |
+| … | … | … | … | … | … |
+| 2024-03-03 | 2024-03-03 | 2024-03-03 | 2024-02-04 | 2024-02-04 | 2023-03-05 |
+| … | … | … | … | … | … |
+| 2024-04-07 | 2024-04-07 | 2024-04-07 | 2024-02-04 | 2024-02-04 | 2023-04-09 |
+| … | … | … | … | … | … |
+| 2024-05-05 | 2024-05-05 | 2024-05-05 | 2024-05-05 | 2024-02-04 | 2023-05-07 |
 
-The retail year 2024 begins on 2024-02-04. The month beginning on that date is four weeks
-long, so the next one begins on 2024-03-03; that one is five weeks long, so the third
-begins on 2024-04-07. Those three months make up the first retail quarter, and the second
-one begins on 2024-05-05.
+The retail year 2024 starts on 2024-02-04. Its first month has four weeks, so the
+second month starts on 2024-03-03. That month has five weeks, so the third starts on
+2024-04-07, and the second quarter starts on 2024-05-05.
 
-The last two columns hold the date one retail month and one retail year earlier. They are
-what make [time shifts](#comparing-with-a-prior-period) follow the retail calendar as
-well.
+`date_prev_year` holds the same weekday 52 weeks earlier. A comparison with last
+year reads the facts of these dates, so each retail week is compared with a full
+week that starts on the same weekday.
 
 ### Calendar cube
 
-Set [`calendar`][ref-cubes-calendar] to `true` on the cube over the calendar table, and
-override the granularities of its [`primary_key`][ref-primary-key] dimension:
+Set [`calendar`][ref-cubes-calendar] to `true` on the cube over the calendar table,
+and make `date` its [primary key][ref-primary-key]. On `date`, the
+[granularities][ref-calendar-cubes-granularities] `week`, `month`, `quarter` and
+`year` read the start of each period from the table, and a [time
+shift][ref-calendar-cubes-time-shifts] reads the same weekday last year from
+`date_prev_year`:
 
 <CodeGroup>
 
@@ -93,10 +94,6 @@ cubes:
 
         time_shift:
           - type: prior
-            interval: 1 month
-            sql: "{CUBE}.date_prev_month"
-
-          - type: prior
             interval: 1 year
             sql: "{CUBE}.date_prev_year"
 ```
@@ -120,7 +117,6 @@ cube(`retail_calendar`, {
       },
 
       time_shift: [
-        { type: `prior`, interval: `1 month`, sql: `${CUBE}.date_prev_month` },
         { type: `prior`, interval: `1 year`, sql: `${CUBE}.date_prev_year` }
       ]
     }
@@ -130,26 +126,17 @@ cube(`retail_calendar`, {
 
 </CodeGroup>
 
-Each granularity keeps the name of the default granularity it replaces. A granularity
-defined with `sql` must be named after a default one; `retail_month` would not compile.
-See [naming a granularity defined with `sql`][ref-calendar-cubes-naming] for the rule and
-for when to use `interval` instead.
+Each granularity is named after the default one it replaces (see [naming a
+granularity defined with `sql`][ref-calendar-cubes-naming]). `day` isn't
+overridden: a retail day is a calendar day.
 
-<Info>
+### Fact cube
 
-**Override the granularities on the dimension you group by.** A calendar cube can expose
-more than one time dimension, and an override applies only to the dimension it is defined
-on. A query that groups by a dimension without the override falls back to `DATE_TRUNC` and
-returns Gregorian months, with no error. The same is true per granularity: this cube still
-answers `day` with `DATE_TRUNC`, because `day` is not overridden.
-
-</Info>
-
-### Cubes with facts
-
-Join each cube with facts to the calendar cube once per time dimension, and give each
-join an [alias][ref-join-alias]. Here, `orders` is translated by both its creation and
-its completion date:
+Join the fact cube to the calendar cube on the calendar cube's primary key, once
+per date column, each join with its own [alias][ref-join-alias] (see [joining on
+several date columns][ref-calendar-cubes-several-dates]). Here, `orders` is joined
+by its creation date as `created_calendar` and by its completion date as
+`completed_calendar`:
 
 <CodeGroup>
 
@@ -186,6 +173,20 @@ cubes:
     measures:
       - name: count
         type: count
+
+      - name: count_prior_year
+        type: number
+        multi_stage: true
+        sql: "{count}"
+        time_shift:
+          - type: prior
+            interval: 1 year
+
+      - name: count_month_to_date
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: month
 ```
 
 ```javascript title="JavaScript"
@@ -228,121 +229,17 @@ cube(`orders`, {
   measures: {
     count: {
       type: `count`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Join on the calendar cube's `primary_key`: time shifts follow the calendar only through
-that join. In JavaScript, define `joins` as an array, because an alias is not
-available when `joins` is an object keyed by cube name.
-
-The joins compare `created_at` and `completed_at` with a date. If they hold timestamps,
-cast them in the join's `sql`, e.g., `{CUBE}.created_at::date = {created_calendar.date}`
-in Postgres. Otherwise only orders created or completed at midnight get a retail period
-by that date, with no error.
-
-Each alias is a separate copy of the calendar cube with the same granularities and time
-shifts. A query chooses the date by the path: `orders.created_calendar.date` translates
-`created_at`, and `orders.completed_calendar.date` translates `completed_at`. To expose
-these members in the SQL API and Playground, include them in a [view][ref-join-alias-views].
-
-## Querying
-
-Query `orders.count` by `orders.created_calendar.date` with the `month` granularity. The
-result is grouped by retail months, not Gregorian ones:
-
-| `orders.created_calendar.date` | `orders.count` |
-| --- | --- |
-| 2024-02-04 | 3 |
-| 2024-03-03 | 5 |
-| 2024-04-07 | 4 |
-
-The month beginning on 2024-03-03 spans five weeks; the ones around it span four. Grouping
-by `week`, `quarter`, and `year` works the same way, and each returns the retail period
-rather than the Gregorian one.
-
-### Comparing with a prior period
-
-Because the calendar cube also overrides the time shifts, a [period-over-period
-measure][ref-recipe-period-over-period] compares a retail month with the retail month
-before it. Define it on the cube with facts, next to the measure it shifts:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    measures:
-      - name: count
-        type: count
-
-      - name: count_prior_month
-        type: number
-        multi_stage: true
-        sql: "{count}"
-        time_shift:
-          - interval: 1 month
-            type: prior
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  measures: {
-    count: {
-      type: `count`
     },
 
-    count_prior_month: {
+    count_prior_year: {
       type: `number`,
       multi_stage: true,
       sql: `${count}`,
       time_shift: [
-        { interval: `1 month`, type: `prior` }
+        { type: `prior`, interval: `1 year` }
       ]
-    }
-  }
-})
-```
+    },
 
-</CodeGroup>
-
-The shift resolves through the `date_prev_month` column, so it lands on the equivalent day
-of the previous retail month rather than a calendar month earlier. It applies to the
-alias that the query groups by, so the same measure compares creation months by
-`orders.created_calendar.date` and completion months by `orders.completed_calendar.date`.
-
-### Measuring a period to date
-
-A [rolling window][ref-rolling-window] of type `to_date` also follows the calendar. It
-belongs on the cube with facts as well:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    measures:
-      - name: count_month_to_date
-        type: count
-        rolling_window:
-          type: to_date
-          granularity: month
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  measures: {
     count_month_to_date: {
       type: `count`,
       rolling_window: {
@@ -356,17 +253,30 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Each window opens on the retail month's own first day and closes on its last, so a
-five-week month accumulates over all five of its weeks.
+`created_at` and `completed_at` hold dates. If your columns hold timestamps, cast
+them to dates in the join, as in [joining cubes to the calendar][ref-calendar-cubes-joins].
 
-## Pre-aggregations
+A query by `orders.created_calendar.date` groups orders by their creation date,
+and a query by `orders.completed_calendar.date` by their completion date. To
+expose both to end users, include each alias in a [view][ref-join-alias-views].
 
-A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if it
-declares that granularity: Cube never builds an overridden granularity from a finer
-rollup, so a `month` query doesn't match a `day` rollup and goes to the data source. A
-rollup on `month` is built from the `retail_month_begins` column and serves
-queries at `month`. Its time dimension goes through an alias, so it serves only queries by
-that alias, here `orders.created_calendar.date`:
+The two measures follow the retail calendar when you query them by either alias:
+
+- `count_prior_year` is a [time-shift measure][ref-time-shift]. Its `type` and
+  `interval` match the calendar cube's `time_shift` entry, so it counts the
+  orders of the dates in `date_prev_year`.
+- `count_month_to_date` is a [rolling window][ref-rolling-window] of type
+  `to_date`. It counts orders from the first day of the retail month.
+
+### Pre-aggregations
+
+A rollup serves only the granularities it declares: a `day` rollup doesn't
+serve monthly queries (see [Granularities][ref-calendar-cubes-granularities]).
+This rollup serves monthly queries by `orders.created_calendar.date`, the alias
+its time dimension goes through. It includes `count_prior_year`, because a rollup
+serves a calendar time shift only if it has the time-shift measure itself (see
+[matching time-shift measures][ref-matching-time-shift]). Add a rollup for each
+retail period and each alias you query by:
 
 <CodeGroup>
 
@@ -379,6 +289,7 @@ cubes:
       - name: orders_by_retail_month
         measures:
           - count
+          - count_prior_year
         time_dimension: created_calendar.date
         granularity: month
 ```
@@ -389,7 +300,7 @@ cube(`orders`, {
 
   pre_aggregations: {
     orders_by_retail_month: {
-      measures: [count],
+      measures: [count, count_prior_year],
       time_dimension: created_calendar.date,
       granularity: `month`
     }
@@ -399,15 +310,88 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Add a rollup for each retail period and each calendar alias you query by.
+## Query
+
+Count orders by the retail month of their creation date, next to the same weeks
+last year. In the [REST (JSON) API][ref-rest-api]:
+
+```json
+{
+  "measures": ["orders.count", "orders.count_prior_year"],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_calendar.date",
+      "granularity": "month",
+      "dateRange": ["2024-02-04", "2024-05-04"]
+    }
+  ]
+}
+```
+
+To see the month-to-date count grow, query `count_month_to_date` by week:
+
+```json
+{
+  "measures": ["orders.count_month_to_date"],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_calendar.date",
+      "granularity": "week",
+      "dateRange": ["2024-03-03", "2024-04-20"]
+    }
+  ]
+}
+```
+
+## Result
+
+Each row of the first query is a retail month, named by its first day. The month
+that starts on 2024-03-03 has five weeks, and the months around it have four:
+
+| `orders.created_calendar.date.month` | `orders.count` | `orders.count_prior_year` |
+| --- | --- | --- |
+| 2024-02-04 | 3 | 2 |
+| 2024-03-03 | 6 | 1 |
+| 2024-04-07 | 5 | 1 |
+
+The same query by `week`, `quarter` or `year` returns retail weeks, quarters or
+years. Grouped by `orders.created_at` instead, the same orders fall into Gregorian
+months: 2 in February, 5 in March, 6 in April and 1 in May.
+
+The second query accumulates over all five weeks of the retail month that starts
+on 2024-03-03, and starts again on 2024-04-07, the first day of the next retail
+month:
+
+| `orders.created_calendar.date.week` | `orders.count_month_to_date` |
+| --- | --- |
+| 2024-03-03 | 1 |
+| 2024-03-10 | 2 |
+| 2024-03-17 | 3 |
+| 2024-03-24 | 4 |
+| 2024-03-31 | 6 |
+| 2024-04-07 | 1 |
+| 2024-04-14 | 2 |
+
+## Limitations
+
+- A to-date rolling window, such as `count_month_to_date`, grouped by a calendar
+  cube's time dimension returns no row for a period without facts, such as a week
+  with no orders, so the running total skips that week.
+
 
 [link-454]: https://nrf.com/resources/4-5-4-calendar
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-calendar-cubes-prerequisites]: /docs/data-modeling/concepts/calendar-cubes#prerequisites
+[ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
+[ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts
 [ref-calendar-cubes-naming]: /docs/data-modeling/concepts/calendar-cubes#naming-a-granularity-defined-with-sql
+[ref-calendar-cubes-joins]: /docs/data-modeling/concepts/calendar-cubes#joins
+[ref-calendar-cubes-several-dates]: /docs/data-modeling/concepts/calendar-cubes#joining-on-several-date-columns
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-cubes-calendar]: /reference/data-modeling/cube#calendar
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-time-shift]: /docs/data-modeling/measures#time-shift
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
-[ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
-[ref-recipe-period-over-period]: /recipes/data-modeling/period-over-period
+[ref-rest-api]: /reference/core-data-apis/rest-api
