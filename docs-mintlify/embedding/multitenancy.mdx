@@ -215,8 +215,9 @@ a tenant's queries can read another tenant's pre-aggregated data.
 ## Keep pre-aggregations per tenant
 
 To keep each tenant's pre-aggregations apart, build them in a schema of its own.
-Tenants with their own databases need this: without it, they read each other's
-pre-aggregated data. Return a schema name for each tenant from
+Tenants with their own databases and the same data model need this for
+pre-aggregations in Cube Store: without it, they read each other's pre-aggregated
+data. Return a schema name for each tenant from
 [`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves it once per app ID,
 so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
 
@@ -271,8 +272,8 @@ own connections, queue and cache. So memory use grows with the number of tenants
 keep it in check:
 
 - Return the same ID for tenants that can share the resource: the same app ID for
-  tenants with the same data model and database type, and the same orchestrator ID for tenants in the
-  same database.
+  tenants with the same data model, database type and pre-aggregation schema, and the
+  same orchestrator ID for tenants in the same database.
 - Cap the compiled data models in memory, by count with
   [`CUBEJS_COMPILER_CACHE_SIZE`][ref-env-compiler-cache-size], or by their total number
   of members with [`CUBEJS_MAX_COMPILED_MEMBERS`][ref-env-max-compiled-members]. Cube
