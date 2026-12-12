@@ -137,9 +137,6 @@ cubes:
     dimensions:
       - name: member_name
         # ...
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -185,11 +182,6 @@ cubes:
       - name: date
         sql: date
         type: time
-
-
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -220,7 +212,7 @@ cube(`order_facts`, {
 This will generate the following SQL...
 
 ```sql
-SELECT COUNT(*) AS orders__count
+SELECT COUNT(*) AS order_facts__count
 FROM orders
 WHERE
   date >= '2018-01-01 00:00:00' AND
@@ -233,7 +225,7 @@ WHERE
 ```json
 {
   "measures": ["order_facts.count"],
-  "time_dimensions": [
+  "timeDimensions": [
     {
       "dimension": "order_facts.date",
       "dateRange": ["2018-01-01", "2018-12-31"]
@@ -266,9 +258,6 @@ cubes:
       - name: date
         sql: date
         type: time
-        
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -487,10 +476,6 @@ cubes:
 
       - name: another_member_name
         # ...
-
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -508,7 +493,7 @@ cube(`cube_name`, {
     member_name: {
       // ...
     },
-    
+
     another_member_name: {
       // ...
     }
@@ -547,10 +532,6 @@ cubes:
       - name: b
         sql: b
         type: number
-
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -790,9 +771,6 @@ cubes:
       - name: created_at
         sql: created_at
         type: time
-
-
-
 ```
 
 ```javascript title="JavaScript"
@@ -882,8 +860,6 @@ cube(`orders`, {
 
 To ensure filter value presents for all requests `requiredFilter` can be used:
 
-
-
 ```javascript
 cube(`orders`, {
   sql: `
@@ -928,7 +904,7 @@ cube(`orders`, {
 })
 ```
 
-[ref-config-ext-ctx]: /reference/configuration/config#extendcontext
+[ref-config-ext-ctx]: /reference/configuration/config#extend_context
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-ref-cubes]: /reference/data-modeling/cube

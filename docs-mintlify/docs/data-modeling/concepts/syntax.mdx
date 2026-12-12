@@ -167,9 +167,9 @@ You can also call [user-defined functions][link-sql-udf] that you created in
 your data source.
 
 Cube puts this SQL into generated queries as written, with three changes: it
-replaces the [references](#references), qualifies a bare column name with the
-cube's alias (see [Columns](#columns)), and adds parentheses where they're
-needed.
+replaces the [references](#references), adds the cube's alias to a `sql` that
+is only a column name (see [Columns](#columns)), and adds parentheses where
+they're needed.
 
 When a member's `sql` is a compound expression, such as `{price} + {tax}`, Cube
 wraps it in parentheses wherever operator precedence would otherwise change its
