@@ -975,12 +975,11 @@ is set to `CDH`.
 
 ## `CUBEJS_DB_KAFKA_HOST`
 
-Kafka broker host(s) for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
-Multiple brokers can be comma-separated.
+Kafka brokers for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
 
-| Possible Values          | Default in Development | Default in Production |
-| ------------------------ | ---------------------- | --------------------- |
-| A valid Kafka broker URL | N/A                    | N/A                   |
+| Possible Values                                    | Default in Development | Default in Production |
+| -------------------------------------------------- | ---------------------- | --------------------- |
+| One or more `host:port` addresses, comma-separated | N/A                    | N/A                   |
 
 ## `CUBEJS_DB_KAFKA_USER`
 

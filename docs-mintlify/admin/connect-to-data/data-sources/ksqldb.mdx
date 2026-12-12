@@ -138,9 +138,9 @@ CUBEJS_DB_KAFKA_USE_SSL=true
 ```
 
 With `CUBEJS_DB_KAFKA_HOST` set, Cube's connection test checks the brokers as
-well as ksqlDB. It logs in with the Kafka user name and password even when
-`CUBEJS_DB_KAFKA_USE_SSL` is `false`, which Cube Store doesn't, so a passing
-test doesn't show that Cube Store can log in (see [Limitations](#limitations)).
+well as ksqlDB. A passing test doesn't show that Cube Store can log in to the
+brokers: the test sends the Kafka user name and password with or without TLS,
+and Cube Store sends them only over TLS (see [Limitations](#limitations)).
 
 In Kafka streams mode, a [read-only rollup](#streaming-pre-aggregations) needs
 the ksqlDB stream or table to have the same name as its Kafka topic, including
@@ -230,8 +230,8 @@ Then point a cube at an existing ksqlDB stream with
 The [lambda pre-aggregation][ref-lambda-pre-aggs] in `order_events` serves
 both: older data from the `batch` rollup, and real-time data from the read-only
 `stream` rollup. Each message in the stream is an event, so the unique key is
-every dimension, `created_at_second` included, which is also the default: a
-repeated delivery of an event replaces the earlier copy, and a status change
+every dimension, `created_at_second` included. That's also the default, and
+the example lists the columns to show how they're named: a repeated delivery of an event replaces the earlier copy, and a status change
 counts as a new event.
 
 <CodeGroup>
@@ -623,7 +623,9 @@ rollup in the [example above](#data-modeling).
 
 In Kafka streams mode, each Kafka message value must be a JSON object. Its
 field names match the column names that the cube's dimensions and measures use
-in `sql`, including case. A missing field is `null`. For the
+in `sql`, including case. A missing field is `null`, unless it's a unique key
+column that the message key holds (see [Unique key columns and
+deduplication](#unique-key-columns-and-deduplication)). For the
 `order_events_stream` cube above, a message looks like this:
 
 ```json
@@ -647,9 +649,6 @@ of values:
   or `2025-01-15`.
 - **A number** of milliseconds since the Unix epoch. For example,
   `1736939400000` is `2025-01-15T10:30:00.000Z`.
-
-Cube truncates the time dimension to the pre-aggregation's `granularity` for
-you.
 
 To read a string in another format, convert it with `PARSE_TIMESTAMP` in the
 time dimension's `sql`:
@@ -779,13 +778,19 @@ The rollup's SQL isn't a flat `SELECT` with an optional `WHERE`, which is all
 Cube Store accepts for a stream. Check these causes:
 
 - The cube's `sql` isn't `SELECT * FROM <stream>`, so Cube wrapped it in a
-  subquery. In the default mode, the error is `multiple FROM are found in
-  select SQL`. Filter the stream in ksqlDB instead (see [Filtering on the
+  subquery. Filter the stream in ksqlDB instead (see [Filtering on the
   stream](#filtering-on-the-stream)).
 - The rollup sets `read_only: true` but has no primary key dimension, so its
   SQL has a `GROUP BY` (see [Streaming
   pre-aggregations](#streaming-pre-aggregations)).
 - A dimension or measure uses an aggregate or window function in its `sql`.
+
+### `multiple FROM are found in select SQL`
+
+In the default mode, the cube's `sql` isn't `SELECT * FROM <stream>`, so Cube
+wrapped it in a subquery, which Cube Store doesn't accept for a stream. Filter
+the stream in ksqlDB instead (see [Filtering on the
+stream](#filtering-on-the-stream)).
 
 ### `Key column ... not found among column definitions`
 
@@ -822,8 +827,6 @@ pre-aggregation while you debug, so that Cube builds one partition.
   `unique_key_columns`, so two events that differ only in time count as one.
   If the field holds milliseconds, declare it as `TIMESTAMP` in the ksqlDB
   stream instead, and drop the `CAST` (see [Timestamps](#timestamp-handling)).
-  A timestamp in seconds or microseconds needs the `CAST`, so it can't be in
-  the unique key.
 - Cube Store sends the Kafka user name and password only over TLS, so brokers
   that require SASL without TLS (`SASL_PLAINTEXT`) aren't supported. Set
   `CUBEJS_DB_KAFKA_USE_SSL` to `true`.
