@@ -49,6 +49,12 @@ format, e.g., `America/Los_Angeles`.
 query][ref-ungrouped-query].
 - `joinHints`: Query-time [join hints][ref-join-hints], provided as an array of
 two-element arrays of cube names.
+- `responseFormat`: The layout of the result `data`: `default` (an object per
+  row), `compact` (a `{ members, dataset }` object with an array per row), or
+  `columnar` (a `{ members, columns }` object with an array per member). Use
+  `compact` or `columnar` to make the response of a large result smaller. The
+  default value is `default`. In an array of queries, Cube ignores it and returns
+  each result in the `default` layout.
 
 ```json
 {

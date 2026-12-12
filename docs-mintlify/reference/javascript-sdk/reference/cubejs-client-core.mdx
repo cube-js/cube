@@ -90,8 +90,9 @@ a time dimension with `compareDateRange` to run a
 
 To make the response of a large result smaller, pass `compact` or `columnar` as
 `responseFormat`, with `undefined` as the callback. Cube then sends each row as
-an array, or each column as one. The `ResultSet` is the same, but this doesn't
-work with `castNumerics` (see [Limitations](#limitations)).
+an array, or each column as one. For an array of queries, Cube sends the rows as
+objects either way, so the response doesn't get smaller. The `ResultSet` is the
+same, but this doesn't work with `castNumerics` (see [Limitations](#limitations)).
 
 When the query fails, the promise rejects with a [`RequestError`](#requesterror).
 
