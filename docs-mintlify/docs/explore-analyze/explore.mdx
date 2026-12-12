@@ -21,9 +21,9 @@ Viewer role, you can open explorations that others share with you,
 
 ### From the sidebar
 
-Click **Explore** in the sidebar. It reopens the last exploration you didn't save in
-this deployment and browser. If there is none, or the last one you had open was saved,
-it starts a new one. To start over from a reopened exploration, see
+Click **Explore** in the sidebar. If the last exploration you had open in this
+deployment and browser isn't saved, it reopens. Otherwise, a new exploration starts.
+To start over from a reopened exploration, see
 [Building a query](#building-a-query). Open saved explorations from the
 [workspace][ref-folders].
 
@@ -137,17 +137,18 @@ the chart of this exploration in place and runs the query. To go back to what yo
 Explore lets you check how the data model answers a query before you use it in a
 dashboard or in your application:
 
-- **Inspect the query.** Open the SQL panel to see the query as semantic SQL, as
-  a REST (JSON) or GraphQL API query, and as the SQL that Cube generates for your data
-  source; see [Inspecting queries][ref-inspecting-queries].
+- **Inspect the query.** Open the SQL panel to see the query as semantic SQL and as
+  a REST (JSON) or GraphQL API query. With the
+  [**Access SQL Runner**][ref-custom-roles] permission, its **Generated SQL** tab also
+  shows the SQL that Cube generates for your data source; see
+  [Inspecting queries][ref-inspecting-queries].
 - **See if a pre-aggregation served it.** If you can open
   [Query History][ref-query-history], hover over the leaf icon next to the result. Its
   tooltip reads **Served from a pre-aggregation** when one did; see
   [Result freshness and provenance][ref-freshness].
 - **See which pre-aggregation.** The **Generated SQL** tab of the SQL panel names the
   pre-aggregation that serves each part of the query; see
-  [Where each part runs][ref-where-each-part-runs]. The tab requires the
-  [**Access SQL Runner**][ref-custom-roles] permission.
+  [Where each part runs][ref-where-each-part-runs].
 - **Query under a security context.** With the Developer or Admin role, click the
   padlock icon at the right of the header to
   [apply a security context][ref-security-context]. Explore then shows the data that
@@ -214,10 +215,9 @@ where the exploration goes, then click **Save**.
   />
 </Frame>
 
-**Folder** lists your workspace's folders. You can pick any folder you can edit; the
-others are dimmed. The first time you save, it starts on **Workspace**, the root of
-your workspace. After that, it starts on the last folder you saved an exploration to in this
-deployment. If that folder is gone or you can't edit it, it starts on **Workspace**.
+Under **Folder**, you can pick any folder you can edit; the others are dimmed. The
+first time you save, it starts on **Workspace**, the root of your workspace. After
+that, it starts on the last folder you saved an exploration to in this deployment. If that folder is gone or you can't edit it, it starts on **Workspace**.
 
 Once an exploration is saved:
 
