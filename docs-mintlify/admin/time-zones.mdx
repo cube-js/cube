@@ -84,12 +84,12 @@ is grayed out, and the **Preferences** page has no time zone picker.
 
 While **Allow personal time zones** is on, each user can pick a time zone on the
 [Preferences](/docs/preferences#time-zone) page. It applies to that user's own work:
-Explore, workbook reports and Analytics Chat. It also applies when they view a dashboard
+unsaved explorations, workbook reports and Analytics Chat. It also applies when they view a dashboard
 or a saved exploration set to **Viewer time zone**. Cube never applies the time zone of a
 user's device on its own. When the device is in another time zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
-Explore, workbook reports and Analytics Chat then run in the account-wide time zone for
+Unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
 everyone, and so do dashboards and saved explorations set to **Viewer time zone**.
 
 ## Set a dashboard's time zone {#dashboard-time-zone}
@@ -192,7 +192,10 @@ user time zones are on or off:
 
 - the `timezone` [query option](/reference/core-data-apis/queries#time-zone) of the REST
   (JSON) API and GraphQL API;
-- [`SET TIME ZONE`](/reference/core-data-apis/sql-api/reference#set) in the SQL API;
+- [`SET TIME ZONE`](/reference/core-data-apis/sql-api/reference#set) in the SQL API over
+  the Postgres protocol, or the `timezone` field of
+  [`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql)
+  over HTTP;
 - `sessionSettings.timezone` in the [Chat API](/reference/embed-apis/chat-api);
 - the `timezone` argument of the `runQuery` tool on the
   [MCP server](/docs/integrations/mcp-server#query-and-discovery).
@@ -206,7 +209,8 @@ account-wide time zone.
 
 Cube takes [IANA time zone names][link-tzdb], such as `America/New_York` or `Asia/Tokyo`.
 It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQL API,
-the SQL API's `/v1/cubesql` endpoint and `runQuery` return an error for a bare offset or
+the SQL API's
+[`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql) endpoint and `runQuery` return an error for a bare offset or
 an unknown name. An embed URL, an embed message, a session's `settings.timezone` and the
 Chat API ignore such a value and use the zone they'd use without it.
 
