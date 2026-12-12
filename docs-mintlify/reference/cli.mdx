@@ -958,13 +958,9 @@ branch created by the sync. The shared branch has no active runtime by default.
 Keep `shell: bash` on the piped step so a failed `cube` command cannot be hidden by a
 successful `jq` process.
 
-New dbt inputs such as `dbt sync --ref` reject an empty value, as do required branch
-arguments such as `data-model dev-mode` and `delete-branch`. Existing optional flags keep
-their previous behavior: `deployments build-status --branch ''` is still accepted for a
-one-shot status request, but is rejected with the new `--wait` gate.
-
-Other existing optional `--branch` flags may accept an empty value for compatibility;
-omit them when you want the documented default.
+`dbt sync --ref`, `data-model dev-mode` and `delete-branch` reject an empty value.
+`deployments build-status --wait` rejects an empty `--branch`. Omit any other `--branch`
+flag to get its default.
 
 The API key needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches`, and
 `DeploymentRead` for this deployment. See [API keys][ref-api-keys] and [custom
@@ -1100,7 +1096,6 @@ cancelled or promoted.
 | `CUBE_AUTH_SCHEME` | Force the `Authorization` scheme: `bearer` or `api-key` (auto-detected by default) |
 | `CUBE_NO_UPDATE_CHECK` | Disable the background update check |
 | `CUBE_NO_TELEMETRY` | Disable anonymous usage telemetry (also disabled when `CI` is set) |
-| `CUBEJS_TELEMETRY=false` | Legacy alias for `CUBE_NO_TELEMETRY`, kept for compatibility with the previous `cubejs` CLI |
 | `CUBE_VERSION` | Installer only: release tag to install |
 | `CUBE_INSTALL_DIR` | Installer only: install directory |
 | `CUBE_RELEASES_URL` | Installer only: GitHub releases API endpoint to pick the release from (for mirrors and tests) |
@@ -1111,7 +1106,7 @@ cancelled or promoted.
 The CLI sends anonymous usage events (command group, success/failure,
 version, platform). No personal data is collected; the anonymous identifier
 is a hash of the OS machine id. Telemetry is disabled automatically in CI,
-or explicitly with `CUBE_NO_TELEMETRY=1` (or the legacy `CUBEJS_TELEMETRY=false`).
+or explicitly with `CUBE_NO_TELEMETRY=1`.
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles

@@ -4,8 +4,7 @@ sidebarTitle: Deployment environments
 description: Use a deployment's production, staging and development environments to serve your apps, test a branch through the APIs and edit the data model, and find each environment's API endpoints.
 ---
 
-Every deployment runs your data model in several environments at once, each with
-its own API endpoints:
+Every deployment runs your data model in several environments at once:
 
 - The [production environment](#production-environment) runs the data model
   from the deploy branch and serves your apps and BI tools.
@@ -45,7 +44,7 @@ Cube version they run:
 | Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
 | Cube version | The version set for the deployment, which you can pin | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
 | Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
-| [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off |
+| [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
 
 ## Production environment
 
@@ -56,8 +55,7 @@ branch.
 
 A Shared deployment [auto-suspends][ref-suspend] when it has no activity and
 resumes on the next request. You can also suspend a deployment yourself under
-**Settings → General**. A Dedicated deployment runs [several
-API instances][ref-api-instance-scalability]. To pin the Cube version, see
+**Settings → General**. To pin the Cube version, see
 [update channels][ref-update-channels].
 
 ## Staging environments
@@ -110,8 +108,8 @@ curl -X PUT \
   "https://YOUR_CUBE_CLOUD_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
 ```
 
-See [Enable or disable a staging environment][ref-api-staging] in the API
-reference.
+See [Enable or disable a branch's staging environment][ref-api-staging] in the
+API reference.
 
 </Tab>
 </Tabs>
@@ -130,11 +128,6 @@ A development environment starts when you enter [development mode][ref-dev-mode]
 and runs the data model as you edit it: each change you save reloads it. Each
 user has one development environment per deployment, and it follows the branch
 you're working on.
-
-Queries to it fail once you exit development mode.
-
-[Rollup-only mode][ref-rollup-only] is off in development environments, so a
-query that no pre-aggregation matches still reaches the data source.
 
 ## Pre-aggregations
 
@@ -267,6 +260,15 @@ tokens][ref-api-list-tokens] in the API reference.
 
 ### What each tab shows
 
+<Note>
+
+The DAX API and MDX API are available on the [Enterprise plan](https://cube.dev/pricing)
+with the Performance M [deployment tier][ref-pricing-tiers], and the Chat API on
+[Premium and above plans](https://cube.dev/pricing). On other plans, their tabs
+offer an upgrade instead.
+
+</Note>
+
 - **REST API** and **GraphQL API**: the **Endpoint**, and a `curl` command with
   a token that you can run to test the API. If the deployment verifies tokens
   with [JSON Web Key Sets][ref-jwks], the command has a `<JWT>` placeholder
@@ -301,10 +303,6 @@ tokens][ref-api-list-tokens] in the API reference.
 
   {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint and the sample curl command */}
 
-The DAX API and MDX API are available on the Enterprise plan with the
-Performance M [deployment tier][ref-pricing-tiers], and the Chat API on Premium
-and above plans. On other plans, their tabs offer an upgrade instead.
-
 ## Troubleshooting
 
 ### Queries to a branch fail with "Branch is not active"
@@ -334,7 +332,6 @@ The deployment has no SQL API credentials. Set the
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
-[ref-api-instance-scalability]: /admin/deployment/scalability#auto-scaling-of-api-instances
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
@@ -342,7 +339,7 @@ The deployment has no SQL API credentials. Set the
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-cli]: /reference/cli
 [ref-cli-enable-branch]: /reference/cli#keeping-a-branch-queryable-with-enable-branch
-[ref-api-staging]: /reference/control-plane-api#buildapiv1deploymentsdeployment_idbranchesstaging-environment
+[ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments
 [ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-api-list-tokens]: /api-reference/environments/get-deployment-environment-tokens

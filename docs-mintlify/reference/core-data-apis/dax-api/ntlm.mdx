@@ -10,14 +10,16 @@ authenticate requests to the [DAX API][ref-dax-api] and [MDX API][ref-mdx-api].
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
 On the diagram below, NTLM is used to authenticate requests from Power BI Service that
 come through the [on-premises data gateway][link-power-bi-opdg] (step 6):
 
-![](https://static.cube.dev/docs/shared/a1928cd7.png)
+<Frame>
+  <img src="https://static.cube.dev/docs/shared/a1928cd7.png" alt="Diagram of a Power BI request reaching the Cube DAX API: from Power BI Desktop with a Kerberos ticket, or from Power BI Service through the on-premises data gateway" />
+</Frame>
 
 ## Authentication flow
 
@@ -115,7 +117,7 @@ runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDe
 runas /netonly /user:cube "C:\Program Files\Microsoft Power BI Desktop\bin\PBIDesktop.exe \"C:\Users\Administrator\Desktop\Dashboard.pbix\""
 ```
 
-__This flow should only be used for testing purposes.__ Note that, when Power BI Desktop
+Use this flow for testing only. When Power BI Desktop
 is started as a user different from the currently logged-in Windows account, it may
 encounter permission issues, e.g., when saving files on network drives.
 
@@ -129,13 +131,13 @@ Initiated by Power BI Service, NTLM authentication works as follows:
 * [The gateway is configured](#installing-the-gateway) with a master user account.
 * When users interact with a Power BI report in Power BI Service, their _user principal
 name_ (UPN) is passed to the gateway.
-* The gateway performs an NTLM challenge-response authentication and passes the the
-credentials of the master user account to the Cube Cloud deployment. It also passes the
+* The gateway performs an NTLM challenge-response authentication and passes the
+credentials of the master user account to the Cube deployment. It also passes the
 UPN of the interacting user.
-* The Cube Cloud deployment [verifies the credentials](#verifying-the-credentials) and
+* The Cube deployment [verifies the credentials](#verifying-the-credentials) and
 changes the user name to the UPN of the interacting user.
 
-__This is the recommended way to authenticate Power BI Service requests.__
+Use this flow to authenticate Power BI Service requests.
 
 ## Configuration
 
