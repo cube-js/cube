@@ -1,34 +1,90 @@
 ---
 title: Google BigQuery
-description: Grant a Google Cloud service account the right BigQuery IAM roles, then point Cube at your project, region, and key material.
+description: Connect Cube to Google BigQuery with a service account key or OIDC workload identity federation, and build pre-aggregations from your BigQuery data.
 ---
+
+[Google BigQuery][bq] is Google Cloud's serverless data warehouse. Connect it to
+Cube to query your BigQuery datasets through the data model and to build
+pre-aggregations from them.
 
 ## Prerequisites
 
-<Info>
-
-In order to connect Google BigQuery to Cube, you need to provide service account
-credentials. Cube requires the service account to have **BigQuery Data Viewer**
-and **BigQuery Job User** roles enabled. If you plan to use pre-aggregations, 
-the account will need the **BigQuery Data Editor** role instead of **BigQuery Data Viewer**. 
-You can learn more about acquiring
-Google BigQuery credentials [here][bq-docs-getting-started].
-In Cube Cloud, you can authenticate with [OIDC workload identity
-federation][ref-oidc-gcp-bigquery] instead of a key file — the same roles
-apply to the impersonated service account.
-
-</Info>
-
-- The [Google Cloud Project ID][google-cloud-docs-projects] for the
-  [BigQuery][bq] project
-- A set of [Google Cloud service credentials][google-support-create-svc-account]
-  which [allow access][bq-docs-getting-started] to the [BigQuery][bq] project
-- The [Google Cloud region][bq-docs-regional-locations] for the [BigQuery][bq]
-  project
+- The [project ID][google-cloud-docs-projects] of the Google Cloud project
+  that runs your BigQuery jobs.
+- A [service account][google-cloud-docs-service-accounts] with the **BigQuery
+  Data Viewer** and **BigQuery Job User** roles. To build pre-aggregations,
+  give it **BigQuery Data Editor** instead of **BigQuery Data Viewer**: Cube
+  creates a dataset and tables for them in BigQuery.
+- A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
+  service account, or, on the Enterprise plan, [OIDC workload identity
+  federation](#set-up-oidc-workload-identity-federation), which leaves no key
+  to store or rotate. With direct OIDC federation, you grant the roles above to
+  the Workload Identity Pool's principal instead of a service account.
+- The [location][bq-docs-locations] of your datasets, if they aren't in the
+  `US` multi-region.
 
 ## Setup
 
-### Manual
+### Connection form
+
+Connect BigQuery to a Cube deployment in the deployment wizard's **Set up a
+database connection** step or on **Settings → Data sources**. Both show the
+same form.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
+</Frame>
+
+If [OIDC is enabled for your tenant][ref-oidc-enable], the form starts with a
+choice of **Service account key authentication** or **OIDC workload identity
+federation**. Otherwise, it shows only the service account key fields. Both
+methods share these fields:
+
+- **Project ID**: the ID of the project that runs your BigQuery jobs.
+- **Location** (optional): the location of your datasets, such as `EU` or
+  `europe-west1`. Set it when your data isn't in the `US` multi-region (see
+  [Troubleshooting](#troubleshooting)).
+
+If your network limits which addresses can reach your data, allow Cube's IP
+addresses. The wizard lists them on the **Set up a database connection** step,
+and **Settings → Data sources** has them under **Allow queries from these
+IPs**. See [Egress IP addresses][ref-egress-ips] for the addresses of your
+infrastructure.
+
+With [single-tenant infrastructure][ref-dedicated-infra], Cube can also connect
+to data sources in a private VPC. See [VPC connectivity][ref-cloud-conf-vpc].
+
+#### Service account key authentication
+
+Provide the service account's JSON key in one of two fields:
+
+- **Upload a service account JSON file**: pick the key file. Cube also fills
+  in **Project ID** with the project the key names.
+- **Or paste the key file**: paste the key file's JSON, as is or encoded in
+  Base64.
+
+#### OIDC workload identity federation
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+Set up Google Cloud first, as [below](#set-up-oidc-workload-identity-federation),
+then fill in:
+
+- **WIF pool audience**: the full resource name of the Workload Identity Pool
+  provider that trusts Cube, such as
+  `//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/cube-pool/providers/cube`.
+- **Service account email** (optional): the service account that Cube
+  impersonates. Leave it empty for direct federation, where you grant the
+  BigQuery roles to the pool's principal.
+
+{/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
@@ -38,42 +94,60 @@ CUBEJS_DB_BQ_PROJECT_ID=my-bigquery-project-12345
 CUBEJS_DB_BQ_KEY_FILE=/path/to/my/keyfile.json
 ```
 
-You could also encode the key file using Base64 and set the result to
-[`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials):
+To pass the key without a file, set `CUBEJS_DB_BQ_CREDENTIALS` instead of
+`CUBEJS_DB_BQ_KEY_FILE`. Its value is the key file encoded in Base64 on one
+line, which this command prints:
 
-```dotenv
-CUBEJS_DB_BQ_CREDENTIALS=$(cat /path/to/my/keyfile.json | base64)
+```bash
+base64 < /path/to/my/keyfile.json | tr -d '\n'
 ```
 
-### Cube Cloud
+If you set neither, Cube uses Google's [Application Default
+Credentials][google-cloud-docs-adc], such as the key file that
+`GOOGLE_APPLICATION_CREDENTIALS` points to or the service account attached to
+the VM or GKE workload that runs Cube.
 
-<Info>
+You can set the same variables on a Cube deployment's **Environment
+variables** page.
 
-In some cases you'll need to allow connections from your Cube Cloud deployment
-IP address to your database. You can copy the IP address from either the
-Database Setup step in deployment creation, or from **Settings →
-Configuration** in your deployment. See
-[Egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses)
-for which addresses apply to your infrastructure.
+## Environment variables
 
-</Info>
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id) | The ID of the project that runs your BigQuery jobs | A valid Google Cloud project ID | ✅ |
+| [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file) | The path to the service account's JSON key file | A path to a JSON key file | ❌ |
+| [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials) | The service account's JSON key, encoded in Base64. Takes precedence over `CUBEJS_DB_BQ_KEY_FILE` | A Base64-encoded JSON key | ❌ |
+| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query to a data source before it cancels it. For BigQuery, this is also the job timeout unless `CUBEJS_DB_POLL_TIMEOUT` is set. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
+| `CUBEJS_DB_POLL_TIMEOUT` | Overrides `CUBEJS_DB_QUERY_TIMEOUT` for BigQuery jobs only: how long Cube waits for a job to finish before it cancels the job. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
+| `CUBEJS_DB_POLL_MAX_INTERVAL` | The longest pause between two checks of a running job's status. Default: `5s` | A number of seconds, or a duration such as `1s` or `5s` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
 
-The following fields are required when creating a BigQuery connection:
+## Set up OIDC workload identity federation
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Set up a database connection step of the deployment wizard with the Google BigQuery form: service account key or OIDC authentication, project ID and location" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the Google BigQuery form: service account key or OIDC authentication, project ID and location" />
-</Frame>
+<Note>
 
-#### OIDC workload identity federation
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
-Instead of a service account key file, Cube Cloud deployments can
-authenticate to BigQuery with [OIDC workload identity
-federation][ref-oidc-gcp-bigquery]: a Workload Identity Federation provider
-in your GCP project trusts Cube's OIDC issuer, and the driver authenticates
-through the GCP default credential chain — no JSON key to provision or
-rotate. Select **OIDC workload identity federation** in the connection
-wizard, or set the equivalent environment variables:
+</Note>
+
+With OIDC workload identity federation, a Cube deployment authenticates to
+BigQuery with its own OIDC token, so you have no JSON key to store or rotate.
+
+1. [Enable OIDC for your tenant][ref-oidc-enable].
+2. In Google Cloud, create a Workload Identity Pool and a provider that trust
+   Cube's OIDC issuer. Then either let Cube impersonate a service account with
+   the roles from [Prerequisites](#prerequisites), or grant those roles to the
+   pool's principal for direct federation. The [GCP OIDC
+   guide][ref-oidc-gcp-bigquery] has the commands.
+3. In the connection form, select **OIDC workload identity federation** and
+   fill in its [fields](#oidc-workload-identity-federation).
+
+The form saves these fields as `GCP_POOL_AUDIENCE` and
+`GCP_SERVICE_ACCOUNT_EMAIL`. You can also set them on the deployment's
+**Environment variables** page:
 
 ```dotenv
 CUBEJS_DB_TYPE=bigquery
@@ -82,114 +156,29 @@ GCP_POOL_AUDIENCE=//iam.googleapis.com/projects/123456789/locations/global/workl
 GCP_SERVICE_ACCOUNT_EMAIL=cube-deployment@my-bigquery-project-12345.iam.gserviceaccount.com
 ```
 
-`GCP_SERVICE_ACCOUNT_EMAIL` selects the service account Cube impersonates;
-leave it unset to authenticate as the federated principal directly. See the
-[GCP OIDC guide][ref-oidc-gcp-bigquery] for the Workload Identity Pool,
-provider, and IAM setup.
-
-Cube Cloud also supports connecting to data sources within private VPCs
-if [single-tenant infrastructure][ref-dedicated-infra] is used. Check out the
-[VPC connectivity guide][ref-cloud-conf-vpc] for details.
-
-[ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
-[ref-cloud-conf-vpc]: /admin/deployment/dedicated
-## Environment Variables
-
-| Environment Variable           | Description                                                                                                                                                                                     | Possible Values                                                         | Required |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | :------: |
-| [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id)      | The Google BigQuery project ID to connect to                                                                                                                                                    | A valid Google BigQuery Project ID                                      |    ✅    |
-| [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file)        | The path to a JSON key file for connecting to Google BigQuery                                                                                                                                   | A valid Google BigQuery JSON key file                                   |    ✅<sup>1</sup>    |
-| [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials)     | A Base64 encoded JSON key file for connecting to Google BigQuery                                                                                                                                | A valid Google BigQuery JSON key file encoded as a Base64 string        |    ❌    |
-| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location)        | The Google BigQuery dataset location to connect to. Required if used with pre-aggregations outside of US. If not set then BQ driver will fail with `Dataset was not found in location US` error | [A valid Google BigQuery regional location][bq-docs-regional-locations] |    ⚠️    |
-| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket)      | The name of a bucket in cloud storage                                                                                                                                                           | A valid bucket name from cloud storage                                  |    ❌    |
-| [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud provider where the bucket is hosted                                                                                                                                                   | `gcp`                                                                   |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)           | The maximum number of concurrent database connections to pool. Default is `40`                                                                                                                  | A valid number                                                          |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
-
-<sup>1</sup> Not required when authenticating with [OIDC workload identity
-federation][ref-oidc-gcp-bigquery] in Cube Cloud, or when providing the key
-material via [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials).
-
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
-
-### count_distinct_approx
-
-Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-be used in pre-aggregations when using Google BigQuery as a source database. To
-learn more about Google BigQuery's support for approximate aggregate functions,
-[click here][bq-docs-approx-agg-fns].
-
-## Pre-Aggregation Build Strategies
-
-<Info>
-
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Batching      |             ❌             |     ✅      |
-| Export Bucket |             ❌             |     ❌      |
-
-By default, Google BigQuery uses [batching][self-preaggs-batching] to build
-pre-aggregations.
-
-### Batching
-
-No extra configuration is required to configure batching for Google BigQuery.
-
-### Export bucket
-
-<Warning>
-
-BigQuery only supports using Google Cloud Storage for export buckets.
-
-</Warning>
-
-#### Google Cloud Storage
-
-For [improved pre-aggregation performance with large
-datasets][ref-caching-large-preaggs], enable export bucket functionality by
-configuring Cube with the following environment variables:
-
-<Info>
-
-When using an export bucket, remember to assign the **BigQuery Data Editor** and
-**Storage Object Admin** role to your BigQuery service account.
-
-</Info>
-
-```dotenv
-CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
-CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
-```
-
-## SSL
-
-Cube does not require any additional configuration to enable SSL as Google
-BigQuery connections are made over HTTPS.
-
 ## Query attribution
 
-Cube sets the `cube_request_id` [label][bq-docs-labels] on the query jobs that
-it runs for a request, including pre-aggregation builds that the request starts.
-The label value is the identifier shown for the query in Query History, so all
-jobs of one Cube query share it. Builds that the refresh scheduler starts have a
-value with the `scheduler-` prefix. A query that Cube serves from the cache, or
-that reuses a job of another query, has no job of its own.
+You can find the BigQuery jobs that a Cube query ran by their
+`cube_request_id` [label][bq-docs-labels]. Cube sets it on each query job it
+runs for a request, including the pre-aggregation builds that the request
+starts. The label value is the identifier shown for the query in Query
+History, so all jobs of one Cube query share it. Builds that the refresh
+scheduler starts have a value with the `scheduler-` prefix. A query that Cube
+serves from the cache, or that reuses a job of another query, has no job of
+its own.
 
-To make the identifier a valid label value, Cube removes any `-span-…` suffix,
-converts it to lowercase, replaces each character other than an ASCII letter, a
-digit, `_`, or `-` with `_`, and keeps the first 63 characters. If you set
-custom request IDs, apply the same steps to an ID before you use it in the query
-below.
+To make the identifier a valid label value, Cube changes it in four steps:
 
-Use the label to find the jobs that a Cube query ran in BigQuery. Replace
-`region-us` with the region of your jobs:
+1. Removes any `-span-…` suffix.
+2. Converts it to lowercase.
+3. Replaces each character other than an ASCII letter, a digit, `_`, or `-`
+   with `_`.
+4. Keeps the first 63 characters.
+
+If you set custom request IDs, apply the same steps to an ID before you use it
+in the query below.
+
+Replace `region-us` with the region of your jobs:
 
 ```sql
 SELECT job_id, query, creation_time
@@ -198,20 +187,89 @@ WHERE label.key = 'cube_request_id'
   AND label.value = '<cube-query-id>'
 ```
 
+## Pre-aggregation feature support
+
+### count_distinct_approx
+
+You can use measures of type
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] in
+pre-aggregations with BigQuery. They use BigQuery's [approximate aggregate
+functions][bq-docs-approx-agg-fns].
+
+## Pre-aggregation build strategies
+
+Cube builds BigQuery pre-aggregations with [batching](#batching) by default. To
+learn how the strategies differ, see [Pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
+
+| Feature       | Works with read-only mode? | Is default? |
+| ------------- | :------------------------: | :---------: |
+| Batching      |             ❌             |     ✅      |
+| Export bucket |             ❌             |     ❌      |
+
+### Batching
+
+Batching needs no extra configuration.
+
+### Export bucket
+
+An export bucket speeds up building [large
+pre-aggregations][ref-caching-large-preaggs]: BigQuery exports each one to a
+Google Cloud Storage bucket, and Cube Store loads it from there. BigQuery
+supports only Google Cloud Storage for export buckets.
+
+Give the service account the **Storage Object Admin** role on the bucket, in
+addition to **BigQuery Data Editor**. Then set:
+
+```dotenv
+CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
+CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
+```
+
+With OIDC workload identity federation, the bucket uses the same identity. See
+[GCS export bucket][ref-oidc-gcp-bucket] in the GCP OIDC guide.
+
+## SSL
+
+Cube connects to BigQuery over HTTPS, so SSL needs no configuration.
+
+## Troubleshooting
+
+### Dataset was not found in location US
+
+Without a location, Cube creates the pre-aggregation dataset in the `US`
+multi-region. Building a pre-aggregation from data in another location then
+fails with `Dataset was not found in location US`. Set **Location** in the
+connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
+
+## Limitations
+
+- `GCP_POOL_AUDIENCE` and `GCP_SERVICE_ACCOUNT_EMAIL` have no data source
+  prefix, so a deployment has one OIDC identity for Google Cloud. With
+  [multiple data sources][ref-multiple-data-sources], every BigQuery data
+  source that has no key authenticates as that identity. To use another
+  identity for a data source, give it a service account key.
+
 [bq]: https://cloud.google.com/bigquery
-[bq-docs-getting-started]:
-  https://cloud.google.com/docs/authentication/getting-started
-[bq-docs-regional-locations]:
-  https://cloud.google.com/bigquery/docs/locations#regional-locations
+[bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
 [bq-docs-labels]: https://cloud.google.com/bigquery/docs/labels-intro
 [bq-docs-approx-agg-fns]:
   https://cloud.google.com/bigquery/docs/reference/standard-sql/approximate_aggregate_functions
 [google-cloud-docs-projects]:
   https://cloud.google.com/resource-manager/docs/creating-managing-projects#before_you_begin
-[google-support-create-svc-account]:
-  https://support.google.com/a/answer/7378726?hl=en
+[google-cloud-docs-service-accounts]:
+  https://cloud.google.com/iam/docs/service-accounts-create
+[google-cloud-docs-keys]: https://cloud.google.com/iam/docs/keys-create-delete
+[google-cloud-docs-adc]:
+  https://cloud.google.com/docs/authentication/application-default-credentials
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-cloud-conf-vpc]: /admin/deployment/dedicated
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-bigquery]: /admin/deployment/oidc/gcp#bigquery
+[ref-oidc-gcp-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-batching]: #batching
